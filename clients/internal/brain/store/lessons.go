@@ -357,6 +357,16 @@ func (d *DB) CountLessonsMarked(status, confidence string) (int, error) {
 	return n, err
 }
 
+// CountLessonsNotMarked is CountLessonsMarked for every other mark, in one
+// query, so the two never disagree with something added between them.
+func (d *DB) CountLessonsNotMarked(status, confidence string) (int, error) {
+	var n int
+
+	err := d.sql().QueryRow(`SELECT COUNT(*) FROM lessons WHERE status = ? AND COALESCE(confidence,'') <> ?`, status, confidence).Scan(&n)
+
+	return n, err
+}
+
 // LessonsMarkedFirst is LessonsByStatus with the lessons carrying one mark
 // in their confidence first, so a long list does not hide them.
 func (d *DB) LessonsMarkedFirst(status, confidence string, limit int) ([]Lesson, error) {

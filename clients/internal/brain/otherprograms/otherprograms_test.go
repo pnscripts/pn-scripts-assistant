@@ -672,3 +672,25 @@ func TestTheNameOfAnAction(t *testing.T) {
 		}
 	}
 }
+
+// The words of a program line come back as they were given, in either
+// language and whatever name the program gave; anything else is not one.
+func TestTheWordsOfAProgramLineComeBackAsGiven(t *testing.T) {
+	for _, c := range []struct{ language, by, text string }{
+		{"", "Cursor", "call the bank"},
+		{"bg", "Claude Code 2.1.0", "обади се в банката"},
+		{"", "evil): x", "a line: with (brackets): inside"},
+		{"", "", "nobody named"},
+	} {
+		got, ok := ProgramLineWords(FromLineIn(c.language, c.by, c.text))
+		if !ok || got != c.text {
+			t.Errorf("%q by %q: %q, %v", c.text, c.by, got, ok)
+		}
+	}
+
+	for _, line := range []string{"call the bank", "From Alex: x", "From another program (no end", "call From another program (x): y"} {
+		if got, ok := ProgramLineWords(line); ok {
+			t.Errorf("%q read as a program line: %q", line, got)
+		}
+	}
+}

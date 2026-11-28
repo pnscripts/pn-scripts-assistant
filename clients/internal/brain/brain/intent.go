@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/learning"
+	"pn-scripts-assistant/internal/brain/otherprograms"
 	"pn-scripts-assistant/internal/brain/progress"
 )
 
@@ -194,24 +195,25 @@ func (b *Brain) handleLessonInstruction(ctx context.Context, message string) (st
 	}
 
 	/*
-	 * What another program told is accepted on its card only, so "remember
-	 * that" is not about it. With nothing else waiting the sentence is
-	 * somebody talking about something else, as with an empty list: before
-	 * this, it was swallowed and answered "I could not store those" (found
-	 * by the review of handing over).
+	 * What another program told is decided on its card only, so neither
+	 * "remember that" nor "discard them all" is about it. The person was
+	 * answering the assistant about its own lessons; a no in words threw
+	 * the cards away too, a line a program could even have said aloud
+	 * (review of 1.3.0). With nothing else waiting the sentence is somebody
+	 * talking about something else, as with an empty list: before this, it
+	 * was swallowed and answered "I could not store those" (found by the
+	 * review of handing over).
 	 */
-	if instruction.Accept {
-		own := pending[:0:0]
+	own := pending[:0:0]
 
-		for _, l := range pending {
-			if !ToldByAnotherProgram(l) {
-				own = append(own, l)
-			}
+	for _, l := range pending {
+		if !ToldByAnotherProgram(l) {
+			own = append(own, l)
 		}
+	}
 
-		if pending = own; len(pending) == 0 {
-			return "", false
-		}
+	if pending = own; len(pending) == 0 {
+		return "", false
 	}
 
 	// The whole list is a job, not a turn. See workThroughTheQueue.
@@ -224,17 +226,24 @@ func (b *Brain) handleLessonInstruction(ctx context.Context, message string) (st
 			b.DB.SetLessonStatus(l.ID, learning.StatusRejected)
 		}
 
+		// The number once: "Discarded 2 all 2." was said before.
 		rest := andTheRest(b)
-		many := "all " + fmt.Sprint(len(pending))
 
-		if rest != "" {
-			many = fmt.Sprint(len(pending))
+		var what string
+
+		switch n := len(pending); {
+		case n == 1 && rest == "":
+			what = "it"
+		case rest != "":
+			what = fmt.Sprint(n)
+		case n == 2:
+			what = "both"
+		default:
+			what = "all " + fmt.Sprint(n)
 		}
 
 		return fmt.Sprintf("Discarded %s. I will not remember %s.%s",
-			count(len(pending), "one", many),
-			map[bool]string{true: "it", false: "them"}[len(pending) == 1],
-			rest), true
+			what, map[bool]string{true: "it", false: "them"}[len(pending) == 1], rest), true
 	}
 
 	var kept, duplicates int
@@ -291,7 +300,7 @@ func (b *Brain) handleLessonInstruction(ctx context.Context, message string) (st
  * ends on "Remembered all 4." and nothing more.
  */
 func andTheRest(b *Brain) string {
-	left, err := b.DB.CountPendingLessons()
+	left, err := ownLessonsWaiting(b)
 	if err != nil || left == 0 {
 		return ""
 	}
@@ -310,6 +319,14 @@ func andTheRest(b *Brain) string {
 }
 
 /*
+ * ownLessonsWaiting is what waits for a sentence to decide: the waiting
+ * list without what other programs told, which waits for its card.
+ */
+func ownLessonsWaiting(b *Brain) (int, error) {
+	return b.DB.CountLessonsNotMarked(learning.StatusProposed, otherprograms.Told)
+}
+
+/*
  * startOnTheQueue works through all of it, behind the conversation.
  *
  * Nine thousand lessons cannot be answered in a turn. Accepting one embeds it,
@@ -324,7 +341,7 @@ func andTheRest(b *Brain) string {
  * machine is willing to run at once.
  */
 func (b *Brain) startOnTheQueue(accept bool) (string, bool) {
-	total, err := b.DB.CountPendingLessons()
+	total, err := ownLessonsWaiting(b)
 	if err != nil || total == 0 {
 		return "", false
 	}
@@ -397,13 +414,15 @@ func (b *Brain) workThroughTheQueue(ctx context.Context, accept bool, total int)
 			}
 
 			after = l.ID
-			seen++
 
-			// What another program told me to remember is accepted on
-			// its card only; discarding it with the rest is fine.
-			if accept && ToldByAnotherProgram(l) {
+			// What another program told me to remember is decided on its
+			// card only, for a yes and for a no, and is not counted among
+			// what this goes through.
+			if ToldByAnotherProgram(l) {
 				continue
 			}
+
+			seen++
 
 			if !accept {
 				if err := b.DB.SetLessonStatus(l.ID, learning.StatusRejected); err != nil {

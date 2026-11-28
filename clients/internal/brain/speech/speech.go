@@ -202,6 +202,14 @@ func SpeakAndWait(ctx context.Context, text string) error {
 
 	defer doneSpeaking()
 
+	// Another program's line holds cutting in by voice while it is said,
+	// and only from here: while it waited, whatever had the turn could
+	// still be interrupted (theirs.go).
+	if IsTheirs(ctx) {
+		release := HoldCuttingIn()
+		defer release()
+	}
+
 	/*
 	 * Every utterance gets a context that can be cancelled.
 	 *

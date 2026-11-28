@@ -1290,6 +1290,18 @@ var migrations = []string{
 		created_at TEXT NOT NULL
 	);
 	`,
+
+	/*
+	 * 39: which program set a reminder (the name it gave itself, sealed
+	 * like the words; empty for the assistant's own and its person's).
+	 * Their reminders were told apart by how their words begin, so a
+	 * reminder of the person's own that began the same way went with the
+	 * programs' switch (review of 1.3.0). The reminders 1.3.0 set for
+	 * programs are named once from the record (brain.nameTheReminders1_3_0Set).
+	 */
+	`
+	ALTER TABLE reminders ADD COLUMN asked_by TEXT NOT NULL DEFAULT '';
+	`,
 }
 
 /*

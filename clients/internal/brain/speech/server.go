@@ -495,8 +495,9 @@ func listenWaiting(
 	 */
 	var cutIn bool
 
-	if turn.CutInAt > 0 {
-		cutIn = TrimTo(path, turn.CutInAt) == nil
+	if from, cut := keptFrom(turn); from > 0 {
+		trimmed := TrimTo(path, from) == nil
+		cutIn = cut && trimmed
 	}
 
 	if gain, err := Normalise(path); err == nil && gain > 1 {
@@ -680,4 +681,19 @@ func listenWaiting(
 	}
 
 	return measured, nil
+}
+
+/*
+ * keptFrom is where in a turn's file what is transcribed begins, and
+ * whether the person cut in: from where they cut in, or from where a line
+ * of another program ended if that was later (what was recorded over it
+ * is not the person), or the whole file.
+ */
+func keptFrom(turn Turn) (int64, bool) {
+	from := turn.CutInAt
+	if turn.HeardFrom > from {
+		from = turn.HeardFrom
+	}
+
+	return from, turn.CutInAt > 0
 }

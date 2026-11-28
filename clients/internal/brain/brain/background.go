@@ -147,23 +147,63 @@ func (b *Brain) SayInto(conversationID int64, line string) {
 	go b.speakWhenTheresAGap(line)
 }
 
-func (b *Brain) speakWhenTheresAGap(line string) {
+func (b *Brain) speakWhenTheresAGap(line string) { b.speakAfterAGap(line, false) }
+
+// speakAndWait says a line and returns when it has been said. A variable so
+// a test hears what is said, and how.
+var speakAndWait = speech.SpeakAndWait
+
+// sayTheirs says a line another program gave, or set, as theirs: the
+// voice holds cutting in while it is said, so what the microphone hears
+// over it is not taken for the person (review of 1.3.0).
+func sayTheirs(ctx context.Context, line string) error {
+	return speakAndWait(speech.Theirs(ctx), line)
+}
+
+// busy reports that something is being said or heard; gapWait is how long
+// a line waits between looks for a gap. Variables for a test.
+var (
+	busy    = func() bool { return speech.Speaking() || speech.Recording() }
+	gapWait = time.Second
+)
+
+// speakAfterAGap waits for a gap in what is said and heard, then says the
+// line; theirs when it is another program's.
+func (b *Brain) speakAfterAGap(line string, theirs bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
+	gap := false
+
 	for i := 0; i < 60; i++ {
-		if !speech.Speaking() && !speech.Recording() {
+		if !busy() {
+			gap = true
+
 			break
 		}
 
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(time.Second):
+		case <-time.After(gapWait):
 		}
 	}
 
-	_ = speech.SpeakAndWait(ctx, line)
+	if theirs {
+		// Never over a voice that has the turn: with no gap, a line of
+		// another program is not said (review of this fix).
+		if !gap {
+			b.Log.Info("a line of another program was not said: there was no gap in what was said and heard")
+
+			return
+		}
+
+		_ = sayTheirs(ctx, line)
+
+		return
+	}
+
+	_ = speakAndWait(ctx, line)
 }
 
 /*

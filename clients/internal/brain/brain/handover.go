@@ -112,12 +112,18 @@ type handover struct {
 	running sync.Mutex
 }
 
-// sayAloud says a line when there is a gap. A variable so a test hears it.
-var sayAloud = func(b *Brain, line string, done func()) {
+// sayAloud says a line of another program when there is a gap. A variable
+// so a test hears it.
+var sayAloud = func(b *Brain, line string, done func()) { b.speakForAProgram(line, done) }
+
+// speakForAProgram says a line of another program when there is a gap,
+// with cutting in by voice held while it is said (speech.HoldCuttingIn),
+// and calls done after.
+func (b *Brain) speakForAProgram(line string, done func()) {
 	go func() {
 		defer done()
 
-		b.speakWhenTheresAGap(line)
+		b.speakAfterAGap(line, true)
 	}()
 }
 
@@ -250,7 +256,7 @@ func (b *Brain) RemindForOutside(by, text string, at time.Time) (store.Reminder,
 		return store.Reminder{}, ErrHandoverFull
 	}
 
-	r, err := b.DB.AddReminder(otherprograms.FromLineIn(b.Cfg.Language, by, text), at)
+	r, err := b.DB.AddReminderFor(by, otherprograms.FromLineIn(b.Cfg.Language, by, text), at)
 	if err != nil {
 		return store.Reminder{}, err
 	}
@@ -271,22 +277,10 @@ func (b *Brain) RemindForOutside(by, text string, at time.Time) (store.Reminder,
 }
 
 // remindersOfPrograms is the reminders other programs set that were not
-// said yet. Their words are sealed, so they are told apart here.
+// said yet: told apart by who set them, kept with each, never by how their
+// words begin (a reminder of the person's own may begin the same way).
 func (b *Brain) remindersOfPrograms() ([]store.Reminder, error) {
-	all, err := b.DB.Reminders(false, 100000)
-	if err != nil {
-		return nil, err
-	}
-
-	var theirs []store.Reminder
-
-	for _, r := range all {
-		if otherprograms.FromAnotherProgram(r.What) {
-			theirs = append(theirs, r)
-		}
-	}
-
-	return theirs, nil
+	return b.DB.RemindersOfPrograms()
 }
 
 // takeBackReminders takes away the reminders of other programs that were

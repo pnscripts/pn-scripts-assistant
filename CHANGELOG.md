@@ -11,6 +11,19 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **What other programs hand over stays theirs, and yours stays yours.**
+  "Discard them all", said or typed, also threw away what another program
+  had told the assistant to remember; it now leaves those on their own
+  cards in the window, as "remember them all" already did. A line said
+  aloud for a program, and a reminder a program set, can no longer be cut
+  into by what the microphone hears over them, and what was recorded over
+  them is not taken for what you say next, so a program cannot speak a
+  command to the assistant through your speakers (the Stop button and
+  Escape still stop them). A program's line that finds no gap in what is
+  said and heard within about a minute is not said at all. And a reminder of your own whose words happen to
+  begin "From another program" is no longer taken away when you turn off
+  the programs' reminders: who set a reminder is now kept with it.
+
 - **Asked in Bulgarian, it looks at the screen and minds its own settings.**
   The screen and the open windows, the models, the colours and the dark
   mode, the name it answers to, the lamps and other devices, and the
