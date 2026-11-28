@@ -11,6 +11,14 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Asked in Bulgarian, it can act on the computer.** Writing or changing a
+  file, running a command, typing, clicking, scrolling, opening a program,
+  work in the background and the decisions waiting for you were offered to
+  the model only when the request had English words in it, so „Запиши файл
+  notes.txt с покупките" got an answer that it cannot write files. These
+  requests are now understood in Bulgarian too, and a Bulgarian greeting is
+  still answered as a greeting, without an approval nobody asked for.
+
 - **The command behind an action stays in the window.** 1.3.0 wrote the
   command of every action you wrote for other programs into "What I did",
   which programs on this computer and paired devices can read, while the

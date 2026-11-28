@@ -59,6 +59,14 @@ var housekeeping = map[string][]string{
 	 * These are offered only when the request plainly asks for them, which is
 	 * how somebody actually asks for them — "type this", "click that", "open
 	 * Firefox". Never as a guess.
+	 *
+	 * Each list carries its Bulgarian words as well: through 1.3.0 it held
+	 * English only, and „Запиши файл notes.txt с покупките" was offered no
+	 * tool at all. The Bulgarian words are stems matched inside words, as
+	 * strings.Contains on the lowered message matches them (never a regexp
+	 * with \b, which is ASCII only), so each is long enough not to appear
+	 * inside an ordinary word of conversation: "пиш" would offer a file write
+	 * to „пишеш ли ми", "чет" to every „четири".
 	 */
 	/*
 	 * Changing things on the machine, which nothing conversational needs.
@@ -74,20 +82,30 @@ var housekeeping = map[string][]string{
 	 * three-billion-parameter model does not reliably listen, and the list it
 	 * is shown is the part that can be relied on.
 	 */
-	"write_file":  {"write", "save", "create", "file", "note down", "put that in"},
-	"edit_file":   {"edit", "change", "replace", "fix", "update", "modify"},
-	"run_command": {"run", "execute", "command", "terminal", "shell", "install"},
+	"write_file": {"write", "save", "create", "file", "note down", "put that in",
+		"запиши", "запази", "съхрани", "създай", "файл"},
+	"edit_file": {"edit", "change", "replace", "fix", "update", "modify",
+		"редактир", "промени", "смени", "замени", "поправи", "оправи", "обнови", "актуализир"},
+	"run_command": {"run", "execute", "command", "terminal", "shell", "install",
+		"изпълни", "пусни", "команд", "терминал", "конзол", "инсталирай"},
 
-	"do_in_background": {"background", "meanwhile", "while you", "later", "keep going"},
-	"list_background":  {"background", "running", "jobs", "still going", "progress"},
-	"stop_background":  {"stop", "cancel", "abort", "kill"},
+	"do_in_background": {"background", "meanwhile", "while you", "later", "keep going",
+		"заден план", "фонов", "междувременно", "докато ти", "докато аз", "по-късно", "продължавай"},
+	"list_background": {"background", "running", "jobs", "still going", "progress",
+		"заден план", "фонов", "още върви", "върви още", "още работи", "напредък", "прогрес"},
+	"stop_background": {"stop", "cancel", "abort", "kill",
+		"спри", "отмени", "прекрати", "прекъсни"},
 
-	"type_text":      {"type", "typing", "write in", "enter", "fill in", "input"},
-	"click":          {"click", "press", "button", "tap", "select"},
-	"scroll":         {"scroll", "page down", "page up", "scroll down", "scroll up"},
-	"open_app":       {"open", "launch", "start ", "run "},
-	"decide_waiting": {"waiting", "approve", "decision"},
-	"list_waiting":   {"waiting", "approve", "decision"},
+	"type_text": {"type", "typing", "write in", "enter", "fill in", "input",
+		"въведи", "впиши", "попълни", "напиши в", "напечатай"},
+	"click": {"click", "press", "button", "tap", "select",
+		"кликни", "щракни", "цъкни", "натисни", "бутон", "докосни"},
+	"scroll": {"scroll", "page down", "page up", "scroll down", "scroll up",
+		"превърти", "скрол", "страница надолу", "страница нагоре"},
+	"open_app": {"open", "launch", "start ", "run ",
+		"отвори", "стартирай", "пусни "},
+	"decide_waiting": {"waiting", "approve", "decision", "чака", "одобр"},
+	"list_waiting":   {"waiting", "approve", "decision", "чака", "одобр"},
 
 	/*
 	 * The organisation's own: hiring, projects, engines, integrations.
