@@ -241,3 +241,31 @@ func TestRemindersA130BrainSetForProgramsAreKnownByTheRecord(t *testing.T) {
 		t.Errorf("the person's own reminders did not all stay: %+v", left)
 	}
 }
+
+/*
+ * Seen in the window while proving (1): the answer to "Discard them all"
+ * with two waiting read "Discarded 2 all 2.", and with one "Discarded one
+ * one.": the number was said twice. Each case as it should read.
+ */
+func TestTheAnswerToDiscardingSaysTheNumberOnce(t *testing.T) {
+	for _, c := range []struct {
+		waiting int
+		want    string
+	}{
+		{1, "Discarded it. I will not remember it."},
+		{2, "Discarded both. I will not remember them."},
+		{4, "Discarded all 4. I will not remember them."},
+		{queuePage + 5, "Discarded 100. I will not remember them. 5 more are still waiting: say it again for the rest."},
+	} {
+		b := testBrain(t)
+
+		for i := 0; i < c.waiting; i++ {
+			b.DB.AddLesson(0, "a guess", learning.StatusProposed, "low", "")
+		}
+
+		answer, handled := b.handleLessonInstruction(context.Background(), "Discard them all.")
+		if !handled || answer != c.want {
+			t.Errorf("with %d waiting: %q (handled %v), want %q", c.waiting, answer, handled, c.want)
+		}
+	}
+}

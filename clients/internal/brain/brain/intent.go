@@ -226,17 +226,24 @@ func (b *Brain) handleLessonInstruction(ctx context.Context, message string) (st
 			b.DB.SetLessonStatus(l.ID, learning.StatusRejected)
 		}
 
+		// The number once: "Discarded 2 all 2." was said before.
 		rest := andTheRest(b)
-		many := "all " + fmt.Sprint(len(pending))
 
-		if rest != "" {
-			many = fmt.Sprint(len(pending))
+		var what string
+
+		switch n := len(pending); {
+		case n == 1 && rest == "":
+			what = "it"
+		case rest != "":
+			what = fmt.Sprint(n)
+		case n == 2:
+			what = "both"
+		default:
+			what = "all " + fmt.Sprint(n)
 		}
 
 		return fmt.Sprintf("Discarded %s. I will not remember %s.%s",
-			count(len(pending), "one", many),
-			map[bool]string{true: "it", false: "them"}[len(pending) == 1],
-			rest), true
+			what, map[bool]string{true: "it", false: "them"}[len(pending) == 1], rest), true
 	}
 
 	var kept, duplicates int
