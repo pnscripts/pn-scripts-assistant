@@ -146,3 +146,24 @@ func TestAReminderIsSaidWithinATime(t *testing.T) {
 		t.Errorf("a reminder is said with no time limit (deadline %v)", deadline)
 	}
 }
+
+// A reminder whose time ran out before the voice had its turn is not said,
+// and is not marked said (the review of this fix).
+func TestAReminderNotSaidInTimeIsStillOwed(t *testing.T) {
+	b := allowing(t, otherprograms.Remind)
+
+	was := speakAndWait
+	// As SpeakAndWait does when it never gets its turn: nothing, no error.
+	speakAndWait = func(context.Context, string) error { return nil }
+
+	t.Cleanup(func() { speakAndWait = was })
+
+	r, _ := b.DB.AddReminder("call the bank", time.Now())
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if err := b.sayReminder(ctx, r); err == nil {
+		t.Error("a reminder whose time ran out counts as said")
+	}
+}

@@ -89,3 +89,40 @@ func TestATurnNobodyInterruptedIsUntouched(t *testing.T) {
 			len(out), len(raw))
 	}
 }
+
+/*
+ * A cut at an odd byte starts the kept audio on a whole sample (review of
+ * 1.3.0's notes): the recorder's offsets can be odd, and a body starting
+ * one byte in assembles every sample from the wrong pair of bytes. Since a
+ * turn is also kept from where another program's line ended, every such
+ * turn is cut, not only an interrupted one.
+ */
+func TestACutAtAnOddByteKeepsWholeSamples(t *testing.T) {
+	const header = 44
+
+	path := filepath.Join(t.TempDir(), "turn.wav")
+
+	raw := make([]byte, header+20)
+	for i := header; i < len(raw); i += 2 {
+		binary.LittleEndian.PutUint16(raw[i:], uint16(0x1000+(i-header)/2))
+	}
+
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Inside the second sample.
+	if err := TrimTo(path, header+3); err != nil {
+		t.Fatal(err)
+	}
+
+	out, _ := os.ReadFile(path)
+
+	if (len(out)-header)%2 != 0 {
+		t.Fatalf("the audio kept is %d bytes, not whole samples", len(out)-header)
+	}
+
+	if got := binary.LittleEndian.Uint16(out[header:]); got != 0x1002 {
+		t.Errorf("the first sample kept reads %#x, want 0x1002: the samples were shifted by a byte", got)
+	}
+}

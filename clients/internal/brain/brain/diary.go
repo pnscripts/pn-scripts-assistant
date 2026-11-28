@@ -114,11 +114,21 @@ func (b *Brain) sayReminder(ctx context.Context, r store.Reminder) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 
+	var err error
+
 	if r.AskedBy != "" {
-		return sayTheirs(ctx, line)
+		err = sayTheirs(ctx, line)
+	} else {
+		err = speakAndWait(ctx, line)
 	}
 
-	return speakAndWait(ctx, line)
+	// The voice gives up without an error when its turn never came: a
+	// reminder whose time ran out is still owed, not said.
+	if err == nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
+
+	return err
 }
 
 // reminderLine is what is said when a reminder is due: addressed to the owner

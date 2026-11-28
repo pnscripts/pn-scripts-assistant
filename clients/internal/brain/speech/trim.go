@@ -30,6 +30,12 @@ func TrimTo(path string, from int64) error {
 		return nil
 	}
 
+	// The cut starts on a whole 16-bit sample: the recorder's offsets can
+	// be odd, and one byte in, every sample is the wrong pair of bytes.
+	if (from-header)%2 == 1 {
+		from++
+	}
+
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -44,8 +50,7 @@ func TrimTo(path string, from int64) error {
 
 	body := raw[from:]
 
-	// Aligned to a whole 16-bit sample, or every sample after this point is
-	// assembled from the wrong pair of bytes and the audio becomes noise.
+	// Ends on a whole 16-bit sample too.
 	if len(body)%2 == 1 {
 		body = body[:len(body)-1]
 	}
