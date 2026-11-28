@@ -204,3 +204,89 @@ func TestConversationIsNotOfferedTheToolsForChangingThings(t *testing.T) {
 // noCues is the ordinary case: nothing built in names its own cues, so every
 // test here is about the housekeeping list rather than about skills.
 func noCues(string) []string { return nil }
+
+// machineTools is every tool that changes the machine or acts in another
+// program, beside the ones that only look.
+func machineTools() []llm.ToolSpec {
+	out := allTools()
+	for _, n := range []string{
+		"edit_file", "type_text", "click", "scroll", "open_app",
+		"do_in_background", "list_background", "stop_background",
+		"decide_waiting", "list_waiting",
+	} {
+		out = append(out, llm.ToolSpec{Name: n})
+	}
+
+	return out
+}
+
+/*
+ * Asked in Bulgarian, the tools for changing the machine are offered too.
+ *
+ * Their cues were English words only, so „Запиши файл notes.txt с
+ * покупките" was offered no tool at all and the assistant could only say it
+ * cannot write files, while the same request in English was offered
+ * write_file. Each request here was offered nothing before the Bulgarian cues.
+ */
+func TestABulgarianRequestIsOfferedTheToolItAsksFor(t *testing.T) {
+	for _, c := range []struct{ asked, want string }{
+		{"Запиши файл notes.txt с покупките", "write_file"},
+		{"Запази това в бележки.txt", "write_file"},
+		{"Редактирай notes.txt и махни млякото", "edit_file"},
+		{"Поправи грешката в config.yaml", "edit_file"},
+		{"Изпълни командата ls в терминала", "run_command"},
+		{"Пусни тестовете", "run_command"},
+		{"Прави го на заден план, докато аз чета", "do_in_background"},
+		{"Какво още върви на заден план?", "list_background"},
+		{"Спри задачата, която върви", "stop_background"},
+		{"Въведи имейла ми в това поле", "type_text"},
+		{"Попълни формуляра с името ми", "type_text"},
+		{"Щракни върху Изпрати", "click"},
+		{"Натисни бутона Запази", "click"},
+		{"Превърти страницата надолу", "scroll"},
+		{"Отвори Firefox", "open_app"},
+		{"Стартирай калкулатора", "open_app"},
+		{"ОТВОРИ FIREFOX", "open_app"},
+		{"Одобри това, което чака", "decide_waiting"},
+		{"Какво чака одобрение от мен?", "list_waiting"},
+	} {
+		if !offered(Choosing{}.choose(machineTools(), c.asked, nil))[c.want] {
+			t.Errorf("%s was withheld from %q, which plainly asks for it", c.want, c.asked)
+		}
+	}
+}
+
+/*
+ * A Bulgarian greeting is not offered them either.
+ *
+ * The same guard as „Say hello in four words": Bulgarian cue words are stems
+ * matched inside words, so a stem that is too short would offer a file write
+ * or a click to a conversation, and the turn would end in an approval nobody
+ * asked for instead of an answer.
+ */
+func TestBulgarianConversationIsNotOfferedTheToolsForChangingThings(t *testing.T) {
+	changing := []string{"write_file", "edit_file", "run_command",
+		"do_in_background", "list_background", "stop_background",
+		"type_text", "click", "scroll", "open_app", "decide_waiting", "list_waiting"}
+
+	for _, chat := range []string{
+		"Кажи здравей с четири думи.",
+		"С две изречения, с какво можеш да ми помогнеш?",
+		"Добър вечер",
+		"Как си днес?",
+		"Слушаш ли всеки път, когато те повикам?",
+		"Какво мислиш за това?",
+		"Какво е времето в София?",
+		"Здравей, разкажи ми виц",
+		"Благодаря, това е всичко",
+	} {
+		got := offered(Choosing{}.choose(machineTools(), chat, nil))
+
+		for _, risky := range changing {
+			if got[risky] {
+				t.Errorf("%s was offered for %q, which asks for nothing of the sort",
+					risky, chat)
+			}
+		}
+	}
+}
