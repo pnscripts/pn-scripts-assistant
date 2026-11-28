@@ -1012,6 +1012,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 
 	// What an older version wrote on the record that it should not have.
 	b.forgetTheActionCommands1_3_0Wrote()
+	b.nameTheReminders1_3_0Set()
 
 	// The agent skills on this machine first, so they are in the list too.
 	b.importSkills()

@@ -476,10 +476,29 @@ func SaidLineIn(language, by, text string) string {
 	return pick(language, SaidMark, SaidMarkBG) + named(by) + pick(language, ") says: ", ") казва: ") + text
 }
 
-// FromAnotherProgram reports whether a reminder or a line of the list was
-// handed over by a program, by how it begins, in either language.
+// FromAnotherProgram reports whether a line reads as one handed over by a
+// program, by how it begins, in either language. How it reads only: who
+// set a reminder is kept with it and decides, since the person's own words
+// may begin the same way.
 func FromAnotherProgram(line string) bool {
 	return strings.HasPrefix(line, FromMark) || strings.HasPrefix(line, FromMarkBG)
+}
+
+// ProgramLineWords is the program's words of a line FromLineIn wrote, after
+// the bracket with its name; false when the line is not of that shape.
+// named keeps the bracket's end and the colon out of a name, so the first
+// "): " closes it.
+func ProgramLineWords(line string) (string, bool) {
+	if !FromAnotherProgram(line) {
+		return "", false
+	}
+
+	at := strings.Index(line, "): ")
+	if at < 0 {
+		return "", false
+	}
+
+	return line[at+len("): "):], true
 }
 
 /*

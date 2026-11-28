@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/speech"
+	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
 )
 
@@ -90,7 +91,7 @@ func (b *Brain) watchReminders(ctx context.Context) {
 				break
 			}
 
-			if err := speech.SpeakAndWait(ctx, reminderLine(b.Cfg.Owner, r.What)); err != nil {
+			if err := b.sayReminder(ctx, r); err != nil {
 				b.Log.Warn("could not say a reminder", "id", r.ID, "error", err)
 
 				continue
@@ -101,6 +102,18 @@ func (b *Brain) watchReminders(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// sayReminder says a reminder that is due; one a program set is said as
+// its lines are, with cutting in by voice held (sayTheirs).
+func (b *Brain) sayReminder(ctx context.Context, r store.Reminder) error {
+	line := reminderLine(b.Cfg.Owner, r.What)
+
+	if r.AskedBy != "" {
+		return sayTheirs(ctx, line)
+	}
+
+	return speakAndWait(ctx, line)
 }
 
 // reminderLine is what is said when a reminder is due: addressed to the owner

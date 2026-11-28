@@ -155,6 +155,9 @@ type DeedFilter struct {
 	// Outside keeps only what another program asked for.
 	Outside bool
 
+	// Tool keeps one tool's calls; empty is every tool.
+	Tool string
+
 	// Limit is the most returned, newest first; zero is a hundred.
 	Limit int
 }
@@ -197,6 +200,11 @@ func (d *DB) Deeds(f DeedFilter) ([]Deed, error) {
 	// as it is, so this can be asked of the database.
 	if f.Outside {
 		where = append(where, "d.asked_by <> ''")
+	}
+
+	if f.Tool != "" {
+		where = append(where, "d.tool = ?")
+		args = append(args, f.Tool)
 	}
 
 	args = append(args, limit)

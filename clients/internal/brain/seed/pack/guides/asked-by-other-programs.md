@@ -100,8 +100,8 @@ stored or shown, never followed.
   the program gave, until you press Remember or Discard on its card in the
   assistant's own window. What programs told is listed before the
   assistant's own. A
-  sentence said or typed to the assistant ("remember them all") leaves it
-  where it is, and so does a program posting to the assistant's address.
+  sentence said or typed to the assistant ("remember them all" or
+  "discard them all") leaves it where it is, and so does a program posting to the assistant's address.
   Until you accept it, nothing knows it. At most 20 wait at once.
 - **A reminder.** Set without asking you again, up to a year ahead, and
   said aloud when it is due like the assistant's own, beginning "From
@@ -120,7 +120,13 @@ stored or shown, never followed.
 - **A line said aloud**, in the assistant's own voice, beginning "Another
   program", the name the program gave and "says". One line at a time, when
   there is a gap in what is being said and heard. Sound interrupts: leave it off
-  unless you want it.
+  unless you want it. While such a line is said, the assistant does not
+  listen for you cutting in: what the microphone hears over it is never
+  taken for something you said, so a program cannot speak a command to the
+  assistant through your speakers. The Stop button and Escape still stop
+  it. A reminder a program set is said the same way. The line can still
+  reach another device listening nearby, such as the voice assistant of a
+  phone.
 - **Running one of your actions.** An action is a name and a command of
   this computer that you wrote on the Programs page, under "Actions other
   programs may run". A program gives a name, and the assistant runs the

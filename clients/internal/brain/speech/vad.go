@@ -445,7 +445,9 @@ func RecordTurnWaiting(
 		// high and the user would then have to shout to be heard.
 		if Speaking() {
 			/*
-			 * Unless the room has proved it cannot be done here.
+			 * Unless the room has proved it cannot be done here, or the
+			 * line being said is another program's (theirs.go): what is
+			 * heard over it must not be taken for its person.
 			 *
 			 * With the microphone next to the speaker the echo arrives loud
 			 * enough to clip and distorted in ways no canceller models, and
@@ -461,7 +463,7 @@ func RecordTurnWaiting(
 			 * the volume down brings the voice back without anybody finding a
 			 * setting.
 			 */
-			if RoomIsTooLive() {
+			if RoomIsTooLive() || CuttingInHeld() {
 				started = time.Now()
 				recent = recent[:0]
 				echo = echo[:0]

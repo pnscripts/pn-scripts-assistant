@@ -43,7 +43,7 @@ var sealedColumns = []struct {
 	{"lessons", []string{"content"}, []string{"embedding"}},
 	{"knowledge_facts", []string{"content"}, []string{"embedding"}},
 	{"tool_invocations", []string{"arguments", "summary", "result", "program_version", "summary_bg", "asked_by"}, nil},
-	{"reminders", []string{"what"}, nil},
+	{"reminders", []string{"what", "asked_by"}, nil},
 	{"tasks", []string{"name", "goal", "done_when", "report"}, nil},
 	{"task_steps", []string{"instruction", "done_when", "answer", "evidence"}, nil},
 	{"goals", []string{"name", "why"}, nil},

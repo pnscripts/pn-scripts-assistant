@@ -4,7 +4,9 @@ import (
 	"path"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/learning"
+	"pn-scripts-assistant/internal/brain/otherprograms"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -103,5 +105,60 @@ func (b *Brain) forgetTheActionCommands1_3_0Wrote() {
 
 	if n > 0 {
 		b.Log.Info("took the commands of actions off the record", "lines", n)
+	}
+}
+
+// namedTheReminders names the one-time tidy below in the brain's chores.
+const namedTheReminders = "1.3.1: who set the reminders 1.3.0 set for other programs"
+
+/*
+ * nameTheReminders1_3_0Set writes which program set each reminder 1.3.0
+ * set for one and has not said yet, once per brain. 1.3.0 kept no such
+ * mark and told them apart by how their words begin, so a reminder of the
+ * person's own beginning the same way went with the programs' switch.
+ *
+ * Known by the record, never by the words alone: a reminder is a
+ * program's when its words are the program line 1.3.0 wrote ("From another
+ * program (<name>): <words>") and "What I did" holds add_reminder asked by a
+ * program with "Reminder: <words>". 1.3.0 took a reminder back when its line
+ * could not be written, so every reminder it set for a program has one;
+ * the record keeps half a year, and 1.3.0 is younger.
+ */
+func (b *Brain) nameTheReminders1_3_0Set() {
+	if b.DB == nil {
+		return
+	}
+
+	deeds, err := b.DB.Deeds(store.DeedFilter{Outside: true, Tool: otherprograms.RemindTool, Limit: 1000})
+	if err != nil {
+		b.Log.Warn("could not read the record to name who set the reminders", "error", err)
+
+		return
+	}
+
+	set := map[string]string{}
+
+	for _, d := range deeds {
+		if d.Outcome == agent.DeedDone && d.AskedBy != "" && strings.HasPrefix(d.Asked, "Reminder: ") {
+			set[strings.TrimPrefix(d.Asked, "Reminder: ")] = d.AskedBy
+		}
+	}
+
+	n, err := b.DB.NameRemindersOnce(namedTheReminders, func(r store.Reminder) string {
+		words, ok := otherprograms.ProgramLineWords(r.What)
+		if !ok {
+			return ""
+		}
+
+		return set[words]
+	})
+	if err != nil {
+		b.Log.Warn("could not name who set the reminders of other programs", "error", err)
+
+		return
+	}
+
+	if n > 0 {
+		b.Log.Info("named who set the reminders of other programs", "reminders", n)
 	}
 }
