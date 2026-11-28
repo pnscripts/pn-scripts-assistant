@@ -109,6 +109,11 @@ func (b *Brain) watchReminders(ctx context.Context) {
 func (b *Brain) sayReminder(ctx context.Context, r store.Reminder) error {
 	line := reminderLine(b.Cfg.Owner, r.What)
 
+	// Within a time, as any line said when there is a gap: one that does
+	// not end holds the voice, and for a program's, cutting in too.
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+
 	if r.AskedBy != "" {
 		return sayTheirs(ctx, line)
 	}

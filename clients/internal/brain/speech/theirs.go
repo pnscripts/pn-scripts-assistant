@@ -1,6 +1,9 @@
 package speech
 
-import "sync"
+import (
+	"context"
+	"sync"
+)
 
 /*
  * Holding cutting in while a line of another program is said.
@@ -46,4 +49,20 @@ func CuttingInHeld() bool {
 	defer cuttingIn.mu.Unlock()
 
 	return cuttingIn.held > 0
+}
+
+// theirsKey marks a line handed to the voice as another program's.
+type theirsKey struct{}
+
+// Theirs marks what is said under ctx as another program's line (or a
+// reminder a program set): SpeakAndWait holds cutting in while it is said.
+func Theirs(ctx context.Context) context.Context {
+	return context.WithValue(ctx, theirsKey{}, true)
+}
+
+// IsTheirs reports whether ctx carries a line of another program.
+func IsTheirs(ctx context.Context) bool {
+	theirs, _ := ctx.Value(theirsKey{}).(bool)
+
+	return theirs
 }

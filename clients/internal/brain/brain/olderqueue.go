@@ -3,6 +3,7 @@ package brain
 import (
 	"path"
 	"strings"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/learning"
@@ -119,11 +120,31 @@ const namedTheReminders = "1.3.1: who set the reminders 1.3.0 set for other prog
  *
  * Known by the record, never by the words alone: a reminder is a
  * program's when its words are the program line 1.3.0 wrote ("From another
- * program (<name>): <words>") and "What I did" holds add_reminder asked by a
- * program with "Reminder: <words>". 1.3.0 took a reminder back when its line
+ * program (<name>): <words>") and "What I did" holds add_reminder asked by
+ * that program with "Reminder: <words>", written in the same moment. 1.3.0 took a reminder back when its line
  * could not be written, so every reminder it set for a program has one;
  * the record keeps half a year, and 1.3.0 is younger.
  */
+/*
+ * setTogether reports that a reminder is the one a line of the record
+ * says a program set: the line names the same program in either language
+ * (the name on a reminder is the one the program gave, so the same words
+ * under another name are the person's), and the two were written within
+ * moments of each other, as RemindForOutside writes them. Each line names
+ * one reminder (review of this fix).
+ */
+func setTogether(r store.Reminder, d store.Deed) bool {
+	words, _ := otherprograms.ProgramLineWords(r.What)
+
+	if r.What != otherprograms.FromLineIn("", d.AskedBy, words) && r.What != otherprograms.FromLineIn("bg", d.AskedBy, words) {
+		return false
+	}
+
+	apart := d.CreatedAt.Sub(r.CreatedAt)
+
+	return apart > -2*time.Second && apart < 10*time.Second
+}
+
 func (b *Brain) nameTheReminders1_3_0Set() {
 	if b.DB == nil {
 		return
@@ -136,11 +157,13 @@ func (b *Brain) nameTheReminders1_3_0Set() {
 		return
 	}
 
-	set := map[string]string{}
+	// By the program's words: the lines on the record not yet matched.
+	set := map[string][]store.Deed{}
 
 	for _, d := range deeds {
 		if d.Outcome == agent.DeedDone && d.AskedBy != "" && strings.HasPrefix(d.Asked, "Reminder: ") {
-			set[strings.TrimPrefix(d.Asked, "Reminder: ")] = d.AskedBy
+			words := strings.TrimPrefix(d.Asked, "Reminder: ")
+			set[words] = append(set[words], d)
 		}
 	}
 
@@ -150,7 +173,17 @@ func (b *Brain) nameTheReminders1_3_0Set() {
 			return ""
 		}
 
-		return set[words]
+		for i, d := range set[words] {
+			if !setTogether(r, d) {
+				continue
+			}
+
+			set[words] = append(set[words][:i:i], set[words][i+1:]...)
+
+			return d.AskedBy
+		}
+
+		return ""
 	})
 	if err != nil {
 		b.Log.Warn("could not name who set the reminders of other programs", "error", err)

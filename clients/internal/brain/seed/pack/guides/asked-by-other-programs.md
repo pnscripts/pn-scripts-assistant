@@ -120,9 +120,10 @@ stored or shown, never followed.
 - **A line said aloud**, in the assistant's own voice, beginning "Another
   program", the name the program gave and "says". One line at a time, when
   there is a gap in what is being said and heard. Sound interrupts: leave it off
-  unless you want it. While such a line is said, the assistant does not
-  listen for you cutting in: what the microphone hears over it is never
-  taken for something you said, so a program cannot speak a command to the
+  unless you want it. When no gap comes within about a minute, the line
+  is not said. While such a line is said, the assistant does not listen
+  for you cutting in: what the microphone hears over it is not taken for
+  something you said, so a program cannot speak a command to the
   assistant through your speakers. The Stop button and Escape still stop
   it. A reminder a program set is said the same way. The line can still
   reach another device listening nearby, such as the voice assistant of a

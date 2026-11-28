@@ -210,6 +210,30 @@ func TestRemindersA130BrainSetForProgramsAreKnownByTheRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The review of this fix: the same words under another name are the
+	// person's (the name on the line is the one the program gave).
+	sameWords, err := db.AddReminder(otherprograms.FromLineIn("", "Claude Code", "call the bank"), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// And a line a program set an hour before is not one written now.
+	if _, err := db.AddDeed(store.Deed{Tool: otherprograms.RemindTool, AskedBy: claude, Asked: "Reminder: water the plants",
+		Summary: "Another program set a reminder", Outcome: "done", CreatedAt: time.Now().Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+
+	later, err := db.AddReminder(otherprograms.FromLineIn("", claude, "water the plants"), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// One line on the record names one reminder, not every copy of it.
+	copied, err := db.AddReminder(otherprograms.FromLineIn("", claude, "call the bank"), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	cfg := config.Default()
 	cfg.Owner = "Alex"
 
@@ -237,7 +261,7 @@ func TestRemindersA130BrainSetForProgramsAreKnownByTheRecord(t *testing.T) {
 		t.Errorf("the reminder 1.3.0 set for a program stayed after its switch went off")
 	}
 
-	if !ids[mine.ID] || !ids[alike.ID] || len(left) != 2 {
+	if !ids[mine.ID] || !ids[alike.ID] || !ids[sameWords.ID] || !ids[later.ID] || !ids[copied.ID] || len(left) != 5 {
 		t.Errorf("the person's own reminders did not all stay: %+v", left)
 	}
 }

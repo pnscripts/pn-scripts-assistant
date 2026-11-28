@@ -185,7 +185,7 @@ against the code on 9 November 2026.
   reminders is also a way for a program to make the assistant speak. What
   is said for a program, a line or one of its reminders, is said with
   listening for you cutting in held, so what the microphone hears over it
-  is never taken for something you said; it can still reach another
+  is not taken for something you said; it can still reach another
   device listening nearby (the voice assistant of a phone), and it cannot
   be interrupted by voice, only with the Stop button or Escape. A
   thing you accepted is known from then on with "Told by another program"

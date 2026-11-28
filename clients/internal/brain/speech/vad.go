@@ -200,6 +200,14 @@ type Turn struct {
 	CutInAt int64
 
 	/*
+	 * HeardFrom is where in the file the recording stopped being a line
+	 * of another program, or zero. What was recorded over such a line is
+	 * not the person and is not transcribed with what they say after it
+	 * (review of 1.3.0, theirs.go).
+	 */
+	HeardFrom int64
+
+	/*
 	 * WasSteadyNoise marks a turn that crossed the level threshold without
 	 * ever sounding like a voice — a cooling fan, traffic, a passing lorry.
 	 *
@@ -464,6 +472,10 @@ func RecordTurnWaiting(
 			 * setting.
 			 */
 			if RoomIsTooLive() || CuttingInHeld() {
+				if CuttingInHeld() {
+					turn.HeardFrom = offset
+				}
+
 				started = time.Now()
 				recent = recent[:0]
 				echo = echo[:0]

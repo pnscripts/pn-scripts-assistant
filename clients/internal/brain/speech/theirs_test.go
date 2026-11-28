@@ -1,6 +1,7 @@
 package speech
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -64,5 +65,94 @@ func TestTheRecorderAsksBeforeLettingAnybodyCutIn(t *testing.T) {
 
 	if !strings.Contains(s[speaking:interrupt], "CuttingInHeld()") {
 		t.Error("the recorder lets what it hears over a line of another program start a turn")
+	}
+}
+
+// A line handed to the voice as another program's says so, and nothing
+// else does.
+func TestALineIsMarkedAsAnotherProgramsOnlyWhenItIs(t *testing.T) {
+	if IsTheirs(context.Background()) {
+		t.Error("an ordinary line counts as another program's")
+	}
+
+	if !IsTheirs(Theirs(context.Background())) {
+		t.Error("a line marked as another program's does not count as one")
+	}
+}
+
+/*
+ * The voice holds cutting in for another program's line only once it has
+ * its turn to speak: held while it waits, the person could not interrupt
+ * whatever had the turn, the assistant's own answer included (review of
+ * this fix).
+ */
+func TestTheVoiceHoldsCuttingInOnlyOnceItHasItsTurn(t *testing.T) {
+	source, err := os.ReadFile("speech.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := string(source)
+
+	at := strings.Index(s, "func SpeakAndWait(ctx context.Context, text string) error {")
+	if at < 0 {
+		t.Fatal("SpeakAndWait has moved; this test is out of date")
+	}
+
+	body := s[at:]
+	if end := strings.Index(body, "\nfunc "); end > 0 {
+		body = body[:end]
+	}
+
+	turn := strings.Index(body, "waitToSpeak(ctx)")
+	hold := strings.Index(body, "HoldCuttingIn()")
+
+	if turn < 0 || hold < 0 || hold < turn || !strings.Contains(body[turn:hold], "IsTheirs(ctx)") {
+		t.Error("SpeakAndWait does not hold cutting in for another program's line once it has its turn")
+	}
+}
+
+/*
+ * What was recorded while another program's line was said is not handed
+ * to the recogniser with what the person says after it (review of this
+ * fix): the turn is kept from where the line ended, or from where the
+ * person cut in if that was later.
+ */
+func TestWhatWasRecordedOverALineOfAnotherProgramIsNotTranscribed(t *testing.T) {
+	for _, c := range []struct {
+		turn  Turn
+		from  int64
+		cutIn bool
+	}{
+		{Turn{}, 0, false},
+		{Turn{HeardFrom: 9000}, 9000, false},
+		{Turn{CutInAt: 4000}, 4000, true},
+		{Turn{CutInAt: 4000, HeardFrom: 9000}, 9000, true},
+		{Turn{CutInAt: 12000, HeardFrom: 9000}, 12000, true},
+	} {
+		if from, cutIn := keptFrom(c.turn); from != c.from || cutIn != c.cutIn {
+			t.Errorf("%+v: kept from %d (cut in %v), want %d (%v)", c.turn, from, cutIn, c.from, c.cutIn)
+		}
+	}
+
+	source, err := os.ReadFile("vad.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := string(source)
+
+	held := strings.Index(s, "if RoomIsTooLive() || CuttingInHeld() {")
+	if held < 0 {
+		t.Fatal("the recorder's held branch has moved; this test is out of date")
+	}
+
+	branch := s[held:]
+	if end := strings.Index(branch, "continue"); end > 0 {
+		branch = branch[:end]
+	}
+
+	if !strings.Contains(branch, "turn.HeardFrom = offset") {
+		t.Error("the recorder keeps what it heard over another program's line in the turn")
 	}
 }

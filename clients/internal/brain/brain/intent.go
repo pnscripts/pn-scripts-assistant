@@ -323,17 +323,7 @@ func andTheRest(b *Brain) string {
  * list without what other programs told, which waits for its card.
  */
 func ownLessonsWaiting(b *Brain) (int, error) {
-	all, err := b.DB.CountPendingLessons()
-	if err != nil {
-		return 0, err
-	}
-
-	told, err := b.DB.CountLessonsMarked(learning.StatusProposed, otherprograms.Told)
-	if err != nil {
-		return 0, err
-	}
-
-	return all - told, nil
+	return b.DB.CountLessonsNotMarked(learning.StatusProposed, otherprograms.Told)
 }
 
 /*

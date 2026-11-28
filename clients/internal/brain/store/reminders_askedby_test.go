@@ -124,3 +124,18 @@ func TestNamingTheRemindersOfAnOlderVersionRunsOnce(t *testing.T) {
 		t.Errorf("the second time: named %d, asked about %d, %v", n, asked, err)
 	}
 }
+
+// What waits that is not marked is counted in one query, marks of every
+// other kind and no mark at all included.
+func TestLessonsNotMarkedAreCountedTogether(t *testing.T) {
+	d := open(t)
+
+	d.AddLesson(0, "a", "proposed", "told", "")
+	d.AddLesson(0, "b", "proposed", "high", "")
+	d.AddLesson(0, "c", "proposed", "", "")
+	d.AddLesson(0, "d", "rejected", "high", "")
+
+	if n, err := d.CountLessonsNotMarked("proposed", "told"); err != nil || n != 2 {
+		t.Errorf("not marked: %d, %v", n, err)
+	}
+}
