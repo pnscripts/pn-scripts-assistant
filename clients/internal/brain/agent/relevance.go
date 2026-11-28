@@ -38,13 +38,26 @@ var mentionsSomewhere = regexp.MustCompile(
  * list_models was picked for a question about a website.
  */
 var housekeeping = map[string][]string{
-	"list_models":    {"model", "models", "llm", "ollama"},
-	"set_appearance": {"colour", "color", "theme", "appearance", "look"},
-	"set_wake_word":  {"wake", "name", "call you", "called"},
-	"set_device":     {"device", "light", "lamp", "switch", "plug"},
-	"list_devices":   {"device", "light", "lamp", "switch", "plug"},
-	"look_at_screen": {"screen", "window", "showing", "display", "see this", "on my"},
-	"list_windows":   {"screen", "window", "open", "showing"},
+	/*
+	 * These carry Bulgarian too, by the same rule as the machine tools below:
+	 * stems that never sit inside an ordinary word. Not „тема", which is in
+	 * „системата"; not „изключи", which is in „изключително"; not „казваш"
+	 * alone, which is in „показваш"; not „викам", which is in „повикам".
+	 */
+	"list_models": {"model", "models", "llm", "ollama", "модел"},
+	"set_appearance": {"colour", "color", "theme", "appearance", "look",
+		"цвят", "цвета", "цветов", "тъмн", "светла тема", "светлата тема", "светъл режим",
+		"светлия режим", "външен вид", "външния вид", "изглед", "оформлени"},
+	"set_wake_word": {"wake", "name", "call you", "called",
+		"наричам", "се казваш", "името ти", "да те викам", "събужд"},
+	"set_device": {"device", "light", "lamp", "switch", "plug",
+		"устройств", "ламп", "крушк", "осветлени", "светлин", "щепсел"},
+	"list_devices": {"device", "light", "lamp", "switch", "plug",
+		"устройств", "ламп", "крушк", "осветлени", "светлин", "щепсел"},
+	"look_at_screen": {"screen", "window", "showing", "display", "see this", "on my",
+		"екран", "прозор", "дисплей", "монитор", "какво виждаш"},
+	"list_windows": {"screen", "window", "open", "showing",
+		"екран", "прозор", "отворен"},
 
 	/*
 	 * Driving the machine — the riskiest tools here, and the ones a small
@@ -113,21 +126,36 @@ var housekeeping = map[string][]string{
 	 * Each named by its own name as well, because a task's step is written
 	 * as "check it with game_check" and that has to be enough to offer it.
 	 */
-	"hire_agent":           {"hire", "expert", "specialist", "someone who", "somebody who", "наеми", "hire_agent"},
-	"confirm_hire":         {"hire", "permanent", "one task", "task only", "постоянно", "confirm_hire"},
-	"plan_project":         {"make me", "build me", "create a", "make a", "build a", "game", "project", "novel", "book", " api", "website", "plan the", "plan_project"},
-	"start_project":        {"start", "go ahead", "project", "start_project"},
-	"inspect_project":      {"folder", "project", "directory", "inspect", "inspect_project"},
-	"check_requirements":   {"need", "install", "requirement", "installed", "version", "engine", "check_requirements"},
-	"install_requirement":  {"install", "инсталирай", "install_requirement"},
-	"game_engines":         {"game", "engine", "godot", "unity", "unreal", "three", "game_engines"},
-	"game_docs":            {"game", "godot", "three", "unity", "unreal", "documentation", "docs", "game_docs"},
-	"game_check":           {"game", "godot", "three", "unity", "unreal", "game_check"},
-	"game_build":           {"game", "export", "smoke", "game_build"},
-	"list_integrations":    {"integration", "mcp", "list_integrations"},
-	"activate_integration": {"integration", "mcp", "activate_integration"},
-	"read_integration":     {"integration", "mcp", "read_integration"},
-	"acquire_integration":  {"integration", "mcp", "connector", "plugin", "acquire_integration"},
+	"hire_agent": {"hire", "expert", "specialist", "someone who", "somebody who", "hire_agent",
+		"наеми", "назначи", "експерт", "специалист"},
+	"confirm_hire": {"hire", "permanent", "one task", "task only", "confirm_hire",
+		"постоянно", "само за задачата", "за тази задача", "за една задача"},
+	"plan_project": {"make me", "build me", "create a", "make a", "build a", "game", "project", "novel", "book", " api", "website", "plan the", "plan_project",
+		"игр", "проект", "роман ", "романа", "романи", "книг", "сайт", "приложение", "планирай"},
+	"start_project": {"start", "go ahead", "project", "start_project",
+		"започни", "започвай", "проект"},
+	"inspect_project": {"folder", "project", "directory", "inspect", "inspect_project",
+		"папк", "проект", "директори", "разгледай"},
+	"check_requirements": {"need", "install", "requirement", "installed", "version", "engine", "check_requirements",
+		"нужн", "изискван", "инсталир", "верси", "енджин", "двигател"},
+	"install_requirement": {"install", "install_requirement",
+		"инсталирай", "инсталирам", "инсталиране"},
+	"game_engines": {"game", "engine", "godot", "unity", "unreal", "three", "game_engines",
+		"игр", "енджин", "двигател"},
+	"game_docs": {"game", "godot", "three", "unity", "unreal", "documentation", "docs", "game_docs",
+		"игр", "документаци"},
+	"game_check": {"game", "godot", "three", "unity", "unreal", "game_check",
+		"игр"},
+	"game_build": {"game", "export", "smoke", "game_build",
+		"игр", "експорт", "изнеси", "билд"},
+	"list_integrations": {"integration", "mcp", "list_integrations",
+		"интеграци", "конектор"},
+	"activate_integration": {"integration", "mcp", "activate_integration",
+		"интеграци", "конектор"},
+	"read_integration": {"integration", "mcp", "read_integration",
+		"интеграци"},
+	"acquire_integration": {"integration", "mcp", "connector", "plugin", "acquire_integration",
+		"интеграци", "конектор", "плъгин", "приставк"},
 }
 
 // mentions reports whether any of the cues appears in the message.

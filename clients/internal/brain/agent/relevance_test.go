@@ -290,3 +290,116 @@ func TestBulgarianConversationIsNotOfferedTheToolsForChangingThings(t *testing.T
 		}
 	}
 }
+
+// housekeepingTools is every tool about the program itself and the
+// organisation's own, besides the ones that only look.
+func housekeepingTools() []llm.ToolSpec {
+	out := allTools()
+	for _, n := range []string{
+		"hire_agent", "confirm_hire", "plan_project", "start_project", "inspect_project",
+		"check_requirements", "install_requirement", "game_engines", "game_docs",
+		"game_check", "game_build", "list_integrations", "activate_integration",
+		"read_integration", "acquire_integration",
+	} {
+		out = append(out, llm.ToolSpec{Name: n})
+	}
+
+	return out
+}
+
+/*
+ * Asked in Bulgarian, the tools about the program itself are offered too.
+ *
+ * After the machine tools learnt Bulgarian, these still had English cues
+ * only: „Какво има на екрана ми?" was offered no look_at_screen and the
+ * assistant could only say it cannot see the screen, while "what is on my
+ * screen?" was offered it. Each request here was withheld its tool before
+ * the Bulgarian cues, but three the lists already knew („наеми",
+ * „постоянно", „инсталирай"), kept so they stay known.
+ */
+func TestABulgarianRequestIsOfferedTheHousekeepingToolItAsksFor(t *testing.T) {
+	for _, c := range []struct{ asked, want string }{
+		{"Какви модели са инсталирани?", "list_models"},
+		{"Кой модел ползваш?", "list_models"},
+		{"Смени цвета на тъмна тема", "set_appearance"},
+		{"Включи тъмния режим", "set_appearance"},
+		{"Искам друг външен вид", "set_appearance"},
+		{"Искам да те наричам Мира", "set_wake_word"},
+		{"Как се казваш?", "set_wake_word"},
+		{"Включи лампата в хола", "set_device"},
+		{"Изгаси осветлението", "set_device"},
+		{"Кои устройства имам вкъщи?", "list_devices"},
+		{"Какво има на екрана ми?", "look_at_screen"},
+		{"Погледни този прозорец", "look_at_screen"},
+		{"КАКВО ИМА НА ЕКРАНА?", "look_at_screen"},
+		{"Кои прозорци са отворени?", "list_windows"},
+		{"Наеми специалист по счетоводство", "hire_agent"},
+		{"Нужен ми е експерт по Godot", "hire_agent"},
+		{"Само за тази задача, не постоянно", "confirm_hire"},
+		{"Направи ми игра за космоса", "plan_project"},
+		{"Напиши роман за дракони", "plan_project"},
+		{"Започни проекта", "start_project"},
+		{"Разгледай папката на проекта", "inspect_project"},
+		{"Какво е нужно, за да тръгне това?", "check_requirements"},
+		{"Инсталирай Godot", "install_requirement"},
+		{"Кои двигатели за игри имам?", "game_engines"},
+		{"Покажи документацията за играта", "game_docs"},
+		{"Провери играта", "game_check"},
+		{"Изнеси играта за Windows", "game_build"},
+		{"Кои интеграции имам?", "list_integrations"},
+		{"Включи интеграцията за пощата", "activate_integration"},
+		{"Прочети от интеграцията", "read_integration"},
+		{"Намери ми приставка за календара", "acquire_integration"},
+	} {
+		if !offered(Choosing{}.choose(housekeepingTools(), c.asked, nil))[c.want] {
+			t.Errorf("%s was withheld from %q, which plainly asks for it", c.want, c.asked)
+		}
+	}
+}
+
+/*
+ * A Bulgarian conversation is not offered them either.
+ *
+ * The same guard as for the machine tools: the Bulgarian cues are stems
+ * matched inside words, so each conversation here holds a word one of them
+ * could hide in if it were cut too short („системата" holds „тема",
+ * „изключително" holds „изключи", „показваш" holds „казваш", „романтичен"
+ * holds „роман", „повикам" holds „викам").
+ */
+func TestBulgarianConversationIsNotOfferedTheHousekeepingTools(t *testing.T) {
+	quiet := []string{"list_models", "set_appearance", "set_wake_word", "set_device",
+		"list_devices", "look_at_screen", "list_windows",
+		"hire_agent", "confirm_hire", "plan_project", "start_project", "inspect_project",
+		"check_requirements", "install_requirement", "game_engines", "game_docs",
+		"game_check", "game_build", "list_integrations", "activate_integration",
+		"read_integration", "acquire_integration"}
+
+	for _, chat := range []string{
+		"Кажи здравей с четири думи.",
+		"С две изречения, с какво можеш да ми помогнеш?",
+		"Добър вечер",
+		"Как си днес?",
+		"Слушаш ли всеки път, когато те повикам?",
+		"Какво мислиш за това?",
+		"Какво е времето в София?",
+		"Здравей, разкажи ми виц",
+		"Благодаря, това е всичко",
+		"Как работи системата на гласуване?",
+		"Това е изключително интересно!",
+		"Показваш ли ми как се прави баница?",
+		"Обичам романтичните филми",
+		"Цветята в градината цъфтят",
+		"Мога ли да те попитам нещо?",
+		"Колко е часът?",
+		"Давай да поговорим за нещо друго",
+	} {
+		got := offered(Choosing{}.choose(housekeepingTools(), chat, nil))
+
+		for _, tool := range quiet {
+			if got[tool] {
+				t.Errorf("%s was offered for %q, which asks for nothing of the sort",
+					tool, chat)
+			}
+		}
+	}
+}

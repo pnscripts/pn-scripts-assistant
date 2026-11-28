@@ -11,6 +11,15 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Asked in Bulgarian, it looks at the screen and minds its own settings.**
+  The screen and the open windows, the models, the colours and the dark
+  mode, the name it answers to, the lamps and other devices, and the
+  organisation's own work (hiring, projects, games, integrations) were
+  offered to the model only for English words, so „Какво има на екрана
+  ми?" got an answer that it cannot see the screen. These requests are now
+  understood in Bulgarian too, and Bulgarian small talk still gets none of
+  these tools.
+
 - **Asked in Bulgarian, it can act on the computer.** Writing or changing a
   file, running a command, typing, clicking, scrolling, opening a program,
   work in the background and the decisions waiting for you were offered to
