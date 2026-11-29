@@ -89,9 +89,17 @@ var housekeeping = map[string][]string{
 	 * „Оправих се от настинката", „изпълни" in „изпълнителят", „запази" in
 	 * „Запазих маса", „чака" in „Почакай малко" (review of 1.3.1). Those are
 	 * written with a space on both sides, " оправи ", and match the whole
-	 * word only (see mentions). „команд" and „конзол" are gone: „команда" is
-	 * also a team, „конзола" a games console; the command line and the
-	 * terminal are named by what is said about them.
+	 * word only (see mentions). „оправи" is also "he fixed": „Той оправи
+	 * колата" tells of the past, so a word that is a past tense as well
+	 * (pastAlike) counts only where a command stands. Words that named the
+	 * subject loosely went too (review of 1.3.1): „фонов" was in „фонова
+	 * музика", „бутон" in „бутона на асансьора", „файл" in „профайла";
+	 * „междувременно" and „докато аз" tell a story as readily as they ask for
+	 * one, and every Bulgarian click is asked for with its verb. „чакащ" was
+	 * in „много чакащи": decide_waiting is asked for with a decision.
+	 * „команд" and „конзол" are gone: „команда" is also a team, „конзола" a
+	 * games console; the command line and the terminal are named by what is
+	 * said about them.
 	 */
 	/*
 	 * Changing things on the machine, which nothing conversational needs.
@@ -108,7 +116,7 @@ var housekeeping = map[string][]string{
 	 * is shown is the part that can be relied on.
 	 */
 	"write_file": {"write", "save", "create", "file", "note down", "put that in",
-		" запиши ", " запишете ", " запази ", " запазете ", " съхрани ", " създай ", "файл"},
+		" запиши ", " запишете ", " запази ", " запазете ", " съхрани ", " създай ", " файл "},
 	"edit_file": {"edit", "change", "replace", "fix", "update", "modify",
 		" редактирай ", " редактирайте ", " промени ", " смени ", " замени ", " поправи ", " оправи ",
 		" обнови ", " актуализирай "},
@@ -117,22 +125,23 @@ var housekeeping = map[string][]string{
 		" инсталирай "},
 
 	"do_in_background": {"background", "meanwhile", "while you", "later", "keep going",
-		"заден план", "фонов", "междувременно", "докато ти", "докато аз", " продължавай "},
+		"заден план", "фонов режим", " фоново ", "докато ти", " продължавай "},
 	"list_background": {"background", "running", "jobs", "still going", "progress",
-		"заден план", "фонов", "още върви", "върви още", "още работи", "напредък", "прогрес"},
+		"заден план", "фонов режим", " фоново ", "още върви", "върви още", "още работи", "напредък", "прогрес"},
 	"stop_background": {"stop", "cancel", "abort", "kill",
 		" спри ", " отмени ", " прекрати ", " прекъсни "},
 
 	"type_text": {"type", "typing", "write in", "enter", "fill in", "input",
 		" въведи ", " впиши ", " попълни ", " напиши в ", " напечатай "},
 	"click": {"click", "press", "button", "tap", "select",
-		" кликни ", " щракни ", " цъкни ", " натисни ", "бутон", " докосни "},
+		" кликни ", " щракни ", " цъкни ", " натисни ", " докосни "},
 	"scroll": {"scroll", "page down", "page up", "scroll down", "scroll up",
 		" превърти ", "скрол", "страница надолу", "страница нагоре"},
 	"open_app": {"open", "launch", "start ", "run ",
 		" отвори ", " стартирай ", " пусни "},
-	"decide_waiting": {"waiting", "approve", "decision", "чакащ", " одобри ", " одобрявам "},
-	"list_waiting":   {"waiting", "approve", "decision", "чакащ", " чака ", "одобр"},
+	"decide_waiting": {"waiting", "approve", "decision", " одобри ", " одобрявам ", " отхвърли ", " откажи "},
+	"list_waiting": {"waiting", "approve", "decision", " чакащо ", " чакащото ", " чакащите ", " чака ",
+		"одобрени", " одобря ", " одобриш "},
 
 	/*
 	 * The organisation's own: hiring, projects, engines, integrations.
@@ -173,34 +182,79 @@ var housekeeping = map[string][]string{
 }
 
 /*
+ * pastAlike are the imperatives a cue names that are also a past tense.
+ *
+ * „Оправи" asks for a fix and „той оправи" says that he made one; „одобри"
+ * is "approve" and "approved". Such a word is read as a command only where a
+ * command stands (see heard.commands); everywhere else it tells of somebody
+ * else, and the tool for changing things is not offered.
+ */
+var pastAlike = map[string]bool{
+	"оправи": true, "поправи": true, "промени": true, "смени": true, "замени": true,
+	"обнови": true, "одобри": true, "отхвърли": true, "запази": true, "съхрани": true,
+	"изпълни": true, "отвори": true, "отмени": true, "прекрати": true, "попълни": true,
+	"превърти": true,
+}
+
+// leads are the words a command may stand behind: „моля, оправи", „сега
+// оправи".
+var leads = map[string]bool{
+	"моля": true, "сега": true, "хайде": true, "айде": true, "просто": true,
+	"веднага": true, "първо": true, "пак": true, "отново": true, "също": true, "ей": true,
+}
+
+// joiners join a command to the one before it: „отвори файла и оправи
+// грешката". Behind one of them a word is a command only when a command
+// came first; „Тя отвори вратата и оправи леглото" has none.
+var joiners = map[string]bool{"и": true, "после": true, "тогава": true, "а": true, "или": true}
+
+/*
+ * imperatives are the first words of the whole-word cues that are
+ * imperatives, by their Bulgarian endings (-и, -й, -ете, -йте): what a
+ * joiner looks back for.
+ */
+var imperatives = func() map[string]bool {
+	out := map[string]bool{}
+
+	for _, cues := range housekeeping {
+		for _, cue := range cues {
+			if !whole(cue) {
+				continue
+			}
+
+			first := strings.Fields(cue)[0]
+			if strings.HasSuffix(first, "и") || strings.HasSuffix(first, "й") ||
+				strings.HasSuffix(first, "ете") || strings.HasSuffix(first, "йте") {
+				out[first] = true
+			}
+		}
+	}
+
+	return out
+}()
+
+/*
  * mentions reports whether any of the cues appears in the message.
  *
- * A cue with a space on both sides, " оправи ", is a whole word: it is
- * looked for in the message with every character that is not a letter or a
- * digit turned into a space and a space added at both ends, so „Оправи
- * го!" and „оправи." match it and „Оправих" does not. Any other cue is
- * looked for as it is written, inside words too.
+ * A cue with a space on both sides, " оправи ", is a whole word: „Оправи
+ * го!" and „оправи." match it and „Оправих" does not. A whole word that is
+ * a past tense as well matches only where it is read as a command. Any
+ * other cue is looked for as it is written, inside words too.
  */
 func mentions(text string, cues []string) bool {
-	words := ""
+	var said *heard
 
 	for _, cue := range cues {
 		if cue == "" {
 			continue
 		}
 
-		if len(cue) > 2 && strings.HasPrefix(cue, " ") && strings.HasSuffix(cue, " ") {
-			if words == "" {
-				words = " " + strings.Map(func(r rune) rune {
-					if unicode.IsLetter(r) || unicode.IsDigit(r) {
-						return r
-					}
-
-					return ' '
-				}, text) + " "
+		if whole(cue) {
+			if said == nil {
+				said = hear(text)
 			}
 
-			if strings.Contains(words, cue) {
+			if said.holds(strings.Fields(cue)) {
 				return true
 			}
 
@@ -208,6 +262,132 @@ func mentions(text string, cues []string) bool {
 		}
 
 		if strings.Contains(text, cue) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// whole reports whether a cue is a whole word or words: a space on both
+// sides.
+func whole(cue string) bool {
+	return len(cue) > 2 && strings.HasPrefix(cue, " ") && strings.HasSuffix(cue, " ")
+}
+
+/*
+ * heard is a message as its words: for each, whether a clause begins before
+ * it (the start, a line break, any punctuation but a hyphen or an
+ * apostrophe) and whether it is read as a command.
+ */
+type heard struct {
+	words   []string
+	begins  []bool
+	command []bool
+}
+
+func hear(text string) *heard {
+	h := &heard{}
+
+	var word []rune
+
+	begins := true
+
+	keep := func() {
+		if len(word) == 0 {
+			return
+		}
+
+		h.words = append(h.words, string(word))
+		h.begins = append(h.begins, begins)
+		word = word[:0]
+		begins = false
+	}
+
+	for _, r := range text {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			word = append(word, r)
+		case r == '\n' || r == '\r':
+			keep()
+			begins = true
+		case unicode.IsSpace(r):
+			keep()
+		default:
+			keep()
+
+			if r != '-' && r != '\'' && r != '’' {
+				begins = true
+			}
+		}
+	}
+
+	keep()
+
+	h.command = h.commands()
+
+	return h
+}
+
+/*
+ * commands reads each imperative as a command or not.
+ *
+ * One that is not a past tense as well is always a command. One that is, is
+ * a command at the start of a clause (and not asked about: „Оправи ли
+ * колата?" is "did he fix the car?"), behind a lead word, or behind a joiner
+ * when a command came before it. „Той оправи колата", „Кой промени
+ * паролата?" and „Вчера майка ми попълни декларацията" are not.
+ */
+func (h *heard) commands() []bool {
+	out := make([]bool, len(h.words))
+	before := false
+
+	for i, w := range h.words {
+		if !imperatives[w] && !pastAlike[w] {
+			continue
+		}
+
+		is := true
+
+		if pastAlike[w] {
+			asked := i+1 < len(h.words) && h.words[i+1] == "ли" && !h.begins[i+1]
+
+			joined := !h.begins[i] && i > 0 && (joiners[h.words[i-1]] ||
+				h.words[i-1] == "това" && i > 1 && h.words[i-2] == "след" && !h.begins[i-1])
+
+			is = !asked && (h.begins[i] ||
+				!h.begins[i] && i > 0 && leads[h.words[i-1]] ||
+				joined && before)
+		}
+
+		if is {
+			out[i] = true
+			before = true
+		}
+	}
+
+	return out
+}
+
+// holds reports whether the words appear one after the other, the first
+// read as a command when it is a past tense as well.
+func (h *heard) holds(cue []string) bool {
+	if len(cue) == 0 {
+		return false
+	}
+
+	for i := 0; i+len(cue) <= len(h.words); i++ {
+		match := true
+
+		for j, part := range cue {
+			if h.words[i+j] != part {
+				match = false
+
+				break
+			}
+		}
+
+		if match && (!pastAlike[cue[0]] || h.command[i]) {
 			return true
 		}
 	}
