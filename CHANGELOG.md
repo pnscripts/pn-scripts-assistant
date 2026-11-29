@@ -9,7 +9,12 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
-## Unreleased
+## 1.3.1 (2026-11-29)
+
+Before updating: close the assistant and start it again after the update.
+The two tidies below (the commands 1.3.0 wrote on the record, and who set
+the reminders 1.3.0 set for other programs) run once, when the new program
+first opens your brain.
 
 - **What other programs hand over stays theirs, and yours stays yours.**
   "Discard them all", said or typed, also threw away what another program
