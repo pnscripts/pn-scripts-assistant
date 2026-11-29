@@ -249,6 +249,13 @@ func TestABulgarianRequestIsOfferedTheToolItAsksFor(t *testing.T) {
 		{"ОТВОРИ FIREFOX", "open_app"},
 		{"Одобри това, което чака", "decide_waiting"},
 		{"Какво чака одобрение от мен?", "list_waiting"},
+		{"Одобрявам го", "decide_waiting"},
+		{"Покажи чакащите решения", "list_waiting"},
+		{"Отвори Firefox, моля.", "open_app"},
+		{"Спри!", "stop_background"},
+		{"Изпълни ls в командния ред", "run_command"},
+		{"Пусни го в терминала", "run_command"},
+		{"Обнови README.md", "edit_file"},
 	} {
 		if !offered(Choosing{}.choose(machineTools(), c.asked, nil))[c.want] {
 			t.Errorf("%s was withheld from %q, which plainly asks for it", c.want, c.asked)
@@ -279,6 +286,22 @@ func TestBulgarianConversationIsNotOfferedTheToolsForChangingThings(t *testing.T
 		"Какво е времето в София?",
 		"Здравей, разкажи ми виц",
 		"Благодаря, това е всичко",
+		// Each of these holds a form of a word a cue was cut from (review of 1.3.1).
+		"Почакай малко, ще помисля.",
+		"Чакам автобуса.",
+		"Утре съм в командировка.",
+		"Купих си нова конзола.",
+		"Кой е изпълнителят на тази песен?",
+		"Стигнахме на летищен терминал 2.",
+		"Какво мислиш за промените в климата?",
+		"Оправих се от настинката.",
+		"Запазих маса в ресторанта.",
+		"Ще ти пиша по-късно.",
+		"Отворих прозореца, горещо е.",
+		"Отменихме срещата.",
+		"Редактирах снимките от почивката.",
+		"Попълних анкетата вчера.",
+		"Отборът ни е страхотна команда.",
 	} {
 		got := offered(Choosing{}.choose(machineTools(), chat, nil))
 
@@ -328,6 +351,7 @@ func TestABulgarianRequestIsOfferedTheHousekeepingToolItAsksFor(t *testing.T) {
 		{"Как се казваш?", "set_wake_word"},
 		{"Включи лампата в хола", "set_device"},
 		{"Изгаси осветлението", "set_device"},
+		{"Включи светлината в кухнята", "set_device"},
 		{"Кои устройства имам вкъщи?", "list_devices"},
 		{"Какво има на екрана ми?", "look_at_screen"},
 		{"Погледни този прозорец", "look_at_screen"},
@@ -392,6 +416,7 @@ func TestBulgarianConversationIsNotOfferedTheHousekeepingTools(t *testing.T) {
 		"Мога ли да те попитам нещо?",
 		"Колко е часът?",
 		"Давай да поговорим за нещо друго",
+		"Светлината днес е прекрасна.",
 	} {
 		got := offered(Choosing{}.choose(housekeepingTools(), chat, nil))
 
@@ -401,5 +426,28 @@ func TestBulgarianConversationIsNotOfferedTheHousekeepingTools(t *testing.T) {
 					tool, chat)
 			}
 		}
+	}
+}
+
+/*
+ * A cue written with a space on both sides is a whole word.
+ *
+ * The Bulgarian imperative is the stem of the past tense: „оправи" sits in
+ * „оправих", so those cues match the word alone, whatever stands beside it.
+ */
+func TestAWholeWordCueMatchesOnlyTheWord(t *testing.T) {
+	cue := []string{" оправи "}
+	for _, text := range []string{"оправи го!", "моля, оправи.", "оправи", "„оправи“ това", "оправи\nфайла"} {
+		if !mentions(text, cue) {
+			t.Errorf("%q holds the word оправи and was not matched", text)
+		}
+	}
+	for _, text := range []string{"оправих се", "поправи го", "оправията", ""} {
+		if mentions(text, cue) {
+			t.Errorf("%q was matched by the whole word оправи", text)
+		}
+	}
+	if !mentions("запазих", []string{"запаз"}) {
+		t.Error("a cue without spaces stopped matching inside words")
 	}
 }

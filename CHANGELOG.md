@@ -30,8 +30,8 @@ whenever something visible changed.
   organisation's own work (hiring, projects, games, integrations) were
   offered to the model only for English words, so „Какво има на екрана
   ми?" got an answer that it cannot see the screen. These requests are now
-  understood in Bulgarian too, and Bulgarian small talk still gets none of
-  these tools.
+  understood in Bulgarian too, and Bulgarian small talk is not offered
+  them.
 
 - **Asked in Bulgarian, it can act on the computer.** Writing or changing a
   file, running a command, typing, clicking, scrolling, opening a program,
@@ -39,7 +39,10 @@ whenever something visible changed.
   the model only when the request had English words in it, so „Запиши файл
   notes.txt с покупките" got an answer that it cannot write files. These
   requests are now understood in Bulgarian too, and a Bulgarian greeting is
-  still answered as a greeting, without an approval nobody asked for.
+  still answered as a greeting, without an approval nobody asked for. A
+  request is told by the whole word of the command, so „Оправих се от
+  настинката" or „Запазих маса" is offered nothing, and „Почакай" said
+  while a decision waits for you never offers the tool that decides it.
 
 - **The command behind an action stays in the window.** 1.3.0 wrote the
   command of every action you wrote for other programs into "What I did",

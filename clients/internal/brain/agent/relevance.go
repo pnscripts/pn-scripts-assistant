@@ -3,6 +3,7 @@ package agent
 import (
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 /*
@@ -51,9 +52,11 @@ var housekeeping = map[string][]string{
 	"set_wake_word": {"wake", "name", "call you", "called",
 		"наричам", "се казваш", "името ти", "да те викам", "събужд"},
 	"set_device": {"device", "light", "lamp", "switch", "plug",
-		"устройств", "ламп", "крушк", "осветлени", "светлин", "щепсел"},
+		"устройств", "ламп", "крушк", "осветлени", "щепсел",
+		"включи светлината", "изгаси светлината", "загаси светлината", "пусни светлината", "светлината в"},
 	"list_devices": {"device", "light", "lamp", "switch", "plug",
-		"устройств", "ламп", "крушк", "осветлени", "светлин", "щепсел"},
+		"устройств", "ламп", "крушк", "осветлени", "щепсел",
+		"включи светлината", "изгаси светлината", "загаси светлината", "пусни светлината", "светлината в"},
 	"look_at_screen": {"screen", "window", "showing", "display", "see this", "on my",
 		"екран", "прозор", "дисплей", "монитор", "какво виждаш"},
 	"list_windows": {"screen", "window", "open", "showing",
@@ -80,6 +83,15 @@ var housekeeping = map[string][]string{
 	 * with \b, which is ASCII only), so each is long enough not to appear
 	 * inside an ordinary word of conversation: "пиш" would offer a file write
 	 * to „пишеш ли ми", "чет" to every „четири".
+	 *
+	 * A Bulgarian command is mostly an imperative, and the imperative is the
+	 * stem of the past tense and of the nouns made from it: „оправи" sits in
+	 * „Оправих се от настинката", „изпълни" in „изпълнителят", „запази" in
+	 * „Запазих маса", „чака" in „Почакай малко" (review of 1.3.1). Those are
+	 * written with a space on both sides, " оправи ", and match the whole
+	 * word only (see mentions). „команд" and „конзол" are gone: „команда" is
+	 * also a team, „конзола" a games console; the command line and the
+	 * terminal are named by what is said about them.
 	 */
 	/*
 	 * Changing things on the machine, which nothing conversational needs.
@@ -96,29 +108,31 @@ var housekeeping = map[string][]string{
 	 * is shown is the part that can be relied on.
 	 */
 	"write_file": {"write", "save", "create", "file", "note down", "put that in",
-		"запиши", "запази", "съхрани", "създай", "файл"},
+		" запиши ", " запишете ", " запази ", " запазете ", " съхрани ", " създай ", "файл"},
 	"edit_file": {"edit", "change", "replace", "fix", "update", "modify",
-		"редактир", "промени", "смени", "замени", "поправи", "оправи", "обнови", "актуализир"},
+		" редактирай ", " редактирайте ", " промени ", " смени ", " замени ", " поправи ", " оправи ",
+		" обнови ", " актуализирай "},
 	"run_command": {"run", "execute", "command", "terminal", "shell", "install",
-		"изпълни", "пусни", "команд", "терминал", "конзол", "инсталирай"},
+		" изпълни ", " изпълнете ", " пусни ", "командния ред", "команден ред", "в терминала", "в конзолата",
+		" инсталирай "},
 
 	"do_in_background": {"background", "meanwhile", "while you", "later", "keep going",
-		"заден план", "фонов", "междувременно", "докато ти", "докато аз", "по-късно", "продължавай"},
+		"заден план", "фонов", "междувременно", "докато ти", "докато аз", " продължавай "},
 	"list_background": {"background", "running", "jobs", "still going", "progress",
 		"заден план", "фонов", "още върви", "върви още", "още работи", "напредък", "прогрес"},
 	"stop_background": {"stop", "cancel", "abort", "kill",
-		"спри", "отмени", "прекрати", "прекъсни"},
+		" спри ", " отмени ", " прекрати ", " прекъсни "},
 
 	"type_text": {"type", "typing", "write in", "enter", "fill in", "input",
-		"въведи", "впиши", "попълни", "напиши в", "напечатай"},
+		" въведи ", " впиши ", " попълни ", " напиши в ", " напечатай "},
 	"click": {"click", "press", "button", "tap", "select",
-		"кликни", "щракни", "цъкни", "натисни", "бутон", "докосни"},
+		" кликни ", " щракни ", " цъкни ", " натисни ", "бутон", " докосни "},
 	"scroll": {"scroll", "page down", "page up", "scroll down", "scroll up",
-		"превърти", "скрол", "страница надолу", "страница нагоре"},
+		" превърти ", "скрол", "страница надолу", "страница нагоре"},
 	"open_app": {"open", "launch", "start ", "run ",
-		"отвори", "стартирай", "пусни "},
-	"decide_waiting": {"waiting", "approve", "decision", "чака", "одобр"},
-	"list_waiting":   {"waiting", "approve", "decision", "чака", "одобр"},
+		" отвори ", " стартирай ", " пусни "},
+	"decide_waiting": {"waiting", "approve", "decision", "чакащ", " одобри ", " одобрявам "},
+	"list_waiting":   {"waiting", "approve", "decision", "чакащ", " чака ", "одобр"},
 
 	/*
 	 * The organisation's own: hiring, projects, engines, integrations.
@@ -158,10 +172,42 @@ var housekeeping = map[string][]string{
 		"интеграци", "конектор", "плъгин", "приставк"},
 }
 
-// mentions reports whether any of the cues appears in the message.
+/*
+ * mentions reports whether any of the cues appears in the message.
+ *
+ * A cue with a space on both sides, " оправи ", is a whole word: it is
+ * looked for in the message with every character that is not a letter or a
+ * digit turned into a space and a space added at both ends, so „Оправи
+ * го!" and „оправи." match it and „Оправих" does not. Any other cue is
+ * looked for as it is written, inside words too.
+ */
 func mentions(text string, cues []string) bool {
+	words := ""
+
 	for _, cue := range cues {
-		if cue != "" && strings.Contains(text, cue) {
+		if cue == "" {
+			continue
+		}
+
+		if len(cue) > 2 && strings.HasPrefix(cue, " ") && strings.HasSuffix(cue, " ") {
+			if words == "" {
+				words = " " + strings.Map(func(r rune) rune {
+					if unicode.IsLetter(r) || unicode.IsDigit(r) {
+						return r
+					}
+
+					return ' '
+				}, text) + " "
+			}
+
+			if strings.Contains(words, cue) {
+				return true
+			}
+
+			continue
+		}
+
+		if strings.Contains(text, cue) {
 			return true
 		}
 	}
