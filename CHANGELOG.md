@@ -9,6 +9,18 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## Unreleased
+
+- **A story told in Bulgarian is not taken for a request.** Many Bulgarian
+  verbs are a request and a past tense in one word: „Той оправи колата"
+  ("he fixed the car") was offered the tool for editing a file, and „Шефът
+  одобри отпуската ми" ("the boss approved my leave") the one for deciding
+  what waits. Such a word now counts as a request only at the start of a
+  sentence, after a name and a comma, after „моля" or „сега", or joined to
+  another request. Words that named a subject loosely („много чакащи",
+  „фонова музика", „бутона на асансьора", „профайла", „междувременно")
+  offer nothing any more.
+
 ## 1.3.1 (2026-11-29)
 
 Before updating: close the assistant and start it again after the update.

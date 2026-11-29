@@ -451,3 +451,99 @@ func TestAWholeWordCueMatchesOnlyTheWord(t *testing.T) {
 		t.Error("a cue without spaces stopped matching inside words")
 	}
 }
+
+/*
+ * A Bulgarian past tense is not taken for a command.
+ *
+ * Most Bulgarian imperatives a cue names are also the past tense said of
+ * somebody else: „оправи" is "fix it" and "he fixed", „одобри" is "approve"
+ * and "approved". Through 1.3.1 „Той оправи колата" was offered edit_file
+ * and „Шефът одобри отпуската ми" decide_waiting, the tool that carries out
+ * what waits. Other words named the subject loosely: „чакащ" sat in „много
+ * чакащи", „фонов" in „фонова музика", „бутон" in „бутона на асансьора",
+ * „файл" in „профайла", and „междувременно" and „докато аз" told a story
+ * as readily as they asked for one (review of 1.3.1).
+ */
+func TestABulgarianPastTenseIsNotACommand(t *testing.T) {
+	changing := []string{"write_file", "edit_file", "run_command",
+		"do_in_background", "list_background", "stop_background",
+		"type_text", "click", "scroll", "open_app", "decide_waiting", "list_waiting"}
+
+	for _, story := range []string{
+		"Той оправи колата.",
+		"Шефът одобри отпуската ми.",
+		"Тя отвори вратата и оправи леглото.",
+		"Иван смени гумите вчера.",
+		"Колегата запази маса за петък.",
+		"Оправи ли колата?",
+		"Кой промени паролата?",
+		"Вчера майка ми попълни данъчната декларация.",
+		"Тя изпълни обещанието си.",
+		"Той дойде, после отмени срещата.",
+		"Директорът прекрати договора.",
+		"Има много чакащи на опашката.",
+		"Междувременно валеше дъжд.",
+		"Докато аз бях в Испания, тук валеше.",
+		"Пуснаха фонова музика в магазина.",
+		"Натиснах бутона на асансьора.",
+		"Изпратих ти файла по пощата.",
+		"Обнових си профайла.",
+	} {
+		got := offered(Choosing{}.choose(machineTools(), story, nil))
+
+		for _, risky := range changing {
+			if got[risky] {
+				t.Errorf("%s was offered for %q, which tells of the past and asks for nothing",
+					risky, story)
+			}
+		}
+	}
+}
+
+/*
+ * The same words are still a command where a command stands.
+ *
+ * At the start of a sentence, after a name and a comma, after „моля" or
+ * „сега", and after „и" or „после" that join it to another command, the
+ * word is the imperative. The ones the narrower cues replaced are asked
+ * for by their own phrases.
+ */
+func TestTheSameBulgarianWordIsACommandWhereACommandStands(t *testing.T) {
+	for _, c := range []struct{ asked, want string }{
+		{"Отвори файла и оправи грешката", "edit_file"},
+		{"Моля, оправи грешката в config.yaml", "edit_file"},
+		{"Моля оправи грешката", "edit_file"},
+		{"Мира, оправи файла", "edit_file"},
+		{"Сега одобри чакащото", "decide_waiting"},
+		{"Отхвърли това, което чака", "decide_waiting"},
+		{"Откажи чакащото", "decide_waiting"},
+		{"Отвори Firefox, после превърти надолу", "scroll"},
+		{"Отвори Firefox и след това попълни формуляра", "type_text"},
+		{"Сложи го в нов файл с име бележки.txt", "write_file"},
+		{"Направи го във фонов режим", "do_in_background"},
+		{"Направи го фоново", "do_in_background"},
+		{"Какво още върви във фонов режим?", "list_background"},
+		{"Има ли нещо чакащо?", "list_waiting"},
+		{"Покажи чакащите решения", "list_waiting"},
+		{"Запази това в бележки.txt", "write_file"},
+	} {
+		if !offered(Choosing{}.choose(machineTools(), c.asked, nil))[c.want] {
+			t.Errorf("%s was withheld from %q, which plainly asks for it", c.want, c.asked)
+		}
+	}
+
+	if offered(Choosing{}.choose(machineTools(), "Отвори ли вратата?", nil))["open_app"] {
+		t.Error("open_app was offered for a question about the past")
+	}
+}
+
+// Every word read as a past tense too is a whole-word cue somewhere, and an
+// imperative a joiner can look back to; a word only in pastAlike would be a
+// rule about nothing.
+func TestEveryPastAlikeWordIsAWholeWordCue(t *testing.T) {
+	for w := range pastAlike {
+		if !imperatives[w] {
+			t.Errorf("%q is in pastAlike but no whole-word cue begins with it", w)
+		}
+	}
+}
