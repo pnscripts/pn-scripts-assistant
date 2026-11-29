@@ -338,6 +338,16 @@ against the code on 9 November 2026.
   are tested against fakes that answer like them; none has been watched
   answering with a real key. If one misbehaves, the error it returns is shown
   as it came.
+- **Which tools a request is offered is decided by its words.** A small
+  model is shown only the tools a request plainly asks for, found by words in
+  English and Bulgarian. A Bulgarian verb that is also a past tense
+  („оправи", „одобри", „отвори") counts as a request only where a request
+  stands: at the start of a sentence, after a name and a comma, after „моля"
+  or „сега", or after „и" or „после" joining it to another request. „Ти
+  оправи файла" is read as said about the past and the tool is not offered;
+  say „Оправи файла". English words are found inside sentences too, so "I
+  sent you the file" may still be offered the tool for writing a file.
+  Offering a tool does not change what it needs your yes for.
 
 - **Coding agents** that can be asked are Claude Code, Codex and Cursor's
   agent. Gemini CLI is not one yet: Google replaced it with Antigravity CLI for
