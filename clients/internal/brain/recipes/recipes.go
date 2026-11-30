@@ -245,6 +245,7 @@ var (
 	recipeID  = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
 	verbID    = regexp.MustCompile(`^[a-z][a-z0-9_]{1,30}$`)
 	paramName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,20}$`)
+	field     = regexp.MustCompile(`^[a-z_]+$`)
 	holder    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,20}(:kind)?$`)
 	command   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,40}$`)
 	ending    = regexp.MustCompile(`^[a-z0-9]{1,8}$`)
@@ -258,9 +259,11 @@ var (
 	whole     = regexp.MustCompile(`^-?[0-9]{1,10}$`)
 	trailing  = regexp.MustCompile(`[0-9.]+$`)
 
-	// outside is a fixed piece of an argument that names a place: from the
-	// root, from the home folder, or on a drive.
-	outside = regexp.MustCompile(`(^|[=:,;\s"'(\[])(~|/|\\|[A-Za-z]:[\\/])[^\s]`)
+	// inScratch is the scratch folder (marked, see fixedInside) and a path
+	// inside it; besideScratch is the scratch folder with more of a name
+	// written straight after it.
+	inScratch     = regexp.MustCompile(`\x01(/[A-Za-z0-9._-]+)*`)
+	besideScratch = regexp.MustCompile(`\x01[^/]`)
 )
 
 // scratchOK is the letters a scratch folder may be written in: nothing a
@@ -356,16 +359,16 @@ func Parse(data []byte) (Recipe, error) {
 
 /*
  * plainKeys refuses a file that says one thing twice, or names a field in
- * other letters than its own: Go would read "COMMANDS" as "commands" and
- * keep the last of two, and another reader of the same file would see
- * another recipe.
+ * other letters than its own: Go would read "COMMANDS", or "args" written
+ * with a long s, as the field, and keep the last of two, and another
+ * reader of the same file would see another recipe.
  */
 func plainKeys(data []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 
-	var walk func(depth int) error
+	var walk func(depth int, variables bool) error
 
-	walk = func(depth int) error {
+	walk = func(depth int, variables bool) error {
 		tok, err := dec.Token()
 		if err != nil {
 			return err
@@ -383,21 +386,28 @@ func plainKeys(data []byte) error {
 		seen := map[string]bool{}
 
 		for dec.More() {
+			name := ""
+
 			if delim == '{' {
 				key, err := dec.Token()
 				if err != nil {
 					return err
 				}
 
-				name, _ := key.(string)
+				name, _ = key.(string)
 				if seen[strings.ToLower(name)] {
 					return fmt.Errorf("%q is given twice", name)
 				}
 
 				seen[strings.ToLower(name)] = true
+
+				// The names of variables are held to their own shape later.
+				if !variables && !field.MatchString(name) {
+					return fmt.Errorf("%q is not a field of a recipe", name)
+				}
 			}
 
-			if err := walk(depth + 1); err != nil {
+			if err := walk(depth+1, delim == '{' && name == "env"); err != nil {
 				return err
 			}
 		}
@@ -407,7 +417,7 @@ func plainKeys(data []byte) error {
 		return err
 	}
 
-	return walk(0)
+	return walk(0, false)
 }
 
 func (r Recipe) check() error {
@@ -654,10 +664,18 @@ func (v Verb) checkArgs(kinds map[string]Kind) (map[string]bool, error) {
 
 /*
  * fixedInside refuses an argument whose fixed part names a place outside
- * the scratch folder, a way up out of it, or an address.
+ * the scratch folder, a way up out of it, or an address. A place can be
+ * glued to anything (an option, an at sign), so the rule is about the
+ * strokes themselves: a slash belongs to the scratch folder's own path or
+ * stands between two spaces (a division in a script); a backslash only
+ * writes a line break or a tab; there is no tilde; and the scratch folder
+ * is followed by a slash or by nothing, never by more of a name.
  */
 func fixedInside(text string) error {
-	fixed := strings.ReplaceAll(text, "file://{"+scratchName+"}", "S")
+	const mark = "\x01" // no argument has one: unseen characters are refused
+
+	fixed := strings.ReplaceAll(text, "file://{"+scratchName+"}", mark)
+	fixed = strings.ReplaceAll(fixed, "{"+scratchName+"}", mark)
 	fixed = blanked(fixed)
 
 	switch {
@@ -665,11 +683,39 @@ func fixedInside(text string) error {
 		return fmt.Errorf("the argument %q names an address", clip(text))
 	case strings.Contains(fixed, ".."):
 		return fmt.Errorf("the argument %q has a way up in it", clip(text))
-	case outside.MatchString(fixed):
-		return fmt.Errorf("the argument %q names a place outside the scratch folder", clip(text))
+	}
+
+	away := fmt.Errorf("the argument %q names a place outside the scratch folder", clip(text))
+
+	if besideScratch.MatchString(fixed) {
+		return away
+	}
+
+	fixed = inScratch.ReplaceAllString(fixed, "S")
+
+	for i := 0; i < len(fixed); i++ {
+		switch fixed[i] {
+		case '~':
+			return away
+		case '/':
+			if i == 0 || i == len(fixed)-1 || !blank(fixed[i-1]) || !blank(fixed[i+1]) {
+				return away
+			}
+		case '\\':
+			writes := i+1 < len(fixed) && (fixed[i+1] == 'n' || fixed[i+1] == 't')
+			if !writes || (i+2 < len(fixed) && wordy(fixed[i+2])) {
+				return away
+			}
+		}
 	}
 
 	return nil
+}
+
+func blank(c byte) bool { return c == ' ' || c == '\n' || c == '\t' }
+
+func wordy(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '\\' || c == '/' || c == '_'
 }
 
 // blanked is a text with every name in braces replaced by one letter.
@@ -1118,8 +1164,10 @@ func wholePlace(place string) bool {
 		return false
 	}
 
+	// A quotation mark would end, on the card, the quotation the place
+	// stands in.
 	for _, c := range place {
-		if unseen(c) {
+		if unseen(c) || strings.ContainsRune("\"\u201e\u201c\u201d\u201f\u00ab\u00bb", c) {
 			return false
 		}
 	}
