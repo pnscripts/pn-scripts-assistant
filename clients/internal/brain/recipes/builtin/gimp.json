@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "id": "gimp",
+  "name": "GIMP",
+  "commands": ["gimp-console", "gimp-console-3.2", "gimp-console-3.0"],
+  "from": "3.0",
+  "verbs": [
+    {
+      "id": "resize",
+      "class": "export",
+      "says": {
+        "en": "Make a copy of {input} that is {width} pixels wide, saved as {output}",
+        "bg": "Копие на {input} с ширина {width} пиксела, записано като {output}"
+      },
+      "params": [
+        {"name": "input", "kind": "file", "ext": ["xcf", "jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "psd"]},
+        {"name": "width", "kind": "int", "min": 1, "max": 20000},
+        {"name": "output", "kind": "new-file", "ext": ["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"]}
+      ],
+      "env": {
+        "PNSA_INPUT": "{input}",
+        "PNSA_OUTPUT": "{output}",
+        "PNSA_WIDTH": "{width}"
+      },
+      "args": [
+        "-i", "-d", "-f", "-s",
+        "--batch-interpreter=python-fu-eval",
+        "-b",
+        "import os\nfrom gi.repository import Gimp, Gio\nsrc = Gio.File.new_for_path(os.environ['PNSA_INPUT'])\ndst = Gio.File.new_for_path(os.environ['PNSA_OUTPUT'])\nwidth = int(os.environ['PNSA_WIDTH'])\nimage = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, src)\nheight = max(1, round(image.get_height() * width / image.get_width()))\nimage.scale(width, height)\nflat = image.duplicate()\nflat.merge_visible_layers(Gimp.MergeType.CLIP_TO_IMAGE)\nGimp.file_save(Gimp.RunMode.NONINTERACTIVE, flat, dst, None)\nflat.delete()\nimage.delete()",
+        "--quit"
+      ],
+      "seconds": 300
+    }
+  ]
+}

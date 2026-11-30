@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "id": "libreoffice",
+  "name": "LibreOffice",
+  "commands": ["soffice", "libreoffice"],
+  "from": "7.0",
+  "verbs": [
+    {
+      "id": "to_pdf",
+      "class": "export",
+      "says": {
+        "en": "Save {input} as the PDF {output}",
+        "bg": "Запис на {input} като PDF файла {output}"
+      },
+      "params": [
+        {"name": "input", "kind": "file", "ext": ["odt", "docx", "doc", "rtf", "txt", "ods", "xlsx", "xls", "csv", "odp", "pptx", "ppt"]},
+        {"name": "output", "kind": "new-file", "ext": ["pdf"], "left_at": "made/in-input.pdf"}
+      ],
+      "folders": ["made", "profile"],
+      "args": ["--headless", "--norestore", "--nolockcheck", "-env:UserInstallation=file://{scratch}/profile", "--convert-to", "pdf", "--outdir", "{scratch}/made", "{input}"],
+      "seconds": 300
+    }
+  ]
+}

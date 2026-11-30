@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "id": "imagemagick",
+  "name": "ImageMagick",
+  "commands": ["magick"],
+  "from": "7.0",
+  "verbs": [
+    {
+      "id": "resize",
+      "class": "export",
+      "says": {
+        "en": "Make a copy of {input} that is {width} pixels wide, saved as {output}",
+        "bg": "Копие на {input} с ширина {width} пиксела, записано като {output}"
+      },
+      "params": [
+        {"name": "input", "kind": "file", "ext": ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"]},
+        {"name": "width", "kind": "int", "min": 1, "max": 20000},
+        {"name": "output", "kind": "new-file", "ext": ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"]}
+      ],
+      "args": ["{input:kind}:{input}", "-auto-orient", "-resize", "{width}x", "{output}"],
+      "seconds": 120
+    },
+    {
+      "id": "convert",
+      "class": "export",
+      "says": {
+        "en": "Save {input} in another format as {output}",
+        "bg": "Запис на {input} в друг формат като {output}"
+      },
+      "params": [
+        {"name": "input", "kind": "file", "ext": ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"]},
+        {"name": "output", "kind": "new-file", "ext": ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"]}
+      ],
+      "args": ["{input:kind}:{input}", "-auto-orient", "{output}"],
+      "seconds": 120
+    },
+    {
+      "id": "measure",
+      "class": "read",
+      "says": {
+        "en": "Read the size and the format of {input}",
+        "bg": "Прочитане на размера и формата на {input}"
+      },
+      "params": [
+        {"name": "input", "kind": "file", "ext": ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff"]}
+      ],
+      "args": ["identify", "-format", "%w x %h pixels, %m\\n", "{input:kind}:{input}"],
+      "seconds": 60
+    }
+  ]
+}

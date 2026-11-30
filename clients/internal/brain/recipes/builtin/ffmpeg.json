@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "id": "ffmpeg",
+  "name": "FFmpeg",
+  "commands": ["ffmpeg"],
+  "from": "4.0",
+  "verbs": [
+    {
+      "id": "convert_audio",
+      "class": "export",
+      "says": {
+        "en": "Save the sound of {input} as {output}",
+        "bg": "Запис на звука от {input} като {output}"
+      },
+      "params": [
+        {"name": "input", "kind": "file", "ext": ["wav", "mp3", "flac", "ogg", "opus", "m4a", "aac", "mp4", "mkv", "webm", "mov"]},
+        {"name": "output", "kind": "new-file", "ext": ["wav", "mp3", "flac", "ogg", "opus", "m4a"]}
+      ],
+      "args": ["-hide_banner", "-nostdin", "-loglevel", "error", "-n", "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,wav,mp3,flac,ogg,aac,avi", "-i", "{input}", "-vn", "{output}"],
+      "seconds": 600
+    },
+    {
+      "id": "convert_video",
+      "class": "export",
+      "says": {
+        "en": "Save the video {input} in another format as {output}",
+        "bg": "Запис на видеото {input} в друг формат като {output}"
+      },
+      "params": [
+        {"name": "input", "kind": "file", "ext": ["mp4", "mkv", "webm", "mov", "avi"]},
+        {"name": "output", "kind": "new-file", "ext": ["mp4", "mkv", "webm"]}
+      ],
+      "args": ["-hide_banner", "-nostdin", "-loglevel", "error", "-n", "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,wav,mp3,flac,ogg,aac,avi", "-i", "{input}", "{output}"],
+      "seconds": 900
+    },
+    {
+      "id": "cut",
+      "class": "export",
+      "says": {
+        "en": "Cut {length} seconds of {input} from second {start}, saved as {output}",
+        "bg": "Изрязване на {length} секунди от {input}, от секунда {start}, записано като {output}"
+      },
+      "params": [
+        {"name": "input", "kind": "file", "ext": ["wav", "mp3", "flac", "ogg", "opus", "m4a", "mp4", "mkv", "webm", "mov"]},
+        {"name": "start", "kind": "int", "min": 0, "max": 86400},
+        {"name": "length", "kind": "int", "min": 1, "max": 86400},
+        {"name": "output", "kind": "new-file", "ext": ["wav", "mp3", "flac", "ogg", "opus", "m4a", "mp4", "mkv", "webm"]}
+      ],
+      "args": ["-hide_banner", "-nostdin", "-loglevel", "error", "-n", "-ss", "{start}", "-t", "{length}", "-protocol_whitelist", "file", "-format_whitelist", "mov,matroska,wav,mp3,flac,ogg,aac,avi", "-i", "{input}", "{output}"],
+      "seconds": 600
+    }
+  ]
+}
