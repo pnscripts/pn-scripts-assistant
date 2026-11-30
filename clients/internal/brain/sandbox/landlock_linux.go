@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"syscall"
 	"unsafe"
@@ -131,6 +132,16 @@ func Main() bool {
 	if len(os.Args) < 3 || os.Args[1] != helperArg {
 		return false
 	}
+
+	/*
+	 * The kernel confines the thread that asks, and exec makes a program
+	 * of the thread that calls it. Go moves a goroutine between threads
+	 * as it pleases, so without this the helper sometimes confined one
+	 * thread and became the command on another, which then ran free
+	 * (seen about once in three hundred starts on a busy machine). From
+	 * here to exec it is one thread.
+	 */
+	runtime.LockOSThread()
 
 	n, err := strconv.Atoi(os.Args[2])
 	if err != nil || len(os.Args) < 3+n+2 || os.Args[3+n] != "--" {
