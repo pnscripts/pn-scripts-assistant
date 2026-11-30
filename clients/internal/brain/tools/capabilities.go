@@ -155,6 +155,7 @@ var serves = map[string][]string{
 	"type_text":      {"desktop_control"},
 	"scroll":         {"desktop_control"},
 	"open_app":       {"desktop_control"},
+	"use_program":    {"desktop_control", "visual_design", "video_editing"},
 
 	// Looking after the machine and the program on it.
 	"what_this_machine_needs":   {"machine_upkeep", "troubleshooting"},

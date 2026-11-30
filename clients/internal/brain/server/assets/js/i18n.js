@@ -4822,6 +4822,7 @@
         research: ['Research a question with sources', 'Проучване на въпрос с източници'],
         run_as_admin: ['Run as administrator', 'Изпълнение като администратор'],
         run_command: ['Run a command', 'Изпълнение на команда'],
+        use_program: ['Use a program on a file', 'Използване на програма върху файл'],
         scroll: ['Scroll', 'Превъртане'],
         search_files: ['Search files', 'Търсене във файлове'],
         send_draft: ['Send a draft', 'Изпращане на чернова'],

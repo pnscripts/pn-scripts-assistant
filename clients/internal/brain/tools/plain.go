@@ -178,6 +178,8 @@ var plainWords = map[string][2]string{
 		"Проверява фактура (сумите, ставката на ДДС, номера) и я добавя в регистъра ви с фактури."},
 	"import_invoices": {"Brings a table of invoices into your invoice register, checking every row.",
 		"Добавя таблица с фактури в регистъра ви, като проверява всеки ред."},
+	"use_program": {"Uses a program installed on this computer for one fixed thing with a file, such as resizing a picture or saving a document as a PDF. The program is shut in: of your files it sees only that one, and it has no network.",
+		"Използва програма, инсталирана на този компютър, за едно определено действие с файл, например преоразмеряване на снимка или запис на документ като PDF. Програмата работи затворено: от вашите файлове вижда само този и няма достъп до мрежата."},
 	"vat_summary": {"Works out a month's VAT from your invoices, when it is due, and how near you are to the registration threshold. This is information, not tax advice.",
 		"Изчислява ДДС за месеца от фактурите ви, кога се дължи и колко близо сте до прага за регистрация. Това е информация, а не данъчен съвет."},
 	"pdf_form_fields": {"Lists the fields of a fillable PDF form and what each holds.",
