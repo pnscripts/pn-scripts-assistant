@@ -4,6 +4,7 @@
   "name": "LibreOffice",
   "commands": ["soffice", "libreoffice"],
   "from": "7.0",
+  "needs": ["own-tmp"],
   "verbs": [
     {
       "id": "to_pdf",

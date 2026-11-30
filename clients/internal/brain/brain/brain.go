@@ -314,6 +314,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		tools.FillPDFForm{},
 		tools.ListWindows{},
 		tools.OpenApp{},
+		tools.UseProgram{},
 		tools.Click{},
 		tools.TypeText{},
 		tools.Scroll{},

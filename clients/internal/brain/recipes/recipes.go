@@ -174,8 +174,20 @@ type Recipe struct {
 	// From is the oldest version the recipe was written for.
 	From string `json:"from,omitempty"`
 
+	// Needs is what the program must be given by the place it is started
+	// in, in words of a closed list (OwnTmp).
+	Needs []string `json:"needs,omitempty"`
+
 	Verbs []Verb `json:"verbs"`
 }
+
+/*
+ * OwnTmp is the need of a program that makes a socket in the temporary
+ * folder of everybody (/tmp) to talk to its own helpers, wherever it is
+ * told its temporary files go: it is started only where it can be shown a
+ * temporary folder of its own in that place.
+ */
+const OwnTmp = "own-tmp"
 
 // Bring is a file of the person's and the name it has in the scratch folder.
 type Bring struct {
@@ -197,6 +209,9 @@ type Plan struct {
 
 	// Commands is the names to look the program up by, in order.
 	Commands []string
+
+	// Needs is what the program must be given where it is started.
+	Needs []string
 
 	Args []string
 
@@ -449,6 +464,20 @@ func (r Recipe) check() error {
 		if notProgram(c) || device(c) {
 			return fmt.Errorf("%q runs what it is handed, or is no program to work on a file with: a recipe cannot name it", c)
 		}
+	}
+
+	needs := map[string]bool{}
+
+	for _, n := range r.Needs {
+		if n != OwnTmp {
+			return fmt.Errorf("%q is not something a program can be given", n)
+		}
+
+		if needs[n] {
+			return fmt.Errorf("the need %q is given twice", n)
+		}
+
+		needs[n] = true
 	}
 
 	if len(r.Verbs) == 0 || len(r.Verbs) > mostVerbs {
@@ -994,6 +1023,7 @@ func (r Recipe) Plan(verbID string, given map[string]json.RawMessage, scratch st
 	plan := Plan{
 		Recipe: r.ID, Verb: v.ID, Class: v.Class, Seconds: v.Seconds,
 		Commands: append([]string(nil), r.Commands...),
+		Needs:    append([]string(nil), r.Needs...),
 	}
 
 	inside := map[string]string{scratchName: scratch}  // what the program is told

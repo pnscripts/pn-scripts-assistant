@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"syscall"
 	"unsafe"
@@ -128,7 +129,25 @@ func Restrict(dirs []string) error {
  * start, and on its own start it never returns.
  */
 func Main() bool {
-	if len(os.Args) < 3 || os.Args[1] != helperArg {
+	if len(os.Args) < 2 || (os.Args[1] != helperArg && os.Args[1] != closedArg) {
+		return false
+	}
+
+	/*
+	 * The kernel confines the thread that asks, and exec makes a program
+	 * of the thread that calls it. Go moves a goroutine between threads
+	 * as it pleases, so without this the helper sometimes confined one
+	 * thread and became the command on another, which then ran free
+	 * (seen about once in three hundred starts on a busy machine). From
+	 * here to exec it is one thread.
+	 */
+	runtime.LockOSThread()
+
+	if os.Args[1] == closedArg {
+		closedMain()
+	}
+
+	if len(os.Args) < 3 {
 		return false
 	}
 

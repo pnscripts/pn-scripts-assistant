@@ -36,6 +36,9 @@ import (
 // helperArg marks the copy of this program that confines itself and execs.
 const helperArg = "__pn_confine"
 
+// closedArg marks the copy that closes itself in (Spec.Closed) and execs.
+const closedArg = "__pn_enclose"
+
 var enabled bool
 
 // Enable says this binary handles helperArg in Main, so commands may be
@@ -73,6 +76,67 @@ type Spec struct {
 	// everything (ADR 0008), and a token stripped from the environment is a
 	// gh or cloud command that fails for no reason he can see.
 	KeepSecrets bool
+
+	/*
+	 * Closed starts a program that is handed a file somebody else made:
+	 * it reads only Readable and Writable, writes only Writable, and has
+	 * no network at all. Where this machine cannot do every part of that,
+	 * Command refuses (CanClose says so beforehand) and starts nothing.
+	 */
+	Closed bool
+
+	// Readable is every folder and file a closed program may read besides
+	// Writable. System is the usual start of the list.
+	Readable []string
+
+	/*
+	 * OwnTmp, a folder in Writable, is shown to a closed program in the
+	 * place of the temporary folder of everybody, for a program that
+	 * makes its sockets there whatever it is told. Such a program may
+	 * make local sockets. So that it reaches nobody's but its own, it is
+	 * given a view of the disk of its own: the system's folders, what
+	 * Readable and Writable name, and no other folder (no home, no
+	 * drive, none of the session's sockets), and it counts and signals
+	 * only its own processes. Not every machine lets an ordinary
+	 * program do this (CanOwnTmp).
+	 */
+	OwnTmp string
+}
+
+// ErrNotClosed is why a closed program was not started: this machine
+// cannot keep it away from the person's files and the network.
+var ErrNotClosed = errors.New("this computer cannot keep a program away from your files and the network")
+
+// ErrNoOwnTmp is why a program that needs a temporary folder of its own
+// was not started: this machine does not let an ordinary program have one.
+var ErrNoOwnTmp = fmt.Errorf("%w: it cannot give a program a temporary folder of its own", ErrNotClosed)
+
+// beneathAny is whether path is one of dirs or inside one.
+func beneathAny(path string, dirs []string) bool {
+	for _, d := range dirs {
+		if path == d || strings.HasPrefix(path, strings.TrimSuffix(d, "/")+"/") {
+			return true
+		}
+	}
+
+	return false
+}
+
+/*
+ * System is the folders of the system itself, which a program needs to
+ * start at all: its own files, the libraries, the fonts, the settings every
+ * program shares. Nothing of a person's lives in them.
+ *
+ * /proc is among them because a program and the helpers it starts read
+ * their own entries there. What it says of other processes that could
+ * matter (their environment, memory, open files, folders) the kernel
+ * refuses a closed program; their names and arguments it can read, as any
+ * program on the computer can.
+ */
+func System() []string {
+	return existing([]string{"/usr", "/lib", "/lib64", "/lib32", "/libx32", "/bin", "/sbin", "/etc", "/opt",
+		"/nix/store", "/gnu/store", "/var/cache/fontconfig", "/var/lib/defoma",
+		"/sys/devices/system/cpu", "/proc"})
 }
 
 /*
@@ -98,7 +162,49 @@ func Command(ctx context.Context, spec Spec, argv ...string) (*exec.Cmd, error) 
 
 	name, args := argv[0], argv[1:]
 
-	if len(spec.Writable) > 0 && Enabled() {
+	if spec.Closed {
+		if !CanClose() {
+			return nil, ErrNotClosed
+		}
+
+		self, err := os.Executable()
+		if err != nil {
+			return nil, fmt.Errorf("could not find this program to close a command in with: %w", err)
+		}
+
+		write, read := existing(spec.Writable), existing(spec.Readable)
+
+		tmp := "-"
+
+		if spec.OwnTmp != "" {
+			if !CanOwnTmp() {
+				return nil, ErrNoOwnTmp
+			}
+
+			own := existing([]string{spec.OwnTmp})
+			if len(own) != 1 || !beneathAny(own[0], write) {
+				return nil, fmt.Errorf("the temporary folder %q is not one the program may write in", spec.OwnTmp)
+			}
+
+			tmp = own[0]
+
+			// The real one shown beside the program's own would be the
+			// real one.
+			for _, p := range append(append([]string{}, write...), read...) {
+				if p == "/" || p == "/tmp" {
+					return nil, fmt.Errorf("%q cannot be shown to a program with a temporary folder of its own", p)
+				}
+			}
+		}
+
+		wrapped := []string{closedArg, tmp, strconv.Itoa(len(write)), strconv.Itoa(len(read))}
+		wrapped = append(wrapped, write...)
+		wrapped = append(wrapped, read...)
+		wrapped = append(wrapped, "--")
+		wrapped = append(wrapped, argv...)
+
+		name, args = self, wrapped
+	} else if len(spec.Writable) > 0 && Enabled() {
 		self, err := os.Executable()
 		if err != nil {
 			return nil, fmt.Errorf("could not find this program to confine a command with: %w", err)
@@ -127,6 +233,10 @@ func Command(ctx context.Context, spec Spec, argv ...string) (*exec.Cmd, error) 
 	 * form here is what kept this program from compiling for Windows.
 	 */
 	OwnGroup(cmd)
+
+	if spec.Closed && spec.OwnTmp != "" {
+		ownPlace(cmd)
+	}
 
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {

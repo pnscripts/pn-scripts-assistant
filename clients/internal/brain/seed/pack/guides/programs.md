@@ -79,6 +79,48 @@ another reason too (installing, a rule of yours) offers neither. If the
 program was updated since it asked, nothing is set and the question keeps
 waiting: decide about the new version on its card, or approve just this once.
 
+## One thing with a file, through a program of yours
+Ask "resize holiday.jpg to 800 pixels wide and save it as holiday-small.png"
+or "save letter.odt as a PDF", and the assistant uses a program you have
+installed for it. It knows four today:
+- **ImageMagick**: a copy of a picture at another width, a picture saved in
+  another format, the size and format of a picture;
+- **FFmpeg**: the sound of a recording or a film saved in another format, a
+  film saved in another format, a piece cut out of a recording;
+- **LibreOffice**: a document, a sheet or a presentation saved as a PDF;
+- **GIMP**: a copy of a picture at another width, also from GIMP's own files
+  and from Photoshop's.
+
+What each program is started with was written down beforehand, once, for
+each of these things. The assistant fills in the file, the new name and a
+number, and nothing else: it writes no command of its own here. You are asked
+first, in one sentence with the real names in it, such as "ImageMagick: Make
+a copy of "/data/photos/holiday.jpg" that is 800 pixels wide, saved as
+"/data/photos/holiday-small.png"".
+
+- **Your file is only read.** The result is always a new file. If the name is
+  taken, nothing is written and you are told.
+- **The program is shut in while it works.** Of your files it reads only the
+  one you named. Besides that it reads the system's own folders, writes only
+  in a folder of its own that is removed afterwards, and has no network. A
+  file somebody sent you that was made to trick the program into reading
+  something else of yours, writing somewhere else or calling out meets that
+  fence.
+- **The program has a set time** and is stopped after it. When it ends,
+  everything it started is stopped too, before its result is handed to you.
+- **The program's card decides here too.** On **Run it as a command**,
+  **Never** refuses this and **Always** skips the question. **Stop using
+  other programs** stops it with the rest.
+
+This works on Linux. Elsewhere the assistant says it cannot shut a program in
+yet and starts nothing. LibreOffice needs more than the others: it puts a
+socket in the temporary folder everybody shares, wherever it is told to keep
+its files, so it is used only where the system lets an ordinary program have
+a temporary folder of its own. There it is shut in more tightly than the
+others: it sees the system's folders and your one file, and no other folder
+on the computer. Where the system does not allow that, the assistant says so
+and the other three still work.
+
 ## Stop using other programs
 At the top of the **Programs** page, **Stop using other programs** stops all
 of it with one click: nothing is opened, typed, clicked, scrolled or run in

@@ -11,6 +11,29 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **It uses your programs for one thing with a file.** Ask "resize
+  holiday.jpg to 800 pixels wide and save it as holiday-small.png" or "save
+  letter.odt as a PDF" and the assistant uses ImageMagick, FFmpeg, LibreOffice
+  or GIMP, whichever you have installed. It writes no command of its own for
+  this: what each program is started with was written down beforehand, and
+  the assistant fills in the file, the new name and a number. You are asked
+  first in one sentence with the real names in it. Your file is only read,
+  the result is always a new file, and the program is shut in while it works:
+  of your files it reads only that one, it writes only in a folder of its
+  own, and it has no network, so a file made to trick it meets a fence. On
+  Linux; elsewhere the assistant says it cannot do this yet and starts
+  nothing. The guide "The programs on this computer" and the known limits say
+  what the fence leaves open.
+- **What you ask for late in a conversation is still understood.** After a
+  few words of small talk, a plain request such as "save that in a file" could
+  be answered with "I have no tool for that": the tools shown for the small
+  talk were counted first and left no room for the one the request named.
+  What a message asks for now comes first.
+- **Work held to a project's folder is held every time.** The kernel holds a
+  command to its project's folder (Linux), and about one start in three
+  hundred on a busy computer slipped through: the fence was put on one thread
+  of the starter and the command began on another. Every start is held now.
+
 - **A story told in Bulgarian is not taken for a request.** Many Bulgarian
   verbs are a request and a past tense in one word: „Той оправи колата"
   ("he fixed the car") was offered the tool for editing a file, and „Шефът

@@ -197,6 +197,10 @@ func (c Choosing) choose(specs []llm.ToolSpec, message string, already map[strin
 		spec  llm.ToolSpec
 		claim int
 		named bool
+
+		// kept is a tool that is here only because the conversation was
+		// shown it before, and not because this message asks for it.
+		kept bool
 	}
 
 	var keep []ranked
@@ -230,7 +234,7 @@ func (c Choosing) choose(specs []llm.ToolSpec, message string, already map[strin
 			// Offered earlier in this conversation. Kept whether or not this
 			// message mentions it, because taking it away now would throw
 			// away everything the model has already read.
-			keep = append(keep, ranked{spec: spec, claim: 2})
+			keep = append(keep, ranked{spec: spec, claim: 2, kept: !c.askedFor(spec.Name, text, aboutSomewhere)})
 
 		case c.Skill != nil && c.Skill(spec.Name) && c.cuedFor(spec.Name) != nil:
 			// A skill competes with the other skills for a few places.
@@ -294,7 +298,18 @@ func (c Choosing) choose(specs []llm.ToolSpec, message string, already map[strin
 			return keep[i].claim > keep[j].claim
 		}
 
-		return keep[i].named && !keep[j].named
+		if keep[i].named != keep[j].named {
+			return keep[i].named
+		}
+
+		/*
+		 * What this message asks for comes before what was only kept from
+		 * earlier turns. The first turn of small talk fills the budget with
+		 * tools nobody asked for, and counted first they left no room for
+		 * the tool a later message plainly wants: "good evening", then
+		 * "save that in a file", and write_file was not offered.
+		 */
+		return !keep[i].kept && keep[j].kept
 	})
 
 	out := make([]llm.ToolSpec, 0, len(keep))
@@ -318,6 +333,22 @@ func (c Choosing) choose(specs []llm.ToolSpec, message string, already map[strin
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 
 	return out
+}
+
+/*
+ * askedFor is whether this message asks for a tool by its cues, the way a
+ * tool that was never offered would have to be asked for.
+ */
+func (c Choosing) askedFor(tool, text string, aboutSomewhere bool) bool {
+	if cues := c.cuedFor(tool); cues != nil {
+		return mentions(text, cues)
+	}
+
+	if cues := housekeeping[tool]; cues != nil {
+		return !aboutSomewhere && mentions(text, cues)
+	}
+
+	return false
 }
 
 // here reports whether everything a tool needs is on this machine.

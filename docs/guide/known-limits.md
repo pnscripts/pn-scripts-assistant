@@ -402,6 +402,31 @@ against the code on 9 November 2026.
   after the window begins when the window was changed while it waited; it
   starts only while the program is running.
 
+- **Using a program on a file (ImageMagick, FFmpeg, LibreOffice, GIMP) is
+  Linux-only for now, and its fence has gaps.** The program is shut in by the
+  kernel (Landlock for what it reads and writes, a seccomp filter for the
+  network and for changing a file's permissions or dates), and Windows and
+  macOS have other means that are not built yet: there the assistant says so
+  and starts nothing. What the fence leaves open on Linux:
+  - the program reads the system's own folders (`/usr`, `/etc`, `/opt`) and
+    the names and arguments of running programs, as any program can;
+  - it can learn the real path of the file it was handed, and (all but
+    LibreOffice) ask whether another file exists, how large it is and when
+    it was changed, without reading it;
+  - it is not kept from using memory, the processor, or disk space in its
+    own folder, for the time its recipe gives it. The result is copied to
+    you, so it takes that much of your disk as well; one larger than 64 GB,
+    or than the room left where it is to go, is not handed over;
+  - on a kernel older than 6.12 a program tricked by such a file can stop
+    your other programs (send them signals), and on any kernel it can reach memory that
+    programs of your session share in the old System V way (all but
+    LibreOffice, in both cases).
+
+  LibreOffice is used only where an ordinary program may have namespaces of
+  its own, which some systems switch off; the assistant says when that is
+  why. There it may make local sockets, which it needs for its own helpers,
+  in a temporary folder that is its own.
+
 ## Telling voices apart
 
 - **"Answer only me" is not offered in this version.** The model that told
