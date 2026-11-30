@@ -129,7 +129,7 @@ func Restrict(dirs []string) error {
  * start, and on its own start it never returns.
  */
 func Main() bool {
-	if len(os.Args) < 3 || os.Args[1] != helperArg {
+	if len(os.Args) < 2 || (os.Args[1] != helperArg && os.Args[1] != closedArg) {
 		return false
 	}
 
@@ -142,6 +142,14 @@ func Main() bool {
 	 * here to exec it is one thread.
 	 */
 	runtime.LockOSThread()
+
+	if os.Args[1] == closedArg {
+		closedMain()
+	}
+
+	if len(os.Args) < 3 {
+		return false
+	}
 
 	n, err := strconv.Atoi(os.Args[2])
 	if err != nil || len(os.Args) < 3+n+2 || os.Args[3+n] != "--" {

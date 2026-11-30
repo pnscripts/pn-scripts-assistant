@@ -13,7 +13,7 @@ import (
 /*
  * The kernel confines the thread that asks, not the program: a helper that
  * confined itself on one thread and became the command on another started
- * the command free. It happened about once in thirty starts, so each way
+ * the command free. It happened about once in three hundred starts on a busy machine, so each way
  * of confining is tried many times and must hold every time.
  */
 func TestEveryStartIsHeldNotMostOfThem(t *testing.T) {
@@ -29,6 +29,10 @@ func TestEveryStartIsHeldNotMostOfThem(t *testing.T) {
 	os.MkdirAll(outside, 0o755)
 
 	specs := map[string]Spec{"confined": {Dir: inside, Writable: []string{inside, "/dev"}}}
+	if CanClose() {
+		specs["closed"] = Spec{Dir: inside, Closed: true, Writable: []string{inside}, Readable: System()}
+	}
+
 	// Many at once: the fault needs a busy machine to show.
 	const together = 8
 
