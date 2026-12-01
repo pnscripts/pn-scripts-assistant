@@ -27,10 +27,13 @@ Fixes only. Close the assistant before updating and start it again after.
   ("he fixed the car") was offered the tool for editing a file, and „Шефът
   одобри отпуската ми" ("the boss approved my leave") the one for deciding
   what waits. Such a word now counts as a request only at the start of a
-  sentence, after a name and a comma, after „моля" or „сега", or joined to
-  another request. Words that named a subject loosely („много чакащи",
-  „фонова музика", „бутона на асансьора", „профайла", „междувременно")
-  offer nothing any more.
+  sentence or after a comma or another punctuation mark, after „моля",
+  „сега" or „хайде", or joined to another request. Words that named a
+  subject loosely („много чакащи", „фонова музика", „бутона на асансьора",
+  „профайла", „междувременно") offer nothing any more, and a file is
+  recognised by the word „файл" and by „във файла". A story with a phrase
+  set off by commas („Шефът, както винаги, одобри…") can still be read as
+  a request; the known limits say how a request is told.
 
 ## 1.3.1 (2026-11-29)
 

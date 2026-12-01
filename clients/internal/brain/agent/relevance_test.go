@@ -488,6 +488,13 @@ func TestABulgarianPastTenseIsNotACommand(t *testing.T) {
 		"Натиснах бутона на асансьора.",
 		"Изпратих ти файла по пощата.",
 		"Обнових си профайла.",
+		// Review of 1.3.2: words that only add to a story are not leads.
+		"Шефът веднага отхвърли молбата ми.",
+		"Шефът пак одобри отпуската ми.",
+		"Той отново оправи колата.",
+		"Иван също оправи колата.",
+		"Тя просто отвори вратата.",
+		"Той първо смени гумите.",
 	} {
 		got := offered(Choosing{}.choose(machineTools(), story, nil))
 
@@ -526,6 +533,11 @@ func TestTheSameBulgarianWordIsACommandWhereACommandStands(t *testing.T) {
 		{"Има ли нещо чакащо?", "list_waiting"},
 		{"Покажи чакащите решения", "list_waiting"},
 		{"Запази това в бележки.txt", "write_file"},
+		// Review of 1.3.2: a request about a file names the file in its
+		// own form („във файла"), not only as the bare word.
+		{"Добави ред във файла todo.txt", "write_file"},
+		{"Сложи това във файла бележки.txt", "write_file"},
+		{"Хайде, оправи файла", "edit_file"},
 	} {
 		if !offered(Choosing{}.choose(machineTools(), c.asked, nil))[c.want] {
 			t.Errorf("%s was withheld from %q, which plainly asks for it", c.want, c.asked)
@@ -544,6 +556,32 @@ func TestEveryPastAlikeWordIsAWholeWordCue(t *testing.T) {
 	for w := range pastAlike {
 		if !imperatives[w] {
 			t.Errorf("%q is in pastAlike but no whole-word cue begins with it", w)
+		}
+	}
+}
+
+/*
+ * „Откажи" decides what waits only when it names what waits.
+ *
+ * „Откажи се" is "give up", and „откажи срещата" cancels a meeting: neither
+ * is a decision on what waits for the person, and decide_waiting carries
+ * such a decision out without a card of its own (review of 1.3.2).
+ */
+func TestRefusingSomethingElseIsNotADecisionOnWhatWaits(t *testing.T) {
+	for _, said := range []string{
+		"Майка ми все казва: откажи се от цигарите.",
+		"Откажи се от тази идея, приятелю.",
+		"Моля, откажи срещата утре.",
+		"Откажи поканата за сватбата.",
+	} {
+		if offered(Choosing{}.choose(machineTools(), said, nil))["decide_waiting"] {
+			t.Errorf("decide_waiting was offered for %q, which decides nothing that waits", said)
+		}
+	}
+
+	for _, said := range []string{"Откажи чакащото", "Откажи чакащите", "Отхвърли чакащото"} {
+		if !offered(Choosing{}.choose(machineTools(), said, nil))["decide_waiting"] {
+			t.Errorf("decide_waiting was withheld from %q", said)
 		}
 	}
 }

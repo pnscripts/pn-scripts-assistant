@@ -342,10 +342,13 @@ against the code on 9 November 2026.
   model is shown only the tools a request plainly asks for, found by words in
   English and Bulgarian. A Bulgarian verb that is also a past tense
   („оправи", „одобри", „отвори") counts as a request only where a request
-  stands: at the start of a sentence, after a name and a comma, after „моля"
-  or „сега", or after „и" or „после" joining it to another request. „Ти
-  оправи файла" is read as said about the past and the tool is not offered;
-  say „Оправи файла". English words are found inside sentences too, so "I
+  stands: at the start of a sentence or of a part of it that follows a
+  punctuation mark (a comma, a colon, a bracket, a dash), after „моля",
+  „сега" or „хайде", or after „и", „а", „или", „после", „тогава" or „след
+  това" joining it to another request. „Ти оправи файла" is read as said
+  about the past and the tool is not offered; say „Оправи файла". A story
+  with a phrase set off by commas („Шефът, както винаги, одобри отпуската
+  ми") can still be read as a request. English words are found inside sentences too, so "I
   sent you the file" may still be offered the tool for writing a file.
   Offering a tool does not change what it needs your yes for.
 
