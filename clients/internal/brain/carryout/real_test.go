@@ -88,7 +88,10 @@ func given(t *testing.T, pairs map[string]any) map[string]json.RawMessage {
 func used(t *testing.T, r recipes.Recipe, program, verb string, pairs map[string]any, bend func(*recipes.Plan)) (Result, error) {
 	t.Helper()
 
-	scratch := filepath.Join(t.TempDir(), "u1")
+	base := t.TempDir()
+	nothingOutlives(t, base)
+
+	scratch := filepath.Join(base, "u1")
 
 	plan, err := r.Plan(verb, given(t, pairs), scratch)
 	if err != nil {
