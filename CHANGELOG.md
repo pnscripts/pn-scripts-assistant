@@ -31,7 +31,9 @@ Fixes only. Close the assistant before updating and start it again after.
   „сега" or „хайде", or joined to another request. Words that named a
   subject loosely („много чакащи", „фонова музика", „бутона на асансьора",
   „профайла", „междувременно") offer nothing any more, and a file is
-  recognised by the word „файл" and by „във файла". A story with a phrase
+  recognised by every form of the whole word „файл". What waits for you
+  is refused with „Отхвърли чакащото" or „Откажи чакащите", so „Откажи се"
+  decides nothing. A story with a phrase
   set off by commas („Шефът, както винаги, одобри…") can still be read as
   a request; the known limits say how a request is told.
 

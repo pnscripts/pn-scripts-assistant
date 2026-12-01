@@ -348,8 +348,10 @@ against the code on 9 November 2026.
   това" joining it to another request. „Ти оправи файла" is read as said
   about the past and the tool is not offered; say „Оправи файла". A story
   with a phrase set off by commas („Шефът, както винаги, одобри отпуската
-  ми") can still be read as a request. English words are found inside sentences too, so "I
-  sent you the file" may still be offered the tool for writing a file.
+  ми") can still be read as a request. What waits for you is refused with
+  „Отхвърли чакащото" or „Откажи чакащите". English words are found inside
+  sentences too, and every form of „файл" is a cue, so "I sent you the file"
+  and „Изпратих ти файла" may still be offered the tool for writing a file.
   Offering a tool does not change what it needs your yes for.
 
 - **Coding agents** that can be asked are Claude Code, Codex and Cursor's
