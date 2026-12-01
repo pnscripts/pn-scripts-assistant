@@ -51,6 +51,9 @@ func stage(t *testing.T, script string) place {
 
 	p.photo, p.diary = filepath.Join(p.home, "photo.txt"), filepath.Join(p.home, "diary.txt")
 
+	// Whatever the stand-in starts ends with the test, or the test fails.
+	nothingOutlives(t, base)
+
 	for _, d := range []string{p.home, filepath.Dir(p.scratch), filepath.Dir(p.program)} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)

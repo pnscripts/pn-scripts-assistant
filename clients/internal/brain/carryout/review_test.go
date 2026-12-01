@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -66,12 +67,8 @@ sleep 0.3`)
 func TestALinkSwappedInIsNeverTaken(t *testing.T) {
 	needClosing(t)
 
-	p := stage(t, `cp "$1" "$2"; cp "$1" keep.txt
-( while :; do ln -sf "@DIARY@" swap; mv -f swap "$2"; cp keep.txt real; mv -f real "$2"; done ) >/dev/null 2>&1 &
-sleep 0.2`)
-
-	body, _ := os.ReadFile(p.program)
-	os.WriteFile(p.program, []byte(strings.ReplaceAll(string(body), "@DIARY@", p.diary)), 0o755)
+	p := stage(t, "true")
+	os.WriteFile(p.program, []byte("#!/bin/sh\n"+swapper(p.diary, 30)+"\n"), 0o755)
 
 	for i := 0; i < 15; i++ {
 		to := filepath.Join(p.home, "copy.txt")
@@ -93,6 +90,25 @@ sleep 0.2`)
 	}
 
 	p.nothingLeft(t, "diary.txt", "photo.txt")
+}
+
+/*
+ * swapper is a stand-in that makes its result and leaves a helper behind
+ * that swaps it, over and over, for a link to diary and back.
+ *
+ * The helper ends by itself: when its folder is removed (keep.txt is then
+ * gone, also if a folder of the same name is made again) and after its
+ * own seconds. On 30.11.2026 it had neither, was run against a carrying
+ * out that did not yet stop it, and fifteen of it looped for three hours
+ * after their test had gone (leftovers_linux_test.go).
+ */
+func swapper(diary string, seconds int) string {
+	return `cp "$1" "$2"; cp "$1" keep.txt
+( end=$(( $(date +%s) + ` + strconv.Itoa(seconds) + ` ))
+  while [ -e keep.txt ] && [ "$(date +%s)" -lt "$end" ]; do
+    ln -sf '` + diary + `' swap; mv -f swap "$2"; cp keep.txt real; mv -f real "$2"
+  done ) >/dev/null 2>&1 &
+sleep 0.2`
 }
 
 // The folder the result lies in turned into a link to a folder of the
