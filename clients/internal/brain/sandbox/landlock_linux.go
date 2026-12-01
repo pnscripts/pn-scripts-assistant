@@ -60,8 +60,9 @@ func writeRights(abi int) uint64 {
 	return rights
 }
 
-// Restrict confines this process, and whatever it becomes, to writing only
-// beneath dirs.
+// Restrict confines the calling thread, and whatever it becomes, to writing
+// only beneath dirs. The kernel confines a thread, not the process: the
+// caller holds runtime.LockOSThread from before this call until it execs.
 func Restrict(dirs []string) error {
 	abi, err := ABI()
 	if err != nil {

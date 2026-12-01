@@ -447,7 +447,9 @@ one.
 **Spoken turns can use the same tools as typed ones, under the same permission
 setting.** What was said decides whether tools are offered, not how it arrived:
 small talk is answered without them either way, and a request is
-understood in Bulgarian as well as in English. Under the default *act freely*
+understood in Bulgarian as well as in English. A Bulgarian verb that is also
+a past tense („оправи") counts as a request only where a request stands, so
+a plain story („Той оправи колата") is not taken for one. Under the default *act freely*
 setting a spoken request can change something without stopping to ask, and is
 recorded like any other; set Permissions to ask if you would rather confirm.
 

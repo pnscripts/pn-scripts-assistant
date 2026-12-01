@@ -29,11 +29,12 @@ func TestWhatIsAskedForNowComesBeforeWhatWasOnlyKept(t *testing.T) {
 
 	all = append(all,
 		llm.ToolSpec{Name: "write_file", Description: strings.Repeat("x", HowMuchSchema/20)},
+		llm.ToolSpec{Name: "edit_file", Description: strings.Repeat("x", HowMuchSchema/20)},
 		llm.ToolSpec{Name: "use_program", Description: strings.Repeat("x", HowMuchSchema/20)},
 		llm.ToolSpec{Name: "read_file", Description: "always there"})
 
 	first := Choosing{}.choose(all, "good evening", nil)
-	if got := offered(first); got["write_file"] || got["use_program"] || !got["read_file"] {
+	if got := offered(first); got["write_file"] || got["edit_file"] || got["use_program"] || !got["read_file"] {
 		t.Fatalf("small talk was offered %v", got)
 	}
 
@@ -48,6 +49,9 @@ func TestWhatIsAskedForNowComesBeforeWhatWasOnlyKept(t *testing.T) {
 
 	for asked, want := range map[string]string{
 		"write that down in a file":                 "write_file",
+		"Запиши това във файл notes.txt":            "write_file",
+		"Please fix the typo in notes.txt":          "edit_file",
+		"Моля, поправи грешката в notes.txt":        "edit_file",
 		"Resize /home/you/a.png to 200 pixels wide": "use_program",
 		"Преоразмери снимката a.png до 200 пиксела": "use_program",
 		"please use about_29 for this":              "about_29",

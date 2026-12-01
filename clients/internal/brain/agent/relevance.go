@@ -116,7 +116,8 @@ var housekeeping = map[string][]string{
 	 * is shown is the part that can be relied on.
 	 */
 	"write_file": {"write", "save", "create", "file", "note down", "put that in",
-		" запиши ", " запишете ", " запази ", " запазете ", " съхрани ", " създай ", " файл "},
+		" запиши ", " запишете ", " запази ", " запазете ", " съхрани ", " създай ",
+		" файл ", " файла ", " файлът ", " файлове ", " файловете "},
 	"edit_file": {"edit", "change", "replace", "fix", "update", "modify",
 		" редактирай ", " редактирайте ", " промени ", " смени ", " замени ", " поправи ", " оправи ",
 		" обнови ", " актуализирай "},
@@ -143,7 +144,8 @@ var housekeeping = map[string][]string{
 		"as a pdf", "to pdf", "as pdf", "as an mp3", "to mp3",
 		" преоразмери ", " преоразмерете ", " конвертирай ", " конвертирайте ", " преобразувай ", " преобразувайте ",
 		" пиксела ", " пиксели ", "като pdf", "в pdf", "като mp3", "в mp3"},
-	"decide_waiting": {"waiting", "approve", "decision", " одобри ", " одобрявам ", " отхвърли ", " откажи "},
+	"decide_waiting": {"waiting", "approve", "decision", " одобри ", " одобрявам ",
+		" отхвърли чакащото ", " отхвърли чакащите ", " откажи чакащото ", " откажи чакащите "},
 	"list_waiting": {"waiting", "approve", "decision", " чакащо ", " чакащото ", " чакащите ", " чака ",
 		"одобрени", " одобря ", " одобриш "},
 
@@ -200,11 +202,15 @@ var pastAlike = map[string]bool{
 	"превърти": true,
 }
 
-// leads are the words a command may stand behind: „моля, оправи", „сега
-// оправи".
+/*
+ * leads are the words a command may stand behind: „моля, оправи", „сега
+ * оправи", „хайде оправи". Only words that ask: „веднага", „пак",
+ * „отново", „също", „просто" and „първо" tell a story just as well („Шефът
+ * веднага одобри", „Той отново оправи колата"), so they are not leads
+ * (review of 1.3.2).
+ */
 var leads = map[string]bool{
-	"моля": true, "сега": true, "хайде": true, "айде": true, "просто": true,
-	"веднага": true, "първо": true, "пак": true, "отново": true, "също": true, "ей": true,
+	"моля": true, "сега": true, "хайде": true, "айде": true, "ей": true,
 }
 
 // joiners join a command to the one before it: „отвори файла и оправи

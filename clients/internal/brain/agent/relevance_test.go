@@ -486,8 +486,14 @@ func TestABulgarianPastTenseIsNotACommand(t *testing.T) {
 		"Докато аз бях в Испания, тук валеше.",
 		"Пуснаха фонова музика в магазина.",
 		"Натиснах бутона на асансьора.",
-		"Изпратих ти файла по пощата.",
 		"Обнових си профайла.",
+		// Review of 1.3.2: words that only add to a story are not leads.
+		"Шефът веднага отхвърли молбата ми.",
+		"Шефът пак одобри отпуската ми.",
+		"Той отново оправи колата.",
+		"Иван също оправи колата.",
+		"Тя просто отвори вратата.",
+		"Той първо смени гумите.",
 	} {
 		got := offered(Choosing{}.choose(machineTools(), story, nil))
 
@@ -515,7 +521,7 @@ func TestTheSameBulgarianWordIsACommandWhereACommandStands(t *testing.T) {
 		{"Моля оправи грешката", "edit_file"},
 		{"Мира, оправи файла", "edit_file"},
 		{"Сега одобри чакащото", "decide_waiting"},
-		{"Отхвърли това, което чака", "decide_waiting"},
+		{"Отхвърли чакащото решение", "decide_waiting"},
 		{"Откажи чакащото", "decide_waiting"},
 		{"Отвори Firefox, после превърти надолу", "scroll"},
 		{"Отвори Firefox и след това попълни формуляра", "type_text"},
@@ -526,6 +532,16 @@ func TestTheSameBulgarianWordIsACommandWhereACommandStands(t *testing.T) {
 		{"Има ли нещо чакащо?", "list_waiting"},
 		{"Покажи чакащите решения", "list_waiting"},
 		{"Запази това в бележки.txt", "write_file"},
+		// Review of 1.3.2: a request about a file names the file in its
+		// own form („във файла"), not only as the bare word.
+		{"Добави ред във файла todo.txt", "write_file"},
+		{"Сложи това във файла бележки.txt", "write_file"},
+		{"Хайде, оправи файла", "edit_file"},
+		{"Добави ред в края на файла.", "write_file"},
+		{"Изтрий реда от файла.", "write_file"},
+		{"Подреди файловете в папката.", "write_file"},
+		{"Файлът трябва да има заглавие, сложи го.", "write_file"},
+		{"Направи файла отново.", "write_file"},
 	} {
 		if !offered(Choosing{}.choose(machineTools(), c.asked, nil))[c.want] {
 			t.Errorf("%s was withheld from %q, which plainly asks for it", c.want, c.asked)
@@ -544,6 +560,63 @@ func TestEveryPastAlikeWordIsAWholeWordCue(t *testing.T) {
 	for w := range pastAlike {
 		if !imperatives[w] {
 			t.Errorf("%q is in pastAlike but no whole-word cue begins with it", w)
+		}
+	}
+}
+
+/*
+ * „Откажи" decides what waits only when it names what waits.
+ *
+ * „Откажи се" is "give up", and „откажи срещата" cancels a meeting: neither
+ * is a decision on what waits for the person, and decide_waiting carries
+ * such a decision out without a card of its own (review of 1.3.2).
+ */
+func TestRefusingSomethingElseIsNotADecisionOnWhatWaits(t *testing.T) {
+	for _, said := range []string{
+		"Майка ми все казва: откажи се от цигарите.",
+		"Откажи се от тази идея, приятелю.",
+		"Моля, откажи срещата утре.",
+		"Откажи поканата за сватбата.",
+		// „Отхвърли" is a past tense too, and a clause may begin with it
+		// in a story (second pass of the review of 1.3.2).
+		"Шефът дойде. Отхвърли молбата ми.",
+		"Шефът, както винаги, отхвърли молбата ми.",
+		"Вчера, като се прибрах, отхвърли поканата.",
+	} {
+		if offered(Choosing{}.choose(machineTools(), said, nil))["decide_waiting"] {
+			t.Errorf("decide_waiting was offered for %q, which decides nothing that waits", said)
+		}
+	}
+
+	for _, said := range []string{"Откажи чакащото", "Откажи чакащите", "Отхвърли чакащото"} {
+		if !offered(Choosing{}.choose(machineTools(), said, nil))["decide_waiting"] {
+			t.Errorf("decide_waiting was withheld from %q", said)
+		}
+	}
+}
+
+/*
+ * A file named in a story is offered the tool for writing a file, and
+ * nothing else that changes something.
+ *
+ * Every form of „файл" is a cue (as every English "file" is), because
+ * requests about a file name it in every form and many of their verbs
+ * („добави", „изтрий", „подреди") are no cue. So „Изпратих ти файла" is
+ * offered write_file, as "I sent you the file" is; the known limits say so.
+ * Nothing else that changes something comes with it.
+ */
+func TestAFileNamedInAStoryIsOfferedOnlyWritingAFile(t *testing.T) {
+	changing := []string{"edit_file", "run_command",
+		"do_in_background", "list_background", "stop_background",
+		"type_text", "click", "scroll", "open_app", "decide_waiting", "list_waiting"}
+
+	for _, story := range []string{"Изпратих ти файла по пощата.", "Файловете бяха на диска."} {
+		got := offered(Choosing{}.choose(machineTools(), story, nil))
+
+		for _, risky := range changing {
+			if got[risky] {
+				t.Errorf("%s was offered for %q", risky, story)
+			}
 		}
 	}
 }

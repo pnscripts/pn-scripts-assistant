@@ -13,7 +13,7 @@ import (
 /*
  * The kernel confines the thread that asks, not the program: a helper that
  * confined itself on one thread and became the command on another started
- * the command free. It happened about once in three hundred starts on a busy machine, so each way
+ * the command free. It was seen within a few hundred starts, so each way
  * of confining is tried many times and must hold every time.
  */
 func TestEveryStartIsHeldNotMostOfThem(t *testing.T) {

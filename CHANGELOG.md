@@ -24,25 +24,34 @@ whenever something visible changed.
   Linux; elsewhere the assistant says it cannot do this yet and starts
   nothing. The guide "The programs on this computer" and the known limits say
   what the fence leaves open.
+
+## 1.3.2 (2026-12-01)
+
+Fixes only. Close the assistant before updating and start it again after.
+
+- **Work held to a project's folder is held every time.** The kernel holds a
+  command to its project's folder (Linux), and about one start in three
+  hundred on a busy computer slipped through: the fence was put on one thread
+  of the starter and the command began on another. Every start is held now.
 - **What you ask for late in a conversation is still understood.** After a
   few words of small talk, a plain request such as "save that in a file" could
   be answered with "I have no tool for that": the tools shown for the small
   talk were counted first and left no room for the one the request named.
   What a message asks for now comes first.
-- **Work held to a project's folder is held every time.** The kernel holds a
-  command to its project's folder (Linux), and about one start in three
-  hundred on a busy computer slipped through: the fence was put on one thread
-  of the starter and the command began on another. Every start is held now.
-
 - **A story told in Bulgarian is not taken for a request.** Many Bulgarian
   verbs are a request and a past tense in one word: „Той оправи колата"
   ("he fixed the car") was offered the tool for editing a file, and „Шефът
   одобри отпуската ми" ("the boss approved my leave") the one for deciding
   what waits. Such a word now counts as a request only at the start of a
-  sentence, after a name and a comma, after „моля" or „сега", or joined to
-  another request. Words that named a subject loosely („много чакащи",
-  „фонова музика", „бутона на асансьора", „профайла", „междувременно")
-  offer nothing any more.
+  sentence or after a comma or another punctuation mark, after „моля",
+  „сега" or „хайде", or joined to another request. Words that named a
+  subject loosely („много чакащи", „фонова музика", „бутона на асансьора",
+  „профайла", „междувременно") offer nothing any more, and a file is
+  recognised by every form of the whole word „файл". What waits for you
+  is refused with „Отхвърли чакащото" or „Откажи чакащите", so „Откажи се"
+  decides nothing. A story with a phrase
+  set off by commas („Шефът, както винаги, одобри…") can still be read as
+  a request; the known limits say how a request is told.
 
 ## 1.3.1 (2026-11-29)
 
