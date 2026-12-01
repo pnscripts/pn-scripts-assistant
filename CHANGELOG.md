@@ -9,8 +9,19 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
-## Unreleased
+## 1.3.2 (2026-12-01)
 
+Fixes only. Close the assistant before updating and start it again after.
+
+- **Work held to a project's folder is held every time.** The kernel holds a
+  command to its project's folder (Linux), and about one start in three
+  hundred on a busy computer slipped through: the fence was put on one thread
+  of the starter and the command began on another. Every start is held now.
+- **What you ask for late in a conversation is still understood.** After a
+  few words of small talk, a plain request such as "save that in a file" could
+  be answered with "I have no tool for that": the tools shown for the small
+  talk were counted first and left no room for the one the request named.
+  What a message asks for now comes first.
 - **A story told in Bulgarian is not taken for a request.** Many Bulgarian
   verbs are a request and a past tense in one word: „Той оправи колата"
   ("he fixed the car") was offered the tool for editing a file, and „Шефът
