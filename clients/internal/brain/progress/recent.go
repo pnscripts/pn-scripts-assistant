@@ -401,3 +401,23 @@ func DetailFor(ctx context.Context, line string) {
 
 	Detail(line)
 }
+
+// DetailForIn is DetailFor with the line's Bulgarian beside it (DetailOnIn).
+func DetailForIn(ctx context.Context, line, bg string) {
+	if mark, ok := ctx.Value(stepKey{}).(int64); ok {
+		DetailOnIn(mark, line, bg)
+
+		return
+	}
+
+	if line == "" {
+		return
+	}
+
+	history.mu.Lock()
+	defer history.mu.Unlock()
+
+	if n := len(history.entries); n > 0 {
+		addDetail(&history.entries[n-1], line, bg)
+	}
+}

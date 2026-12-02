@@ -11,6 +11,14 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **A server can ask you to open a page of its own.** Some MCP servers need
+  you to do something on their own page while they work: connect another
+  account, enter a key, confirm a payment. The server's card in
+  Integrations now shows that page's whole address, with the site's name set
+  apart and the server's reason, and the step under way says to look there.
+  The page opens in your own browser only when you press "Open in my
+  browser"; "Do not open" tells the server no. What you type on that page
+  never passes through the assistant.
 - **Sign in to MCP servers that need an account.** A server elsewhere that
   asks you to sign in now says so on its card in Integrations, with a "Sign
   in" button. The card then shows the address of the sign-in page, and it

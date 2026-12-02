@@ -69,8 +69,9 @@ type Gateway struct {
 	mu      sync.Mutex
 	live    map[string]*live
 	signing map[string]*signing
-	needs   map[string]need   // asked for a sign-in, with the scope it named
-	refused map[string]string // the last sign-in's refusal key
+	needs   map[string]need     // asked for a sign-in, with the scope it named
+	refused map[string]string   // the last sign-in's refusal key
+	pages   map[string]*pageAsk // a page a server waits to have opened
 }
 
 type live struct {
@@ -107,8 +108,12 @@ type View struct {
 	SigningIn     bool   `json:"signing_in"`
 	NeedsSignIn   bool   `json:"needs_sign_in"`
 	SignInRefused string `json:"sign_in_refused,omitempty"`
-	Missing       string `json:"missing,omitempty"`
-	Listed        bool   `json:"listed"`
+
+	// AsksToOpen: the server waits for a page of its own to be opened (its
+	// address is the window's only: PageAsked).
+	AsksToOpen bool   `json:"asks_to_open"`
+	Missing    string `json:"missing,omitempty"`
+	Listed     bool   `json:"listed"`
 
 	// Shown is the fingerprint of what this card shows (Server.Shown): an
 	// approval carries it back.
@@ -190,6 +195,7 @@ func (g *Gateway) view(s Server, listed bool) View {
 	v.SigningIn = g.signing[s.ID] != nil
 	_, v.NeedsSignIn = g.needs[s.ID]
 	v.SignInRefused = g.refused[s.ID]
+	v.AsksToOpen = g.pages[s.ID] != nil
 	g.mu.Unlock()
 
 	if l != nil {
@@ -478,6 +484,7 @@ func (g *Gateway) Activate(ctx context.Context, id string) (View, error) {
 	}
 
 	l.client = NewClient(transport)
+	l.client.SetAsker(g.askerFor(s))
 
 	if err := l.client.Connect(ctx); err != nil {
 		transport.Close()
@@ -596,6 +603,8 @@ func (g *Gateway) Deactivate(id string) {
 	l := g.live[id]
 	delete(g.live, id)
 	g.mu.Unlock()
+
+	g.dropPage(id)
 
 	if l == nil {
 		return

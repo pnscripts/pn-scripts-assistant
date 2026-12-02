@@ -485,6 +485,103 @@
         if (v.signed_in) actions.appendChild(button(T('org.int.signOut'), () => signIn(v.id, 'out')));
     }
 
+    // A page a server waits to have opened, per integration: only the window
+    // reads its address (POST /api/signin/<id>/page), never the list.
+    const pageAt = {};
+
+    async function pageAct(id, action) {
+        const said = el('int-said');
+
+        said.textContent = '';
+        saidOn = null;
+
+        try {
+            const init = { method: 'POST' };
+
+            // Visit names the address the card shows: a page asked for since
+            // has another one, and is not opened unseen.
+            if (action === 'visit') {
+                init.headers = { 'Content-Type': 'application/json' };
+                init.body = JSON.stringify({ address: (pageAt[id] && pageAt[id].address) || '' });
+            }
+
+            const res = await fetch('/api/signin/' + encodeURIComponent(id) + '/' + action, init);
+            const answer = await res.json().catch(() => ({}));
+
+            if (action === 'page') {
+                if (res.ok && answer.page) pageAt[id] = answer.page;
+
+                return;
+            }
+
+            if (!res.ok) {
+                const notHere = window.pnDesk && window.pnDesk.refused(res.status, answer);
+
+                const why = answer.refusal === 'browser' ? 'org.int.page.noBrowser' : 'org.int.page.gone';
+
+                saidOn = { id, text: notHere ? T('desk.notHere') : T(why), failed: true };
+            }
+        } catch (err) {
+            saidOn = { id, text: err.message, failed: true };
+        }
+
+        delete pageAt[id];
+        integrations();
+    }
+
+    function pagePart(v, item) {
+        if (!v.asks_to_open) {
+            delete pageAt[v.id];
+
+            return;
+        }
+
+        const at = pageAt[v.id];
+        const card = node('div', 'int-signin int-page');
+
+        card.appendChild(node('p', 'note', T('org.int.page.card')));
+
+        if (at) {
+            const host = node('p', 'int-page-host');
+
+            host.appendChild(node('span', 'note tiny', T('org.int.page.host') + ' '));
+
+            const name = node('bdi', 'int-page-hostname', at.host);
+
+            name.dir = 'ltr';
+            host.appendChild(name);
+            card.appendChild(host);
+
+            if (at.lookalike) card.appendChild(node('p', 'note tiny equip-limit', T('org.int.page.lookalike')));
+        }
+
+        const address = node('p', 'int-signin-address');
+
+        address.dir = 'ltr';
+        address.appendChild(node('bdi', '', at ? at.address : '…'));
+        card.appendChild(address);
+
+        if (at && at.message) {
+            const why = node('p', 'note tiny');
+
+            why.appendChild(document.createTextNode(T('org.int.page.why') + ' '));
+            why.appendChild(node('q', '', at.message));
+            card.appendChild(why);
+        }
+
+        card.appendChild(node('p', 'note tiny', T('org.int.page.check')));
+
+        // After a reload, or when the page first appears, the window asks for the address.
+        if (!at) pageAct(v.id, 'page').then(() => { if (pageAt[v.id]) integrations(); });
+
+        const choices = node('div', 'org-actions');
+
+        if (at) choices.appendChild(button(T('org.int.page.open'), () => pageAct(v.id, 'visit')));
+        choices.appendChild(button(T('org.int.page.no'), () => pageAct(v.id, 'decline')));
+        card.appendChild(choices);
+        item.appendChild(card);
+    }
+
     // Where an integration runs, as mcp.Server.Where says it in English.
     function whereWords(v) {
         const command = (v.command || []).join(' ');
@@ -560,7 +657,7 @@
 
             list.textContent = '';
 
-            watchSigning((body.integrations || []).some((v) => v.signing_in));
+            watchSigning((body.integrations || []).some((v) => v.signing_in || v.asks_to_open));
 
             for (const v of body.integrations || []) {
                 const item = node('div', 'equip-item');
@@ -619,6 +716,7 @@
                 const actions = node('div', 'org-actions');
 
                 if (!gone) signInPart(v, item, actions);
+                if (v.running) pagePart(v, item);
 
                 if (!v.approved) {
                     actions.appendChild(button(T('org.int.approve'), () => act(v.id, 'approve', { agents: ['assistant'], shown: v.shown })));
