@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/mcp"
 	"pn-scripts-assistant/internal/brain/mcpauth"
 )
 
@@ -100,7 +101,15 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if err := g.OpenPage(id, body.Address); err != nil {
-			fail(w, http.StatusBadRequest, err.Error())
+			// The page names why in its own words: the browser, or a card that changed.
+			why := "gone"
+			if errors.Is(err, mcp.ErrNoBrowser) {
+				why = "browser"
+			}
+
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(map[string]string{"error": err.Error(), "refusal": why})
 
 			return
 		}

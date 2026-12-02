@@ -25,7 +25,11 @@ type pageAsk struct {
 	page    PageAddress
 	message string
 	answer  chan string
+	done    chan struct{} // closed when nobody waits for the answer any more
 }
+
+// ErrNoBrowser is a page the browser could not be asked to open.
+var ErrNoBrowser = errors.New("the browser could not be opened; copy the address from the card instead")
 
 // PageAsk is a page a server waits to have opened, as the window shows it.
 type PageAsk struct {
@@ -49,7 +53,7 @@ func (g *Gateway) askerFor(s Server) Asker {
 			return Declined
 		}
 
-		a := &pageAsk{page: page, message: shownText(p.Message, MostPageMessage), answer: make(chan string, 1)}
+		a := &pageAsk{page: page, message: shownText(p.Message, MostPageMessage), answer: make(chan string, 1), done: make(chan struct{})}
 
 		g.mu.Lock()
 		if g.pages == nil {
@@ -68,6 +72,7 @@ func (g *Gateway) askerFor(s Server) Asker {
 
 		defer func() {
 			g.mu.Lock()
+			close(a.done)
 			if g.pages[s.ID] == a {
 				delete(g.pages, s.ID)
 			}
@@ -135,13 +140,20 @@ func (g *Gateway) OpenPage(id, shown string) error {
 	g.mu.Unlock()
 
 	if g.Open == nil || !g.Open(a.page.Address) {
+		// Back on the card only while somebody still waits for it (found by
+		// the second review: a wait that ran out meanwhile left a card no
+		// call would ever hear).
 		g.mu.Lock()
-		if g.pages[id] == nil {
-			g.pages[id] = a
+		select {
+		case <-a.done:
+		default:
+			if g.pages[id] == nil {
+				g.pages[id] = a
+			}
 		}
 		g.mu.Unlock()
 
-		return errors.New("the browser could not be opened; copy the address from the card instead")
+		return ErrNoBrowser
 	}
 
 	g.answerPage(id, a, Accepted)

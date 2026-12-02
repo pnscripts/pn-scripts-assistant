@@ -4343,6 +4343,7 @@
         'org.int.page.check': ['Check the whole address before you open it, and do not open it if you did not expect it.', 'Проверете целия адрес, преди да го отворите, и не го отваряйте, ако не сте го очаквали.'],
         'org.int.page.open': ['Open in my browser', 'Отвори в браузъра ми'],
         'org.int.page.no': ['Do not open', 'Не отваряй'],
+        'org.int.page.noBrowser': ['The browser could not be opened. Copy the address from the card into your browser instead.', 'Браузърът не можа да се отвори. Копирайте адреса от картата в браузъра си.'],
         'org.int.page.gone': ['The server no longer waits for this page, or asked for another one. Look at the card again.', 'Сървърът вече не чака тази страница или поиска друга. Погледнете картата отново.'],
         'org.int.refused.unneeded': ['This server let me in without a sign-in; start it instead.', 'Този сървър ме пусна и без вход; просто го стартирайте.'],
         'org.int.refused.metadata': ['The server does not say how to sign in to it.', 'Сървърът не казва как се влиза в него.'],

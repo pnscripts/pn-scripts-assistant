@@ -517,7 +517,9 @@
             if (!res.ok) {
                 const notHere = window.pnDesk && window.pnDesk.refused(res.status, answer);
 
-                saidOn = { id, text: notHere ? T('desk.notHere') : T('org.int.page.gone'), failed: true };
+                const why = answer.refusal === 'browser' ? 'org.int.page.noBrowser' : 'org.int.page.gone';
+
+                saidOn = { id, text: notHere ? T('desk.notHere') : T(why), failed: true };
             }
         } catch (err) {
             saidOn = { id, text: err.message, failed: true };

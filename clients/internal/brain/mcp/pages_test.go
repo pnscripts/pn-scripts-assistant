@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -311,5 +312,53 @@ func TestAPageOpensOnceAndReadsAsWritten(t *testing.T) {
 
 	if got := <-answered; got != Accepted || len(opened()) != 1 {
 		t.Errorf("answered %s, opened %d times", got, len(opened()))
+	}
+}
+
+// Second review: a browser that fails puts the page back only while somebody still waits for it.
+func TestAFailedBrowserLeavesNoCardNobodyWaitsFor(t *testing.T) {
+	g, _, _ := pageGateway(t, "stream", aPage)
+
+	var mu sync.Mutex
+
+	works := false
+	g.Open = func(string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+
+		return works
+	}
+
+	ask := g.askerFor(Server{ID: "pages", Title: "Pages", Transport: "http", URL: "http://127.0.0.1:1/"})
+
+	waiting, stop := context.WithCancel(context.Background())
+	answered := make(chan string, 1)
+
+	go func() { answered <- ask(waiting, PageRequest{Address: "https://one.example/"}) }()
+
+	waitFor(t, "the card", func() bool { _, ok := g.PageAsked("pages"); return ok })
+
+	if err := g.OpenPage("pages", "https://one.example/"); !errors.Is(err, ErrNoBrowser) {
+		t.Fatalf("a failed browser: %v", err)
+	}
+
+	if _, ok := g.PageAsked("pages"); !ok {
+		t.Fatal("the card was not put back while the call waits")
+	}
+
+	// The call ends while the browser is being asked: nothing put back.
+	g.Open = func(string) bool {
+		stop()
+		<-answered
+
+		return false
+	}
+
+	if err := g.OpenPage("pages", "https://one.example/"); !errors.Is(err, ErrNoBrowser) {
+		t.Fatalf("a failed browser: %v", err)
+	}
+
+	if _, ok := g.PageAsked("pages"); ok {
+		t.Error("a card nobody waits for was put back")
 	}
 }
