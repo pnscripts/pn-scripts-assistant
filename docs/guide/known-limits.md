@@ -295,6 +295,23 @@ against the code on 9 November 2026.
   internet, so it is held back while privacy keeps everything on this
   computer. Its command and the settings that are not secrets are kept as
   plain words in the integrations file.
+- **Signing in to an MCP server elsewhere: the usual way only.** A server
+  that asks for a sign-in is signed in to the way the MCP authorization
+  specification describes: OAuth 2.1 with PKCE (S256), the sign-in service
+  the server names in its own metadata, the program registering itself
+  there, and your own browser for the sign-in page, opened only after you
+  press "Open in my browser" on the card that shows its address. A sign-in
+  service that does not let programs register themselves (most of them want
+  a client made by hand), one that only knows client ID metadata documents,
+  and one without PKCE with S256 are not supported yet: the card says which.
+  Only the first sign-in service a server names is used. The access is kept
+  sealed in the integrations folder and is never kept at all when the
+  brain's key is not in force; it is sent to that server's exact address
+  and nowhere else, so a server whose address you change asks for a new
+  sign-in. A server that wants more permissions while it runs asks for a
+  new sign-in on its card; nothing is asked for in the middle of an answer.
+  Servers that ask you to open a page while they work (URL elicitation) are
+  not supported yet: the assistant does not offer it to servers.
 
 ## On Windows
 

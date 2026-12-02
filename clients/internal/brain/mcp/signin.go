@@ -1,0 +1,345 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"pn-scripts-assistant/internal/brain/mcpauth"
+	"pn-scripts-assistant/internal/brain/redact"
+	"pn-scripts-assistant/internal/brain/vault"
+)
+
+/*
+ * Signing in to a server elsewhere (the MCP authorization specification,
+ * package mcpauth).
+ *
+ * The person starts a sign-in on the server's card; the card shows the
+ * address of the sign-in page, and it is opened in their own browser only
+ * when they say yes on the card. The grant that comes back is kept sealed in
+ * signins.json beside the other integration files, never in the clear, and
+ * its token goes to that server's own address and nowhere else. A server
+ * that refuses it after one renewal asks for a sign-in again on its card.
+ */
+
+// HowLongASignInWaits is how long a started sign-in waits for the person.
+const HowLongASignInWaits = 10 * time.Minute
+
+// AppName is how this program registers with sign-in services.
+const AppName = "PN Scripts Assistant"
+
+// ErrNotSealed is a grant that would have to be kept in the clear.
+var ErrNotSealed = errors.New("sign-ins are kept only sealed, and the brain's key is not in force")
+
+type signing struct {
+	address string
+	flow    *mcpauth.Flow
+	cancel  context.CancelFunc
+}
+
+func (b *Book) grants() map[string]mcpauth.Grant {
+	raw, err := vault.ReadFile(b.path("signins.json"))
+	if err != nil {
+		return map[string]mcpauth.Grant{}
+	}
+
+	var all map[string]mcpauth.Grant
+
+	if json.Unmarshal(raw, &all) != nil || all == nil {
+		return map[string]mcpauth.Grant{}
+	}
+
+	return all
+}
+
+func (b *Book) saveGrants(all map[string]mcpauth.Grant) error {
+	if len(all) == 0 {
+		if err := os.Remove(b.path("signins.json")); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+
+		return nil
+	}
+
+	// Never in the clear: a brain without its key in force keeps no sign-in.
+	if vault.Active() == nil {
+		return ErrNotSealed
+	}
+
+	raw, err := json.Marshal(all)
+	if err != nil {
+		return err
+	}
+
+	return vault.WriteFile(b.path("signins.json"), raw, 0o600)
+}
+
+// Grant is one server's sign-in, for using it: never shown, logged or given to a model.
+func (b *Book) Grant(id string) (mcpauth.Grant, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	g, ok := b.grants()[id]
+	if ok {
+		redact.Add(g.Access, g.Refresh, g.ClientSecret)
+	}
+
+	return g, ok
+}
+
+// KeepGrant keeps a server's sign-in, sealed.
+func (b *Book) KeepGrant(id string, g mcpauth.Grant) error {
+	if vault.Active() == nil {
+		return ErrNotSealed
+	}
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	all := b.grants()
+	all[id] = g
+
+	redact.Add(g.Access, g.Refresh, g.ClientSecret)
+
+	return b.saveGrants(all)
+}
+
+// DropGrant forgets a server's sign-in.
+func (b *Book) DropGrant(id string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	all := b.grants()
+	if _, ok := all[id]; !ok {
+		return nil
+	}
+
+	delete(all, id)
+
+	return b.saveGrants(all)
+}
+
+func (g *Gateway) auth() *mcpauth.Client {
+	if g.Auth != nil {
+		return g.Auth
+	}
+
+	return mcpauth.NewClient(AppName)
+}
+
+// session is the sign-in a server's requests carry, or nil.
+func (g *Gateway) session(s Server) *mcpauth.Session {
+	grant, ok := g.Book.Grant(s.ID)
+	if !ok || grant.Server != s.URL {
+		return nil
+	}
+
+	return mcpauth.NewSession(g.auth(), grant, func(next mcpauth.Grant) error {
+		return g.Book.KeepGrant(s.ID, next)
+	})
+}
+
+// wantsSignIn notes a server that asked for a sign-in, for its card.
+func (g *Gateway) wantsSignIn(id string, err error) {
+	if !errors.Is(err, mcpauth.ErrSignIn) {
+		return
+	}
+
+	g.mu.Lock()
+	if g.needs == nil {
+		g.needs = map[string]bool{}
+	}
+	g.needs[id] = true
+	g.mu.Unlock()
+}
+
+/*
+ * BeginSignIn starts a sign-in to an approved server elsewhere and returns
+ * the address of its sign-in page, for the card to show. Nothing is opened
+ * here: OpenSignIn does that, when the person says yes.
+ */
+func (g *Gateway) BeginSignIn(ctx context.Context, id string) (string, error) {
+	s, ok := g.Book.Get(id)
+
+	switch {
+	case !ok:
+		return "", fmt.Errorf("there is no integration %s", id)
+	case s.Transport != "http":
+		return "", fmt.Errorf("%s runs on this computer and has nothing to sign in to", s.Title)
+	case s.Gone():
+		return "", fmt.Errorf("%s is no longer in the settings it came from", s.Title)
+	case !s.Approved:
+		return "", fmt.Errorf("%s has not been approved; approve it first", s.Title)
+	}
+
+	free := g.Unbounded != nil && g.Unbounded()
+
+	if s.Remote() && !free && (g.Online == nil || !g.Online()) {
+		return "", fmt.Errorf("%s would send things off this machine, and your privacy setting keeps them here", s.Title)
+	}
+
+	g.stopSigning(id)
+
+	found, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	c := g.auth()
+
+	plan, err := c.Discover(found, s.URL)
+	if err != nil {
+		g.note(id, "sign-in not started", "", err.Error())
+
+		return "", err
+	}
+
+	var previous *mcpauth.Grant
+
+	if grant, ok := g.Book.Grant(id); ok {
+		previous = &grant
+	}
+
+	flow, err := c.Begin(found, plan, previous)
+	if err != nil {
+		g.note(id, "sign-in not started", "", err.Error())
+
+		return "", err
+	}
+
+	wait, stop := context.WithTimeout(context.Background(), HowLongASignInWaits)
+
+	g.mu.Lock()
+	if g.signing == nil {
+		g.signing = map[string]*signing{}
+	}
+	g.signing[id] = &signing{address: flow.URL, flow: flow, cancel: stop}
+	delete(g.refused, id)
+	g.mu.Unlock()
+
+	g.note(id, "sign-in started", "", "at "+plan.Auth.Issuer)
+
+	go g.finishSignIn(wait, stop, id, flow)
+
+	return flow.URL, nil
+}
+
+func (g *Gateway) finishSignIn(ctx context.Context, stop context.CancelFunc, id string, flow *mcpauth.Flow) {
+	defer stop()
+
+	grant, err := flow.Wait(ctx)
+
+	g.mu.Lock()
+	current := g.signing[id]
+	if current != nil && current.flow == flow {
+		delete(g.signing, id)
+	}
+	g.mu.Unlock()
+
+	if current == nil || current.flow != flow {
+		return // replaced or stopped
+	}
+
+	if err == nil {
+		err = g.Book.KeepGrant(id, grant)
+	}
+
+	if err != nil {
+		key := "denied"
+
+		var r *mcpauth.Refusal
+		if errors.As(err, &r) {
+			key = r.Key
+		}
+
+		g.mu.Lock()
+		if g.refused == nil {
+			g.refused = map[string]string{}
+		}
+		g.refused[id] = key
+		g.mu.Unlock()
+
+		g.note(id, "sign-in did not finish", "", err.Error())
+
+		return
+	}
+
+	g.mu.Lock()
+	delete(g.needs, id)
+	g.mu.Unlock()
+
+	g.note(id, "signed in", "", "at "+grant.Issuer+"; scope "+grant.Scope)
+
+	if _, err := g.Activate(context.Background(), id); err != nil {
+		g.logWarn("a server did not start after its sign-in", "id", id, "error", err)
+	}
+}
+
+// OpenSignIn opens the sign-in page of a sign-in under way, after the person's yes.
+func (g *Gateway) OpenSignIn(id string) error {
+	g.mu.Lock()
+	under := g.signing[id]
+	g.mu.Unlock()
+
+	if under == nil {
+		return fmt.Errorf("no sign-in to %s is under way", id)
+	}
+
+	if g.Open == nil || !g.Open(under.address) {
+		return errors.New("the browser could not be opened; copy the address from the card instead")
+	}
+
+	return nil
+}
+
+func (g *Gateway) stopSigning(id string) {
+	g.mu.Lock()
+	under := g.signing[id]
+	delete(g.signing, id)
+	g.mu.Unlock()
+
+	if under != nil {
+		under.cancel()
+		under.flow.Cancel()
+	}
+}
+
+// SignOut ends a sign-in: the service is told, the grant forgotten, the server stopped.
+func (g *Gateway) SignOut(ctx context.Context, id string) error {
+	g.stopSigning(id)
+
+	grant, ok := g.Book.Grant(id)
+
+	g.Deactivate(id)
+
+	if !ok {
+		return nil
+	}
+
+	free := g.Unbounded != nil && g.Unbounded()
+	detail := "the sign-in service was told"
+
+	if s, found := g.Book.Get(id); found && s.Remote() && !free && (g.Online == nil || !g.Online()) {
+		detail = "the sign-in service was not told: your privacy setting keeps everything here"
+	} else {
+		told, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+
+		if err := g.auth().Revoke(told, grant); err != nil {
+			detail = "the sign-in service could not be told: " + err.Error()
+		}
+	}
+
+	if err := g.Book.DropGrant(id); err != nil {
+		return err
+	}
+
+	g.mu.Lock()
+	delete(g.needs, id)
+	g.mu.Unlock()
+
+	g.note(id, "signed out", "", detail)
+
+	return nil
+}

@@ -394,7 +394,18 @@ func (b *Book) Remove(id string) error {
 	secrets := b.secrets()
 	delete(secrets, id)
 
-	return b.saveSecrets(secrets)
+	if err := b.saveSecrets(secrets); err != nil {
+		return err
+	}
+
+	grants := b.grants()
+	if _, ok := grants[id]; !ok {
+		return nil
+	}
+
+	delete(grants, id)
+
+	return b.saveGrants(grants)
 }
 
 func (b *Book) secrets() map[string]map[string]string {

@@ -121,6 +121,7 @@ var atTheDeskOnly = []string{
 	"/api/provision/",
 	"/api/projects/",
 	"/api/integrations/",
+	"/api/signin/",       // signing in to an integration elsewhere, and out
 	"/api/resources/",    // how work is done: the policy, what may be installed and spent
 	"/api/models/",       // changing which model answers
 	"/api/upkeep/self",   // updating the program

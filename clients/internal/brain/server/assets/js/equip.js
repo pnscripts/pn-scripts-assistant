@@ -354,6 +354,110 @@
         integrations();
     }
 
+    /*
+     * Signing in to a server elsewhere. Starting one opens nothing: the card
+     * shows the address of the sign-in page, and it goes to the person's own
+     * browser only when they press to open it. While one is under way the
+     * list is drawn again every few seconds, for ten minutes at most.
+     */
+    const REFUSED = {
+        unneeded: 'org.int.refused.unneeded',
+        metadata: 'org.int.refused.metadata',
+        resource: 'org.int.refused.resource',
+        issuer: 'org.int.refused.issuer',
+        pkce: 'org.int.refused.pkce',
+        address: 'org.int.refused.address',
+        register: 'org.int.refused.register',
+        state: 'org.int.refused.state',
+        denied: 'org.int.refused.denied',
+        token: 'org.int.refused.token',
+        elsewhere: 'org.int.refused.elsewhere',
+    };
+
+    function refusedSaid(key, fallback) {
+        return Object.prototype.hasOwnProperty.call(REFUSED, key) ? T(REFUSED[key]) : (fallback || T('org.failed'));
+    }
+
+    let signingSince = 0;
+    let signingTimer = null;
+
+    function watchSigning(under) {
+        if (!under) {
+            signingSince = 0;
+
+            return;
+        }
+
+        if (!signingSince) signingSince = Date.now();
+        if (signingTimer || Date.now() - signingSince > 11 * 60 * 1000) return;
+
+        signingTimer = setTimeout(() => {
+            signingTimer = null;
+
+            if (!document.hidden) integrations();
+            else watchSigning(true);
+        }, 3000);
+    }
+
+    async function signIn(id, action) {
+        const said = el('int-said');
+
+        said.textContent = '';
+        saidOn = null;
+
+        try {
+            const res = await fetch('/api/signin/' + encodeURIComponent(id) + '/' + action, { method: 'POST' });
+            const answer = await res.json().catch(() => ({}));
+
+            if (!res.ok) {
+                const notHere = window.pnDesk && window.pnDesk.refused(res.status, answer);
+
+                saidOn = { id, text: notHere ? T('desk.notHere') : refusedSaid(answer.refusal, answer.error), failed: true };
+            }
+        } catch (err) {
+            saidOn = { id, text: err.message, failed: true };
+        }
+
+        integrations();
+    }
+
+    function signInPart(v, item, actions) {
+        if (v.transport !== 'http' || !v.approved) return;
+
+        if (v.signing_in) {
+            const card = node('div', 'int-signin');
+
+            card.appendChild(node('p', 'note', T('org.int.signin.card')));
+
+            const address = node('p', 'int-signin-address');
+            const bdi = node('bdi', '', v.signing_in);
+
+            address.dir = 'ltr';
+            address.appendChild(bdi);
+            card.appendChild(address);
+            card.appendChild(node('p', 'note tiny', T('org.int.signin.check')));
+
+            const choices = node('div', 'org-actions');
+
+            choices.appendChild(button(T('org.int.signin.open'), () => signIn(v.id, 'open')));
+            choices.appendChild(button(T('org.int.signin.cancel'), () => signIn(v.id, 'out')));
+            card.appendChild(choices);
+            item.appendChild(card);
+
+            return;
+        }
+
+        if (v.sign_in_refused) item.appendChild(node('p', 'note tiny equip-limit', refusedSaid(v.sign_in_refused)));
+
+        if (v.signed_in) {
+            item.appendChild(node('p', 'note tiny', T('org.int.signedIn')));
+            actions.appendChild(button(T('org.int.signOut'), () => signIn(v.id, 'out')));
+        } else if (v.needs_sign_in) {
+            item.appendChild(node('p', 'note tiny equip-limit', T('org.int.needsSignIn')));
+            actions.appendChild(button(T('org.int.signIn'), () => signIn(v.id, 'begin')));
+        }
+    }
+
     // Where an integration runs, as mcp.Server.Where says it in English.
     function whereWords(v) {
         const command = (v.command || []).join(' ');
@@ -429,6 +533,8 @@
 
             list.textContent = '';
 
+            watchSigning((body.integrations || []).some((v) => v.signing_in));
+
             for (const v of body.integrations || []) {
                 const item = node('div', 'equip-item');
                 const head = node('div', 'equip-head');
@@ -482,6 +588,8 @@
                 }
 
                 const actions = node('div', 'org-actions');
+
+                if (!gone) signInPart(v, item, actions);
 
                 if (!v.approved) {
                     actions.appendChild(button(T('org.int.approve'), () => act(v.id, 'approve', { agents: ['assistant'], shown: v.shown })));

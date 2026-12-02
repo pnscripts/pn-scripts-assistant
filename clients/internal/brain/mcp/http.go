@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"pn-scripts-assistant/internal/brain/mcpauth"
 )
 
 /*
@@ -36,6 +38,14 @@ type HTTP struct {
 	Header http.Header
 
 	Client *http.Client
+
+	/*
+	 * Auth is the person's sign-in to this server, when it has one: its
+	 * token goes with every request to URL and to nothing else, is renewed
+	 * once when the server refuses it, and a server that still refuses
+	 * asks for a sign-in again (mcpauth.ErrSignIn).
+	 */
+	Auth *mcpauth.Session
 
 	mu      sync.Mutex
 	session string
@@ -87,21 +97,31 @@ func headerValue(value string) string {
 	return "=?base64?" + base64.StdEncoding.EncodeToString([]byte(value)) + "?="
 }
 
-func (h *HTTP) post(ctx context.Context, m message, version string) (*http.Response, error) {
+func (h *HTTP) post(ctx context.Context, m message, version string) (*http.Response, string, error) {
 	body, err := json.Marshal(m)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.URL, bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	for name, values := range h.Header {
 		for _, v := range values {
 			req.Header.Add(name, v)
 		}
+	}
+
+	token := ""
+
+	if h.Auth != nil {
+		if token, err = h.Auth.TokenFor(ctx, h.URL); err != nil {
+			return nil, "", err
+		}
+
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -131,7 +151,66 @@ func (h *HTTP) post(ctx context.Context, m message, version string) (*http.Respo
 	}
 	h.mu.Unlock()
 
-	return h.Client.Do(req)
+	resp, err := h.Client.Do(req)
+
+	return resp, token, err
+}
+
+/*
+ * send posts a message; a token the server refuses is renewed once and the
+ * message sent again with the new one.
+ */
+func (h *HTTP) send(ctx context.Context, m message, version string) (*http.Response, error) {
+	resp, used, err := h.post(ctx, m, version)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized || used == "" {
+		return resp, err
+	}
+
+	io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	resp.Body.Close()
+
+	if err := h.Auth.Renew(ctx, used); err != nil {
+		return nil, err
+	}
+
+	resp, _, err = h.post(ctx, m, version)
+
+	return resp, err
+}
+
+/*
+ * refused is what a refusal of the credentials means: a server that
+ * challenges with Bearer, or refuses this program's sign-in, wants the
+ * person to sign in (again, or with more permissions); anything else is
+ * a credential its owner gave by hand that the server does not take.
+ */
+func (h *HTTP) refused(resp *http.Response) error {
+	challenge, bearer := mcpauth.ParseChallenge(resp.Header.Values("WWW-Authenticate"))
+
+	switch {
+	case resp.StatusCode == http.StatusForbidden && challenge.Error == "insufficient_scope":
+		return fmt.Errorf("%w: the server wants more permissions (%s)", mcpauth.ErrSignIn, printableScope(challenge.Scope))
+	case resp.StatusCode == http.StatusUnauthorized && (bearer || h.Auth != nil):
+		return fmt.Errorf("%w: the server asks you to sign in", mcpauth.ErrSignIn)
+	}
+
+	return fmt.Errorf("the server refused the credentials (%d)", resp.StatusCode)
+}
+
+func printableScope(scope string) string {
+	var b strings.Builder
+
+	for _, r := range scope {
+		if b.Len() >= 120 {
+			break
+		}
+
+		if r >= 0x20 && r <= 0x7e {
+			b.WriteRune(r)
+		}
+	}
+
+	return b.String()
 }
 
 // nameOf is what Mcp-Name carries: the tool's or prompt's name, or the
@@ -159,7 +238,11 @@ func nameOf(m message) string {
 
 // Call posts a request and reads its answer, however it comes.
 func (h *HTTP) Call(ctx context.Context, m message, era, version string) (message, error) {
-	resp, err := h.post(ctx, m, version)
+	resp, err := h.send(ctx, m, version)
+	if errors.Is(err, mcpauth.ErrSignIn) {
+		return message{}, err
+	}
+
 	if err != nil {
 		return message{}, fmt.Errorf("could not reach the server: %w", err)
 	}
@@ -192,7 +275,7 @@ func (h *HTTP) Call(ctx context.Context, m message, era, version string) (messag
 	}
 
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return message{}, fmt.Errorf("the server refused the credentials (%d)", resp.StatusCode)
+		return message{}, h.refused(resp)
 	}
 
 	if resp.StatusCode/100 != 2 {
@@ -261,7 +344,7 @@ func readEvents(body io.Reader, id int64) (message, error) {
 
 // Notify posts a notification; it has no answer.
 func (h *HTTP) Notify(ctx context.Context, m message, version string) error {
-	resp, err := h.post(ctx, m, version)
+	resp, err := h.send(ctx, m, version)
 	if err != nil {
 		return err
 	}
@@ -292,6 +375,12 @@ func (h *HTTP) Close() error {
 	}
 
 	req.Header.Set("Mcp-Session-Id", session)
+
+	if h.Auth != nil {
+		if token, err := h.Auth.TokenFor(context.Background(), h.URL); err == nil {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+	}
 
 	if resp, err := h.Client.Do(req); err == nil {
 		resp.Body.Close()
