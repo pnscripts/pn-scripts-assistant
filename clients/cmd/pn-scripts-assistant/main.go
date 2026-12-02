@@ -544,6 +544,12 @@ func runServe(args []string) error {
 	b := brain.New(db, cfg, root.Path, root.DatabasePath(), logger)
 	b.LastStop = lastStop
 
+	// A sign-in page of an integration elsewhere opens in the person's own
+	// browser, after their yes on its card.
+	if b.Integrations != nil {
+		b.Integrations.Open = window.OpenInBrowser
+	}
+
 	// Whatever job classification setup downloaded that this brain has not
 	// read yet, in the background. Only here, where the program actually runs,
 	// and not in the one-off commands that also open a brain.

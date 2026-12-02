@@ -167,6 +167,14 @@ var fromTheWindowOnly = []string{
 	 */
 	"/api/pair/offer",
 	"/api/pair/stop",
+
+	/*
+	 * Signing in to an integration elsewhere: starting one opens nothing
+	 * but leaves a sign-in waiting, opening one puts a page on the person's
+	 * screen, and signing out ends what they signed in to. A program here
+	 * does none of these by itself.
+	 */
+	"/api/signin/",
 	"/api/reach",
 	"/api/tunnel",
 }

@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/mcpauth"
 	"pn-scripts-assistant/internal/brain/risk"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
@@ -199,6 +201,12 @@ func (w *Wrapped) ExecuteShowing(ctx context.Context, args json.RawMessage) (str
 
 	evidence := []store.Evidence{{Kind: store.EvidenceCommand, Subject: "integration " + w.server.ID + ": " + w.def.Name,
 		Detail: digestOf(text, err), OK: err == nil && !result.IsError}}
+
+	if errors.Is(err, mcpauth.ErrSignIn) {
+		w.g.wantsSignIn(w.server.ID, err)
+
+		return "", evidence, fmt.Errorf("%s asks the person to sign in again on its card in Integrations: %w", w.server.Title, mcpauth.ErrSignIn)
+	}
 
 	if err != nil {
 		return "", evidence, fmt.Errorf("%s", w.g.scrub(w.server.ID, err.Error()))

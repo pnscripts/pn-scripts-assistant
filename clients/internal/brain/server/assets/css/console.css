@@ -7048,3 +7048,24 @@ button.agreement-accept:disabled { opacity: 0.4; cursor: default; filter: none; 
 .connect-plan .note { margin: 8px 0 6px; }
 .connect-note { margin: 4px 0 0; color: var(--text); }
 .connect-note:empty { display: none; }
+
+/* Signing in to an integration elsewhere: the address is shown whole, before anything is opened. */
+.int-signin {
+    margin: 8px 0;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+
+.int-signin[hidden] { display: none; }
+
+.int-signin-address {
+    margin: 6px 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+    user-select: all;
+    max-height: 7.5em;
+    overflow-y: auto;
+}

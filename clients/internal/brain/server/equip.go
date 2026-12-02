@@ -439,8 +439,7 @@ func (s *Server) handleIntegration(w http.ResponseWriter, r *http.Request) {
 	case "revoke":
 		err = g.Revoke(id)
 	case "remove":
-		g.Deactivate(id)
-		err = g.Book.Remove(id)
+		err = g.Forget(id)
 	case "grant":
 		_, err = g.Grant(id, body.Agents)
 	case "readonly":

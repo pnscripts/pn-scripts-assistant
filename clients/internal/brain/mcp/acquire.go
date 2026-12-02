@@ -588,8 +588,7 @@ func (g *Gateway) take(ctx context.Context, c Candidate, forWhom string, provide
 
 // forgetAcquired stops and removes an integration, with its working folder.
 func (g *Gateway) forgetAcquired(id string) {
-	g.Deactivate(id)
-	_ = g.Book.Remove(id)
+	_ = g.Forget(id)
 	_ = os.RemoveAll(filepath.Join(g.Book.root, FolderName, "run", id))
 }
 

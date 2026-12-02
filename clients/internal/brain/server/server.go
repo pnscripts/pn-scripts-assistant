@@ -414,6 +414,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/integrations/own", s.handleOwnIntegration)
 	s.mux.HandleFunc("POST /api/integrations/import", s.handleImportIntegration)
 	s.mux.HandleFunc("POST /api/integrations/{id}/{action}", s.handleIntegration)
+	s.mux.HandleFunc("POST /api/signin/{id}/{action}", s.handleSignIn)
 
 	s.mux.HandleFunc("GET /api/team", s.handleTeam)
 	s.mux.HandleFunc("POST /api/team/{name}", s.handleSaveAgent)

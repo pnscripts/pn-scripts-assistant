@@ -11,6 +11,16 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Sign in to MCP servers that need an account.** A server elsewhere that
+  asks you to sign in now says so on its card in Integrations, with a "Sign
+  in" button. The card then shows the address of the sign-in page, and it
+  is opened in your own browser only when you press "Open in my browser":
+  your password stays on that page, and the assistant gets access to that
+  one server. The access is kept sealed, sent to that server's address and
+  nowhere else, renewed before it runs out, and "Sign out" ends it with the
+  sign-in service too. When the server stops accepting it, the card asks
+  you to sign in again. The known limits say which sign-in services are not
+  supported yet.
 - **It uses your programs for one thing with a file.** Ask "resize
   holiday.jpg to 800 pixels wide and save it as holiday-small.png" or "save
   letter.odt as a PDF" and the assistant uses ImageMagick, FFmpeg, LibreOffice

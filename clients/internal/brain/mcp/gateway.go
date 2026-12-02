@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"pn-scripts-assistant/internal/brain/mcpauth"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/team"
 	"pn-scripts-assistant/internal/brain/tools"
@@ -59,8 +60,17 @@ type Gateway struct {
 	Acquired func(s Server, forWhom string)
 	Used     func(id string)
 
-	mu   sync.Mutex
-	live map[string]*live
+	// Open opens an address in the person's own browser (sign-in pages).
+	Open func(address string) bool
+
+	// Auth signs in to servers elsewhere; nil is mcpauth.NewClient(AppName).
+	Auth *mcpauth.Client
+
+	mu      sync.Mutex
+	live    map[string]*live
+	signing map[string]*signing
+	needs   map[string]need   // asked for a sign-in, with the scope it named
+	refused map[string]string // the last sign-in's refusal key
 }
 
 type live struct {
@@ -88,8 +98,17 @@ type View struct {
 	Place     string     `json:"where"`
 	Leaves    bool       `json:"leaves_the_machine"`
 	SecretSet []string   `json:"secrets_set,omitempty"`
-	Missing   string     `json:"missing,omitempty"`
-	Listed    bool       `json:"listed"`
+
+	// SignedIn: a sign-in is kept. SigningIn: one is under way (its address
+	// is the window's only: SignInAddress). NeedsSignIn: the server asked
+	// for a sign-in (again). SignInRefused is the key of why the last one
+	// did not finish.
+	SignedIn      bool   `json:"signed_in"`
+	SigningIn     bool   `json:"signing_in"`
+	NeedsSignIn   bool   `json:"needs_sign_in"`
+	SignInRefused string `json:"sign_in_refused,omitempty"`
+	Missing       string `json:"missing,omitempty"`
+	Listed        bool   `json:"listed"`
 
 	// Shown is the fingerprint of what this card shows (Server.Shown): an
 	// approval carries it back.
@@ -164,8 +183,13 @@ func (g *Gateway) view(s Server, listed bool) View {
 		v.Missing = s.Recipe
 	}
 
+	_, v.SignedIn = g.Book.Grant(s.ID)
+
 	g.mu.Lock()
 	l := g.live[s.ID]
+	v.SigningIn = g.signing[s.ID] != nil
+	_, v.NeedsSignIn = g.needs[s.ID]
+	v.SignInRefused = g.refused[s.ID]
 	g.mu.Unlock()
 
 	if l != nil {
@@ -448,7 +472,9 @@ func (g *Gateway) Activate(ctx context.Context, id string) (View, error) {
 			}
 		}
 
-		transport = NewHTTP(s.URL, header)
+		h := NewHTTP(s.URL, header)
+		h.Auth = g.session(s)
+		transport = h
 	}
 
 	l.client = NewClient(transport)
@@ -458,6 +484,12 @@ func (g *Gateway) Activate(ctx context.Context, id string) (View, error) {
 
 		why := g.scrub(id, err.Error())
 		g.note(id, "failed to start", "", why)
+
+		if errors.Is(err, mcpauth.ErrSignIn) {
+			g.wantsSignIn(id, err)
+
+			return View{}, &mcpauth.SignInNeeded{Why: s.Title + " asks you to sign in; press Sign in on its card"}
+		}
 
 		return View{}, fmt.Errorf("%s did not start: %s", s.Title, why)
 	}
@@ -486,6 +518,8 @@ func (g *Gateway) Activate(ctx context.Context, id string) (View, error) {
 	g.register(l)
 
 	g.Book.Change(id, func(s *Server) { s.Active = true })
+
+	g.started(id)
 
 	names := make([]string, 0, len(found))
 	for _, t := range found {
@@ -746,6 +780,14 @@ func (g *Gateway) Resume(ctx context.Context) {
 // Close stops every server.
 func (g *Gateway) Close() {
 	g.mu.Lock()
+	for id, under := range g.signing {
+		under.cancel()
+		under.flow.Cancel()
+		delete(g.signing, id)
+	}
+	g.mu.Unlock()
+
+	g.mu.Lock()
 	ids := make([]string, 0, len(g.live))
 	for id := range g.live {
 		ids = append(ids, id)
@@ -781,7 +823,10 @@ func (g *Gateway) Health(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 
-	return l.client.Healthy(ctx)
+	err := l.client.Healthy(ctx)
+	g.wantsSignIn(id, err)
+
+	return err
 }
 
 func (g *Gateway) client(id string) (*live, error) {

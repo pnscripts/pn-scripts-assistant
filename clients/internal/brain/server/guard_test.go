@@ -265,6 +265,7 @@ func TestChangesThatAreDecisionsStayAtTheDesk(t *testing.T) {
 		"/api/outside/allow", "/api/outside/ask",
 		"/api/outside/actions", "/api/outside/actions/remove", "/api/outside/connect",
 		"/api/lessons/3/accept",
+		"/api/signin/files/begin", "/api/signin/files/open", "/api/signin/files/out",
 	} {
 		*got = false
 

@@ -378,6 +378,12 @@ func (b *Book) Remove(id string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
+	// Read first: nothing is changed when the sign-ins cannot be read.
+	grants, err := b.grants()
+	if err != nil {
+		return err
+	}
+
 	list := b.load()
 	kept := list[:0]
 
@@ -394,7 +400,17 @@ func (b *Book) Remove(id string) error {
 	secrets := b.secrets()
 	delete(secrets, id)
 
-	return b.saveSecrets(secrets)
+	if err := b.saveSecrets(secrets); err != nil {
+		return err
+	}
+
+	if _, ok := grants[id]; !ok {
+		return nil
+	}
+
+	delete(grants, id)
+
+	return b.saveGrants(grants)
 }
 
 func (b *Book) secrets() map[string]map[string]string {
