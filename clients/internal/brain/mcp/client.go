@@ -184,11 +184,27 @@ type Client struct {
 	// schemas are each tool's input schema, for the parameters a tool asks
 	// to be carried in headers as well as the body.
 	schemas map[string]json.RawMessage
+
+	// ask puts a server's page before the person (elicit.go); holds are
+	// the requests under way, stopped while the person is asked.
+	ask   Asker
+	holds map[*hold]bool
+}
+
+// answerer is a transport that carries a server's own requests to the client.
+type answerer interface {
+	answerWith(answerFunc)
 }
 
 // NewClient speaks to a server over a transport. Connect before anything else.
 func NewClient(t Transport) *Client {
-	return &Client{transport: t, Timeout: 60 * time.Second}
+	c := &Client{transport: t, Timeout: 60 * time.Second}
+
+	if a, ok := t.(answerer); ok {
+		a.answerWith(c.answerServer)
+	}
+
+	return c
 }
 
 // Era is "modern" or "legacy", once connected.
@@ -433,7 +449,7 @@ type greeted struct {
 func (c *Client) greet(ctx context.Context, version string) (greeted, error) {
 	params := map[string]any{
 		"protocolVersion": version,
-		"capabilities":    map[string]any{},
+		"capabilities":    c.clientCapabilities(),
 		"clientInfo":      map[string]string{"name": ClientName, "version": ClientVersion},
 	}
 
@@ -473,10 +489,10 @@ func (c *Client) agree(ctx context.Context, g greeted) error {
 }
 
 // meta is what a modern request carries about itself.
-func meta(version string) map[string]any {
+func (c *Client) meta(version string) map[string]any {
 	return map[string]any{
 		"io.modelcontextprotocol/protocolVersion":    version,
-		"io.modelcontextprotocol/clientCapabilities": map[string]any{},
+		"io.modelcontextprotocol/clientCapabilities": c.clientCapabilities(),
 		"io.modelcontextprotocol/clientInfo":         map[string]string{"name": ClientName, "version": ClientVersion},
 	}
 }
@@ -488,47 +504,101 @@ func (c *Client) request(ctx context.Context, method string, params map[string]a
 	}
 
 	if era == "modern" {
-		params["_meta"] = meta(version)
+		params["_meta"] = c.meta(version)
 	}
-
-	body, err := json.Marshal(params)
-	if err != nil {
-		return nil, err
-	}
-
-	id := c.next.Add(1)
 
 	timeout := c.Timeout
 	if timeout <= 0 {
 		timeout = 60 * time.Second
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+	asked := map[string]bool{}
 
-	answer, err := c.transport.Call(ctx, message{JSONRPC: "2.0", ID: &id, Method: method, Params: body}, era, version)
+	for round := 0; ; round++ {
+		raw, again, err := c.once(ctx, method, params, era, version, timeout, asked)
+		if err != nil || !again {
+			return raw, err
+		}
+
+		if round+1 >= MostRounds {
+			return nil, fmt.Errorf("the server asked for more input %d times and did not answer", MostRounds)
+		}
+	}
+}
+
+/*
+ * once sends a request once. again says the server asked for more and
+ * params now carry the person's answers, to be sent anew (with a new id).
+ */
+func (c *Client) once(ctx context.Context, method string, params map[string]any, era, version string,
+	timeout time.Duration, asked map[string]bool) (json.RawMessage, bool, error) {
+	body, err := json.Marshal(params)
 	if err != nil {
-		return nil, err
+		return nil, false, err
+	}
+
+	id := c.next.Add(1)
+
+	called, h := newHold(ctx, timeout)
+	done := c.holding(h)
+
+	answer, err := c.transport.Call(called, message{JSONRPC: "2.0", ID: &id, Method: method, Params: body}, era, version)
+
+	done()
+
+	if err != nil {
+		if ctx.Err() == nil && h.expired() {
+			return nil, false, fmt.Errorf("the server did not answer %s in time: %w", method, context.DeadlineExceeded)
+		}
+
+		return nil, false, err
 	}
 
 	if answer.Error != nil {
-		return nil, answer.Error
+		if answer.Error.Code == codeURLElicitationRequired {
+			return nil, false, c.pagesRequired(ctx, answer.Error)
+		}
+
+		return nil, false, answer.Error
 	}
 
 	/*
-	 * A server asking for more before it can answer — the multi round-trip
-	 * pattern — wants input this program does not give servers: no sampling,
-	 * no elicitation, no roots. Said, rather than retried forever.
+	 * A server asking for more before it can answer (the multi round-trip
+	 * pattern): pages are put before the person and the request is sent
+	 * again with their answers; anything else (a model's answer, a form,
+	 * the folders) is not given, and said rather than retried forever.
 	 */
 	var shape struct {
 		ResultType string `json:"resultType"`
 	}
 
-	if json.Unmarshal(answer.Result, &shape) == nil && shape.ResultType == "input_required" {
-		return nil, fmt.Errorf("the server asked for more input before answering, which this program does not provide")
+	if json.Unmarshal(answer.Result, &shape) != nil || shape.ResultType != "input_required" {
+		return answer.Result, false, nil
 	}
 
-	return answer.Result, nil
+	switch method {
+	case "tools/call", "prompts/get", "resources/read":
+	default:
+		return nil, false, fmt.Errorf("the server asked for more input before answering, which this program does not provide")
+	}
+
+	responses, state, err := c.gather(ctx, answer.Result, asked)
+	if err != nil {
+		return nil, false, err
+	}
+
+	delete(params, "inputResponses")
+	delete(params, "requestState")
+
+	if len(responses) > 0 {
+		params["inputResponses"] = responses
+	}
+
+	if state != "" {
+		params["requestState"] = state
+	}
+
+	return nil, true, nil
 }
 
 // call is a request in whatever era the server turned out to be.

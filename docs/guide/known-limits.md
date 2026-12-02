@@ -310,8 +310,19 @@ against the code on 9 November 2026.
   and nowhere else, so a server whose address you change asks for a new
   sign-in. A server that wants more permissions while it runs asks for a
   new sign-in on its card; nothing is asked for in the middle of an answer.
-  Servers that ask you to open a page while they work (URL elicitation) are
-  not supported yet: the assistant does not offer it to servers.
+- **A server's own page: shown, opened on your yes, nothing more.** A server
+  may ask you to open a page of its own while it works (URL elicitation), to
+  connect another account or enter a key there. Its card in Integrations
+  shows the whole address with the host set apart, a warning when the name
+  is written in other alphabets, and the server's reason as its own words;
+  the page opens in your own browser only after you press "Open in my
+  browser", and the card waits five minutes. Only web pages (https) are
+  opened, and a page on this computer only for a server on this computer.
+  Servers are offered pages only: not forms, not a model's answers, not your
+  folders. One page waits per server at a time. A server that refuses an
+  answer until its page is done is not asked again by itself: tell the
+  assistant when you have finished there, and it asks again. It does not
+  listen for the notice older servers may send when a page is done.
 
 ## On Windows
 

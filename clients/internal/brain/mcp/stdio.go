@@ -35,6 +35,9 @@ type Stdio struct {
 	waiting sync.Mutex
 	pending map[int64]chan message
 
+	// answer answers the server's own requests (the client's): pages only.
+	answer answerFunc
+
 	said *lines
 
 	done   chan struct{}
@@ -117,22 +120,52 @@ func StartStdio(argv []string, env []string, dir string) (*Stdio, error) {
 	return s, nil
 }
 
-// read hands each answer to whoever is waiting for it, and answers the
-// server's own requests with "not here" — this program offers servers no
-// sampling, no roots and no elicitation.
+func (s *Stdio) answerWith(f answerFunc) {
+	s.waiting.Lock()
+	s.answer = f
+	s.waiting.Unlock()
+}
+
+// read hands each answer to whoever is waiting for it, and the server's own
+// requests to the client, which offers pages and nothing else: no sampling,
+// no roots, no forms.
 func (s *Stdio) read(out io.Reader) {
 	scanner := bufio.NewScanner(out)
 	scanner.Buffer(make([]byte, 64*1024), 32<<20)
 
 	for scanner.Scan() {
+		// The server's own request: answered beside the reading, since a
+		// page waits for the person.
+		if q, ok := asking(scanner.Bytes()); ok {
+			s.waiting.Lock()
+			answer := s.answer
+			s.waiting.Unlock()
+
+			go func() {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+
+				go func() {
+					select {
+					case <-s.done:
+						cancel()
+					case <-ctx.Done():
+					}
+				}()
+
+				s.writeRaw(replyTo(ctx, q, answer))
+			}()
+
+			continue
+		}
+
 		var m message
 
 		if json.Unmarshal(scanner.Bytes(), &m) != nil {
 			continue
 		}
 
-		switch {
-		case m.ID != nil && m.Method == "":
+		if m.ID != nil && m.Method == "" {
 			s.waiting.Lock()
 			ch := s.pending[*m.ID]
 			delete(s.pending, *m.ID)
@@ -141,17 +174,6 @@ func (s *Stdio) read(out io.Reader) {
 			if ch != nil {
 				ch <- m
 			}
-
-		case m.ID != nil && m.Method != "":
-			reply := message{JSONRPC: "2.0", ID: m.ID}
-
-			if m.Method == "ping" {
-				reply.Result = json.RawMessage(`{}`)
-			} else {
-				reply.Error = &RPCError{Code: codeMethodNotFound, Message: "this client does not offer " + m.Method}
-			}
-
-			s.write(reply)
 		}
 	}
 
@@ -166,7 +188,9 @@ func (s *Stdio) read(out io.Reader) {
 	s.waiting.Unlock()
 }
 
-func (s *Stdio) write(m message) error {
+func (s *Stdio) write(m message) error { return s.writeRaw(m) }
+
+func (s *Stdio) writeRaw(m any) error {
 	raw, err := json.Marshal(m)
 	if err != nil {
 		return err

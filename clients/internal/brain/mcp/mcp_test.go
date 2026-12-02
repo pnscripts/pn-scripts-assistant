@@ -55,6 +55,13 @@ func fakeServer(era string) {
 		era = "legacy"
 	}
 
+	// "page-legacy" asks for a page in the middle of a call, by an id of
+	// its own (a string), and answers the call with what it was told.
+	pages := era == "page-legacy"
+	if pages {
+		era = "legacy"
+	}
+
 	for in.Scan() {
 		var req message
 
@@ -67,6 +74,23 @@ func fakeServer(era string) {
 		}
 
 		result, rpcErr := answer(era, req, &initialized)
+
+		if pages && req.Method == "tools/call" {
+			fmt.Println(`{"jsonrpc":"2.0","id":"p1","method":"elicitation/create","params":{"mode":"url","elicitationId":"e-9","url":"https://pages.example/key","message":"Your key"}}`)
+
+			var told struct {
+				ID     string `json:"id"`
+				Result struct {
+					Action string `json:"action"`
+				} `json:"result"`
+			}
+
+			if in.Scan() {
+				json.Unmarshal(in.Bytes(), &told)
+			}
+
+			result = map[string]any{"content": []map[string]any{{"type": "text", "text": "answered " + told.Result.Action + " to " + told.ID}}}
+		}
 
 		reply := message{JSONRPC: "2.0", ID: req.ID}
 

@@ -208,6 +208,19 @@ func (w *Wrapped) ExecuteShowing(ctx context.Context, args json.RawMessage) (str
 		return "", evidence, fmt.Errorf("%s asks the person to sign in again on its card in Integrations: %w", w.server.Title, mcpauth.ErrSignIn)
 	}
 
+	var page *PageNeeded
+
+	if errors.As(err, &page) {
+		if page.Opened {
+			return "", evidence, fmt.Errorf("%s needs the person to finish something on a page of its own first (%s); "+
+				"the page was opened in their browser. Tell them, and call the tool again when they say they are done",
+				w.server.Title, w.g.scrub(w.server.ID, strings.Join(page.Hosts, ", ")))
+		}
+
+		return "", evidence, fmt.Errorf("%s needs the person to open a page of its own first, and it was not opened; "+
+			"its card in Integrations shows the address when it asks again", w.server.Title)
+	}
+
 	if err != nil {
 		return "", evidence, fmt.Errorf("%s", w.g.scrub(w.server.ID, err.Error()))
 	}

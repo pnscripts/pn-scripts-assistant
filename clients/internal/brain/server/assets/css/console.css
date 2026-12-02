@@ -7069,3 +7069,13 @@ button.agreement-accept:disabled { opacity: 0.4; cursor: default; filter: none; 
     max-height: 7.5em;
     overflow-y: auto;
 }
+
+/* A page a server asks to have opened: the host set apart, the reason quoted as the server's own. */
+.int-page-host { margin: 6px 0 2px; }
+.int-page-hostname {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.int-page q { font-style: italic; overflow-wrap: anywhere; }
+.int-page[hidden] { display: none; }

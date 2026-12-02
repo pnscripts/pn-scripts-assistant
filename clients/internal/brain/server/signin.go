@@ -17,6 +17,11 @@ import (
  * (the grant too). All of /api/signin/ is the window's: the address carries
  * the sign-in's state, and the list everyone may read only says that one is
  * under way.
+ *
+ * A page of the server's own that it waits to have opened (URL-mode
+ * elicitation) goes through the same card: page (its address, host and
+ * reason), visit (the person said yes to the address the card showed),
+ * decline.
  */
 func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	g := s.brain.Integrations
@@ -74,6 +79,35 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 
 			return
 		}
+
+		ok(w, map[string]any{"integrations": g.List()})
+	case "page":
+		ask, waiting := g.PageAsked(id)
+		if !waiting {
+			fail(w, http.StatusNotFound, "no page waits to be opened")
+
+			return
+		}
+
+		ok(w, map[string]any{"page": ask})
+	case "visit":
+		var body struct {
+			Address string `json:"address"`
+		}
+
+		if r.ContentLength > 0 && !decode(w, r, &body) {
+			return
+		}
+
+		if err := g.OpenPage(id, body.Address); err != nil {
+			fail(w, http.StatusBadRequest, err.Error())
+
+			return
+		}
+
+		ok(w, map[string]any{"integrations": g.List()})
+	case "decline":
+		g.DeclinePage(id)
 
 		ok(w, map[string]any{"integrations": g.List()})
 	default:
