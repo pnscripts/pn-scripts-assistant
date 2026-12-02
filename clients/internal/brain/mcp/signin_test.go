@@ -134,7 +134,7 @@ func signedIn(t *testing.T, g *Gateway) {
 
 	started := activations(g)
 
-	if err := g.OpenSignIn("files"); err != nil {
+	if err := g.OpenSignIn("files", address); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 
@@ -186,7 +186,11 @@ func TestASignedInServerRunsWithItsToken(t *testing.T) {
 		t.Fatalf("opened before the yes: %v", *opened)
 	}
 
-	if err := g.OpenSignIn("files"); err != nil {
+	if err := g.OpenSignIn("files", "https://elsewhere.example/authorize"); err == nil {
+		t.Fatal("an address the card did not show was opened")
+	}
+
+	if err := g.OpenSignIn("files", address); err != nil {
 		t.Fatal(err)
 	}
 
@@ -227,7 +231,7 @@ func TestASignedInServerRunsWithItsToken(t *testing.T) {
 	})
 
 	// A second yes opens nothing: the sign-in is over.
-	if err := g.OpenSignIn("files"); err == nil {
+	if err := g.OpenSignIn("files", address); err == nil {
 		t.Error("an old sign-in was opened again")
 	}
 }
@@ -428,7 +432,7 @@ func TestASignInIsRefusedWhereItCannotBe(t *testing.T) {
 		t.Errorf("a sign-in with privacy closed: %v", err)
 	}
 
-	if err := g.OpenSignIn("files"); err == nil {
+	if err := g.OpenSignIn("files", ""); err == nil {
 		t.Error("an address was opened with no sign-in under way")
 	}
 
@@ -638,5 +642,107 @@ func TestAnUnreadableGrantFileIsNotOverwritten(t *testing.T) {
 
 	if after, _ := os.ReadFile(path); string(after) != string(broken) {
 		t.Error("the unreadable file was changed")
+	}
+}
+
+// A sign-in finished after its integration was removed keeps nothing (found
+// by the second review pass): a later integration of the same name would
+// have used it unasked.
+func TestASignInFinishedAfterRemovalKeepsNothing(t *testing.T) {
+	sealedBrain(t)
+
+	s := signInServer(t)
+	g, _ := signInGateway(t, s)
+
+	address, err := g.BeginSignIn(context.Background(), "files")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := g.Book.Remove("files"); err != nil {
+		t.Fatal(err)
+	}
+
+	authtest.Browse(t, address, nil)
+
+	time.Sleep(300 * time.Millisecond)
+
+	if _, ok := g.Book.Grant("files"); ok {
+		t.Error("a removed integration's sign-in was kept")
+	}
+
+	// And the remove paths stop a sign-in under way.
+	signInGatewayAgain(t, g, s)
+
+	if _, err := g.BeginSignIn(context.Background(), "files"); err != nil {
+		t.Fatal(err)
+	}
+
+	g.Forget("files")
+
+	if _, ok := g.SignInAddress("files"); ok {
+		t.Error("a sign-in survived the integration's removal")
+	}
+
+	if _, ok := g.Book.Get("files"); ok {
+		t.Error("Forget left the integration")
+	}
+}
+
+func signInGatewayAgain(t *testing.T, g *Gateway, s *authtest.Server) {
+	t.Helper()
+
+	if err := g.AddOwn(Server{ID: "files", Title: "Files", Transport: "http", URL: s.Endpoint()}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := g.Approve("files", nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Remove changes nothing when the sign-ins cannot be read.
+func TestRemoveChangesNothingWhenSignInsCannotBeRead(t *testing.T) {
+	sealedBrain(t)
+
+	g, _ := gateway(t)
+	g.AddOwn(Server{ID: "files", Title: "Files", Transport: "http", URL: "https://mcp.example.com/mcp"})
+
+	path := g.Book.path("signins.json")
+	os.WriteFile(path, append(vault.Seal0(), []byte("damaged")...), 0o600)
+
+	if err := g.Book.Remove("files"); err == nil {
+		t.Error("removed with the sign-ins unreadable")
+	}
+
+	if _, ok := g.Book.Get("files"); !ok {
+		t.Error("the integration went although Remove failed")
+	}
+}
+
+// The scope a server asks for is kept once, however often it asks; a
+// step-up survives a later start that needs no more.
+func TestTheAskedScopeIsKeptOnceAndSurvivesAStart(t *testing.T) {
+	g, _ := gateway(t)
+
+	for range 3 {
+		g.wantsSignIn("files", &mcpauth.SignInNeeded{Scope: "files:write files:read", Step: true})
+	}
+
+	if got := g.needs["files"].scope; got != "files:write files:read" {
+		t.Errorf("asked scope: %q", got)
+	}
+
+	g.started("files")
+
+	if _, ok := g.needs["files"]; !ok {
+		t.Error("a start dropped the step-up")
+	}
+
+	g.wantsSignIn("other", &mcpauth.SignInNeeded{Scope: "files:read"})
+	g.started("other")
+
+	if _, ok := g.needs["other"]; ok {
+		t.Error("a start did not clear a plain sign-in request")
 	}
 }

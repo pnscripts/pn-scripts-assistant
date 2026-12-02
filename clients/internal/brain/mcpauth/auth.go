@@ -42,6 +42,10 @@ var ErrSignIn = errors.New("sign in again")
 type SignInNeeded struct {
 	Scope string
 	Why   string
+
+	// Step is a server that took the grant and wants more (403
+	// insufficient_scope), as against one that wants a sign-in at all.
+	Step bool
 }
 
 func (e *SignInNeeded) Error() string { return e.Why }

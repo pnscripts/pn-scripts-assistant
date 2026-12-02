@@ -69,7 +69,7 @@ type Gateway struct {
 	mu      sync.Mutex
 	live    map[string]*live
 	signing map[string]*signing
-	needs   map[string]string // asked for a sign-in, with the scope it named
+	needs   map[string]need   // asked for a sign-in, with the scope it named
 	refused map[string]string // the last sign-in's refusal key
 }
 
@@ -519,9 +519,7 @@ func (g *Gateway) Activate(ctx context.Context, id string) (View, error) {
 
 	g.Book.Change(id, func(s *Server) { s.Active = true })
 
-	g.mu.Lock()
-	delete(g.needs, id)
-	g.mu.Unlock()
+	g.started(id)
 
 	names := make([]string, 0, len(found))
 	for _, t := range found {

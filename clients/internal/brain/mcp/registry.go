@@ -378,6 +378,12 @@ func (b *Book) Remove(id string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
+	// Read first: nothing is changed when the sign-ins cannot be read.
+	grants, err := b.grants()
+	if err != nil {
+		return err
+	}
+
 	list := b.load()
 	kept := list[:0]
 
@@ -395,11 +401,6 @@ func (b *Book) Remove(id string) error {
 	delete(secrets, id)
 
 	if err := b.saveSecrets(secrets); err != nil {
-		return err
-	}
-
-	grants, err := b.grants()
-	if err != nil {
 		return err
 	}
 

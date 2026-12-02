@@ -410,7 +410,16 @@
         saidOn = null;
 
         try {
-            const res = await fetch('/api/signin/' + encodeURIComponent(id) + '/' + action, { method: 'POST' });
+            // Open names the address the card shows: a sign-in started anew
+            // since has another one, and is not opened unseen.
+            const init = { method: 'POST' };
+
+            if (action === 'open') {
+                init.headers = { 'Content-Type': 'application/json' };
+                init.body = JSON.stringify({ address: signInAt[id] || '' });
+            }
+
+            const res = await fetch('/api/signin/' + encodeURIComponent(id) + '/' + action, init);
             const answer = await res.json().catch(() => ({}));
 
             if (!res.ok && action === 'show') return;

@@ -128,7 +128,11 @@ func TestASignInGoesThroughTheWindowOnly(t *testing.T) {
 		t.Fatal("the address was opened before the yes")
 	}
 
-	if code, body := postBody(t, ts.URL+"/api/signin/files/open", ""); code != http.StatusOK {
+	if code, _ := postBody(t, ts.URL+"/api/signin/files/open", `{"address":"https://elsewhere.example/authorize"}`); code != http.StatusBadRequest {
+		t.Errorf("an address the card did not show was opened: %d", code)
+	}
+
+	if code, body := postBody(t, ts.URL+"/api/signin/files/open", `{"address":`+quote(address)+`}`); code != http.StatusOK {
 		t.Fatalf("open: %d %v", code, body)
 	}
 

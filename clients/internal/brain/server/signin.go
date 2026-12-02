@@ -53,7 +53,15 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 
 		ok(w, map[string]any{"integrations": g.List()})
 	case "open":
-		if err := g.OpenSignIn(id); err != nil {
+		var body struct {
+			Address string `json:"address"`
+		}
+
+		if r.ContentLength > 0 && !decode(w, r, &body) {
+			return
+		}
+
+		if err := g.OpenSignIn(id, body.Address); err != nil {
 			fail(w, http.StatusBadRequest, err.Error())
 
 			return

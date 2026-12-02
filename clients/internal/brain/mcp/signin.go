@@ -35,6 +35,13 @@ const AppName = "PN Scripts Assistant"
 // ErrNotSealed is a grant that would have to be kept in the clear.
 var ErrNotSealed = errors.New("sign-ins are kept only sealed, and the brain's key is not in force")
 
+// need is a server's request for a sign-in: the scope it named, and
+// whether it took the grant and wanted more (a step-up).
+type need struct {
+	scope string
+	step  bool
+}
+
 type signing struct {
 	address string
 	flow    *mcpauth.Flow
@@ -190,19 +197,54 @@ func (g *Gateway) wantsSignIn(id string, err error) {
 		return
 	}
 
-	scope := ""
-
 	var asked *mcpauth.SignInNeeded
+
+	n := need{}
 	if errors.As(err, &asked) {
-		scope = asked.Scope
+		n = need{scope: asked.Scope, step: asked.Step}
 	}
 
 	g.mu.Lock()
+	defer g.mu.Unlock()
+
 	if g.needs == nil {
-		g.needs = map[string]string{}
+		g.needs = map[string]need{}
 	}
-	g.needs[id] = strings.Join(strings.Fields(g.needs[id]+" "+scope), " ")
-	g.mu.Unlock()
+
+	was := g.needs[id]
+	g.needs[id] = need{scope: unionScopes(was.scope, n.scope), step: was.step || n.step}
+}
+
+// unionScopes joins scope lists, each scope once, in the order first named.
+func unionScopes(lists ...string) string {
+	var out []string
+
+	seen := map[string]bool{}
+
+	for _, list := range lists {
+		for _, s := range strings.Fields(list) {
+			if !seen[s] {
+				seen[s] = true
+				out = append(out, s)
+			}
+		}
+	}
+
+	return strings.Join(out, " ")
+}
+
+/*
+ * started is a server that started: a plain request for a sign-in is met.
+ * A step-up is not (the server starts with the grant it has and wants more
+ * only for some calls): it waits for the next sign-in.
+ */
+func (g *Gateway) started(id string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	if !g.needs[id].step {
+		delete(g.needs, id)
+	}
 }
 
 /*
@@ -256,10 +298,10 @@ func (g *Gateway) BeginSignIn(ctx context.Context, id string) (string, error) {
 	}
 
 	g.mu.Lock()
-	stepUp := g.needs[id]
+	stepUp := g.needs[id].scope
 	g.mu.Unlock()
 
-	plan.Scope = strings.Join(strings.Fields(plan.Scope+" "+stepUp), " ")
+	plan.Scope = unionScopes(plan.Scope, stepUp)
 
 	flow, err := c.Begin(found, plan, previous)
 	if err != nil {
@@ -306,6 +348,12 @@ func (g *Gateway) finishSignIn(ctx context.Context, stop context.CancelFunc, id 
 
 	if still {
 		delete(g.signing, id)
+
+		// Removed meanwhile: kept for nobody (a later one of the same name
+		// would use it unasked).
+		if _, there := g.Book.Get(id); err == nil && !there {
+			err = errors.New("the integration was removed before the sign-in finished")
+		}
 
 		if err == nil {
 			err = g.Book.KeepGrant(id, grant)
@@ -366,18 +414,36 @@ func (g *Gateway) SignInAddress(id string) (string, bool) {
 
 // CancelSignIn stops a sign-in under way; a grant already kept stays.
 func (g *Gateway) CancelSignIn(id string) {
-	g.stopSigning(id)
-	g.note(id, "sign-in cancelled", "", "")
+	if g.stopSigning(id) {
+		g.note(id, "sign-in cancelled", "", "")
+	}
 }
 
-// OpenSignIn opens the sign-in page of a sign-in under way, after the person's yes.
-func (g *Gateway) OpenSignIn(id string) error {
+// Forget removes an integration: a sign-in under way is stopped, the server
+// stopped, and it is taken off the list with its secrets and its sign-in.
+func (g *Gateway) Forget(id string) error {
+	g.stopSigning(id)
+	g.Deactivate(id)
+
+	return g.Book.Remove(id)
+}
+
+/*
+ * OpenSignIn opens the sign-in page of a sign-in under way, after the
+ * person's yes on the card that showed shown: a sign-in started anew since
+ * has another address, which they have not seen.
+ */
+func (g *Gateway) OpenSignIn(id, shown string) error {
 	g.mu.Lock()
 	under := g.signing[id]
 	g.mu.Unlock()
 
 	if under == nil {
 		return fmt.Errorf("no sign-in to %s is under way", id)
+	}
+
+	if shown != under.address {
+		return errors.New("the sign-in was started again since its card was drawn; look at the address again")
 	}
 
 	if g.Open == nil || !g.Open(under.address) {
@@ -387,7 +453,7 @@ func (g *Gateway) OpenSignIn(id string) error {
 	return nil
 }
 
-func (g *Gateway) stopSigning(id string) {
+func (g *Gateway) stopSigning(id string) bool {
 	g.mu.Lock()
 	under := g.signing[id]
 	delete(g.signing, id)
@@ -397,6 +463,8 @@ func (g *Gateway) stopSigning(id string) {
 		under.cancel()
 		under.flow.Cancel()
 	}
+
+	return under != nil
 }
 
 // SignOut ends a sign-in: the service is told, the grant forgotten, the server stopped.

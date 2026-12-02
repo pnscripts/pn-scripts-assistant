@@ -191,7 +191,7 @@ func (h *HTTP) refused(resp *http.Response) error {
 	case resp.StatusCode == http.StatusForbidden && challenge.Error == "insufficient_scope":
 		scope := printableScope(challenge.Scope)
 
-		return &mcpauth.SignInNeeded{Scope: scope, Why: "the server wants more permissions (" + scope + ")"}
+		return &mcpauth.SignInNeeded{Scope: scope, Why: "the server wants more permissions (" + scope + ")", Step: true}
 	case resp.StatusCode == http.StatusUnauthorized && (bearer || h.Auth != nil):
 		return &mcpauth.SignInNeeded{Scope: printableScope(challenge.Scope), Why: "the server asks you to sign in"}
 	}
