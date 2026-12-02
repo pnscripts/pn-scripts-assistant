@@ -46,6 +46,8 @@ type Server struct {
 	RootMetaOnly bool          // protected resource metadata only at the root
 	OIDCOnly     bool          // authorization server metadata only as OpenID configuration
 	NoRegister   bool          // no dynamic client registration
+	NoRevoke     bool          // no revocation endpoint
+	Require      string        // a scope every signed-in request needs (a 403 step-up otherwise)
 
 	// Then answers what a signed-in request asks; nil answers {} to all.
 	Then http.Handler
@@ -53,8 +55,8 @@ type Server struct {
 	// What it saw.
 	Clients     map[string]string // client id -> its redirect
 	Codes       map[string]code
-	Access      map[string]bool // live access tokens
-	Refreshes   map[string]bool // live refresh tokens
+	Access      map[string]string // live access tokens, and the scope each has
+	Refreshes   map[string]string // live refresh tokens, and the scope each renews
 	Refreshed   int
 	Exchanged   int
 	TokenAsks   []url.Values
@@ -72,7 +74,7 @@ func New(t *testing.T) *Server {
 	t.Helper()
 
 	s := &Server{t: t, Lifetime: time.Hour, Clients: map[string]string{}, Codes: map[string]code{},
-		Access: map[string]bool{}, Refreshes: map[string]bool{}}
+		Access: map[string]string{}, Refreshes: map[string]string{}}
 
 	s.AS = httptest.NewServer(http.HandlerFunc(s.serveAS))
 	s.MCP = httptest.NewServer(http.HandlerFunc(s.serveMCP))
@@ -110,7 +112,6 @@ func (s *Server) serveAS(w http.ResponseWriter, r *http.Request) {
 			"issuer":                   s.issuer(),
 			"authorization_endpoint":   s.AS.URL + "/authorize",
 			"token_endpoint":           s.AS.URL + "/token",
-			"revocation_endpoint":      s.AS.URL + "/revoke",
 			"scopes_supported":         []string{"files:read", "files:write", "offline_access"},
 			"response_types_supported": []string{"code"},
 			"authorization_response_iss_parameter_supported": s.SendIss,
@@ -118,6 +119,10 @@ func (s *Server) serveAS(w http.ResponseWriter, r *http.Request) {
 
 		if s.AuthorizeAt != "" {
 			meta["authorization_endpoint"] = s.AuthorizeAt
+		}
+
+		if !s.NoRevoke {
+			meta["revocation_endpoint"] = s.AS.URL + "/revoke"
 		}
 
 		if !s.NoRegister {
@@ -201,7 +206,8 @@ func (s *Server) serveAS(w http.ResponseWriter, r *http.Request) {
 			s.issue(w, c.scope)
 		case "refresh_token":
 			old := r.PostForm.Get("refresh_token")
-			if !s.Refreshes[old] {
+			scope, live := s.Refreshes[old]
+			if !live {
 				w.WriteHeader(http.StatusBadRequest)
 				json.NewEncoder(w).Encode(map[string]string{"error": "invalid_grant"})
 
@@ -211,7 +217,7 @@ func (s *Server) serveAS(w http.ResponseWriter, r *http.Request) {
 			delete(s.Refreshes, old) // rotated
 			s.Refreshed++
 
-			s.issue(w, "files:read")
+			s.issue(w, scope)
 		default:
 			w.WriteHeader(http.StatusBadRequest)
 			json.NewEncoder(w).Encode(map[string]string{"error": "unsupported_grant_type"})
@@ -231,7 +237,7 @@ func (s *Server) issue(w http.ResponseWriter, scope string) {
 	n := len(s.Access) + len(s.Revoked) + s.Exchanged + s.Refreshed
 	access, refresh := fmt.Sprintf("access-%d-%d", n, time.Now().UnixNano()), fmt.Sprintf("refresh-%d-%d", n, time.Now().UnixNano())
 
-	s.Access[access], s.Refreshes[refresh] = true, true
+	s.Access[access], s.Refreshes[refresh] = scope, scope
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -252,7 +258,7 @@ func (s *Server) RevokeAll() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.Access, s.Refreshes = map[string]bool{}, map[string]bool{}
+	s.Access, s.Refreshes = map[string]string{}, map[string]string{}
 }
 
 func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
@@ -288,7 +294,17 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 	bearer := r.Header.Get("Authorization")
 	s.SeenBearers = append(s.SeenBearers, bearer)
 
-	if !s.Access[strings.TrimPrefix(bearer, "Bearer ")] {
+	scope, live := s.Access[strings.TrimPrefix(bearer, "Bearer ")]
+
+	if live && s.Require != "" && !strings.Contains(" "+scope+" ", " "+s.Require+" ") {
+		w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+s.Require+`", resource_metadata="`+
+			s.MCP.URL+`/.well-known/oauth-protected-resource/mcp"`)
+		w.WriteHeader(http.StatusForbidden)
+
+		return
+	}
+
+	if !live {
 		challenge := `Bearer scope="files:read"`
 		if !s.NoHeaderLink {
 			challenge = `Bearer resource_metadata="` + s.MCP.URL + `/.well-known/oauth-protected-resource/mcp", scope="files:read"`
@@ -379,5 +395,13 @@ func (s *Server) ForgetAccess() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.Access = map[string]bool{}
+	s.Access = map[string]string{}
+}
+
+// Live is whether a token still works; call it inside Seen.
+func (s *Server) Live(token string) bool {
+	_, access := s.Access[token]
+	_, refresh := s.Refreshes[token]
+
+	return access || refresh
 }

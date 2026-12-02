@@ -189,9 +189,11 @@ func (h *HTTP) refused(resp *http.Response) error {
 
 	switch {
 	case resp.StatusCode == http.StatusForbidden && challenge.Error == "insufficient_scope":
-		return fmt.Errorf("%w: the server wants more permissions (%s)", mcpauth.ErrSignIn, printableScope(challenge.Scope))
+		scope := printableScope(challenge.Scope)
+
+		return &mcpauth.SignInNeeded{Scope: scope, Why: "the server wants more permissions (" + scope + ")"}
 	case resp.StatusCode == http.StatusUnauthorized && (bearer || h.Auth != nil):
-		return fmt.Errorf("%w: the server asks you to sign in", mcpauth.ErrSignIn)
+		return &mcpauth.SignInNeeded{Scope: printableScope(challenge.Scope), Why: "the server asks you to sign in"}
 	}
 
 	return fmt.Errorf("the server refused the credentials (%d)", resp.StatusCode)
@@ -377,7 +379,10 @@ func (h *HTTP) Close() error {
 	req.Header.Set("Mcp-Session-Id", session)
 
 	if h.Auth != nil {
-		if token, err := h.Auth.TokenFor(context.Background(), h.URL); err == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		if token, err := h.Auth.TokenFor(ctx, h.URL); err == nil {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
 	}

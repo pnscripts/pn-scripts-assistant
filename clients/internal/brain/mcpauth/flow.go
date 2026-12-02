@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -383,13 +384,31 @@ func (c *Client) token(ctx context.Context, grant Grant, form url.Values) (Grant
 		grant.Scope = got.Scope
 	}
 
-	grant.Expires = time.Time{}
-
-	if seconds, err := strconv.ParseFloat(strings.Trim(string(got.ExpiresIn), `"`), 64); err == nil && seconds > 0 {
-		grant.Expires = time.Now().Add(time.Duration(seconds * float64(time.Second))).UTC()
-	}
+	grant.Expires = expiresAfter(string(got.ExpiresIn))
 
 	return grant, nil
+}
+
+// LongestLife is the longest a token is taken to live, whatever it says.
+const LongestLife = 365 * 24 * time.Hour
+
+// expiresAfter is when a token given now ends; zero when it does not say.
+func expiresAfter(raw string) time.Time {
+	seconds, err := strconv.ParseFloat(strings.Trim(raw, `"`), 64)
+	if errors.Is(err, strconv.ErrRange) && seconds > 0 {
+		seconds, err = math.Inf(1), nil
+	}
+
+	if err != nil || math.IsNaN(seconds) || seconds <= 0 {
+		return time.Time{}
+	}
+
+	life := LongestLife
+	if seconds < LongestLife.Seconds() {
+		life = time.Duration(seconds * float64(time.Second))
+	}
+
+	return time.Now().Add(life).UTC()
 }
 
 // Refresh renews a grant's tokens; ErrSignIn when the service will not.
@@ -417,6 +436,10 @@ func (c *Client) Revoke(ctx context.Context, grant Grant) error {
 
 		form := url.Values{"token": {t.token}, "token_type_hint": {t.hint}, "client_id": {grant.ClientID}}
 
+		if grant.ClientSecret != "" && grant.ClientAuth == "client_secret_post" {
+			form.Set("client_secret", grant.ClientSecret)
+		}
+
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, grant.RevocationEndpoint, strings.NewReader(form.Encode()))
 		if err != nil {
 			return err
@@ -424,7 +447,7 @@ func (c *Client) Revoke(ctx context.Context, grant Grant) error {
 
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-		if grant.ClientSecret != "" {
+		if grant.ClientSecret != "" && grant.ClientAuth != "client_secret_post" {
 			req.SetBasicAuth(url.QueryEscape(grant.ClientID), url.QueryEscape(grant.ClientSecret))
 		}
 

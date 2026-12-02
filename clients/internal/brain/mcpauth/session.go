@@ -17,14 +17,19 @@ const RefreshAhead = time.Minute
  */
 type Session struct {
 	c    *Client
-	save func(Grant) error
+	save func(old, next Grant) error
 
 	mu    sync.Mutex
 	grant Grant
 }
 
-// NewSession uses a grant; save keeps each renewal (nil keeps nothing).
-func NewSession(c *Client, g Grant, save func(Grant) error) *Session {
+/*
+ * NewSession uses a grant; save keeps each renewal (nil keeps nothing). It
+ * is given the grant renewed as well as the new one, so a renewal by a
+ * session that is no longer current (signed out, or signed in anew since)
+ * can be dropped instead of written over what is current.
+ */
+func NewSession(c *Client, g Grant, save func(old, next Grant) error) *Session {
 	return &Session{c: c, grant: g, save: save}
 }
 
@@ -77,7 +82,9 @@ func (s *Session) Renew(ctx context.Context, used string) error {
 }
 
 func (s *Session) renew(ctx context.Context) error {
-	next, err := s.c.Refresh(ctx, s.grant)
+	old := s.grant
+
+	next, err := s.c.Refresh(ctx, old)
 	if err != nil {
 		return err
 	}
@@ -85,7 +92,7 @@ func (s *Session) renew(ctx context.Context) error {
 	s.grant = next
 
 	if s.save != nil {
-		return s.save(next)
+		return s.save(old, next)
 	}
 
 	return nil

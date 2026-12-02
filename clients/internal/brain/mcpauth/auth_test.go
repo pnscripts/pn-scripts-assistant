@@ -447,7 +447,7 @@ func TestATokenIsRefreshedBeforeItEnds(t *testing.T) {
 
 	var kept []mcpauth.Grant
 
-	session := mcpauth.NewSession(mcpauth.NewClient("x"), grant, func(g mcpauth.Grant) error { kept = append(kept, g); return nil })
+	session := mcpauth.NewSession(mcpauth.NewClient("x"), grant, func(_, g mcpauth.Grant) error { kept = append(kept, g); return nil })
 
 	token, err := session.TokenFor(context.Background(), s.Endpoint())
 	if err != nil {
@@ -535,7 +535,7 @@ func TestSigningOutRevokes(t *testing.T) {
 	}
 
 	s.Seen(func() {
-		if len(s.Revoked) != 2 || s.Access[grant.Access] || s.Refreshes[grant.Refresh] {
+		if len(s.Revoked) != 2 || s.Live(grant.Access) || s.Live(grant.Refresh) {
 			t.Errorf("revoked %v", s.Revoked)
 		}
 	})

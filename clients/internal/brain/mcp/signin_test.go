@@ -6,7 +6,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -126,15 +128,33 @@ func signedIn(t *testing.T, g *Gateway) {
 		t.Fatalf("begin: %v", err)
 	}
 
-	if v := viewOf(g, "files"); v.SigningIn != address {
-		t.Fatalf("the card does not show the address: %q", v.SigningIn)
+	if shown, _ := g.SignInAddress("files"); shown != address || !viewOf(g, "files").SigningIn {
+		t.Fatalf("the card does not show the address: %q", shown)
 	}
+
+	started := activations(g)
 
 	if err := g.OpenSignIn("files"); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 
-	waitFor(t, "the server to run signed in", func() bool { v := viewOf(g, "files"); return v.Running && v.SignedIn })
+	// Started anew with the new grant, not the one running before.
+	waitFor(t, "the server to run signed in", func() bool {
+		v := viewOf(g, "files")
+		return activations(g) > started && v.Running && v.SignedIn && !v.SigningIn
+	})
+}
+
+func activations(g *Gateway) int {
+	n := 0
+
+	for _, e := range g.Events("files", 1000) {
+		if e.Event == "activated" {
+			n++
+		}
+	}
+
+	return n
 }
 
 // A server that wants a sign-in says so instead of failing; after the
@@ -176,7 +196,7 @@ func TestASignedInServerRunsWithItsToken(t *testing.T) {
 
 	waitFor(t, "the server to run signed in", func() bool { v := viewOf(g, "files"); return v.Running && v.SignedIn })
 
-	if v := viewOf(g, "files"); v.NeedsSignIn || v.SigningIn != "" || len(v.Tools) == 0 {
+	if v := viewOf(g, "files"); v.NeedsSignIn || v.SigningIn || len(v.Tools) == 0 {
 		t.Errorf("after the sign-in: %+v", v)
 	}
 
@@ -362,7 +382,7 @@ func TestSigningOutRevokesAndForgets(t *testing.T) {
 	}
 
 	s.Seen(func() {
-		if len(s.Revoked) != 2 || s.Access[grant.Access] || s.Refreshes[grant.Refresh] {
+		if len(s.Revoked) != 2 || s.Live(grant.Access) || s.Live(grant.Refresh) {
 			t.Errorf("revoked %v", s.Revoked)
 		}
 	})
@@ -414,5 +434,209 @@ func TestASignInIsRefusedWhereItCannotBe(t *testing.T) {
 
 	if len(*opened) != 0 {
 		t.Errorf("opened %v", *opened)
+	}
+}
+
+// A server that wants more permissions while it runs (403 insufficient_scope)
+// gets them asked for on the next sign-in, beside what was granted before.
+func TestAStepUpAsksForTheScopeTheServerWants(t *testing.T) {
+	sealedBrain(t)
+
+	s := signInServer(t)
+	g, _ := signInGateway(t, s)
+	signedIn(t, g)
+
+	s.Seen(func() { s.Require = "files:write" })
+
+	if err := g.Health(context.Background(), "files"); !errors.Is(err, mcpauth.ErrSignIn) {
+		t.Fatalf("a 403 insufficient_scope: %v", err)
+	}
+
+	v := viewOf(g, "files")
+	if !v.NeedsSignIn || !v.SignedIn {
+		t.Fatalf("the card after a step-up: needs %v, signed in %v", v.NeedsSignIn, v.SignedIn)
+	}
+
+	signedIn(t, g)
+
+	s.Seen(func() {
+		last := s.AuthAsks[len(s.AuthAsks)-1].Get("scope")
+		if !strings.Contains(" "+last+" ", " files:write ") || !strings.Contains(" "+last+" ", " files:read ") {
+			t.Errorf("the step-up asked for %q", last)
+		}
+	})
+
+	if err := g.Health(context.Background(), "files"); err != nil {
+		t.Errorf("after the step-up: %v", err)
+	}
+}
+
+// A renewal on an old session after signing out does not bring the grant
+// back (found by the review: no revocation endpoint, a call in flight).
+func TestARenewalAfterSignOutIsNotKept(t *testing.T) {
+	sealedBrain(t)
+
+	s := signInServer(t)
+	s.NoRevoke = true
+
+	g, _ := signInGateway(t, s)
+	signedIn(t, g)
+
+	server, _ := g.Book.Get("files")
+	old := g.session(server)
+	grant := old.Grant()
+
+	if err := g.SignOut(context.Background(), "files"); err != nil {
+		t.Fatal(err)
+	}
+
+	old.Renew(context.Background(), grant.Access)
+
+	if _, ok := g.Book.Grant("files"); ok {
+		t.Fatal("a renewal after signing out brought the grant back")
+	}
+
+	// Nor does an old session overwrite a newer grant: the first sign-in's
+	// session renews (its refresh token still works) after a second sign-in.
+	signedIn(t, g)
+
+	server, _ = g.Book.Get("files")
+	first := g.session(server)
+	firstGrant := first.Grant()
+
+	signedIn(t, g)
+
+	newer, _ := g.Book.Grant("files")
+	if newer.Access == firstGrant.Access {
+		t.Fatal("the second sign-in kept the first grant")
+	}
+
+	if err := first.Renew(context.Background(), firstGrant.Access); err != nil {
+		t.Fatalf("the old session could not renew, so this proves nothing: %v", err)
+	}
+
+	if kept, _ := g.Book.Grant("files"); kept.Access != newer.Access {
+		t.Error("an old session's renewal overwrote the newer grant")
+	}
+}
+
+// Two starts of a sign-in leave one loopback address open: a start in
+// sequence and two at once (a double press) alike.
+func TestASecondSignInClosesTheFirst(t *testing.T) {
+	sealedBrain(t)
+
+	s := signInServer(t)
+	g, _ := signInGateway(t, s)
+
+	closes := func(address string) {
+		t.Helper()
+
+		u, _ := url.Parse(address)
+		redirect := u.Query().Get("redirect_uri")
+
+		waitFor(t, "an old sign-in's address to close", func() bool {
+			status, _ := authtest.Visit(t, redirect+"?state=x")
+			return status == 0
+		})
+	}
+
+	first, err := g.BeginSignIn(context.Background(), "files")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := g.BeginSignIn(context.Background(), "files"); err != nil {
+		t.Fatal(err)
+	}
+
+	closes(first)
+
+	for range 5 {
+		addresses := make(chan string, 2)
+
+		for range 2 {
+			go func() { a, _ := g.BeginSignIn(context.Background(), "files"); addresses <- a }()
+		}
+
+		a, b := <-addresses, <-addresses
+		current, _ := g.SignInAddress("files")
+
+		switch current {
+		case a:
+			closes(b)
+		case b:
+			closes(a)
+		default:
+			t.Fatalf("neither is current: %q", current)
+		}
+	}
+}
+
+// Cancelling a sign-in under way (a step-up) keeps the grant there is.
+func TestCancellingASignInKeepsTheGrant(t *testing.T) {
+	sealedBrain(t)
+
+	s := signInServer(t)
+	g, _ := signInGateway(t, s)
+	signedIn(t, g)
+
+	if _, err := g.BeginSignIn(context.Background(), "files"); err != nil {
+		t.Fatal(err)
+	}
+
+	g.CancelSignIn("files")
+
+	if v := viewOf(g, "files"); v.SigningIn || !v.SignedIn {
+		t.Errorf("after cancelling: signing %v, signed in %v", v.SigningIn, v.SignedIn)
+	}
+
+	if _, ok := g.SignInAddress("files"); ok {
+		t.Error("a cancelled sign-in still has an address")
+	}
+}
+
+// With no key in force a sign-in is not even started: it could not be kept.
+func TestNoKeyNoSignIn(t *testing.T) {
+	s := signInServer(t)
+	g, _ := signInGateway(t, s)
+
+	vault.Use(nil)
+
+	if _, err := g.BeginSignIn(context.Background(), "files"); !errors.Is(err, ErrNotSealed) {
+		t.Fatalf("a sign-in with no key: %v", err)
+	}
+
+	s.Seen(func() {
+		if len(s.Clients) != 0 || len(s.AuthAsks) != 0 {
+			t.Error("the sign-in service was asked")
+		}
+	})
+}
+
+// A grant file that cannot be read is not overwritten, and every grant in
+// it is not lost to the next sign-in.
+func TestAnUnreadableGrantFileIsNotOverwritten(t *testing.T) {
+	sealedBrain(t)
+
+	g, _ := gateway(t)
+
+	path := g.Book.path("signins.json")
+	os.MkdirAll(filepath.Dir(path), 0o700)
+
+	broken := append(vault.Seal0(), []byte("not a sealed thing at all")...)
+	if err := os.WriteFile(path, broken, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := g.Book.KeepGrant("files", mcpauth.Grant{Server: "x", Access: "a"}); err == nil {
+		t.Error("a grant was kept over an unreadable file")
+	}
+
+	if err := g.Book.DropGrant("files"); err == nil {
+		t.Error("an unreadable file was rewritten to drop a grant")
+	}
+
+	if after, _ := os.ReadFile(path); string(after) != string(broken) {
+		t.Error("the unreadable file was changed")
 	}
 }

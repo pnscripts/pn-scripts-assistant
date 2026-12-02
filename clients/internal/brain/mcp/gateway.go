@@ -69,7 +69,7 @@ type Gateway struct {
 	mu      sync.Mutex
 	live    map[string]*live
 	signing map[string]*signing
-	needs   map[string]bool   // asked for a sign-in
+	needs   map[string]string // asked for a sign-in, with the scope it named
 	refused map[string]string // the last sign-in's refusal key
 }
 
@@ -99,12 +99,12 @@ type View struct {
 	Leaves    bool       `json:"leaves_the_machine"`
 	SecretSet []string   `json:"secrets_set,omitempty"`
 
-	// SignedIn: a sign-in is kept. SigningIn is the address of a sign-in
-	// under way, for the card to show before anything is opened. NeedsSignIn:
-	// the server asked for a sign-in (again). SignInRefused is the key of
-	// why the last one did not finish.
+	// SignedIn: a sign-in is kept. SigningIn: one is under way (its address
+	// is the window's only: SignInAddress). NeedsSignIn: the server asked
+	// for a sign-in (again). SignInRefused is the key of why the last one
+	// did not finish.
 	SignedIn      bool   `json:"signed_in"`
-	SigningIn     string `json:"signing_in,omitempty"`
+	SigningIn     bool   `json:"signing_in"`
 	NeedsSignIn   bool   `json:"needs_sign_in"`
 	SignInRefused string `json:"sign_in_refused,omitempty"`
 	Missing       string `json:"missing,omitempty"`
@@ -187,10 +187,9 @@ func (g *Gateway) view(s Server, listed bool) View {
 
 	g.mu.Lock()
 	l := g.live[s.ID]
-	if under := g.signing[s.ID]; under != nil {
-		v.SigningIn = under.address
-	}
-	v.NeedsSignIn, v.SignInRefused = g.needs[s.ID], g.refused[s.ID]
+	v.SigningIn = g.signing[s.ID] != nil
+	_, v.NeedsSignIn = g.needs[s.ID]
+	v.SignInRefused = g.refused[s.ID]
 	g.mu.Unlock()
 
 	if l != nil {
@@ -489,7 +488,7 @@ func (g *Gateway) Activate(ctx context.Context, id string) (View, error) {
 		if errors.Is(err, mcpauth.ErrSignIn) {
 			g.wantsSignIn(id, err)
 
-			return View{}, fmt.Errorf("%s asks you to sign in; sign in on its card: %w", s.Title, mcpauth.ErrSignIn)
+			return View{}, &mcpauth.SignInNeeded{Why: s.Title + " asks you to sign in; press Sign in on its card"}
 		}
 
 		return View{}, fmt.Errorf("%s did not start: %s", s.Title, why)

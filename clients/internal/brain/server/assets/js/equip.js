@@ -399,6 +399,10 @@
         }, 3000);
     }
 
+    // The address of a sign-in under way, per integration: only the window
+    // reads it (POST /api/signin/<id>/begin or show), never the list.
+    const signInAt = {};
+
     async function signIn(id, action) {
         const said = el('int-said');
 
@@ -409,14 +413,20 @@
             const res = await fetch('/api/signin/' + encodeURIComponent(id) + '/' + action, { method: 'POST' });
             const answer = await res.json().catch(() => ({}));
 
+            if (!res.ok && action === 'show') return;
+
             if (!res.ok) {
                 const notHere = window.pnDesk && window.pnDesk.refused(res.status, answer);
 
                 saidOn = { id, text: notHere ? T('desk.notHere') : refusedSaid(answer.refusal, answer.error), failed: true };
+            } else if (answer.address) {
+                signInAt[id] = answer.address;
             }
         } catch (err) {
             saidOn = { id, text: err.message, failed: true };
         }
+
+        if (action === 'show') return;
 
         integrations();
     }
@@ -426,36 +436,44 @@
 
         if (v.signing_in) {
             const card = node('div', 'int-signin');
+            const at = signInAt[v.id];
 
             card.appendChild(node('p', 'note', T('org.int.signin.card')));
 
             const address = node('p', 'int-signin-address');
-            const bdi = node('bdi', '', v.signing_in);
 
             address.dir = 'ltr';
-            address.appendChild(bdi);
+            address.appendChild(node('bdi', '', at || '…'));
             card.appendChild(address);
             card.appendChild(node('p', 'note tiny', T('org.int.signin.check')));
 
+            // After a reload the window asks for the address again.
+            if (!at) signIn(v.id, 'show').then(() => { if (signInAt[v.id]) integrations(); });
+
             const choices = node('div', 'org-actions');
 
-            choices.appendChild(button(T('org.int.signin.open'), () => signIn(v.id, 'open')));
-            choices.appendChild(button(T('org.int.signin.cancel'), () => signIn(v.id, 'out')));
+            if (at) choices.appendChild(button(T('org.int.signin.open'), () => signIn(v.id, 'open')));
+            choices.appendChild(button(T('org.int.signin.cancel'), () => signIn(v.id, 'cancel')));
             card.appendChild(choices);
             item.appendChild(card);
 
             return;
         }
 
+        delete signInAt[v.id];
+
         if (v.sign_in_refused) item.appendChild(node('p', 'note tiny equip-limit', refusedSaid(v.sign_in_refused)));
 
-        if (v.signed_in) {
-            item.appendChild(node('p', 'note tiny', T('org.int.signedIn')));
-            actions.appendChild(button(T('org.int.signOut'), () => signIn(v.id, 'out')));
-        } else if (v.needs_sign_in) {
+        // Asked to sign in again (a grant the service ended, or more
+        // permissions wanted) comes first, even with a grant still kept.
+        if (v.needs_sign_in) {
             item.appendChild(node('p', 'note tiny equip-limit', T('org.int.needsSignIn')));
             actions.appendChild(button(T('org.int.signIn'), () => signIn(v.id, 'begin')));
+        } else if (v.signed_in) {
+            item.appendChild(node('p', 'note tiny', T('org.int.signedIn')));
         }
+
+        if (v.signed_in) actions.appendChild(button(T('org.int.signOut'), () => signIn(v.id, 'out')));
     }
 
     // Where an integration runs, as mcp.Server.Where says it in English.
@@ -583,7 +601,9 @@
                         + (t.description ? ': ' + t.description : '') + (t.hint ? ' (' + t.hint + ')' : '')));
                 }
 
-                if (saidOn && saidOn.id === v.id) {
+                // A start refused for want of a sign-in is said by the card
+                // itself, in the page's language, with its button.
+                if (saidOn && saidOn.id === v.id && !(saidOn.failed && v.needs_sign_in)) {
                     item.appendChild(node('p', saidOn.failed ? 'note tiny equip-limit' : 'note tiny', saidOn.text));
                 }
 

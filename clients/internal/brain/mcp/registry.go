@@ -398,7 +398,11 @@ func (b *Book) Remove(id string) error {
 		return err
 	}
 
-	grants := b.grants()
+	grants, err := b.grants()
+	if err != nil {
+		return err
+	}
+
 	if _, ok := grants[id]; !ok {
 		return nil
 	}

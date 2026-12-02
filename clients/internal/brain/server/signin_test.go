@@ -1,6 +1,7 @@
 package server
 
 import (
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -58,7 +59,7 @@ func TestASignInGoesThroughTheWindowOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, action := range []string{"begin", "open", "out"} {
+	for _, action := range []string{"begin", "open", "out", "cancel", "show"} {
 		if code, body := barePost(t, ts.URL+"/api/signin/files/"+action, ""); code != http.StatusForbidden || !strings.Contains(body, "not the window") {
 			t.Errorf("a program that is not the window could %s a sign-in: %d %s", action, code, body)
 		}
@@ -90,8 +91,33 @@ func TestASignInGoesThroughTheWindowOnly(t *testing.T) {
 	}
 
 	address, _ := body["address"].(string)
-	if !strings.HasPrefix(address, s.AS.URL+"/authorize?") || view().SigningIn != address {
-		t.Fatalf("the card's address: %q, view %q", address, view().SigningIn)
+	if !strings.HasPrefix(address, s.AS.URL+"/authorize?") || !view().SigningIn {
+		t.Fatalf("the card's address: %q, signing %v", address, view().SigningIn)
+	}
+
+	// The address carries the sign-in's state: only the window reads it
+	// (found by the review: the list was readable by any program here and
+	// by a paired device, which could finish the sign-in with its own
+	// account). The window can read it again after a reload.
+	resp, err := bare.Get(ts.URL + "/api/integrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	raw := make([]byte, 1<<20)
+	n, _ := io.ReadFull(resp.Body, raw)
+	resp.Body.Close()
+
+	if strings.Contains(string(raw[:n]), "state=") || strings.Contains(string(raw[:n]), "/authorize") {
+		t.Error("the sign-in address is in the list another program reads")
+	}
+
+	if code, _ := barePost(t, ts.URL+"/api/signin/files/show", ""); code != http.StatusForbidden {
+		t.Errorf("another program read the address again: %d", code)
+	}
+
+	if code, again := postBody(t, ts.URL+"/api/signin/files/show", ""); code != http.StatusOK || again["address"] != address {
+		t.Errorf("the window could not read the address again: %d %v", code, again["address"])
 	}
 
 	mu.Lock()
@@ -113,6 +139,15 @@ func TestASignInGoesThroughTheWindowOnly(t *testing.T) {
 		}
 
 		time.Sleep(50 * time.Millisecond)
+	}
+
+	// Cancelling a second sign-in keeps the first one's grant.
+	if code, body := postBody(t, ts.URL+"/api/signin/files/begin", ""); code != http.StatusOK {
+		t.Fatalf("begin again: %d %v", code, body)
+	}
+
+	if code, body := postBody(t, ts.URL+"/api/signin/files/cancel", ""); code != http.StatusOK || view().SigningIn || !view().SignedIn {
+		t.Fatalf("cancel: %d %v", code, body)
 	}
 
 	if code, body := postBody(t, ts.URL+"/api/signin/files/out", ""); code != http.StatusOK {

@@ -35,6 +35,20 @@ import (
 var ErrSignIn = errors.New("sign in again")
 
 /*
+ * SignInNeeded is a server asking for a sign-in: Scope is what its challenge
+ * asked for (a step-up names the permissions it wants), to be asked for on
+ * the next sign-in beside what was granted before.
+ */
+type SignInNeeded struct {
+	Scope string
+	Why   string
+}
+
+func (e *SignInNeeded) Error() string { return e.Why }
+
+func (e *SignInNeeded) Is(target error) bool { return target == ErrSignIn }
+
+/*
  * Refusal is why a sign-in did not go ahead, with a key the page says in
  * either language and a detail for the record.
  */
@@ -297,6 +311,10 @@ func (c *Client) DiscoverFrom(ctx context.Context, endpoint string, ch Challenge
 		return Plan{}, refuse("metadata", "the server names no sign-in service")
 	}
 
+	if !issuerFits(endpoint, pr.AuthorizationServers[0]) {
+		return Plan{}, refuse("address", "sign-in service %s for a server at %s", pr.AuthorizationServers[0], endpoint)
+	}
+
 	as, err := c.authServer(ctx, pr.AuthorizationServers[0])
 	if err != nil {
 		return Plan{}, err
@@ -353,26 +371,66 @@ func (c *Client) authServer(ctx context.Context, issuer string) (AuthServer, err
 			return AuthServer{}, refuse("issuer", "metadata at %s says it is %q", place, as.Issuer)
 		}
 
-		for _, endpoint := range []string{as.AuthorizationEndpoint, as.TokenEndpoint} {
-			if _, ok := safeURL(endpoint); !ok {
-				return AuthServer{}, refuse("address", "%q", endpoint)
-			}
-		}
-
-		for _, endpoint := range []string{as.RegistrationEndpoint, as.RevocationEndpoint} {
-			if _, ok := safeURL(endpoint); endpoint != "" && !ok {
-				return AuthServer{}, refuse("address", "%q", endpoint)
-			}
-		}
-
-		if !has(as.CodeChallengeMethods, "S256") {
-			return AuthServer{}, refuse("pkce", "offered: %s", strings.Join(as.CodeChallengeMethods, ", "))
+		if err := as.check(); err != nil {
+			return AuthServer{}, err
 		}
 
 		return as, nil
 	}
 
 	return AuthServer{}, refuse("metadata", "no metadata for the sign-in service %s", issuer)
+}
+
+/*
+ * check holds a sign-in service's endpoints to where the service is. One on
+ * this computer may use plain http on this computer; one elsewhere uses
+ * https and never names this computer, where it would aim registration, the
+ * code, the token or a revocation at whatever listens here (the assistant's
+ * own API among them). Found by the review of the first version.
+ */
+func (as AuthServer) check() error {
+	issuer, ok := safeURL(as.Issuer)
+	if !ok {
+		return refuse("address", "sign-in service %s", as.Issuer)
+	}
+
+	local := loopback(issuer.Hostname())
+
+	for i, endpoint := range []string{as.AuthorizationEndpoint, as.TokenEndpoint, as.RegistrationEndpoint, as.RevocationEndpoint} {
+		if endpoint == "" && i >= 2 {
+			continue
+		}
+
+		u, ok := safeURL(endpoint)
+		if !ok || (!local && (u.Scheme != "https" || loopback(u.Hostname()))) {
+			return refuse("address", "%q", endpoint)
+		}
+	}
+
+	if !has(as.CodeChallengeMethods, "S256") {
+		return refuse("pkce", "offered: %s", strings.Join(as.CodeChallengeMethods, ", "))
+	}
+
+	return nil
+}
+
+// issuerFits: a sign-in service on this computer only for a server on it.
+func issuerFits(server, issuer string) bool {
+	s, ok := safeURL(server)
+	if !ok {
+		return false
+	}
+
+	i, ok := safeURL(issuer)
+	if !ok {
+		return false
+	}
+
+	if loopback(i.Hostname()) {
+		return loopback(s.Hostname())
+	}
+
+	return i.Scheme == "https"
 }
 
 func has(list []string, want string) bool {

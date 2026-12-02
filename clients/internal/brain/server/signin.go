@@ -11,8 +11,12 @@ import (
 
 /*
  * handleSignIn is the card's side of signing in to an integration
- * elsewhere: begin (the address comes back for the card to show), open
- * (the person said yes: the address goes to their browser), out.
+ * elsewhere: begin (the address comes back for the card to show), show
+ * (the address again, after a reload), open (the person said yes: the
+ * address goes to their browser), cancel (the sign-in under way only), out
+ * (the grant too). All of /api/signin/ is the window's: the address carries
+ * the sign-in's state, and the list everyone may read only says that one is
+ * under way.
  */
 func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 	g := s.brain.Integrations
@@ -35,6 +39,19 @@ func (s *Server) handleSignIn(w http.ResponseWriter, r *http.Request) {
 		}
 
 		ok(w, map[string]any{"address": address, "integrations": g.List()})
+	case "show":
+		address, under := g.SignInAddress(id)
+		if !under {
+			fail(w, http.StatusNotFound, "no sign-in is under way")
+
+			return
+		}
+
+		ok(w, map[string]any{"address": address})
+	case "cancel":
+		g.CancelSignIn(id)
+
+		ok(w, map[string]any{"integrations": g.List()})
 	case "open":
 		if err := g.OpenSignIn(id); err != nil {
 			fail(w, http.StatusBadRequest, err.Error())

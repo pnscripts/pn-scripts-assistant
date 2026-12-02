@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/mcpauth"
@@ -40,19 +41,32 @@ type signing struct {
 	cancel  context.CancelFunc
 }
 
-func (b *Book) grants() map[string]mcpauth.Grant {
+/*
+ * grants reads the sealed file. A file that is there and cannot be read is
+ * an error, never an empty list: writing an empty list over it would lose
+ * every other server's sign-in.
+ */
+func (b *Book) grants() (map[string]mcpauth.Grant, error) {
 	raw, err := vault.ReadFile(b.path("signins.json"))
+	if os.IsNotExist(err) {
+		return map[string]mcpauth.Grant{}, nil
+	}
+
 	if err != nil {
-		return map[string]mcpauth.Grant{}
+		return nil, fmt.Errorf("the sign-ins could not be read: %w", err)
 	}
 
 	var all map[string]mcpauth.Grant
 
-	if json.Unmarshal(raw, &all) != nil || all == nil {
-		return map[string]mcpauth.Grant{}
+	if err := json.Unmarshal(raw, &all); err != nil {
+		return nil, fmt.Errorf("the sign-ins could not be read: %w", err)
 	}
 
-	return all
+	if all == nil {
+		all = map[string]mcpauth.Grant{}
+	}
+
+	return all, nil
 }
 
 func (b *Book) saveGrants(all map[string]mcpauth.Grant) error {
@@ -64,8 +78,9 @@ func (b *Book) saveGrants(all map[string]mcpauth.Grant) error {
 		return nil
 	}
 
-	// Never in the clear: a brain without its key in force keeps no sign-in.
-	if vault.Active() == nil {
+	// Never in the clear: sealed with the key read once, written as it is.
+	k := vault.Active()
+	if k == nil {
 		return ErrNotSealed
 	}
 
@@ -74,7 +89,7 @@ func (b *Book) saveGrants(all map[string]mcpauth.Grant) error {
 		return err
 	}
 
-	return vault.WriteFile(b.path("signins.json"), raw, 0o600)
+	return vault.WriteAtomic(b.path("signins.json"), k.Seal(raw), 0o600)
 }
 
 // Grant is one server's sign-in, for using it: never shown, logged or given to a model.
@@ -82,7 +97,12 @@ func (b *Book) Grant(id string) (mcpauth.Grant, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	g, ok := b.grants()[id]
+	all, err := b.grants()
+	if err != nil {
+		return mcpauth.Grant{}, false
+	}
+
+	g, ok := all[id]
 	if ok {
 		redact.Add(g.Access, g.Refresh, g.ClientSecret)
 	}
@@ -92,32 +112,50 @@ func (b *Book) Grant(id string) (mcpauth.Grant, bool) {
 
 // KeepGrant keeps a server's sign-in, sealed.
 func (b *Book) KeepGrant(id string, g mcpauth.Grant) error {
-	if vault.Active() == nil {
+	return b.changeGrant(id, func(map[string]mcpauth.Grant) bool { return true }, &g)
+}
+
+/*
+ * ReplaceGrant keeps a renewal only while the grant it renewed is still the
+ * one kept: a session left over from before a sign-out or a new sign-in
+ * does not bring an old grant back or write over a newer one.
+ */
+func (b *Book) ReplaceGrant(id string, old, next mcpauth.Grant) error {
+	return b.changeGrant(id, func(all map[string]mcpauth.Grant) bool {
+		current, ok := all[id]
+
+		return ok && current.Access == old.Access && current.Refresh == old.Refresh
+	}, &next)
+}
+
+// DropGrant forgets a server's sign-in.
+func (b *Book) DropGrant(id string) error {
+	return b.changeGrant(id, func(all map[string]mcpauth.Grant) bool { _, ok := all[id]; return ok }, nil)
+}
+
+func (b *Book) changeGrant(id string, when func(map[string]mcpauth.Grant) bool, g *mcpauth.Grant) error {
+	if g != nil && vault.Active() == nil {
 		return ErrNotSealed
 	}
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	all := b.grants()
-	all[id] = g
+	all, err := b.grants()
+	if err != nil {
+		return err
+	}
 
-	redact.Add(g.Access, g.Refresh, g.ClientSecret)
-
-	return b.saveGrants(all)
-}
-
-// DropGrant forgets a server's sign-in.
-func (b *Book) DropGrant(id string) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	all := b.grants()
-	if _, ok := all[id]; !ok {
+	if !when(all) {
 		return nil
 	}
 
-	delete(all, id)
+	if g == nil {
+		delete(all, id)
+	} else {
+		all[id] = *g
+		redact.Add(g.Access, g.Refresh, g.ClientSecret)
+	}
 
 	return b.saveGrants(all)
 }
@@ -137,22 +175,33 @@ func (g *Gateway) session(s Server) *mcpauth.Session {
 		return nil
 	}
 
-	return mcpauth.NewSession(g.auth(), grant, func(next mcpauth.Grant) error {
-		return g.Book.KeepGrant(s.ID, next)
+	return mcpauth.NewSession(g.auth(), grant, func(old, next mcpauth.Grant) error {
+		return g.Book.ReplaceGrant(s.ID, old, next)
 	})
 }
 
-// wantsSignIn notes a server that asked for a sign-in, for its card.
+/*
+ * wantsSignIn notes a server that asked for a sign-in, for its card, with
+ * the permissions its challenge named (a step-up), which the next sign-in
+ * asks for beside what was granted before.
+ */
 func (g *Gateway) wantsSignIn(id string, err error) {
 	if !errors.Is(err, mcpauth.ErrSignIn) {
 		return
 	}
 
+	scope := ""
+
+	var asked *mcpauth.SignInNeeded
+	if errors.As(err, &asked) {
+		scope = asked.Scope
+	}
+
 	g.mu.Lock()
 	if g.needs == nil {
-		g.needs = map[string]bool{}
+		g.needs = map[string]string{}
 	}
-	g.needs[id] = true
+	g.needs[id] = strings.Join(strings.Fields(g.needs[id]+" "+scope), " ")
 	g.mu.Unlock()
 }
 
@@ -181,6 +230,11 @@ func (g *Gateway) BeginSignIn(ctx context.Context, id string) (string, error) {
 		return "", fmt.Errorf("%s would send things off this machine, and your privacy setting keeps them here", s.Title)
 	}
 
+	// A grant that could not be kept is not asked for at all.
+	if vault.Active() == nil {
+		return "", ErrNotSealed
+	}
+
 	g.stopSigning(id)
 
 	found, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -201,6 +255,12 @@ func (g *Gateway) BeginSignIn(ctx context.Context, id string) (string, error) {
 		previous = &grant
 	}
 
+	g.mu.Lock()
+	stepUp := g.needs[id]
+	g.mu.Unlock()
+
+	plan.Scope = strings.Join(strings.Fields(plan.Scope+" "+stepUp), " ")
+
 	flow, err := c.Begin(found, plan, previous)
 	if err != nil {
 		g.note(id, "sign-in not started", "", err.Error())
@@ -214,9 +274,15 @@ func (g *Gateway) BeginSignIn(ctx context.Context, id string) (string, error) {
 	if g.signing == nil {
 		g.signing = map[string]*signing{}
 	}
+	earlier := g.signing[id] // started while this one was being found
 	g.signing[id] = &signing{address: flow.URL, flow: flow, cancel: stop}
 	delete(g.refused, id)
 	g.mu.Unlock()
+
+	if earlier != nil {
+		earlier.cancel()
+		earlier.flow.Cancel()
+	}
 
 	g.note(id, "sign-in started", "", "at "+plan.Auth.Issuer)
 
@@ -230,19 +296,25 @@ func (g *Gateway) finishSignIn(ctx context.Context, stop context.CancelFunc, id 
 
 	grant, err := flow.Wait(ctx)
 
+	/*
+	 * Kept only while this is still the sign-in under way, checked and kept
+	 * under one lock: a sign-out or a new sign-in in between wins.
+	 */
 	g.mu.Lock()
 	current := g.signing[id]
-	if current != nil && current.flow == flow {
+	still := current != nil && current.flow == flow
+
+	if still {
 		delete(g.signing, id)
+
+		if err == nil {
+			err = g.Book.KeepGrant(id, grant)
+		}
 	}
 	g.mu.Unlock()
 
-	if current == nil || current.flow != flow {
+	if !still {
 		return // replaced or stopped
-	}
-
-	if err == nil {
-		err = g.Book.KeepGrant(id, grant)
 	}
 
 	if err != nil {
@@ -269,11 +341,33 @@ func (g *Gateway) finishSignIn(ctx context.Context, stop context.CancelFunc, id 
 	delete(g.needs, id)
 	g.mu.Unlock()
 
-	g.note(id, "signed in", "", "at "+grant.Issuer+"; scope "+grant.Scope)
+	g.note(id, "signed in", "", "at "+grant.Issuer+"; scope "+printableScope(grant.Scope))
 
 	if _, err := g.Activate(context.Background(), id); err != nil {
 		g.logWarn("a server did not start after its sign-in", "id", id, "error", err)
 	}
+}
+
+/*
+ * SignInAddress is the address of a sign-in under way, for the window only:
+ * it carries the sign-in's state, with which somebody else could finish it
+ * with their own account.
+ */
+func (g *Gateway) SignInAddress(id string) (string, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	if under := g.signing[id]; under != nil {
+		return under.address, true
+	}
+
+	return "", false
+}
+
+// CancelSignIn stops a sign-in under way; a grant already kept stays.
+func (g *Gateway) CancelSignIn(id string) {
+	g.stopSigning(id)
+	g.note(id, "sign-in cancelled", "", "")
 }
 
 // OpenSignIn opens the sign-in page of a sign-in under way, after the person's yes.
