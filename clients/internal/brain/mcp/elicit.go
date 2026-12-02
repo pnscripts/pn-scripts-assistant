@@ -114,13 +114,14 @@ func (c *Client) clientCapabilities() map[string]any {
  * being asked: the server waits for them, and so does the call.
  */
 type hold struct {
-	mu     sync.Mutex
-	timer  *time.Timer
-	left   time.Duration
-	since  time.Time
-	paused int
-	fired  bool
-	cancel context.CancelFunc
+	mu      sync.Mutex
+	timer   *time.Timer
+	left    time.Duration
+	since   time.Time
+	paused  int
+	fired   bool
+	stopped bool
+	cancel  context.CancelFunc
 }
 
 func newHold(ctx context.Context, d time.Duration) (context.Context, *hold) {
@@ -164,7 +165,7 @@ func (h *hold) resume() {
 
 	h.paused--
 
-	if h.paused == 0 {
+	if h.paused == 0 && !h.stopped {
 		h.since = time.Now()
 		h.timer = time.AfterFunc(max(h.left, 0), h.expire)
 	}
@@ -172,6 +173,7 @@ func (h *hold) resume() {
 
 func (h *hold) stop() {
 	h.mu.Lock()
+	h.stopped = true
 	h.timer.Stop()
 	h.mu.Unlock()
 	h.cancel()
@@ -209,9 +211,32 @@ func (c *Client) holding(h *hold) func() {
 	return func() {
 		c.mu.Lock()
 		delete(c.holds, h)
+		if len(c.holds) == 0 {
+			c.pagesNow = 0
+		}
 		c.mu.Unlock()
 		h.stop()
 	}
+}
+
+/*
+ * mayAsk is whether a server's own request for a page may be put to the
+ * person: only while a call of this client is under way (a server has no
+ * business asking otherwise), and at most MostRounds pages until no call is
+ * (found by the review: a program could send a page each time it was
+ * answered and keep its calls waiting for ever).
+ */
+func (c *Client) mayAsk() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if len(c.holds) == 0 || c.pagesNow >= MostRounds {
+		return false
+	}
+
+	c.pagesNow++
+
+	return true
 }
 
 // ask puts one page before the person, with every request waiting meanwhile.
@@ -299,6 +324,10 @@ func (c *Client) answerServer(ctx context.Context, method string, params json.Ra
 		return nil, &RPCError{Code: codeInvalidParams, Message: "this client offers pages (url mode) only"}
 	}
 
+	if !c.mayAsk() {
+		return nil, &RPCError{Code: codeInvalidParams, Message: "a page is asked for only during a call, and only a few"}
+	}
+
 	answer := c.askPage(ctx, PageRequest{Address: p.URL, Message: p.Message, ID: p.ElicitationID})
 
 	raw, _ := json.Marshal(map[string]string{"action": answer})
@@ -313,7 +342,7 @@ func (c *Client) answerServer(ctx context.Context, method string, params json.Ra
  * ends. asked holds the pages already put to the person in this call: one
  * asked again means it is not done yet, and the person is not asked twice.
  */
-func (c *Client) gather(ctx context.Context, raw json.RawMessage, asked map[string]bool) (map[string]any, string, error) {
+func (c *Client) gather(ctx context.Context, raw json.RawMessage, asked map[string]string) (map[string]any, *string, error) {
 	var got struct {
 		InputRequests map[string]struct {
 			Method string          `json:"method"`
@@ -323,11 +352,11 @@ func (c *Client) gather(ctx context.Context, raw json.RawMessage, asked map[stri
 	}
 
 	if err := json.Unmarshal(raw, &got); err != nil {
-		return nil, "", fmt.Errorf("the server's request for more could not be read: %w", err)
+		return nil, nil, fmt.Errorf("the server's request for more could not be read: %w", err)
 	}
 
 	if c.asker() == nil && len(got.InputRequests) > 0 {
-		return nil, "", errors.New("the server asked for more input before answering, which this program does not provide")
+		return nil, nil, errors.New("the server asked for more input before answering, which this program does not provide")
 	}
 
 	keys := make([]string, 0, len(got.InputRequests))
@@ -337,7 +366,7 @@ func (c *Client) gather(ctx context.Context, raw json.RawMessage, asked map[stri
 		var p pageParams
 
 		if req.Method != "elicitation/create" || json.Unmarshal(req.Params, &p) != nil || p.Mode != "url" {
-			return nil, "", fmt.Errorf("the server asked for %s before answering, which this program does not provide", printableScope(req.Method))
+			return nil, nil, fmt.Errorf("the server asked for %s before answering, which this program does not provide", printableScope(req.Method))
 		}
 
 		keys = append(keys, key)
@@ -348,31 +377,31 @@ func (c *Client) gather(ctx context.Context, raw json.RawMessage, asked map[stri
 
 	responses := map[string]any{}
 
-	var again []string
+	// Asked again: not done yet. Said to be open only when the person
+	// opened every one of them (found by the review: a declined page asked
+	// again was reported as opened).
+	again := &PageNeeded{Opened: true}
 
 	for _, key := range keys {
-		if asked[pages[key].URL] {
-			again = append(again, hostOf(pages[key].URL))
+		if answer, was := asked[pages[key].URL]; was {
+			again.Hosts = append(again.Hosts, hostOf(pages[key].URL))
+			again.Opened = again.Opened && answer == Accepted
 		}
 	}
 
-	if len(again) > 0 {
-		return nil, "", &PageNeeded{Opened: true, Hosts: again}
+	if len(again.Hosts) > 0 {
+		return nil, nil, again
 	}
 
 	for _, key := range keys {
 		p := pages[key]
-		asked[p.URL] = true
+		answer := c.askPage(ctx, PageRequest{Address: p.URL, Message: p.Message})
+		asked[p.URL] = answer
 
-		responses[key] = map[string]string{"action": c.askPage(ctx, PageRequest{Address: p.URL, Message: p.Message})}
+		responses[key] = map[string]string{"action": answer}
 	}
 
-	state := ""
-	if got.RequestState != nil {
-		state = *got.RequestState
-	}
-
-	return responses, state, nil
+	return responses, got.RequestState, nil
 }
 
 /*
@@ -465,10 +494,24 @@ func CheckPageAddress(raw string, serverHere bool) (PageAddress, error) {
 	}
 
 	host := strings.ToLower(u.Hostname())
-	here := host == "localhost" || strings.HasSuffix(host, ".localhost")
 
-	if ip := net.ParseIP(host); ip != nil {
-		here = ip.IsLoopback() || ip.IsUnspecified()
+	/*
+	 * Read the way a browser reads it (found by the review): a final dot
+	 * changes nothing, and a name of numbers only (2130706433, 127.1,
+	 * 0x7f000001, 0) is an address, which Go's parser does not take but a
+	 * browser does; such names and zoned addresses are not opened at all.
+	 */
+	if strings.Contains(host, "%") {
+		return PageAddress{}, errors.New("the address names a network card of this computer")
+	}
+
+	bare := strings.TrimSuffix(host, ".")
+	here := bare == "localhost" || strings.HasSuffix(bare, ".localhost")
+
+	if ip := net.ParseIP(bare); ip != nil {
+		here = ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast()
+	} else if numeric(bare) {
+		return PageAddress{}, errors.New("the address is written as a number a browser could read as this computer")
 	}
 
 	switch {
@@ -480,7 +523,9 @@ func CheckPageAddress(raw string, serverHere bool) (PageAddress, error) {
 		return PageAddress{}, errors.New("only web pages (https) are opened")
 	}
 
-	page := PageAddress{Address: u.String(), Host: host}
+	// Shown and opened as the server wrote it (checked above to have
+	// nothing invisible), not re-encoded into something nobody can read.
+	page := PageAddress{Address: raw, Host: bare}
 
 	for _, label := range strings.Split(host, ".") {
 		if strings.HasPrefix(label, "xn--") {
@@ -495,4 +540,46 @@ func CheckPageAddress(raw string, serverHere bool) (PageAddress, error) {
 	}
 
 	return page, nil
+}
+
+// numeric is a host name of numbers only, in any base a browser reads.
+func numeric(host string) bool {
+	if host == "" {
+		return false
+	}
+
+	for _, label := range strings.Split(host, ".") {
+		l := strings.TrimPrefix(label, "0x")
+		if l == "" && label != "0x" {
+			return false
+		}
+
+		for _, r := range l {
+			if !strings.ContainsRune("0123456789abcdef", r) {
+				return false
+			}
+		}
+
+		if !strings.HasPrefix(label, "0x") {
+			for _, r := range label {
+				if r < '0' || r > '9' {
+					return false
+				}
+			}
+		}
+	}
+
+	return true
+}
+
+// shownText is a server's words without the marks that cannot be seen
+// (direction overrides among them), on one line.
+func shownText(text string, most int) string {
+	return oneLine(strings.Map(func(r rune) rune {
+		if unicode.In(r, unicode.Cf) {
+			return -1
+		}
+
+		return r
+	}, text), most)
 }

@@ -266,3 +266,50 @@ func TestOnePageAtATimePerServer(t *testing.T) {
 		t.Error("the first page was never answered")
 	}
 }
+
+// Review 8 and 9: two yeses open the page once; the card shows the address as the server wrote it,
+// and the reason without invisible direction marks.
+func TestAPageOpensOnceAndReadsAsWritten(t *testing.T) {
+	g, _, opened := pageGateway(t, "stream", aPage)
+
+	ask := g.askerFor(Server{ID: "pages", Title: "Pages", Transport: "http", URL: "http://127.0.0.1:1/"})
+
+	answered := make(chan string, 1)
+
+	go func() {
+		answered <- ask(context.Background(), PageRequest{Address: "https://пример.example/път?a=б", Message: "Open \u202eevil\u202c this"})
+	}()
+
+	waitFor(t, "the card", func() bool { _, ok := g.PageAsked("pages"); return ok })
+
+	shown, _ := g.PageAsked("pages")
+
+	if shown.Address != "https://пример.example/път?a=б" || !shown.Lookalike || strings.ContainsRune(shown.Message, '\u202e') {
+		t.Errorf("the card shows %+v", shown)
+	}
+
+	// A browser slow to come up: the second press lands while it does.
+	quick := g.Open
+	g.Open = func(address string) bool {
+		time.Sleep(200 * time.Millisecond)
+
+		return quick(address)
+	}
+
+	var wg sync.WaitGroup
+
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+			g.OpenPage("pages", shown.Address)
+		}()
+	}
+
+	wg.Wait()
+
+	if got := <-answered; got != Accepted || len(opened()) != 1 {
+		t.Errorf("answered %s, opened %d times", got, len(opened()))
+	}
+}

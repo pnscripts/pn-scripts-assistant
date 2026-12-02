@@ -187,8 +187,9 @@ type Client struct {
 
 	// ask puts a server's page before the person (elicit.go); holds are
 	// the requests under way, stopped while the person is asked.
-	ask   Asker
-	holds map[*hold]bool
+	ask      Asker
+	holds    map[*hold]bool
+	pagesNow int // pages a server asked for in its own requests while calls ran
 }
 
 // answerer is a transport that carries a server's own requests to the client.
@@ -512,7 +513,7 @@ func (c *Client) request(ctx context.Context, method string, params map[string]a
 		timeout = 60 * time.Second
 	}
 
-	asked := map[string]bool{}
+	asked := map[string]string{}
 
 	for round := 0; ; round++ {
 		raw, again, err := c.once(ctx, method, params, era, version, timeout, asked)
@@ -531,7 +532,7 @@ func (c *Client) request(ctx context.Context, method string, params map[string]a
  * params now carry the person's answers, to be sent anew (with a new id).
  */
 func (c *Client) once(ctx context.Context, method string, params map[string]any, era, version string,
-	timeout time.Duration, asked map[string]bool) (json.RawMessage, bool, error) {
+	timeout time.Duration, asked map[string]string) (json.RawMessage, bool, error) {
 	body, err := json.Marshal(params)
 	if err != nil {
 		return nil, false, err
@@ -594,8 +595,8 @@ func (c *Client) once(ctx context.Context, method string, params map[string]any,
 		params["inputResponses"] = responses
 	}
 
-	if state != "" {
-		params["requestState"] = state
+	if state != nil {
+		params["requestState"] = *state
 	}
 
 	return nil, true, nil

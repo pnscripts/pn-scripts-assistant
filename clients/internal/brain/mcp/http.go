@@ -418,6 +418,16 @@ func (h *HTTP) reply(ctx context.Context, q incoming, version string) error {
 
 // Notify posts a notification; it has no answer.
 func (h *HTTP) Notify(ctx context.Context, m message, version string) error {
+	// The HTTP client has no limit of its own: a notification sent without
+	// a deadline gets one here (found by the review: a start from the
+	// program's own context hung on a server that never answered it).
+	if _, bounded := ctx.Deadline(); !bounded {
+		var stop context.CancelFunc
+
+		ctx, stop = context.WithTimeout(ctx, HowLongANotificationWaits)
+		defer stop()
+	}
+
 	resp, err := h.send(ctx, m, version)
 	if err != nil {
 		return err
@@ -468,3 +478,6 @@ func (h *HTTP) Close() error {
 
 	return nil
 }
+
+// HowLongANotificationWaits bounds a notification sent without a deadline of its own.
+var HowLongANotificationWaits = 30 * time.Second

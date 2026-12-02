@@ -49,7 +49,7 @@ func (g *Gateway) askerFor(s Server) Asker {
 			return Declined
 		}
 
-		a := &pageAsk{page: page, message: oneLine(p.Message, MostPageMessage), answer: make(chan string, 1)}
+		a := &pageAsk{page: page, message: shownText(p.Message, MostPageMessage), answer: make(chan string, 1)}
 
 		g.mu.Lock()
 		if g.pages == nil {
@@ -114,19 +114,33 @@ func (g *Gateway) PageAsked(id string) (PageAsk, bool) {
  * showed shown: a page asked for since has another address, unseen.
  */
 func (g *Gateway) OpenPage(id, shown string) error {
+	// Taken off the card before the browser is asked (found by the review:
+	// two presses, or the wait running out in between, opened it twice or
+	// after the server was told no), and put back if the browser fails.
 	g.mu.Lock()
 	a := g.pages[id]
-	g.mu.Unlock()
 
-	if a == nil {
+	switch {
+	case a == nil:
+		g.mu.Unlock()
+
 		return errors.New("this server is not waiting for a page to be opened")
-	}
+	case shown != a.page.Address:
+		g.mu.Unlock()
 
-	if shown != a.page.Address {
 		return errors.New("the server asked for another page since its card was drawn; look at the address again")
 	}
 
+	delete(g.pages, id)
+	g.mu.Unlock()
+
 	if g.Open == nil || !g.Open(a.page.Address) {
+		g.mu.Lock()
+		if g.pages[id] == nil {
+			g.pages[id] = a
+		}
+		g.mu.Unlock()
+
 		return errors.New("the browser could not be opened; copy the address from the card instead")
 	}
 

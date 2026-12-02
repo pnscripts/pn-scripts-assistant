@@ -541,6 +541,16 @@ func TestOnlyPagesThatMayBeOpenedAreShown(t *testing.T) {
 		{"https://pages.example/ a", false, false, false},
 		{"https://pages.example/" + strings.Repeat("a", MostAddress), false, false, false},
 		{"/relative", true, false, false},
+		{"https://localhost./", false, false, false},
+		{"https://LOCALHOST/", false, false, false},
+		{"https://2130706433/", false, false, false},
+		{"https://127.1/", false, false, false},
+		{"https://0x7f000001/", false, false, false},
+		{"https://0/", false, false, false},
+		{"https://[fe80::1%25eth0]/", false, false, false},
+		{"https://[::ffff:127.0.0.1]/", false, false, false},
+		{"https://127.0.0.2/", false, false, false},
+		{"https://1.example/", false, true, false},
 	}
 
 	for _, c := range cases {
@@ -607,5 +617,153 @@ func TestAStateIsSentOnlyWithTheRoundThatGaveIt(t *testing.T) {
 
 	if person.times() != 2 {
 		t.Errorf("asked %d times", person.times())
+	}
+}
+
+// Review 1: with no limit on the HTTP client, a notification a server never answers must still end.
+func TestANotificationNobodyAnswersEnds(t *testing.T) {
+	was := HowLongANotificationWaits
+	HowLongANotificationWaits = 300 * time.Millisecond
+
+	t.Cleanup(func() { HowLongANotificationWaits = was })
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req message
+		json.NewDecoder(r.Body).Decode(&req)
+
+		if req.ID == nil {
+			<-r.Context().Done() // the notification: never answered
+
+			return
+		}
+
+		initialized := true
+		result, rpcErr := answer("legacy", req, &initialized)
+		reply := message{JSONRPC: "2.0", ID: req.ID, Error: rpcErr}
+		reply.Result, _ = json.Marshal(result)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(reply)
+	}))
+	defer srv.Close()
+
+	done := make(chan error, 1)
+
+	go func() { done <- NewClient(NewHTTP(srv.URL, nil)).Connect(context.Background()) }()
+
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a start without a deadline hung on a notification")
+	}
+}
+
+// Review 2: a page the person declined, asked for again, is not reported as opened.
+func TestADeclinedPageAskedAgainIsNotSaidToBeOpen(t *testing.T) {
+	s := newPageServer(t, "rounds", aPage)
+	s.asksAgain = true
+
+	person := &asked{answer: Declined}
+	c := s.client(t, person.ask)
+
+	_, err := c.CallTool(context.Background(), "echo", nil)
+
+	var page *PageNeeded
+	if !errors.As(err, &page) || page.Opened {
+		t.Fatalf("a declined page: %v", err)
+	}
+
+	if person.times() != 1 {
+		t.Errorf("asked %d times", person.times())
+	}
+}
+
+// Review 4: a server's page while no call of this client is under way is refused unasked,
+// and a call gets at most MostRounds pages, however they arrive.
+func TestPagesComeOnlyWithACallAndAreCounted(t *testing.T) {
+	person := &asked{answer: Accepted}
+
+	c := NewClient(NewHTTP("http://127.0.0.1:1/", nil))
+	c.SetAsker(person.ask)
+
+	params := mustJSON(aPage)
+
+	if _, rpc := c.answerServer(context.Background(), "elicitation/create", params); rpc == nil || person.times() != 0 {
+		t.Errorf("a page with no call under way: %v, asked %d", rpc, person.times())
+	}
+
+	_, h := newHold(context.Background(), time.Minute)
+	done := c.holding(h)
+
+	defer done()
+
+	for i := 0; i < MostRounds; i++ {
+		if _, rpc := c.answerServer(context.Background(), "elicitation/create", params); rpc != nil {
+			t.Fatalf("page %d: %v", i+1, rpc)
+		}
+	}
+
+	if _, rpc := c.answerServer(context.Background(), "elicitation/create", params); rpc == nil || person.times() != MostRounds {
+		t.Errorf("page %d was put to the person", MostRounds+1)
+	}
+}
+
+// Review 7: a state is echoed exactly, an empty one too.
+func TestAnEmptyStateIsEchoed(t *testing.T) {
+	var seen []map[string]any
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req message
+		json.NewDecoder(r.Body).Decode(&req)
+
+		initialized := true
+		result, rpcErr := answer("modern", req, &initialized)
+
+		if req.Method == "tools/call" {
+			var p map[string]any
+			json.Unmarshal(req.Params, &p)
+			seen = append(seen, p)
+
+			if len(seen) == 1 {
+				result = map[string]any{"resultType": "input_required", "requestState": ""}
+			}
+		}
+
+		reply := message{JSONRPC: "2.0", ID: req.ID, Error: rpcErr}
+		reply.Result, _ = json.Marshal(result)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(reply)
+	}))
+	defer srv.Close()
+
+	c := NewClient(NewHTTP(srv.URL, nil))
+	c.SetAsker((&asked{answer: Accepted}).ask)
+
+	if err := c.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := c.CallTool(context.Background(), "echo", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if state, has := seen[len(seen)-1]["requestState"]; len(seen) != 2 || !has || state != "" {
+		t.Errorf("the retry carried %v", seen[len(seen)-1])
+	}
+}
+
+// Review 6: a hold stopped while the person was asked stays stopped.
+func TestAStoppedHoldIsNotStartedAgain(t *testing.T) {
+	ctx, h := newHold(context.Background(), time.Minute)
+
+	h.pause()
+	h.stop()
+	h.resume()
+
+	h.mu.Lock()
+	stopped := h.timer.Stop()
+	h.mu.Unlock()
+
+	if stopped || ctx.Err() == nil {
+		t.Error("a stopped hold started a new timer")
 	}
 }
