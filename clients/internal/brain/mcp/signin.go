@@ -419,10 +419,19 @@ func (g *Gateway) CancelSignIn(id string) {
 	}
 }
 
-// Forget removes an integration: a sign-in under way is stopped, the server
-// stopped, and it is taken off the list with its secrets and its sign-in.
+// Forget removes an integration: a sign-in under way is stopped, a sign-in
+// kept is ended with its service, the server stopped, and it is taken off
+// the list with its secrets.
 func (g *Gateway) Forget(id string) error {
 	g.stopSigning(id)
+
+	// Signed in: signed out first, so the sign-in service is told as well.
+	if _, signed := g.Book.Grant(id); signed {
+		if err := g.SignOut(context.Background(), id); err != nil {
+			return err
+		}
+	}
+
 	g.Deactivate(id)
 
 	return g.Book.Remove(id)

@@ -746,3 +746,29 @@ func TestTheAskedScopeIsKeptOnceAndSurvivesAStart(t *testing.T) {
 		t.Error("a start did not clear a plain sign-in request")
 	}
 }
+
+// Removing a signed-in integration tells the sign-in service too, as
+// signing out does (a note of the third review pass).
+func TestRemovingASignedInIntegrationRevokes(t *testing.T) {
+	sealedBrain(t)
+
+	s := signInServer(t)
+	g, _ := signInGateway(t, s)
+	signedIn(t, g)
+
+	grant, _ := g.Book.Grant("files")
+
+	if err := g.Forget("files"); err != nil {
+		t.Fatal(err)
+	}
+
+	s.Seen(func() {
+		if s.Live(grant.Access) || s.Live(grant.Refresh) {
+			t.Error("the tokens still work at the sign-in service")
+		}
+	})
+
+	if _, ok := g.Book.Get("files"); ok {
+		t.Error("the integration is still listed")
+	}
+}
