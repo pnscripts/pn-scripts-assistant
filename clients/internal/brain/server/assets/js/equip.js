@@ -372,6 +372,9 @@
         denied: 'org.int.refused.denied',
         token: 'org.int.refused.token',
         elsewhere: 'org.int.refused.elsewhere',
+        client: 'org.int.refused.client',
+        port: 'org.int.refused.port',
+        secret: 'org.int.refused.secret',
     };
 
     function refusedSaid(key, fallback) {
@@ -427,7 +430,10 @@
             if (!res.ok) {
                 const notHere = window.pnDesk && window.pnDesk.refused(res.status, answer);
 
-                saidOn = { id, text: notHere ? T('desk.notHere') : refusedSaid(answer.refusal, answer.error), failed: true };
+                saidOn = { id, text: notHere ? T('desk.notHere') : refusedSaid(answer.refusal, answer.error), failed: true, signIn: true };
+
+                // Nothing else names this program there: the card offers a client made by hand.
+                if (answer.refusal === 'register') clientOpen[id] = true;
             } else if (answer.address) {
                 signInAt[id] = answer.address;
             }
@@ -483,6 +489,164 @@
         }
 
         if (v.signed_in) actions.appendChild(button(T('org.int.signOut'), () => signIn(v.id, 'out')));
+
+        clientPart(v, item, actions);
+    }
+
+    /*
+     * A client the person made by hand with the server's sign-in service
+     * (pre-registration): offered by a button, and by itself when the
+     * service lets programs neither register nor name themselves. What is
+     * typed is kept per card while the list is drawn again; the secret is
+     * sent once and never comes back.
+     */
+    const clientOpen = {};
+    const clientDraft = {};
+
+    function clientPart(v, item, actions) {
+        const own = v.own_client;
+
+        // Offered where a sign-in is or was at stake, not on every card.
+        if (!own && !clientOpen[v.id] && !v.needs_sign_in && !v.signed_in && !v.sign_in_refused) return;
+
+        if (own) {
+            item.appendChild(node('p', 'note tiny', T(own.has_secret ? 'org.int.client.usesSecret' : 'org.int.client.uses',
+                { id: own.client_id, at: own.redirect })));
+        }
+
+        if (!clientOpen[v.id]) {
+            actions.appendChild(button(T(own ? 'org.int.client.change' : 'org.int.client.give'), () => {
+                clientOpen[v.id] = true;
+                integrations();
+            }));
+
+            if (own) actions.appendChild(button(T('org.int.client.off'), () => clientCall(v.id, 'client-off')));
+
+            return;
+        }
+
+        const d = clientDraft[v.id] || (clientDraft[v.id] = {
+            client_id: own ? own.client_id : '', client_secret: '', host: '127.0.0.1', port: '',
+        });
+
+        if (own && !d.touched) {
+            const at = own.redirect.match(/^http:\/\/(127\.0\.0\.1|localhost):(\d+)\//);
+
+            if (at) { d.host = at[1]; d.port = at[2]; }
+        }
+
+        const card = node('div', 'int-signin int-client');
+
+        card.appendChild(node('p', 'note', T('org.int.client.intro')));
+
+        function field(label, input, key) {
+            const row = node('label', 'field');
+
+            row.append(node('span', '', label), input);
+            input.value = d[key];
+            input.addEventListener('input', () => { d[key] = input.value; d.touched = true; shown(); });
+
+            return row;
+        }
+
+        const id = node('input');
+
+        id.type = 'text';
+        id.autocomplete = 'off';
+        id.spellcheck = false;
+        id.maxLength = 255;
+
+        const secret = node('input');
+
+        secret.type = 'password';
+        secret.autocomplete = 'new-password';
+        secret.maxLength = 512;
+
+        const host = node('select');
+
+        for (const h of ['127.0.0.1', 'localhost']) {
+            const o = node('option', '', h);
+
+            o.value = h;
+            host.appendChild(o);
+        }
+
+        const port = node('input');
+
+        port.type = 'number';
+        port.min = '1024';
+        port.max = '65535';
+        port.inputMode = 'numeric';
+
+        const where = node('p', 'note tiny');
+        const address = node('p', 'int-signin-address');
+
+        address.dir = 'ltr';
+
+        function shown() {
+            const n = Number(d.port);
+            const ok = Number.isInteger(n) && n >= 1024 && n <= 65535;
+
+            where.textContent = T(ok ? 'org.int.client.register' : 'org.int.client.portRule');
+            address.textContent = ok ? 'http://' + d.host + ':' + n + '/callback' : '';
+            address.hidden = !ok;
+        }
+
+        card.append(field(T('org.int.client.id'), id, 'client_id'),
+            field(T(own && own.has_secret ? 'org.int.client.secretKept' : 'org.int.client.secret'), secret, 'client_secret'),
+            field(T('org.int.client.host'), host, 'host'),
+            field(T('org.int.client.port'), port, 'port'), where, address);
+
+        host.addEventListener('change', () => { d.host = host.value; d.touched = true; shown(); });
+        shown();
+
+        card.appendChild(node('p', 'note tiny', T('org.int.client.only')));
+
+        const choices = node('div', 'org-actions');
+
+        choices.appendChild(button(T('org.int.client.save'), () => clientCall(v.id, 'client', {
+            client_id: d.client_id.trim(), client_secret: d.client_secret.trim(), host: d.host, port: Number(d.port),
+        })));
+        choices.appendChild(button(T('org.int.signin.cancel'), () => {
+            delete clientOpen[v.id];
+            delete clientDraft[v.id];
+            integrations();
+        }));
+        card.appendChild(choices);
+        item.appendChild(card);
+    }
+
+    const CLIENT_REFUSED = { preset: 'org.int.client.bad', sealed: 'org.int.client.sealed' };
+
+    async function clientCall(id, action, body) {
+        saidOn = null;
+
+        try {
+            const init = { method: 'POST' };
+
+            if (body) {
+                init.headers = { 'Content-Type': 'application/json' };
+                init.body = JSON.stringify(body);
+            }
+
+            const res = await fetch('/api/signin/' + encodeURIComponent(id) + '/' + action, init);
+            const answer = await res.json().catch(() => ({}));
+
+            if (!res.ok) {
+                const notHere = window.pnDesk && window.pnDesk.refused(res.status, answer);
+                const key = CLIENT_REFUSED[answer.refusal];
+
+                saidOn = { id, text: notHere ? T('desk.notHere') : (key ? T(key) : (answer.error || T('org.failed'))), failed: true };
+            } else {
+                delete clientOpen[id];
+                delete clientDraft[id];
+                saidOn = { id, text: T(action === 'client' ? 'org.int.client.kept' : 'org.int.client.gone') };
+            }
+        } catch (err) {
+            saidOn = { id, text: err.message, failed: true };
+        }
+
+        integrations();
     }
 
     // A page a server waits to have opened, per integration: only the window
@@ -708,8 +872,9 @@
                 }
 
                 // A start refused for want of a sign-in is said by the card
-                // itself, in the page's language, with its button.
-                if (saidOn && saidOn.id === v.id && !(saidOn.failed && v.needs_sign_in)) {
+                // itself, in the page's language, with its button; why a
+                // sign-in itself did not start is said here.
+                if (saidOn && saidOn.id === v.id && !(saidOn.failed && v.needs_sign_in && !saidOn.signIn)) {
                     item.appendChild(node('p', saidOn.failed ? 'note tiny equip-limit' : 'note tiny', saidOn.text));
                 }
 

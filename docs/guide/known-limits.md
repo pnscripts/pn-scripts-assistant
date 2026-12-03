@@ -295,21 +295,36 @@ against the code on 9 November 2026.
   internet, so it is held back while privacy keeps everything on this
   computer. Its command and the settings that are not secrets are kept as
   plain words in the integrations file.
-- **Signing in to an MCP server elsewhere: the usual way only.** A server
-  that asks for a sign-in is signed in to the way the MCP authorization
-  specification describes: OAuth 2.1 with PKCE (S256), the sign-in service
-  the server names in its own metadata, the program registering itself
-  there, and your own browser for the sign-in page, opened only after you
-  press "Open in my browser" on the card that shows its address. A sign-in
-  service that does not let programs register themselves (most of them want
-  a client made by hand), one that only knows client ID metadata documents,
-  and one without PKCE with S256 are not supported yet: the card says which.
-  Only the first sign-in service a server names is used. The access is kept
-  sealed in the integrations folder and is never kept at all when the
-  brain's key is not in force; it is sent to that server's exact address
-  and nowhere else, so a server whose address you change asks for a new
-  sign-in. A server that wants more permissions while it runs asks for a
-  new sign-in on its card; nothing is asked for in the middle of an answer.
+- **Signing in to an MCP server elsewhere: the ways the specification
+  names.** A server that asks for a sign-in is signed in to the way the MCP
+  authorization specification describes: OAuth 2.1 with PKCE (S256), the
+  sign-in service the server names in its own metadata, and your own
+  browser for the sign-in page, opened only after you press "Open in my
+  browser" on the card that shows its address. The program names itself
+  there in the order the specification gives: a client you made by hand
+  with that service and gave it on the card ("Use my own client"), then its
+  client document (a page of ours at pnscripts.github.io that the service
+  reads), then registering itself. A service that allows none of these and
+  one without PKCE with S256 are not supported: the card says which. The
+  client document names port 47380 on this computer for the answer; when
+  another program holds that port, a service that also lets programs
+  register is used that way, and one that does not must accept another port
+  on this computer (the OAuth security rules require it, but a service may
+  not follow them). A client made by hand is kept sealed, is used only with
+  the sign-in service it first signed in with, and its secret is never
+  shown again; it is used only for the server address it was given for, so
+  a server whose address you change needs it given again. Clients that
+  Claude Code and other programs keep in their own settings are not
+  imported. The client document is public, as such documents are meant to
+  be: another program on your computer could start a sign-in that names
+  itself PN Scripts Assistant through it, so sign in only from the card,
+  where you started it. Only the first sign-in service a server
+  names is used. The access is kept sealed in the integrations folder and
+  is never kept at all when the brain's key is not in force; it is sent to
+  that server's exact address and nowhere else, so a server whose address
+  you change asks for a new sign-in. A server that wants more permissions
+  while it runs asks for a new sign-in on its card; nothing is asked for in
+  the middle of an answer.
 - **A server's own page: shown, opened on your yes, nothing more.** A server
   may ask you to open a page of its own while it works (URL elicitation), to
   connect another account or enter a key there. Its card in Integrations

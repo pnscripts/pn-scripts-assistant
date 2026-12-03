@@ -7079,3 +7079,9 @@ button.agreement-accept:disabled { opacity: 0.4; cursor: default; filter: none; 
 }
 .int-page q { font-style: italic; overflow-wrap: anywhere; }
 .int-page[hidden] { display: none; }
+
+/* A client made by hand for an integration's sign-in: the answer address to register, shown whole. */
+.int-client .field { max-width: 32rem; }
+.int-client .field select { width: 100%; }
+.int-client .int-signin-address[hidden] { display: none; }
+.int-client[hidden] { display: none; }

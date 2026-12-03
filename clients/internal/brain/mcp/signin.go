@@ -303,7 +303,20 @@ func (g *Gateway) BeginSignIn(ctx context.Context, id string) (string, error) {
 
 	plan.Scope = unionScopes(plan.Scope, stepUp)
 
-	flow, err := c.Begin(found, plan, previous)
+	var preset *mcpauth.Preset
+
+	p, has, err := g.Book.presetOf(id)
+	if err != nil {
+		g.note(id, "sign-in not started", "", err.Error())
+
+		return "", err
+	}
+
+	if has {
+		preset = &p
+	}
+
+	flow, err := c.BeginWith(found, plan, previous, preset)
 	if err != nil {
 		g.note(id, "sign-in not started", "", err.Error())
 
@@ -357,6 +370,13 @@ func (g *Gateway) finishSignIn(ctx context.Context, stop context.CancelFunc, id 
 
 		if err == nil {
 			err = g.Book.KeepGrant(id, grant)
+		}
+
+		// A client given by hand belongs from now on to the service it signed in with.
+		if err == nil {
+			if bind := g.Book.bindClient(id, grant); bind != nil {
+				g.logWarn("the service of a client given by hand was not written", "id", id, "error", bind)
+			}
 		}
 	}
 	g.mu.Unlock()
@@ -423,6 +443,10 @@ func (g *Gateway) CancelSignIn(id string) {
 // kept is ended with its service, the server stopped, and it is taken off
 // the list with its secrets.
 func (g *Gateway) Forget(id string) error {
+	if err := g.Book.readable(); err != nil {
+		return err
+	}
+
 	g.stopSigning(id)
 
 	// Signed in: signed out first, so the sign-in service is told as well.

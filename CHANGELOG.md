@@ -11,6 +11,14 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Sign in where the service wants a client made by hand.** Some sign-in
+  services do not let programs register themselves. The assistant now
+  names itself there with its own client document, a page of ours that the
+  service reads, the way the MCP specification now prefers; and where even
+  that is not accepted, the server's card takes a client you made by hand
+  on the service's own page ("Use my own client"), shows the exact answer
+  address to register for it, and keeps its secret sealed. A client you
+  give is used only with the sign-in service it was made with.
 - **A server can ask you to open a page of its own.** Some MCP servers need
   you to do something on their own page while they work: connect another
   account, enter a key, confirm a payment. The server's card in

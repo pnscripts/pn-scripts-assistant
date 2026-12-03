@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -49,11 +50,22 @@ type Server struct {
 	NoRevoke     bool          // no revocation endpoint
 	Require      string        // a scope every signed-in request needs (a 403 step-up otherwise)
 
+	// Client metadata documents (draft-ietf-oauth-client-id-metadata-document).
+	Documents  bool         // metadata says client ids may be document addresses
+	ExactPorts bool         // a loopback answer address must match with its port too
+	DocClient  *http.Client // fetches documents (a TLS test server's client); never follows redirects
+	DocFetches int
+
+	// Methods are the token_endpoint_auth_methods_supported it names (none: not named).
+	Methods []string
+
 	// Then answers what a signed-in request asks; nil answers {} to all.
 	Then http.Handler
 
 	// What it saw.
 	Clients     map[string]string // client id -> its redirect
+	Secrets     map[string]secret // client id -> its secret and how it is proved (made by hand)
+	Registered  []map[string]any  // what each registration asked
 	Codes       map[string]code
 	Access      map[string]string // live access tokens, and the scope each has
 	Refreshes   map[string]string // live refresh tokens, and the scope each renews
@@ -65,6 +77,25 @@ type Server struct {
 	Revoked     []string
 }
 
+type secret struct{ value, method string }
+
+/*
+ * Preregister makes a client by hand, as a person does on a service's
+ * developer page: its id, its secret (empty: a public client), how the
+ * secret is proved (client_secret_basic or client_secret_post) and the one
+ * answer address registered for it.
+ */
+func (s *Server) Preregister(id, secretValue, method, redirect string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.Clients[id] = redirect
+
+	if secretValue != "" {
+		s.Secrets[id] = secret{secretValue, method}
+	}
+}
+
 type code struct {
 	client, redirect, challenge, method, resource, scope string
 	used                                                 bool
@@ -73,7 +104,7 @@ type code struct {
 func New(t *testing.T) *Server {
 	t.Helper()
 
-	s := &Server{t: t, Lifetime: time.Hour, Clients: map[string]string{}, Codes: map[string]code{},
+	s := &Server{t: t, Lifetime: time.Hour, Clients: map[string]string{}, Secrets: map[string]secret{}, Codes: map[string]code{},
 		Access: map[string]string{}, Refreshes: map[string]string{}}
 
 	s.AS = httptest.NewServer(http.HandlerFunc(s.serveAS))
@@ -129,6 +160,14 @@ func (s *Server) serveAS(w http.ResponseWriter, r *http.Request) {
 			meta["registration_endpoint"] = s.AS.URL + "/register"
 		}
 
+		if s.Documents {
+			meta["client_id_metadata_document_supported"] = true
+		}
+
+		if len(s.Methods) > 0 {
+			meta["token_endpoint_auth_methods_supported"] = s.Methods
+		}
+
 		switch {
 		case s.NoChallenges:
 		case s.NoS256:
@@ -139,12 +178,25 @@ func (s *Server) serveAS(w http.ResponseWriter, r *http.Request) {
 
 		json.NewEncoder(w).Encode(meta)
 	case "/register":
+		var raw map[string]any
+
+		if json.NewDecoder(r.Body).Decode(&raw) != nil {
+			http.Error(w, `{"error":"invalid_client_metadata"}`, http.StatusBadRequest)
+
+			return
+		}
+
+		s.Registered = append(s.Registered, raw)
+
 		var asked struct {
 			RedirectURIs []string `json:"redirect_uris"`
 			Method       string   `json:"token_endpoint_auth_method"`
 		}
 
-		if json.NewDecoder(r.Body).Decode(&asked) != nil || len(asked.RedirectURIs) != 1 || asked.Method != "none" {
+		b, _ := json.Marshal(raw)
+		json.Unmarshal(b, &asked)
+
+		if len(asked.RedirectURIs) != 1 || asked.Method != "none" {
 			http.Error(w, `{"error":"invalid_client_metadata"}`, http.StatusBadRequest)
 
 			return
@@ -160,7 +212,7 @@ func (s *Server) serveAS(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		s.AuthAsks = append(s.AuthAsks, q)
 
-		redirect, known := s.Clients[q.Get("client_id")]
+		redirect, known := s.redirectFor(q.Get("client_id"), q.Get("redirect_uri"))
 		if !known || redirect != q.Get("redirect_uri") || q.Get("response_type") != "code" ||
 			q.Get("code_challenge") == "" || q.Get("code_challenge_method") != "S256" {
 			http.Error(w, "bad authorization request", http.StatusBadRequest)
@@ -191,7 +243,7 @@ func (s *Server) serveAS(w http.ResponseWriter, r *http.Request) {
 			c, ok := s.Codes[r.PostForm.Get("code")]
 
 			sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
-			if !ok || c.used || c.client != r.PostForm.Get("client_id") || c.redirect != r.PostForm.Get("redirect_uri") ||
+			if !ok || c.used || c.client != s.clientOf(r) || c.redirect != r.PostForm.Get("redirect_uri") ||
 				base64.RawURLEncoding.EncodeToString(sum[:]) != c.challenge || c.resource != r.PostForm.Get("resource") {
 				w.WriteHeader(http.StatusBadRequest)
 				json.NewEncoder(w).Encode(map[string]string{"error": "invalid_grant"})
@@ -224,6 +276,15 @@ func (s *Server) serveAS(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/revoke":
 		r.ParseForm()
+
+		// A client with a secret proves it here as at the token endpoint (RFC 7009 2.1).
+		if s.clientOf(r) != r.PostForm.Get("client_id") {
+			w.WriteHeader(http.StatusUnauthorized)
+			json.NewEncoder(w).Encode(map[string]string{"error": "invalid_client"})
+
+			return
+		}
+
 		token := r.PostForm.Get("token")
 		s.Revoked = append(s.Revoked, token)
 		delete(s.Access, token)
@@ -231,6 +292,124 @@ func (s *Server) serveAS(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+/*
+ * redirectFor is where a client's answers may go, if the client is known:
+ * a registered client's one address, or for a client id that is an https
+ * address (when documents are read), the asked address when the document
+ * there names it, exactly or, on this computer, with another port (RFC
+ * 9700 4.1.3) unless ExactPorts.
+ */
+func (s *Server) redirectFor(client, asked string) (string, bool) {
+	if redirect, known := s.Clients[client]; known {
+		return redirect, true
+	}
+
+	if !s.Documents || !strings.HasPrefix(client, "https://") {
+		return "", false
+	}
+
+	doc, ok := s.fetchDocument(client)
+	if !ok {
+		return "", false
+	}
+
+	for _, named := range doc.RedirectURIs {
+		if named == asked || (!s.ExactPorts && samePlaceAnyPort(named, asked)) {
+			return asked, true
+		}
+	}
+
+	return "", false
+}
+
+type document struct {
+	ClientID     string   `json:"client_id"`
+	ClientName   string   `json:"client_name"`
+	RedirectURIs []string `json:"redirect_uris"`
+	Method       *string  `json:"token_endpoint_auth_method"`
+	Secret       *string  `json:"client_secret"`
+}
+
+// fetchDocument reads a client's document the way the draft asks a service to.
+func (s *Server) fetchDocument(address string) (document, bool) {
+	s.DocFetches++
+
+	c := s.DocClient
+	if c == nil {
+		c = &http.Client{}
+	}
+
+	strict := *c
+	strict.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	req, _ := http.NewRequest(http.MethodGet, address, nil)
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := strict.Do(req)
+	if err != nil {
+		return document{}, false
+	}
+
+	defer resp.Body.Close()
+
+	var doc document
+
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 5<<10)).Decode(&doc) != nil {
+		return document{}, false
+	}
+
+	if doc.ClientID != address || doc.ClientName == "" || len(doc.RedirectURIs) == 0 || doc.Secret != nil ||
+		(doc.Method != nil && *doc.Method != "none") {
+		return document{}, false
+	}
+
+	return doc, true
+}
+
+// samePlaceAnyPort: two loopback http addresses that differ in their port only.
+func samePlaceAnyPort(a, b string) bool {
+	ua, err1 := url.Parse(a)
+	ub, err2 := url.Parse(b)
+
+	if err1 != nil || err2 != nil || ua.Scheme != "http" || ub.Scheme != "http" {
+		return false
+	}
+
+	loop := func(h string) bool { return h == "127.0.0.1" || h == "::1" || h == "localhost" }
+
+	return loop(ua.Hostname()) && ua.Hostname() == ub.Hostname() && ua.Path == ub.Path && ua.RawQuery == ub.RawQuery
+}
+
+/*
+ * clientOf is the client a token request proves it is: a client made by
+ * hand with a secret proves it the way it was made to (basic or post),
+ * and a request that does not is nobody.
+ */
+func (s *Server) clientOf(r *http.Request) string {
+	id := r.PostForm.Get("client_id")
+
+	sec, has := s.Secrets[id]
+	if !has {
+		return id
+	}
+
+	user, pass, basic := r.BasicAuth()
+
+	switch {
+	case sec.method == "client_secret_post" && !basic && r.PostForm.Get("client_secret") == sec.value:
+		return id
+	case sec.method != "client_secret_post" && basic && r.PostForm.Get("client_secret") == "":
+		u, _ := url.QueryUnescape(user)
+		p, _ := url.QueryUnescape(pass)
+
+		if u == id && p == sec.value {
+			return id
+		}
+	}
+
+	return "(unproved) " + id
 }
 
 func (s *Server) issue(w http.ResponseWriter, scope string) {
