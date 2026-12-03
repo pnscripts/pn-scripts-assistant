@@ -52,9 +52,29 @@ func aModelAsksForAToolThrough(t *testing.T, binary, model string) {
 		t.Fatal(err)
 	}
 
+	/*
+	 * Stopped the way a person's Ctrl+C stops it, so that it stops the model
+	 * runner it started too. A kill took only the server and left its
+	 * llama-server running after the test (the first CI run's job ended by
+	 * terminating it as an orphan).
+	 */
 	t.Cleanup(func() {
-		serve.Process.Kill()
-		serve.Wait()
+		ended := make(chan struct{})
+
+		go func() {
+			serve.Wait()
+			close(ended)
+		}()
+
+		serve.Process.Signal(os.Interrupt)
+
+		select {
+		case <-ended:
+		case <-time.After(15 * time.Second):
+			t.Error("the pinned Ollama did not stop within 15 seconds of an interrupt")
+			serve.Process.Kill()
+			<-ended
+		}
 
 		if t.Failed() {
 			t.Logf("ollama serve said:\n%s", served.String())
