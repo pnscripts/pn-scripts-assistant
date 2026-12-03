@@ -1,0 +1,57 @@
+name: Pinned Ollama
+
+# The Ollama release setup installs, fetched and run for real.
+#
+# Every other job keeps Ollama out of reach (OLLAMA_BASE_URL on port 9), so
+# nothing but this proves that the pinned release still downloads, matches its
+# SHA-256, unpacks, says the version it is pinned as, and lets a model ask for
+# a tool through the program's own client. It downloads about 1.5GB and a
+# small model, so it runs only when the pin, the client or this test changes,
+# and on the button.
+on:
+  push:
+    branches: ['**', '!dependabot/**']
+    tags-ignore: ['v*']
+    paths:
+      - 'clients/internal/preflight/pinned.go'
+      - 'clients/internal/preflight/pinned_ollama_test.go'
+      - 'clients/internal/preflight/pinned_ollama_live_test.go'
+      - 'clients/internal/preflight/fetch.go'
+      - 'clients/internal/brain/llm/ollama.go'
+      - '.github/workflows/ollama-pin.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ollama-pin-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PN_SCRIPTS_ASSISTANT_SILENT: "1"
+
+jobs:
+  answers:
+    name: The pinned Ollama answers
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: clients/go.mod
+          cache-dependency-path: clients/go.sum
+
+      - name: zstd, which setup asks for to unpack the archive
+        run: command -v unzstd || (sudo apt-get update && sudo apt-get install -y zstd)
+
+      # qwen3:0.6b: the smallest model in the Ollama library that is offered
+      # tools (about 520MB), so the job tests the release, not a big download.
+      - name: Fetch, check, unpack and ask through the pinned release
+        working-directory: clients
+        env:
+          PN_SCRIPTS_ASSISTANT_LIVE_INSTALL: '1'
+          PN_SCRIPTS_ASSISTANT_LIVE_OLLAMA_MODEL: 'qwen3:0.6b'
+        run: go test ./internal/preflight -run '^TestFetchingTheOllamaReleaseForReal$' -count=1 -v -timeout 35m

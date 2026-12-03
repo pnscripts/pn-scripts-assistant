@@ -37,7 +37,7 @@ Nothing below is stored in this repository or in the release files. The program 
 
 | Item | Publisher / source | Licence |
 |---|---|---|
-| Ollama (local model runner; setup installs release v0.40.11, SHA-256 of each Linux archive checked, and keeps a newer Ollama the user already has) | https://github.com/ollama/ollama | MIT, © Ollama |
+| Ollama (local model runner; setup installs release v0.40.17, SHA-256 of each Linux archive checked, and keeps a newer Ollama the user already has) | https://github.com/ollama/ollama | MIT, © Ollama |
 | Chat models chosen from the user's hardware, for example `llama3.2:3b` (Meta) and `qwen2.5-coder:7b` (Alibaba Cloud) | Ollama model library | Llama 3.2 Community Licence (requires "Built with Llama" attribution and the Acceptable Use Policy when redistributed; here the user downloads it directly); Apache-2.0 |
 | `nomic-embed-text` embedding model | Nomic AI via Ollama | Apache-2.0 |
 | whisper.cpp (setup builds release v1.9.5, commit checked) and the Whisper small speech model (`ggml-small.bin` from Hugging Face `ggerganov/whisper.cpp` at commit 5359861c739e955e79d9a303bcbc70fb988958b1, SHA-256 checked) | https://github.com/ggml-org/whisper.cpp, OpenAI Whisper | whisper.cpp MIT, © The ggml authors; Whisper model MIT, © OpenAI |

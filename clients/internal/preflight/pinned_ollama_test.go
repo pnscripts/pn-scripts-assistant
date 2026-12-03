@@ -324,8 +324,11 @@ func TestAnOllamaProgramIsKnownByItsOwnVersion(t *testing.T) {
  * Fetching the pinned release for real and asking it which version it is.
  *
  * Downloads 1.5GB, so it runs only with PN_SCRIPTS_ASSISTANT_LIVE_INSTALL set
- * (and TMPDIR on a disk with room). It goes no further than unpacking into a
- * folder of the test's own: the service is the person's, never started here.
+ * (and TMPDIR on a disk with room). It unpacks into a folder of the test's
+ * own: the person's service is never touched. With
+ * PN_SCRIPTS_ASSISTANT_LIVE_OLLAMA_MODEL set as well it also runs that copy on
+ * an address of its own and has a model ask for a tool through it (CI job
+ * "The pinned Ollama answers", ollama-pin.yml).
  */
 func TestFetchingTheOllamaReleaseForReal(t *testing.T) {
 	if os.Getenv("PN_SCRIPTS_ASSISTANT_LIVE_INSTALL") == "" {
@@ -360,5 +363,10 @@ func TestFetchingTheOllamaReleaseForReal(t *testing.T) {
 
 	if got := ollamaBinaryVersion(filepath.Join(into, "bin", "ollama")); got != pinnedNumber() {
 		t.Errorf("the unpacked Ollama says it is %q, want %s", got, pinnedNumber())
+	}
+
+	// And a model in it asks for a tool, the way every turn here uses it.
+	if model := os.Getenv("PN_SCRIPTS_ASSISTANT_LIVE_OLLAMA_MODEL"); model != "" {
+		aModelAsksForAToolThrough(t, filepath.Join(into, "bin", "ollama"), model)
 	}
 }

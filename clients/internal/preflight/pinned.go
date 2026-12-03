@@ -138,16 +138,23 @@ func Node() (Pinned, error) {
  * had published that morning, run as a service on the person's machine. Now it
  * is one release, chosen when it was at least two weeks old, and the archive
  * for each platform has its SHA-256 written down here. The digests are the
- * ones the release publishes in its sha256sum.txt (and GitHub lists as each
- * asset's digest); both archives were downloaded on 2026-11-09 and hashed, and
- * matched.
+ * ones the release publishes in its sha256sum.txt and GitHub lists as each
+ * asset's digest; the two agreed when they were read.
+ *
+ * 0.40.17 (2026-12-03): the first release with the fixes for integrated
+ * GPUs (Vulkan maps models into shared memory; a partly offloaded model gets
+ * its KV cache on a Windows integrated GPU). Not 0.40.18 or 0.40.19: under two
+ * weeks old, mostly Apple silicon work, and each had open reports of models
+ * that stopped loading. The project moved the v0.40.17 tag on 2026-11-21 and
+ * rebuilt every archive, so the digests below are of that build; a tag moved
+ * again would be refused by its checksum, never installed.
  *
  * A person who already has a newer Ollama keeps it: installOllama uses that
  * one rather than putting this older release over it.
  */
 
 // OllamaVersion is the Ollama release this program installs.
-const OllamaVersion = "v0.40.11"
+const OllamaVersion = "v0.40.17"
 
 var ollamaBuilds = map[string]struct {
 	asset string
@@ -155,9 +162,9 @@ var ollamaBuilds = map[string]struct {
 	size  int64
 }{
 	"amd64": {"ollama-linux-amd64.tar.zst",
-		"7bedab90dd122661be78798e9f0edf37fccf0cccf2699d2c58ea1a3afdc04b6d", 1508659610},
+		"1df9d6228bac5a22e420b242708c0d10e5b886db97bab99d446a41760f4e79af", 1545470208},
 	"arm64": {"ollama-linux-arm64.tar.zst",
-		"77b278837b9e62c172f77d703675be4c52c8054e9075639031a9a6d5a53f1924", 1564235434},
+		"0ec632480057cef6300459d1fa7dbbb3fc188b9a7d56cd0b0a72d05927d90ecc", 1601174092},
 }
 
 // OllamaProgram is the pinned Ollama archive for this machine.
