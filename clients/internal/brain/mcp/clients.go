@@ -82,12 +82,19 @@ func (b *Book) savePresets(all map[string]mcpauth.Preset) error {
 
 // Preset is the client given by hand for a server, if any: for signing in, never shown whole.
 func (b *Book) Preset(id string) (mcpauth.Preset, bool) {
+	p, ok, _ := b.presetOf(id)
+
+	return p, ok
+}
+
+// presetOf is Preset with the file's error: a sign-in does not go on unseen without the client.
+func (b *Book) presetOf(id string) (mcpauth.Preset, bool, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
 	all, err := b.presets()
 	if err != nil {
-		return mcpauth.Preset{}, false
+		return mcpauth.Preset{}, false, err
 	}
 
 	p, ok := all[id]
@@ -95,7 +102,25 @@ func (b *Book) Preset(id string) (mcpauth.Preset, bool) {
 		redact.Add(p.Secret)
 	}
 
-	return p, ok
+	return p, ok, nil
+}
+
+/*
+ * readable is whether everything Remove reads can be read: Forget asks it
+ * before it signs out and stops anything (found by the review: it did both,
+ * then Remove failed on a damaged file).
+ */
+func (b *Book) readable() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if _, err := b.grants(); err != nil {
+		return err
+	}
+
+	_, err := b.presets()
+
+	return err
 }
 
 // changePreset keeps p for id (nil: forgets it) when when says so.
@@ -132,9 +157,11 @@ func (b *Book) changePreset(id string, when func(map[string]mcpauth.Preset) bool
 
 /*
  * SetClient keeps a client the person made by hand for a server elsewhere.
- * The same client given again (a new port, a new secret) stays bound to the
- * service it was used with and keeps its secret unless a new one is given;
- * another client starts unbound, with only the secret given with it.
+ * It is given for the server's address as it is now: an address changed
+ * later is not sent it. The same client given again for the same address
+ * (a new port, a new secret) stays bound to the service it was used with
+ * and keeps its secret unless a new one is given; another client, or the
+ * same for another address, starts unbound, with only the secret given.
  */
 func (g *Gateway) SetClient(id string, p mcpauth.Preset) error {
 	s, ok := g.Book.Get(id)
@@ -146,7 +173,7 @@ func (g *Gateway) SetClient(id string, p mcpauth.Preset) error {
 		return fmt.Errorf("%s runs on this computer and has nothing to sign in to", s.Title)
 	}
 
-	p.Issuer = ""
+	p.Issuer, p.Server = "", s.URL
 
 	if err := p.Check(); err != nil {
 		return err
@@ -157,7 +184,7 @@ func (g *Gateway) SetClient(id string, p mcpauth.Preset) error {
 	}
 
 	err := g.Book.changePreset(id, func(all map[string]mcpauth.Preset) bool {
-		if was, there := all[id]; there && was.ClientID == p.ClientID {
+		if was, there := all[id]; there && was.ClientID == p.ClientID && was.Server == p.Server {
 			p.Issuer = was.Issuer
 
 			// No new secret typed: the kept one stays (the card never shows it to retype).

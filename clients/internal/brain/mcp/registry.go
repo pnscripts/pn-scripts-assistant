@@ -389,6 +389,20 @@ func (b *Book) Remove(id string) error {
 		return err
 	}
 
+	/*
+	 * The client given by hand goes first: written sealed, it is the one
+	 * write here that can fail for want of the key, and an integration gone
+	 * with its client left would hand that client to the next one added
+	 * under the same name (found by the review).
+	 */
+	if _, ok := presets[id]; ok {
+		delete(presets, id)
+
+		if err := b.savePresets(presets); err != nil {
+			return err
+		}
+	}
+
 	list := b.load()
 	kept := list[:0]
 
@@ -407,14 +421,6 @@ func (b *Book) Remove(id string) error {
 
 	if err := b.saveSecrets(secrets); err != nil {
 		return err
-	}
-
-	if _, ok := presets[id]; ok {
-		delete(presets, id)
-
-		if err := b.savePresets(presets); err != nil {
-			return err
-		}
 	}
 
 	if _, ok := grants[id]; !ok {

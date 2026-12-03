@@ -312,8 +312,13 @@ against the code on 9 November 2026.
   on this computer (the OAuth security rules require it, but a service may
   not follow them). A client made by hand is kept sealed, is used only with
   the sign-in service it first signed in with, and its secret is never
-  shown again; clients that Claude Code and other programs keep in their
-  own settings are not imported. Only the first sign-in service a server
+  shown again; it is used only for the server address it was given for, so
+  a server whose address you change needs it given again. Clients that
+  Claude Code and other programs keep in their own settings are not
+  imported. The client document is public, as such documents are meant to
+  be: another program on your computer could start a sign-in that names
+  itself PN Scripts Assistant through it, so sign in only from the card,
+  where you started it. Only the first sign-in service a server
   names is used. The access is kept sealed in the integrations folder and
   is never kept at all when the brain's key is not in force; it is sent to
   that server's exact address and nowhere else, so a server whose address

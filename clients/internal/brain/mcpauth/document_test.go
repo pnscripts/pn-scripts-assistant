@@ -522,3 +522,125 @@ func TestTheDocumentIsPublishedFromThisFile(t *testing.T) {
 		}
 	}
 }
+
+/*
+ * localhost is reached by 127.0.0.1 or ::1, whichever the browser tries
+ * first: another program holding either one would take the answer, so
+ * either held is the port refusal (found by the review: ::1 held was
+ * skipped and the answer went to that program).
+ */
+func TestALocalhostClientRefusesWhenEitherAddressIsHeld(t *testing.T) {
+	held, err := net.Listen("tcp", "[::1]:0")
+	if err != nil {
+		t.Skip("this computer has no ::1")
+	}
+
+	defer held.Close()
+
+	s := authtest.New(t)
+	preset := &mcpauth.Preset{ClientID: "public-one", Host: "localhost", Port: held.Addr().(*net.TCPAddr).Port}
+	s.Preregister("public-one", "", "", preset.Redirect())
+
+	_, err = signInWith(t, s, mcpauth.NewClient("PN Scripts Assistant"), preset)
+
+	var r *mcpauth.Refusal
+	if !errors.As(err, &r) || r.Key != "port" {
+		t.Fatalf("got %v, want the port refusal", err)
+	}
+
+	// And 127.0.0.1 was let go again: the same port can be taken now.
+	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(preset.Port))
+	if err != nil {
+		t.Fatalf("127.0.0.1 was kept after the refusal: %v", err)
+	}
+
+	l.Close()
+}
+
+/*
+ * A client given for one server's address is not used for another (found
+ * by the review: an integration whose address changed sent the client, and
+ * at the token its secret, to whatever service the new address named
+ * before the first sign-in had bound it).
+ */
+func TestAClientGivenByHandIsForItsServerOnly(t *testing.T) {
+	s := authtest.New(t)
+
+	preset := &mcpauth.Preset{ClientID: "made-by-hand", Secret: "pw", Host: "127.0.0.1", Port: freePort(t), Server: "https://another.example/mcp"}
+	s.Preregister("made-by-hand", "pw", "client_secret_basic", preset.Redirect())
+
+	_, err := signInWith(t, s, mcpauth.NewClient("PN Scripts Assistant"), preset)
+
+	var r *mcpauth.Refusal
+	if !errors.As(err, &r) || r.Key != "client" {
+		t.Fatalf("got %v, want the client refusal", err)
+	}
+
+	preset.Server = s.Endpoint()
+
+	if _, err := signInWith(t, s, mcpauth.NewClient("PN Scripts Assistant"), preset); err != nil {
+		t.Fatalf("for its own server: %v", err)
+	}
+}
+
+// A service that takes a secret neither way this program sends one is not sent it.
+func TestASecretIsNotSentAWayTheServiceDoesNotTake(t *testing.T) {
+	s := authtest.New(t)
+	s.Methods = []string{"private_key_jwt"}
+
+	preset := &mcpauth.Preset{ClientID: "made-by-hand", Secret: "pw", Host: "127.0.0.1", Port: freePort(t)}
+	s.Preregister("made-by-hand", "pw", "client_secret_basic", preset.Redirect())
+
+	_, err := signInWith(t, s, mcpauth.NewClient("PN Scripts Assistant"), preset)
+
+	var r *mcpauth.Refusal
+	if !errors.As(err, &r) || r.Key != "secret" {
+		t.Fatalf("got %v, want the secret refusal", err)
+	}
+
+	if auth, _, _, _ := asked(s); auth != nil {
+		t.Error("the service was asked to authorize")
+	}
+
+	// A public client is fine there: it has no secret to send.
+	preset.Secret = ""
+	s.Preregister("made-by-hand", "", "", preset.Redirect())
+	s.Seen(func() { delete(s.Secrets, "made-by-hand") })
+
+	if _, err := signInWith(t, s, mcpauth.NewClient("PN Scripts Assistant"), preset); err != nil {
+		t.Fatalf("a public client: %v", err)
+	}
+}
+
+// Signing out proves the secret the way the service names, as the token request does.
+func TestSigningOutWithAClientGivenByHandProvesItsSecret(t *testing.T) {
+	for _, method := range []string{"client_secret_basic", "client_secret_post"} {
+		t.Run(method, func(t *testing.T) {
+			s := authtest.New(t)
+			s.Methods = []string{method}
+
+			preset := &mcpauth.Preset{ClientID: "made-by-hand", Secret: "pw&=", Host: "127.0.0.1", Port: freePort(t)}
+			s.Preregister("made-by-hand", "pw&=", method, preset.Redirect())
+
+			c := mcpauth.NewClient("PN Scripts Assistant")
+
+			grant, err := signInWith(t, s, c, preset)
+			if err != nil {
+				t.Fatalf("sign in: %v", err)
+			}
+
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+
+			if err := c.Revoke(ctx, grant); err != nil {
+				t.Fatalf("revoke: %v", err)
+			}
+
+			s.Seen(func() {
+				if s.Live(grant.Access) || s.Live(grant.Refresh) {
+					t.Error("a token is still live after signing out")
+				}
+			})
+		})
+	}
+}

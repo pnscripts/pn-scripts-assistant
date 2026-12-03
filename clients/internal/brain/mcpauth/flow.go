@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -75,6 +76,10 @@ type Preset struct {
 	Host     string `json:"host"`
 	Port     int    `json:"port"`
 	Issuer   string `json:"issuer,omitempty"`
+
+	// Server is the MCP server's address the client was given for: another
+	// server (an integration whose address changed) is not sent it.
+	Server string `json:"server,omitempty"`
 }
 
 // Redirect is the answer address the person registered for the client.
@@ -105,17 +110,23 @@ func (p Preset) Check() error {
 	return nil
 }
 
-// auth is how the preset proves its secret at as, if it has one.
+/*
+ * auth is how the preset proves its secret at as, if it has one: basic
+ * when the service names it or names nothing (RFC 8414's default), post
+ * when it names only that, and "" when it takes neither (a secret is then
+ * not sent at all; found by the review).
+ */
 func (p Preset) auth(as AuthServer) string {
-	if p.Secret == "" {
+	switch {
+	case p.Secret == "":
 		return "none"
-	}
-
-	if len(as.TokenAuthMethods) > 0 && !has(as.TokenAuthMethods, "client_secret_basic") && has(as.TokenAuthMethods, "client_secret_post") {
+	case len(as.TokenAuthMethods) == 0 || has(as.TokenAuthMethods, "client_secret_basic"):
+		return "client_secret_basic"
+	case has(as.TokenAuthMethods, "client_secret_post"):
 		return "client_secret_post"
 	}
 
-	return "client_secret_basic"
+	return ""
 }
 
 /*
@@ -131,13 +142,33 @@ func listen(host string, port int) ([]net.Listener, error) {
 
 	ls := []net.Listener{l}
 
+	/*
+	 * ::1 too, for localhost: held by another program, it would take the
+	 * answer from a browser that tries ::1 first, so that is a held port
+	 * like 127.0.0.1 held (found by the review). Only a computer without
+	 * ::1 at all goes on with 127.0.0.1 alone.
+	 */
 	if host == "localhost" {
-		if l6, err := net.Listen("tcp", net.JoinHostPort("::1", strconv.Itoa(l.Addr().(*net.TCPAddr).Port))); err == nil {
+		l6, err := net.Listen("tcp", net.JoinHostPort("::1", strconv.Itoa(portOf(l))))
+
+		switch {
+		case err == nil:
 			ls = append(ls, l6)
+		case !noIPv6(err):
+			l.Close()
+
+			return nil, err
 		}
 	}
 
 	return ls, nil
+}
+
+// noIPv6 is a listen that failed because this computer has no ::1
+// (Windows says so with its own numbers, WSAEAFNOSUPPORT and WSAEADDRNOTAVAIL).
+func noIPv6(err error) bool {
+	return errors.Is(err, syscall.EADDRNOTAVAIL) || errors.Is(err, syscall.EAFNOSUPPORT) || errors.Is(err, syscall.EPROTONOSUPPORT) ||
+		errors.Is(err, syscall.Errno(10047)) || errors.Is(err, syscall.Errno(10049))
 }
 
 func closeAll(ls []net.Listener) {
@@ -231,13 +262,22 @@ func (c *Client) name(ctx context.Context, f *Flow, plan Plan, previous *Grant, 
 			return refuse("client", "it was made with %s; the server names %s", preset.Issuer, plan.Auth.Issuer)
 		}
 
+		if preset.Server != "" && preset.Server != plan.Endpoint {
+			return refuse("client", "it was given for %s, not %s", preset.Server, plan.Endpoint)
+		}
+
+		method := preset.auth(plan.Auth)
+		if method == "" {
+			return refuse("secret", "the service takes %s", strings.Join(plan.Auth.TokenAuthMethods, ", "))
+		}
+
 		ls, err := listen(preset.Host, preset.Port)
 		if err != nil {
 			return refuse("port", "%d", preset.Port)
 		}
 
 		f.listeners, f.redirect, f.preset = ls, preset.Redirect(), true
-		f.client = registered{preset.ClientID, preset.Secret, preset.auth(plan.Auth)}
+		f.client = registered{preset.ClientID, preset.Secret, method}
 
 		return nil
 	}

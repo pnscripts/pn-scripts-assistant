@@ -103,6 +103,7 @@ func TestAClientGivenByHandStaysWithItsService(t *testing.T) {
 	p.Secret = ""
 	bound := p
 	bound.Secret = "kept-secret"
+	bound.Server = s.Endpoint()
 	bound.Issuer = "https://elsewhere.example"
 
 	if err := g.Book.changePreset("files", func(map[string]mcpauth.Preset) bool { return true }, &bound); err != nil {
@@ -244,4 +245,80 @@ func TestAClientGivenByHandGoesWithItsIntegration(t *testing.T) {
 	if after, _ := os.ReadFile(path); !bytes.Equal(after, broken) {
 		t.Error("the unreadable file was changed")
 	}
+}
+
+// Forget changes nothing when the clients cannot be read (found by the
+// review: it signed out and stopped the server, then failed to remove).
+func TestForgetChangesNothingWhenClientsCannotBeRead(t *testing.T) {
+	sealedBrain(t)
+
+	s := signInServer(t)
+	g, _ := signInGateway(t, s)
+	signedIn(t, g)
+
+	path := g.Book.path("signin-clients.json")
+	os.WriteFile(path, append(vault.Seal0(), []byte("damaged")...), 0o600)
+
+	if err := g.Forget("files"); err == nil {
+		t.Fatal("forgotten with the clients unreadable")
+	}
+
+	if _, ok := g.Book.Grant("files"); !ok {
+		t.Error("the sign-in was ended although nothing could be removed")
+	}
+
+	s.Seen(func() {
+		if len(s.Revoked) != 0 {
+			t.Error("the service was told to end the sign-in")
+		}
+	})
+
+	if !viewOf(g, "files").Running {
+		t.Error("the server was stopped")
+	}
+}
+
+// A client given for one address goes no further when the integration's address changes.
+func TestAClientGivenByHandIsForTheAddressItWasGivenFor(t *testing.T) {
+	sealedBrain(t)
+
+	s := signInServer(t)
+	g, _ := signInGateway(t, s)
+
+	p := mcpauth.Preset{ClientID: "mine", Host: "127.0.0.1", Port: freeLoopbackPort(t)}
+	if err := g.SetClient("files", p); err != nil {
+		t.Fatal(err)
+	}
+
+	if kept, _ := g.Book.Preset("files"); kept.Server != s.Endpoint() {
+		t.Fatalf("given for %q", kept.Server)
+	}
+
+	moved := mcpauth.Preset{ClientID: "mine", Host: "127.0.0.1", Port: p.Port, Server: "https://elsewhere.example/mcp"}
+	g.Book.changePreset("files", func(map[string]mcpauth.Preset) bool { return true }, &moved)
+
+	var r *mcpauth.Refusal
+	if _, err := g.BeginSignIn(context.Background(), "files"); !errors.As(err, &r) || r.Key != "client" {
+		t.Fatalf("a client given for another address: %v", err)
+	}
+}
+
+// A clients file that cannot be read stops a sign-in instead of signing in some other way unseen.
+func TestAnUnreadableClientsFileStopsTheSignIn(t *testing.T) {
+	sealedBrain(t)
+
+	s := signInServer(t)
+	g, _ := signInGateway(t, s)
+
+	os.WriteFile(g.Book.path("signin-clients.json"), append(vault.Seal0(), []byte("damaged")...), 0o600)
+
+	if _, err := g.BeginSignIn(context.Background(), "files"); err == nil {
+		t.Fatal("signed in with the clients unreadable")
+	}
+
+	s.Seen(func() {
+		if len(s.Registered) != 0 || len(s.AuthAsks) != 0 {
+			t.Error("the service was asked")
+		}
+	})
 }

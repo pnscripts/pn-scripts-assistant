@@ -374,6 +374,7 @@
         elsewhere: 'org.int.refused.elsewhere',
         client: 'org.int.refused.client',
         port: 'org.int.refused.port',
+        secret: 'org.int.refused.secret',
     };
 
     function refusedSaid(key, fallback) {

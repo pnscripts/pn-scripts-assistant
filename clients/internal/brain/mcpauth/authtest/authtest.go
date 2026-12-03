@@ -276,6 +276,15 @@ func (s *Server) serveAS(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/revoke":
 		r.ParseForm()
+
+		// A client with a secret proves it here as at the token endpoint (RFC 7009 2.1).
+		if s.clientOf(r) != r.PostForm.Get("client_id") {
+			w.WriteHeader(http.StatusUnauthorized)
+			json.NewEncoder(w).Encode(map[string]string{"error": "invalid_client"})
+
+			return
+		}
+
 		token := r.PostForm.Get("token")
 		s.Revoked = append(s.Revoked, token)
 		delete(s.Access, token)

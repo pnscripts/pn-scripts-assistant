@@ -305,7 +305,14 @@ func (g *Gateway) BeginSignIn(ctx context.Context, id string) (string, error) {
 
 	var preset *mcpauth.Preset
 
-	if p, ok := g.Book.Preset(id); ok {
+	p, has, err := g.Book.presetOf(id)
+	if err != nil {
+		g.note(id, "sign-in not started", "", err.Error())
+
+		return "", err
+	}
+
+	if has {
 		preset = &p
 	}
 
@@ -436,6 +443,10 @@ func (g *Gateway) CancelSignIn(id string) {
 // kept is ended with its service, the server stopped, and it is taken off
 // the list with its secrets.
 func (g *Gateway) Forget(id string) error {
+	if err := g.Book.readable(); err != nil {
+		return err
+	}
+
 	g.stopSigning(id)
 
 	// Signed in: signed out first, so the sign-in service is told as well.
