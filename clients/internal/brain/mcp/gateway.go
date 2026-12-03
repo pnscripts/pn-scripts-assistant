@@ -109,6 +109,10 @@ type View struct {
 	NeedsSignIn   bool   `json:"needs_sign_in"`
 	SignInRefused string `json:"sign_in_refused,omitempty"`
 
+	// OwnClient is the client the person made by hand with its sign-in
+	// service, if they gave one (never its secret).
+	OwnClient *OwnClient `json:"own_client,omitempty"`
+
 	// AsksToOpen: the server waits for a page of its own to be opened (its
 	// address is the window's only: PageAsked).
 	AsksToOpen bool   `json:"asks_to_open"`
@@ -189,6 +193,7 @@ func (g *Gateway) view(s Server, listed bool) View {
 	}
 
 	_, v.SignedIn = g.Book.Grant(s.ID)
+	v.OwnClient = g.ownClient(s.ID)
 
 	g.mu.Lock()
 	l := g.live[s.ID]

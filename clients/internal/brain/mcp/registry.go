@@ -384,6 +384,11 @@ func (b *Book) Remove(id string) error {
 		return err
 	}
 
+	presets, err := b.presets()
+	if err != nil {
+		return err
+	}
+
 	list := b.load()
 	kept := list[:0]
 
@@ -402,6 +407,14 @@ func (b *Book) Remove(id string) error {
 
 	if err := b.saveSecrets(secrets); err != nil {
 		return err
+	}
+
+	if _, ok := presets[id]; ok {
+		delete(presets, id)
+
+		if err := b.savePresets(presets); err != nil {
+			return err
+		}
 	}
 
 	if _, ok := grants[id]; !ok {

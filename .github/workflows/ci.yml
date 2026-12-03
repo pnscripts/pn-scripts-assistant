@@ -437,6 +437,27 @@ jobs:
         working-directory: clients
         run: go test ./internal/brain/window/
 
+      # A sign-in address goes to the person's browser through the opener the
+      # program uses (rundll32's URL handler; "cmd /c start" would cut it at
+      # the first &). Here the browser is the runner's own: it opens the
+      # stand-in sign-in service's page, follows its redirect back to the
+      # loopback address, and the sign-in finishes with every part of the
+      # address as it was sent. Edge is told to skip its first-run pages,
+      # which would otherwise stand in front of the address.
+      - name: The browser takes a sign-in address whole
+        shell: pwsh
+        working-directory: clients
+        run: |
+          New-Item -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -Force | Out-Null
+          Set-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -Name HideFirstRunExperience -Value 1 -Type DWord
+          Set-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -Name DefaultBrowserSettingEnabled -Value 0 -Type DWord
+          $env:PN_TEST_WINDOWS_OPENER = '1'
+          go test -count=1 -v -run 'TestTheWindowsBrowserTakesTheSignInAddressWhole' ./internal/brain/mcpauth/ | Tee-Object -FilePath opener.txt
+          $code = $LASTEXITCODE
+          Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          if ($code -ne 0) { exit $code }
+          if (-not (Select-String -Path opener.txt -Pattern 'signed in through the browser' -Quiet)) { Write-Output 'the proof was skipped'; exit 1 }
+
       # The program inventory's Windows sources, read for real: an uninstall
       # entry written for this user and removed, shortcuts Windows makes, the
       # user's app packages, and the events that notice each change.

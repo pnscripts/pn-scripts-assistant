@@ -68,7 +68,9 @@ var refusals = map[string]string{
 	"issuer":    "the answer came from another sign-in service than the server names",
 	"pkce":      "the sign-in service does not offer PKCE with S256, which is required",
 	"address":   "an address in the sign-in details is not a secure web address",
-	"register":  "the sign-in service does not let programs register, and no client was given",
+	"register":  "the sign-in service does not let programs register or name themselves, and no client was given",
+	"client":    "the client you gave was made with another sign-in service than the one this server names now",
+	"port":      "another program holds the port your client's answer address names",
 	"state":     "the answer did not belong to this sign-in",
 	"denied":    "the sign-in was refused or cancelled",
 	"token":     "the sign-in service did not give a usable token",
@@ -114,6 +116,14 @@ type AuthServer struct {
 	CodeChallengeMethods  []string `json:"code_challenge_methods_supported,omitempty"`
 	IssInResponse         bool     `json:"authorization_response_iss_parameter_supported,omitempty"`
 	ScopesSupported       []string `json:"scopes_supported,omitempty"`
+
+	// Documents is a service that reads a client's metadata document from
+	// the client id itself (client_id_metadata_document_supported).
+	Documents bool `json:"client_id_metadata_document_supported,omitempty"`
+
+	// TokenAuthMethods is how clients with a secret may prove it (RFC 8414;
+	// none said is client_secret_basic).
+	TokenAuthMethods []string `json:"token_endpoint_auth_methods_supported,omitempty"`
 }
 
 // Plan is what discovery found: where to sign in, and for what.
@@ -138,6 +148,7 @@ type Grant struct {
 	ClientSecret       string    `json:"client_secret,omitempty"`
 	ClientAuth         string    `json:"client_auth,omitempty"`
 	RedirectURI        string    `json:"redirect_uri"`
+	Preset             bool      `json:"preset,omitempty"` // the client is one the person gave
 	Access             string    `json:"access_token"`
 	Refresh            string    `json:"refresh_token,omitempty"`
 	Expires            time.Time `json:"expires,omitzero"`
@@ -150,11 +161,17 @@ type Client struct {
 	Name string
 
 	HTTP *http.Client
+
+	// Document is this program's client id at sign-in services that read
+	// client metadata documents, and Port the port it names for answers;
+	// empty: such services are asked to let the program register instead.
+	Document string
+	Port     int
 }
 
 // NewClient is a client that follows no redirect and waits 30 seconds at most.
 func NewClient(name string) *Client {
-	return &Client{Name: name, HTTP: &http.Client{
+	return &Client{Name: name, Document: ClientDocument, Port: DocumentPort, HTTP: &http.Client{
 		Timeout: 30 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errors.New("the sign-in service answered from somewhere else, which is not followed")

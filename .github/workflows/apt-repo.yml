@@ -1,5 +1,10 @@
 name: Apt repository
 
+# The same GitHub Pages site carries the program's client ID metadata
+# document (oauth/client.json, with its logo): the address the program gives
+# an MCP server's sign-in service as its name. Published from
+# clients/internal/brain/mcpauth/client.json byte for byte, and read back
+# from its address after every publication.
 # The repository `sudo apt upgrade` and Software Updater take new versions
 # from: https://pnscripts.github.io/pn-scripts-assistant/apt
 #
@@ -26,6 +31,7 @@ on:
       - '.github/workflows/apt-repo.yml'
       - 'scripts/build-apt-repo.sh'
       - 'packaging/apt/**'
+      - 'clients/internal/brain/mcpauth/client.json'
   workflow_dispatch:
 
 permissions:
@@ -78,6 +84,9 @@ jobs:
         run: |
           bash scripts/build-apt-repo.sh debs site/apt
           cp packaging/apt/index.html site/index.html
+          mkdir -p site/oauth
+          cp clients/internal/brain/mcpauth/client.json site/oauth/client.json
+          cp clients/internal/brain/desktop/icons/pn-scripts-assistant-256.png site/oauth/logo.png
           touch site/.nojekyll
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
@@ -86,6 +95,26 @@ jobs:
 
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      # What a sign-in service reads: 200 with no redirect (services must not
+      # follow one), JSON, and the very bytes of the repository's file, whose
+      # client_id is this address. The site's cache may answer with the
+      # previous copy for a few minutes, so it is asked again for ten.
+      - name: The client document answers at its address
+        run: |
+          url=https://pnscripts.github.io/pn-scripts-assistant/oauth/client.json
+          for i in $(seq 1 40); do
+            code="$(curl -sS --max-redirs 0 -H 'Accept: application/json' -D head.txt -o got.json -w '%{http_code}' "$url" || true)"
+            if [ "$code" = 200 ] && cmp -s got.json clients/internal/brain/mcpauth/client.json; then break; fi
+            echo "try $i: $code"; sleep 15
+          done
+          cat head.txt
+          [ "$code" = 200 ]
+          cmp got.json clients/internal/brain/mcpauth/client.json
+          grep -qi '^content-type: application/json' head.txt
+          python3 -c 'import json,sys; d=json.load(open("got.json")); sys.exit(d["client_id"] != sys.argv[1])' "$url"
+          curl -fsS --max-redirs 0 -o logo.png https://pnscripts.github.io/pn-scripts-assistant/oauth/logo.png
+          cmp logo.png clients/internal/brain/desktop/icons/pn-scripts-assistant-256.png
 
   stranger:
     name: A stranger adds it, installs the previous version and updates

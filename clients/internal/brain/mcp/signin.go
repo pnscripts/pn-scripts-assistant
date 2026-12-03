@@ -303,7 +303,13 @@ func (g *Gateway) BeginSignIn(ctx context.Context, id string) (string, error) {
 
 	plan.Scope = unionScopes(plan.Scope, stepUp)
 
-	flow, err := c.Begin(found, plan, previous)
+	var preset *mcpauth.Preset
+
+	if p, ok := g.Book.Preset(id); ok {
+		preset = &p
+	}
+
+	flow, err := c.BeginWith(found, plan, previous, preset)
 	if err != nil {
 		g.note(id, "sign-in not started", "", err.Error())
 
@@ -357,6 +363,13 @@ func (g *Gateway) finishSignIn(ctx context.Context, stop context.CancelFunc, id 
 
 		if err == nil {
 			err = g.Book.KeepGrant(id, grant)
+		}
+
+		// A client given by hand belongs from now on to the service it signed in with.
+		if err == nil {
+			if bind := g.Book.bindClient(id, grant); bind != nil {
+				g.logWarn("the service of a client given by hand was not written", "id", id, "error", bind)
+			}
 		}
 	}
 	g.mu.Unlock()
