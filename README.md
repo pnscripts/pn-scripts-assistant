@@ -151,12 +151,25 @@ AMD). What it does not do yet is written down in
   under Integrations. Import one with a button and approve it before it runs;
   its key is sealed, and it follows its entry there: removed there, it stops
   at once; changed, it asks you again.
+- **Signs in to MCP servers that need an account.** A server elsewhere that
+  asks you to sign in gets a "Sign in" button on its card; the sign-in page
+  opens in your own browser only when you press it, your password stays
+  there, and the access is kept sealed and sent to that one server only.
+  Where the service does not let programs register, the assistant names
+  itself with its own client document, or takes a client you made by hand
+  ("Use my own client"). A server that needs you on a page of its own shows
+  that page's whole address first and opens it only on your press.
 - **Knows which programs you have, and asks what it may do with each.** On
   Linux and Windows it keeps a list of the installed programs with their
   versions and notices installs, updates and removals within seconds. Each
   program's card on the Programs page says whether it may start it, type and
   click in its windows or run it as a command: Ask me, Always (for that
   version only) or Never. One button stops every use of other programs.
+- **Uses your programs for one thing with a file.** "Resize holiday.jpg to
+  800 pixels wide and save it as holiday-small.png" uses ImageMagick, FFmpeg,
+  LibreOffice or GIMP from a recipe written beforehand, never a command of
+  its own. You are asked first; your file is only read, the result is a new
+  file, and the program is shut in without network while it works (Linux).
 - **Asks your own Claude about your files.** "Ask Claude to summarise
   notes.md and save the summary as summary.md" gives one question and only
   the files you name to your own Claude (Claude Code signed in on this

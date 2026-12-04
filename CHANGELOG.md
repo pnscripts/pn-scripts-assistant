@@ -9,7 +9,7 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
-## Unreleased
+## 1.4.0 (2026-12-04)
 
 - **Sign in where the service wants a client made by hand.** Some sign-in
   services do not let programs register themselves. The assistant now
@@ -18,7 +18,8 @@ whenever something visible changed.
   that is not accepted, the server's card takes a client you made by hand
   on the service's own page ("Use my own client"), shows the exact answer
   address to register for it, and keeps its secret sealed. A client you
-  give is used only with the sign-in service it was made with.
+  give is used only with the sign-in service it first signed in with, and
+  only for the server address it was given for.
 - **A server can ask you to open a page of its own.** Some MCP servers need
   you to do something on their own page while they work: connect another
   account, enter a key, confirm a payment. The server's card in
