@@ -367,6 +367,7 @@
         issuer: 'org.int.refused.issuer',
         pkce: 'org.int.refused.pkce',
         address: 'org.int.refused.address',
+        near: 'org.int.refused.near',
         register: 'org.int.refused.register',
         state: 'org.int.refused.state',
         denied: 'org.int.refused.denied',

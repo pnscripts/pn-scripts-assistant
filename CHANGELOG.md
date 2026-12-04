@@ -9,6 +9,20 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## Unreleased
+
+- **A server elsewhere cannot send a sign-in into your own network.** An MCP
+  server on the internet could name a sign-in service on this computer or
+  on your home or office network (a router, a printer, a private address,
+  or a name that leads there), and the assistant would have asked it for
+  its details, registered there, sent codes and tokens there and opened it
+  in your browser. Now a sign-in reaches no nearer than the server it is
+  for: a server on your own network may still use a sign-in service on it,
+  and nothing reaches this computer unless the server is on it too. Every
+  address is checked when it is dialled, so a name that changes where it
+  leads after the check is not followed; through your proxy, names are
+  checked before the proxy is asked.
+
 ## 1.4.0 (2026-12-04)
 
 - **Sign in where the service wants a client made by hand.** Some sign-in

@@ -200,6 +200,24 @@ func (c *Client) Begin(ctx context.Context, plan Plan, previous *Grant) (*Flow, 
  * the scopes it held are asked for again beside the new ones.
  */
 func (c *Client) BeginWith(ctx context.Context, plan Plan, previous *Grant, preset *Preset) (*Flow, error) {
+	if plan.place == unknown {
+		plan.place = c.serverPlace(ctx, plan.Endpoint, unknown)
+	}
+
+	/*
+	 * The person's browser is sent to the authorization endpoint: by its
+	 * name it may be no nearer than the sign-in may reach. A name this
+	 * computer cannot look up is left to the browser, which shows its own
+	 * error; every address this program itself asks is held as it dials.
+	 */
+	if at, err := url.Parse(plan.Auth.AuthorizationEndpoint); err == nil {
+		if _, err := c.reachable(ctx, at.Hostname(), &bound{limit: plan.place}); tooNear(err) != nil {
+			return nil, err
+		}
+	}
+
+	ctx, _ = within(ctx, plan.place)
+
 	f := &Flow{c: c, plan: plan, verifier: random(), state: random(), answer: make(chan answer, 1)}
 
 	var scopes []string
@@ -381,6 +399,10 @@ func (c *Client) register(ctx context.Context, as AuthServer, redirect string) (
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
+		if near := tooNear(err); near != nil {
+			return registered{}, near
+		}
+
 		return registered{}, refuse("register", "%v", err)
 	}
 
@@ -518,7 +540,7 @@ func (f *Flow) Wait(ctx context.Context) (Grant, error) {
 	grant := Grant{Server: f.plan.Endpoint, Resource: f.plan.Resource, Issuer: f.plan.Auth.Issuer,
 		TokenEndpoint: f.plan.Auth.TokenEndpoint, RevocationEndpoint: f.plan.Auth.RevocationEndpoint,
 		ClientID: f.client.id, ClientSecret: f.client.secret, ClientAuth: f.client.auth, RedirectURI: f.redirect, Scope: f.scope,
-		Preset: f.preset}
+		Preset: f.preset, Place: f.plan.place.String()}
 
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {got.code}, "redirect_uri": {f.redirect},
 		"code_verifier": {f.verifier}, "resource": {f.plan.Resource}}
@@ -531,6 +553,8 @@ func (f *Flow) Wait(ctx context.Context) (Grant, error) {
  * A refusal of the grant itself (invalid_grant) is ErrSignIn.
  */
 func (c *Client) token(ctx context.Context, grant Grant, form url.Values) (Grant, error) {
+	ctx, _ = within(ctx, c.grantPlace(ctx, grant))
+
 	form.Set("client_id", grant.ClientID)
 
 	if grant.ClientSecret != "" && grant.ClientAuth == "client_secret_post" {
@@ -551,6 +575,10 @@ func (c *Client) token(ctx context.Context, grant Grant, form url.Values) (Grant
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
+		if near := tooNear(err); near != nil {
+			return Grant{}, near
+		}
+
 		return Grant{}, refuse("token", "%v", err)
 	}
 
@@ -633,6 +661,8 @@ func (c *Client) Revoke(ctx context.Context, grant Grant) error {
 	if grant.RevocationEndpoint == "" {
 		return nil
 	}
+
+	ctx, _ = within(ctx, c.grantPlace(ctx, grant))
 
 	var errs []error
 

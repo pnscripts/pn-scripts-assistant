@@ -26,6 +26,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -68,6 +69,7 @@ var refusals = map[string]string{
 	"issuer":    "the answer came from another sign-in service than the server names",
 	"pkce":      "the sign-in service does not offer PKCE with S256, which is required",
 	"address":   "an address in the sign-in details is not a secure web address",
+	"near":      "the sign-in details point at this computer or a network near it, which a server elsewhere may not (a sign-in on your own network works for a server on that network)",
 	"register":  "the sign-in service does not let programs register or name themselves, and no client was given",
 	"client":    "the client you gave was made with another sign-in service, or given for another server address, than this one",
 	"secret":    "the sign-in service takes a client secret in neither way this program sends one",
@@ -94,6 +96,16 @@ func RefusalKeys() []string {
 	}
 
 	return keys
+}
+
+// tooNear is the refusal inside err when a request was held back for reaching too near.
+func tooNear(err error) error {
+	var r *Refusal
+	if errors.As(err, &r) && r.Key == "near" {
+		return r
+	}
+
+	return nil
 }
 
 func refuse(key, format string, args ...any) error {
@@ -133,6 +145,8 @@ type Plan struct {
 	Resource string // what the tokens are for (the metadata's resource)
 	Auth     AuthServer
 	Scope    string
+
+	place place // how near the sign-in may reach (unknown: from the server's address)
 }
 
 /*
@@ -150,6 +164,7 @@ type Grant struct {
 	ClientAuth         string    `json:"client_auth,omitempty"`
 	RedirectURI        string    `json:"redirect_uri"`
 	Preset             bool      `json:"preset,omitempty"` // the client is one the person gave
+	Place              string    `json:"place,omitempty"`  // how near its requests may reach (none: from the server's address)
 	Access             string    `json:"access_token"`
 	Refresh            string    `json:"refresh_token,omitempty"`
 	Expires            time.Time `json:"expires,omitzero"`
@@ -168,16 +183,27 @@ type Client struct {
 	// empty: such services are asked to let the program register instead.
 	Document string
 	Port     int
+
+	// How names are looked up, addresses dialled and the person's proxy
+	// chosen (nil: as the system does); a test pretends a world with them.
+	lookup func(ctx context.Context, host string) ([]netip.Addr, error)
+	dialAt func(ctx context.Context, network, address string) (net.Conn, error)
+	proxy  func(*http.Request) (*url.URL, error)
 }
 
 // NewClient is a client that follows no redirect and waits 30 seconds at most.
 func NewClient(name string) *Client {
-	return &Client{Name: name, Document: ClientDocument, Port: DocumentPort, HTTP: &http.Client{
-		Timeout: 30 * time.Second,
+	c := &Client{Name: name, Document: ClientDocument, Port: DocumentPort}
+
+	c.HTTP = &http.Client{
+		Timeout:   30 * time.Second,
+		Transport: c.transport(),
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errors.New("the sign-in service answered from somewhere else, which is not followed")
 		},
-	}}
+	}
+
+	return c
 }
 
 /*
@@ -188,7 +214,7 @@ func NewClient(name string) *Client {
  */
 func safeURL(raw string) (*url.URL, bool) {
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
+	if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" || !plainHost(u.Hostname()) {
 		return nil, false
 	}
 
@@ -244,6 +270,8 @@ func (c *Client) getJSON(ctx context.Context, address string, into any) (int, er
  * reads the challenge it answers with.
  */
 func (c *Client) Probe(ctx context.Context, endpoint string) (Challenge, error) {
+	ctx, _ = within(ctx, here) // the server the person chose, wherever it is
+
 	body := []byte(`{"jsonrpc":"2.0","id":1,"method":"ping"}`)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
@@ -311,10 +339,13 @@ func (c *Client) DiscoverFrom(ctx context.Context, endpoint string, ch Challenge
 
 	found := false
 
+	// The server is where the person chose; where its answer came from says how near the rest may reach.
+	asked, answered := within(ctx, here)
+
 	for _, place := range places {
 		var got ProtectedResource
 
-		if _, err := c.getJSON(ctx, place, &got); err == nil {
+		if _, err := c.getJSON(asked, place, &got); err == nil {
 			pr, found = got, true
 
 			break
@@ -337,8 +368,23 @@ func (c *Client) DiscoverFrom(ctx context.Context, endpoint string, ch Challenge
 		return Plan{}, refuse("address", "sign-in service %s for a server at %s", pr.AuthorizationServers[0], endpoint)
 	}
 
-	as, err := c.authServer(ctx, pr.AuthorizationServers[0])
+	reach := c.serverPlace(ctx, endpoint, answered.reached())
+
+	if i, err := url.Parse(pr.AuthorizationServers[0]); err != nil || !fits(namedPlace(i.Hostname()), reach) {
+		return Plan{}, refuse("near", "sign-in service %s for a server at %s", pr.AuthorizationServers[0], endpoint)
+	}
+
+	served, service := within(ctx, reach)
+
+	as, err := c.authServer(served, pr.AuthorizationServers[0])
 	if err != nil {
+		return Plan{}, err
+	}
+
+	// The service's endpoints may reach no nearer than the service itself.
+	reach = farther(reach, service.reached())
+
+	if err := as.checkWithin(reach); err != nil {
 		return Plan{}, err
 	}
 
@@ -347,7 +393,7 @@ func (c *Client) DiscoverFrom(ctx context.Context, endpoint string, ch Challenge
 		scope = strings.Join(pr.ScopesSupported, " ")
 	}
 
-	return Plan{Endpoint: endpoint, Resource: pr.Resource, Auth: as, Scope: scope}, nil
+	return Plan{Endpoint: endpoint, Resource: pr.Resource, Auth: as, Scope: scope, place: reach}, nil
 }
 
 /*
@@ -386,6 +432,10 @@ func (c *Client) authServer(ctx context.Context, issuer string) (AuthServer, err
 		var as AuthServer
 
 		if _, err := c.getJSON(ctx, place, &as); err != nil {
+			if near := tooNear(err); near != nil {
+				return AuthServer{}, near
+			}
+
 			continue
 		}
 
@@ -410,10 +460,21 @@ func (c *Client) authServer(ctx context.Context, issuer string) (AuthServer, err
  * code, the token or a revocation at whatever listens here (the assistant's
  * own API among them). Found by the review of the first version.
  */
-func (as AuthServer) check() error {
+func (as AuthServer) check() error { return as.checkWithin(here) }
+
+/*
+ * checkWithin is check with every address held as near as limit by its name
+ * (an IP address, localhost): one that names a nearer place is refused
+ * before anything is asked. Names are held at the moment they are dialled.
+ */
+func (as AuthServer) checkWithin(limit place) error {
 	issuer, ok := safeURL(as.Issuer)
 	if !ok {
 		return refuse("address", "sign-in service %s", as.Issuer)
+	}
+
+	if !fits(namedPlace(issuer.Hostname()), limit) {
+		return refuse("near", "sign-in service %s", as.Issuer)
 	}
 
 	local := loopback(issuer.Hostname())
@@ -426,6 +487,10 @@ func (as AuthServer) check() error {
 		u, ok := safeURL(endpoint)
 		if !ok || (!local && (u.Scheme != "https" || loopback(u.Hostname()))) {
 			return refuse("address", "%q", endpoint)
+		}
+
+		if !fits(namedPlace(u.Hostname()), limit) {
+			return refuse("near", "%q", endpoint)
 		}
 	}
 

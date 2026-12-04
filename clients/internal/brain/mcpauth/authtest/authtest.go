@@ -7,10 +7,12 @@ package authtest
 
 import (
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -74,6 +76,7 @@ type Server struct {
 	TokenAsks   []url.Values
 	AuthAsks    []url.Values
 	SeenBearers []string // every Authorization header the MCP server saw
+	ASHits      int      // every request the authorization server was sent
 	Revoked     []string
 }
 
@@ -116,6 +119,45 @@ func New(t *testing.T) *Server {
 	return s
 }
 
+/*
+ * NewNamed is New over TLS with each server known by a name instead of
+ * 127.0.0.1: https://<mcpHost>:<port> and https://<asHost>:<port>, as
+ * servers elsewhere are. The names are the test's to resolve (both servers
+ * listen on 127.0.0.1); the certificate is good for example.com and every
+ * name under it, so names under example.com verify. Roots trusts it.
+ */
+func NewNamed(t *testing.T, mcpHost, asHost string) *Server {
+	t.Helper()
+
+	s := &Server{t: t, Lifetime: time.Hour, Clients: map[string]string{}, Secrets: map[string]secret{}, Codes: map[string]code{},
+		Access: map[string]string{}, Refreshes: map[string]string{}}
+
+	s.AS = httptest.NewTLSServer(http.HandlerFunc(s.serveAS))
+	s.MCP = httptest.NewTLSServer(http.HandlerFunc(s.serveMCP))
+
+	t.Cleanup(s.AS.Close)
+	t.Cleanup(s.MCP.Close)
+
+	for _, named := range []struct {
+		srv  *httptest.Server
+		host string
+	}{{s.AS, asHost}, {s.MCP, mcpHost}} {
+		u, _ := url.Parse(named.srv.URL)
+		u.Host = net.JoinHostPort(named.host, u.Port())
+		named.srv.URL = u.String()
+	}
+
+	return s
+}
+
+// Roots trusts the certificate NewNamed's servers present.
+func (s *Server) Roots() *x509.CertPool {
+	pool := x509.NewCertPool()
+	pool.AddCert(s.AS.Certificate())
+
+	return pool
+}
+
 // Endpoint is the MCP server's address, with a path as most have.
 func (s *Server) Endpoint() string { return s.MCP.URL + "/mcp" }
 
@@ -130,6 +172,8 @@ func (s *Server) issuer() string {
 func (s *Server) serveAS(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	s.ASHits++
 
 	switch r.URL.Path {
 	case "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration":
