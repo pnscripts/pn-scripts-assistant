@@ -272,7 +272,7 @@ else
 fi
 
 echo "→ reading every record back"
-run_env "$WORK/bin/verify"
+run_env UPGRADE_FROM="$OLD" "$WORK/bin/verify"
 
 [ "$missing" -eq 0 ] || { echo "$missing routes failed"; exit 1; }
 

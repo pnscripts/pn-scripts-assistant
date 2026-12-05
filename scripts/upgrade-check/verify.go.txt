@@ -67,6 +67,14 @@ func main() {
 
 	has := func(s string) bool { return strings.Contains(s, mark) }
 
+	// The release the brain was written by. Three checks below are about
+	// what releases before 1.0 left behind (the review queue 0.13 filled,
+	// which a later release tidies once on its own first start, and a key
+	// copied from the environment, which 1.1.0 stopped doing): from a later
+	// release the same seed means something else.
+	from := os.Getenv("UPGRADE_FROM")
+	before1 := from == "" || strings.HasPrefix(from, "v0.")
+
 	msgs, err := db.History(1)
 	check(err == nil && len(msgs) >= 2 && has(msgs[0].Content) && has(msgs[1].Content), "conversation 1: %d messages, words intact (%v)", len(msgs), err)
 
@@ -165,11 +173,22 @@ func main() {
 			}
 		}
 
-		check(knowledge == 0, "no reading of the knowledge folder waits for a person (%d do)", knowledge)
+		if before1 {
+			check(knowledge == 0, "no reading of the knowledge folder waits for a person (%d do)", knowledge)
+		} else {
+			// The later release tidied its own queue once, on its first start, before
+			// the seed put these in: they are left exactly as written.
+			check(knowledge == 240, "the %d seeded readings are left as %s kept them", knowledge, from)
+		}
+
 		check(document == 1, "the document's lesson still waits (%d)", document)
 
 		pending, _ := db.CountPendingLessons()
-		check(pending < 200, "the review queue is below the 200 at which reading stops (%d)", pending)
+		if before1 {
+			check(pending < 200, "the review queue is below the 200 at which reading stops (%d)", pending)
+		} else {
+			check(pending == 241, "nothing was taken out of the review queue (%d)", pending)
+		}
 	} else {
 		check(false, "lessons: %v", err)
 	}
@@ -184,7 +203,11 @@ func main() {
 			}
 		}
 	}
-	check(all == 2, "one of each guide reading is kept and the skills' are removed (%d left)", all)
+	if before1 {
+		check(all == 2, "one of each guide reading is kept and the skills' are removed (%d left)", all)
+	} else {
+		check(all == 240, "every seeded reading is still there (%d)", all)
+	}
 
 	db.Close()
 
@@ -256,7 +279,11 @@ func main() {
 	 */
 	cfg, err := config.Load(r.Path)
 	check(err == nil, "the settings load (%v)", err)
-	check(cfg.OpenAIKey == "zz-old-env-copy-key-1111", "the key an older version saved is kept (%q)", cfg.OpenAIKey)
+	if before1 {
+		check(cfg.OpenAIKey == "zz-old-env-copy-key-1111", "the key an older version saved is kept (%q)", cfg.OpenAIKey)
+	} else {
+		check(cfg.OpenAIKey == "", "a key only in the environment of %s was never written down (%q)", from, cfg.OpenAIKey)
+	}
 	check(cfg.ProviderKeys["google"] == "zz-typed-google-key-2222", "a Gemini key typed in setup survives the saves (%q)", cfg.ProviderKeys["google"])
 	check(cfg.OpenRouterKey == "" && cfg.ProviderKeys["groq"] == "", "keys only in the environment were not saved (%q, %q)", cfg.OpenRouterKey, cfg.ProviderKeys["groq"])
 	check(cfg.OpenRouterModel == "zz-new-model", "the model chosen in this tree is saved (%q)", cfg.OpenRouterModel)
