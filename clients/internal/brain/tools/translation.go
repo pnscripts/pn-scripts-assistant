@@ -43,7 +43,7 @@ func (Translate) Description() string {
 	return "Translate a text into another language with the model, using the owner's glossary " +
 		"(agreed translations of terms) and checking afterwards that every glossary term, number, " +
 		"address and link survived. Give the text and the target language code (en, bg, de, fr…). " +
-		"For a whole file use translate_document instead."
+		"For a whole file give its path instead."
 }
 
 func (Translate) Parameters() json.RawMessage {
@@ -327,7 +327,7 @@ func (g Glossary) Execute(_ context.Context, raw json.RawMessage) (string, error
 
 	if n == 0 {
 		return "The glossary has no terms yet" + map[bool]string{true: " for " + translate.Name(to), false: ""}[to != ""] +
-			". Terms are added with change_glossary or on the Translation page.", nil
+			". Terms are added with glossary (action change) or on the Translation page.", nil
 	}
 
 	return fmt.Sprintf("%d terms:\n%s", n, b.String()), nil

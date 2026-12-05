@@ -123,12 +123,15 @@ func (m *model) Chat(_ context.Context, r llm.Request) (llm.Response, error) {
 			}
 		}
 
-		args := map[string]any{"question": "Summarise " + file + " in one line.", "files": []string{file}}
+		// Since 1.5.0 the model is shown one tool for the coding agents and
+		// Claude; a question for Claude is its action "question", and what
+		// is asked about, permitted and recorded is still ask_claude.
+		args := map[string]any{"action": "question", "question": "Summarise " + file + " in one line.", "files": []string{file}}
 		if saveAs != "" {
 			args["save_as"] = saveAs
 		}
 
-		return call("ask_claude", args)
+		return call("ask_coding_agent", args)
 	}
 
 	return llm.Response{Content: "I was not asked to do anything."}, nil
@@ -510,8 +513,8 @@ func TestTheDeveloperAsksTheUsersOwnClaudeToSummariseNotes(t *testing.T) {
 	reply := d.say(0, "Ask Claude to summarise notes.md and save the summary as summary.md.")
 	conv := reply.ConversationID
 
-	if !offers(d.model.lastOffered(), "ask_claude") {
-		t.Fatalf("ask_claude was not offered: %v", d.model.lastOffered())
+	if !offers(d.model.lastOffered(), "ask_coding_agent") || offers(d.model.lastOffered(), "ask_claude") {
+		t.Fatalf("the one tool for coding agents and Claude was not offered, or the old name still is: %v", d.model.lastOffered())
 	}
 
 	if len(reply.PendingApprovals) != 1 || reply.PendingApprovals[0].Tool != "ask_claude" {

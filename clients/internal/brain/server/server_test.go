@@ -310,28 +310,86 @@ func TestRegisteredTools(t *testing.T) {
 	// doing it is the failure this list exists to stop. Told to approve
 	// everything waiting, the brain said it would and then did nothing at all,
 	// because it had no way to reach its own queue.
+	/*
+	 * 62 since 1.5.0, where 1.4.1 offered 121. Thirty-seven are in groups
+	 * that are off until switched on in Settings (tools.Extras), and 43
+	 * that did one job under several names are offered as 18
+	 * (tools.Merges). Nothing was removed: see the two checks below.
+	 */
 	want := []string{
-		"acquire_integration", "activate_integration", "ask_claude", "ask_coding_agent", "ask_first", "audit_originality", "brain_copies", "business_answers", "calculate_table", "can_i_restart", "change_a_setting",
-		"change_business_answers", "change_glossary", "change_the_diary", "change_this_conversation", "check_answer", "check_claims", "check_name", "check_requirements", "click",
-		"closest_titles", "compare_melody", "compare_pictures", "compare_versions", "confirm_hire", "customer_reply", "decide_waiting",
-		"do_in_background", "draft_reply", "drive_browser", "edit_document", "edit_file", "fetch_url", "fill_pdf_form",
-		"films_without_subtitles", "forget_how_to_do_this", "forget_reminder", "game_build",
-		"game_check", "game_docs", "game_engines", "glossary", "godot_build", "godot_docs", "godot_status",
-		"hire_agent", "how_fast_can_you_answer", "import_invoices", "inspect_project", "install_a_model", "install_a_part",
-		"install_requirement", "keep_a_rule", "learn_from_folder", "leftover_processes", "lesson", "list_background", "list_directory", "list_drives",
-		"list_integrations", "list_models", "list_programs", "list_reminders", "list_todos", "list_waiting", "list_windows",
-		"look_at_screen", "mail_digest", "make_a_picture", "make_a_video", "make_subtitles", "my_rules", "open_app", "pdf_form_fields",
-		"places_it_learns_from", "plan_project", "polish_text", "proofread", "put_in_the_diary", "put_it_back", "quiz", "read_a_page",
-		"read_document", "read_file", "read_integration", "read_mailbox", "record_invoice", "remember_how_to_do_this",
-		"remind_me", "remove_a_part", "research", "run_as_admin", "run_command", "scroll", "search_files",
-		"set_appearance", "set_wake_word", "start_project", "stop_background",
-		"stop_hearing_this_machine", "stop_leftover", "study_progress", "table_summary", "todo", "translate", "translate_document", "type_text", "use_program", "vat_summary", "watch_for_restart", "web_search", "what_am_i_hearing", "what_can_you_do",
-		"what_is_next", "what_is_on", "what_ive_been_taught", "what_this_machine_needs", "what_you_know",
-		"write_document", "write_file", "write_originality_report",
+		"acquire_integration", "activate_integration", "ask_coding_agent", "ask_first", "brain_copies",
+		"business_answers", "calculate_table", "calendar_read", "calendar_write", "change_a_setting",
+		"change_business_answers", "change_this_conversation", "check_claims", "compare_versions",
+		"customer_reply", "decide_waiting", "do_in_background", "draft_reply", "edit_document", "edit_file",
+		"fetch_url", "fill_pdf_form", "forget_how_to_do_this", "glossary", "install", "learn_from_folder",
+		"list_background", "list_directory", "list_drives", "list_integrations", "list_programs",
+		"list_waiting", "machine_needs", "machine_status", "pdf_form_fields", "places_it_learns_from",
+		"proofread", "put_it_back", "read_a_page", "read_document", "read_file", "read_integration",
+		"read_mail", "remind", "remove_a_part", "research", "run_command", "search_files", "stop_background",
+		"table_summary", "taught", "teach", "todo", "translate", "use_program", "voice_setup", "voice_status",
+		"web_search", "what_can_you_do", "what_you_know", "write_document", "write_file",
+	}
+
+	if len(want) != 62 {
+		t.Fatalf("the list above has %d names, and the pages and the README say 62", len(want))
 	}
 
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Errorf("tools are %v, want %v", names, want)
+	}
+
+	/*
+	 * Every old name still runs for one version: a skill somebody taught
+	 * it, or a rule, that names list_todos must not break on an upgrade.
+	 * Registered, callable, and no longer offered.
+	 */
+	offered := map[string]bool{}
+
+	for _, name := range names {
+		offered[name] = true
+	}
+
+	// Five of them appear only with a mail account or an online calendar,
+	// as they did in 1.4.1 (brain.TestAMailAccountAndACalendarAddOneNameNotFive).
+	later := map[string]bool{"read_calendar": true, "write_calendar": true, "read_email": true, "send_email": true, "send_draft": true}
+
+	for _, old := range tools.OldNames() {
+		if later[old] {
+			continue
+		}
+
+		tool, registered := b.Agent.Registry.Get(old)
+		if !registered {
+			t.Errorf("%s was a tool in 1.4.1 and is not registered any more", old)
+
+			continue
+		}
+
+		if tool.Name() != old || tools.IsMerged(tool) {
+			t.Errorf("%s gives %s", old, tool.Name())
+		}
+
+		if offered[old] {
+			t.Errorf("%s is still offered beside the tool it was merged into", old)
+		}
+
+		if resolved, ok := b.Agent.Registry.For(old, json.RawMessage(`{}`)); !ok || resolved.Name() != old {
+			t.Errorf("a call of %s by its old name does not reach it", old)
+		}
+	}
+
+	// And everything in a group that is off is still there to switch on,
+	// refused until then.
+	for _, group := range tools.Extras() {
+		for _, name := range group.Tools {
+			if _, registered := b.Agent.Registry.Get(name); !registered {
+				t.Errorf("%s (%s) is not registered: switching the group on would do nothing", name, group.ID)
+			}
+
+			if offered[name] || !b.Agent.Registry.Hidden(name) || !b.Agent.OffLimits(name) {
+				t.Errorf("%s (%s) is offered or may run with its group off", name, group.ID)
+			}
+		}
 	}
 
 	/*
@@ -1624,7 +1682,8 @@ func TestAnythingSaidOverTheTopOfItCounts(t *testing.T) {
 func TestTheHearingToolCanReachWhatWasHeard(t *testing.T) {
 	_, _, b := newServer(t)
 
-	for _, tool := range b.Agent.Registry.All() {
+	// Callable: since 1.5.0 the model reaches it through voice_status.
+	for _, tool := range b.Agent.Registry.Callable() {
 		hearing, is := tool.(tools.Hearing)
 
 		if !is {

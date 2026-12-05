@@ -189,7 +189,9 @@ func (b *Brain) describesTool(name string) string {
 		return ""
 	}
 
-	if tool, ok := b.Agent.Registry.Get(name); ok {
+	// Shown, not Get: where a merged tool shares a part's name (todo), what
+	// is described is what the model is offered.
+	if tool, ok := b.Agent.Registry.Shown(name); ok {
 		return tool.Description()
 	}
 

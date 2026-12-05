@@ -137,7 +137,7 @@ func (t LeftoverProcesses) Execute(ctx context.Context, _ json.RawMessage) (stri
 
 	var b strings.Builder
 
-	fmt.Fprintf(&b, "%d left running (stop one with stop_leftover, giving its pid and command):\n", len(list))
+	fmt.Fprintf(&b, "%d left running (the owner stops one on the Upkeep page, under Left running):\n", len(list))
 
 	for _, l := range list {
 		fmt.Fprintf(&b, "- pid %d, %s, running %s, %s: %s\n", l.PID, l.Kind, l.Age, l.Why, l.Command)
@@ -157,7 +157,7 @@ type StopLeftover struct{ Care MachineCaring }
 func (StopLeftover) Name() string { return "stop_leftover" }
 
 func (StopLeftover) Description() string {
-	return "Stop one leftover process listed by leftover_processes, by its pid and exact command. " +
+	return "Stop one leftover process listed by machine_status, by its pid and exact command. " +
 		"Nothing that is not on that list can be stopped."
 }
 

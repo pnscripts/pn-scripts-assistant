@@ -9,6 +9,99 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## 1.5.0 (2026-12-05)
+
+A slimmer assistant. Nothing is removed in this version: parts are switched
+off until you ask for them, tools that did one job under several names became
+one, and the program now counts what is used, on your computer only, so that
+the next step is decided by that and not by a guess.
+
+- **The model is offered 62 tools by default, where it was offered 121.** A
+  small local model chooses worse the longer its list is, and reads every
+  description on every turn. Everything that was a tool in 1.4.1 is still
+  in the program.
+- **More tools: nine groups, off until you switch them on.** Under System,
+  "More tools", each with a switch and the list of what is in it:
+  projects, hiring and games (12 tools); originality checks (6); invoices
+  and VAT (3); lessons and quizzes (4); subtitles (2); pictures and video
+  (2); controlling the computer, which is seeing the screen, opening
+  applications, clicking, typing and scrolling (6); a browser signed in as
+  you (1); administrator rights (1). **If you had already used a group
+  before upgrading, it stays on**: the first start of 1.5.0 reads the
+  record of what was done and keeps those groups. A switch is pressed only
+  in the assistant's own window: nothing said in a conversation, no other
+  program on the computer and no paired device can switch a group on. With
+  a group off its tools are not offered and are refused if named anyway.
+  The Organisation, Invoices & VAT and Learning pages stay where they are,
+  and so does everything they hold.
+- **One tool where there were several.** The older names keep working for
+  this version, so a skill or a rule you taught it that names one is not
+  broken; they are no longer offered to the model. What you are asked to
+  approve, what a standing permission covers and what the record says are
+  exactly what they were, under the same names.
+  - the diary, reminders and to-do lists: `calendar_read`, `calendar_write`,
+    `remind`, `todo` (were `what_is_on`, `put_in_the_diary`,
+    `change_the_diary`, `remind_me`, `list_reminders`, `forget_reminder`,
+    `todo`, `list_todos`, `what_is_next`, and with an online calendar
+    `read_calendar`, `write_calendar`);
+  - mail: `read_mail`, `draft_reply`, `send_mail` (were `read_mailbox`,
+    `mail_digest`, `read_email`, `draft_reply`, `send_email`, `send_draft`);
+  - translation: `translate`, `glossary` (were also `translate_document`,
+    `change_glossary`);
+  - `proofread` (also `polish_text`); `change_a_setting` (also
+    `set_appearance`);
+  - voice: `voice_status`, `voice_setup` (were `what_am_i_hearing`,
+    `how_fast_can_you_answer`, `set_wake_word`, `stop_hearing_this_machine`);
+  - what it was taught: `teach`, `taught`, `forget_how_to_do_this` (were
+    also `remember_how_to_do_this`, `keep_a_rule`, `what_ive_been_taught`,
+    `my_rules`);
+  - `ask_coding_agent` (also `ask_claude`);
+  - the computer: `machine_status` (was `can_i_restart`,
+    `leftover_processes`, `watch_for_restart`);
+  - what it runs on: `machine_needs`, `install`, `remove_a_part` (were
+    `what_this_machine_needs`, `list_models`, `check_requirements`,
+    `install_a_part`, `install_a_model`, `install_requirement`).
+- **The assistant looks at leftover processes and no longer stops them.**
+  Stopping one is yours, with the button beside it. The card "Looking after
+  this computer" moved from System to the page What it runs on. The older
+  `stop_leftover` still works when named, and still asks.
+- **How often each tool is used, counted here and sent nowhere.** The page
+  What it runs on has a new card with a line per tool: its name, how many
+  times it was called, the last day, and whether it is offered, an older
+  name, or in a group that is off. It also lists the tools in More tools
+  that were never called. What is kept is a name from the program's own
+  list, a day and a number: not what was asked, not the answer, not the
+  conversation, not the hour. Skills you taught it and tools of
+  integrations have names you chose, so each kind is counted under one
+  word. Nothing sends this anywhere, and "Empty the count" deletes it.
+- **A new skill: Originality check.** How to check a name, a title, pictures
+  and a melody by hand before publishing, and what to write down. It works
+  with the originality tools off. 138 skills are built in.
+- **Fixed: typing a text that begins with a dash.** With "Controlling the
+  computer" on, asking it to type "-5 degrees" or "--help" failed, because
+  the text was read as an option of the program that types; a click at a
+  point left of or above the screen failed the same way and is now refused
+  with a reason. Found by the first tests of this part, written for 1.5.0.
+- **Fixed: scrolling left or right scrolled down.** The card said "Scroll
+  left" and the wheel went down. Left and right now scroll that way, and a
+  direction that is none of the four is refused.
+
+**What 2.0.0 is planned to remove.** Said now so that nobody is surprised:
+
+- the five groups marked on the More tools page (projects, hiring and
+  games; originality checks; invoices and VAT; lessons and quizzes;
+  subtitles), each only if the count on your own computer and what users
+  tell us show it is not used. Your records (invoices, study progress,
+  hires, projects) will not be deleted by an update;
+- the older tool names listed above, which 1.5.0 keeps as aliases;
+- `stop_leftover`.
+
+Pictures and video, controlling the computer, the signed-in browser and
+administrator rights are not planned to be removed: they stay, switched off
+until you switch them on. If you use something on the first list, switch
+its group on and use it, or tell us: office@pnscripts.com or an issue on
+GitHub.
+
 ## 1.4.1 (2026-12-05)
 
 - **A server elsewhere cannot send a sign-in into your own network.** An MCP

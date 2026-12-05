@@ -38,3 +38,8 @@ question), check with a textbook or a teacher. For homework I explain and
 give hints rather than doing it for you. What you learn is kept in the
 assistant's knowledge base on this computer, sealed with everything else,
 and **Remove** forgets a topic and its questions.
+
+## Switched on under More tools
+From version 1.5.0 the tools this guide describes are switched off until you
+switch on **Lessons and quizzes** on the **System** page, in the card **More tools**. What is
+already kept stays as it is, and the page itself works as before.

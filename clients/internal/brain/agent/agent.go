@@ -974,6 +974,22 @@ func (l *Loop) RunBrief(
 		 * every call, and putting this above the loop makes that true by
 		 * construction rather than by five branches each remembering to.
 		 */
+		/*
+		 * A merged tool becomes the part its action names, before anything
+		 * else reads the call (1.5.0; see tools.Merged). From here on the
+		 * call is the part's: what is refused, asked about, permitted,
+		 * recorded and answered is exactly what it was when the model called
+		 * the part by its own name. Counted here too, by name only.
+		 */
+		for i := range resp.ToolCalls {
+			called := resp.ToolCalls[i].Name
+
+			if part, ok := l.Registry.For(called, resp.ToolCalls[i].Arguments); ok {
+				resp.ToolCalls[i].Name = part.Name()
+				l.count(part, called)
+			}
+		}
+
 		messages = append(messages, llm.Message{
 			Role:      llm.RoleAssistant,
 			Content:   resp.Content,
@@ -988,6 +1004,35 @@ func (l *Loop) RunBrief(
 				// Hallucinated tool names are common with small models. Telling
 				// the model rather than failing the turn lets it correct itself.
 				messages = append(messages, toolResult(call, "No such tool: "+call.Name))
+
+				continue
+			}
+
+			/*
+			 * Switched off, so not run: a group its owner has not switched
+			 * on in Settings (see tools.Extras). Refused as well as hidden,
+			 * like privacy below, and before privacy so the reason given is
+			 * the true one.
+			 */
+			if l.Registry.Hidden(call.Name) {
+				messages = append(messages, toolResult(call,
+					"That is switched off on this computer. Its owner can switch it on in Settings, "+
+						"under More tools; it cannot be switched on from a conversation. Say so."))
+
+				continue
+			}
+
+			// A merged tool whose action could not be made out is answered
+			// with its actions, and never asked about: nothing would happen.
+			if tools.IsMerged(tool) {
+				_, err := tool.Execute(ctx, call.Arguments)
+				said := "No action was given."
+
+				if err != nil {
+					said = err.Error()
+				}
+
+				messages = append(messages, toolResult(call, said))
 
 				continue
 			}
@@ -1038,7 +1083,7 @@ func (l *Loop) RunBrief(
 			 * tools. The refusal is kept as a step marked Outside, so the
 			 * conductor can give the work to an expert who has the tool.
 			 */
-			if !allowedBy(brief.Only, call.Name) {
+			if !l.onesOwn(brief.Only, call.Name) {
 				refused := "That is not one of the tools for this piece of work; it goes to an expert who has it."
 
 				messages = append(messages, toolResult(call, refused))
@@ -1071,7 +1116,7 @@ func (l *Loop) RunBrief(
 				continue
 			}
 
-			if !free && listed(brief.Never, call.Name) {
+			if !free && l.neverFor(brief.Never, call.Name) {
 				messages = append(messages, toolResult(call,
 					"That is the owner's own decision to make, not this job's. "+
 						"Say what needs deciding and leave it to them."))
@@ -2302,7 +2347,7 @@ func (l *Loop) specs() []llm.ToolSpec {
 	out := make([]llm.ToolSpec, 0, len(cached))
 
 	for _, spec := range cached {
-		if l.OffLimits(spec.Name) {
+		if l.offLimits(spec.Name) {
 			continue
 		}
 
@@ -2310,6 +2355,60 @@ func (l *Loop) specs() []llm.ToolSpec {
 	}
 
 	return out
+}
+
+/*
+ * offLimits is OffLimits for a name the model is shown. A merged tool is off
+ * limits when every part of it is: one part that may still run is a reason
+ * to offer it, and a call for a part that may not is refused where every
+ * call is.
+ */
+func (l *Loop) offLimits(name string) bool {
+	if l.OffLimits == nil {
+		return false
+	}
+
+	parts := l.Registry.PartsOf(name)
+	if len(parts) == 0 {
+		return l.OffLimits(name)
+	}
+
+	for _, part := range parts {
+		if !l.OffLimits(part) {
+			return false
+		}
+	}
+
+	return true
+}
+
+/*
+ * count notes that a tool was called, by name and nothing else.
+ *
+ * Only a name the program itself gave: a skill and an integration's tool are
+ * named by their owner, and a name somebody chose can say something about
+ * them, so each is counted under one fixed word. See store.CountToolUse.
+ */
+func (l *Loop) count(ran tools.Tool, called string) {
+	if l.DB == nil || ran == nil {
+		return
+	}
+
+	name, through := ran.Name(), called
+
+	switch {
+	case l.isSkill(name):
+		name, through = store.CountedSkill, ""
+
+	default:
+		if _, runtime := ran.(tools.Replaceable); runtime {
+			name, through = store.CountedIntegration, ""
+		}
+	}
+
+	if err := l.DB.CountToolUse(name, through); err != nil && l.Log != nil {
+		l.Log.Debug("a call was not counted", "error", err)
+	}
 }
 
 // compactJSON strips formatting whitespace, leaving the schema unchanged.
@@ -2801,6 +2900,37 @@ func (l *Loop) cuesFor(name string) []string {
 		return nil
 	}
 
+	/*
+	 * A merged tool is wanted whenever one of its parts would have been:
+	 * cued by all their words together, the housekeeping ones included, and
+	 * offered without being asked for when any part was.
+	 */
+	if parts := l.Registry.PartsOf(name); len(parts) > 1 || (len(parts) == 1 && parts[0] != name) {
+		var out []string
+
+		for _, part := range parts {
+			var own []string
+
+			// Get gives the part itself, also where it shares the merged
+			// tool's name (todo).
+			if t, ok := l.Registry.Get(part); ok {
+				if cued, ok := t.(tools.Cued); ok {
+					own = append(own, cued.Cues()...)
+				}
+			}
+
+			own = append(own, housekeeping[part]...)
+
+			if len(own) == 0 {
+				return nil
+			}
+
+			out = append(out, own...)
+		}
+
+		return out
+	}
+
 	if cued, ok := tool.(tools.Cued); ok {
 		return cued.Cues()
 	}
@@ -2832,14 +2962,110 @@ func (l *Loop) offerable(brief Brief) []llm.ToolSpec {
 	// person may do, whatever the setting.
 	all := l.specs()
 	if brief.AskedBy != "" {
-		all = without(all, NotForAnotherProgram)
+		all = l.without(all, NotForAnotherProgram)
 	}
 
 	if l.EverythingAllowed() {
-		return onlyThese(all, brief.Only)
+		return l.onlyThese(all, brief.Only)
 	}
 
-	return l.granted(without(onlyThese(all, brief.Only), brief.Never), brief)
+	return l.granted(l.without(l.onlyThese(all, brief.Only), brief.Never), brief)
+}
+
+/*
+ * onesOwn and neverFor are the two lists asked about a call, which by now
+ * carries its part's name. A list may name the part (an expert's own list,
+ * written before 1.5.0) or the merged tool it is reached through (a list
+ * made from capabilities, which names what is offered): either is this
+ * tool.
+ */
+func (l *Loop) onesOwn(only []string, name string) bool {
+	if allowedBy(only, name) {
+		return true
+	}
+
+	for _, merged := range l.Registry.MergedOver(name) {
+		if tools.Listed(only, merged) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (l *Loop) neverFor(never []string, name string) bool {
+	if listed(never, name) {
+		return true
+	}
+
+	for _, merged := range l.Registry.MergedOver(name) {
+		// The part that shares the merged tool's name is named by itself.
+		if merged != name && listed(never, merged) {
+			return true
+		}
+	}
+
+	return false
+}
+
+/*
+ * onlyThese and without, for lists written against the names tools run by.
+ *
+ * An expert's own tools, a job's never-list and what a capability serves
+ * all name parts (what_is_on), and the model is shown the merged tool
+ * (calendar_read). So a merged tool is offered when any part of it may be
+ * used, and dropped only when every part is. A call for a part that is not
+ * the expert's is still refused in the loop, by the part's name.
+ */
+func (l *Loop) onlyThese(specs []llm.ToolSpec, only []string) []llm.ToolSpec {
+	if len(only) == 0 {
+		return specs
+	}
+
+	out := make([]llm.ToolSpec, 0, len(only))
+
+	for _, spec := range specs {
+		if allowedBy(only, spec.Name) {
+			out = append(out, spec)
+
+			continue
+		}
+
+		for _, part := range l.Registry.PartsOf(spec.Name) {
+			if allowedBy(only, part) {
+				out = append(out, spec)
+
+				break
+			}
+		}
+	}
+
+	return out
+}
+
+func (l *Loop) without(specs []llm.ToolSpec, never []string) []llm.ToolSpec {
+	if len(never) == 0 {
+		return specs
+	}
+
+	out := make([]llm.ToolSpec, 0, len(specs))
+
+	for _, spec := range specs {
+		parts := l.Registry.PartsOf(spec.Name)
+		dropped := len(parts) > 0
+
+		for _, part := range parts {
+			if !listed(never, part) {
+				dropped = false
+			}
+		}
+
+		if !dropped && !listed(never, spec.Name) {
+			out = append(out, spec)
+		}
+	}
+
+	return out
 }
 
 // granted drops the tools this agent has not been granted, or that the work's
@@ -2848,10 +3074,26 @@ func (l *Loop) granted(specs []llm.ToolSpec, brief Brief) []llm.ToolSpec {
 	out := make([]llm.ToolSpec, 0, len(specs))
 
 	for _, spec := range specs {
-		if t, ok := l.Registry.Get(spec.Name); ok {
-			if allowed, _ := tools.MayUse(t, brief.As, brief.Integrations); !allowed {
-				continue
+		// A merged tool is granted when any part of it is.
+		may := false
+
+		for _, part := range l.Registry.PartsOf(spec.Name) {
+			t, ok := l.Registry.Get(part)
+			if !ok {
+				may = true
+
+				break
 			}
+
+			if allowed, _ := tools.MayUse(t, brief.As, brief.Integrations); allowed {
+				may = true
+
+				break
+			}
+		}
+
+		if !may {
+			continue
 		}
 
 		out = append(out, spec)

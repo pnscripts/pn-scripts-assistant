@@ -336,7 +336,7 @@ type ChangeTheDiary struct {
 func (ChangeTheDiary) Name() string { return "change_the_diary" }
 
 func (ChangeTheDiary) Description() string {
-	return "Move or cancel something already in the diary, by its number from what_is_on. " +
+	return "Move or cancel something already in the diary, by its number from calendar_read. " +
 		"Use when told something has moved, been put off, or is no longer happening."
 }
 
@@ -344,7 +344,7 @@ func (ChangeTheDiary) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"id": {"type": "integer", "description": "The number shown in square brackets by what_is_on."},
+			"id": {"type": "integer", "description": "The number shown in square brackets by calendar_read."},
 			"cancel": {"type": "boolean", "description": "True to take it out of the diary altogether."},
 			"starts": {"type": "string", "description": "The new start, when moving it."},
 			"minutes": {"type": "integer", "description": "The new length in minutes, if it changed."},

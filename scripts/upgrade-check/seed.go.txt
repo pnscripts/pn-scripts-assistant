@@ -60,6 +60,15 @@ func main() {
 		Request: "open my garden notes " + mark, Result: "12 lines " + mark, Outcome: "done", CreatedAt: time.Now()})
 	must(err)
 
+	// 1.5.0 keeps a group of tools switched on when the brain had used it:
+	// a month of VAT that was worked out (books), and a click that was asked
+	// for and never approved (computer). Nothing of the other groups.
+	_, err = db.AddDeed(store.Deed{ConversationID: conv, Tool: "vat_summary", Summary: "VAT for March " + mark,
+		Request: "what is my VAT for March " + mark, Result: "nothing due " + mark, Outcome: "done", CreatedAt: time.Now()})
+	must(err)
+	_, err = db.RecordInvocation(conv, "click", `{"x":40,"y":60,"what":"Save `+mark+`"}`, "Click Save "+mark, "mutating")
+	must(err)
+
 	_, err = db.AddDraft("ana@example.org", "Tomatoes "+mark, "Dear Ana, thank you "+mark, "", "")
 	must(err)
 

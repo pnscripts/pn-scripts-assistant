@@ -754,6 +754,94 @@
         'voice.failed': ['That did not work ({status}).', 'Не стана ({status}).'],
 
         // Updates: is a newer version out, and getting it.
+        // More tools (the groups that are off until switched on) and the
+        // local count of calls by tool, since 1.5.0. See extras.js.
+        'extras.title': ['More tools', 'Още инструменти'],
+        'extras.note': [
+            'Off until you switch them on here. Nothing said in a conversation can switch one on.',
+            'Изключени са, докато не ги включите тук. Нищо, казано в разговор, не може да включи някой от тях.',
+        ],
+        'extras.tools': ['{n} tools: {names}', 'Инструменти ({n}): {names}'],
+        'extras.leaving': [
+            'Planned to be removed in version 2.0.0, unless the count on the page What it runs on shows that it is used.',
+            'Предвидено е да отпадне във версия 2.0.0, освен ако броячът на страницата „На какво работи“ не покаже, че се ползва.',
+        ],
+        'extras.on': ['On', 'Включено'],
+        'extras.off': ['Off', 'Изключено'],
+        'extras.offered': ['The model is offered {n} tools now.', 'Сега на модела се предлагат {n} инструмента.'],
+        'extras.switchedOn': ['Switched on: {name}. It is offered from the next message.', 'Включено: {name}. Предлага се от следващото съобщение.'],
+        'extras.switchedOff': ['Switched off: {name}.', 'Изключено: {name}.'],
+        'extras.atComputer': ['This is switched at the computer the assistant runs on.', 'Това се включва на компютъра, на който работи асистентът.'],
+        'extras.g.development.name': ['Projects, hiring and games', 'Проекти, наемане и игри'],
+        'extras.g.development.what': [
+            'Hiring experts, planning and starting projects, and building games with Godot and other engines.',
+            'Наемане на специалисти, планиране и започване на проекти и създаване на игри с Godot и други двигатели.',
+        ],
+        'extras.g.originality.name': ['Originality checks', 'Проверки за оригиналност'],
+        'extras.g.originality.what': [
+            'Checking a name, a title, pictures and a melody against existing works before something is published. The skill Originality check says how to do the same by hand.',
+            'Проверка на име, заглавие, изображения и мелодия спрямо съществуващи произведения преди публикуване. Умението „Проверка за оригиналност“ обяснява как да направите същото на ръка.',
+        ],
+        'extras.g.books.name': ['Invoices and VAT', 'Фактури и ДДС'],
+        'extras.g.books.what': [
+            'An invoice register and a month of VAT. Information only, never a filing. The skills on VAT, invoices and bookkeeping explain the rules without these tools.',
+            'Регистър на фактурите и ДДС за един месец. Само информация, никога подаване на декларация. Уменията за ДДС, фактури и счетоводство обясняват правилата и без тези инструменти.',
+        ],
+        'extras.g.study.name': ['Lessons and quizzes', 'Уроци и тестове'],
+        'extras.g.study.what': [
+            'Lessons at a level, practice questions and a record of progress. The study skills do the same in a conversation.',
+            'Уроци по ниво, въпроси за упражнение и записан напредък. Уменията за учене правят същото в разговор.',
+        ],
+        'extras.g.subtitles.name': ['Subtitles', 'Субтитри'],
+        'extras.g.subtitles.what': [
+            'Finding films that have no subtitles and writing subtitles from the sound.',
+            'Намиране на филми без субтитри и създаване на субтитри от звука.',
+        ],
+        'extras.g.pictures.name': ['Pictures and video', 'Изображения и видео'],
+        'extras.g.pictures.what': [
+            'Making a picture or a short video from a description. With a hosted service this can cost money, and it takes minutes.',
+            'Създаване на изображение или кратко видео по описание. С външна услуга това може да струва пари и отнема минути.',
+        ],
+        'extras.g.computer.name': ['Controlling the computer', 'Управление на компютъра'],
+        'extras.g.computer.what': [
+            'Seeing the screen and the open windows, opening applications, clicking, typing and scrolling. Every click and every text is still shown to you first.',
+            'Виждане на екрана и на отворените прозорци, отваряне на приложения, щракване, писане и превъртане. Всяко щракване и всеки текст пак ви се показват предварително.',
+        ],
+        'extras.g.browser.name': ['A browser signed in as you', 'Браузър с вашите профили'],
+        'extras.g.browser.what': [
+            'Driving a browser in which you are signed in to your accounts.',
+            'Управление на браузър, в който сте влезли в профилите си.',
+        ],
+        'extras.g.admin.name': ['Administrator rights', 'Права на администратор'],
+        'extras.g.admin.what': [
+            'Running one command as administrator (root). You see the command first, and the operating system asks for your password itself.',
+            'Изпълнение на една команда като администратор (root). Първо виждате командата, а операционната система сама ви пита за паролата.',
+        ],
+        'use.title': ['How often each tool is used', 'Колко често се ползва всеки инструмент'],
+        'use.note': [
+            'Counted on this computer and sent nowhere: the name of a tool and how many times it was called. Not what was asked, not the answer, not which conversation.',
+            'Брои се на този компютър и не се изпраща никъде: името на инструмента и колко пъти е извикан. Не се пази какво е поискано, какъв е отговорът, нито в кой разговор.',
+        ],
+        'use.none': ['Nothing has been called yet.', 'Все още нищо не е извикано.'],
+        'use.col.name': ['Tool', 'Инструмент'],
+        'use.col.times': ['Times', 'Пъти'],
+        'use.col.last': ['Last used', 'Последно ползване'],
+        'use.col.state': ['Now', 'Сега'],
+        'use.state.offered': ['Offered', 'Предлага се'],
+        'use.state.old': ['Older name, still works', 'Старо име, още работи'],
+        'use.state.off': ['Switched off', 'Изключено'],
+        'use.state.leaving': ['In a group planned to leave in 2.0.0', 'В група, предвидена да отпадне във версия 2.0.0'],
+        'use.state.other': ['Counted together', 'Броят се заедно'],
+        'use.skills': ['Skills, all together', 'Умения, общо'],
+        'use.integrations': ['Integrations, all together', 'Интеграции, общо'],
+        'use.through': ['{name}, through {through}', '{name}, чрез {through}'],
+        'use.never': [
+            'Never called, {n} of the tools under More tools: {names}.',
+            'Никога не са извиквани {n} от инструментите в „Още инструменти“: {names}.',
+        ],
+        'use.forget': ['Empty the count', 'Изчисти брояча'],
+        'use.forgetSure': ['Empty it for good?', 'Да се изчисти ли окончателно?'],
+        'use.forgotten': ['The count is empty.', 'Броячът е празен.'],
         'nav.updates': ['What it runs on', 'На какво работи'],
         'upd.title': ['Up to date', 'Актуалност'],
         'upd.checking': ['Checking…', 'Проверявам…'],
@@ -4768,6 +4856,20 @@
 
     // Each capability's name, for people rather than for the model.
     const TOOLS = {
+        // Since 1.5.0: several older tools under one name. The older names
+        // stay below, because a card and a line on the record name the part.
+        calendar_read: ['What is on and coming up', 'Какво има и какво предстои'],
+        calendar_write: ['Change the diary', 'Промяна в дневника'],
+        remind: ['Reminders', 'Напомняния'],
+        read_mail: ['Read the mail', 'Четене на пощата'],
+        send_mail: ['Send mail', 'Изпращане на поща'],
+        voice_status: ['Hearing and speed', 'Чуване и бързина'],
+        voice_setup: ['What it listens for', 'Какво слуша'],
+        teach: ['Teach it', 'Обучение на асистента'],
+        taught: ['What it was taught', 'На какво е научено'],
+        machine_status: ['How the computer stands', 'Състояние на компютъра'],
+        machine_needs: ['What it runs on', 'На какво работи'],
+        install: ['Install', 'Инсталиране'],
         acquire_integration: ['Find and add an integration', 'Намиране и добавяне на интеграция'],
         activate_integration: ['Switch an integration on', 'Включване на интеграция'],
         ask_claude: ['Ask your own Claude', 'Въпрос към вашия Claude'],

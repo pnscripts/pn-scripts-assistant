@@ -47,8 +47,8 @@ var seeable = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".webp"
 
 // ErrNoReader is a scan with nothing on this machine to read it.
 var ErrNoReader = errors.New("nothing on this machine can read text in pictures: install Tesseract " +
-	"(install_requirement tesseract; on Linux the packages tesseract-ocr and tesseract-ocr-bul), " +
-	"or a local model that can see (install_a_model gemma3:4b)")
+	"(install with the action requirement and the recipe tesseract; on Linux the packages tesseract-ocr and tesseract-ocr-bul), " +
+	"or a local model that can see (install with the action model and the name gemma3:4b)")
 
 // recognise reads the text in one picture: Tesseract, then a model that can
 // see. It says which one read it.

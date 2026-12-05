@@ -179,7 +179,7 @@ func (InstallRequirement) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"recipe": {"type": "string", "description": "The recipe's id, from check_requirements."},
+			"recipe": {"type": "string", "description": "The recipe's id, from machine_needs."},
 			"versions": {"type": "string", "description": "Optional version rule the result must meet, like >=4.2 <5."}
 		},
 		"required": ["recipe"],
@@ -269,7 +269,7 @@ func (t InstallRequirement) Execute(_ context.Context, args json.RawMessage) (st
 
 	r, ok := t.Provisioning.Recipes().Get(a.Recipe)
 	if !ok {
-		return "", fmt.Errorf("there is no recipe called %q; check_requirements names them", a.Recipe)
+		return "", fmt.Errorf("there is no recipe called %q; machine_needs names them", a.Recipe)
 	}
 
 	if s := r.Check(a.Versions); s.Ready() {

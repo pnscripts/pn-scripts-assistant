@@ -146,9 +146,9 @@ func (InstallPart) Name() string { return "install_a_part" }
 
 func (InstallPart) Description() string {
 	return "Install one of the pieces this assistant runs on, by its exact name from " +
-		"what_this_machine_needs, for example \"Voice (listening)\" or \"Godot (making " +
+		"machine_needs, for example \"Voice (listening)\" or \"Godot (making " +
 		"games)\". It downloads in the background and appears under Activity. Check " +
-		"what_this_machine_needs first, so you install the right name and can say what " +
+		"machine_needs first, so you install the right name and can say what " +
 		"it costs."
 }
 
@@ -251,7 +251,7 @@ func (InstallModel) Name() string { return "install_a_model" }
 
 func (InstallModel) Description() string {
 	return "Download a language model onto this machine by its exact Ollama name, for " +
-		"example \"qwen2.5-coder:7b\" or \"llama3.2:3b\". Use list_models first to see " +
+		"example \"qwen2.5-coder:7b\" or \"llama3.2:3b\". Use machine_needs with the action models first to see " +
 		"what is already here. Large: say the size before installing one."
 }
 
@@ -302,46 +302,6 @@ func (t InstallModel) Execute(_ context.Context, raw json.RawMessage) (string, e
 }
 
 /*
- * CheckUpdates reports what is out of date, without changing anything.
- *
- * Safe, and it is worth saying why given what it touches: it asks whether
- * newer versions exist. Looking is gated by the separate "may it look things
- * up" permission, which is where that decision belongs — it is not a privacy
- * setting and it is not this tool's business.
- */
-type CheckUpdates struct {
-	Look func(ctx context.Context) (string, error)
-}
-
-func (CheckUpdates) Name() string { return "check_for_updates" }
-
-func (CheckUpdates) Description() string {
-	return "Check whether the program itself, or any of the pieces it runs on, has a " +
-		"newer version. Reports what is out of date and does not install anything. Use " +
-		"when asked whether it is up to date, or before offering to update."
-}
-
-func (CheckUpdates) Parameters() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`)
-}
-
-func (CheckUpdates) Risk() Risk { return Safe }
-
-func (x CheckUpdates) Summarize(args json.RawMessage) string { return x.SummarizeIn(args, "en") }
-
-func (CheckUpdates) SummarizeIn(_ json.RawMessage, lang string) string {
-	return Say(lang, "check for updates", "проверка за обновления")
-}
-
-func (t CheckUpdates) Execute(ctx context.Context, _ json.RawMessage) (string, error) {
-	if t.Look == nil {
-		return "", fmt.Errorf("I cannot check for updates from here")
-	}
-
-	return t.Look(ctx)
-}
-
-/*
  * RemovePart takes one piece back off the machine.
  *
  * Mutating, and the summary says the name rather than "remove something",
@@ -362,7 +322,7 @@ func (RemovePart) Name() string { return "remove_a_part" }
 
 func (RemovePart) Description() string {
 	return "Take one of the pieces this assistant installed back off the machine, by " +
-		"its exact name from what_this_machine_needs, for example \"Godot (making " +
+		"its exact name from machine_needs, for example \"Godot (making " +
 		"games)\". Only works for pieces this program installed; the ones that came " +
 		"with the system are not ours to remove. Say what will stop working first."
 }

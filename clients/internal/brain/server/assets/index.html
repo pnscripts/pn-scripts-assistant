@@ -1033,34 +1033,6 @@
 
         <section class="view" data-view="system" hidden>
             <div class="view-inner view-grid">
-                <!--
-                    Looking after the machine (machinecare.js): can it be
-                    restarted now, what was left running whose job is over,
-                    and how the last session ended. Looks only; a leftover is
-                    stopped by its own button, confirmed on the page.
-                -->
-                <div class="card card-wide" id="mcare-card">
-                    <div class="study-head">
-                        <h2 data-i18n="mcare.title">Looking after this computer</h2>
-                        <button type="button" class="model-action" id="mcare-look" data-i18n="mcare.look">Look again</button>
-                    </div>
-                    <p class="note" id="mcare-last" hidden></p>
-                    <h3 data-i18n="mcare.restartTitle">Can it be restarted now?</h3>
-                    <p class="care-verdict" id="mcare-verdict" role="status" aria-live="polite"></p>
-                    <ul id="mcare-items" class="books-rule-list care-items"></ul>
-                    <!-- Tell me when I can restart: one watch at a time,
-                         looked at every 2 minutes, said out loud when it ends. -->
-                    <div class="care-watch" id="mcare-watch-row">
-                        <p class="note" id="mcare-watching" role="status" aria-live="polite" hidden></p>
-                        <button type="button" class="model-action" id="mcare-watch" hidden data-i18n="mcare.watch">Tell me when it is safe</button>
-                        <button type="button" class="model-action" id="mcare-unwatch" hidden data-i18n="mcare.unwatch">Stop watching</button>
-                    </div>
-                    <h3 data-i18n="mcare.leftTitle">Left running</h3>
-                    <p class="note" data-i18n="mcare.leftNote"></p>
-                    <ul id="mcare-left" class="writing-list study-list care-left"></ul>
-                    <p class="activity-empty" id="mcare-none" hidden data-i18n="mcare.none"></p>
-                    <p class="note" id="mcare-said" role="status" aria-live="polite"></p>
-                </div>
                 <div class="card">
                     <h2 data-i18n="sys.settings">Settings</h2>
                     <form id="settings-form">
@@ -1170,6 +1142,20 @@
                         <button type="submit" class="model-action" id="set-save" data-i18n="sys.save">Save</button>
                         <p class="engine-meta" id="set-note"></p>
                     </form>
+                </div>
+
+                <!--
+                    More tools (extras.js, 1.5.0): the groups that are off
+                    until switched on here. Each switch is the window's own:
+                    no conversation, no other program and no device elsewhere
+                    turns one on.
+                -->
+                <div class="card" id="extras-card">
+                    <h2 data-i18n="extras.title">More tools</h2>
+                    <p class="note" data-i18n="extras.note">Off until you switch them on here. Nothing said in a conversation can switch one on.</p>
+                    <ul class="extras-list" id="extras-list"></ul>
+                    <p class="note" id="extras-offered"></p>
+                    <p class="note" id="extras-said" role="status" aria-live="polite"></p>
                 </div>
                 <div class="card">
                     <h2 data-i18n="sys.modelsTitle">Models in use</h2>
@@ -1606,6 +1592,67 @@
                         </label>
                     </div>
                     <p class="note tiny" data-i18n="upd.privacy">One request a day to the public releases page on GitHub, carrying nothing about you. Downloads are checked against the release's SHA-256 sums before anything is installed.</p>
+                </div>
+
+                <!--
+                    Looking after the machine (machinecare.js): can it be
+                    restarted now, what was left running whose job is over,
+                    and how the last session ended. Looks only; a leftover is
+                    stopped by its own button, confirmed on the page. Here on
+                    Upkeep since 1.5.0, and the only place a leftover is
+                    stopped from: the model looks (machine_status) and no
+                    longer stops anything.
+                -->
+                <div class="card card-wide" id="mcare-card">
+                    <div class="study-head">
+                        <h2 data-i18n="mcare.title">Looking after this computer</h2>
+                        <button type="button" class="model-action" id="mcare-look" data-i18n="mcare.look">Look again</button>
+                    </div>
+                    <p class="note" id="mcare-last" hidden></p>
+                    <h3 data-i18n="mcare.restartTitle">Can it be restarted now?</h3>
+                    <p class="care-verdict" id="mcare-verdict" role="status" aria-live="polite"></p>
+                    <ul id="mcare-items" class="books-rule-list care-items"></ul>
+                    <!-- Tell me when I can restart: one watch at a time,
+                         looked at every 2 minutes, said out loud when it ends. -->
+                    <div class="care-watch" id="mcare-watch-row">
+                        <p class="note" id="mcare-watching" role="status" aria-live="polite" hidden></p>
+                        <button type="button" class="model-action" id="mcare-watch" hidden data-i18n="mcare.watch">Tell me when it is safe</button>
+                        <button type="button" class="model-action" id="mcare-unwatch" hidden data-i18n="mcare.unwatch">Stop watching</button>
+                    </div>
+                    <h3 data-i18n="mcare.leftTitle">Left running</h3>
+                    <p class="note" data-i18n="mcare.leftNote"></p>
+                    <ul id="mcare-left" class="writing-list study-list care-left"></ul>
+                    <p class="activity-empty" id="mcare-none" hidden data-i18n="mcare.none"></p>
+                    <p class="note" id="mcare-said" role="status" aria-live="polite"></p>
+                </div>
+                <!--
+                    How often each tool is called (extras.js, 1.5.0): a name
+                    and a number, counted on this computer and sent nowhere,
+                    so that what 2.0.0 removes is decided by what was used
+                    and not by a guess.
+                -->
+                <div class="card card-wide" id="use-card">
+                    <div class="study-head">
+                        <h2 data-i18n="use.title">How often each tool is used</h2>
+                        <button type="button" class="model-action quiet" id="use-forget" data-i18n="use.forget">Empty the count</button>
+                    </div>
+                    <p class="note" data-i18n="use.note">Counted on this computer and sent nowhere: the name of a tool and how many times it was called. Not what was asked, not the answer, not which conversation.</p>
+                    <p class="activity-empty" id="use-none" hidden data-i18n="use.none">Nothing has been called yet.</p>
+                    <div class="use-scroll" id="use-table-wrap" hidden>
+                        <table class="use-table" id="use-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col" data-i18n="use.col.name">Tool</th>
+                                    <th scope="col" class="use-num" data-i18n="use.col.times">Times</th>
+                                    <th scope="col" data-i18n="use.col.last">Last used</th>
+                                    <th scope="col" data-i18n="use.col.state">Now</th>
+                                </tr>
+                            </thead>
+                            <tbody id="use-rows"></tbody>
+                        </table>
+                    </div>
+                    <p class="note" id="use-never" hidden></p>
+                    <p class="note" id="use-said" role="status" aria-live="polite"></p>
                 </div>
 
                 <div class="card">
@@ -3769,6 +3816,7 @@
 <script src="/js/providers.js"></script>
 <script src="/js/install.js"></script>
 <script src="/js/upkeep.js"></script>
+<script src="/js/extras.js"></script>
 <script src="/js/history.js"></script>
 <script src="/js/copies.js"></script>
 <script src="/js/places.js"></script>

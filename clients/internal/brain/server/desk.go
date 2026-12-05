@@ -177,6 +177,14 @@ var fromTheWindowOnly = []string{
 	"/api/signin/",
 	"/api/reach",
 	"/api/tunnel",
+
+	/*
+	 * Which groups of tools are switched on (1.5.0): whether the assistant
+	 * may click and type on the screen, drive a browser signed in as its
+	 * person, or ask for root. A program here that could post this would
+	 * switch them on for itself and then ask through the door.
+	 */
+	"/api/extras",
 }
 
 /*

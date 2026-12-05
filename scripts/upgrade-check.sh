@@ -193,7 +193,42 @@ if [ "$(ls "$VOICES" | wc -l)" -ne 6 ]; then
     echo "  FAIL  something was fetched with looking online off: $(ls "$VOICES" | tr '\n' ' ')"
     missing=$((missing + 1))
 fi
+# 1.5.0: the groups of tools the older brain had used stay switched on (the
+# seed left a VAT month done and a click asked for), the rest are off, and a
+# program that is not the window cannot switch one on.
+groups_on="$(curl -s -m 5 "http://127.0.0.1:$PORT/api/extras" | python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+data = data.get("data", data)
+print(",".join(sorted(g["id"] for g in data["groups"] if g["on"])), data["offered"])
+' 2>/dev/null || echo unreadable)"
+if [ "$groups_on" = "books,computer 71" ]; then
+    echo "  ok    the groups of tools used before stay on (books, computer), 71 tools offered"
+else
+    echo "  FAIL  groups on and tools offered: '$groups_on', want 'books,computer 71'"
+    missing=$((missing + 1))
+fi
+if curl -s -m 5 -X POST -H 'Content-Type: application/json' -d '{"id":"admin","on":true}' \
+    "http://127.0.0.1:$PORT/api/extras" | grep -q 'not the window'; then
+    echo "  ok    a program that is not the window cannot switch a group on"
+else
+    echo "  FAIL  /api/extras was not refused without the window's key"
+    missing=$((missing + 1))
+fi
+if curl -s -m 5 "http://127.0.0.1:$PORT/api/upkeep/use" | grep -q '"total":0'; then
+    echo "  ok    the count of calls starts empty"
+else
+    echo "  FAIL  /api/upkeep/use: $(curl -s -m 5 "http://127.0.0.1:$PORT/api/upkeep/use" | head -c 200)"
+    missing=$((missing + 1))
+fi
 stop
+
+if grep -qx 'BRAIN_EXTRAS=books,computer' "$WORK/DATA/brain.conf"; then
+    echo "  ok    the settings file keeps the groups that stayed on"
+else
+    echo "  FAIL  the settings file says $(grep '^BRAIN_EXTRAS=' "$WORK/DATA/brain.conf")"
+    missing=$((missing + 1))
+fi
 
 if grep -qx 'BRAIN_VOICE=robot' "$WORK/DATA/brain.conf"; then
     echo "  ok    a voice 0.13 installed became the robot"

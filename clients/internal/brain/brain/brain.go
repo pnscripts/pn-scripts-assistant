@@ -905,6 +905,12 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 				return true
 			}
 
+			// A group that is not switched on (see tools.Extras): hidden
+			// by the registry, and refused here for a task as for a turn.
+			if b.Agent != nil && b.Agent.Registry != nil && b.Agent.Registry.Hidden(tool) {
+				return true
+			}
+
 			if b.Agent != nil && b.Agent.Registry != nil {
 				for _, needed := range b.Agent.Registry.Needing(tool) {
 					if b.turnedOff(needed) {
@@ -966,6 +972,14 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 	}
 
 	/*
+	 * What is offered is not everything registered (1.5.0): the tools that
+	 * did one job under several names are offered as one, and the groups
+	 * most people never need stay off until switched on. See tools/extras.go.
+	 */
+	b.Agent.Registry.Arrange()
+	b.Agent.Registry.ApplyExtras(b.Cfg.Extras)
+
+	/*
 	 * The same registry, the same gate, the same privacy rule — and quiet.
 	 *
 	 * Sharing MayI and OffLimits is not a convenience: a task must not be a
@@ -1013,6 +1027,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 
 	// What an older version wrote on the record that it should not have.
 	b.forgetTheActionCommands1_3_0Wrote()
+	b.keepTheGroupsAlreadyUsed()
 	b.nameTheReminders1_3_0Set()
 
 	// The agent skills on this machine first, so they are in the list too.

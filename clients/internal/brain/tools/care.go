@@ -238,7 +238,7 @@ func (CustomerReply) Parameters() json.RawMessage {
 		"type": "object",
 		"properties": {
 			"message": {"type": "string", "description": "The customer's message, as they wrote it"},
-			"answers": {"type": "string", "description": "Reference of the mail it answers, from mail_digest, to keep the reply as a draft"},
+			"answers": {"type": "string", "description": "Reference of the mail it answers, from read_mail, to keep the reply as a draft"},
 			"to": {"type": "string", "description": "The customer's address, to keep the reply as a draft"},
 			"language": {"type": "string", "enum": ["auto", "en", "bg"]}
 		},

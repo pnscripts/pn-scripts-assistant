@@ -430,7 +430,13 @@ func (Click) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
 		button = "2"
 	}
 
-	if _, err := pointer(ctx, "mousemove", strconv.Itoa(a.X), strconv.Itoa(a.Y)); err != nil {
+	// A point left of or above the screen is not a place on it, and the
+	// pointer program read "-5" as an option of its own (1.5.0).
+	if a.X < 0 || a.Y < 0 {
+		return "", fmt.Errorf("%d, %d is not a point on the screen: both numbers count from the top left corner and are never below zero", a.X, a.Y)
+	}
+
+	if _, err := pointer(ctx, "mousemove", "--", strconv.Itoa(a.X), strconv.Itoa(a.Y)); err != nil {
 		return "", err
 	}
 
@@ -498,7 +504,9 @@ func (TypeText) Execute(ctx context.Context, raw json.RawMessage) (string, error
 	}
 
 	if a.Key != "" {
-		if _, err := pointer(ctx, "key", "--clearmodifiers", a.Key); err != nil {
+		// Everything after "--" is the key: one that begins with a dash
+		// is not an option of the pointer program's.
+		if _, err := pointer(ctx, "key", "--clearmodifiers", "--", a.Key); err != nil {
 			return "", err
 		}
 
@@ -511,7 +519,13 @@ func (TypeText) Execute(ctx context.Context, raw json.RawMessage) (string, error
 
 	// A small delay per character, because applications drop keystrokes sent
 	// faster than a person could produce them.
-	if _, err := pointer(ctx, "type", "--clearmodifiers", "--delay", "12", a.Text); err != nil {
+	/*
+	 * Everything after "--" is text. Without it a text that began with a
+	 * dash was read as the pointer program's own option: "-hello" failed
+	 * with a usage message, and what was typed could differ from what the
+	 * card showed (found by the first tests of this file, 1.5.0).
+	 */
+	if _, err := pointer(ctx, "type", "--clearmodifiers", "--delay", "12", "--", a.Text); err != nil {
 		return "", err
 	}
 
@@ -531,7 +545,7 @@ func (Scroll) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"direction": {"type": "string", "enum": ["up", "down"]},
+			"direction": {"type": "string", "enum": ["up", "down", "left", "right"]},
 			"amount": {"type": "integer", "description": "How many notches, default 3"}
 		},
 		"required": ["direction"]
@@ -586,9 +600,24 @@ func (Scroll) Execute(ctx context.Context, raw json.RawMessage) (string, error) 
 		return "", err
 	}
 
-	button := "5"
-	if strings.EqualFold(a.Direction, "up") {
+	/*
+	 * The way the card said, or not at all. Anything that was not "up"
+	 * used to go down: a card reading "Scroll left" turned the wheel down
+	 * (found by the first tests of this file, 1.5.0).
+	 */
+	button := ""
+
+	switch strings.ToLower(strings.TrimSpace(a.Direction)) {
+	case "up":
 		button = "4"
+	case "down":
+		button = "5"
+	case "left":
+		button = "6"
+	case "right":
+		button = "7"
+	default:
+		return "", fmt.Errorf("say which way to scroll: up, down, left or right")
 	}
 
 	amount := a.Amount

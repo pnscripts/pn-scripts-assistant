@@ -49,3 +49,8 @@ or other creative result as finished, and puts what it found in the report.
 - **Catalogue audit:** "audit the originality of <folder>" checks every item
   in it for the aspects it has, side by side, and reports. Your own works are
   never changed; what the assistant made itself it fixes and checks again.
+
+## Switched on under More tools
+From version 1.5.0 the tools this guide describes are switched off until you
+switch on **Originality checks** on the **System** page, in the card **More tools**. What is
+already kept stays as it is, and the page itself works as before.

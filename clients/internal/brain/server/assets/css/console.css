@@ -7085,3 +7085,31 @@ button.agreement-accept:disabled { opacity: 0.4; cursor: default; filter: none; 
 .int-client .field select { width: 100%; }
 .int-client .int-signin-address[hidden] { display: none; }
 .int-client[hidden] { display: none; }
+
+/* ---------- More tools and the count of calls (1.5.0, extras.js) ---------- */
+
+#extras-card[hidden], #use-card [hidden], #use-never[hidden], #use-forget[hidden] { display: none; }
+
+.extras-list { list-style: none; margin: 10px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.extras-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.extras-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.extras-text strong { font-size: 13px; color: var(--text); }
+.extras-what { font-size: 12px; color: var(--text-dim); line-height: 1.45; }
+.extras-tools { font-size: 11px; color: var(--text-dim); opacity: .85; line-height: 1.45; overflow-wrap: anywhere; }
+.extras-leaving { font-size: 11px; color: var(--warn, #d9a441); line-height: 1.45; }
+.extras-item .switch { margin-top: 2px; white-space: nowrap; }
+
+.use-scroll { overflow-x: auto; margin: 8px 0; }
+.use-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.use-table th, .use-table td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--text); font-weight: 400; }
+.use-table thead th { color: var(--text-dim); font-size: 11px; font-weight: 500; }
+.use-table .use-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.use-table tbody th span { display: block; }
+.use-code { display: block; font-size: 10.5px; color: var(--text-dim); overflow-wrap: anywhere; }
+.use-state { color: var(--text-dim); }
+.use-state-leaving, .use-state-off { color: var(--warn, #d9a441); }
+
+@media (max-width: 520px) {
+    .extras-item { flex-direction: column; }
+    .use-table th, .use-table td { padding-right: 6px; }
+}

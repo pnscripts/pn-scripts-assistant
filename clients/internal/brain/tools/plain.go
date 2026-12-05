@@ -14,6 +14,35 @@ package tools
  * the program registers has no line here.
  */
 var plainWords = map[string][2]string{
+	/*
+	 * The tools that are several older ones under one name since 1.5.0
+	 * (see Merges). The older names keep their sentences above: a standing
+	 * permission and a line on the record still name the part.
+	 */
+	"calendar_read": {"Says what is on and what is coming up: the diary, the online calendar, reminders and to-dos that are due.",
+		"Казва какво има и какво предстои: дневникът, онлайн календарът, напомнянията и задачите със срок."},
+	"calendar_write": {"Puts an appointment in the diary or in your online calendar, moves it or cancels it.",
+		"Записва среща в дневника или в онлайн календара ви, премества я или я отменя."},
+	"remind": {"Sets a reminder it says out loud at the time, lists the reminders, or cancels one.",
+		"Задава напомняне, което казва на глас в уречения час, показва напомнянията или отменя някое."},
+	"read_mail": {"Reads your mail: a summary of what is new, Thunderbird's folders on this computer, or the mail server.",
+		"Чете пощата ви: обобщение на новото, папките на Thunderbird на този компютър или пощенския сървър."},
+	"send_mail": {"Sends a waiting draft or a new message from your address, after you have seen it and agreed.",
+		"Изпраща чакаща чернова или ново писмо от вашия адрес, след като го видите и се съгласите."},
+	"voice_status": {"Says what it heard lately and why it answered or stayed silent, and how long answering takes here.",
+		"Казва какво е чуло наскоро и защо е отговорило или премълчало, и колко време отнема отговорът тук."},
+	"voice_setup": {"Changes the word it waits for before answering, or stops it hearing what this computer plays.",
+		"Променя думата, която чака, преди да отговори, или спира да чува това, което компютърът възпроизвежда."},
+	"teach": {"Writes down how a job is done here, or a rule to follow from now on, after you agree.",
+		"Записва как се върши дадена работа тук или правило, което да следва занапред, след като се съгласите."},
+	"taught": {"Lists the ways of working and the rules it has been taught.",
+		"Показва начините на работа и правилата, на които е научено."},
+	"machine_status": {"Says whether the computer can be restarted now and what was left running; it stops nothing.",
+		"Казва дали компютърът може да се рестартира сега и какво е останало да работи; не спира нищо."},
+	"machine_needs": {"Says what the assistant runs on, which models are installed and what a piece of work needs.",
+		"Казва на какво работи асистентът, кои модели са инсталирани и какво е нужно за дадена работа."},
+	"install": {"Installs a piece the assistant runs on, a language model or something a piece of work needs, after you agree.",
+		"Инсталира част, на която асистентът работи, езиков модел или нещо нужно за дадена работа, след като се съгласите."},
 	"acquire_integration": {"Finds a ready-made integration from a trusted source, reviews it and adds it for one specialist.",
 		"Намира готова интеграция от доверен източник, преглежда я и я добавя за един специалист."},
 	"activate_integration": {"Switches on an integration that has already been added.",

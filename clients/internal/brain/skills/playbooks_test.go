@@ -117,7 +117,9 @@ func TestAPlaybookIsOfferedByItsWords(t *testing.T) {
 
 		tool := AsTool(s)
 
-		if !strings.Contains(tool.Description(), "version 2") {
+		// Version 3 since 1.5.0: it names the tools the model is offered
+		// now (read_mail, send_mail, remind).
+		if !strings.Contains(tool.Description(), "version 3") {
 			t.Errorf("the description does not say the version: %q", tool.Description())
 		}
 
@@ -127,7 +129,7 @@ func TestAPlaybookIsOfferedByItsWords(t *testing.T) {
 		}
 
 		out, err := tool.Execute(context.Background(), nil)
-		if err != nil || !strings.Contains(out, "send it with send_draft only after the owner says yes") {
+		if err != nil || !strings.Contains(out, "send it with send_mail (its action draft) only after the owner says yes") {
 			t.Errorf("reading it did not return the procedure: %v %q", err, out[:min(200, len(out))])
 		}
 

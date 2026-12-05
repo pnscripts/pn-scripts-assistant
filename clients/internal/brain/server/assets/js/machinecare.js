@@ -1,5 +1,5 @@
 /*
- * Looking after this computer, on the System page (server/machinecare.go):
+ * Looking after this computer, on the Upkeep page (server/machinecare.go):
  * whether a restart is fine now and what stands in the way, what was left
  * running whose job is over — each with a Stop that asks once more on the
  * page — and how the last session ended when it ended badly.
@@ -229,7 +229,7 @@
         el('mcare-watch').addEventListener('click', () => watch(false));
         el('mcare-unwatch').addEventListener('click', () => watch(true));
 
-        for (const item of document.querySelectorAll('[data-view="system"]')) {
+        for (const item of document.querySelectorAll('[data-view="updates"]')) {
             if (item.classList.contains('nav-item') || item.classList.contains('icon-button')) {
                 item.addEventListener('click', () => load());
             }

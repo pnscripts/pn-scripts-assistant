@@ -54,9 +54,11 @@ AMD). What it does not do yet is written down in
   until you press Send on each one.
 - **Plans.** To-do lists, the diary, reminders and your online calendar
   (CalDAV) in one "what is next", in time order.
-- **Teaches.** A lesson on any topic at your level (child, beginner,
-  intermediate or advanced) and practice questions marked by rules, the
-  missed ones coming back until you know them.
+- **Teaches.** The built-in study skills (a study plan, quizzes and
+  flashcards, explaining a concept, planning a lesson) work in any
+  conversation. The older lesson and quiz tools, with practice questions
+  marked by rules and the missed ones coming back, are switched off by
+  default from 1.5.0: System, More tools, "Lessons and quizzes".
 - **Looks things up properly.** A research report from the best sources it
   can find, with a number after every claim, and every sentence checked
   against the source it cites; any text with numbered sources can be checked
@@ -69,13 +71,15 @@ AMD). What it does not do yet is written down in
   in .csv, .xlsx or .ods are worked out with exact arithmetic (the model
   never adds anything up), and every total is checked a second way, including
   the sheet's own.
-- **Keeps an invoice register and works out the VAT.** Each invoice checked as
-  it is added, a month's VAT and its due date, the registration threshold,
-  under Bulgaria's VAT Act with the article and the date it was checked, or
-  your own rates. Information, not tax advice; nothing is ever filed.
+- **Explains invoices and VAT.** The built-in skills on Bulgarian VAT,
+  invoices and bookkeeping explain the rules in a conversation. The invoice
+  register and the month's VAT (information, not tax advice; nothing is ever
+  filed) are switched off by default from 1.5.0: System, More tools,
+  "Invoices and VAT". The Invoices page and everything already in the
+  register stay as they are.
 - **Fills in PDF forms.** Into a new file beside the form, any language drawn
   with a font that has it, every value read back before it is saved.
-- **Follows skills.** 137 built-in skills in English and Bulgarian, the skill
+- **Follows skills.** 138 built-in skills in English and Bulgarian, the skill
   folders of other agents on the computer (SKILL.md, as Claude Code keeps
   them) and your own, each with a switch; a skill is offered only when your request matches it, and
   anything it changes still asks you first.
@@ -87,20 +91,36 @@ AMD). What it does not do yet is written down in
   from real embedding similarity, not decoration.
 - **Listens and speaks.** Conversation mode hears you until you stop talking,
   answers, reads the answer aloud, and listens again. Both halves are local.
-- **Hires and equips experts.** "Hire a game-development expert", "hire an
+- **Offers what you use, and counts it.** The model is offered 62 built-in
+  tools by default, where 1.4.1 offered 121: a small local model chooses
+  better from a short list, and reads it faster. Tools that did one job under
+  several names are one tool now (the diary, reminders and to-do lists were
+  eleven and are four); the older names still work for this version, so
+  skills and rules you taught it keep working. Nine groups are switched off
+  until you switch them on under System, More tools: projects, hiring and
+  games; originality checks; invoices and VAT; lessons and quizzes;
+  subtitles; pictures and video; controlling the computer (seeing the
+  screen, clicking, typing); a browser signed in as you; administrator
+  rights. A group you had already used before upgrading stays on. Only you
+  switch one on, in the assistant's own window: nothing said in a
+  conversation can. The page What it runs on shows how often each tool is
+  called: a name and a number, counted on this computer and sent nowhere,
+  never what was asked or answered. The first five groups are planned to be
+  removed in 2.0.0 unless that count shows they are used.
+- **Hires and equips experts** (off by default from 1.5.0, see above). "Hire a game-development expert", "hire an
   electrician to help me plan this installation": it proposes who, what they
   may and may not touch, what the machine needs (with size, source, licence and
   cost), and who else is needed, and hires nobody until you say so. Advisory
   and regulated work never touches anything, and says which licensed person
   takes over.
-- **Starts and builds projects.** "Make me a Tetris game" asks where, chooses
+- **Starts and builds projects** (off by default from 1.5.0). "Make me a Tetris game" asks where, chooses
   the engine from what you asked and what this machine can really do, and shows
   the whole plan. Once you approve, the work is confined to that folder (by the
   kernel, not only by checking arguments), its settings live in `.pn-assistant/`
   beside the code, and it is finished only on fresh evidence: the latest check
   passed after the last change, a run that did not fail, a picture that shows
   something.
-- **Chooses how work is done.** Who writes the code (Claude Code or Codex on
+- **Chooses how work is done** (for those projects). Who writes the code (Claude Code or Codex on
   your subscription, or a model on this machine) is decided per piece of work,
   subscriptions first, switching before a limit is hit and falling back when a
   service is signed out or out of allowance, with every decision and switch
@@ -120,8 +140,10 @@ AMD). What it does not do yet is written down in
   and the answer comes back with every file it changed.
 - **Looks after the computer.** "Can I restart?" is answered from the machine
   (a waiting kernel and its DKMS drivers, installs, running and unpushed
-  work); processes left running whose job is over are listed and stopped on
-  your yes; after a power cut it says so and parks what it was doing.
+  work); processes left running whose job is over are listed, and you stop
+  one yourself on the page What it runs on (from 1.5.0 the assistant looks
+  and no longer stops anything); after a power cut it says so and parks what
+  it was doing.
 - **Integrations, gated.** MCP servers, approved one by one, granted per agent
   and per project, confined to their own folders, with every call recorded. See
   [ADR 0004](docs/decisions/0004-hire-equip-and-confine.md).

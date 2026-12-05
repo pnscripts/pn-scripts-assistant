@@ -10,9 +10,16 @@ import (
 	"strings"
 	"time"
 
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+
+	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/brain/tools"
 	"pn-scripts-assistant/internal/brain/vault"
 
 	_ "modernc.org/sqlite"
@@ -257,6 +264,64 @@ func main() {
 	if conf, err := os.ReadFile(config.Path(r.Path)); err == nil {
 		check(!strings.Contains(string(conf), "zz-new-env") && !strings.Contains(string(conf), "zz-typed-google"),
 			"no key in the clear in the settings file")
+	}
+
+	/*
+	 * 1.5.0: an upgrade takes nothing away.
+	 *
+	 * The two groups the older brain had used (a VAT month done, a click
+	 * asked for) were switched on by this tree's first start and saved; the
+	 * other seven are off. The count of calls exists and holds nothing from
+	 * before, and nothing personal. And the older tool names still run: the
+	 * to-do the older release wrote is listed through the merged tool and
+	 * by the old name alike.
+	 */
+	check(strings.Join(cfg.Extras, ",") == "books,computer", "the groups of tools used before stay switched on, and only those (%v)", cfg.Extras)
+
+	used, err := db.ToolUse()
+	check(err == nil && len(used) == 0, "the count of calls is there and starts empty (%d, %v)", len(used), err)
+
+	b := brain.New(db, cfg, r.Path, r.DatabasePath(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	offered := 0
+
+	for _, t := range b.Agent.Registry.All() {
+		if _, added := t.(tools.Replaceable); !added {
+			offered++
+		}
+	}
+
+	// 62 and the nine in the two groups that stayed on.
+	check(offered == 71, "the upgraded brain offers 62 tools and the two groups it had used (%d)", offered)
+	check(b.Agent.Registry.IsOffered("vat_summary") && b.Agent.Registry.IsOffered("click") && !b.Agent.OffLimits("click"),
+		"what was used before is still offered")
+	check(!b.Agent.Registry.IsOffered("run_as_admin") && b.Agent.OffLimits("run_as_admin") && b.Agent.OffLimits("hire_agent"),
+		"what was never used is off, and refused")
+
+	missingOld := []string{}
+	later := map[string]bool{"read_calendar": true, "write_calendar": true, "read_email": true, "send_email": true, "send_draft": true}
+
+	for _, old := range tools.OldNames() {
+		if later[old] {
+			continue
+		}
+
+		if t, ok := b.Agent.Registry.For(old, json.RawMessage(`{}`)); !ok || t.Name() != old || b.Agent.Registry.IsOffered(old) {
+			missingOld = append(missingOld, old)
+		}
+	}
+
+	check(len(missingOld) == 0, "every older tool name still runs and is no longer offered (%v)", missingOld)
+
+	for call, args := range map[string]string{"todo": `{"action":"list"}`, "list_todos": `{}`} {
+		t, ok := b.Agent.Registry.For(call, json.RawMessage(args))
+		said := ""
+
+		if ok {
+			said, err = t.Execute(context.Background(), json.RawMessage(args))
+		}
+
+		check(ok && err == nil && t.Name() == "list_todos" && has(said), "%s lists the to-do the older release wrote (%v)", call, err)
 	}
 
 	if failures > 0 {

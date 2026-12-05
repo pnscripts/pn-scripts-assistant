@@ -109,7 +109,7 @@ func Leaves(t Tool) (bool, string) {
 		return true, "the appointment, to your own calendar server"
 	case "read_email", "read_mailbox", "mail_digest":
 		return true, "your login, to your own mail server"
-	case "install_a_model", "install_a_part", "install_requirement", "check_for_updates":
+	case "install_a_model", "install_a_part", "install_requirement":
 		return true, "a request for the download, nothing about you"
 	}
 

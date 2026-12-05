@@ -39,3 +39,8 @@ and checks every invoice of the month again. Below it, the year's sales are
 measured against the registration threshold, with the invoice on which they
 passed it. The register is kept in the assistant's knowledge base on this
 computer, sealed with everything else.
+
+## Switched on under More tools
+From version 1.5.0 the tools this guide describes are switched off until you
+switch on **Invoices and VAT** on the **System** page, in the card **More tools**. What is
+already kept stays as it is, and the page itself works as before.

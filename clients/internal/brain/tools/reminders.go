@@ -170,7 +170,7 @@ type ForgetReminder struct{ Diary Diary }
 func (ForgetReminder) Name() string { return "forget_reminder" }
 
 func (ForgetReminder) Description() string {
-	return "Cancel a reminder by its number, from list_reminders."
+	return "Cancel a reminder by its number, as the list of reminders shows it."
 }
 
 func (ForgetReminder) Parameters() json.RawMessage {

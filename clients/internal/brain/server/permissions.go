@@ -84,7 +84,9 @@ func (s *Server) handlePermissions(w http.ResponseWriter, r *http.Request) {
 
 	out := []capability{}
 
-	for _, t := range s.brain.Agent.Registry.All() {
+	// What can run, under the name it runs by: a standing permission is
+	// for a part (put_in_the_diary), never for a merged tool.
+	for _, t := range s.brain.Agent.Registry.Callable() {
 		c := capability{
 			Name:     t.Name(),
 			What:     t.Description(),

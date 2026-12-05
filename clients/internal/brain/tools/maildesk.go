@@ -368,9 +368,9 @@ func (DraftReply) Cues() []string {
 
 func (DraftReply) Description() string {
 	return "Write a reply (or a new message) and keep it as a draft waiting for the owner's yes; nothing is " +
-		"sent. Give answers (the reference from mail_digest, like imap:INBOX:12) to reply to a message: the " +
+		"sent. Give answers (the reference from read_mail, like imap:INBOX:12) to reply to a message: the " +
 		"address and the subject are taken from it and the scam check's verdict is kept with the draft. " +
-		"Write in the language and tone of the message, as the owner would. Send it only with send_draft, " +
+		"Write in the language and tone of the message, as the owner would. Send it only with send_mail, " +
 		"after the owner agrees to that exact text."
 }
 
@@ -378,7 +378,7 @@ func (DraftReply) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"answers": {"type": "string", "description": "Reference of the message replied to, from mail_digest"},
+			"answers": {"type": "string", "description": "Reference of the message replied to, from read_mail"},
 			"to": {"type": "string", "description": "Who it is for; taken from the message when answers is given"},
 			"subject": {"type": "string", "description": "Subject; Re: and the original subject by default"},
 			"body": {"type": "string", "description": "What the message says"}
@@ -426,7 +426,7 @@ func (t DraftReply) Execute(ctx context.Context, raw json.RawMessage) (string, e
 	}
 
 	out := fmt.Sprintf("Draft %d kept for %s, subject %q. Nothing has been sent: it waits on the Mail page "+
-		"for the owner's yes, or send_draft after they agree to this exact text.", dr.ID, dr.To, dr.Subject)
+		"for the owner's yes, or send_mail after they agree to this exact text.", dr.ID, dr.To, dr.Subject)
 
 	if warning != "" {
 		out += "\nWarning kept with the draft, about the message it answers: " + warning

@@ -1,0 +1,282 @@
+/*
+ * More tools, on the System page, and how often each tool is used, on the
+ * Upkeep page (server/extras.go, 1.5.0).
+ *
+ * More tools: the groups that are off until switched on. A switch is posted
+ * with fetch, so desk.js adds the window's key; without it the server
+ * refuses, and the page says so.
+ *
+ * The count: a tool's name and a number, as the server keeps them on this
+ * computer. Drawn with textContent only.
+ */
+(function () {
+    const el = (id) => document.getElementById(id);
+    const T = (key, vars) => (window.pnT ? window.pnT(key, vars) : key);
+    const bg = () => document.documentElement.lang === 'bg';
+    const toolName = (name) => (window.pnToolName ? window.pnToolName(name) : String(name || '').replace(/_/g, ' '));
+
+    let groups = null;
+    let offered = 0;
+    let groupsFailed = false;
+    let use = null;
+
+    function sayExtras(text, bad) {
+        el('extras-said').textContent = text || '';
+        el('extras-said').classList.toggle('is-bad', !!bad);
+    }
+
+    function sayUse(text, bad) {
+        el('use-said').textContent = text || '';
+        el('use-said').classList.toggle('is-bad', !!bad);
+    }
+
+    function drawExtras() {
+        const card = el('extras-card');
+        if (!card) return;
+
+        // A device elsewhere is not shown switches it cannot press.
+        card.hidden = groupsFailed;
+        if (!groups) return;
+
+        el('extras-list').replaceChildren(...groups.map((g) => {
+            const li = document.createElement('li');
+            li.className = 'extras-item';
+
+            const text = document.createElement('div');
+            text.className = 'extras-text';
+
+            const name = document.createElement('strong');
+            name.textContent = T(`extras.g.${g.id}.name`);
+
+            const what = document.createElement('span');
+            what.className = 'extras-what';
+            what.textContent = T(`extras.g.${g.id}.what`);
+
+            const tools = document.createElement('small');
+            tools.className = 'extras-tools';
+            tools.textContent = T('extras.tools', {
+                n: g.tools.length,
+                names: g.tools.map(toolName).join(', '),
+            });
+
+            text.append(name, what, tools);
+
+            if (g.leaving) {
+                const leaving = document.createElement('small');
+                leaving.className = 'extras-leaving';
+                leaving.textContent = T('extras.leaving');
+                text.append(leaving);
+            }
+
+            const label = document.createElement('label');
+            label.className = 'switch';
+
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.checked = !!g.on;
+            box.id = `extra-${g.id}`;
+            box.setAttribute('aria-label', T(`extras.g.${g.id}.name`));
+            box.addEventListener('change', () => change(g.id, box));
+
+            const state = document.createElement('span');
+            state.textContent = T(g.on ? 'extras.on' : 'extras.off');
+
+            label.append(box, state);
+            li.append(text, label);
+
+            return li;
+        }));
+
+        el('extras-offered').textContent = T('extras.offered', { n: offered });
+    }
+
+    async function change(id, box) {
+        box.disabled = true;
+        sayExtras('');
+
+        try {
+            const res = await fetch('/api/extras', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({ id, on: box.checked }),
+            });
+            const out = await res.json().catch(() => null);
+
+            if (!res.ok) {
+                if (window.pnDesk && window.pnDesk.refused(res.status, out)) throw new Error(T('desk.notHere'));
+
+                throw new Error(res.status === 403 ? T('extras.atComputer') : ((out && out.error) || `${res.status}`));
+            }
+
+            groups = out.groups;
+            offered = out.offered;
+            drawExtras();
+            sayExtras(T(box.checked ? 'extras.switchedOn' : 'extras.switchedOff', { name: T(`extras.g.${id}.name`) }));
+            loadUse();
+        } catch (err) {
+            box.checked = !box.checked;
+            box.disabled = false;
+            sayExtras(err.message, true);
+        }
+    }
+
+    async function loadExtras() {
+        if (!el('extras-card')) return;
+
+        try {
+            const res = await fetch('/api/extras', { headers: { Accept: 'application/json' } });
+            const out = await res.json().catch(() => ({}));
+
+            if (!res.ok) throw new Error(out.error || `${res.status}`);
+
+            groups = out.groups || [];
+            offered = out.offered || 0;
+            groupsFailed = false;
+        } catch (err) {
+            groupsFailed = true;
+        }
+
+        drawExtras();
+    }
+
+    function day(iso) {
+        const d = new Date(`${iso}T12:00:00Z`);
+        if (Number.isNaN(d.getTime())) return iso || '';
+
+        return d.toLocaleDateString(bg() ? 'bg-BG' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function drawUse() {
+        if (!el('use-card') || !use) return;
+
+        const used = use.used || [];
+
+        el('use-none').hidden = used.length > 0;
+        el('use-table-wrap').hidden = used.length === 0;
+        el('use-forget').hidden = used.length === 0;
+
+        el('use-rows').replaceChildren(...used.map((u) => {
+            const tr = document.createElement('tr');
+
+            const name = document.createElement('th');
+            name.scope = 'row';
+
+            const shown = document.createElement('span');
+            shown.textContent = u.state === 'other'
+                ? T(u.name === '(a skill)' ? 'use.skills' : 'use.integrations')
+                : toolName(u.name);
+            name.append(shown);
+
+            if (u.state !== 'other') {
+                const code = document.createElement('code');
+                code.className = 'use-code';
+                code.textContent = u.through ? T('use.through', { name: u.name, through: u.through }) : u.name;
+                name.append(code);
+            }
+
+            const times = document.createElement('td');
+            times.className = 'use-num';
+            times.textContent = Number(u.times).toLocaleString(bg() ? 'bg-BG' : 'en-GB');
+
+            const last = document.createElement('td');
+            last.textContent = day(u.last);
+
+            const state = document.createElement('td');
+            state.textContent = T(`use.state.${u.state}`);
+            state.className = `use-state use-state-${u.state}`;
+
+            tr.append(name, times, last, state);
+
+            return tr;
+        }));
+
+        const never = use.never || [];
+        el('use-never').hidden = never.length === 0;
+        el('use-never').textContent = never.length
+            ? T('use.never', { n: never.length, names: never.map(toolName).join(', ') })
+            : '';
+    }
+
+    async function loadUse() {
+        if (!el('use-card')) return;
+
+        try {
+            const res = await fetch('/api/upkeep/use', { headers: { Accept: 'application/json' } });
+            const out = await res.json().catch(() => ({}));
+
+            if (!res.ok) throw new Error(out.error || `${res.status}`);
+
+            use = out;
+            drawUse();
+        } catch (err) {
+            sayUse(T('writing.failed', { why: err.message }), true);
+        }
+    }
+
+    async function forget() {
+        const button = el('use-forget');
+
+        // Asked once more on the page, like stopping a leftover.
+        if (!button.dataset.sure) {
+            button.dataset.sure = '1';
+            button.textContent = T('use.forgetSure');
+
+            return;
+        }
+
+        delete button.dataset.sure;
+        button.textContent = T('use.forget');
+        button.disabled = true;
+
+        try {
+            const res = await fetch('/api/upkeep/use/forget', { method: 'POST', headers: { Accept: 'application/json' } });
+            const out = await res.json().catch(() => ({}));
+
+            if (!res.ok) throw new Error(out.error || `${res.status}`);
+
+            await loadUse();
+            sayUse(T('use.forgotten'));
+        } catch (err) {
+            sayUse(T('writing.failed', { why: err.message }), true);
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    function redraw() {
+        const button = el('use-forget');
+
+        if (button) {
+            delete button.dataset.sure;
+            button.textContent = T('use.forget');
+        }
+
+        drawExtras();
+        drawUse();
+    }
+
+    function wire() {
+        if (el('use-forget')) el('use-forget').addEventListener('click', forget);
+
+        // Whenever either page is opened, by the side list or by the arrows.
+        for (const item of document.querySelectorAll('[data-view="updates"], [data-view="system"], #stage-next, #stage-prev')) {
+            if (item.tagName === 'BUTTON') {
+                item.addEventListener('click', () => {
+                    loadExtras();
+                    loadUse();
+                });
+            }
+        }
+
+        window.addEventListener('pn-language', redraw);
+
+        loadExtras();
+        loadUse();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', wire);
+    } else {
+        wire();
+    }
+}());

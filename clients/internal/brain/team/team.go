@@ -264,7 +264,7 @@ func BuiltIn() []Agent {
 			},
 			Brief: "Look at the code before changing it. Change the least that will do. " +
 				"If a command would change something outside the project, say so first. " +
-				"When the user asks Claude something, use ask_claude with only the files they named.",
+				"When the user asks Claude something, use ask_coding_agent with the action question and only the files they named.",
 		},
 		{
 			Name: "game_developer", Title: "Game developer", BuiltIn: true,
@@ -429,7 +429,7 @@ func BuiltIn() []Agent {
 			},
 			Never: []string{"run_command", "send_email", "send_draft", "edit_file"},
 			Brief: "Translate the meaning as a native speaker would write it, in the same register. " +
-				"Use translate_document for files so the layout survives, never retype a document. " +
+				"Use translate for files so the layout survives, never retype a document. " +
 				"Follow the glossary; report every term, number or link the check says was not kept, " +
 				"and fix it. Proofread a translation into English or Bulgarian before handing it over.",
 		},

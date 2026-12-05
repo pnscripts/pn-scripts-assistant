@@ -1302,6 +1302,22 @@ var migrations = []string{
 	`
 	ALTER TABLE reminders ADD COLUMN asked_by TEXT NOT NULL DEFAULT '';
 	`,
+
+	/*
+	 * 40: how many times each built-in tool was called, by day (1.5.0).
+	 * A name from the program's own list and a number, nothing else: no
+	 * arguments, no result, no conversation. Never sent anywhere. See
+	 * tooluse.go.
+	 */
+	`
+	CREATE TABLE IF NOT EXISTS tool_use (
+		name    TEXT NOT NULL,
+		through TEXT NOT NULL DEFAULT '',
+		day     TEXT NOT NULL,
+		times   INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (name, through, day)
+	);
+	`,
 }
 
 /*

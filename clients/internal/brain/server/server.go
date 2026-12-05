@@ -474,6 +474,13 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	 * Each piece was checked somewhere and nothing asked the question once.
 	 */
 	s.mux.HandleFunc("GET /api/upkeep", s.handleUpkeep)
+
+	// More tools (the groups that are off until asked for) and the local
+	// count of calls by tool. See extras.go.
+	s.mux.HandleFunc("GET /api/extras", s.handleExtras)
+	s.mux.HandleFunc("POST /api/extras", s.handleExtraSet)
+	s.mux.HandleFunc("GET /api/upkeep/use", s.handleToolUse)
+	s.mux.HandleFunc("POST /api/upkeep/use/forget", s.handleToolUseForget)
 	s.mux.HandleFunc("POST /api/upkeep/self", s.handleSelfUpdate)
 	s.mux.HandleFunc("POST /api/upkeep/notice", s.handleUpdateNotice)
 

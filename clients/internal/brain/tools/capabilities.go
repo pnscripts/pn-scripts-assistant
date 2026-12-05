@@ -163,7 +163,6 @@ var serves = map[string][]string{
 	"remove_a_part":             {"machine_upkeep"},
 	"install_a_model":           {"machine_upkeep"},
 	"list_models":               {"machine_upkeep"},
-	"check_for_updates":         {"machine_upkeep"},
 	"brain_copies":              {"machine_upkeep"},
 	"put_it_back":               {"machine_upkeep"},
 	"change_a_setting":          {"machine_upkeep"},
@@ -231,6 +230,12 @@ func (r *Registry) ForCapabilities(capabilities []string) []string {
  * make which file you had to read depend on which tool it was.
  */
 func (r *Registry) Serving(name string) []string {
+	// A merged tool serves what its parts serve (see front.Serves): asked
+	// first, because a part may share the merged tool's name.
+	if tool, ok := r.Shown(name); ok && IsMerged(tool) {
+		return tool.(Serves).Serves()
+	}
+
 	if tool, ok := r.Get(name); ok {
 		if serving, ok := tool.(Serves); ok {
 			if own := serving.Serves(); len(own) > 0 {

@@ -1,6 +1,6 @@
 # Looking after this computer
 
-Open **System**: the card **Looking after this computer** looks at the
+Open **What it runs on**: the card **Looking after this computer** looks at the
 machine itself each time it is opened, or when you press **Look again**. You
 can also ask: "can I restart now?", "is anything left running?".
 
@@ -33,8 +33,8 @@ small web server, started by the assistant, or whose starter has gone, and
 running for at least half an hour. Your own programs, anything started in a
 terminal and other users' processes are never listed. **Stop** asks once
 more on the page, then asks the process to stop and, only if it does not
-within five seconds, ends it. In a conversation the same is asked before it
-is done.
+within five seconds, ends it. In a conversation the assistant lists what is
+left running and stops nothing: stopping is done with that button, by you.
 
 ## After a power cut
 When the assistant was not closed (a power cut, a crash), the card says

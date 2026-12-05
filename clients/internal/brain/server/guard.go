@@ -205,6 +205,10 @@ var onThisComputerOnly = []string{
 	"/api/outside/connect",
 
 	"/api/desk/enter", // the window's key is given to the window, here
+
+	// The groups of tools that are off until switched on: decided at the
+	// computer they would act on, never from a device elsewhere.
+	"/api/extras",
 }
 
 func hereOnly(path string) bool {

@@ -125,6 +125,18 @@ type Config struct {
 	TurnedOff []string
 
 	/*
+	 * Extras are the groups of tools switched on, by id (see tools.Extras).
+	 *
+	 * The opposite of TurnedOff, and for the opposite reason: these are the
+	 * things most people never need, or that reach furthest (clicking and
+	 * typing on the screen, a browser signed in as its owner, root), so
+	 * they are off until asked for. Empty on a new installation. A brain
+	 * that had already used a group before 1.5.0 has it switched on at the
+	 * first start, so an upgrade takes nothing away.
+	 */
+	Extras []string
+
+	/*
 	 * ProfileToHosted is whether what you have written about yourself may go
 	 * to a paid service.
 	 *
@@ -834,6 +846,16 @@ func LoadFrom(path string) (Config, error) {
 		}
 	}
 
+	if v := get("BRAIN_EXTRAS"); v != "" {
+		cfg.Extras = nil
+
+		for _, id := range strings.Split(v, ",") {
+			if id = strings.ToLower(strings.TrimSpace(id)); id != "" {
+				cfg.Extras = append(cfg.Extras, id)
+			}
+		}
+	}
+
 	if v := get("BRAIN_ALWAYS_LISTEN"); v != "" {
 		cfg.AlwaysListen = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
 	}
@@ -1058,6 +1080,8 @@ func (c Config) Save(root string) error {
 	b.WriteString("BRAIN_ALWAYS_SPEAK=" + boolText(c.AlwaysSpeak) + "\n")
 	b.WriteString("BRAIN_ALWAYS_LISTEN=" + boolText(c.AlwaysListen) + "\n")
 	b.WriteString("BRAIN_TURNED_OFF=" + strings.Join(c.TurnedOff, ",") + "\n")
+	b.WriteString("# Groups of tools switched on in Settings, under More tools. Empty: none.\n")
+	b.WriteString("BRAIN_EXTRAS=" + strings.Join(c.Extras, ",") + "\n")
 	b.WriteString("OLLAMA_FAST_MODEL=" + c.FastModel + "\n\n")
 
 	b.WriteString("MAIL_HOST=" + c.MailHost + "\n")

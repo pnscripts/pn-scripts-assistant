@@ -86,7 +86,7 @@ func (TodoTool) Cues() []string { return planCues }
 func (TodoTool) Description() string {
 	return "Keep the owner's to-do lists: add an item (to a named list such as shopping, home or work, " +
 		"optionally due on a day), tick one off as done, undo that, or remove it. Items are named by " +
-		"their number from list_todos, or by a few of their words. For things with an hour use the diary " +
+		"their number in the list, or by a few of their words. For things with an hour use the diary " +
 		"or a reminder instead."
 }
 
@@ -98,7 +98,7 @@ func (TodoTool) Parameters() json.RawMessage {
 			"text": {"type": "string", "description": "The item, for add; or words of it, to find one"},
 			"list": {"type": "string", "description": "Which list: shopping, home, work… Empty is the general list."},
 			"due": {"type": "string", "description": "When it is due, for add: today, tomorrow, friday, 2026-11-03"},
-			"id": {"type": "integer", "description": "The item's number from list_todos"}
+			"id": {"type": "integer", "description": "The item's number, as the list shows it"}
 		},
 		"required": ["action"]
 	}`)
@@ -216,7 +216,7 @@ func (t TodoTool) find(a todoArgs) (store.Todo, error) {
 
 	words := strings.ToLower(strings.TrimSpace(a.Text))
 	if words == "" {
-		return store.Todo{}, errors.New("say which item: its number from list_todos, or its words")
+		return store.Todo{}, errors.New("say which item: its number in the list, or its words")
 	}
 
 	var found []store.Todo
@@ -560,7 +560,7 @@ func (t WhatIsNext) Execute(ctx context.Context, raw json.RawMessage) (string, e
 
 		for i, item := range agenda.Undated {
 			if i == 8 {
-				fmt.Fprintf(&b, "- and %d more (list_todos)\n", n-8)
+				fmt.Fprintf(&b, "- and %d more (todo, action list)\n", n-8)
 
 				break
 			}
@@ -633,7 +633,7 @@ func (ReadCalendar) LeavesTheMachine() bool { return true }
 
 func (ReadCalendar) Description() string {
 	return "Read the owner's online calendar (CalDAV: Nextcloud, Fastmail, iCloud and others): what is on " +
-		"from a day for a number of days. what_is_next already includes it; use this for a calendar question " +
+		"from a day for a number of days. calendar_read already includes it; use this for a calendar question " +
 		"about further ahead or a specific period."
 }
 
@@ -722,7 +722,7 @@ func (WriteCalendar) LeavesTheMachine() bool { return true }
 func (WriteCalendar) Description() string {
 	return "Put a new appointment in the owner's online calendar, where their phone and anybody they " +
 		"share it with will see it. Never changes or deletes anything there. For the assistant's own diary " +
-		"use put_in_the_diary."
+		"use calendar_write."
 }
 
 func (WriteCalendar) Parameters() json.RawMessage { return PutInTheDiary{}.Parameters() }

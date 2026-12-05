@@ -422,6 +422,26 @@ against the code on 9 November 2026.
 
 ## Safety and privacy
 
+- **More tools are off until you switch them on (from 1.5.0).** Nine
+  groups under System, More tools. The switch decides what the model is
+  offered and may run; the pages that belong to a group (Organisation,
+  Invoices & VAT, Learning) work whether it is on or off. A group stays on after the
+  upgrade only if this brain's own record shows one of its tools was asked
+  for or run before: a brain whose record was emptied, or that used a group
+  only through its page, starts with it off. A program on this computer and
+  a paired device cannot switch a group on, and neither can a conversation.
+- **The count of calls holds names and numbers, and is as readable as the
+  record.** It is sent nowhere, but like "What I did" it can be read by
+  programs on this computer and by paired devices. It says which built-in
+  tools were called and how often, by day; skills and integrations are
+  counted together under one word each. "Empty the count" deletes it. It
+  travels with a copy of the brain that you make.
+- **The older tool names are kept through the 1.x versions and are planned
+  to go in 2.0.0.** A skill or a rule that names `list_todos` or `remind_me` still
+  works until then. A standing permission
+  you gave for an older name (for example always allowing
+  `put_in_the_diary`) still applies, because a call is carried out under
+  that name whichever way the model asked for it.
 - **Goal mode** works on its own and asks only before paying, sending or
   publishing in your name, deleting outside the goal's folder, changing the
   whole system, and before opening a protected file (keys, passwords, the

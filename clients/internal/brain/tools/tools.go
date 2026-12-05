@@ -90,10 +90,24 @@ type Registry struct {
 	mu      sync.RWMutex
 	byName  map[string]Tool
 	version int64
+
+	// merged are the tools that are several older ones under one name; see
+	// merged.go. Kept beside byName because a merged tool may carry the name
+	// of one of its own parts (todo, translate).
+	merged map[string]Merged
+
+	// quiet are names that still work when called and are no longer offered:
+	// the parts of a merged tool, kept as aliases for one version.
+	quiet map[string]bool
+
+	// hidden are names switched off: neither offered nor run, until their
+	// owner switches their group on in Settings. See extras.go.
+	hidden map[string]bool
 }
 
 func NewRegistry(tools ...Tool) *Registry {
-	r := &Registry{byName: map[string]Tool{}}
+	r := &Registry{byName: map[string]Tool{}, merged: map[string]Merged{},
+		quiet: map[string]bool{}, hidden: map[string]bool{}}
 
 	for _, t := range tools {
 		if t != nil {
@@ -162,24 +176,83 @@ func (r *Registry) Version() int64 {
 	return r.version
 }
 
+/*
+ * Get is the tool registered under a name: the one that runs.
+ *
+ * A name that is only a merged tool's (calendar_read) gives the merged tool,
+ * so anything that looks a name up finds what the model was shown. A call is
+ * resolved with For, which reads its arguments.
+ */
 func (r *Registry) Get(name string) (Tool, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	t, ok := r.byName[name]
+	if t, ok := r.byName[name]; ok {
+		return t, true
+	}
 
-	return t, ok
+	if m, ok := r.merged[name]; ok {
+		return r.frontLocked(m)
+	}
+
+	return nil, false
 }
 
-// All returns the tools in a stable order, so the model sees the same list
-// every time and its behaviour does not drift with map iteration.
+/*
+ * All returns the tools that are offered, in a stable order, so the model
+ * sees the same list every time and its behaviour does not drift with map
+ * iteration.
+ *
+ * Offered is not the same as registered since 1.5.0: a part of a merged tool
+ * is reached through the merged one, and a tool in a group that is switched
+ * off is not reached at all. See Callable for what can run.
+ */
 func (r *Registry) All() []Tool {
 	r.mu.RLock()
 
 	out := make([]Tool, 0, len(r.byName))
 
-	for _, t := range r.byName {
+	for name, t := range r.byName {
+		if r.quiet[name] || r.hidden[name] {
+			continue
+		}
+
+		if _, front := r.merged[name]; front {
+			continue
+		}
+
 		out = append(out, t)
+	}
+
+	for _, m := range r.merged {
+		if front, ok := r.frontLocked(m); ok {
+			out = append(out, front)
+		}
+	}
+
+	r.mu.RUnlock()
+
+	sort.Slice(out, func(i, j int) bool { return out[i].Name() < out[j].Name() })
+
+	return out
+}
+
+/*
+ * Callable is every tool that can run now, under the name it runs by: the
+ * parts of merged tools included, the merged fronts and the switched-off
+ * groups left out. What somebody gives a standing permission for is one of
+ * these, because a call is always carried out, asked about and recorded
+ * under its part's name.
+ */
+func (r *Registry) Callable() []Tool {
+	r.mu.RLock()
+
+	out := make([]Tool, 0, len(r.byName))
+
+	for name, t := range r.byName {
+		if !r.hidden[name] {
+			out = append(out, t)
+		}
 	}
 
 	r.mu.RUnlock()

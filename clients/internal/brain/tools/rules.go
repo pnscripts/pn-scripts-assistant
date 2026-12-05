@@ -35,7 +35,7 @@ func (KeepARule) Description() string {
 	return "Keep a standing instruction as one of the user's rules, followed in everything from now on: " +
 		"something to always do, never do, or ask about first. Use when told to make something a rule, or " +
 		"to always or never do something from now on. Write the rule in the user's own words. Not for " +
-		"procedures (remember_how_to_do_this) or facts about the user."
+		"procedures (teach with the action procedure) or facts about the user."
 }
 
 func (KeepARule) Parameters() json.RawMessage {

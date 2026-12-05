@@ -95,6 +95,23 @@ It is one line in the settings file, empty until you write in it:
 BRAIN_TURNED_OFF=godot,service:openai
 ```
 
+## Switching more tools on
+
+Some groups of tools are off until you ask for them (from 1.5.0): projects,
+hiring and games; originality checks; invoices and VAT; lessons and quizzes;
+subtitles; pictures and video; controlling the computer; a browser signed in
+as you; administrator rights. Switch one on under **System**, in the card
+**More tools**. It is one line in the settings file, empty on a new
+installation:
+
+```
+BRAIN_EXTRAS=computer,pictures
+```
+
+The names are `development`, `originality`, `books`, `study`, `subtitles`,
+`pictures`, `computer`, `browser` and `admin`. Nothing said in a
+conversation changes this line.
+
 ## Settings that live in the environment
 
 For the few things that have to be decided before the program starts:

@@ -116,7 +116,8 @@ func (t InBackground) Execute(_ context.Context, raw json.RawMessage) (string, e
 		return "", err
 	}
 
-	tool, known := registry.Get(a.Tool)
+	// A merged tool is resolved to its part first, like a call in a turn.
+	tool, known := registry.For(a.Tool, a.Arguments)
 	if !known {
 		return "", fmt.Errorf("there is no tool called %q", a.Tool)
 	}
