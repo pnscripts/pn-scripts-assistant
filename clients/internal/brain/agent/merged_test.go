@@ -256,7 +256,7 @@ func TestWhatIsSwitchedOffIsHiddenAndRefused(t *testing.T) {
 	told := false
 
 	for _, m := range model.seen[len(model.seen)-1].Messages {
-		if m.Role == llm.RoleTool && strings.Contains(m.Content, "switched off") && strings.Contains(m.Content, "Settings") {
+		if m.Role == llm.RoleTool && strings.Contains(m.Content, "switched off") && strings.Contains(m.Content, "System page, under More tools") {
 			told = true
 		}
 	}

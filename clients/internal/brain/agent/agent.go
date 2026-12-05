@@ -1016,7 +1016,7 @@ func (l *Loop) RunBrief(
 			 */
 			if l.Registry.Hidden(call.Name) {
 				messages = append(messages, toolResult(call,
-					"That is switched off on this computer. Its owner can switch it on in Settings, "+
+					"That is switched off on this computer. Its owner can switch it on on the System page, "+
 						"under More tools; it cannot be switched on from a conversation. Say so."))
 
 				continue

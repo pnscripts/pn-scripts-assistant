@@ -1080,7 +1080,7 @@ func (c Config) Save(root string) error {
 	b.WriteString("BRAIN_ALWAYS_SPEAK=" + boolText(c.AlwaysSpeak) + "\n")
 	b.WriteString("BRAIN_ALWAYS_LISTEN=" + boolText(c.AlwaysListen) + "\n")
 	b.WriteString("BRAIN_TURNED_OFF=" + strings.Join(c.TurnedOff, ",") + "\n")
-	b.WriteString("# Groups of tools switched on in Settings, under More tools. Empty: none.\n")
+	b.WriteString("# Groups of tools switched on on the System page, under More tools. Empty: none.\n")
 	b.WriteString("BRAIN_EXTRAS=" + strings.Join(c.Extras, ",") + "\n")
 	b.WriteString("OLLAMA_FAST_MODEL=" + c.FastModel + "\n\n")
 
