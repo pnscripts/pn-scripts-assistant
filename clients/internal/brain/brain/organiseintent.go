@@ -46,6 +46,23 @@ var projectAsk = regexp.MustCompile(`(?i)^\s*(?:(?:hey|hi|ok|okay)[\s,]+(?:\p{L}
 	`(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?` +
 	`(?:make|build|create|write|develop|start|help\s+me\s+(?:plan|build|make|write))\s+(?:me\s+|us\s+)?(.+)$`)
 
+// organisingIsOff is whether the group that holds hiring and projects is
+// switched off.
+func (b *Brain) organisingIsOff() bool {
+	return b.Agent != nil && b.Agent.Registry != nil &&
+		(b.Agent.Registry.Hidden("confirm_hire") || b.Agent.Registry.Hidden("start_project"))
+}
+
+// organisingOffSaid is the answer to a hire or a project asked for while
+// that group is off: where it is switched on, and that nothing was started.
+func (b *Brain) organisingOffSaid() string {
+	return tools.Say(strings.ToLower(strings.TrimSpace(b.Cfg.Language)),
+		"Hiring experts and starting projects are switched off on this computer, so nothing was proposed or started. "+
+			"You can switch on \"Projects, hiring and games\" on the System page, under More tools, and ask again.",
+		"Наемането на специалисти и започването на проекти са изключени на този компютър, затова нищо не е предложено и нищо не е започнато. "+
+			"Можете да включите „Проекти, наемане и игри“ на страницата „Система“, в „Още инструменти“, и да попитате отново.")
+}
+
 // affirmative is a short yes, in either language — or a few of them run
 // together, "yes, start it", "yes please".
 var affirmative = regexp.MustCompile(`(?i)^\s*(?:(?:yes|yeah|yep|ok|okay|sure|go ahead|go|do it|start it|start|approve|` +
@@ -54,6 +71,29 @@ var affirmative = regexp.MustCompile(`(?i)^\s*(?:(?:yes|yeah|yep|ok|okay|sure|go
 // handleOrganising answers what it recognises, and says whether it did.
 func (b *Brain) handleOrganising(ctx context.Context, conversationID int64, message string) (string, []agent.Pending, bool) {
 	if b.Tasks == nil || b.Engines == nil {
+		return "", nil, false
+	}
+
+	/*
+	 * Hiring and projects are a group that is off until its owner switches
+	 * it on (1.5.0, tools.Extras). These sentences are answered before the
+	 * model and put confirm_hire and start_project in front of their owner,
+	 * so they are a way to that group that the model's list never was: with
+	 * the group off, asking for a hire or a project is told where it is
+	 * switched on, and a "yes" confirms nothing that was proposed earlier
+	 * (found by the review of 1.5.0).
+	 */
+	if b.organisingIsOff() {
+		if hireAsk.MatchString(message) {
+			return b.organisingOffSaid(), nil, true
+		}
+
+		if projectAsk.MatchString(message) {
+			if kind, _ := kindWords(message); kind {
+				return b.organisingOffSaid(), nil, true
+			}
+		}
+
 		return "", nil, false
 	}
 

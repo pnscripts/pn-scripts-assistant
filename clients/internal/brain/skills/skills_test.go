@@ -212,3 +212,31 @@ func TestForgettingOneTwiceIsNotAnError(t *testing.T) {
 		t.Errorf("deleting it a second time failed: %v", err)
 	}
 }
+
+// Every kind of skill says it is a skill, so the count of calls keeps all
+// of them under one word and never under a name its owner chose: the one
+// taught here, a playbook the program ships, and one from the pack.
+func TestEveryKindOfSkillSaysItIsOne(t *testing.T) {
+	kinds := map[string]Skill{
+		"taught": {Name: "how_i_pay_my_therapist", When: "when paying", How: "the steps"},
+	}
+
+	if built, err := Builtin(); err == nil && len(built) > 0 {
+		kinds["playbook"] = built[0]
+	}
+
+	if pack, err := Pack(); err == nil && len(pack) > 0 {
+		kinds["pack"] = pack[0]
+	}
+
+	if len(kinds) != 3 {
+		t.Fatalf("only %d kinds of skill were found", len(kinds))
+	}
+
+	for kind, skill := range kinds {
+		said, ok := AsTool(skill).(interface{ ASkill() bool })
+		if !ok || !said.ASkill() {
+			t.Errorf("a %s skill (%s) does not say it is a skill", kind, skill.Name)
+		}
+	}
+}

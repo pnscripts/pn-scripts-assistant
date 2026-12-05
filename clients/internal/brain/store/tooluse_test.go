@@ -162,7 +162,7 @@ func TestTheCountWorksOnASealedBrain(t *testing.T) {
 	}
 }
 
-func TestWhichToolsWereRunBeforeIsAskedOnce(t *testing.T) {
+func TestWhichToolsWereRunBeforeIsReadFromBothRecords(t *testing.T) {
 	d, err := Open(filepath.Join(t.TempDir(), "brain.sqlite"))
 	if err != nil {
 		t.Fatal(err)
@@ -180,26 +180,33 @@ func TestWhichToolsWereRunBeforeIsAskedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	names := []string{"click", "type_text", "vat_summary", "lesson", "no such; tool"}
-
-	ran, first, err := d.ToolsRunBeforeOnce("test: once", names)
-	if err != nil || !first {
-		t.Fatalf("first = %v, %v", first, err)
+	ran, err := d.ToolsRunBefore([]string{"click", "type_text", "vat_summary", "lesson", "no such; tool"})
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	if !ran["click"] || !ran["vat_summary"] || ran["type_text"] || ran["lesson"] || len(ran) != 2 {
 		t.Errorf("ran is %v", ran)
 	}
 
-	// Asked again it says nothing: a group its owner switched off afterwards
-	// must not come back on at the next start.
-	ran, first, err = d.ToolsRunBeforeOnce("test: once", names)
-	if err != nil || first || len(ran) != 0 {
-		t.Errorf("the second time: %v, %v, %v", ran, first, err)
+	// The once is the caller's to mark, after it has acted on the answer.
+	const chore = "test: once"
+
+	if done, err := d.ChoreDone(chore); err != nil || done {
+		t.Fatalf("done before it was marked: %v, %v", done, err)
 	}
 
-	// Another chore is another question.
-	if _, first, _ := d.ToolsRunBeforeOnce("test: another", names); !first {
+	for range 2 {
+		if err := d.MarkChore(chore); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if done, err := d.ChoreDone(chore); err != nil || !done {
+		t.Errorf("not done after it was marked: %v, %v", done, err)
+	}
+
+	if done, _ := d.ChoreDone("test: another"); done {
 		t.Error("a chore with another name was taken for this one")
 	}
 }

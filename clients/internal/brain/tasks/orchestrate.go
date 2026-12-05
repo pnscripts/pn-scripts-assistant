@@ -443,6 +443,12 @@ func (c *Conductor) act(ctx context.Context, task *store.Task, t *turn) (agent.R
 		return agent.Result{}, fmt.Errorf("this build cannot %s a game: it has no %s", action, name)
 	}
 
+	// The group it is in was switched off (1.5.0, tools.Extras): a project
+	// already under way stops using it too, and says why.
+	if c.Agent.Registry.Hidden(name) {
+		return agent.Result{}, fmt.Errorf("%s is switched off: its owner switches \"Projects, hiring and games\" on under System, More tools", name)
+	}
+
 	args, _ := json.Marshal(map[string]string{"project": task.Project, "what": what})
 	confined := agent.Confined(ctx, t.brief.Within)
 

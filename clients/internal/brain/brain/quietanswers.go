@@ -117,6 +117,11 @@ func (b *Brain) stillAnswersItself(inv store.Invocation) string {
 		return "the tool no longer exists"
 	}
 
+	// Its group was switched off since it was asked (1.5.0).
+	if b.Agent.Registry.Hidden(inv.Tool) {
+		return "its tool has been switched off since"
+	}
+
 	args := json.RawMessage(inv.Arguments)
 
 	q, ok := tool.(tools.QuietHolding)

@@ -2396,14 +2396,13 @@ func (l *Loop) count(ran tools.Tool, called string) {
 
 	name, through := ran.Name(), called
 
-	switch {
-	case l.isSkill(name):
+	// Any skill: the pack's, a playbook, one read from a folder and one its
+	// owner taught it. Then anything else added at run time, which is an
+	// integration's tool.
+	if skill, ok := ran.(interface{ ASkill() bool }); ok && skill.ASkill() {
 		name, through = store.CountedSkill, ""
-
-	default:
-		if _, runtime := ran.(tools.Replaceable); runtime {
-			name, through = store.CountedIntegration, ""
-		}
+	} else if _, runtime := ran.(tools.Replaceable); runtime {
+		name, through = store.CountedIntegration, ""
 	}
 
 	if err := l.DB.CountToolUse(name, through); err != nil && l.Log != nil {
@@ -2985,6 +2984,17 @@ func (l *Loop) onesOwn(only []string, name string) bool {
 	}
 
 	for _, merged := range l.Registry.MergedOver(name) {
+		/*
+		 * A merged name that is also a tool that runs (translate, todo)
+		 * means that tool where a list names it: an expert given
+		 * "translate" in 1.4.1 was given the one that reads a text, and is
+		 * not given the one that writes a file because the two now share a
+		 * name (found by the review of 1.5.0).
+		 */
+		if l.Registry.RunsByItself(merged) {
+			continue
+		}
+
 		if tools.Listed(only, merged) {
 			return true
 		}
@@ -2999,8 +3009,9 @@ func (l *Loop) neverFor(never []string, name string) bool {
 	}
 
 	for _, merged := range l.Registry.MergedOver(name) {
-		// The part that shares the merged tool's name is named by itself.
-		if merged != name && listed(never, merged) {
+		// A merged name that is also a tool that runs names that tool, as
+		// it did before the merge: see onesOwn.
+		if !l.Registry.RunsByItself(merged) && listed(never, merged) {
 			return true
 		}
 	}
@@ -3060,7 +3071,9 @@ func (l *Loop) without(specs []llm.ToolSpec, never []string) []llm.ToolSpec {
 			}
 		}
 
-		if !dropped && !listed(never, spec.Name) {
+		// Named itself: dropped whole when the name is only a merged
+		// tool's, and by its parts when the name is also a part.
+		if !dropped && !(listed(never, spec.Name) && !l.Registry.RunsByItself(spec.Name)) {
 			out = append(out, spec)
 		}
 	}

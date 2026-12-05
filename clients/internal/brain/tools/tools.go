@@ -142,6 +142,19 @@ func (r *Registry) Register(t Tool) error {
 		}
 	}
 
+	/*
+	 * Nor may something added at run time take a merged tool's name
+	 * (1.5.0): a skill called "remind" would register and then never be
+	 * offered, because the name is shown as the merged tool and a call of
+	 * it goes to a part. Refused, so that its owner is told, rather than
+	 * kept and silently never used.
+	 */
+	if _, merged := r.merged[name]; merged {
+		if _, runtime := t.(Replaceable); runtime {
+			return fmt.Errorf("%q is already the name of something built in", name)
+		}
+	}
+
 	r.byName[name] = t
 	r.version++
 

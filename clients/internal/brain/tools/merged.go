@@ -432,13 +432,20 @@ func (f front) SummarizeIn(args json.RawMessage, lang string) string {
 	return f.m.Name + Say(lang, ": no action given", ": не е посочено действие")
 }
 
-func (f front) Execute(ctx context.Context, args json.RawMessage) (string, error) {
-	part, ok := f.registry.pick(f.m, args)
-	if !ok {
-		return "", fmt.Errorf("%s needs an action, one of: %s", f.m.Name, strings.Join(f.actions(), ", "))
-	}
-
-	return part.Execute(ctx, args)
+/*
+ * Execute never carries anything out: it says what the actions are.
+ *
+ * A call is resolved to its part with Registry.For before anything looks at
+ * it, and it is the part that is asked about and run. The merged tool is
+ * what comes back only when no part could be made out, and then there is
+ * nothing to run. It used to pick again here and run what it found, which
+ * is a second look at the registry after the first one was judged: a part
+ * registered in between (an online calendar set up while a turn waited)
+ * would have run without the question its own name always asks (found by
+ * the review of 1.5.0).
+ */
+func (f front) Execute(context.Context, json.RawMessage) (string, error) {
+	return "", fmt.Errorf("%s needs an action, one of: %s", f.m.Name, strings.Join(f.actions(), ", "))
 }
 
 /*
@@ -530,6 +537,17 @@ func (r *Registry) MergedOver(part string) []string {
 	sort.Strings(out)
 
 	return out
+}
+
+// RunsByItself is whether a name is a tool that runs, as against a name
+// that only a merged tool carries (calendar_read).
+func (r *Registry) RunsByItself(name string) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	_, ok := r.byName[name]
+
+	return ok
 }
 
 // Shown is the tool the model is shown under a name: the merged one where

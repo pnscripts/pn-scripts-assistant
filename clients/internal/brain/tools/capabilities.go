@@ -200,8 +200,16 @@ func (r *Registry) ForCapabilities(capabilities []string) []string {
 
 	found := map[string]bool{}
 
-	for _, tool := range r.All() {
-		for _, c := range r.Serving(tool.Name()) {
+	/*
+	 * By the names tools run by (Callable), never by a merged name: every
+	 * list of tools in the program (an expert's own, a job's, a task's
+	 * limit) is written in those names and compared with the others
+	 * exactly, and a call carries its part's name by the time a list is
+	 * asked about it. The turn is offered the merged tool for any part
+	 * named here; see agent.Loop.onlyThese.
+	 */
+	for _, tool := range r.Callable() {
+		for _, c := range r.servingOf(tool) {
 			if wanted[c] {
 				found[tool.Name()] = true
 
@@ -245,6 +253,18 @@ func (r *Registry) Serving(name string) []string {
 	}
 
 	return serves[name]
+}
+
+// servingOf is what one tool that runs is for: its own answer when it is
+// asked at run time, otherwise the table.
+func (r *Registry) servingOf(tool Tool) []string {
+	if serving, ok := tool.(Serves); ok {
+		if own := serving.Serves(); len(own) > 0 {
+			return own
+		}
+	}
+
+	return serves[tool.Name()]
 }
 
 // ServedBy is the table alone, for anything that wants to read the mapping

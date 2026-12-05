@@ -438,6 +438,11 @@ func (t asTool) Cues() []string {
 // one word of what they are for.
 func (t asTool) IsSkill() bool { return t.skill.Pack || t.skill.Imported != "" }
 
+// ASkill says this is a skill of any kind, the owner's own and the
+// program's playbooks included: what the count of calls keeps under one
+// word, because a skill's name is its owner's (agent.Loop.count).
+func (t asTool) ASkill() bool { return true }
+
 func notALetter(r rune) bool {
 	return !(r >= 'a' && r <= 'z') && !(r >= '0' && r <= '9') && r < 128
 }

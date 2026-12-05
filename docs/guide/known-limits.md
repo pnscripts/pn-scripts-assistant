@@ -424,12 +424,21 @@ against the code on 9 November 2026.
 
 - **More tools are off until you switch them on (from 1.5.0).** Nine
   groups under System, More tools. The switch decides what the model is
-  offered and may run; the pages that belong to a group (Organisation,
-  Invoices & VAT, Learning) work whether it is on or off. A group stays on after the
+  offered and may run; the Invoices & VAT and Learning pages work whether
+  their group is on or off, and so does the Organisation page, but work
+  started there (a hire, a project, a goal) cannot use the group's tools
+  while it is off; the page says so. A group stays on after the
   upgrade only if this brain's own record shows one of its tools was asked
   for or run before: a brain whose record was emptied, or that used a group
-  only through its page, starts with it off. A program on this computer and
-  a paired device cannot switch a group on, and neither can a conversation.
+  only through its page, starts with it off. A conversation and a paired
+  device cannot switch a group on, and a program on this computer cannot do
+  it through the assistant; the switch is the line `BRAIN_EXTRAS` in the
+  settings file, which, like every setting there, a program running as you
+  could edit, and which is read when the assistant starts. A skill you
+  taught it under a name that is now a built-in tool's (`remind`, `install`,
+  `teach`, `taught`, `read_mail`, `send_mail`, `calendar_read`,
+  `calendar_write`, `voice_status`, `voice_setup`, `machine_status`,
+  `machine_needs`) is no longer offered until you rename it.
 - **The count of calls holds names and numbers, and is as readable as the
   record.** It is sent nowhere, but like "What I did" it can be read by
   programs on this computer and by paired devices. It says which built-in

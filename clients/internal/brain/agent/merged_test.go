@@ -469,7 +469,16 @@ func TestAMergedToolIsCuedByItsPartsWordsAndTheHousekeepingOnes(t *testing.T) {
 type skillLike struct{ part }
 
 func (skillLike) IsSkill() bool   { return true }
+func (skillLike) ASkill() bool    { return true }
 func (skillLike) AddedAtRunTime() {}
+
+// taughtLike is a skill its owner taught it: a skill, and not one of the
+// many (skills.asTool.IsSkill is false for it).
+type taughtLike struct{ part }
+
+func (taughtLike) IsSkill() bool   { return false }
+func (taughtLike) ASkill() bool    { return true }
+func (taughtLike) AddedAtRunTime() {}
 
 // integrationLike is a tool added at run time that is not a skill.
 type integrationLike struct{ part }
@@ -487,6 +496,11 @@ func TestCallsAreCountedByNameAndNothingElse(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A skill its owner taught it is a skill too, under the same word.
+	if err := loop.Registry.Register(taughtLike{part{name: "how_i_pay_my_therapist", risk: tools.Safe, ran: ran}}); err != nil {
+		t.Fatal(err)
+	}
+
 	const secret = "the-password-is-hunter2"
 
 	for _, call := range [][2]string{
@@ -496,6 +510,7 @@ func TestCallsAreCountedByNameAndNothingElse(t *testing.T) {
 		{"list_todos", `{}`},                                 // the old name, called directly
 		{"read_file", `{"text":"` + secret + `"}`},
 		{"my_divorce_checklist", `{}`},
+		{"how_i_pay_my_therapist", `{}`},
 		{"mcp_clinic_book_appointment", `{}`},
 		{"no_such_tool", `{"text":"` + secret + `"}`},
 		{"todo", `{"action":"burn"}`},
@@ -517,7 +532,7 @@ func TestCallsAreCountedByNameAndNothingElse(t *testing.T) {
 	for _, u := range used {
 		got[u.Name+"<"+u.Through] = u.Times
 
-		for _, word := range []string{secret, "divorce", "clinic", "no_such_tool"} {
+		for _, word := range []string{secret, "divorce", "clinic", "therapist", "no_such_tool"} {
 			if strings.Contains(u.Name+u.Through+u.First+u.Last, word) {
 				t.Errorf("the count holds %q: %+v", word, u)
 			}
@@ -533,7 +548,7 @@ func TestCallsAreCountedByNameAndNothingElse(t *testing.T) {
 		"add_todo<todo":                1,
 		"list_todos<":                  1,
 		"read_file<":                   1,
-		store.CountedSkill + "<":       1,
+		store.CountedSkill + "<":       2,
 		store.CountedIntegration + "<": 1,
 		"todo<":                        1, // the call with no such action, under the merged name
 	}
@@ -546,5 +561,78 @@ func TestCallsAreCountedByNameAndNothingElse(t *testing.T) {
 		if got[key] != n {
 			t.Errorf("%s counted %d times, want %d (all: %v)", key, got[key], n, got)
 		}
+	}
+}
+
+/*
+ * Where a merged tool shares the name of one of its parts, a list that
+ * names it means that part, as it did before the merge.
+ *
+ * The mail expert was given "translate" in 1.4.1: the tool that reads a
+ * text and answers. translate_document, which writes a file, was not its
+ * tool. Sharing a name must not hand it over.
+ */
+func TestASharedNameInAListMeansThePartItAlwaysMeant(t *testing.T) {
+	ran := &[]string{}
+
+	loop, db := newLoop(t,
+		part{name: "translate", risk: tools.Safe, ran: ran},
+		// Safe here, so that the list is the only thing in its way: with a
+		// tool that asks, "it did not run" would be true for another reason.
+		part{name: "translate_document", risk: tools.Safe, ran: ran},
+		part{name: "read_file", risk: tools.Safe, ran: ran},
+	)
+
+	loop.Registry.Merge(tools.Merged{Name: "translate", Lead: "Translate.", Parts: []tools.Part{
+		{Tool: "translate", Actions: []string{"text"}, Default: true, Says: "a text"},
+		{Tool: "translate_document", Actions: []string{"file"}, Says: "a file"},
+	}})
+
+	only := Brief{WithTools: true, Only: []string{"translate", "read_file"}}
+
+	conv, _ := db.NewConversation("t")
+	model := calling("translate", `{"action":"file","text":"report.docx"}`)
+
+	if _, err := loop.RunBrief(context.Background(), conv, model, nil, only); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := offeredTo(model); got != "read_file,translate" {
+		t.Errorf("offered %s", got)
+	}
+
+	if len(*ran) != 0 {
+		t.Fatalf("an expert given translate wrote a file through the shared name: %v", *ran)
+	}
+
+	// Its own part still runs.
+	conv2, _ := db.NewConversation("t2")
+
+	if _, err := loop.RunBrief(context.Background(), conv2, calling("translate", `{"action":"text","text":"hello"}`), nil, only); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(*ran) != 1 || !strings.HasPrefix((*ran)[0], "translate ") {
+		t.Fatalf("the expert's own part did not run: %v", *ran)
+	}
+
+	// A never-list that names the shared name forbids that part and no
+	// more: the other part is still offered and still runs.
+	*ran = nil
+
+	conv3, _ := db.NewConversation("t3")
+	never := Brief{WithTools: true, Never: []string{"translate"}}
+	model = calling("translate", `{"action":"file","text":"report.docx"}`)
+
+	if _, err := loop.RunBrief(context.Background(), conv3, model, nil, never); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := offeredTo(model); got != "read_file,translate" {
+		t.Errorf("never translate: offered %s, and the file part is not forbidden", got)
+	}
+
+	if len(*ran) != 1 || !strings.HasPrefix((*ran)[0], "translate_document ") {
+		t.Errorf("the part that is not on the never-list did not run: %v", *ran)
 	}
 }

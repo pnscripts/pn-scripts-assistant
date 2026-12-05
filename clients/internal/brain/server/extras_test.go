@@ -259,6 +259,18 @@ func TestTheCountIsShownWithWhereEachNameStands(t *testing.T) {
 		}
 	}
 
+	// Not by a program that is not the window: the count decides what a
+	// later version removes, and is its owner's to empty.
+	if status, said := barePost(t, ts.URL+"/api/upkeep/use/forget", ``); status != http.StatusForbidden || !strings.Contains(said, `"not the window"`) {
+		t.Errorf("emptying without the window's key: %d %s", status, said)
+	}
+
+	getJSON(t, ts.URL+"/api/upkeep/use", &got)
+
+	if got.Total != 7 {
+		t.Fatalf("the count was emptied without the window's key: %d left", got.Total)
+	}
+
 	// Emptied by its owner, from the page.
 	var forgot struct {
 		Forgotten int `json:"forgotten"`

@@ -118,31 +118,17 @@ func (d *DB) ForgetToolUse() (int64, error) {
 }
 
 /*
- * ToolsRunBeforeOnce says which of these tools this brain has ever been
- * asked to run, from the two records every version kept (what was asked
- * for approval, and what was done), once per brain under the name chore.
- * The second answer is false when the chore was already done.
+ * ToolsRunBefore says which of these tools this brain has ever been asked
+ * to run, from the two records every version kept: what was asked for
+ * approval, and what was done.
  *
  * For the first start of 1.5.0: a group of tools somebody already used
- * stays switched on for them.
+ * stays switched on for them. Asked once per brain; the caller says when
+ * that once is over with ChoreDone and MarkChore, after it has acted on the
+ * answer, so that a first start that could not save the settings asks again
+ * at the next one rather than leaving the groups off for good.
  */
-func (d *DB) ToolsRunBeforeOnce(chore string, names []string) (map[string]bool, bool, error) {
-	tx, err := d.sql().Begin()
-	if err != nil {
-		return nil, false, err
-	}
-
-	defer tx.Rollback()
-
-	var done int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM chores WHERE name = ?`, chore).Scan(&done); err != nil {
-		return nil, false, fmt.Errorf("asking whether %s was done: %w", chore, err)
-	}
-
-	if done > 0 {
-		return nil, false, nil
-	}
-
+func (d *DB) ToolsRunBefore(names []string) (map[string]bool, error) {
 	ran := map[string]bool{}
 
 	for _, table := range []string{"tool_invocations", "deeds"} {
@@ -150,8 +136,8 @@ func (d *DB) ToolsRunBeforeOnce(chore string, names []string) (map[string]bool, 
 			var n int
 
 			// The table is one of two written here; the name is an argument.
-			if err := tx.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE tool = ?`, name).Scan(&n); err != nil {
-				return nil, false, fmt.Errorf("reading %s: %w", table, err)
+			if err := d.sql().QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE tool = ?`, name).Scan(&n); err != nil {
+				return nil, fmt.Errorf("reading %s: %w", table, err)
 			}
 
 			if n > 0 {
@@ -160,11 +146,28 @@ func (d *DB) ToolsRunBeforeOnce(chore string, names []string) (map[string]bool, 
 		}
 	}
 
-	now := time.Now().UTC().Format(time.RFC3339)
+	return ran, nil
+}
 
-	if _, err := tx.Exec(`INSERT INTO chores (name, done_at) VALUES (?, ?)`, chore, now); err != nil {
-		return nil, false, fmt.Errorf("recording %s: %w", chore, err)
+// ChoreDone is whether a one-time step has been done on this brain.
+func (d *DB) ChoreDone(chore string) (bool, error) {
+	var done int
+
+	if err := d.sql().QueryRow(`SELECT COUNT(*) FROM chores WHERE name = ?`, chore).Scan(&done); err != nil {
+		return false, fmt.Errorf("asking whether %s was done: %w", chore, err)
 	}
 
-	return ran, true, tx.Commit()
+	return done > 0, nil
+}
+
+// MarkChore writes down that a one-time step is done. Doing it twice is
+// not an error.
+func (d *DB) MarkChore(chore string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	if _, err := d.sql().Exec(`INSERT OR IGNORE INTO chores (name, done_at) VALUES (?, ?)`, chore, now); err != nil {
+		return fmt.Errorf("recording %s: %w", chore, err)
+	}
+
+	return nil
 }

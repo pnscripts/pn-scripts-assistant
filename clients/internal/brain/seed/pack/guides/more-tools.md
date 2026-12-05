@@ -23,8 +23,8 @@ a sentence about what it is for, and the list of tools in it:
 - **Administrator rights**: one command as administrator.
 
 A switch works from the next message. Only you press it, in the assistant's
-own window: asking in a conversation does not switch a group on, and no
-other program can. If the assistant says something "is switched off", this
+own window: asking in a conversation does not switch a group on, and
+another program cannot do it through the assistant. If the assistant says something "is switched off", this
 is where it is switched on. Every action that changes something is still
 shown to you first, as before.
 

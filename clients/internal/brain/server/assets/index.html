@@ -2208,6 +2208,12 @@
 
         <section class="view" data-view="organisation" hidden>
             <div class="view-inner">
+                <!--
+                    Shown while the group "Projects, hiring and games" is off
+                    (extras.js): what is started here cannot use those tools
+                    until it is switched on.
+                -->
+                <p class="note extras-off-note" id="org-extras-note" hidden data-i18n="extras.orgOff">Projects, hiring and games are switched off. Work started on this page cannot use those tools until you switch the group on under System, More tools.</p>
                 <div class="card card-wide">
                     <h2 data-i18n="org.title">The organisation</h2>
                     <p class="note" data-i18n="org.intro">

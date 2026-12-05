@@ -185,6 +185,10 @@ var fromTheWindowOnly = []string{
 	 * switch them on for itself and then ask through the door.
 	 */
 	"/api/extras",
+
+	// And emptying the count of calls, which is what 2.0.0 is decided by:
+	// its owner's to empty, not a program's.
+	"/api/upkeep/use/forget",
 }
 
 /*

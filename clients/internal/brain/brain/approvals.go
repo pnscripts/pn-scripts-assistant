@@ -126,6 +126,21 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	}
 
 	/*
+	 * Its group switched off while this waited (1.5.0, tools.Extras): a yes
+	 * given now does not run what its owner has since switched off, however
+	 * the yes was given. The same rule as the switch below, and for the same
+	 * reason (found by the review of 1.5.0).
+	 */
+	if b.Agent.Registry.Hidden(invocation.Tool) {
+		why := "this was switched off after it was asked for: switch its group on under System, More tools, and ask again"
+
+		b.DB.CompleteInvocation(id, store.InvocationFailed, why)
+		invocation.Status, invocation.Result = store.InvocationFailed, why
+
+		return *invocation, errors.New(why)
+	}
+
+	/*
 	 * "Stop using other programs" pressed while this waited: a yes given
 	 * now does not reopen what the switch closed, however it was given
 	 * (the card, decide_waiting out loud, the quiet hours by themselves).

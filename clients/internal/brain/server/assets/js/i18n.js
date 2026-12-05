@@ -772,6 +772,10 @@
         'extras.switchedOn': ['Switched on: {name}. It is offered from the next message.', 'Включено: {name}. Предлага се от следващото съобщение.'],
         'extras.switchedOff': ['Switched off: {name}.', 'Изключено: {name}.'],
         'extras.atComputer': ['This is switched at the computer the assistant runs on.', 'Това се включва на компютъра, на който работи асистентът.'],
+        'extras.orgOff': [
+            'Projects, hiring and games are switched off. Work started on this page cannot use those tools until you switch the group on under System, More tools.',
+            'Проектите, наемането и игрите са изключени. Работата, започната от тази страница, не може да ползва тези инструменти, докато не включите групата в „Система“, „Още инструменти“.',
+        ],
         'extras.g.development.name': ['Projects, hiring and games', 'Проекти, наемане и игри'],
         'extras.g.development.what': [
             'Hiring experts, planning and starting projects, and building games with Godot and other engines.',

@@ -45,13 +45,28 @@ func quietBrain(t *testing.T) *Brain {
 	return b
 }
 
+// organisingBrain is a quiet brain whose owner has switched on "Projects,
+// hiring and games": off by default since 1.5.0, and what these tests are
+// about. What it does while off is in extras_review_test.go.
+func organisingBrain(t *testing.T) *Brain {
+	t.Helper()
+
+	b := quietBrain(t)
+
+	if err := b.SetExtra("development", true); err != nil {
+		t.Fatal(err)
+	}
+
+	return b
+}
+
 /*
  * "Hire an electrician to help me plan this installation", as a conversation:
  * a proposal, the one question, and then an approval — nothing hired until
  * that approval is given, and the hire then works on exactly that task.
  */
 func TestHiringInConversation(t *testing.T) {
-	b := quietBrain(t)
+	b := organisingBrain(t)
 
 	// The approval flow is what BRAIN_CONFINE=1 keeps; everything allowed is
 	// TestEverythingAllowedHiresWithoutAnApproval.
@@ -119,7 +134,7 @@ func TestHiringInConversation(t *testing.T) {
  * folder, only after it.
  */
 func TestAProjectInConversation(t *testing.T) {
-	b := quietBrain(t)
+	b := organisingBrain(t)
 
 	// Asked, as BRAIN_CONFINE=1 keeps it.
 	b.Cfg.Confine = true
@@ -256,7 +271,7 @@ func TestAProjectInConversation(t *testing.T) {
 // A yes to a proposal that cannot start is answered with why, and starts
 // nothing — not handed to a model to make sense of.
 func TestAYesToABlockedProjectSaysWhy(t *testing.T) {
-	b := quietBrain(t)
+	b := organisingBrain(t)
 
 	conv, _ := b.DB.NewConversation("unity")
 	body, _ := json.Marshal(bootstrap.Proposal{Name: "Maze",
@@ -281,7 +296,7 @@ func TestAYesToABlockedProjectSaysWhy(t *testing.T) {
  * send_email refused every package on a machine with no mailbox.
  */
 func TestEveryShippedPackageLoadsOnARealBrain(t *testing.T) {
-	b := quietBrain(t)
+	b := organisingBrain(t)
 
 	set := b.Packages()
 
@@ -311,7 +326,7 @@ func TestEveryShippedPackageLoadsOnARealBrain(t *testing.T) {
  * carried out at once and recorded as approved, with nothing left waiting.
  */
 func TestEverythingAllowedHiresWithoutAnApproval(t *testing.T) {
-	b := quietBrain(t)
+	b := organisingBrain(t)
 
 	conv, _ := b.DB.NewConversation("hiring")
 

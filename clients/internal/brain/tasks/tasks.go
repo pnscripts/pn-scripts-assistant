@@ -1894,7 +1894,15 @@ func (c *Conductor) lookingOnly(only []string, withTools bool) ([]string, bool) 
 
 	out := []string{}
 
-	for _, t := range c.Agent.Registry.All() {
+	/*
+	 * Callable, not All: the names tools run by. A merged tool is offered
+	 * for any of its parts and has the risk of its riskiest one, so asking
+	 * the merged tools would lose every part that only looks beside one
+	 * that changes something (list_todos beside todo), and an expert's own
+	 * list names parts. The turn is then offered the merged tool and may
+	 * use exactly the parts named here.
+	 */
+	for _, t := range c.Agent.Registry.Callable() {
 		if t.Risk() != tools.Safe || (len(only) > 0 && !allowed[t.Name()]) {
 			continue
 		}

@@ -29,11 +29,18 @@ the next step is decided by that and not by a guess.
   you (1); administrator rights (1). **If you had already used a group
   before upgrading, it stays on**: the first start of 1.5.0 reads the
   record of what was done and keeps those groups. A switch is pressed only
-  in the assistant's own window: nothing said in a conversation, no other
-  program on the computer and no paired device can switch a group on. With
-  a group off its tools are not offered and are refused if named anyway.
+  in the assistant's own window: nothing said in a conversation and no
+  paired device can switch a group on, and a program on the computer
+  cannot do it through the assistant. (Like every setting it is a line in
+  the settings file, `BRAIN_EXTRAS`, read when the assistant starts.) With
+  a group off its tools are not offered and are refused if named anyway,
+  a yes given to a card after its group was switched off runs nothing, and
+  "hire…" or "make me a game" in a conversation is answered with where the
+  group is switched on, with nothing proposed or started.
   The Organisation, Invoices & VAT and Learning pages stay where they are,
-  and so does everything they hold.
+  and so does everything they hold; the Organisation page says when its
+  group is off, because work started there cannot use those tools until it
+  is switched on.
 - **One tool where there were several.** The older names keep working for
   this version, so a skill or a rule you taught it that names one is not
   broken; they are no longer offered to the model. What you are asked to
@@ -61,6 +68,12 @@ the next step is decided by that and not by a guess.
   - what it runs on: `machine_needs`, `install`, `remove_a_part` (were
     `what_this_machine_needs`, `list_models`, `check_requirements`,
     `install_a_part`, `install_a_model`, `install_requirement`).
+- **A skill of yours with one of the new names.** If you taught it a skill
+  called `calendar_read`, `calendar_write`, `remind`, `read_mail`,
+  `send_mail`, `voice_status`, `voice_setup`, `teach`, `taught`,
+  `machine_status`, `machine_needs` or `install`, that name now belongs to
+  a built-in tool and the skill is no longer offered: rename it on the
+  Skills page.
 - **The assistant looks at leftover processes and no longer stops them.**
   Stopping one is yours, with the button beside it. The card "Looking after
   this computer" moved from System to the page What it runs on. The older

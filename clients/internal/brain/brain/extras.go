@@ -112,37 +112,53 @@ func (b *Brain) keepTheGroupsAlreadyUsed() {
 		names = append(names, e.Tools...)
 	}
 
-	ran, first, err := b.DB.ToolsRunBeforeOnce(keptTheGroupsInUse, names)
+	done, err := b.DB.ChoreDone(keptTheGroupsInUse)
+	if err != nil {
+		b.Log.Warn("could not see whether the groups of tools already used were kept", "error", err)
+
+		return
+	}
+
+	if done {
+		return
+	}
+
+	ran, err := b.DB.ToolsRunBefore(names)
 	if err != nil {
 		b.Log.Warn("could not see which groups of tools were already used", "error", err)
 
 		return
 	}
 
-	if !first {
-		return
-	}
-
-	var keep []string
-
 	for _, e := range tools.Extras() {
+		used := false
+
 		for _, name := range e.Tools {
-			if ran[name] && !tools.Listed(b.Cfg.Extras, e.ID) {
-				keep = append(keep, e.ID)
-
-				break
-			}
+			used = used || ran[name]
 		}
-	}
 
-	for _, id := range keep {
-		if err := b.SetExtra(id, true); err != nil {
-			b.Log.Warn("a group of tools already used could not be kept on", "group", id, "error", err)
-
+		if !used || tools.Listed(b.Cfg.Extras, e.ID) {
 			continue
 		}
 
-		b.Log.Info("a group of tools used before this version stays switched on", "group", id)
+		/*
+		 * Not saved, so not done: the step is left for the next start,
+		 * which asks the record again. Marking it done here would leave
+		 * somebody's group off for good over a settings file that could
+		 * not be written once (a note of the review of 1.5.0).
+		 */
+		if err := b.SetExtra(e.ID, true); err != nil {
+			b.Log.Warn("a group of tools already used could not be kept on; it is tried again at the next start",
+				"group", e.ID, "error", err)
+
+			return
+		}
+
+		b.Log.Info("a group of tools used before this version stays switched on", "group", e.ID)
+	}
+
+	if err := b.DB.MarkChore(keptTheGroupsInUse); err != nil {
+		b.Log.Warn("could not write down that the groups already used were kept", "error", err)
 	}
 }
 

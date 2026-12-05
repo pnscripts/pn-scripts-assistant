@@ -88,6 +88,16 @@
         }));
 
         el('extras-offered').textContent = T('extras.offered', { n: offered });
+        orgNote();
+    }
+
+    // The Organisation page says so while its group is off.
+    function orgNote() {
+        const note = el('org-extras-note');
+        if (!note || !groups) return;
+
+        const development = groups.find((g) => g.id === 'development');
+        note.hidden = !development || !!development.on;
     }
 
     async function change(id, box) {
@@ -259,7 +269,7 @@
         if (el('use-forget')) el('use-forget').addEventListener('click', forget);
 
         // Whenever either page is opened, by the side list or by the arrows.
-        for (const item of document.querySelectorAll('[data-view="updates"], [data-view="system"], #stage-next, #stage-prev')) {
+        for (const item of document.querySelectorAll('[data-view="updates"], [data-view="system"], [data-view="organisation"], #stage-next, #stage-prev')) {
             if (item.tagName === 'BUTTON') {
                 item.addEventListener('click', () => {
                     loadExtras();

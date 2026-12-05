@@ -7113,3 +7113,6 @@ button.agreement-accept:disabled { opacity: 0.4; cursor: default; filter: none; 
     .extras-item { flex-direction: column; }
     .use-table th, .use-table td { padding-right: 6px; }
 }
+
+.extras-off-note { grid-column: 1 / -1; margin: 0 0 4px; padding: 10px 12px; border: 1px solid rgba(240, 178, 107, 0.4); border-radius: 8px; color: var(--warn); }
+.extras-off-note[hidden] { display: none; }

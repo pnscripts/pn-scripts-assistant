@@ -475,3 +475,87 @@ func TestAWritingStepIsToldToWrite(t *testing.T) {
 		t.Errorf("a looking step was told to write:\n%s", look)
 	}
 }
+
+/*
+ * A step that only looks is given the parts that only look, by the names
+ * they run by (review of 1.5.0).
+ *
+ * The list used to be made from what the model is offered. A merged tool
+ * has the risk of its riskiest part, so list_todos disappeared beside todo,
+ * and an expert's own list names parts, so mail_digest was never found
+ * under read_mail.
+ */
+func TestAStepThatOnlyLooksKeepsThePartsThatOnlyLook(t *testing.T) {
+	c, _, _ := newConductor(t, &scripted{},
+		named{"list_todos", tools.Safe}, named{"todo", tools.Mutating},
+		named{"mail_digest", tools.Safe}, named{"read_mailbox", tools.Safe},
+		named{"translate", tools.Safe}, named{"translate_document", tools.Mutating},
+		named{"read_file", tools.Safe}, named{"write_file", tools.Mutating},
+		named{"click", tools.Safe},
+	)
+
+	c.Agent.Registry.Arrange()
+	c.Agent.Registry.Hide(true, "click")
+
+	all, ok := c.lookingOnly(nil, true)
+	if !ok || strings.Join(all, ",") != "list_todos,mail_digest,read_file,read_mailbox,translate" {
+		t.Errorf("with no list of its own: %v", all)
+	}
+
+	// The mail expert's own list, as written before 1.5.0.
+	mail, ok := c.lookingOnly([]string{"mail_digest", "read_mailbox", "translate", "write_file", "click"}, true)
+	if !ok || strings.Join(mail, ",") != "mail_digest,read_mailbox,translate" {
+		t.Errorf("the mail expert reviewing: %v", mail)
+	}
+}
+
+// named is a stand-in tool with a name and a risk.
+type named struct {
+	name string
+	risk tools.Risk
+}
+
+func (n named) Name() string        { return n.name }
+func (n named) Description() string { return "stand-in " + n.name }
+func (named) Parameters() json.RawMessage {
+	return json.RawMessage(`{"type":"object","properties":{}}`)
+}
+func (n named) Risk() tools.Risk                 { return n.risk }
+func (n named) Summarize(json.RawMessage) string { return n.name }
+func (n named) Execute(context.Context, json.RawMessage) (string, error) {
+	return n.name + " ran", nil
+}
+
+// A project under way stops using the engine once its group is switched
+// off: the step fails and says where it is switched on.
+func TestAnEngineStepIsRefusedOnceItsGroupIsOff(t *testing.T) {
+	dir := projectFor(t)
+
+	// The check would pass: only the switch stands in its way.
+	if err := os.WriteFile(filepath.Join(dir, "fixed.txt"), []byte("fixed"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c, db, _ := newConductor(t, &scripted{}, gameCheck{dir: dir})
+
+	c.Agent.Registry.Hide(true, "game_check")
+
+	conv, _ := db.NewConversation("t")
+
+	task, _, _ := c.TakeWith(context.Background(), conv, "Check the game", "scripted", true, Taking{
+		Project: dir, Name: "Tetris", Steps: []store.TaskStep{{Instruction: "Check it", DoneWhen: "it passes",
+			Kind: store.StepCheck, Changes: true, Action: "engine:check"}}})
+
+	done := settled(t, db, task.ID)
+
+	if done.State == store.TaskDone {
+		t.Fatalf("the engine ran with its group off: %s (%s)", done.State, done.Because)
+	}
+
+	evidence, _ := db.EvidenceFor(task.ID)
+	for _, e := range evidence {
+		if e.Kind == store.EvidenceCheck && e.OK {
+			t.Errorf("a passing check was recorded with the group off: %+v", e)
+		}
+	}
+}

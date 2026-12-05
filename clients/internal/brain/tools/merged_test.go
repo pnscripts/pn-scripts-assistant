@@ -169,12 +169,14 @@ func TestACallIsResolvedToThePartItsActionNames(t *testing.T) {
 	}
 
 	// The part gets the arguments as they came, and its own card is shown.
-	front, _ := r.Get("diary")
+	part, _ := r.For("diary", json.RawMessage(`{"action":"add","title":"dentist"}`))
 
-	out, err := front.Execute(context.Background(), json.RawMessage(`{"action":"add","title":"dentist"}`))
+	out, err := part.Execute(context.Background(), json.RawMessage(`{"action":"add","title":"dentist"}`))
 	if err != nil || out != `book got {"action":"add","title":"dentist"}` {
 		t.Errorf("the part was handed %q (%v)", out, err)
 	}
+
+	front, _ := r.Get("diary")
 
 	if got := SummaryIn(front, json.RawMessage(`{"action":"add"}`), "bg"); got != "карта на book" {
 		t.Errorf("the card is %q, want the part's own in Bulgarian", got)
@@ -531,8 +533,10 @@ func TestApplyingTheGroupsShowsOnlyWhatIsOn(t *testing.T) {
 	}
 }
 
-// An expert hired for a capability is given the merged tool that holds the
-// tool that served it.
+// A merged tool is for what its parts are for (so "what can you do" files
+// it where they were), and an expert hired for a capability is still given
+// the parts by the names they run by: every list in the program is written
+// in those names. The turn is then offered the merged tool for them.
 func TestAMergedToolServesWhatItsPartsServe(t *testing.T) {
 	r := NewRegistry(said{name: "what_is_on"}, said{name: "what_is_next"}, said{name: "read_file"}, said{name: "todo"}, said{name: "list_todos"})
 
@@ -560,12 +564,12 @@ func TestAMergedToolServesWhatItsPartsServe(t *testing.T) {
 	for c := range want {
 		found := r.ForCapabilities([]string{c})
 
-		if !Listed(found, "calendar_read") {
-			t.Errorf("an expert for %s is given %v, without calendar_read", c, found)
+		if !Listed(found, "what_is_on") && !Listed(found, "what_is_next") {
+			t.Errorf("an expert for %s is given %v, without the part that serves it", c, found)
 		}
 
-		if Listed(found, "what_is_on") || Listed(found, "what_is_next") {
-			t.Errorf("an expert for %s is given a part by its old name: %v", c, found)
+		if Listed(found, "calendar_read") {
+			t.Errorf("an expert for %s is given a merged name, which no other list would match: %v", c, found)
 		}
 	}
 
@@ -588,5 +592,103 @@ func TestAMergedToolServesWhatItsPartsServe(t *testing.T) {
 
 	if shown, ok := r.Shown("read_file"); !ok || IsMerged(shown) || shown.Name() != "read_file" {
 		t.Error("Shown changes an ordinary tool")
+	}
+}
+
+/*
+ * The merged tool itself never carries anything out.
+ *
+ * A call is resolved once, with For, and what For gave is what is judged
+ * and run. If the merged tool picked again when executed, a part registered
+ * between the two looks (an online calendar set up while a turn waited)
+ * would run without the question its own name asks.
+ */
+func TestTheMergedToolItselfRunsNothing(t *testing.T) {
+	ran := 0
+
+	r := NewRegistry(said{name: "look", risk: Safe})
+
+	r.Merge(Merged{Name: "diary", Lead: "The diary.", Parts: []Part{
+		{Tool: "look", Actions: []string{"read"}, Says: "look"},
+		{Tool: "write_online", Actions: []string{"online"}, Says: "write elsewhere"},
+	}})
+
+	// The part is not there when the call is resolved: it is the merged
+	// tool that comes back, and it says it is safe (only "look" is here).
+	resolved, ok := r.For("diary", json.RawMessage(`{"action":"online"}`))
+	if !ok || !IsMerged(resolved) || resolved.Risk() != Safe {
+		t.Fatalf("resolved to %v", resolved)
+	}
+
+	// The part appears afterwards, and it changes something.
+	if err := r.Register(counting{said{name: "write_online", risk: Mutating}, &ran}); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := resolved.Execute(context.Background(), json.RawMessage(`{"action":"online"}`))
+	if ran != 0 {
+		t.Fatalf("the merged tool ran a part that was never asked about (%q, %v)", out, err)
+	}
+
+	if err == nil || !strings.Contains(err.Error(), "needs an action") {
+		t.Errorf("got %q, %v", out, err)
+	}
+
+	// And a merged tool looked up fresh runs nothing either, whatever the
+	// action: only what For resolves to runs.
+	fresh, _ := r.Get("diary")
+
+	for _, args := range []string{`{"action":"online"}`, `{"action":"read"}`, `{}`} {
+		if _, err := fresh.Execute(context.Background(), json.RawMessage(args)); err == nil {
+			t.Errorf("%s: the merged tool carried something out", args)
+		}
+	}
+
+	if ran != 0 {
+		t.Errorf("a part ran %d times through the merged tool", ran)
+	}
+}
+
+type counting struct {
+	said
+	ran *int
+}
+
+func (c counting) Execute(ctx context.Context, args json.RawMessage) (string, error) {
+	*c.ran++
+
+	return c.said.Execute(ctx, args)
+}
+
+// addedLater is a stand-in for a skill or an integration's tool.
+type addedLater struct{ said }
+
+func (addedLater) AddedAtRunTime() {}
+
+// A skill its owner taught it under a name that is now a merged tool's is
+// refused, as it is for any built-in name: registered, it would never be
+// offered and never be reached.
+func TestSomethingAddedAtRunTimeCannotTakeAMergedName(t *testing.T) {
+	r := NewRegistry(said{name: "remind_me"}, said{name: "todo"}, said{name: "list_todos"})
+
+	r.Arrange()
+
+	for _, name := range []string{"remind", "install", "calendar_read", "teach", "todo"} {
+		if err := r.Register(addedLater{said{name: name}}); err == nil {
+			t.Errorf("a skill called %s was registered over the merged tool", name)
+		}
+	}
+
+	// Its own names stay its own, and are replaced as before.
+	if err := r.Register(addedLater{said{name: "invoicing"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := r.Register(addedLater{said{name: "invoicing"}}); err != nil {
+		t.Errorf("a skill could not be taught again: %v", err)
+	}
+
+	if !r.RunsByItself("todo") || r.RunsByItself("remind") || !r.RunsByItself("remind_me") {
+		t.Error("RunsByItself is wrong about a name")
 	}
 }
