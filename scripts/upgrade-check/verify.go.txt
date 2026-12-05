@@ -278,6 +278,15 @@ func main() {
 	 */
 	check(strings.Join(cfg.Extras, ",") == "books,computer", "the groups of tools used before stay switched on, and only those (%v)", cfg.Extras)
 
+	// Opened again: the store above was closed for the raw read of the file.
+	db, err = store.OpenSealed(r.DatabasePath(), u.Key)
+	if err != nil {
+		fmt.Println("open again:", err)
+		os.Exit(2)
+	}
+
+	defer db.Close()
+
 	used, err := db.ToolUse()
 	check(err == nil && len(used) == 0, "the count of calls is there and starts empty (%d, %v)", len(used), err)
 

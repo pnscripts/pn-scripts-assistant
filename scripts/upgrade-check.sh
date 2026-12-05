@@ -83,6 +83,13 @@ echo "→ $OLD creates the brain"
 # page: older versions copied that key into the settings file. Nothing can
 # prove afterwards that it was not typed, so this tree must keep it.
 serve "$WORK/bin/old" "$WORK/old.log" OPENAI_API_KEY=zz-old-env-copy-key-1111
+# From 1.0.4 the older release asks for its terms of use before it is used:
+# accepted here as its person did, and then this tree must not ask again.
+old_terms="$(curl -s -m 5 "http://127.0.0.1:$PORT/api/terms" | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])' 2>/dev/null || true)"
+if [ -n "$old_terms" ]; then
+    curl -fs -m 5 -X POST -H 'Content-Type: application/json' -d "{\"version\":$old_terms,\"language\":\"en\"}" \
+        "http://127.0.0.1:$PORT/api/terms" > /dev/null || { echo "  FAIL  accepting the terms in $OLD"; exit 1; }
+fi
 curl -fs -m 5 -X POST -H 'Content-Type: application/json' -d '{"provider":"openai","model":"zz-old-model"}' \
     "http://127.0.0.1:$PORT/api/providers/connect" > /dev/null || { echo "  FAIL  the old program did not save a model"; exit 1; }
 stop
@@ -139,15 +146,25 @@ missing=0
 # An upgraded brain is asked to accept the terms of use (1.0.4) before it is
 # used: the API refuses until then, and opens once they are accepted.
 refused="$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/api/todos")"
-if [ "$refused" = 403 ] && curl -s -m 5 "http://127.0.0.1:$PORT/api/todos" | grep -q '"terms":"not accepted"'; then
-    echo "  ok    the upgraded brain asks for the terms of use before it is used"
-else
-    echo "  FAIL  the upgraded brain answered $refused before its terms were accepted"
-    missing=$((missing + 1))
-fi
 terms_version="$(curl -s -m 5 "http://127.0.0.1:$PORT/api/terms" | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])')"
-curl -fs -m 5 -X POST -H 'Content-Type: application/json' -d "{\"version\":$terms_version,\"language\":\"en\"}" \
-    "http://127.0.0.1:$PORT/api/terms" > /dev/null || { echo "  FAIL  accepting the terms"; missing=$((missing + 1)); }
+if [ -n "$old_terms" ] && [ "$old_terms" = "$terms_version" ]; then
+    # The same terms were accepted in the older release: not asked again.
+    if [ "$refused" = 200 ]; then
+        echo "  ok    the terms accepted in $OLD are still accepted"
+    else
+        echo "  FAIL  the upgraded brain answered $refused although its terms were accepted in $OLD"
+        missing=$((missing + 1))
+    fi
+else
+    if [ "$refused" = 403 ] && curl -s -m 5 "http://127.0.0.1:$PORT/api/todos" | grep -q '"terms":"not accepted"'; then
+        echo "  ok    the upgraded brain asks for the terms of use before it is used"
+    else
+        echo "  FAIL  the upgraded brain answered $refused before its terms were accepted"
+        missing=$((missing + 1))
+    fi
+    curl -fs -m 5 -X POST -H 'Content-Type: application/json' -d "{\"version\":$terms_version,\"language\":\"en\"}" \
+        "http://127.0.0.1:$PORT/api/terms" > /dev/null || { echo "  FAIL  accepting the terms"; missing=$((missing + 1)); }
+fi
 
 curl -fs -m 5 -X POST -H 'Content-Type: application/json' -d '{"provider":"openrouter","model":"zz-new-model"}' \
     "http://127.0.0.1:$PORT/api/providers/connect" > /dev/null || { echo "  FAIL  saving a model"; missing=$((missing + 1)); }
