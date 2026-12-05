@@ -507,6 +507,13 @@ func TestAStepThatOnlyLooksKeepsThePartsThatOnlyLook(t *testing.T) {
 	if !ok || strings.Join(mail, ",") != "mail_digest,read_mailbox,translate" {
 		t.Errorf("the mail expert reviewing: %v", mail)
 	}
+
+	// A list written by hand from what is offered: a merged name means its
+	// parts, and of those the ones that only look.
+	byHand, ok := c.lookingOnly([]string{"read_mail", "todo"}, true)
+	if !ok || strings.Join(byHand, ",") != "mail_digest,read_mailbox" {
+		t.Errorf("a list that names merged tools: %v", byHand)
+	}
 }
 
 // named is a stand-in tool with a name and a risk.

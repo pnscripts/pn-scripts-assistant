@@ -242,6 +242,13 @@
             const res = await fetch('/api/upkeep/use/forget', { method: 'POST', headers: { Accept: 'application/json' } });
             const out = await res.json().catch(() => ({}));
 
+            // Not the assistant's own window: said in the page's language.
+            if (!res.ok && window.pnDesk && window.pnDesk.refused(res.status, out)) {
+                sayUse(T('desk.notHere'), true);
+
+                return;
+            }
+
             if (!res.ok) throw new Error(out.error || `${res.status}`);
 
             await loadUse();

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/skills"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -46,6 +47,23 @@ func TestAskingForAHireOrAProjectWithTheGroupOffStartsNothing(t *testing.T) {
 
 		if !strings.Contains(reply, "switched off") || !strings.Contains(reply, "More tools") {
 			t.Errorf("%q was answered %q, which does not say where it is switched on", said, reply)
+		}
+	}
+
+	/*
+	 * And what is not a hire or a game is left to the model: the project
+	 * sentence and its kind words are loose, and on a new installation the
+	 * group is off, so these must not end at a switch nobody asked about.
+	 */
+	for _, said := range []string{
+		"Write a short book review of Dune",
+		"Write a letter to the construction company",
+		"Start the api server",
+		"Create a website bookmark folder",
+		"What is the weather like?",
+	} {
+		if reply, pending, handled := b.handleOrganising(context.Background(), conv, said); handled || len(pending) != 0 {
+			t.Errorf("%q was taken for a project with the group off: %q", said, reply)
 		}
 	}
 
@@ -221,5 +239,22 @@ func TestAFirstStartThatCannotSaveKeepsTheGroupsAtTheNextOne(t *testing.T) {
 
 	if done, _ := db.ChoreDone(keptTheGroupsInUse); !done {
 		t.Error("the step is not written down as done after it was done")
+	}
+}
+
+// A skill saved under a name that is now a merged tool's is refused where
+// its owner is looking, on the Skills page, and not only in a log.
+func TestSavingASkillUnderAMergedNameSaysSo(t *testing.T) {
+	b := quietBrain(t)
+
+	for _, name := range []string{"remind", "install", "teach", "calendar_read"} {
+		err := b.SaveSkill(skills.Skill{Name: name, When: "when asked", How: "the steps, in full"})
+		if err == nil || !strings.Contains(err.Error(), "built-in tool") {
+			t.Errorf("a skill called %s was saved: %v", name, err)
+		}
+	}
+
+	if err := b.SaveSkill(skills.Skill{Name: "invoicing_here", When: "when I send an invoice", How: "the steps, in full"}); err != nil {
+		t.Errorf("an ordinary skill could not be saved: %v", err)
 	}
 }

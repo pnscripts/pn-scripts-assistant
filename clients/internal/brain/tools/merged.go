@@ -539,6 +539,43 @@ func (r *Registry) MergedOver(part string) []string {
 	return out
 }
 
+// IsMergedName is whether a name is a merged tool's.
+func (r *Registry) IsMergedName(name string) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	_, ok := r.merged[name]
+
+	return ok
+}
+
+/*
+ * InParts is a list of tool names with every name that is only a merged
+ * tool's replaced by its parts. Lists are written in the names tools run
+ * by; this is for one a person wrote by hand from what they see offered
+ * (calendar_read), so that it means what they meant wherever lists are
+ * compared exactly.
+ */
+func (r *Registry) InParts(names []string) []string {
+	if len(names) == 0 {
+		return names
+	}
+
+	out := make([]string, 0, len(names))
+
+	for _, name := range names {
+		if r.IsMergedName(name) && !r.RunsByItself(name) {
+			out = append(out, r.PartsOf(name)...)
+
+			continue
+		}
+
+		out = append(out, name)
+	}
+
+	return out
+}
+
 // RunsByItself is whether a name is a tool that runs, as against a name
 // that only a merged tool carries (calendar_read).
 func (r *Registry) RunsByItself(name string) bool {

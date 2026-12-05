@@ -86,6 +86,13 @@ func (b *Brain) Skills() ([]skills.Skill, error) { return skills.Load(b.Root) }
 
 // SaveSkill writes one and makes it live immediately.
 func (b *Brain) SaveSkill(skill skills.Skill) error {
+	// A name that 1.5.0 gave to a merged tool (remind, install, teach…):
+	// said here, where its owner is looking, because the registry would
+	// refuse it with nothing but a line in the log (review of 1.5.0).
+	if b.Agent.Registry.IsMergedName(skill.Name) {
+		return fmt.Errorf("%q is now the name of a built-in tool: give the skill another name", skill.Name)
+	}
+
 	if _, taken := b.Agent.Registry.Get(skill.Name); taken {
 		if existing, err := skills.One(b.Root, skill.Name); err != nil || existing == nil {
 			return fmt.Errorf("%q is already the name of something built in", skill.Name)

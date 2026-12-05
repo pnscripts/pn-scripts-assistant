@@ -88,8 +88,17 @@ func (b *Brain) handleOrganising(ctx context.Context, conversationID int64, mess
 			return b.organisingOffSaid(), nil, true
 		}
 
+		/*
+		 * A project only when it is plainly a game. "Write a short book
+		 * review" and "start the api server" match the project sentence
+		 * and its loose kind words too; with the group on they were asked
+		 * about as projects, and with it off (which is every new
+		 * installation) they must simply be answered by the model, not
+		 * sent to a switch for something nobody asked for (review of
+		 * 1.5.0, second pass).
+		 */
 		if projectAsk.MatchString(message) {
-			if kind, _ := kindWords(message); kind {
+			if _, kind := kindWords(message); kind == "game" || kind == "tetris" || kind == "игра" {
 				return b.organisingOffSaid(), nil, true
 			}
 		}

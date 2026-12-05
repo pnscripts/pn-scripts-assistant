@@ -1888,7 +1888,9 @@ func (c *Conductor) lookingOnly(only []string, withTools bool) ([]string, bool) 
 
 	allowed := map[string]bool{}
 
-	for _, name := range only {
+	// A list somebody wrote from what they see offered may name a merged
+	// tool: it means its parts.
+	for _, name := range c.Agent.Registry.InParts(only) {
 		allowed[name] = true
 	}
 
