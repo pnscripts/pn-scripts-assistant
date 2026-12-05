@@ -78,6 +78,16 @@ stop() {
     done
 }
 
+# Nothing else may be answering on the port: a server an earlier run left
+# behind would be asked instead of the one started here, and every check
+# after that would be about the wrong program. And whatever happens below,
+# the server this run started is stopped when the run ends.
+if ss -ltnH "sport = :$PORT" | grep -q .; then
+    echo "port $PORT is busy: stop what is listening there (ss -ltnp \"sport = :$PORT\") and run again"
+    exit 1
+fi
+trap 'stop || true' EXIT
+
 echo "→ $OLD creates the brain"
 # An OpenAI key only in the environment, and a setting saved on the Models
 # page: older versions copied that key into the settings file. Nothing can
