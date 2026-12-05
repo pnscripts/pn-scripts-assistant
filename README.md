@@ -158,7 +158,9 @@ AMD). What it does not do yet is written down in
   Where the service does not let programs register, the assistant names
   itself with its own client document, or takes a client you made by hand
   ("Use my own client"). A server that needs you on a page of its own shows
-  that page's whole address first and opens it only on your press.
+  that page's whole address first and opens it only on your press. A
+  sign-in reaches no nearer than its server: a server elsewhere cannot send
+  it to this computer or into your home or office network.
 - **Knows which programs you have, and asks what it may do with each.** On
   Linux and Windows it keeps a list of the installed programs with their
   versions and notices installs, updates and removals within seconds. Each

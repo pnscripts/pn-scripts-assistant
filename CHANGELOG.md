@@ -9,7 +9,7 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
-## Unreleased
+## 1.4.1 (2026-12-05)
 
 - **A server elsewhere cannot send a sign-in into your own network.** An MCP
   server on the internet could name a sign-in service on this computer or
