@@ -11,6 +11,18 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Interface 2.0, fourth part: Day and tasks.** Today in time order:
+  appointments in its diary and in your online calendar, reminders, to-dos
+  due today or overdue, and automatic tasks that come round; then the next
+  seven days. A reminder has Done (it is not said) and Snooze 1 hour; New
+  reminder sets one by day and hour. A calendar entry waiting for your yes
+  is at the top with Save and Refuse, and the screen says plainly whether
+  calendar entries wait for a yes or are written without asking (as chosen
+  under Permissions). Beside it, the to-dos with a field for a new one, and
+  the calendars with when each was last read (the online one at most every
+  five minutes, or on Refresh) and why one could not be read; a switch
+  hides a calendar on this device. Fixed on the way: a reminder moved while
+  it was being said could be marked said and never come back.
 - **Interface 2.0, third part: Memory.** What it knows, each fact with
   where it came from (a conversation, a document by name, or you), when it
   was learned and how often it was used; search it, or show only what came

@@ -59,6 +59,10 @@ import (
 
 // Brain is a running assistant.
 type Brain struct {
+	// dayOnline is the last reading of the online calendar for the Day
+	// screen (day.go).
+	dayOnline onlineDay
+
 	// outside is the question from another program being answered, or the
 	// last one answered (outside.go).
 	outside outsideAnswers

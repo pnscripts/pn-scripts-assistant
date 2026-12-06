@@ -333,12 +333,12 @@
             </svg>
             <span data-i18n="nav2.documents">Documents</span>
         </button>
-        <button type="button" class="nav-item" data-view="tasks">
+        <!-- Day and tasks (interface 2.0, step 4): its own screen, day.js. -->
+        <button type="button" class="nav-item" data-view="day">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                 <path d="M4 7h16M4 12h16M4 17h9" fill="none" stroke="currentColor" stroke-width="1.6"/>
             </svg>
             <span data-i18n="nav2.day">Day and tasks</span>
-            <span class="nav-count" id="nav-tasks" hidden>0</span>
         </button>
         <button type="button" class="nav-item" data-view="mail">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
@@ -511,6 +511,15 @@
             two versions. Next to What I did because both are about checking
             work rather than starting it.
         -->
+        <!-- Jobs it works through on its own (tasks.js): under More sections
+             since the Day screen took its place in the column (step 4). -->
+        <button type="button" class="nav-item" data-view="tasks">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M4 7h16M4 12h16M4 17h9" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
+            <span data-i18n="nav.tasks">Tasks</span>
+            <span class="nav-count" id="nav-tasks" hidden>0</span>
+        </button>
         <button type="button" class="nav-item" data-view="plan">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                 <rect x="3.5" y="5" width="17" height="15" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -1751,6 +1760,104 @@
                     <ul class="mem-actions" id="mem-actions" aria-labelledby="mem-did-title"></ul>
                     <p class="mem-empty" id="mem-actions-empty" hidden></p>
                 </section>
+            </div>
+        </section>
+
+        <section class="view view-day" data-view="day" hidden>
+            <!--
+                Day and tasks (interface 2.0, step 4): the calendar writes
+                waiting for a yes, today in time order across the diary, the
+                online calendar, the reminders, the to-do items due and the
+                automatic tasks, with Done and Snooze on a reminder; the next
+                days; the to-do items with a field for a new one; and the
+                calendars with how they stand. Drawn by day.js with
+                textContent: every line is a person's words.
+            -->
+            <div class="day">
+                <div class="day-tabs" role="tablist" aria-label="Day" data-i18n-label="nav2.day1">
+                    <button type="button" role="tab" aria-selected="true" data-i18n="nav2.day">Day and tasks</button>
+                    <button type="button" role="tab" aria-selected="false" tabindex="-1" data-view="room" data-i18n="nav2.routines">Automatic tasks</button>
+                </div>
+                <section class="day-main" aria-labelledby="day-title">
+                    <div class="day-head">
+                        <div class="day-head-text">
+                            <h2 class="day-title" id="day-title" data-i18n="nav2.day">Day and tasks</h2>
+                            <p class="day-lead" data-i18n="day.lead">Calendar, reminders and tasks in one list of what comes next, in time order.</p>
+                        </div>
+                        <button type="button" class="day-btn day-btn-main" id="day-new" aria-expanded="false" aria-controls="day-new-form" data-i18n="day.newReminder">New reminder</button>
+                    </div>
+                    <form class="day-form" id="day-new-form" hidden>
+                        <label class="day-field day-field-wide">
+                            <span data-i18n="day.what">Remind me of</span>
+                            <input type="text" id="day-new-what" autocomplete="off" maxlength="300" required>
+                        </label>
+                        <label class="day-field">
+                            <span data-i18n="day.date">Day</span>
+                            <input type="date" id="day-new-date" required>
+                        </label>
+                        <label class="day-field">
+                            <span data-i18n="day.time">Time</span>
+                            <input type="time" id="day-new-time" required>
+                        </label>
+                        <div class="day-form-btns">
+                            <button type="submit" class="day-btn day-btn-fill" data-i18n="day.save">Save the reminder</button>
+                            <button type="button" class="day-btn day-btn-link" id="day-new-cancel" data-i18n="day.cancel">Cancel</button>
+                        </div>
+                        <p class="day-hint" data-i18n="day.newHint">It is said aloud at that time. It does not go into a calendar.</p>
+                    </form>
+                    <p class="day-said" id="day-said" role="status" aria-live="polite" hidden></p>
+                    <div class="day-waiting" id="day-waiting" hidden></div>
+                    <h3 class="day-label" id="day-today-label"></h3>
+                    <ul class="day-list" id="day-today" aria-labelledby="day-today-label"></ul>
+                    <p class="day-empty" id="day-today-empty" hidden data-i18n="day.todayEmpty">Nothing more today.</p>
+                    <h3 class="day-label" id="day-next-label" data-i18n="day.next">Next days</h3>
+                    <ul class="day-list day-list-next" id="day-next" aria-labelledby="day-next-label"></ul>
+                    <p class="day-empty" id="day-next-empty" hidden data-i18n="day.nextEmpty">Nothing in the next seven days.</p>
+                    <details class="day-details" id="day-missing" hidden>
+                        <summary data-i18n="day.details">Details</summary>
+                        <ul id="day-missing-list"></ul>
+                    </details>
+                </section>
+                <aside class="day-side" aria-label="Tasks and calendars" data-i18n-label="day.sideLabel">
+                    <h3 class="day-label" id="day-todos-label" data-i18n="day.todos">Tasks</h3>
+                    <div class="day-card">
+                        <ul class="day-todos" id="day-todos" aria-labelledby="day-todos-label"></ul>
+                        <p class="day-empty" id="day-todos-empty" hidden data-i18n="day.todosEmpty">No tasks. Add one below.</p>
+                        <label class="sr-only" for="day-todo-new" data-i18n="day.newTodo">New task</label>
+                        <input type="text" class="day-input" id="day-todo-new" autocomplete="off" maxlength="300" placeholder="Add a task…" data-i18n-placeholder="day.addTodo">
+                        <p class="day-said" id="day-todo-said" role="status" aria-live="polite" hidden></p>
+                    </div>
+                    <h3 class="day-label" id="day-cals-label" data-i18n="day.calendars">Calendars</h3>
+                    <div class="day-card">
+                        <ul class="day-cals" id="day-cals" aria-labelledby="day-cals-label"></ul>
+                        <p class="day-hint" id="day-cal-note"></p>
+                        <div class="day-cal-btns">
+                            <button type="button" class="day-btn" id="day-cal-add" aria-expanded="false" aria-controls="day-cal-form" data-i18n="day.addCalendar">Add a calendar</button>
+                            <button type="button" class="day-btn" id="day-refresh" data-i18n="day.refresh">Refresh</button>
+                            <button type="button" class="day-btn" id="day-permissions" data-view="permissions" hidden data-i18n="day.permissions">Permissions</button>
+                        </div>
+                        <form class="day-form day-cal-form" id="day-cal-form" hidden>
+                            <p class="day-hint" data-i18n="day.calIntro">The calendar of your phone or of a service such as Nextcloud, Fastmail or iCloud. Its settings show its own address for other programs (CalDAV).</p>
+                            <label class="day-field day-field-wide">
+                                <span data-i18n="day.calUrl">The calendar's address</span>
+                                <input type="url" id="day-cal-url" autocomplete="off" spellcheck="false" required>
+                            </label>
+                            <label class="day-field day-field-wide">
+                                <span data-i18n="day.calUser">User name</span>
+                                <input type="text" id="day-cal-user" autocomplete="off" spellcheck="false">
+                            </label>
+                            <label class="day-field day-field-wide">
+                                <span data-i18n="day.calPassword">App password</span>
+                                <input type="password" id="day-cal-password" autocomplete="new-password">
+                            </label>
+                            <div class="day-form-btns">
+                                <button type="submit" class="day-btn day-btn-fill" data-i18n="day.calSave">Check and save</button>
+                                <button type="button" class="day-btn day-btn-danger" id="day-cal-remove" hidden data-i18n="day.calRemove">Remove the calendar</button>
+                            </div>
+                        </form>
+                        <p class="day-said" id="day-cal-said" role="status" aria-live="polite" hidden></p>
+                    </div>
+                </aside>
             </div>
         </section>
 
@@ -4086,7 +4193,7 @@
     <!-- The phone's four places at the foot of the screen (interface 2.0). -->
     <nav class="tabbar phone-only" aria-label="Sections" data-i18n-label="nav2.sections">
         <button type="button" class="tab-item" data-view="console" data-i18n="nav2.console">Conversation</button>
-        <button type="button" class="tab-item" data-view="tasks" data-i18n="nav2.day1">Day</button>
+        <button type="button" class="tab-item" data-view="day" data-i18n="nav2.day1">Day</button>
         <button type="button" class="tab-item" data-view="documents" data-i18n="nav2.documents">Documents</button>
         <button type="button" class="tab-item" data-view="memory" data-i18n="nav2.memory">Memory</button>
     </nav>
@@ -4207,6 +4314,7 @@
 <script src="/js/places.js"></script>
 <script src="/js/docs.js"></script>
 <script src="/js/memory.js"></script>
+<script src="/js/day.js"></script>
 <script src="/js/journey.js"></script>
 <script src="/js/operations.js"></script>
 <script src="/js/protection.js"></script>

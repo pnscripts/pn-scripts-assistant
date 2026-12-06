@@ -474,3 +474,9 @@ func (t ChangeTheDiary) Execute(_ context.Context, raw json.RawMessage) (string,
 
 	return "Changed: " + line(changed), nil
 }
+
+// CalendarWrites are the tools that write to a calendar: the assistant's own
+// diary and the owner's online calendar. Each is Mutating, so each waits for
+// its person's yes unless they said otherwise under Permissions; the Day
+// screen shows their waiting cards and says whether they ask.
+var CalendarWrites = []string{"put_in_the_diary", "change_the_diary", "write_calendar"}

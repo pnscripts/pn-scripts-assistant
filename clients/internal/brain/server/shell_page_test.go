@@ -351,7 +351,7 @@ func TestTheShellMarkupCarriesTheThemeAndThePhoneMenu(t *testing.T) {
 		`<nav class="nav" id="nav"`,
 		`id="menu-close"`,
 		`class="tab-item" data-view="console"`,
-		`class="tab-item" data-view="tasks"`,
+		`class="tab-item" data-view="day"`,
 		`class="tab-item" data-view="documents"`,
 		`class="tab-item" data-view="memory"`,
 		`<script src="/js/shell.js"></script>`,

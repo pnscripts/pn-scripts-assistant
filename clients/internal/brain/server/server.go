@@ -197,6 +197,12 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/todos/{id}/remove", s.handleTodoRemove)
 	s.mux.HandleFunc("POST /api/settings/calendar", s.handleCalendarSettings)
 
+	// The Day screen (day.go): the day, a new reminder, Done and Snooze.
+	s.mux.HandleFunc("GET /api/day", s.handleDay)
+	s.mux.HandleFunc("POST /api/day/reminders", s.handleDayReminder)
+	s.mux.HandleFunc("POST /api/day/reminders/{id}/done", s.handleDayReminderDone)
+	s.mux.HandleFunc("POST /api/day/reminders/{id}/snooze", s.handleDaySnooze)
+
 	// Learning: lessons, practice questions, review. See study.go.
 	s.mux.HandleFunc("GET /api/study", s.handleStudy)
 	s.mux.HandleFunc("GET /api/study/{id}", s.handleStudyTopic)

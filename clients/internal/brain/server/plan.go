@@ -159,6 +159,7 @@ func (s *Server) handleCalendarSettings(w http.ResponseWriter, r *http.Request) 
 		}
 
 		s.brain.CalendarSetUp(false)
+		s.brain.ForgetOnlineReading()
 		ok(w, map[string]any{"configured": false})
 
 		return
@@ -197,6 +198,7 @@ func (s *Server) handleCalendarSettings(w http.ResponseWriter, r *http.Request) 
 	}
 
 	s.brain.CalendarSetUp(true)
+	s.brain.ForgetOnlineReading()
 
 	ok(w, map[string]any{"configured": true, "name": name})
 }

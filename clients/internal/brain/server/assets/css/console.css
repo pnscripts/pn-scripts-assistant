@@ -9103,3 +9103,313 @@ html[data-theme],
 [data-theme] .aside-list [hidden] { display: none !important; }
 .mem-plan-since { color: var(--warn); }
 .aside-forgot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--user-line); border-radius: 10px; background: var(--user-bg); }
+
+/* ---------- Day and tasks (interface 2.0, step 4; day.js) ----------
+   As the Day boards draw it: the waiting card, today and the next days on
+   the left; the tasks and the calendars 400 px on the right with their own
+   glass. One column on a phone: the day, then the tasks, then the
+   calendars, under the tabs Day and tasks / Automatic tasks. */
+[data-theme] .shell[data-view="day"] .talkbar { display: none; }
+[data-theme] .main > .view-day:not([hidden]) { overflow: hidden; display: flex; }
+
+.day {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+}
+
+.day [hidden] { display: none !important; }
+.day-tabs { display: none; }
+
+.day-main,
+.day-side {
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.day-main > *, .day-side > * { flex-shrink: 0; }
+.day-main { padding: 32px 36px; }
+.day-side { padding: 32px 24px; gap: 14px; border-left: 1px solid var(--line); background: var(--panel-glass); }
+
+.day-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.day-head-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.day-title { margin: 0; font: 800 30px var(--font-head); color: var(--text); letter-spacing: 0; text-transform: none; }
+.day-lead { margin: 0; color: var(--text-dim); }
+
+.day-btn {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--bg-input);
+    color: var(--text);
+    font: 500 14px var(--font);
+    white-space: nowrap;
+    cursor: pointer;
+    flex: none;
+}
+
+.day-btn:disabled { opacity: 0.6; cursor: default; }
+.day-btn-main { border-color: var(--accent); background: var(--accent-soft); font: 600 15px var(--font); }
+.day-btn-fill { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font: 600 15px var(--font); }
+.day-btn-no { border-color: var(--warn-button); font-size: 15px; }
+.day-btn-link { border: 0; background: none; text-decoration: underline; }
+.day-btn-danger { border-color: var(--danger-line); color: var(--danger); }
+
+.day-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+}
+
+.day-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-dim); }
+.day-field-wide { flex: 1 1 100%; }
+
+.day-field input,
+.day-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--bg-input);
+    color: var(--text);
+    font: 400 15px var(--font);
+}
+
+.day-form-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.day-hint { margin: 0; flex: 1 1 100%; font-size: 13px; color: var(--text-dim); }
+.day-said { margin: 0; font-size: 14px; color: var(--text-dim); overflow-wrap: anywhere; }
+.day-said[data-kind="bad"] { color: var(--danger); }
+.day-said[data-kind="ok"] { color: var(--ok); }
+.day-empty { margin: 0; font-size: 14px; color: var(--text-dim); }
+
+.day-label {
+    margin: 0;
+    font: 500 13px var(--mono);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+
+/* The calendar writes waiting for a yes. */
+.day-waiting { display: flex; flex-direction: column; gap: 10px; }
+
+.day-ask {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 16px;
+    border: 1px solid var(--warn-line);
+    border-radius: 12px;
+    background: var(--warn-bg);
+}
+
+.day-ask-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.day-ask-label { font: 400 13px var(--mono); text-transform: uppercase; color: var(--warn); }
+.day-ask-back { font-size: 13px; font-weight: 600; }
+.day-ask-back.can { color: var(--ok); }
+.day-ask-back.cannot { color: var(--danger); }
+.day-ask-text { margin: 0; overflow-wrap: anywhere; }
+.day-ask-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Today and the next days. */
+.day-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+}
+
+.day-list:empty { display: none; }
+
+.day-row {
+    display: grid;
+    grid-template-columns: 72px 120px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+}
+
+.day-row + .day-row { border-top: 1px solid var(--line); }
+.day-row.is-due { background: var(--warn-bg); }
+.day-time { font: 500 15px var(--mono); color: var(--text); }
+.day-kind { font: 400 13px var(--mono); text-transform: uppercase; color: var(--text); overflow-wrap: anywhere; }
+.day-kind-diary, .day-kind-online { color: var(--accent); }
+.day-kind-reminder { color: var(--warn); }
+.day-kind-automatic { color: var(--text-dim); }
+.day-what { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.day-what-title { font-weight: 600; overflow-wrap: anywhere; }
+.day-what-line { font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; }
+.day-row.is-said .day-what-title { color: var(--text-dim); }
+.day-row-btns { display: flex; gap: 6px; }
+
+.day-list-next .day-row { grid-template-columns: 140px 120px minmax(0, 1fr); }
+.day-list-next .day-time { font-size: 13px; font-weight: 400; }
+
+.day-details { font-size: 13px; color: var(--text-dim); }
+.day-details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent); }
+.day-details ul, .day-details p { margin: 0; padding-left: 16px; overflow-wrap: anywhere; }
+.day-details p { padding-left: 0; }
+
+/* The tasks and the calendars. */
+.day-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+}
+
+.day-todos, .day-cals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+
+.day-todo { position: relative; min-height: 44px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.day-todo input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+
+.day-check {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    box-sizing: border-box;
+    border: 2px solid var(--text-faint);
+    border-radius: 6px;
+    background: var(--bg-input);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.day-todo input:checked + .day-check { border: 1px solid var(--accent); background: var(--accent); }
+.day-todo input:checked + .day-check::after { content: "\2713"; color: var(--on-accent); font-weight: 700; font-size: 14px; }
+.day-todo input:focus-visible + .day-check { outline: 2px solid var(--accent); outline-offset: 2px; }
+.day-todo-words { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.day-todo-text { overflow-wrap: anywhere; }
+.day-todo.is-done .day-todo-text { text-decoration: line-through; color: var(--text-dim); }
+.day-todo-line { font: 400 13px var(--mono); letter-spacing: 0; color: var(--text-dim); }
+.day-card .day-input { margin-top: 4px; }
+
+.day-cal { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.day-cal-words { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.day-cal-name { font-weight: 600; overflow-wrap: anywhere; }
+.day-cal-line { font: 400 13px var(--mono); letter-spacing: 0; color: var(--text-dim); }
+.day-cal-line.is-bad { color: var(--danger); font-weight: 600; }
+.day-cal-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.day-cal-form { padding: 10px 0 0; border: 0; background: none; }
+
+.day-switch {
+    width: 56px;
+    height: 44px;
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.day-switch > span {
+    position: relative;
+    display: block;
+    width: 48px;
+    height: 28px;
+    border-radius: 14px;
+    background: var(--line-strong);
+}
+
+.day-switch > span::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    background: var(--bg-input);
+}
+
+.day-switch[aria-pressed="true"] > span { background: var(--accent); box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.18); }
+.day-switch[aria-pressed="true"] > span::after { left: auto; right: 3px; }
+
+/* Narrower windows: the tasks and the calendars under the day. */
+@media (max-width: 1100px) {
+    [data-theme] .main > .view-day:not([hidden]) { overflow-y: auto; display: block; }
+    .day { display: flex; flex-direction: column; }
+    .day-main, .day-side { overflow: visible; }
+    .day-side { border-left: 0; border-top: 1px solid var(--line); }
+}
+
+/* A phone: the tabs, one column, buttons under the words. */
+@media (max-width: 760px) {
+    .day-tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        padding: 10px 16px 0;
+    }
+
+    .day-tabs [role="tab"] {
+        min-height: 44px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--panel);
+        color: var(--text-2);
+        font: 500 15px var(--font);
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .day-tabs [aria-selected="true"] {
+        border-color: var(--accent);
+        color: var(--text);
+        font-weight: 600;
+        box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.18);
+    }
+
+    .day-main, .day-side { padding: 12px 16px; gap: 12px; border: 0; background: transparent; }
+    .day-side { padding-top: 0; }
+    .day-head { flex-direction: column; align-items: stretch; gap: 8px; }
+    .day-head-text { display: none; }
+    .day-label { letter-spacing: 0; }
+    .day-ask { padding: 12px 14px; }
+    .day-ask-btns { display: grid; grid-template-columns: 1fr 1fr; }
+    .day-list { border-radius: 14px; }
+
+    .day-row {
+        grid-template-columns: 56px minmax(0, 1fr);
+        gap: 4px 10px;
+        align-items: start;
+    }
+
+    .day-row .day-kind { grid-column: 2; grid-row: 1; }
+    .day-row .day-what { grid-column: 2; grid-row: 2; }
+    .day-row .day-time { grid-row: 1 / span 2; }
+    .day-row-btns { grid-column: 2; grid-row: 3; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+    .day-row-btns .day-btn { font-size: 15px; }
+    .day-row-btns .day-btn:only-child { grid-column: 1 / -1; }
+
+    .day-list-next .day-row { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px 14px; }
+    .day-list-next .day-time { grid-row: 1; grid-column: 1; display: inline; }
+    .day-list-next .day-kind { grid-row: 1; grid-column: 1; justify-self: end; }
+    .day-list-next .day-what { grid-row: 2; grid-column: 1; }
+    .day-list-next .day-what-line { display: none; }
+}

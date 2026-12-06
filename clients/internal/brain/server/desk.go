@@ -148,6 +148,9 @@ var fromTheWindowOnly = []string{
 	// it out to a file, and putting a file back (memoryscreen.go).
 	"/api/memory/",
 
+	// The Day screen: a reminder set, done or snoozed (day.go).
+	"/api/day/",
+
 	/*
 	 * What other programs may run, and what is written into another
 	 * program's settings: an action is a command its person wrote, and a
@@ -225,6 +228,9 @@ var readInTheWindowOnly = []string{
 	"/api/memory/facts",
 	"/api/memory/actions",
 	"/api/memory/putback",
+
+	// The Day screen: a person's day, their calendars and reminders.
+	"/api/day",
 }
 
 func windowOnly(r *http.Request) bool {
