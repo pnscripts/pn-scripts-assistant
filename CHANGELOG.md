@@ -26,6 +26,23 @@ whenever something visible changed.
   and invoices are full of). On a check of thirty questions over four
   Bulgarian documents, the passage that answers is first for 26 and among
   the first three for all 30; without the stemmer, 21 and 24.
+- **Everything it learns from is searched for passages, with their file and
+  page.** The documents in the places it reads are cut into passages and
+  kept in its sealed memory, read again only when a file changes and let go
+  when a file is gone. Asked a question about "my documents" without naming
+  one, it searches all of them; a question to the local model also gets up to two (one spoken)
+  passages that come close, each with its file and page, listed as sources
+  under the answer. The passages are embedded with the model bge-m3 when it
+  is installed in Ollama (nothing is downloaded for it), only while nobody
+  is waiting: a question stops the work and it carries on afterwards.
+  Without that model the search goes by words, and says so.
+- **Questions in your own words find the passage.** On a second check of
+  106 questions over 147 passages of 12 Bulgarian documents (contracts,
+  invoices, manuals, rules, letters, notes), 65 of them asked with not one
+  word of the passage that answers: meaning and words taken in turn put the
+  right passage first for 64 and among the first three for 85; words alone
+  34 and 40. Mixing the two scores (reciprocal rank fusion) did worse, 36
+  and 46, so it is not used.
 
 ## 1.5.0 (2026-12-05)
 

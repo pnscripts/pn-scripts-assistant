@@ -126,8 +126,13 @@ type Brain struct {
 	// having seen how the alternatives behave on their own machine, and
 	// restarting to try one is enough friction to stop them trying.
 	ollama *llm.Ollama
-	Mode   llm.Mode
-	Log    *slog.Logger
+
+	// passageIdx is the passage index of learned documents; see
+	// passageindex.go.
+	passageIdx passageIndex
+
+	Mode llm.Mode
+	Log  *slog.Logger
 
 	// Root is the data root, and DBPath the file inside it. Held so the
 	// interface can report free space on the disk that actually matters —
@@ -307,7 +312,9 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		tools.SearchFiles{},
 		// Scans and photos are read by Tesseract, or by a local model that
 		// can see when Tesseract is missing. See tools/ocr.go.
-		tools.ReadDocument{OllamaURL: cfg.OllamaURL},
+		// With a question and no path it searches every learned document
+		// (the passage index, see passageindex.go).
+		tools.ReadDocument{OllamaURL: cfg.OllamaURL, Learned: b.SearchLearnedDocuments},
 		// PDF forms: read their fields, fill them into a new file, read every
 		// value back. See tools/pdfforms.go.
 		tools.PDFFormFields{},
@@ -2567,10 +2574,17 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	// assembled from this machine's disk — project paths, client names,
 	// documents — and the user never composed it, so it is not ours to forward
 	// to a third party. What they type is their choice; this is not.
-	var recalled []store.Scored
+	var (
+		recalled []store.Scored
+		offered  []cite.Offered
+	)
 
 	if llm.AllowsMemoryFor(provider.Name(), b.Router.Mode()) {
 		recalled = b.recall(ctx, req.Message)
+
+		// And the passages of learned documents that come close, with
+		// their place (passageindex.go). The same rule: a local model only.
+		offered = b.offerPassages(ctx, req.Message, req.Spoken)
 
 		if req.Spoken && len(recalled) > SpokenRecallLimit {
 			recalled = recalled[:SpokenRecallLimit]
@@ -2645,6 +2659,21 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	preamble := formatRecallLimited(recalled, factLimit)
 	if !ledger.Quiet {
 		preamble = cite.Preamble(recalled, numbers, factLimit, trimForPrompt)
+	}
+
+	if len(offered) > 0 {
+		var offeredNumbers []int
+		if !ledger.Quiet {
+			offeredNumbers = ledger.Offer(offered, req.Message)
+		} else {
+			ledger.Offer(offered, req.Message)
+		}
+
+		if preamble != "" {
+			preamble += "\n\n"
+		}
+
+		preamble += cite.OfferedPreamble(offered, offeredNumbers, req.Message)
 	}
 
 	ctx = cite.With(ctx, ledger)

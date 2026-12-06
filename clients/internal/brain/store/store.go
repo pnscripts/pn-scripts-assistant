@@ -1318,6 +1318,36 @@ var migrations = []string{
 		PRIMARY KEY (name, through, day)
 	);
 	`,
+
+	/*
+	 * 41: the passage index of the documents it learns from (1.6). Each
+	 * document by its path (sealed) with the size and modification time it
+	 * was read at, so a changed one is read again and an unchanged one never;
+	 * its passages with their place, their words and, once embedded while
+	 * nobody was waiting, their vector and the model that made it (both
+	 * sealed). See passages.go.
+	 */
+	`
+	CREATE TABLE IF NOT EXISTS doc_index (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		path       TEXT NOT NULL,
+		size       INTEGER NOT NULL,
+		modified   TEXT NOT NULL,
+		indexed_at TEXT NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS doc_passages (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		doc_id     INTEGER NOT NULL REFERENCES doc_index(id) ON DELETE CASCADE,
+		n          INTEGER NOT NULL,
+		page       INTEGER NOT NULL DEFAULT 0,
+		first_line INTEGER NOT NULL DEFAULT 0,
+		last_line  INTEGER NOT NULL DEFAULT 0,
+		text       TEXT NOT NULL,
+		model      TEXT NOT NULL DEFAULT '',
+		embedding  BLOB
+	);
+	CREATE INDEX IF NOT EXISTS doc_passages_doc ON doc_passages(doc_id);
+	`,
 }
 
 /*

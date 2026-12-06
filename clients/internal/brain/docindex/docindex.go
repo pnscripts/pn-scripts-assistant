@@ -1,0 +1,275 @@
+/*
+ * Package docindex keeps the passages of every document the assistant learns
+ * from, so a question finds the clause on page forty of any of them, with its
+ * place.
+ *
+ * Built a bite at a time, and only while nobody is waiting: reading a PDF is a
+ * program run on the processor and embedding a passage is some two thirds of
+ * a second of it (bge-m3 on four cores), so a bite gives way before each
+ * document and each passage, and a question that arrives in the middle of an
+ * embedding stops it and has it done again afterwards (learning.Yielding).
+ * Incremental: a document is read again only when its size or modification
+ * time changed, and taken out when it is gone from a place that can be
+ * reached; a drive that is unplugged keeps its passages until it is back.
+ *
+ * Searched by meaning and by words, in turn. Measured on the second Bulgarian
+ * set (passages/testdata/bg2: 12 documents, 147 passages, 106 questions, 65
+ * of them reworded), meaning alone (bge-m3) put the answer first for 64 and
+ * in the first three for 84; words alone 34 and 40; reciprocal rank fusion of
+ * the two only 36 and 46, because a passage that shares a stray word with a
+ * reworded question is in both rankings and so always outranks the right one
+ * that only meaning found. Taking from each ranking in turn, meaning first,
+ * kept meaning's 64 first and put 85 in the first three, every question asked
+ * with the document's words among them. Without a model for meaning the
+ * index is searched by words alone, and says so.
+ */
+package docindex
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"pn-scripts-assistant/internal/brain/learning"
+	"pn-scripts-assistant/internal/brain/passages"
+	"pn-scripts-assistant/internal/brain/store"
+)
+
+// Model is the embedder chosen for passages (milestone 2 of 1.6: best on the
+// Bulgarian checks, MIT licence, 1024 numbers a vector, no prefixes needed).
+const Model = "bge-m3"
+
+// Embedder turns text into a vector.
+type Embedder interface {
+	Embed(ctx context.Context, text string) ([]float32, error)
+}
+
+// Root is a folder documents are learned from, whether it can be reached
+// now, and the documents in it as the learning lists them.
+type Root struct {
+	Path      string
+	Reachable bool
+	Documents []learning.Document
+}
+
+// Budget is how much one bite may do: documents read, passages embedded.
+type Budget struct {
+	Documents int
+	Passages  int
+
+	// Working is called once, when the bite first reads or embeds, so it
+	// can say on the screen that it is working; nil is fine.
+	Working func()
+}
+
+// EachBite is a bite: about twenty seconds of embedding here, and a few
+// documents read, between the learning's own pauses.
+var EachBite = Budget{Documents: 10, Passages: 24}
+
+// Bite is what one bite did and what is left.
+type Bite struct {
+	Read, Forgotten, Embedded int
+	LeftToRead, LeftToEmbed   int
+}
+
+// Did reports whether the bite did any work.
+func (b Bite) Did() bool { return b.Read+b.Forgotten+b.Embedded > 0 }
+
+// Store is the part of the database the index needs.
+type Store interface {
+	IndexedDocuments(model string) ([]store.IndexedDocument, error)
+	IndexDocument(id int64, path string, size int64, modified time.Time, ps []store.DocPassage) (int64, error)
+	ForgetIndexedDocument(id int64) error
+	PassagesToEmbed(model string, most int) ([]store.DocPassage, error)
+	CountPassagesToEmbed(model string) (int, error)
+	SetPassageVector(id int64, model string, vector []float32) error
+	IndexedPassages(model string) ([]store.IndexedPassage, error)
+	PassageIndexGeneration() (string, error)
+}
+
+/*
+ * Take does one bite of keeping the index: forgets what is gone, reads what
+ * is new or changed (at most budget.Documents), then embeds passages with no
+ * vector of model (at most budget.Passages) when there is an embedder. ctx
+ * should carry learning.InBackground: then every step gives way to a
+ * question first.
+ */
+func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model string, budget Budget) (Bite, error) {
+	var bite Bite
+
+	said := false
+	working := func() {
+		if !said && budget.Working != nil {
+			budget.Working()
+		}
+
+		said = true
+	}
+
+	known, err := db.IndexedDocuments(model)
+	if err != nil {
+		return bite, err
+	}
+
+	wanted := map[string]learning.Document{}
+
+	for _, r := range roots {
+		if !r.Reachable {
+			continue
+		}
+
+		for _, d := range r.Documents {
+			if learning.CanRead(d.Path) {
+				wanted[filepath.Clean(d.Path)] = d
+			}
+		}
+	}
+
+	have := map[string]store.IndexedDocument{}
+
+	for _, k := range known {
+		path := filepath.Clean(k.Path)
+
+		if _, still := wanted[path]; !still && gone(path, roots) {
+			if err := db.ForgetIndexedDocument(k.ID); err != nil {
+				return bite, err
+			}
+
+			bite.Forgotten++
+
+			continue
+		}
+
+		have[path] = k
+	}
+
+	var changed []string
+
+	for path, d := range wanted {
+		k, ok := have[path]
+		if !ok || changedSince(k, d) {
+			changed = append(changed, path)
+		}
+	}
+
+	// The same order every time, so a long list is worked through rather
+	// than started again at random.
+	sort.Strings(changed)
+
+	for _, path := range changed {
+		if bite.Read >= budget.Documents {
+			bite.LeftToRead++
+
+			continue
+		}
+
+		if err := ctx.Err(); err != nil {
+			return bite, err
+		}
+
+		if learning.IsBackground(ctx) {
+			learning.GiveWay(ctx)
+		}
+
+		info, err := os.Stat(path)
+		if err != nil {
+			continue
+		}
+
+		working()
+
+		text, err := learning.WholeTextOf(ctx, path)
+		if err != nil {
+			// Locked, unplugged mid-read, a broken PDF: tried again next time.
+			continue
+		}
+
+		if _, err := db.IndexDocument(have[path].ID, path, info.Size(), info.ModTime(), stored(passages.Split(text))); err != nil {
+			return bite, err
+		}
+
+		bite.Read++
+	}
+
+	if embedder != nil && budget.Passages > 0 {
+		todo, err := db.PassagesToEmbed(model, budget.Passages)
+		if err != nil {
+			return bite, err
+		}
+
+		if len(todo) > 0 {
+			working()
+		}
+
+		for _, p := range todo {
+			vector, err := learning.Yielding(ctx, func(ctx context.Context) ([]float32, error) {
+				return embedder.Embed(ctx, p.Text)
+			})
+			if err != nil {
+				if errors.Is(err, learning.ErrGaveWay) || ctx.Err() != nil {
+					break
+				}
+
+				return bite, err
+			}
+
+			if err := db.SetPassageVector(p.ID, model, vector); err != nil {
+				return bite, err
+			}
+
+			bite.Embedded++
+		}
+
+		left, err := db.CountPassagesToEmbed(model)
+		if err != nil {
+			return bite, err
+		}
+
+		bite.LeftToEmbed = left
+	}
+
+	return bite, nil
+}
+
+// gone reports whether a document no longer belongs in the index: it is
+// under a place that can be reached and was not found there, or under no
+// place at all. A document under a place that cannot be reached is kept.
+func gone(path string, roots []Root) bool {
+	for _, r := range roots {
+		if under(path, r.Path) && !r.Reachable {
+			return false
+		}
+	}
+
+	return true
+}
+
+func under(path, root string) bool {
+	root = filepath.Clean(root)
+
+	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
+}
+
+// changedSince reports whether a document is not as it was when indexed.
+func changedSince(k store.IndexedDocument, d learning.Document) bool {
+	info, err := os.Stat(d.Path)
+	if err != nil {
+		return false
+	}
+
+	return info.Size() != k.Size || !info.ModTime().Equal(k.Modified)
+}
+
+func stored(ps []passages.Passage) []store.DocPassage {
+	out := make([]store.DocPassage, len(ps))
+
+	for i, p := range ps {
+		out[i] = store.DocPassage{N: p.N, Page: p.Page, FirstLine: p.FirstLine, LastLine: p.LastLine, Text: p.Text}
+	}
+
+	return out
+}

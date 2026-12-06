@@ -39,6 +39,11 @@ type ReadDocument struct {
 	// OllamaURL is where a local model that can see is served, for scans
 	// Tesseract cannot read or a machine without it. Empty: Tesseract only.
 	OllamaURL string
+
+	// Learned searches every document the assistant has learned from (the
+	// passage index, package docindex) for a question, when no path is
+	// given. Nil: there is no index to search.
+	Learned func(ctx context.Context, question string) (string, error)
 }
 
 func (ReadDocument) Name() string { return "read_document" }
@@ -49,17 +54,18 @@ func (ReadDocument) Description() string {
 		"a scan or a photo (.png, .jpg, .tif and scanned PDFs, read on this machine). Use this rather " +
 		"than read_file for anything that is not plain text. To find what a document says about " +
 		"something, give a question: you get only the passages that answer it, best first, each with " +
-		"its page, from the whole document however long. Cite each passage you use by its source number."
+		"its page, from the whole document however long. To find something in all the documents you have " +
+		"learned from, give the question and no path: you get the passages that answer it with their file " +
+		"and page. Cite each passage you use by its source number."
 }
 
 func (ReadDocument) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"path": {"type": "string", "description": "Absolute path to the document"},
+			"path": {"type": "string", "description": "Absolute path to the document. Leave out, with a question, to search every learned document."},
 			"question": {"type": "string", "description": "What to find in it, in the words of the question. Leave out to read the whole document."}
-		},
-		"required": ["path"]
+		}
 	}`)
 }
 
@@ -74,6 +80,10 @@ func (ReadDocument) SummarizeIn(raw json.RawMessage, lang string) string {
 	}
 
 	_ = json.Unmarshal(raw, &a)
+
+	if q := strings.TrimSpace(a.Question); q != "" && strings.TrimSpace(a.Path) == "" {
+		return Say(lang, "Search the learned documents for: ", "Търсене в научените документи: ") + q
+	}
 
 	if q := strings.TrimSpace(a.Question); q != "" {
 		return Say(lang, "Search the document ", "Търсене в документа ") + a.Path +
@@ -91,6 +101,19 @@ func (t ReadDocument) Execute(ctx context.Context, raw json.RawMessage) (string,
 
 	if err := argsOf(raw, &a); err != nil {
 		return "", err
+	}
+
+	if strings.TrimSpace(a.Path) == "" {
+		question := strings.TrimSpace(a.Question)
+
+		switch {
+		case question == "":
+			return "", fmt.Errorf("give the path of a document, or a question to search the learned documents")
+		case t.Learned == nil:
+			return "", fmt.Errorf("there are no learned documents to search; give the path of a document")
+		}
+
+		return t.Learned(ctx, question)
 	}
 
 	if err := GuardSensitive(ctx, a.Path); err != nil {

@@ -69,9 +69,9 @@ func TestTheBulgarianMeaningCheck(t *testing.T) {
 		return all[i].doc == q.Doc && strings.Contains(all[i].Text, q.Has)
 	}
 
-	var meaning, words, fused [2]int
+	var meaning, words, fused, turns [2]int
 
-	var reciprocal [3]float64
+	var reciprocal [4]float64
 
 	mrr := func(into *float64, order []int, q question) {
 		for rank, i := range order {
@@ -124,6 +124,10 @@ func TestTheBulgarianMeaningCheck(t *testing.T) {
 		tally(&words, byWords, q)
 		tally(&fused, together, q)
 
+		inTurn := Interleave(byMeaning, byWords)
+		tally(&turns, inTurn, q)
+		mrr(&reciprocal[3], inTurn, q)
+
 		mrr(&reciprocal[0], byMeaning, q)
 		mrr(&reciprocal[1], byWords, q)
 		mrr(&reciprocal[2], together, q)
@@ -134,6 +138,7 @@ func TestTheBulgarianMeaningCheck(t *testing.T) {
 	t.Logf("by meaning: %d of %d first, %d in three, MRR %.3f", meaning[0], n, meaning[1], reciprocal[0]/float64(n))
 	t.Logf("by words:   %d of %d first, %d in three, MRR %.3f", words[0], n, words[1], reciprocal[1]/float64(n))
 	t.Logf("fused:      %d of %d first, %d in three, MRR %.3f", fused[0], n, fused[1], reciprocal[2]/float64(n))
+	t.Logf("in turn:    %d of %d first, %d in three, MRR %.3f", turns[0], n, turns[1], reciprocal[3]/float64(n))
 }
 
 // instructions are the prefixes a model's card asks for on a search question
@@ -159,31 +164,14 @@ func instructions(model string) (query, passage string) {
 	return "", ""
 }
 
-// rrf fuses rankings: each item scores the sum of 1/(60 + rank) over the
-// rankings it is in, rank counted from 1.
+// rrf fuses rankings with equal weight.
 func rrf(rankings ...[]int) []int {
-	score := map[int]float64{}
-
+	var all []Ranking
 	for _, r := range rankings {
-		for rank, i := range r {
-			score[i] += 1 / (60 + float64(rank+1))
-		}
+		all = append(all, Ranking{Order: r, Weight: 1})
 	}
 
-	var out []int
-	for i := range score {
-		out = append(out, i)
-	}
-
-	sort.Slice(out, func(a, b int) bool {
-		if score[out[a]] != score[out[b]] {
-			return score[out[a]] > score[out[b]]
-		}
-
-		return out[a] < out[b]
-	})
-
-	return out
+	return Fuse(all...)
 }
 
 func embed(t *testing.T, address, model string, texts []string) [][]float64 {

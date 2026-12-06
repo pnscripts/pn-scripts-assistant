@@ -90,6 +90,12 @@ func (b *Brain) keepPlaces(ctx context.Context) {
 
 		did := b.lookAtOnePlace(ctx)
 
+		// The passage index takes its bite only when the learning had
+		// nothing to do, so the two never run at once (passageindex.go).
+		if !did {
+			did = b.indexPassages(ctx)
+		}
+
 		wait := BetweenRounds
 		if did {
 			wait = BetweenBites
