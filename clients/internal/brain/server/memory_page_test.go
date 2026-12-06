@@ -143,6 +143,7 @@ const fetch = async (url, init) => {
         posted.push(url + ' ' + (init.body || ''));
         if (url.endsWith('/correct')) return correctOK ? reply(200, { id: 99, replaced: 11 }) : reply(503, { error: 'no model' });
         if (url === '/api/memory/putback' && init.body.includes('47')) return reply(403, { error: 'protected', why: 'protected' });
+        if (url === '/api/memory/facts/99/back') return reply(409, { error: 'only something forgotten here can be brought back' });
         if (url === '/api/memory/export') return reply(200, { path: '/home/you/Documents/Memory.md', name: 'Memory.md', facts: 2 });
         return reply(200, {});
     }
@@ -250,6 +251,10 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
     await settle();
     out.asideForgot = byId['aside-memory'].textContent;
     out.asideFocus = focused && focused.textContent;
+    // Its Undo refused: said in words where it was pressed.
+    focused.click();
+    await settle();
+    out.asideUndoRefused = byId['aside-memory'].textContent;
     // A turn that wrote a file and cited nothing still refreshes the column.
     const before = got.length;
     for (const fn of winListeners['pn-answered'] || []) fn();
@@ -279,24 +284,25 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 			Buttons []string `json:"buttons"`
 			Bad     bool     `json:"bad"`
 		} `json:"actions"`
-		AfterForget     int      `json:"afterForget"`
-		Toast           string   `json:"toast"`
-		FormOpen        bool     `json:"formOpen"`
-		CorrectSaid     string   `json:"correctSaid"`
-		Plan            string   `json:"plan"`
-		PostedBeforeYes int      `json:"postedBeforeYes"`
-		ProtectedSaid   string   `json:"protectedSaid"`
-		Written         string   `json:"written"`
-		AsideMemory     string   `json:"asideMemory"`
-		AsideUndo       []string `json:"asideUndo"`
-		FocusUndo       bool     `json:"focusUndo"`
-		Searched        []string `json:"searched"`
-		AsideCorrected  string   `json:"asideCorrected"`
-		AsideForgot     string   `json:"asideForgot"`
-		AsideFocus      string   `json:"asideFocus"`
-		AnsweredRead    bool     `json:"answeredRead"`
-		Got             []string `json:"got"`
-		Posted          []string `json:"posted"`
+		AfterForget      int      `json:"afterForget"`
+		Toast            string   `json:"toast"`
+		FormOpen         bool     `json:"formOpen"`
+		CorrectSaid      string   `json:"correctSaid"`
+		Plan             string   `json:"plan"`
+		PostedBeforeYes  int      `json:"postedBeforeYes"`
+		ProtectedSaid    string   `json:"protectedSaid"`
+		Written          string   `json:"written"`
+		AsideMemory      string   `json:"asideMemory"`
+		AsideUndo        []string `json:"asideUndo"`
+		FocusUndo        bool     `json:"focusUndo"`
+		Searched         []string `json:"searched"`
+		AsideCorrected   string   `json:"asideCorrected"`
+		AsideForgot      string   `json:"asideForgot"`
+		AsideFocus       string   `json:"asideFocus"`
+		AnsweredRead     bool     `json:"answeredRead"`
+		AsideUndoRefused string   `json:"asideUndoRefused"`
+		Got              []string `json:"got"`
+		Posted           []string `json:"posted"`
 	}
 
 	if err := json.Unmarshal(out, &got); err != nil || got.Error != "" {
@@ -375,6 +381,10 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 
 	if !strings.Contains(got.AsideForgot, "mem.forgotShort") || got.AsideFocus != "mem.undo" {
 		t.Errorf("forgotten in the column: %q, focus %q", got.AsideForgot, got.AsideFocus)
+	}
+
+	if !strings.Contains(got.AsideUndoRefused, "only something forgotten here can be brought back") {
+		t.Errorf("a refused Undo in the column said nothing: %q", got.AsideUndoRefused)
 	}
 
 	if !got.AnsweredRead {

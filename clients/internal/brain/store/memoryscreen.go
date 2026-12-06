@@ -175,3 +175,19 @@ func (d *DB) CorrectFact(id int64, content, source string, embedding []float32) 
 
 	return newID, true, tx.Commit()
 }
+
+// CorrectedWording is the wording a correction replaced: what its person
+// said was wrong. Empty for a fact that corrected nothing.
+func (d *DB) CorrectedWording(correctionID int64) (string, error) {
+	var content string
+
+	err := d.sql().QueryRow(`
+		SELECT content FROM knowledge_facts
+		WHERE superseded_by = ? AND why_retired = ? ORDER BY id DESC LIMIT 1`,
+		correctionID, CorrectedOnTheScreen).Scan(&content)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+
+	return content, err
+}

@@ -505,7 +505,12 @@
         el('mem-toast-undo').focus();
 
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => { el('mem-toast').hidden = true; }, 15000);
+        toastTimer = setTimeout(() => {
+            // The focus does not stay on a button that is gone.
+            if (document.activeElement === el('mem-toast-undo')) el('mem-search').focus();
+
+            el('mem-toast').hidden = true;
+        }, 15000);
     }
 
     el('mem-toast-undo').addEventListener('click', async () => {
@@ -907,9 +912,16 @@
             if (res && res.ok) {
                 factIds.push(f.id);
                 draw();
-            } else {
-                back.disabled = false;
+
+                return;
             }
+
+            // Said where it was pressed, in words.
+            const body = res ? await res.json().catch(() => ({})) : {};
+            const refused = res && window.pnDesk && window.pnDesk.refused && window.pnDesk.refused(res.status, body);
+
+            words.textContent = refused ? T('desk.notHere') : (body.error || T('mem.a.failed'));
+            back.disabled = false;
         });
 
         note.append(words, back);
