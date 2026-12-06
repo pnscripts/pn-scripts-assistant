@@ -80,3 +80,36 @@ func TestEveryLineOfADocumentIsKeptAndForgotten(t *testing.T) {
 		}
 	}
 }
+
+/*
+ * A yes that keeps nothing says why: the document no longer says it, not
+ * "already knew that" (review pass 1, finding 6). A no is the person's and
+ * the same line is not asked again.
+ */
+func TestAYesThatKeepsNothingSaysWhy(t *testing.T) {
+	b := testBrain(t)
+	ctx := context.Background()
+	source := "reading:/docs/lease.pdf"
+
+	b.Learner.Ingest(ctx, learning.Observations{
+		{Content: "lease.pdf says it ends in May.", Source: source},
+		{Content: "lease.pdf says pets are not allowed.", Source: source},
+	}, nil)
+
+	older, _ := b.DB.LessonsByStatus(learning.StatusProposed, 10)
+
+	b.Learner.Ingest(ctx, learning.Observations{{Content: "lease.pdf says it ends in June.", Source: source}}, nil)
+
+	d, err := b.DecideLessonInTheWindow(ctx, older[0].ID, true)
+	if err != nil || d.FactID != 0 || d.Duplicate || d.NotKept != learning.NotKeptNoLongerSaid {
+		t.Fatalf("a yes to a line the document no longer says: %+v %v", d, err)
+	}
+
+	if d, err := b.DecideLessonInTheWindow(ctx, older[1].ID, false); err != nil || d.Status != learning.StatusRejected {
+		t.Fatalf("a no: %+v %v", d, err)
+	}
+
+	if declined, _ := b.DB.Declined(source); len(declined) != 1 {
+		t.Fatalf("the no is not marked as the person's: %q", declined)
+	}
+}

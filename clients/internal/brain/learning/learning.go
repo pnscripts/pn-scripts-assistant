@@ -274,20 +274,37 @@ type Curator struct {
 
 // Promote stores a lesson as a fact, unless the brain already knows it.
 //
-// Returns the new fact's id, or 0 when the lesson was a duplicate, or what
-// its place no longer says, or words its person corrected or forgot there.
+// Returns the new fact's id, or 0 when it was not kept: see PromoteFor.
 func (c Curator) Promote(ctx context.Context, lesson store.Lesson) (int64, error) {
-	return c.PromoteSaying(ctx, lesson, nil)
+	p, err := c.PromoteFor(ctx, lesson)
+
+	return p.ID, err
 }
 
-// PromoteSaying is Promote for a lesson whose reading also says alsoSaid,
-// lines not recorded yet: a reading taken in line by line knows all it says
-// before its first line is promoted, and that first line must not retire
-// what the rest still say.
-func (c Curator) PromoteSaying(ctx context.Context, lesson store.Lesson, alsoSaid []string) (int64, error) {
+// Why a lesson was not kept, when it was not.
+const (
+	// NotKeptKnown: memory already holds it.
+	NotKeptKnown = "duplicate"
+
+	// NotKeptNoLongerSaid: a line of an older reading of a document that
+	// the newest reading no longer says.
+	NotKeptNoLongerSaid = "no_longer_said"
+
+	// NotKeptCorrected: wording its person corrected or forgot there.
+	NotKeptCorrected = "corrected"
+)
+
+// Promotion is what became of a lesson: the fact it made, or why none.
+type Promotion struct {
+	ID      int64
+	NotKept string
+}
+
+// PromoteFor is Promote, saying why a lesson was not kept.
+func (c Curator) PromoteFor(ctx context.Context, lesson store.Lesson) (Promotion, error) {
 	vec, err := c.Embedder.Embed(ctx, lesson.Content)
 	if err != nil {
-		return 0, fmt.Errorf("embedding lesson %d: %w", lesson.ID, err)
+		return Promotion{}, fmt.Errorf("embedding lesson %d: %w", lesson.ID, err)
 	}
 
 	/*
@@ -310,15 +327,15 @@ func (c Curator) PromoteSaying(ctx context.Context, lesson store.Lesson, alsoSai
 	var again *reading
 
 	if lesson.Source != "" {
-		again, err = c.readingOf(lesson, alsoSaid)
+		again, err = c.readingOf(lesson)
 		if err != nil {
-			return 0, err
+			return Promotion{}, err
 		}
 
 		// A line of an older reading, said yes to after a newer one: kept
 		// only if the newer reading still says it.
 		if again.stale {
-			return 0, c.DB.SetLessonStatus(lesson.ID, StatusRejected)
+			return Promotion{NotKept: NotKeptNoLongerSaid}, c.DB.SetLessonStatus(lesson.ID, StatusRejected)
 		}
 
 		/*
@@ -330,17 +347,17 @@ func (c Curator) PromoteSaying(ctx context.Context, lesson store.Lesson, alsoSai
 		for _, was := range again.refused {
 			if store.SameWording(was, lesson.Content) {
 				if err := again.apply(c.DB, 0); err != nil {
-					return 0, err
+					return Promotion{}, err
 				}
 
-				return 0, c.DB.SetLessonStatus(lesson.ID, StatusRejected)
+				return Promotion{NotKept: NotKeptCorrected}, c.DB.SetLessonStatus(lesson.ID, StatusRejected)
 			}
 		}
 	}
 
 	nearest, err := c.DB.Search(vec, 1+again.retiring(), DuplicateThreshold)
 	if err != nil {
-		return 0, err
+		return Promotion{}, err
 	}
 
 	// What this reading retires is not what it duplicates.
@@ -350,22 +367,22 @@ func (c Curator) PromoteSaying(ctx context.Context, lesson store.Lesson, alsoSai
 		}
 
 		if err := again.apply(c.DB, 0); err != nil {
-			return 0, err
+			return Promotion{}, err
 		}
 
-		return 0, c.DB.SetLessonStatus(lesson.ID, StatusRejected)
+		return Promotion{NotKept: NotKeptKnown}, c.DB.SetLessonStatus(lesson.ID, StatusRejected)
 	}
 
 	id, err := c.DB.PromoteLesson(lesson.ID, categoryFor(lesson.Source), lesson.Content, vec)
 	if err != nil {
-		return 0, err
+		return Promotion{}, err
 	}
 
 	if err := again.apply(c.DB, id); err != nil {
-		return id, err
+		return Promotion{ID: id}, err
 	}
 
-	return id, c.DB.SetLessonStatus(lesson.ID, StatusPromoted)
+	return Promotion{ID: id}, c.DB.SetLessonStatus(lesson.ID, StatusPromoted)
 }
 
 // reading is what one lesson's reading of its place changes in memory.
@@ -382,7 +399,7 @@ type reading struct {
 	refused []string
 }
 
-func (c Curator) readingOf(lesson store.Lesson, alsoSaid []string) (*reading, error) {
+func (c Curator) readingOf(lesson store.Lesson) (*reading, error) {
 	r := &reading{source: lesson.Source}
 
 	var err error
@@ -396,7 +413,12 @@ func (c Curator) readingOf(lesson store.Lesson, alsoSaid []string) (*reading, er
 		return nil, err
 	}
 
-	if newest > r.number {
+	/*
+	 * Only a document's reading is compared word for word with a newer
+	 * one: it says the same line in the same words each time. A web page's
+	 * lines are worded by a model and never come out the same twice.
+	 */
+	if newest > r.number && strings.HasPrefix(lesson.Source, "reading:") {
 		said, err := c.DB.SaidInReading(lesson.Source, newest)
 		if err != nil {
 			return nil, err
@@ -428,8 +450,6 @@ func (c Curator) readingOf(lesson store.Lesson, alsoSaid []string) (*reading, er
 	if err != nil {
 		return nil, err
 	}
-
-	said = append(said, alsoSaid...)
 
 	before, err := c.DB.FactsBeforeReading(lesson.Source, r.number)
 	if err != nil {

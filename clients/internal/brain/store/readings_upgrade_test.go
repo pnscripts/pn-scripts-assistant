@@ -195,3 +195,118 @@ func TestAnUpgradedBrainReadsOnceMoreWhatItLost(t *testing.T) {
 		t.Errorf("read a third time: %+v %v", again, err)
 	}
 }
+
+/*
+ * A brain of step 3 with a document's cards partly decided: one said yes to,
+ * one said no to, two waiting. Upgraded, the two waiting are one reading with
+ * the decided ones, so a yes to each keeps it (review pass 1, finding 1); the
+ * no is the person's and is not asked again; a later reading of the same
+ * document, a minute and more after, is a reading of its own.
+ */
+func TestAnUpgradedBrainKeepsYesesToCardsDecidedInPart(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "brain.sqlite")
+	source := "reading:/docs/lease.pdf"
+	lines := []string{
+		"lease.pdf says the rent is 900.",
+		"lease.pdf says it ends in May.",
+		"lease.pdf says pets are not allowed.",
+		"lease.pdf says the deposit is 1800.",
+	}
+	statuses := []string{"proposed", "promoted", "rejected", "proposed"}
+
+	old, err := store.OpenAsOf(dbPath, 43)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var ids []int64
+
+	for i, line := range lines {
+		when := time.Date(2026, 12, 1, 10, 0, i, 0, time.UTC).Format(time.RFC3339)
+
+		res, err := old.SQL().Exec(`INSERT INTO lessons (content, status, confidence, source, created_at, updated_at)
+			VALUES (?, ?, 'high', ?, ?, ?)`, old.SealedText(line), statuses[i], source, when, when)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		id, _ := res.LastInsertId()
+		ids = append(ids, id)
+	}
+
+	vec, _ := apart{}.Embed(ctx, lines[1])
+	if _, err := old.SQL().Exec(`INSERT INTO knowledge_facts
+		(promoted_from_lesson_id, category, content, embedding, dimensions, source, created_at, updated_at)
+		VALUES (?, 'document', ?, ?, ?, ?, '2026-12-01T10:05:00Z', '2026-12-01T10:05:00Z')`,
+		ids[1], old.SealedText(lines[1]), old.SealedVector(vec), len(vec), source); err != nil {
+		t.Fatal(err)
+	}
+
+	// And another document read twice, an hour apart, both waiting.
+	var other []int64
+
+	for _, when := range []string{"2026-12-01T10:00:00Z", "2026-12-01T10:00:40Z", "2026-12-01T11:00:00Z"} {
+		res, err := old.SQL().Exec(`INSERT INTO lessons (content, status, confidence, source, created_at, updated_at)
+			VALUES (?, 'proposed', 'high', 'reading:/docs/other.pdf', ?, ?)`, old.SealedText("other.pdf at "+when), when, when)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		id, _ := res.LastInsertId()
+		other = append(other, id)
+	}
+
+	old.Close()
+
+	db, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { db.Close() })
+
+	for _, id := range ids {
+		if r, _ := db.ReadingOf(id); r != ids[0] {
+			t.Fatalf("lesson %d is of reading %d after the upgrade, want %d", id, r, ids[0])
+		}
+	}
+
+	for i, want := range []int64{other[0], other[0], other[2]} {
+		if r, _ := db.ReadingOf(other[i]); r != want {
+			t.Errorf("other.pdf lesson %d is of reading %d, want %d", other[i], r, want)
+		}
+	}
+
+	c := learning.Curator{DB: db, Embedder: apart{}}
+
+	for _, i := range []int{3, 0} {
+		l, _ := db.Lesson(ids[i])
+
+		if got, err := c.PromoteFor(ctx, *l); err != nil || got.ID == 0 {
+			t.Fatalf("yes to %q after the upgrade: %+v %v", l.Content, got, err)
+		}
+	}
+
+	if facts, _ := db.FactsFromSource(source); len(facts) != 3 {
+		t.Fatalf("believed after the yeses: %+v", facts)
+	}
+
+	declined, _ := db.Declined(source)
+	if len(declined) != 1 || declined[0] != lines[2] {
+		t.Fatalf("the person's no after the upgrade: %q", declined)
+	}
+
+	// Read again: nothing asked, the no not asked again.
+	w := &learning.Worker{DB: db, Curator: c, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+
+	var obs learning.Observations
+	for _, line := range lines {
+		obs = append(obs, learning.Observation{Content: line, Source: source})
+	}
+
+	rep, err := w.Ingest(ctx, obs, nil)
+	if err != nil || rep.Waiting != 0 || rep.Rejected != 1 || rep.Duplicates != 3 {
+		t.Fatalf("read again after the upgrade: %+v %v", rep, err)
+	}
+}

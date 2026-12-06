@@ -122,8 +122,12 @@ func (b *Brain) DecideLessonItem(ctx context.Context, id int64, keep bool) (stri
 		return fmt.Sprintf("forgot lesson %d", id), nil
 	}
 
-	if decision.Duplicate {
-		return fmt.Sprintf("lesson %d was already known", id), nil
+	if decision.FactID == 0 {
+		if decision.Duplicate {
+			return fmt.Sprintf("lesson %d was already known", id), nil
+		}
+
+		return fmt.Sprintf("lesson %d was not kept: %s", id, decision.Message), nil
 	}
 
 	return fmt.Sprintf("remembered lesson %d", id), nil

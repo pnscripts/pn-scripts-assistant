@@ -642,7 +642,12 @@
         try {
             const out = await post(`/api/lessons/${l.id}/${decision}`);
 
-            say(el('mem-waiting-said'), decision === 'reject' ? T('mem.rejected') : out.duplicate ? T('mem.knewIt') : T('mem.accepted'), 'ok');
+            const said = decision === 'reject' ? T('mem.rejected')
+                : out.not_kept === 'no_longer_said' ? T('mem.noLongerSaid')
+                : out.not_kept === 'corrected' ? T('mem.wasCorrected')
+                : out.duplicate ? T('mem.knewIt') : T('mem.accepted');
+
+            say(el('mem-waiting-said'), said, 'ok');
         } catch (err) {
             say(el('mem-waiting-said'), String(err.message || err), 'bad');
         }

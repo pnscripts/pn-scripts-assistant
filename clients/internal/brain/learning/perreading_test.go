@@ -446,7 +446,8 @@ func TestAReadingStoppedMidDocumentIsReadAgain(t *testing.T) {
 		{Content: "The office is in Plovdiv.", Source: r.source},
 	}
 
-	if rep, _ := r.w.Ingest(ctx, obs, nil); rep.Seen != 1 {
+	// Not taken whole, so not counted as taken.
+	if rep, _ := r.w.Ingest(ctx, obs, nil); rep.Seen != 0 || rep.Promoted != 1 {
 		t.Fatalf("stopped after the first line: %+v", rep)
 	}
 
@@ -555,5 +556,128 @@ func TestALineWaitingFromAnEarlierReadingIsNotAskedTwice(t *testing.T) {
 	facts, _ := w.DB.FactsFromSource(source)
 	if len(facts) != 3 {
 		t.Fatalf("believed: %+v", facts)
+	}
+}
+
+/*
+ * Cards of one reading said yes to in any order all stay, and a no to one of
+ * them is not asked again when the document is read again.
+ */
+func TestYesesInAnyOrderStayAndANoIsNotAskedAgain(t *testing.T) {
+	w := testWorker(t, apart{}, nil)
+	ctx := context.Background()
+	source := "reading:/docs/contract.pdf"
+	lines := Observations{
+		{Content: "contract.pdf says the rent is 900.", Source: source},
+		{Content: "contract.pdf says it ends in May.", Source: source},
+		{Content: "contract.pdf says the deposit is 1800.", Source: source},
+		{Content: "contract.pdf says pets are allowed.", Source: source},
+	}
+
+	w.Ingest(ctx, lines, nil)
+
+	cards, _ := w.DB.LessonsByStatus(StatusProposed, 10)
+
+	for _, i := range []int{3, 0, 2} {
+		if id, err := w.Curator.Promote(ctx, cards[i]); err != nil || id == 0 {
+			t.Fatalf("yes to %q: %d %v", cards[i].Content, id, err)
+		}
+	}
+
+	if err := w.DB.DeclineLesson(cards[1].ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if facts, _ := w.DB.FactsFromSource(source); len(facts) != 3 {
+		t.Fatalf("three yeses out of order: %+v", facts)
+	}
+
+	rep, _ := w.Ingest(ctx, lines, nil)
+	if rep.Waiting != 0 || rep.Rejected != 1 || rep.Duplicates != 3 {
+		t.Fatalf("read again after three yeses and a no: %+v", rep)
+	}
+}
+
+// approvesMidway says yes to a card the moment the reading begins to embed,
+// as a person can while a newer reading of the document is being taken in.
+type approvesMidway struct {
+	apart
+	yes func()
+}
+
+func (a *approvesMidway) Embed(ctx context.Context, text string) ([]float32, error) {
+	if a.yes != nil {
+		yes := a.yes
+		a.yes = nil
+		yes()
+	}
+
+	return a.apart.Embed(ctx, text)
+}
+
+/*
+ * A yes to a card of an earlier reading, given while a newer reading of the
+ * document is being taken in, keeps the line when the newer reading still
+ * says it: the newer reading is on record whole before anything of it is
+ * promoted, so the yes never sees half of it (review pass 1, finding 2).
+ */
+func TestAYesDuringANewerReadingIsKept(t *testing.T) {
+	w := testWorker(t, apart{}, nil)
+	ctx := context.Background()
+	source := "reading:/docs/contract.pdf"
+	lines := Observations{
+		{Content: "contract.pdf says the rent is 900.", Source: source},
+		{Content: "contract.pdf says it ends in May.", Source: source},
+	}
+
+	w.Ingest(ctx, lines, nil)
+
+	cards, _ := w.DB.LessonsByStatus(StatusProposed, 10)
+	if id, _ := w.Curator.Promote(ctx, cards[0]); id == 0 {
+		t.Fatal("the rent was not kept")
+	}
+
+	var kept int64
+
+	w.Curator.Embedder = &approvesMidway{yes: func() {
+		kept, _ = Curator{DB: w.DB, Embedder: apart{}}.Promote(ctx, cards[1])
+	}}
+
+	if _, err := w.Ingest(ctx, lines, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if kept == 0 {
+		t.Fatal("the yes during the newer reading kept nothing")
+	}
+
+	if facts, _ := w.DB.FactsFromSource(source); len(facts) != 2 {
+		t.Fatalf("believed: %+v", facts)
+	}
+
+	if waiting, _ := w.DB.LessonsByStatus(StatusProposed, 10); len(waiting) != 0 {
+		t.Fatalf("still on cards: %+v", waiting)
+	}
+}
+
+/*
+ * A web page's lines are worded by a model and differ every time, so a yes
+ * to a line of an older reading of a page is kept, not judged as no longer
+ * said (review pass 1, finding 4).
+ */
+func TestAYesToAnOlderReadingOfAPageIsKept(t *testing.T) {
+	w := testWorker(t, apart{}, nil)
+	ctx := context.Background()
+	page := "https://example.com/prices"
+
+	older, _ := w.DB.AddLessonOfReading(0, "The page says the plan costs 10 a month.", StatusProposed, "high", page, 0)
+	newer, _ := w.DB.AddLessonOfReading(0, "Per the page, the plan is 10 monthly.", StatusProposed, "high", page, 0)
+
+	for _, id := range []int64{newer, older} {
+		l, _ := w.DB.Lesson(id)
+
+		if got, err := w.Curator.PromoteFor(ctx, *l); err != nil || got.ID == 0 {
+			t.Fatalf("yes to %q: %+v %v", l.Content, got, err)
+		}
 	}
 }

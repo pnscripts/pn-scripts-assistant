@@ -528,7 +528,7 @@ func (d *DB) Supersede(oldID, newID int64, why string) error {
 	_, err := d.sql().Exec(`
 		UPDATE knowledge_facts
 		SET superseded_by = ?, retired_at = ?, why_retired = ?, updated_at = ?
-		WHERE id = ? AND superseded_by IS NULL`,
+		WHERE id = ? AND superseded_by IS NULL AND retired_at IS NULL`,
 		newID, time.Now().UTC().Format(time.RFC3339), why,
 		time.Now().UTC().Format(time.RFC3339), oldID)
 
@@ -537,11 +537,15 @@ func (d *DB) Supersede(oldID, newID int64, why string) error {
 
 // Retire stops a fact being recalled without anything replacing it: its source
 // is gone, or somebody said it was wrong.
+//
+// Only a fact still believed: one already retired keeps why it was (a
+// person's correction or forgetting is what a reading must not undo).
 func (d *DB) Retire(id int64, why string) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 
 	_, err := d.sql().Exec(
-		`UPDATE knowledge_facts SET retired_at = ?, why_retired = ?, updated_at = ? WHERE id = ?`,
+		`UPDATE knowledge_facts SET retired_at = ?, why_retired = ?, updated_at = ?
+		 WHERE id = ? AND retired_at IS NULL AND superseded_by IS NULL`,
 		now, why, now, id)
 
 	return err

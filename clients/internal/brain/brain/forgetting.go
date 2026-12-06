@@ -81,6 +81,11 @@ func (b *Brain) forgetWhatIsGone() {
 			continue
 		}
 
+		// Nothing left there to read again either (store.ReadAgainDone).
+		if err := b.DB.ReadAgainDone(source); err != nil {
+			b.Log.Warn("could not take a gone document off the list to read again", "error", err)
+		}
+
 		for _, fact := range facts {
 			if err := b.DB.Retire(fact.ID, "it came from "+path+", which is no longer there"); err != nil {
 				b.Log.Warn("could not retire a memory", "fact", fact.ID, "error", err)

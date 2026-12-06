@@ -53,6 +53,72 @@ func (d *DB) AddLessonOfReading(conversationID int64, content, status, confidenc
 	return res.LastInsertId()
 }
 
+// NewLesson is one line of a reading, to be recorded.
+type NewLesson struct {
+	Content    string
+	Status     string
+	Confidence string
+}
+
+// AddReading records every line of one reading of a place in one
+// transaction, numbered by the first, and takes the place off the list of
+// those to read again (ReadAgainDone): nobody sees part of a reading.
+func (d *DB) AddReading(source string, lines []NewLesson) ([]int64, error) {
+	tx, err := d.sql().Begin()
+	if err != nil {
+		return nil, err
+	}
+
+	defer tx.Rollback()
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	ids := make([]int64, 0, len(lines))
+
+	var reading int64
+
+	for _, l := range lines {
+		res, err := tx.Exec(
+			`INSERT INTO lessons (content, status, confidence, source, created_at, updated_at, reading)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			d.seal(l.Content), l.Status, nullify(l.Confidence), nullify(source), now, now, nullifyID(reading))
+		if err != nil {
+			return nil, fmt.Errorf("recording lesson: %w", err)
+		}
+
+		id, err := res.LastInsertId()
+		if err != nil {
+			return nil, err
+		}
+
+		if reading == 0 {
+			reading = id
+		}
+
+		ids = append(ids, id)
+	}
+
+	if _, err := tx.Exec(`DELETE FROM read_again WHERE source = ?`, source); err != nil {
+		return nil, err
+	}
+
+	return ids, tx.Commit()
+}
+
+// DeclineLesson records its person's no to a line: rejected, and marked as
+// theirs, so a reading of the same place does not ask it again (a lesson
+// is rejected for other reasons too: already known, its file gone).
+func (d *DB) DeclineLesson(id int64) error {
+	_, err := d.sql().Exec(`UPDATE lessons SET status = 'rejected', declined = 1, updated_at = ? WHERE id = ?`,
+		time.Now().UTC().Format(time.RFC3339), id)
+
+	return err
+}
+
+// Declined is every line of a place its person said no to.
+func (d *DB) Declined(source string) ([]string, error) {
+	return d.wordings(`SELECT content FROM lessons WHERE source = ? AND declined = 1`, source)
+}
+
 // ReadingOf is the reading a lesson belongs to.
 func (d *DB) ReadingOf(lessonID int64) (int64, error) {
 	var reading int64
@@ -239,7 +305,7 @@ func (d *DB) wordings(query string, args ...any) ([]string, error) {
 }
 
 /*
- * ReadAgainOnce lists the places whose facts an earlier version lost: every
+ * ReadAgainDone: read_again lists the places whose facts an earlier version lost: every
  * fact of a reading retired the others of that same reading. Migration 44
  * fills it with each document that had a fact replaced by another of the same
  * place; SourcesSeenAt leaves them out, so the next pass reads each of them

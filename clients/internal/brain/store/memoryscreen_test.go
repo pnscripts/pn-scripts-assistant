@@ -166,3 +166,35 @@ func TestABrainOf42MigrationsGainsTheDeedColumns(t *testing.T) {
 		t.Fatalf("%+v %v", deeds, err)
 	}
 }
+
+/*
+ * A fact its person forgot or corrected keeps why: a reading that retires
+ * or replaces the facts of its document at the same moment does not write
+ * over it (review of the facts per reading, pass 1, finding 3).
+ */
+func TestRetiringKeepsWhyAPersonRetiredAFact(t *testing.T) {
+	d := open(t)
+
+	forgotten, _ := d.AddFactFrom("document", "the old line", "reading:/docs/a.md", nil)
+	newer, _ := d.AddFactFrom("document", "the new line", "reading:/docs/a.md", nil)
+
+	if done, err := d.ForgetBelieved(forgotten); err != nil || !done {
+		t.Fatal(done, err)
+	}
+
+	if err := d.Retire(forgotten, ReadAgainWhy+"/docs/a.md"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := d.Supersede(forgotten, newer, ReadAgainWhy+"/docs/a.md"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := d.ForgottenWordings("reading:/docs/a.md"); len(got) != 1 {
+		t.Fatalf("the forgetting was written over: %q", got)
+	}
+
+	if back, _ := d.BringBackForgotten(forgotten); !back {
+		t.Error("Undo of the forgetting no longer works")
+	}
+}

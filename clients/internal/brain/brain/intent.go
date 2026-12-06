@@ -223,7 +223,7 @@ func (b *Brain) handleLessonInstruction(ctx context.Context, message string) (st
 
 	if !instruction.Accept {
 		for _, l := range pending {
-			b.DB.SetLessonStatus(l.ID, learning.StatusRejected)
+			b.DB.DeclineLesson(l.ID)
 		}
 
 		// The number once: "Discarded 2 all 2." was said before.
@@ -254,7 +254,9 @@ func (b *Brain) handleLessonInstruction(ctx context.Context, message string) (st
 			continue
 		}
 
-		if decision.Duplicate {
+		// Not kept, for whatever reason: already known, no longer said, or
+		// wording its person corrected.
+		if decision.FactID == 0 {
 			duplicates++
 
 			continue
@@ -425,7 +427,7 @@ func (b *Brain) workThroughTheQueue(ctx context.Context, accept bool, total int)
 			seen++
 
 			if !accept {
-				if err := b.DB.SetLessonStatus(l.ID, learning.StatusRejected); err != nil {
+				if err := b.DB.DeclineLesson(l.ID); err != nil {
 					failed++
 
 					continue
@@ -443,7 +445,7 @@ func (b *Brain) workThroughTheQueue(ctx context.Context, accept bool, total int)
 				continue
 			}
 
-			if decision.Duplicate {
+			if decision.FactID == 0 {
 				duplicates++
 
 				continue

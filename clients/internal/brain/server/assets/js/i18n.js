@@ -137,6 +137,8 @@
         'mem.acceptedSome': ['Remembered {n}.', 'Запомних {n}.'],
         'mem.rejected': ['I will not remember it.', 'Няма да го запомня.'],
         'mem.knewIt': ['I already knew that, so it was not stored twice.', 'Вече го знаех, затова не го записах втори път.'],
+        'mem.noLongerSaid': ['The document no longer says that, so I did not store it.', 'Документът вече не казва това, затова не го записах.'],
+        'mem.wasCorrected': ['You corrected or forgot that wording before, so I did not store it.', 'По-рано поправихте или забравихте тези думи, затова не ги записах.'],
         'mem.correct': ['Correct', 'Поправи'],
         'mem.forget': ['Forget', 'Забрави'],
         'mem.correctLabel': ['Correct: {text}', 'Поправи: {text}'],

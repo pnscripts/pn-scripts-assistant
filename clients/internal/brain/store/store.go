@@ -1403,9 +1403,14 @@ var migrations = []string{
 	 *
 	 * lessons.reading: the first lesson of the reading, NULL for that first
 	 * one. knowledge_facts.reading: the reading that last said the fact, NULL
-	 * (older than any) for every fact from before. Lessons still waiting for a
-	 * person from before are grouped by place and time: one pass records a
-	 * document's lines within moments, two readings of it are passes apart.
+	 * (older than any) for every fact from before.
+	 *
+	 * Every lesson of a document from before is numbered the same way,
+	 * whatever became of it, a new reading starting after a minute without a
+	 * line of it (a reading records its lines within moments, two readings
+	 * are passes apart). declined: its person said no; from before, every
+	 * rejected line of a document counts as that (the others were already
+	 * known, which a reading finds again anyway).
 	 *
 	 * read_again: every document that had a fact replaced by another of the
 	 * same place, which is how the lost ones look. Each is read once more on
@@ -1413,13 +1418,22 @@ var migrations = []string{
 	 */
 	`
 	ALTER TABLE lessons ADD COLUMN reading INTEGER;
+	ALTER TABLE lessons ADD COLUMN declined INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE knowledge_facts ADD COLUMN reading INTEGER;
 	CREATE INDEX IF NOT EXISTS idx_lessons_source ON lessons(source);
+	CREATE INDEX IF NOT EXISTS idx_facts_superseded_by ON knowledge_facts(superseded_by);
+	WITH ordered AS (
+		SELECT id, source, created_at,
+		       LAG(created_at) OVER (PARTITION BY source ORDER BY id) AS prev_at
+		FROM lessons WHERE source LIKE 'reading:%'
+	), starts AS (
+		SELECT id, source FROM ordered
+		WHERE prev_at IS NULL OR (julianday(created_at) - julianday(prev_at)) * 86400 > 60
+	)
 	UPDATE lessons SET reading = (
-		SELECT MIN(p.id) FROM lessons p
-		WHERE p.source = lessons.source
-		  AND abs(julianday(p.created_at) - julianday(lessons.created_at)) * 86400 < 60)
-	WHERE status IN ('proposed', 'validated') AND source LIKE 'reading:%';
+		SELECT MAX(s.id) FROM starts s WHERE s.source = lessons.source AND s.id <= lessons.id)
+	WHERE source LIKE 'reading:%';
+	UPDATE lessons SET declined = 1 WHERE status = 'rejected' AND source LIKE 'reading:%';
 	CREATE TABLE IF NOT EXISTS read_again (source TEXT PRIMARY KEY);
 	INSERT OR IGNORE INTO read_again (source)
 		SELECT DISTINCT o.source FROM knowledge_facts o
