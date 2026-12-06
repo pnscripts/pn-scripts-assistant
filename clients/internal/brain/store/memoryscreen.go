@@ -176,18 +176,31 @@ func (d *DB) CorrectFact(id int64, content, source string, embedding []float32) 
 	return newID, true, tx.Commit()
 }
 
-// CorrectedWording is the wording a correction replaced: what its person
-// said was wrong. Empty for a fact that corrected nothing.
-func (d *DB) CorrectedWording(correctionID int64) (string, error) {
-	var content string
+// CorrectedWordings is every wording its person corrected for one place,
+// whether or not the correction is still believed: what a reading of that
+// place must not bring back.
+func (d *DB) CorrectedWordings(source string) ([]string, error) {
+	rows, err := d.sql().Query(`
+		SELECT o.content FROM knowledge_facts o
+		JOIN knowledge_facts c ON o.superseded_by = c.id
+		WHERE o.why_retired = ? AND c.source = ?`,
+		CorrectedOnTheScreen, CorrectedFrom+source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 
-	err := d.sql().QueryRow(`
-		SELECT content FROM knowledge_facts
-		WHERE superseded_by = ? AND why_retired = ? ORDER BY id DESC LIMIT 1`,
-		correctionID, CorrectedOnTheScreen).Scan(&content)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+	out := []string{}
+
+	for rows.Next() {
+		var content string
+
+		if err := rows.Scan(&content); err != nil {
+			return nil, err
+		}
+
+		out = append(out, content)
 	}
 
-	return content, err
+	return out, rows.Err()
 }

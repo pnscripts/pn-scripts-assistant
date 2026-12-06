@@ -77,4 +77,14 @@ func TestAReadingDoesNotBringBackWhatItsPersonCorrected(t *testing.T) {
 	if believed, _ := db.Believed(corrected); believed {
 		t.Error("a new reading of the document left the old correction believed beside it")
 	}
+
+	// Read again as two lines, another first: the corrected words still
+	// do not come back (review pass 3).
+	if _, err := c.Promote(ctx, lesson("Office hours are 9 to 6.")); err != nil {
+		t.Fatal(err)
+	}
+
+	if id, err := c.Promote(ctx, lesson("Pay Ivan Ltd by the 15th.")); err != nil || id != 0 {
+		t.Errorf("the corrected wording came back after another line of the reading: %d (%v)", id, err)
+	}
 }

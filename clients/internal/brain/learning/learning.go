@@ -319,20 +319,20 @@ func (c Curator) Promote(ctx context.Context, lesson store.Lesson) (int64, error
 	 * Not the words its person corrected. A reading of the same place
 	 * replaces a correction of it (the document changed), but a reading
 	 * that says again what its person said was wrong is the wrong wording
-	 * coming back, and the correction stands (Memory screen, 06.12.2026).
+	 * coming back, and is not kept, whether or not the correction is still
+	 * believed (another line of the same reading may have replaced it
+	 * first). Memory screen, 06.12.2026.
 	 */
-	for _, old := range replaced {
-		if !strings.HasPrefix(old.Source, store.CorrectedFrom) {
-			continue
-		}
-
-		was, err := c.DB.CorrectedWording(old.ID)
+	if lesson.Source != "" {
+		corrected, err := c.DB.CorrectedWordings(lesson.Source)
 		if err != nil {
 			return 0, err
 		}
 
-		if was != "" && strings.EqualFold(strings.TrimSpace(was), strings.TrimSpace(lesson.Content)) {
-			return 0, c.DB.SetLessonStatus(lesson.ID, StatusRejected)
+		for _, was := range corrected {
+			if strings.EqualFold(strings.TrimSpace(was), strings.TrimSpace(lesson.Content)) {
+				return 0, c.DB.SetLessonStatus(lesson.ID, StatusRejected)
+			}
 		}
 	}
 
