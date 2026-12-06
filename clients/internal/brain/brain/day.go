@@ -152,9 +152,9 @@ type onlineDay struct {
 	// gen is raised to drop the reading (ForgetOnlineReading) without
 	// waiting for a reading in progress; a reading is kept for the gen it
 	// began under.
-	gen  atomic.Int64
-	at   int64
-	key  string
+	gen     atomic.Int64
+	at      int64
+	key     string
 	from    time.Time
 	read    time.Time
 	name    string
@@ -209,7 +209,6 @@ func (b *Brain) Day(ctx context.Context, now time.Time, refresh bool) DayView {
 		}
 
 		v.Calendars = append(v.Calendars, c)
-
 
 		for _, e := range events {
 			if !e.Ends.After(today) || !e.Starts.Before(end) {
