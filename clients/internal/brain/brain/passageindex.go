@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"pn-scripts-assistant/internal/brain/models"
 	"pn-scripts-assistant/internal/brain/places"
 	"pn-scripts-assistant/internal/brain/progress"
+	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/quiethours"
 )
 
@@ -36,10 +39,14 @@ const (
 	OfferedPassagesSpoken = 1
 )
 
-// MeaningWait bounds embedding a question somebody is waiting on: the first
-// after a while also loads the model (2.5 s here), and a turn must not wait
-// longer than that for passages it may not need.
+// MeaningWait bounds embedding a question somebody asked to search for: the
+// first after a while also loads the model (2.5 s here, more under load).
 const MeaningWait = 8 * time.Second
+
+// OfferWait bounds it for the passages offered with every question, which
+// nobody asked for: a little more than loading the model takes, and past it
+// the turn goes on with words alone.
+const OfferWait = 3 * time.Second
 
 type passageIndex struct {
 	once  sync.Once
@@ -52,7 +59,7 @@ type passageIndex struct {
 
 func (b *Brain) passages() *docindex.Index {
 	b.passageIdx.once.Do(func() {
-		b.passageIdx.index = &docindex.Index{DB: b.DB, Model: docindex.Model}
+		b.passageIdx.index = &docindex.Index{DB: b.DB, Model: docindex.Model, Hidden: b.hiddenPassage}
 	})
 
 	return b.passageIdx.index
@@ -61,7 +68,8 @@ func (b *Brain) passages() *docindex.Index {
 /*
  * passageEmbedder is the model for meaning, or nil when it is not installed
  * (nothing is downloaded for it: words alone still search) or there is no
- * local model server.
+ * local model server. Ollama is asked at most once in passageModelCheck,
+ * and never while the lock is held, so a turn does not wait behind it.
  */
 func (b *Brain) passageEmbedder(ctx context.Context) docindex.Embedder {
 	if b.ollama == nil {
@@ -69,17 +77,21 @@ func (b *Brain) passageEmbedder(ctx context.Context) docindex.Embedder {
 	}
 
 	b.passageIdx.mu.Lock()
-	defer b.passageIdx.mu.Unlock()
+	fresh := time.Since(b.passageIdx.checked) <= passageModelCheck
+	have := b.passageIdx.have
+	b.passageIdx.mu.Unlock()
 
-	if time.Since(b.passageIdx.checked) > passageModelCheck {
+	if !fresh {
 		ask, cancel := context.WithTimeout(ctx, 5*time.Second)
-		b.passageIdx.have = models.New(b.ollama.BaseURL).Has(ask, docindex.Model)
+		have = models.New(b.ollama.BaseURL).Has(ask, docindex.Model)
 		cancel()
 
-		b.passageIdx.checked = time.Now()
+		b.passageIdx.mu.Lock()
+		b.passageIdx.checked, b.passageIdx.have = time.Now(), have
+		b.passageIdx.mu.Unlock()
 	}
 
-	if !b.passageIdx.have {
+	if !have {
 		return nil
 	}
 
@@ -91,6 +103,50 @@ func (b *Brain) passageEmbedder(ctx context.Context) docindex.Embedder {
 	// Kept loaded for ten minutes after the last passage or question, not
 	// the half hour the chat model is: it is 1.5 GB of memory.
 	return &llm.Ollama{BaseURL: b.ollama.BaseURL, EmbedName: docindex.Model, KeepAlive: "10m", HTTPClient: client}
+}
+
+// lazyEmbedder asks whether the model is there only when a passage is
+// actually to be embedded, so a round with nothing to do sends no request.
+type lazyEmbedder struct {
+	b   *Brain
+	ctx context.Context
+
+	once sync.Once
+	e    docindex.Embedder
+}
+
+func (l *lazyEmbedder) Embed(ctx context.Context, text string) ([]float32, error) {
+	l.once.Do(func() { l.e = l.b.passageEmbedder(l.ctx) })
+
+	if l.e == nil {
+		return nil, docindex.ErrNoModel
+	}
+
+	return l.e.Embed(ctx, text)
+}
+
+/*
+ * hiddenPassage is a path the index must not hold or show: a protected file
+ * (package protect), except that the brain's own knowledge folder, which is
+ * inside its protected folder, is where its owner puts what it should learn
+ * from, and is read like any place.
+ */
+func (b *Brain) hiddenPassage(path string) bool {
+	rule, ask := protect.Ask(path)
+	if !ask {
+		return false
+	}
+
+	if rule.ID == "brain" {
+		knowledge := filepath.Clean(places.Knowledge(b.Root))
+		clean := filepath.Clean(path)
+
+		if strings.HasPrefix(clean, knowledge+string(filepath.Separator)) {
+			return false
+		}
+	}
+
+	return true
 }
 
 /*
@@ -120,7 +176,7 @@ func (b *Brain) indexPassages(ctx context.Context) bool {
 	var roots []docindex.Root
 
 	for _, p := range list {
-		root := docindex.Root{Path: p.Path, Reachable: p.Reachable}
+		root := docindex.Root{Path: p.Path, Reachable: p.Reachable, Hidden: b.hiddenPassage}
 
 		if p.Reachable {
 			docs, err := places.DocumentsIn(p)
@@ -139,7 +195,7 @@ func (b *Brain) indexPassages(ctx context.Context) bool {
 	budget := docindex.EachBite
 	budget.Working = func() { progress.Aside("learning", "Reading documents into the passage index") }
 
-	bite, err := docindex.Take(learning.InBackground(ctx), b.DB, roots, b.passageEmbedder(ctx), docindex.Model, budget)
+	bite, err := docindex.Take(learning.InBackground(ctx), b.DB, roots, &lazyEmbedder{b: b, ctx: ctx}, docindex.Model, budget)
 	if bite.Did() || err != nil {
 		progress.BackgroundDone()
 	}
@@ -191,7 +247,7 @@ func (b *Brain) offerPassages(ctx context.Context, question string, spoken bool)
 		most = OfferedPassagesSpoken
 	}
 
-	ask, cancel := context.WithTimeout(ctx, MeaningWait)
+	ask, cancel := context.WithTimeout(ctx, OfferWait)
 	defer cancel()
 
 	var out []cite.Offered

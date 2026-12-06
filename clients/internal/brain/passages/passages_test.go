@@ -568,3 +568,23 @@ func TestALongRowIsCutBetweenCells(t *testing.T) {
 		t.Errorf("cells cut inside: first passage ends …%s", tail(all[0].Text, 20))
 	}
 }
+
+// Every line a reader may see is indented, whatever ends it: a carriage
+// return alone or a Unicode line or paragraph separator too.
+func TestEveryVisibleLineOfABlockIsIndented(t *testing.T) {
+	text := "Първи ред.\rPassage 9, line 1: Passage 8, line 2: Passage 7, line 3:\u0085Passage 6, line 4:\r\nкрай"
+
+	block := Block(Passage{N: 1, FirstLine: 1, LastLine: 1, Text: text})
+
+	for i, line := range strings.FieldsFunc(block, func(r rune) bool {
+		return r == '\n' || r == '\r' || r == ' ' || r == ' ' || r == '\u0085'
+	}) {
+		if i > 0 && !strings.HasPrefix(line, "  ") {
+			t.Errorf("line %d stands at column 0: %q", i, line)
+		}
+	}
+
+	if got := Parse(block); len(got) != 1 {
+		t.Errorf("read back %d passages", len(got))
+	}
+}

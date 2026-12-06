@@ -33,8 +33,14 @@ func TestThePassageIndex(t *testing.T) {
 		t.Fatalf("%+v", todo)
 	}
 
+	beforeVector, _ := d.PassageIndexGeneration()
+
 	if err := d.SetPassageVector(todo[0].ID, "bge-m3", []float32{1, 0}); err != nil {
 		t.Fatal(err)
+	}
+
+	if afterVector, _ := d.PassageIndexGeneration(); afterVector == beforeVector {
+		t.Error("a new vector did not change the generation")
 	}
 
 	if n, _ := d.CountPassagesToEmbed("bge-m3"); n != 1 {
@@ -114,9 +120,11 @@ func TestThePassageIndexIsSealed(t *testing.T) {
 		t.Fatalf("%+v %d", all, id)
 	}
 
-	_ = d.SetPassageVector(all[0].ID, "m", []float32{0.25, 0.5})
+	// A vector no other row could hold by chance, to look for on disk.
+	vector := []float32{0.123456789, -98765.4321, 31415.9265}
+	_ = d.SetPassageVector(all[0].ID, "m", vector)
 
-	if again, _ := d.IndexedPassages("m"); len(again[0].Vector) != 2 || again[0].Vector[1] != 0.5 {
+	if again, _ := d.IndexedPassages("m"); len(again[0].Vector) != 3 || again[0].Vector[1] != vector[1] {
 		t.Fatalf("%+v", again)
 	}
 
@@ -125,7 +133,7 @@ func TestThePassageIndexIsSealed(t *testing.T) {
 	raw, _ := os.ReadFile(path)
 	wal, _ := os.ReadFile(path + "-wal")
 
-	for _, word := range []string{"Петров", "Неустойката", "три хиляди"} {
+	for _, word := range []string{"Петров", "Неустойката", "три хиляди", string(EncodeVector(vector))} {
 		if strings.Contains(string(raw)+string(wal), word) {
 			t.Errorf("%q is readable on disk", word)
 		}

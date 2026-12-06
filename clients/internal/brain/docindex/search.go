@@ -57,6 +57,11 @@ type Index struct {
 	DB    Store
 	Model string
 
+	// Hidden is a path never to find or offer (a protected file), asked at
+	// every search because the rules can change after a file was indexed;
+	// nil is none.
+	Hidden func(path string) bool
+
 	mu      sync.Mutex
 	gen     string
 	list    []store.IndexedPassage
@@ -152,9 +157,29 @@ func (x *Index) SearchWith(ctx context.Context, question string, embedderFor fun
 
 	words := map[int]bool{}
 
+	// Asked once per document, not once per passage.
+	hiddenPath := map[string]bool{}
+	hide := func(i int) bool {
+		if x.Hidden == nil {
+			return false
+		}
+
+		path := list[i].Path
+
+		h, asked := hiddenPath[path]
+		if !asked {
+			h = x.Hidden(path)
+			hiddenPath[path] = h
+		}
+
+		return h
+	}
+
 	for _, s := range corpus.BestIndexes(question, len(list)) {
-		byWords = append(byWords, s.At)
-		words[s.At] = true
+		if !hide(s.At) {
+			byWords = append(byWords, s.At)
+			words[s.At] = true
+		}
 	}
 
 	similarity := map[int]float64{}
@@ -186,7 +211,7 @@ func (x *Index) SearchWith(ctx context.Context, question string, embedderFor fun
 		way.Meaning = true
 
 		for i, p := range list {
-			if p.Vector != nil {
+			if p.Vector != nil && !hide(i) {
 				similarity[i] = cosine(asked, p.Vector)
 				byMeaning = append(byMeaning, i)
 			}

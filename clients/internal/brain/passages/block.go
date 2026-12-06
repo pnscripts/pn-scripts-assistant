@@ -26,7 +26,7 @@ func Block(p Passage) string {
 
 	b.WriteString(header(p))
 
-	for _, line := range strings.Split(p.Text, "\n") {
+	for _, line := range strings.Split(lineEnds.Replace(p.Text), "\n") {
 		b.WriteString("\n")
 		b.WriteString(indent)
 		b.WriteString(line)
@@ -36,6 +36,10 @@ func Block(p Passage) string {
 
 	return b.String()
 }
+
+// lineEnds are every way a text can end a line that a reader shows as one,
+// each made a plain line end so the line after it is indented too.
+var lineEnds = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u2028", "\n", "\u2029", "\n", "\u0085", "\n")
 
 func header(p Passage) string {
 	where := fmt.Sprintf("lines %d to %d", p.FirstLine, p.LastLine)

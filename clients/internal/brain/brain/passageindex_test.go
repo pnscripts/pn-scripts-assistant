@@ -3,6 +3,7 @@ package brain
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,10 +11,12 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/docindex"
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/places"
+	"pn-scripts-assistant/internal/brain/protect"
 )
 
 /*
@@ -223,4 +226,111 @@ func indexAll(t *testing.T, b *Brain) {
 	}
 
 	t.Fatal("the index was still working after 200 bites")
+}
+
+// A round with nothing to embed does not ask the model server whether the
+// model is installed: at rest the index costs no request.
+func TestARoundWithNothingToDoAsksTheModelServerNothing(t *testing.T) {
+	b := quietBrain(t)
+
+	var tags atomic.Int64
+
+	meaning, _ := fakeMeaning(t, true)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/tags" {
+			tags.Add(1)
+		}
+
+		// Everything else as the stand-in with the model installed.
+		resp, err := http.Post(meaning.URL+r.URL.Path, "application/json", r.Body)
+		if r.Method == http.MethodGet {
+			resp, err = http.Get(meaning.URL + r.URL.Path)
+		}
+
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+
+			return
+		}
+
+		defer resp.Body.Close()
+
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	t.Cleanup(srv.Close)
+
+	b.ollama.BaseURL = srv.URL
+
+	learnedDocument(t, b)
+	indexAll(t, b)
+
+	// The answer kept from before has run out.
+	b.passageIdx.mu.Lock()
+	b.passageIdx.checked = time.Time{}
+	b.passageIdx.mu.Unlock()
+
+	before := tags.Load()
+
+	if b.indexPassages(context.Background()) {
+		t.Fatal("a bite worked on an unchanged folder")
+	}
+
+	if tags.Load() != before {
+		t.Errorf("a round with nothing to do asked the model server %d times", tags.Load()-before)
+	}
+}
+
+// A document under a protected path (here one its owner added) is not read
+// into the index, and one indexed before the rule is never offered or found.
+func TestAProtectedDocumentIsNeitherIndexedNorFound(t *testing.T) {
+	b := quietBrain(t)
+	srv, _ := fakeMeaning(t, false)
+	b.ollama.BaseURL = srv.URL
+
+	before := protect.InForce()
+	t.Cleanup(func() { protect.Use(before) })
+
+	folder := t.TempDir()
+	bank := filepath.Join(folder, "Banka")
+
+	if err := os.MkdirAll(bank, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	secret := filepath.Join(bank, "smetki.txt")
+	if err := os.WriteFile(secret, []byte("Паролата за онлайн банкирането и депозитът по сметката.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := places.Watch(b.Root, folder, "Документи", places.Documents); err != nil {
+		t.Fatal(err)
+	}
+
+	indexAll(t, b)
+
+	out, _ := b.SearchLearnedDocuments(context.Background(), "депозитът по сметката банкирането")
+	if !strings.Contains(out, "smetki.txt") {
+		t.Fatalf("the document was not indexed before the rule; the test proves nothing:\n%s", out)
+	}
+
+	protect.Use(protect.Choices{Extra: []string{"banka"}})
+
+	out, _ = b.SearchLearnedDocuments(context.Background(), "депозитът по сметката банкирането")
+	if strings.Contains(out, "smetki.txt") || strings.Contains(out, "Паролата") {
+		t.Errorf("a protected document was found:\n%s", out)
+	}
+
+	if offered := b.offerPassages(context.Background(), "депозитът по сметката банкирането", false); len(offered) != 0 {
+		t.Errorf("a protected document was offered: %+v", offered)
+	}
+
+	indexAll(t, b)
+
+	docs, _ := b.DB.IndexedDocuments(docindex.Model)
+	for _, d := range docs {
+		if d.Path == secret {
+			t.Errorf("a protected document is still in the index")
+		}
+	}
 }

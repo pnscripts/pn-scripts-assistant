@@ -1,7 +1,6 @@
 package store
 
 import (
-	"database/sql"
 	"fmt"
 	"time"
 )
@@ -250,22 +249,13 @@ func (d *DB) IndexedPassages(model string) ([]IndexedPassage, error) {
 	return out, rows.Err()
 }
 
-// PassageIndexGeneration changes whenever the passage index does, so a copy
-// of it kept in memory knows when it is stale.
+// PassageIndexGeneration changes whenever the passage index does (triggers
+// on both tables raise it), so a copy of it kept in memory knows when it is
+// stale. One row read: it costs the same with a million passages as with one.
 func (d *DB) PassageIndexGeneration() (string, error) {
-	var (
-		docs, passages, embedded sql.NullInt64
-		last                     sql.NullString
-	)
+	var n int64
 
-	err := d.sql().QueryRow(`
-		SELECT (SELECT COUNT(*) FROM doc_index), (SELECT MAX(indexed_at) FROM doc_index),
-		       (SELECT COALESCE(MAX(id), 0) FROM doc_passages),
-		       (SELECT COUNT(*) FROM doc_passages WHERE embedding IS NOT NULL)`).
-		Scan(&docs, &last, &passages, &embedded)
-	if err != nil {
-		return "", err
-	}
+	err := d.sql().QueryRow(`SELECT generation FROM doc_index_state WHERE id = 1`).Scan(&n)
 
-	return fmt.Sprintf("%d/%s/%d/%d", docs.Int64, last.String, passages.Int64, embedded.Int64), nil
+	return fmt.Sprint(n), err
 }

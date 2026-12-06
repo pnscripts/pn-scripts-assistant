@@ -2,6 +2,7 @@ package docindex
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,10 @@ type topics struct {
 	// block, when set, is waited on by every call until it is closed or
 	// the call is cancelled.
 	block chan struct{}
+
+	// refuse, when set, makes every text holding it an error the server
+	// gave, as Ollama refuses an input it cannot embed.
+	refuse string
 }
 
 var topicWords = [][]string{
@@ -37,6 +42,10 @@ var topicWords = [][]string{
 
 func (e *topics) Embed(ctx context.Context, text string) ([]float32, error) {
 	e.calls.Add(1)
+
+	if e.refuse != "" && strings.Contains(text, e.refuse) {
+		return nil, errors.New("ollama returned 400: input cannot be embedded")
+	}
 
 	if e.block != nil {
 		select {
@@ -358,6 +367,13 @@ func TestEmbeddingGivesWayToAQuestion(t *testing.T) {
 
 	progress.StartedATurn()
 
+	ended := false
+	t.Cleanup(func() {
+		if !ended {
+			progress.FinishedATurn()
+		}
+	})
+
 	// The call under way is stopped by the question, and none is made
 	// while it is being answered.
 	time.Sleep(300 * time.Millisecond)
@@ -367,6 +383,7 @@ func TestEmbeddingGivesWayToAQuestion(t *testing.T) {
 	}
 
 	progress.FinishedATurn()
+	ended = true
 	close(e.block)
 
 	wg.Wait()
@@ -378,4 +395,76 @@ func TestEmbeddingGivesWayToAQuestion(t *testing.T) {
 
 func passagesOf(text string) passages.Passage {
 	return passages.Passage{N: 1, FirstLine: 1, LastLine: 1, Text: text}
+}
+
+// A document that will not read (a broken or locked file) counts against
+// the bite and is kept as read, empty, until it changes: three hundred of
+// them do not cost three hundred reads every round.
+func TestADocumentThatWillNotReadIsNotTriedEveryRound(t *testing.T) {
+	db := opened(t)
+	dir := t.TempDir()
+
+	for _, name := range []string{"a.docx", "b.docx", "c.docx"} {
+		write(t, filepath.Join(dir, name), "not a zip at all")
+	}
+
+	budget := Budget{Documents: 2, Passages: 10}
+
+	bite, err := Take(context.Background(), db, []Root{rootOf(t, dir)}, nil, Model, budget)
+	if err != nil || bite.LeftToRead != 1 || !bite.Did() {
+		t.Fatalf("first bite %+v %v", bite, err)
+	}
+
+	bite, _ = Take(context.Background(), db, []Root{rootOf(t, dir)}, nil, Model, budget)
+	if bite.LeftToRead != 0 || !bite.Did() {
+		t.Fatalf("second bite %+v", bite)
+	}
+
+	if bite, _ = Take(context.Background(), db, []Root{rootOf(t, dir)}, nil, Model, budget); bite.Did() {
+		t.Fatalf("unreadable documents were tried again: %+v", bite)
+	}
+
+	if docs, _ := db.IndexedDocuments(Model); len(docs) != 3 {
+		t.Errorf("%d of 3 unreadable documents kept as read", len(docs))
+	}
+}
+
+// A listing that missed a document still on disk (a folder that failed to
+// read part way) forgets nothing that is still there.
+func TestAPartialListingForgetsNothingStillThere(t *testing.T) {
+	db := opened(t)
+	dir := t.TempDir()
+
+	write(t, filepath.Join(dir, "naem.txt"), lease)
+	write(t, filepath.Join(dir, "peralnya.md"), washer)
+
+	_, _ = Take(context.Background(), db, []Root{rootOf(t, dir)}, nil, Model, EachBite)
+
+	partial := rootOf(t, dir)
+	partial.Documents = partial.Documents[:1]
+
+	if bite, _ := Take(context.Background(), db, []Root{partial}, nil, Model, EachBite); bite.Forgotten != 0 {
+		t.Fatalf("a document still on disk was forgotten: %+v", bite)
+	}
+}
+
+// One passage the model server always refuses does not stop the others
+// being embedded.
+func TestOnePassageTheModelRefusesDoesNotStopTheRest(t *testing.T) {
+	db := opened(t)
+	dir := t.TempDir()
+
+	write(t, filepath.Join(dir, "a.txt"), "Отказан текст.\n")
+	write(t, filepath.Join(dir, "b.txt"), washer)
+
+	e := &topics{refuse: "Отказан"}
+
+	bite, err := Take(context.Background(), db, []Root{rootOf(t, dir)}, e, Model, EachBite)
+	if err != nil || bite.Embedded != count(washer) {
+		t.Fatalf("%+v %v", bite, err)
+	}
+
+	if bite.LeftToEmbed != 1 {
+		t.Errorf("the refused passage is not counted as left: %+v", bite)
+	}
 }

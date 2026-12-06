@@ -30,12 +30,15 @@ whenever something visible changed.
   page.** The documents in the places it reads are cut into passages and
   kept in its sealed memory, read again only when a file changes and let go
   when a file is gone. Asked a question about "my documents" without naming
-  one, it searches all of them; a question to the local model also gets up to two (one spoken)
-  passages that come close, each with its file and page, listed as sources
-  under the answer. The passages are embedded with the model bge-m3 when it
-  is installed in Ollama (nothing is downloaded for it), only while nobody
-  is waiting: a question stops the work and it carries on afterwards.
-  Without that model the search goes by words, and says so.
+  one, it searches all of them; a question also gets up to two passages
+  that come close (one when spoken), each with its file and page, listed as
+  sources under the answer, by the same rule as memory: to a model on this
+  computer, or to a hosted one only with privacy set to open. Protected
+  files are never read into it, and a file protected later is no longer
+  found. The passages are embedded with the model bge-m3 when it is
+  installed in Ollama (nothing is downloaded for it), only while nobody is
+  waiting: a question stops the work and it carries on afterwards. Without
+  that model the search goes by words, and says so.
 - **Questions in your own words find the passage.** On a second check of
   106 questions over 147 passages of 12 Bulgarian documents (contracts,
   invoices, manuals, rules, letters, notes), 65 of them asked with not one

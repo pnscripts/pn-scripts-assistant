@@ -54,7 +54,20 @@ type Root struct {
 	Path      string
 	Reachable bool
 	Documents []learning.Document
+
+	// Hidden is a path that must not be in the index (a protected file);
+	// nil is none. One already in it is taken out.
+	Hidden func(path string) bool
 }
+
+// ErrNoModel is what an Embedder answers when the model for meaning is not
+// installed: the bite stops embedding, quietly, and words alone search.
+var ErrNoModel = errors.New("the model for meaning is not installed")
+
+// MostFailuresInARow is how many passages in a row may fail to embed before
+// a bite stops: one passage the model refuses is skipped, a model server
+// that has stopped answering is not asked again and again.
+const MostFailuresInARow = 3
 
 // Budget is how much one bite may do: documents read, passages embedded.
 type Budget struct {
@@ -74,10 +87,14 @@ var EachBite = Budget{Documents: 10, Passages: 24}
 type Bite struct {
 	Read, Forgotten, Embedded int
 	LeftToRead, LeftToEmbed   int
+
+	// Unreadable is documents that would not read: kept as read and empty
+	// until they change, so they are not opened on every round.
+	Unreadable int
 }
 
 // Did reports whether the bite did any work.
-func (b Bite) Did() bool { return b.Read+b.Forgotten+b.Embedded > 0 }
+func (b Bite) Did() bool { return b.Read+b.Forgotten+b.Embedded+b.Unreadable > 0 }
 
 // Store is the part of the database the index needs.
 type Store interface {
@@ -123,7 +140,7 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 		}
 
 		for _, d := range r.Documents {
-			if learning.CanRead(d.Path) {
+			if learning.CanRead(d.Path) && (r.Hidden == nil || !r.Hidden(d.Path)) {
 				wanted[filepath.Clean(d.Path)] = d
 			}
 		}
@@ -134,7 +151,7 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 	for _, k := range known {
 		path := filepath.Clean(k.Path)
 
-		if _, still := wanted[path]; !still && gone(path, roots) {
+		if _, still := wanted[path]; !still && gone(path, roots) || hidden(path, roots) {
 			if err := db.ForgetIndexedDocument(k.ID); err != nil {
 				return bite, err
 			}
@@ -161,7 +178,8 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 	sort.Strings(changed)
 
 	for _, path := range changed {
-		if bite.Read >= budget.Documents {
+		// Every attempt counts, a document that would not read as well.
+		if bite.Read+bite.Unreadable >= budget.Documents {
 			bite.LeftToRead++
 
 			continue
@@ -184,7 +202,24 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 
 		text, err := learning.WholeTextOf(ctx, path)
 		if err != nil {
-			// Locked, unplugged mid-read, a broken PDF: tried again next time.
+			if ctx.Err() != nil {
+				return bite, ctx.Err()
+			}
+
+			/*
+			 * Still there and still as it was: a broken or locked file,
+			 * kept as read with nothing in it until it changes, so it is
+			 * not opened on every round. Gone or changed while it was read
+			 * (a drive unplugged): tried again next time.
+			 */
+			if again, err := os.Stat(path); err == nil && again.Size() == info.Size() && again.ModTime().Equal(info.ModTime()) {
+				if _, err := db.IndexDocument(have[path].ID, path, info.Size(), info.ModTime(), nil); err != nil {
+					return bite, err
+				}
+
+				bite.Unreadable++
+			}
+
 			continue
 		}
 
@@ -205,17 +240,31 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 			working()
 		}
 
+		failed := 0
+
+		var stopped error
+
 		for _, p := range todo {
 			vector, err := learning.Yielding(ctx, func(ctx context.Context) ([]float32, error) {
 				return embedder.Embed(ctx, p.Text)
 			})
 			if err != nil {
-				if errors.Is(err, learning.ErrGaveWay) || ctx.Err() != nil {
+				if errors.Is(err, learning.ErrGaveWay) || errors.Is(err, ErrNoModel) || ctx.Err() != nil {
 					break
 				}
 
-				return bite, err
+				// One passage refused is skipped (it is asked for again
+				// next bite); several in a row is a server not answering.
+				if failed++; failed >= MostFailuresInARow {
+					stopped = err
+
+					break
+				}
+
+				continue
 			}
+
+			failed = 0
 
 			if err := db.SetPassageVector(p.ID, model, vector); err != nil {
 				return bite, err
@@ -230,22 +279,53 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 		}
 
 		bite.LeftToEmbed = left
+
+		if stopped != nil {
+			return bite, stopped
+		}
 	}
 
 	return bite, nil
 }
 
-// gone reports whether a document no longer belongs in the index: it is
-// under a place that can be reached and was not found there, or under no
-// place at all. A document under a place that cannot be reached is kept.
+/*
+ * gone reports whether a document that was not listed no longer belongs in
+ * the index: it is under no place at all, or the file is not on the disk and
+ * its place is. A document under a place that cannot be reached is kept, and
+ * so is one still on the disk (a listing that failed part way), or one whose
+ * place has vanished with it (a drive unplugged after it was listed).
+ */
 func gone(path string, roots []Root) bool {
 	for _, r := range roots {
-		if under(path, r.Path) && !r.Reachable {
+		if !under(path, r.Path) {
+			continue
+		}
+
+		if !r.Reachable {
+			return false
+		}
+
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			return false
+		}
+
+		if info, err := os.Stat(r.Path); err != nil || !info.IsDir() {
 			return false
 		}
 	}
 
 	return true
+}
+
+// hidden reports whether a place's own rule keeps a document out.
+func hidden(path string, roots []Root) bool {
+	for _, r := range roots {
+		if under(path, r.Path) && r.Hidden != nil && r.Hidden(path) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func under(path, root string) bool {

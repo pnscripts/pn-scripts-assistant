@@ -2583,7 +2583,8 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 		recalled = b.recall(ctx, req.Message)
 
 		// And the passages of learned documents that come close, with
-		// their place (passageindex.go). The same rule: a local model only.
+		// their place (passageindex.go), under the same rule as memory:
+		// a local model, or a hosted one only in open mode.
 		offered = b.offerPassages(ctx, req.Message, req.Spoken)
 
 		if req.Spoken && len(recalled) > SpokenRecallLimit {

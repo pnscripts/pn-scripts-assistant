@@ -1324,8 +1324,11 @@ var migrations = []string{
 	 * document by its path (sealed) with the size and modification time it
 	 * was read at, so a changed one is read again and an unchanged one never;
 	 * its passages with their place, their words and, once embedded while
-	 * nobody was waiting, their vector and the model that made it (both
-	 * sealed). See passages.go.
+	 * nobody was waiting, their vector (sealed) and the name of the model
+	 * that made it (not sealed: it is compared in SQL, and it is a model's
+	 * name). doc_index_state holds one number that every change to either
+	 * table raises (triggers), so a copy in memory knows when it is stale
+	 * without counting rows. See passages.go.
 	 */
 	`
 	CREATE TABLE IF NOT EXISTS doc_index (
@@ -1347,6 +1350,23 @@ var migrations = []string{
 		embedding  BLOB
 	);
 	CREATE INDEX IF NOT EXISTS doc_passages_doc ON doc_passages(doc_id);
+	CREATE TABLE IF NOT EXISTS doc_index_state (
+		id         INTEGER PRIMARY KEY CHECK (id = 1),
+		generation INTEGER NOT NULL
+	);
+	INSERT OR IGNORE INTO doc_index_state (id, generation) VALUES (1, 0);
+	CREATE TRIGGER IF NOT EXISTS doc_index_changed_insert AFTER INSERT ON doc_index
+		BEGIN UPDATE doc_index_state SET generation = generation + 1 WHERE id = 1; END;
+	CREATE TRIGGER IF NOT EXISTS doc_index_changed_update AFTER UPDATE ON doc_index
+		BEGIN UPDATE doc_index_state SET generation = generation + 1 WHERE id = 1; END;
+	CREATE TRIGGER IF NOT EXISTS doc_index_changed_delete AFTER DELETE ON doc_index
+		BEGIN UPDATE doc_index_state SET generation = generation + 1 WHERE id = 1; END;
+	CREATE TRIGGER IF NOT EXISTS doc_passages_changed_insert AFTER INSERT ON doc_passages
+		BEGIN UPDATE doc_index_state SET generation = generation + 1 WHERE id = 1; END;
+	CREATE TRIGGER IF NOT EXISTS doc_passages_changed_update AFTER UPDATE ON doc_passages
+		BEGIN UPDATE doc_index_state SET generation = generation + 1 WHERE id = 1; END;
+	CREATE TRIGGER IF NOT EXISTS doc_passages_changed_delete AFTER DELETE ON doc_passages
+		BEGIN UPDATE doc_index_state SET generation = generation + 1 WHERE id = 1; END;
 	`,
 }
 
