@@ -1368,12 +1368,7 @@ func (s *Server) handleSetLanguage(w http.ResponseWriter, r *http.Request) {
 
 	speech.SetLanguage(body.Code)
 
-	cfg := s.brain.Cfg
-	cfg.Language = body.Code
-
-	if err := cfg.Save(s.brain.Root); err == nil {
-		s.brain.Cfg = cfg
-	}
+	_, _ = s.brain.ChangeConfig(func(cfg *config.Config) { cfg.Language = body.Code })
 
 	ok(w, map[string]any{"language": body.Code})
 }
@@ -2018,10 +2013,7 @@ func (s *Server) handleSetVoice(w http.ResponseWriter, r *http.Request) {
 
 	speech.SetVoice(body.ID)
 
-	cfg := s.brain.Cfg
-	cfg.Voice = body.ID
-
-	if err := cfg.Save(s.brain.Root); err != nil {
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.Voice = body.ID }); err != nil {
 		// The voice is in use either way; only remembering it failed.
 		ok(w, map[string]any{
 			"current": speech.CurrentVoice().ID,
@@ -2030,8 +2022,6 @@ func (s *Server) handleSetVoice(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-
-	s.brain.Cfg = cfg
 
 	ok(w, map[string]any{"current": speech.CurrentVoice().ID})
 }

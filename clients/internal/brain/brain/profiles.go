@@ -3,6 +3,8 @@ package brain
 import (
 	"fmt"
 
+	"pn-scripts-assistant/internal/brain/config"
+
 	"pn-scripts-assistant/internal/brain/profiles"
 	"pn-scripts-assistant/internal/brain/skills"
 )
@@ -58,20 +60,21 @@ func (b *Brain) SetProfiles(keys []string) error {
 		b.Cfg.Profiles, b.Cfg.ProfilesChosen = before, beforeAnswered
 	}
 
-	now := extrasOn(b.Cfg)
-	kept := append([]string(nil), b.Cfg.Profiles...)
+	// Applied under the lock, like SetExtra: the registry and the preferred
+	// skills always say what the settings say.
+	if err == nil {
+		if b.Agent != nil && b.Agent.Registry != nil {
+			b.Agent.Registry.ApplyExtras(extrasOn(b.Cfg))
+		}
+
+		b.preferProfileSkills(b.Cfg.Profiles)
+	}
 
 	b.mu.Unlock()
 
 	if err != nil {
 		return fmt.Errorf("that could not be saved: %w", err)
 	}
-
-	if b.Agent != nil && b.Agent.Registry != nil {
-		b.Agent.Registry.ApplyExtras(now)
-	}
-
-	b.preferProfileSkills(kept)
 
 	return nil
 }
@@ -116,4 +119,28 @@ func (b *Brain) preferredSkill(name string) bool {
 	m := b.preferred.Load()
 
 	return m != nil && (*m)[name]
+}
+
+/*
+ * ChangeConfig changes settings by one function, saves them and keeps them,
+ * all under the lock SetExtra and SetProfiles take. A page that copied the
+ * settings, changed one and wrote the copy back could otherwise put back the
+ * profiles and switches of a moment before (a note of the review of 1.6.0):
+ * a group just switched off by hand would come back on at the next start.
+ * Nothing is kept when saving fails.
+ */
+func (b *Brain) ChangeConfig(change func(*config.Config)) (config.Config, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	cfg := b.Cfg
+	change(&cfg)
+
+	if err := cfg.Save(b.Root); err != nil {
+		return b.Cfg, err
+	}
+
+	b.Cfg = cfg
+
+	return cfg, nil
 }

@@ -1167,12 +1167,13 @@
                 <div class="card" id="profiles-card">
                     <h2 data-i18n="prof.title">Profiles</h2>
                     <div class="prof-popular" id="prof-popular" role="group" aria-label="Profiles" data-i18n-label="prof.title"></div>
+                    <p class="note prof-gives" id="prof-sys-gives" aria-live="polite"></p>
                     <p class="note"><span data-i18n="prof.several">You can choose several.</span> <a href="#" class="prof-see-all" id="prof-see-all" data-i18n="prof.seeAllShort">All profiles</a>.</p>
                     <p class="note" id="prof-sys-said" role="status" aria-live="polite"></p>
                 </div>
                 <div class="card" id="extras-card">
                     <h2 data-i18n="extras.title">More tools</h2>
-                    <p class="note" data-i18n="extras.note">Off until you switch them on here. Nothing said in a conversation can switch one on.</p>
+                    <p class="note" data-i18n="extras.note">Switched on here or by a profile. Nothing said in a conversation can switch one on.</p>
                     <ul class="extras-list" id="extras-list"></ul>
                     <p class="note" id="extras-offered"></p>
                     <p class="note" id="extras-said" role="status" aria-live="polite"></p>
@@ -3834,6 +3835,7 @@
             <p data-i18n="first.lead">Choose your profiles. Each brings the skills and tools for its work, and the rest stay out of the way.</p>
         </div>
         <div class="fp-box" id="fp-groups"></div>
+        <p class="fp-gives" id="fp-gives" aria-live="polite"></p>
         <p class="fp-said" id="fp-said" role="alert" hidden></p>
         <div class="fp-actions">
             <button type="button" class="fp-go" id="fp-go" data-i18n="first.go">Continue</button>

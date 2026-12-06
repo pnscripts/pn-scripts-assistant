@@ -44,11 +44,12 @@ func (b *Brain) ExtrasNow() []ExtraState {
 		state := ExtraState{ID: e.ID, On: tools.Listed(on, e.ID), Tools: e.Tools, Leaving: e.Leaving,
 			From: profiles.GrantedBy(cfg.Profiles, e.ID)}
 
+		// Off first: profiles.On lets off win where a file names both.
 		switch {
-		case tools.Listed(cfg.Extras, e.ID):
-			state.ByHand = "on"
 		case tools.Listed(cfg.ExtrasOff, e.ID):
 			state.ByHand = "off"
+		case tools.Listed(cfg.Extras, e.ID):
+			state.ByHand = "on"
 		}
 
 		out = append(out, state)
@@ -86,23 +87,22 @@ func (b *Brain) SetExtra(id string, on bool) error {
 	b.mu.Lock()
 
 	/*
-	 * Written down as the person's own decision either way (1.6.0): on in
-	 * Extras, off in ExtrasOff, never both. Both win over the profiles, so
-	 * a group switched off here stays off whatever profile is chosen later.
-	 * A switch that only says what the chosen profiles already give writes
-	 * nothing down: the group follows the profiles again, which is the way
-	 * back from a switch by hand.
+	 * Written down as the person's own decision (1.6.0): on in Extras, off
+	 * in ExtrasOff, never both. Both win over the profiles. Off is always
+	 * written down, so a group switched off here stays off whatever profile
+	 * is chosen later, "everything" included. On is written down only when
+	 * no chosen profile gives the group: switching on what the profiles
+	 * already give is the way back to following them.
 	 */
 	kept := without(b.Cfg.Extras, id)
 	off := without(b.Cfg.ExtrasOff, id)
 	given := tools.Listed(profiles.Extras(b.Cfg.Profiles), id)
 
 	switch {
-	case on == given:
-	case on:
-		kept = append(kept, id)
-	default:
+	case !on:
 		off = append(off, id)
+	case !given:
+		kept = append(kept, id)
 	}
 
 	sort.Strings(kept)
@@ -116,16 +116,19 @@ func (b *Brain) SetExtra(id string, on bool) error {
 		b.Cfg.Extras, b.Cfg.ExtrasOff = before, beforeOff
 	}
 
-	now := extrasOn(b.Cfg)
+	/*
+	 * Applied before the lock is let go: two switches pressed at once
+	 * must leave the registry as the settings say, not as whichever
+	 * finished last (a note of the review of 1.6.0).
+	 */
+	if err == nil && b.Agent != nil && b.Agent.Registry != nil {
+		b.Agent.Registry.ApplyExtras(extrasOn(b.Cfg))
+	}
 
 	b.mu.Unlock()
 
 	if err != nil {
 		return fmt.Errorf("that could not be saved: %w", err)
-	}
-
-	if b.Agent != nil && b.Agent.Registry != nil {
-		b.Agent.Registry.ApplyExtras(now)
 	}
 
 	return nil

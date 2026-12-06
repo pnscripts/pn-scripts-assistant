@@ -38,6 +38,13 @@
         return p ? (bg() ? p.bg : p.en) : '';
     }
 
+    // Every profile that switches a group on, chosen or not, as named.
+    function profilesGiving(id) {
+        return Object.values(profileNames)
+            .filter((p) => (p.extras || []).includes(id))
+            .map((p) => T('extras.quoted', { name: bg() ? p.bg : p.en }));
+    }
+
     // A profile chosen switches groups on: draw what the server said.
     window.addEventListener('pn-profiles', (e) => {
         const out = e.detail || {};
@@ -72,21 +79,21 @@
             what.className = 'extras-what';
             what.textContent = T(`extras.g.${g.id}.what`);
 
+            /*
+             * How many tools, and which profiles switch the group on (1.6.0,
+             * the System design of 06.12.2026): what a person decides by.
+             * The tools by name stay in the line's tooltip and on the page
+             * What it runs on.
+             */
             const tools = document.createElement('small');
             tools.className = 'extras-tools';
-            tools.textContent = T('extras.tools', {
-                n: g.tools.length,
-                names: g.tools.map(toolName).join(', '),
-            });
+            const givers = profilesGiving(g.id);
+            tools.textContent = givers.length
+                ? T('extras.countFrom', { n: g.tools.length, names: givers.join(', ') })
+                : T('extras.count', { n: g.tools.length });
+            tools.title = g.tools.map(toolName).join(', ');
 
             text.append(name, what, tools);
-
-            if (g.leaving) {
-                const leaving = document.createElement('small');
-                leaving.className = 'extras-leaving';
-                leaving.textContent = T('extras.leaving');
-                text.append(leaving);
-            }
 
             const label = document.createElement('label');
             label.className = 'switch';

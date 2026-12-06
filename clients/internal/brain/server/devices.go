@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"pn-scripts-assistant/internal/brain/config"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/smarthome"
@@ -94,28 +95,25 @@ func (s *Server) handleConnectDevices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cfg := s.brain.Cfg
+	cfg, err := s.brain.ChangeConfig(func(cfg *config.Config) {
+		if body.URL != nil {
+			cfg.HomeAssistantURL = strings.TrimRight(strings.TrimSpace(*body.URL), "/")
+		}
 
-	if body.URL != nil {
-		cfg.HomeAssistantURL = strings.TrimRight(strings.TrimSpace(*body.URL), "/")
-	}
+		if body.Token != nil && strings.TrimSpace(*body.Token) != "" {
+			cfg.TypeSecret("HOME_ASSISTANT_TOKEN", strings.TrimSpace(*body.Token))
+		}
 
-	if body.Token != nil && strings.TrimSpace(*body.Token) != "" {
-		cfg.TypeSecret("HOME_ASSISTANT_TOKEN", strings.TrimSpace(*body.Token))
-	}
-
-	if body.Forget {
-		cfg.HomeAssistantURL = ""
-		cfg.TypeSecret("HOME_ASSISTANT_TOKEN", "")
-	}
-
-	if err := cfg.Save(s.brain.Root); err != nil {
+		if body.Forget {
+			cfg.HomeAssistantURL = ""
+			cfg.TypeSecret("HOME_ASSISTANT_TOKEN", "")
+		}
+	})
+	if err != nil {
 		fail(w, http.StatusInternalServerError, "I could not write it down: "+err.Error())
 
 		return
 	}
-
-	s.brain.Cfg = cfg
 
 	/*
 	 * Rebuilt so it works now rather than after a restart.

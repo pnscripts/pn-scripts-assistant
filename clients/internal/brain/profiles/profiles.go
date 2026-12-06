@@ -113,9 +113,10 @@ func Known(key string) bool {
  *
  * Before 1.6.0 there was one choice of four (office, developer, home,
  * everything) in the design, and a draft of eight (learning, creator,
- * computer). A settings file somebody wrote by hand with any of them, in
- * either language, keeps meaning what it meant. Upper and lower case and
- * the words around a key do not matter.
+ * computer). A settings file somebody wrote by hand with any of them, or
+ * with a profile's full name in either language ("Small business", "Офис
+ * и документи"), keeps meaning what it meant. Upper and lower case and the
+ * spaces around a word do not matter.
  */
 var older = map[string]string{
 	"everything": All, "всичко": All, "*": All,
@@ -146,6 +147,17 @@ func Normalise(keys []string) []string {
 			k = now
 		}
 
+		// A profile's own name in either language, as the pages show it.
+		if !Known(k) {
+			for _, p := range Every() {
+				if k == spaced(p.EN) || k == spaced(p.BG) {
+					k = p.Key
+
+					break
+				}
+			}
+		}
+
 		if Known(k) {
 			want[k] = true
 		}
@@ -164,6 +176,11 @@ func Normalise(keys []string) []string {
 	}
 
 	return out
+}
+
+// spaced is a name as Normalise compares it: lower case, words joined.
+func spaced(name string) string {
+	return strings.Join(strings.Fields(strings.ToLower(name)), "_")
 }
 
 // chosen are the profiles a list stands for: every one for All.

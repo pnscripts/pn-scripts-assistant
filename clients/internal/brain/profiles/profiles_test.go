@@ -204,6 +204,9 @@ func TestOlderWordsAreReadAsTheProfilesTheyMeant(t *testing.T) {
 		"nonsense, , developer": {"developer"},
 		"developer,developer":   {"developer"},
 		"":                      {},
+		"Офис и документи":      {"office"},
+		"Small business, Малък бизнес": {"smallbiz"},
+		"  3D и Blender ":              {"3d"},
 	}
 
 	for in, want := range cases {

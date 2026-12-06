@@ -26,6 +26,10 @@
     // The first run's choice, kept on the page until Continue.
     let draft = null;
 
+    // The first run's question put aside for now, to look at the Profiles
+    // page first: asked again at the next start until it is answered.
+    let aside = false;
+
     const every = () => (state ? state.catalogue.groups.flatMap((g) => g.profiles) : []);
     const nameOf = (p) => (bg() ? p.bg : p.en);
     const whatOf = (p) => (bg() ? p.what_bg : p.what_en);
@@ -79,7 +83,7 @@
         const box = el('first-profiles');
         if (!box) return;
 
-        const show = !!state && !failed && !state.answered;
+        const show = !!state && !failed && !state.answered && !aside;
         const was = !box.hidden;
         box.hidden = !show;
         document.body.classList.toggle('first-profiles-open', show);
@@ -144,9 +148,13 @@
         const link = document.createElement('a');
         link.href = '#';
         link.textContent = T('first.noteLink');
+        // Looking, not answering: nothing is saved until a profile is
+        // pressed there (a note of the review of 1.6.0).
         link.addEventListener('click', (e) => {
             e.preventDefault();
-            answer(draft, true);
+            aside = true;
+            drawFirst();
+            openProfiles();
         });
 
         note.append(link, document.createTextNode(T('first.notePost')));
@@ -154,11 +162,14 @@
         or.append(orLabel, orChips);
 
         el('fp-groups').replaceChildren(...rows, or);
+        el('fp-gives').textContent = givesLine(draft);
 
         if (!was) box.querySelector('.prof-chip')?.focus();
     }
 
-    async function answer(list, thenOpenProfiles) {
+    async function answer(list) {
+        if (busy) return;
+
         const said = el('fp-said');
         said.hidden = true;
 
@@ -171,8 +182,26 @@
 
         draft = null;
         drawAll();
+    }
 
-        if (thenOpenProfiles) openProfiles();
+    /*
+     * What a choice switches on, said where it is made (a note of the review
+     * of 1.6.0): "everything" and "Computer and security" switch on control
+     * of the screen, which in 1.5.0 only its own switch did.
+     */
+    function givesLine(list) {
+        if (!state) return '';
+
+        const keys = chosenAll(list) ? every().map((p) => p.key) : list;
+        const ids = [];
+
+        for (const k of keys) {
+            for (const id of (profile(k) || {}).extras || []) if (!ids.includes(id)) ids.push(id);
+        }
+
+        if (!ids.length) return T('prof.givesNothing');
+
+        return T('prof.givesNow', { names: ids.map((id) => T(`extras.g.${id}.name`)).join(', ') });
     }
 
     /* ---------- System ---------- */
@@ -196,6 +225,7 @@
         buttons.push(chip(ALL, T('prof.all'), chosenAll(chosen), (key) => choose(key, sayIn('prof-sys-said')), 'prof-tile'));
 
         el('prof-popular').replaceChildren(...buttons);
+        el('prof-sys-gives').textContent = givesLine(chosen);
         el('prof-see-all').textContent = T('prof.seeAll', { n: every().length });
     }
 
@@ -370,8 +400,8 @@
         });
 
         el('prof-search')?.addEventListener('input', drawPage);
-        el('fp-go')?.addEventListener('click', () => answer(draft || [], false));
-        el('fp-later')?.addEventListener('click', () => answer([], false));
+        el('fp-go')?.addEventListener('click', () => answer(draft || []));
+        el('fp-later')?.addEventListener('click', () => answer([]));
         el('fp-lang-bg')?.addEventListener('click', () => window.pnSetLanguage && window.pnSetLanguage('bg'));
         el('fp-lang-en')?.addEventListener('click', () => window.pnSetLanguage && window.pnSetLanguage('en'));
 

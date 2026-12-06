@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"pn-scripts-assistant/internal/brain/config"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/permits"
@@ -227,16 +228,11 @@ func (s *Server) handleLookOnline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cfg := s.brain.Cfg
-	cfg.LookOnline = body.On
-
-	if err := cfg.Save(s.brain.Root); err != nil {
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.LookOnline = body.On }); err != nil {
 		fail(w, http.StatusInternalServerError, "I could not write it down: "+err.Error())
 
 		return
 	}
-
-	s.brain.Cfg = cfg
 
 	s.brain.Log.Info("looking things up online changed", "on", body.On)
 

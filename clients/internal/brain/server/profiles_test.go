@@ -3,9 +3,11 @@ package server
 import (
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/pair"
 )
 
 /*
@@ -105,5 +107,75 @@ func TestAProgramThatIsNotTheWindowCannotChooseAProfile(t *testing.T) {
 
 	if !listed(fromTheWindowOnly, "/api/profiles") || !hereOnly("/api/profiles") {
 		t.Error("/api/profiles is not held to the window and to this computer")
+	}
+}
+
+/*
+ * A device elsewhere paired with every right reaches neither the profiles
+ * nor the switches: it is refused before any handler, reading or choosing
+ * (a note of the review of 1.6.0; the lists alone were checked before).
+ */
+func TestAPairedDeviceWithEveryRightCannotChooseAProfile(t *testing.T) {
+	s, got := guarded(t, config.ReachNetwork)
+
+	code, _, _ := s.paired.Offer(pair.Full)
+	_, token, _ := s.paired.Accept(code, "laptop", "192.168.1.9")
+
+	carry := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
+
+	// The same device is let in elsewhere, so a refusal below is about these routes.
+	if w := ask(s, "GET", "/api/chat", "192.168.1.9:4000", carry); w.Code != http.StatusOK || !*got {
+		t.Fatalf("the paired device was not let in at all (%d)", w.Code)
+	}
+
+	for _, call := range [][2]string{{"GET", "/api/profiles"}, {"POST", "/api/profiles"}, {"GET", "/api/extras"}, {"POST", "/api/extras"}} {
+		*got = false
+
+		w := ask(s, call[0], call[1], "192.168.1.9:4000", carry)
+
+		if w.Code != http.StatusForbidden || *got {
+			t.Errorf("%s %s from a paired device: %d, reached %v", call[0], call[1], w.Code, *got)
+		}
+	}
+}
+
+/*
+ * A setting saved from another page at the same moment as a switch does not
+ * write back the switches of a moment before (a note of the review of
+ * 1.6.0): the group switched off by hand is still off in the file.
+ */
+func TestASettingSavedAtTheSameMomentKeepsTheSwitch(t *testing.T) {
+	ts, _, b := newServer(t)
+
+	if err := b.SetProfiles([]string{"computer"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for round := 0; round < 60; round++ {
+		var wg sync.WaitGroup
+
+		wg.Add(2)
+
+		go func() {
+			defer wg.Done()
+			windowPost(t, ts.URL+"/api/upkeep/notice", `{"on":true}`, nil)
+		}()
+
+		go func() {
+			defer wg.Done()
+			_ = b.SetExtra("computer", round%2 == 1)
+		}()
+
+		wg.Wait()
+
+		cfg, err := config.Load(b.Root)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		wantOff := round%2 == 0
+		if got := strings.Join(cfg.ExtrasOff, ","); (got == "computer") != wantOff {
+			t.Fatalf("round %d: the file holds off by hand %q, want computer off %v", round, got, wantOff)
+		}
 	}
 }

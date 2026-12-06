@@ -7168,6 +7168,8 @@ button.agreement-accept:disabled { opacity: 0.4; cursor: default; filter: none; 
 .fp-note { font-size: 13.5px; color: var(--text-dim); }
 .fp-note a { color: var(--accent); display: inline-flex; align-items: center; min-height: 44px; }
 .fp-said { margin: 0; color: var(--danger); text-align: center; }
+.fp-gives { margin: 0; color: var(--text-dim); text-align: center; font-size: 14px; }
+.prof-gives { color: var(--accent); }
 .fp-said[hidden] { display: none; }
 .fp-actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: center; }
 .fp-go {

@@ -759,9 +759,12 @@
         // local count of calls by tool, since 1.5.0. See extras.js.
         'extras.title': ['More tools', 'Още инструменти'],
         'extras.note': [
-            'Off until you switch them on here. Nothing said in a conversation can switch one on.',
-            'Изключени са, докато не ги включите тук. Нищо, казано в разговор, не може да включи някой от тях.',
+            'Switched on here or by a profile. Nothing said in a conversation can switch one on.',
+            'Включват се тук или с профил. Нищо казано в разговор не може да ги включи.',
         ],
+        'extras.count': ['{n} tools', 'Инструменти: {n}'],
+        'extras.countFrom': ['{n} tools · profiles {names}', 'Инструменти: {n} · профили {names}'],
+        'extras.quoted': ['“{name}”', '„{name}“'],
         'extras.tools': ['{n} tools: {names}', 'Инструменти ({n}): {names}'],
         'extras.leaving': [
             'Planned to be removed in version 2.0.0, unless the count on the page What it runs on shows that it is used.',
@@ -771,8 +774,8 @@
         'extras.byYouOn': ['Switched on by you', 'Включено от вас'],
         'extras.byYouOff': ['Switched off by you', 'Изключено от вас'],
         'extras.byYouOffFrom': [
-            'Switched off by you, although {names} would switch it on',
-            'Изключено от вас, въпреки че {names} би го включил',
+            'Switched off by you. Profiles chosen that would switch it on: {names}',
+            'Изключено от вас. Избрани профили, които биха го включили: {names}',
         ],
 
         // Profiles (1.6.0): what it is used for, several at once. See profiles.js.
@@ -789,6 +792,8 @@
         'prof.skills': ['{n} skills', '{n} умения'],
         'prof.gives': ['Switches on: {names}', 'Включва: {names}'],
         'prof.none': ['No profile matches.', 'Няма такъв профил.'],
+        'prof.givesNow': ['This choice switches on: {names}.', 'Този избор включва: {names}.'],
+        'prof.givesNothing': ['This choice switches on no hidden group of tools.', 'Този избор не включва скрити групи инструменти.'],
         'prof.or': ['Or', 'Или'],
         'prof.all': ['Everything', 'Всичко'],
         'prof.several': ['You can choose several.', 'Може да изберете няколко.'],

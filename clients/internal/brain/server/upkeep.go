@@ -379,16 +379,11 @@ func (s *Server) handleUpdateNotice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cfg := s.brain.Cfg
-	cfg.UpdateNotice = body.On
-
-	if err := cfg.Save(s.brain.Root); err != nil {
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.UpdateNotice = body.On }); err != nil {
 		fail(w, http.StatusInternalServerError, "I could not write it down: "+err.Error())
 
 		return
 	}
-
-	s.brain.Cfg = cfg
 
 	s.brain.Log.Info("the daily look for a new version changed", "on", body.On)
 
