@@ -9157,7 +9157,7 @@ html[data-theme],
 .day-btn:disabled { opacity: 0.6; cursor: default; }
 .day-btn-main { border-color: var(--accent); background: var(--accent-soft); font: 600 15px var(--font); }
 .day-btn-fill { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font: 600 15px var(--font); }
-.day-btn-no { border-color: var(--warn-button); font-size: 15px; }
+.day-btn-no { border-color: transparent; background: transparent; text-decoration: underline; font-size: 15px; }
 .day-btn-link { border: 0; background: none; text-decoration: underline; }
 .day-btn-danger { border-color: var(--danger-line); color: var(--danger); }
 
@@ -9249,7 +9249,7 @@ html[data-theme],
 
 .day-row + .day-row { border-top: 1px solid var(--line); }
 .day-row.is-due { background: var(--warn-bg); }
-.day-time { font: 500 15px var(--mono); color: var(--text); }
+.day-time { font: 500 15px var(--mono); color: var(--text); white-space: nowrap; }
 .day-kind { font: 400 13px var(--mono); text-transform: uppercase; color: var(--text); overflow-wrap: anywhere; }
 .day-kind-diary, .day-kind-online { color: var(--accent); }
 .day-kind-reminder { color: var(--warn); }
@@ -9392,13 +9392,16 @@ html[data-theme],
     .day-label { letter-spacing: 0; }
     .day-ask { padding: 12px 14px; }
     .day-ask-btns { display: grid; grid-template-columns: 1fr 1fr; }
+    .day-ask-btns .day-btn-no { border-color: var(--warn-button); background: var(--bg-input); text-decoration: none; }
     .day-list { border-radius: 14px; }
 
     .day-row {
-        grid-template-columns: 56px minmax(0, 1fr);
+        grid-template-columns: 64px minmax(0, 1fr);
         gap: 4px 10px;
         align-items: start;
     }
+
+    .day-row .day-time { font-size: 14px; white-space: nowrap; }
 
     .day-row .day-kind { grid-column: 2; grid-row: 1; }
     .day-row .day-what { grid-column: 2; grid-row: 2; }

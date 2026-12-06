@@ -274,3 +274,28 @@ func TestTheDayShowsCalendarWritesWaitingAndWhetherTheyAsk(t *testing.T) {
 		t.Errorf("allowed without asking is not said: asks %v free %v", v.Asks, v.Free)
 	}
 }
+
+// An appointment written to the online calendar is on the day at once, not
+// after the last reading grows old (found in the UI walk: Save, and the
+// meeting was not under the next days for five minutes).
+func TestAWriteToTheOnlineCalendarIsOnTheDayAtOnce(t *testing.T) {
+	now := time.Now()
+	cal := &calendar{ics: "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"}
+	srv := httptest.NewServer(cal)
+	defer srv.Close()
+
+	b := testBrain(t)
+	b.Cfg.CalendarURL, b.Cfg.CalendarUser, b.Cfg.CalendarPassword = srv.URL+"/cal/", "anna", "app-password"
+
+	b.Day(context.Background(), now, false)
+
+	// The calendar server takes a PUT as a write; this stub answers every
+	// method with the list, so count the reading only.
+	b.planner().Wrote()
+
+	b.Day(context.Background(), now.Add(time.Minute), false)
+
+	if cal.reports != 2 {
+		t.Errorf("after a write the calendar was read %d times in all, want 2", cal.reports)
+	}
+}
