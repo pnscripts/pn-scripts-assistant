@@ -15,7 +15,8 @@
   the web view answers for its page: no debugging port, nothing changed in
   the program. First, as a program on this computer: the switch "which
   programs are installed", posted without the key, is refused for the key.
-  Then, as a person: the next arrow is pressed until the Programs view shows
+  Then, as a person: the first-run profiles question is answered "later"
+  when it is asked, the next arrow is pressed until the Programs view shows
   the switch, the switch is ticked, and the assistant must keep it.
 
   Exit 0 and the line "desk window check OK" when all of it held.
@@ -83,11 +84,22 @@ if ($null -eq $window) { Fail 'the program has no window' }
 Write-Output "window: $($window.Current.Name)"
 
 # 3. A person goes to Programs with the next arrow, as the page offers it.
+#    A fresh brain first asks which profiles to use (1.6.0) and the page
+#    behind that question is inert, so its arrow is not in the tree: the
+#    person answers "I will choose later" first, as on any first start.
 $box = $null
 $next = $null
 for ($i = 0; $i -lt 90 -and $null -eq $box; $i++) {
     $box = Find-ById $window 'outside-programs'
     if ($null -ne $box) { break }
+
+    $later = Find-ById $window 'fp-later'
+    if ($null -ne $later) {
+        try { $later.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { }
+        $next = $null
+        Start-Sleep -Milliseconds 700
+        continue
+    }
 
     if ($null -eq $next) { $next = Find-ById $window 'stage-next' }
     if ($null -ne $next -and ($i % 2) -eq 0) {
