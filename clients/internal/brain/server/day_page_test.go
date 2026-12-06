@@ -36,7 +36,7 @@ func TestTheDayScreenHasEveryWordAndElement(t *testing.T) {
 		keys[m[1]] = true
 	}
 
-	for _, m := range regexp.MustCompile(`'(day\.[a-zA-Z.]+)'`).FindAllStringSubmatch(string(script), -1) {
+	for _, m := range regexp.MustCompile(`'(day\.[a-zA-Z.]*[a-zA-Z])'`).FindAllStringSubmatch(string(script), -1) {
 		keys[m[1]] = true
 	}
 
@@ -118,21 +118,22 @@ const document = { body, documentElement: h('html'), getElementById: (id) => byI
 const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
 const t = (days, h, m) => new Date(midnight.getTime() + days * 864e5 + (h * 60 + (m || 0)) * 6e4).toISOString();
 const view = (asks, diaryHidden) => ({
-    now: t(0, 12), online_set_up: true, online_url: 'https://cal.example.invalid/work/', online_user: 'anna', asks, free: asks ? [] : ['put_in_the_diary'],
+    now: t(0, 12), online_set_up: true, online_url: 'https://cal.example.invalid/work/', online_user: 'anna',
     today: [
         { kind: 'todo', at: t(0, 0), all_day: true, what: 'Renew the domain', id: 3, list: 'to do', late: true, due: t(-2, 0) },
         { kind: 'diary', at: t(0, 9, 30), ends: t(0, 10), what: 'Week review', id: 1 },
         { kind: 'reminder', at: new Date(Date.now() - 6e4).toISOString(), what: 'Invoices to the accountant', id: 7 },
         { kind: 'reminder', at: t(0, 8), what: 'Water the plants', id: 8, said_at: t(0, 8) },
         { kind: 'online', at: t(0, 16, 30), ends: t(0, 16, 50), what: 'Call with Hosting Plus', calendar: 'Work' },
-        { kind: 'automatic', at: t(0, 12), what: 'Invoice summary', id: 2 } ],
+        { kind: 'automatic', at: t(0, 12), what: 'Invoice summary', id: 2 },
+        { kind: 'diary', at: t(-1, 22), ends: t(0, 2), what: 'Night shift', id: 6, began: true } ],
     next: [ { kind: 'reminder', at: t(2, 10), what: 'Pay Ivan Ltd', id: 9 } ],
     todos: [ { id: 3, list: 'to do', text: 'Renew the domain', due: t(-2, 0) }, { id: 4, list: 'work', text: 'Prepare the offer' },
              { id: 5, list: 'to do', text: 'Scan the contract', done_at: t(0, 10, 12) } ],
-    calendars: [ { kind: 'diary' }, { kind: 'online', name: 'Work', adds: true, read_at: new Date(Date.now() - 3 * 6e4).toISOString() } ],
+    calendars: [ { kind: 'diary', writes: asks === 'mixed' ? 'free' : asks }, { kind: 'online', name: 'Work', adds: true, writes: asks === 'mixed' ? 'ask' : asks, read_at: new Date(Date.now() - 3 * 6e4).toISOString() } ],
     waiting: [ { id: 31, tool: 'write_calendar', summary: 'Put in your online calendar: Meeting', summary_bg: 'Записване в онлайн календара: Среща', taken_back: 'no' } ],
 });
-let asks = true;
+let asks = 'ask';
 const got = [];
 const posted = [];
 const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
@@ -202,10 +203,13 @@ global.Event = class { constructor(type) { this.type = type; } };
     await settle();
     out.formAfter = byId['day-new-form'].hidden;
     // Calendar writes allowed without asking: said, with the way to Permissions.
-    asks = false;
+    asks = 'free';
     await window.pnDay.load(false);
     out.noteFree = byId['day-cal-note'].textContent;
     out.permissionsHiddenFree = byId['day-permissions'].hidden;
+    asks = 'mixed';
+    await window.pnDay.load(false);
+    out.noteMixed = byId['day-cal-note'].textContent;
     out.posted = posted;
     process.stdout.write(JSON.stringify(out));
     process.exit(0);
@@ -241,6 +245,7 @@ global.Event = class { constructor(type) { this.type = type; } };
 		FormAfter             bool     `json:"formAfter"`
 		NoteFree              string   `json:"noteFree"`
 		PermissionsHiddenFree bool     `json:"permissionsHiddenFree"`
+		NoteMixed             string   `json:"noteMixed"`
 		Posted                []string `json:"posted"`
 	}
 
@@ -248,7 +253,7 @@ global.Event = class { constructor(type) { this.type = type; } };
 		t.Fatalf("%v %s %s", err, got.Error, out)
 	}
 
-	if len(got.Today) != 6 {
+	if len(got.Today) != 7 {
 		t.Fatalf("today: %+v", got.Today)
 	}
 
@@ -269,6 +274,10 @@ global.Event = class { constructor(type) { this.type = type; } };
 		case strings.Contains(r.Text, "Call with Hosting Plus"):
 			if !strings.Contains(r.Text, `day.fromCalendar{"name":"Work"}`) || !strings.Contains(r.Text, `day.min{"n":20}`) {
 				t.Errorf("the online event: %+v", r)
+			}
+		case strings.Contains(r.Text, "Night shift"):
+			if !strings.Contains(r.Text, "day.earlier") || !strings.Contains(r.Text, "day.began") {
+				t.Errorf("an event that began before today: %+v", r)
 			}
 		case strings.Contains(r.Text, "Invoice summary"):
 			if !strings.Contains(r.Text, "day.k.automatic") || !strings.Contains(r.Text, "day.youStart") {
@@ -292,6 +301,11 @@ global.Event = class { constructor(type) { this.type = type; } };
 
 	if got.Note != "day.asks" || !got.PermissionsHidden {
 		t.Errorf("asking: %q (permissions hidden %v)", got.Note, got.PermissionsHidden)
+	}
+
+	if !strings.Contains(got.NoteMixed, `day.w.one{"name":"day.diaryName","state":"day.ws.free"}`) ||
+		!strings.Contains(got.NoteMixed, `day.w.one{"name":"Work","state":"day.ws.ask"}`) {
+		t.Errorf("the diary free, the online calendar asking: %q", got.NoteMixed)
 	}
 
 	if got.NoteFree != "day.free" || got.PermissionsHiddenFree {

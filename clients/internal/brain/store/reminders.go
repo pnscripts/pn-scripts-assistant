@@ -178,6 +178,27 @@ func (d *DB) MarkReminderSaid(id int64, at, when time.Time) error {
 	return err
 }
 
+/*
+ * RemindersForDay is what the Day screen shows, soonest first: every
+ * reminder still owed before until, and the ones of the day that begins at
+ * day (until the next day) said or marked done since it began. Only these:
+ * a history of said reminders never pushes today's out of a limit.
+ */
+func (d *DB) RemindersForDay(day, next, until time.Time) ([]Reminder, error) {
+	f := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+	rows, err := d.sql().Query(`SELECT id, what, at, said_at, created_at, asked_by FROM reminders
+		WHERE (said_at IS NULL AND at < ?) OR (said_at IS NOT NULL AND at >= ? AND at < ? AND said_at >= ?)
+		ORDER BY at`, f(until), f(day), f(next), f(day))
+	if err != nil {
+		return nil, err
+	}
+
+	defer rows.Close()
+
+	return scanReminders(rows)
+}
+
 // Reminder is one reminder, said or not.
 func (d *DB) Reminder(id int64) (Reminder, error) {
 	rows, err := d.sql().Query(`SELECT id, what, at, said_at, created_at, asked_by FROM reminders WHERE id = ?`, id)

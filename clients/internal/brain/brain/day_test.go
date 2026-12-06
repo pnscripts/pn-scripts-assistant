@@ -155,10 +155,17 @@ func TestSnoozeIsNeverIntoThePast(t *testing.T) {
 type calendar struct {
 	mu      sync.Mutex
 	reports int
+	asked   int
 	ics     string
 }
 
 func (c *calendar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "PROPFIND" {
+		c.mu.Lock()
+		c.asked++
+		c.mu.Unlock()
+	}
+
 	if u, p, _ := r.BasicAuth(); u != "anna" || p != "app-password" {
 		w.WriteHeader(http.StatusUnauthorized)
 
@@ -258,20 +265,21 @@ func TestTheDayShowsCalendarWritesWaitingAndWhetherTheyAsk(t *testing.T) {
 
 	// A new brain runs without asking (config.Default: everything), and
 	// the screen says so rather than claim a yes is waited for.
-	if v.Asks || len(v.Free) != 2 {
-		t.Errorf("on everything a calendar write does not ask: asks %v free %v", v.Asks, v.Free)
+	if w := v.Calendars[0].Writes; w != WritesFree {
+		t.Errorf("on everything the diary is written without asking: %q", w)
 	}
 
 	b.Cfg.Freedom = "ask"
 
-	if v := b.Day(context.Background(), time.Now(), false); !v.Asks || len(v.Free) != 0 {
-		t.Errorf("asked every time, every calendar write asks: asks %v free %v", v.Asks, v.Free)
+	if w := b.Day(context.Background(), time.Now(), false).Calendars[0].Writes; w != WritesAsk {
+		t.Errorf("asked every time, the diary asks: %q", w)
 	}
 
 	b.Permits.ForThisRun("put_in_the_diary")
+	b.Permits.ForThisRun("change_the_diary")
 
-	if v := b.Day(context.Background(), time.Now(), false); v.Asks || len(v.Free) != 1 || v.Free[0] != "put_in_the_diary" {
-		t.Errorf("allowed without asking is not said: asks %v free %v", v.Asks, v.Free)
+	if w := b.Day(context.Background(), time.Now(), false).Calendars[0].Writes; w != WritesFree {
+		t.Errorf("allowed without asking is not said: %q", w)
 	}
 }
 

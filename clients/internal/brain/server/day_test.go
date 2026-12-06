@@ -149,3 +149,50 @@ func TestARemindersIsSetDoneAndSnoozedFromTheDay(t *testing.T) {
 }
 
 func jsonNumber(n int64) string { raw, _ := json.Marshal(n); return string(raw) }
+
+// A calendar write another program asked for is answered at the computer
+// only: a paired phone is told so on the Day screen, as on the approvals
+// list, instead of being offered buttons that can only be refused (review
+// of step 4).
+func TestADevicesDayMarksCardsAnsweredAtTheComputer(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	s.Handler()
+
+	if _, err := s.brain.DB.RecordInvocationAskedBy(0, "put_in_the_diary", `{"title":"Meeting","starts":"2030-01-02 11:00"}`,
+		"Put in the diary: Meeting", "", "mutating", "petrel-zzq 2.0"); err != nil {
+		t.Fatal(err)
+	}
+
+	offer, _, _ := s.paired.Offer(pair.Full)
+	_, token, _ := s.paired.Accept(offer, "phone", "192.168.1.9")
+	phone := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
+
+	marked := func(from string, set func(*http.Request)) bool {
+		w := askWith(s, "GET", "/api/day", from, "", set)
+		if w.Code != http.StatusOK {
+			t.Fatalf("day from %s: %d %s", from, w.Code, w.Body.String())
+		}
+
+		var v struct {
+			Waiting []struct {
+				AtTheComputerOnly bool `json:"at_the_computer_only"`
+			} `json:"waiting"`
+		}
+
+		json.Unmarshal(w.Body.Bytes(), &v)
+
+		if len(v.Waiting) != 1 {
+			t.Fatalf("waiting from %s: %s", from, w.Body.String())
+		}
+
+		return v.Waiting[0].AtTheComputerOnly
+	}
+
+	if !marked("192.168.1.9:4000", phone) {
+		t.Error("a phone is offered buttons for a card answered at the computer only")
+	}
+
+	if marked(here, windowKey) {
+		t.Error("the window is told its own card is answered elsewhere")
+	}
+}

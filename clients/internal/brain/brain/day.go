@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/caldav"
@@ -30,8 +31,13 @@ import (
  */
 
 // onlineFresh is how long one reading of the online calendar is shown
-// before it is read again; Refresh reads it at once.
-const onlineFresh = 5 * time.Minute
+// before it is read again; Refresh reads it at once. onlineRetry is how long
+// a reading that failed is kept (said, with nothing shown as current), so
+// a server that does not answer is not waited for on every press.
+const (
+	onlineFresh = 5 * time.Minute
+	onlineRetry = time.Minute
+)
 
 // dayAhead is how many days after today "the next days" cover.
 const dayAhead = 7
@@ -78,6 +84,9 @@ type DayItem struct {
 	// hours); otherwise it says it is due and its person starts it.
 	StartsItself bool `json:"starts_itself,omitempty"`
 
+	// Began: a calendar event that began before today and is still on.
+	Began bool `json:"began,omitempty"`
+
 	// Asked is a reminder another program set, by the name it gave.
 	AskedBy string `json:"asked_by,omitempty"`
 }
@@ -96,7 +105,19 @@ type DayCalendar struct {
 	// could not be, in its own words (shown behind Details).
 	Read    *time.Time `json:"read_at,omitempty"`
 	Problem string     `json:"problem,omitempty"`
+
+	// Writes is whether writing to it asks first (WritesAsk, WritesFree,
+	// WritesSome, WritesOff), the agent's own decision for its person.
+	Writes string `json:"writes,omitempty"`
 }
+
+// Whether writing to a calendar asks first.
+const (
+	WritesAsk  = "ask"  // every write waits for a yes
+	WritesFree = "free" // written without asking (Permissions)
+	WritesSome = "some" // some writes without asking, some ask
+	WritesOff  = "off"  // refused under Permissions
+)
 
 // DayView is the Day screen.
 type DayView struct {
@@ -107,27 +128,33 @@ type DayView struct {
 	Calendars []DayCalendar  `json:"calendars"`
 	Waiting   []ApprovalCard `json:"waiting"`
 
-	// Asks: every calendar write waits for a yes. Otherwise Free names the
-	// ones allowed without asking under Permissions, and Off the ones
-	// refused there.
-	Asks bool     `json:"asks"`
-	Free []string `json:"free,omitempty"`
-	Off  []string `json:"off,omitempty"`
-
 	// OnlineSetUp: an online calendar is set up (its address is behind
 	// Details, where it is changed).
 	OnlineSetUp bool   `json:"online_set_up"`
 	OnlineURL   string `json:"online_url,omitempty"`
 	OnlineUser  string `json:"online_user,omitempty"`
 
-	// Missing is what could not be read, in English, for Details.
-	Missing []string `json:"missing,omitempty"`
+	// Missing is what could not be read: which (a kind of line, said in
+	// the page's language) and why (the error as it came, behind Details).
+	Missing []DayMissing `json:"missing,omitempty"`
+}
+
+// DayMissing is one part of the day that could not be read.
+type DayMissing struct {
+	What string `json:"what"`
+	Why  string `json:"why"`
 }
 
 // onlineDay is the last reading of the online calendar.
 type onlineDay struct {
-	mu      sync.Mutex
-	key     string
+	mu sync.Mutex
+
+	// gen is raised to drop the reading (ForgetOnlineReading) without
+	// waiting for a reading in progress; a reading is kept for the gen it
+	// began under.
+	gen  atomic.Int64
+	at   int64
+	key  string
 	from    time.Time
 	read    time.Time
 	name    string
@@ -148,17 +175,25 @@ func (b *Brain) Day(ctx context.Context, now time.Time, refresh bool) DayView {
 	v := DayView{Now: now, Today: []DayItem{}, Next: []DayItem{}, Todos: []store.Todo{},
 		Calendars: []DayCalendar{{Kind: DayDiary}}, Waiting: []ApprovalCard{}}
 
+	asks := b.calendarAsks()
+	v.Calendars[0].Writes = writesOf(asks, "put_in_the_diary", "change_the_diary")
+
 	var items []DayItem
 
-	// The assistant's own diary.
+	// The assistant's own diary: what is on between today and the end,
+	// an event ending at midnight belonging to the day before.
 	if events, err := b.DB.WhatIsOn(today, end); err == nil {
 		for _, e := range events {
+			if !e.Ends.After(today) || !e.Starts.Before(end) {
+				continue
+			}
+
 			ends := e.Ends.Local()
 			items = append(items, DayItem{Kind: DayDiary, At: e.Starts.Local(), Ends: &ends, AllDay: e.AllDay,
-				What: e.Title, Place: e.Place, ID: e.ID})
+				What: e.Title, Place: e.Place, ID: e.ID, Began: e.Starts.Before(today)})
 		}
 	} else {
-		v.Missing = append(v.Missing, "the diary: "+err.Error())
+		v.Missing = append(v.Missing, DayMissing{What: DayDiary, Why: err.Error()})
 	}
 
 	// The online calendar, as last read.
@@ -168,16 +203,13 @@ func (b *Brain) Day(ctx context.Context, now time.Time, refresh bool) DayView {
 
 		name, events, read, problem := b.readOnline(ctx, cal, today, end, now, refresh)
 
-		c := DayCalendar{Kind: DayOnline, Name: name, Adds: true, Problem: problem}
+		c := DayCalendar{Kind: DayOnline, Name: name, Adds: true, Problem: problem, Writes: writesOf(asks, "write_calendar")}
 		if !read.IsZero() {
 			c.Read = &read
 		}
 
 		v.Calendars = append(v.Calendars, c)
 
-		if problem != "" {
-			v.Missing = append(v.Missing, "the online calendar: "+problem)
-		}
 
 		for _, e := range events {
 			if !e.Ends.After(today) || !e.Starts.Before(end) {
@@ -186,13 +218,13 @@ func (b *Brain) Day(ctx context.Context, now time.Time, refresh bool) DayView {
 
 			ends := e.Ends.Local()
 			items = append(items, DayItem{Kind: DayOnline, At: e.Starts.Local(), Ends: &ends, AllDay: e.AllDay,
-				What: e.Title, Place: e.Place, Calendar: name})
+				What: e.Title, Place: e.Place, Calendar: name, Began: e.Starts.Before(today)})
 		}
 	}
 
 	// The reminders: owed ones until the end of the window (owed from before
 	// today on today, late), and the ones said or done today.
-	if list, err := b.DB.Reminders(true, 500); err == nil {
+	if list, err := b.DB.RemindersForDay(today, tomorrow, end); err == nil {
 		for _, r := range list {
 			at := r.At.Local()
 			item := DayItem{Kind: DayReminder, At: at, What: r.What, ID: r.ID, AskedBy: r.AskedBy}
@@ -215,7 +247,7 @@ func (b *Brain) Day(ctx context.Context, now time.Time, refresh bool) DayView {
 			items = append(items, item)
 		}
 	} else {
-		v.Missing = append(v.Missing, "the reminders: "+err.Error())
+		v.Missing = append(v.Missing, DayMissing{What: DayReminder, Why: err.Error()})
 	}
 
 	// The to-do items: all of them for the list, the dated open ones in the day.
@@ -240,7 +272,7 @@ func (b *Brain) Day(ctx context.Context, now time.Time, refresh bool) DayView {
 			items = append(items, item)
 		}
 	} else {
-		v.Missing = append(v.Missing, "the to-do lists: "+err.Error())
+		v.Missing = append(v.Missing, DayMissing{What: DayTodo, Why: err.Error()})
 	}
 
 	// The automatic tasks that come round: when each is next due.
@@ -263,7 +295,7 @@ func (b *Brain) Day(ctx context.Context, now time.Time, refresh bool) DayView {
 			items = append(items, item)
 		}
 	} else {
-		v.Missing = append(v.Missing, "the automatic tasks: "+err.Error())
+		v.Missing = append(v.Missing, DayMissing{What: DayAutomatic, Why: err.Error()})
 	}
 
 	// In time order: whole-day things first within a day, then by the hour;
@@ -291,7 +323,7 @@ func (b *Brain) Day(ctx context.Context, now time.Time, refresh bool) DayView {
 		}
 	}
 
-	v.Waiting, v.Asks, v.Free, v.Off = b.calendarCards()
+	v.Waiting = b.calendarCards()
 
 	return v
 }
@@ -318,9 +350,20 @@ func (b *Brain) readOnline(ctx context.Context, cal caldav.Calendar, from, to, n
 	defer o.mu.Unlock()
 
 	key := cal.URL + "\x00" + cal.User + "\x00" + cal.Password
+	gen := o.gen.Load()
+	age := now.Sub(o.read)
 
-	if !refresh && o.key == key && o.from.Equal(from) && !o.read.IsZero() && now.Sub(o.read) < onlineFresh && now.Sub(o.read) >= 0 {
-		return o.name, o.events, o.read, o.problem
+	keep := onlineFresh
+	if o.problem != "" {
+		keep = onlineRetry
+	}
+
+	if !refresh && o.at == gen && o.key == key && o.from.Equal(from) && !o.read.IsZero() && age >= 0 && age < keep {
+		if o.problem != "" {
+			return o.name, nil, time.Time{}, o.problem
+		}
+
+		return o.name, o.events, o.read, ""
 	}
 
 	ask, stop := context.WithTimeout(ctx, 15*time.Second)
@@ -337,15 +380,17 @@ func (b *Brain) readOnline(ctx context.Context, cal caldav.Calendar, from, to, n
 
 	events, err := cal.Events(ask, from, to)
 
-	o.key, o.from, o.name = key, from, name
+	// read is when this reading was made, also for one that failed (kept
+	// for onlineRetry); the screen is told a time only for one that worked.
+	o.at, o.key, o.from, o.name, o.read = gen, key, from, name, now
 
 	if err != nil {
-		o.events, o.read, o.problem = nil, time.Time{}, plainCalendarProblem(err)
+		o.events, o.problem = nil, plainCalendarProblem(err)
 
-		return o.name, nil, o.read, o.problem
+		return o.name, nil, time.Time{}, o.problem
 	}
 
-	o.events, o.read, o.problem = events, now, ""
+	o.events, o.problem = events, ""
 
 	return o.name, o.events, o.read, ""
 }
@@ -366,18 +411,11 @@ func plainCalendarProblem(err error) string {
 // ForgetOnlineReading drops the last reading of the online calendar (its
 // address changed or it was removed).
 func (b *Brain) ForgetOnlineReading() {
-	b.dayOnline.mu.Lock()
-	b.dayOnline.key, b.dayOnline.name, b.dayOnline.events, b.dayOnline.read, b.dayOnline.problem = "", "", nil, time.Time{}, ""
-	b.dayOnline.mu.Unlock()
+	b.dayOnline.gen.Add(1)
 }
 
-/*
- * calendarCards is the waiting cards that write to a calendar, and whether
- * a calendar write asks first: the same decision the agent makes for its
- * person (MayI at the lowest level). Allowed there means it may write
- * without asking; refused means it does not write at all.
- */
-func (b *Brain) calendarCards() ([]ApprovalCard, bool, []string, []string) {
+// calendarCards is the waiting cards that write to a calendar.
+func (b *Brain) calendarCards() []ApprovalCard {
 	writes := map[string]bool{}
 	for _, name := range tools.CalendarWrites {
 		writes[name] = true
@@ -393,29 +431,57 @@ func (b *Brain) calendarCards() ([]ApprovalCard, bool, []string, []string) {
 		}
 	}
 
-	asks := true
+	return waiting
+}
 
-	var free, off []string
+/*
+ * calendarAsks is, for each calendar write that is there, the decision the
+ * agent makes for its person (MayI; the level does not change it below
+ * critical).
+ */
+func (b *Brain) calendarAsks() map[string]permits.Answer {
+	out := map[string]permits.Answer{}
 
-	if b.Agent != nil && b.Agent.MayI != nil {
-		for _, name := range tools.CalendarWrites {
-			if b.Agent.Registry != nil {
-				if _, there := b.Agent.Registry.Get(name); !there {
-					continue
-				}
+	for _, name := range tools.CalendarWrites {
+		if b.Agent != nil && b.Agent.Registry != nil {
+			if _, there := b.Agent.Registry.Get(name); !there {
+				continue
 			}
+		}
 
-			switch b.Agent.MayI("", name, true, risk.Low) {
-			case permits.Allow:
-				asks = false
-				free = append(free, name)
-			case permits.Refuse:
-				off = append(off, name)
-			}
+		answer := permits.Ask
+		if b.Agent != nil && b.Agent.MayI != nil {
+			answer = b.Agent.MayI("", name, true, risk.Low)
+		}
+
+		out[name] = answer
+	}
+
+	return out
+}
+
+// writesOf is whether writing to one calendar asks, from its tools' answers.
+func writesOf(asks map[string]permits.Answer, names ...string) string {
+	seen := map[permits.Answer]bool{}
+
+	for _, n := range names {
+		if a, ok := asks[n]; ok {
+			seen[a] = true
 		}
 	}
 
-	return waiting, asks, free, off
+	switch {
+	case len(seen) == 0:
+		return ""
+	case len(seen) > 1 && seen[permits.Allow]:
+		return WritesSome
+	case seen[permits.Allow]:
+		return WritesFree
+	case seen[permits.Ask]:
+		return WritesAsk
+	}
+
+	return WritesOff
 }
 
 // DayReminderDone marks a reminder done (not said any more).

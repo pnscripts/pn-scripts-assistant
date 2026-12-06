@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -13,15 +14,27 @@ import (
  * The Day screen (interface 2.0, step 4; brain/day.go, assets/js/day.js):
  * today and the next days in time order, the to-do items, the calendars
  * and the calendar writes waiting for a yes; a new reminder, and Done and
- * Snooze on one. A person's day is read in the window only by a program on
- * this computer (readInTheWindowOnly), and changed from it only
- * (fromTheWindowOnly); a paired phone reads and changes it as it does the
- * to-do lists. A calendar write is never made here: it is a tool call and
- * waits for its card under /api/approvals, as everywhere.
+ * Snooze on one. These routes take the window's key from a program on this
+ * computer (readInTheWindowOnly, fromTheWindowOnly); a paired phone reads
+ * and changes them as it does the to-do lists. The older routes the screen
+ * also uses (/api/plan, /api/todos, /api/diary, /api/approvals) are guarded
+ * as they were, so this is not the only way to a person's day. A calendar
+ * write is never made here: it is a tool call and waits for its card under
+ * /api/approvals, as everywhere.
  */
 
 func (s *Server) handleDay(w http.ResponseWriter, r *http.Request) {
-	ok(w, s.brain.Day(r.Context(), time.Now(), r.URL.Query().Get("refresh") == "1"))
+	v := s.brain.Day(r.Context(), time.Now(), r.URL.Query().Get("refresh") == "1")
+
+	// A device elsewhere is told which cards it cannot answer, as on the
+	// approvals list (handleApprovals).
+	if !s.whoIsAsking(r).Here {
+		for i := range v.Waiting {
+			v.Waiting[i].AtTheComputerOnly = brain.AnsweredAtTheComputerOnly(v.Waiting[i].Invocation)
+		}
+	}
+
+	ok(w, v)
 }
 
 // handleDayReminder sets a new reminder: what, and when ("2006-01-02T15:04",

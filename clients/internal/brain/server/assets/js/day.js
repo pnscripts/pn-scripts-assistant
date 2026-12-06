@@ -28,7 +28,8 @@
 
     function refusal(status, body) {
         const refused = window.pnDesk && window.pnDesk.refused && window.pnDesk.refused(status, body);
-        const err = new Error(refused ? T('desk.notHere') : (body.error || String(status)));
+        const elsewhere = body.desk === 'at the computer' || /at the computer/.test(body.error || '');
+        const err = new Error(refused ? T('desk.notHere') : (elsewhere ? T('day.atTheComputer') : (body.error || String(status))));
         err.status = status;
 
         return err;
@@ -95,6 +96,8 @@
         return T('day.hoursMin', { h: Math.floor(n / 60), m: n % 60 });
     }
 
+    const WRITES = { ask: 'day.asks', free: 'day.free', some: 'day.some', off: 'day.off' };
+
     const KIND = {
         diary: 'day.k.calendar',
         online: 'day.k.calendar',
@@ -107,6 +110,11 @@
     function lineOf(item) {
         const parts = [];
         const due = item.due ? at(item.due) : null;
+
+        if (item.began) {
+            const from = at(item.at);
+            if (from) parts.push(T('day.began', { when: `${dayMonth(from)} ${clock(from)}` }));
+        }
 
         switch (item.kind) {
         case 'diary':
@@ -152,7 +160,7 @@
         const d = at(item.at);
 
         if (!d) return '';
-        if (item.late) return T('day.earlier');
+        if (item.late || item.began) return T('day.earlier');
         if (item.all_day) return T('day.allDay');
 
         return clock(d);
@@ -370,7 +378,7 @@
         el('day-missing').hidden = !missing.length;
         el('day-missing-list').replaceChildren(...missing.map((m) => {
             const li = document.createElement('li');
-            li.textContent = m;
+            li.textContent = `${T('day.m.' + (m.what || 'diary'))} ${m.why || ''}`.trim();
 
             return li;
         }));
@@ -504,17 +512,22 @@
             return li;
         }));
 
-        // Whether a calendar write waits for a yes: the server's answer.
+        // Whether writing to each calendar waits for a yes: the server's
+        // answer, one sentence when they agree, a line each when not.
+        const cals = (v.calendars || []).filter((c) => c.writes);
+        const states = [...new Set(cals.map((c) => c.writes))];
         const note = el('day-cal-note');
-        const perms = el('day-permissions');
 
-        if (v.asks) {
-            note.textContent = T('day.asks');
-            perms.hidden = true;
+        if (states.length === 1) {
+            note.textContent = T(WRITES[states[0]] || 'day.asks');
         } else {
-            note.textContent = T('day.free');
-            perms.hidden = false;
+            note.textContent = cals.map((c) => T('day.w.one', {
+                name: c.kind === 'diary' ? T('day.diaryName') : (c.name || T('day.onlineName')),
+                state: T('day.ws.' + c.writes),
+            })).join(' ');
         }
+
+        el('day-permissions').hidden = states.length === 1 && states[0] === 'ask';
 
         const add = el('day-cal-add');
         add.textContent = T(v.online_set_up ? 'day.changeCalendar' : 'day.addCalendar');
