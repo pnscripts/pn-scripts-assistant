@@ -89,15 +89,24 @@ Write-Output "window: $($window.Current.Name)"
 #    person answers "I will choose later" first, as on any first start.
 $box = $null
 $next = $null
+$answered = 0
 for ($i = 0; $i -lt 90 -and $null -eq $box; $i++) {
     $box = Find-ById $window 'outside-programs'
     if ($null -ne $box) { break }
 
     $later = Find-ById $window 'fp-later'
     if ($null -ne $later) {
+        # Pressed a few times at most: a question that will not go away is
+        # its own failure, said with what the dialog says.
+        if ($answered -ge 5) {
+            $said = Find-ById $window 'fp-said'
+            $text = if ($said) { $said.Current.Name } else { '' }
+            Fail "the first-run profiles question stayed after ""I will choose later""; it says: $text"
+        }
         try { $later.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { }
+        $answered++
         $next = $null
-        Start-Sleep -Milliseconds 700
+        Start-Sleep -Milliseconds 1500
         continue
     }
 

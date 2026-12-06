@@ -1715,7 +1715,7 @@ func (s *Server) handleDesktop(w http.ResponseWriter, r *http.Request) {
  * its own screen.
  */
 func (s *Server) handleMailStatus(w http.ResponseWriter, r *http.Request) {
-	cfg := s.brain.Cfg
+	cfg := s.brain.Settings()
 
 	ok(w, map[string]any{
 		"user":         cfg.MailUser,

@@ -153,7 +153,8 @@ func (b *Brain) QuietHours() string {
 }
 
 // SetQuietHours changes the window and saves it (through ChangeConfig,
-// 1.6.0); the loops waiting on it see it at their next look.
+// 1.6.0); the loops waiting on it see it at their next look. The settings
+// page changes it with its other fields in one change instead.
 func (b *Brain) SetQuietHours(window string) error {
 	_, err := b.ChangeConfig(func(cfg *config.Config) { cfg.QuietHours = window })
 

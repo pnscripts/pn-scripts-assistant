@@ -416,7 +416,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 	 * server, like sending anything.
 	 */
 	desk := tools.MailDesk{
-		Account: func() mail.Account { return mailAccount(b.Cfg) },
+		Account: func() mail.Account { return mailAccount(b.Settings()) },
 		Local:   tools.ReadMailbox{Lookup: b.scamLookup},
 		Drafts:  db,
 		Lookup:  b.scamLookup,
@@ -426,7 +426,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 	available = append(available, tools.MailDigest{Desk: desk}, tools.DraftReply{Desk: desk})
 
 	if account := mailAccount(cfg); account.Configured() {
-		read := func() mail.Account { return mailAccount(b.Cfg) }
+		read := func() mail.Account { return mailAccount(b.Settings()) }
 
 		available = append(available,
 			tools.ReadEmail{Account: read, Lookup: b.scamLookup},
@@ -1483,7 +1483,7 @@ func (b *Brain) UseModel(name string) error {
 	// reverts. That is exactly what happened: a model was chosen in the panel,
 	// used for the rest of the session, and the brain came back on the old one
 	// with nothing saying it had changed back.
-	if _, err := b.ChangeConfig(func(cfg *config.Config) {
+	if _, err := b.ChangeConfigForThisRun(func(cfg *config.Config) {
 		cfg.OllamaModel = name
 		cfg.ModelChosen = true
 
@@ -3010,10 +3010,8 @@ func (b *Brain) ReEmbed(ctx context.Context, model string, note func(done, total
 	 * setting wrote it, so a restart before one came back on the old model
 	 * with every memory embedded by the new one.
 	 */
-	if _, err := b.ChangeConfig(func(cfg *config.Config) { cfg.EmbedModel = model }); err != nil {
-		b.Log.Warn("memories re-indexed, but the model could not be written down", "model", model, "error", err)
-
-		return len(facts), fmt.Errorf("memories re-indexed with %s, but that could not be saved: %w", model, err)
+	if _, err := b.ChangeConfigForThisRun(func(cfg *config.Config) { cfg.EmbedModel = model }); err != nil {
+		b.Log.Warn("memories re-indexed and in use, but the model could not be written down", "model", model, "error", err)
 	}
 
 	b.Log.Info("memories re-indexed", "model", model, "facts", len(facts))
@@ -3151,6 +3149,12 @@ func (b *Brain) UsePrivacy(mode string) (llm.Mode, error) {
 	})
 	if err == nil {
 		b.Mode = parsed
+
+		// Under the same lock, so two changes at once leave the router
+		// with the mode the brain and the file have.
+		if b.Router != nil {
+			b.Router.UseMode(parsed)
+		}
 	}
 
 	now := b.Mode
@@ -3160,10 +3164,6 @@ func (b *Brain) UsePrivacy(mode string) (llm.Mode, error) {
 	// mode moved for this run and the file kept the old one.
 	if err != nil {
 		return now, fmt.Errorf("privacy could not be saved, so it is unchanged: %w", err)
-	}
-
-	if b.Router != nil {
-		b.Router.UseMode(parsed)
 	}
 
 	b.Log.Info("privacy changed", "what may leave this machine", parsed,

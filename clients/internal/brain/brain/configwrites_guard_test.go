@@ -30,29 +30,36 @@ import (
 func TestOnlyChangeConfigWritesTheSettings(t *testing.T) {
 	module := moduleRoot(t)
 
-	allowed := map[string]string{
-		// The one place.
-		"internal/brain/brain/profiles.go changeConfigLocked: saves cfg":     "the locked write itself",
-		"internal/brain/brain/profiles.go changeConfigLocked: assigns b.Cfg": "the locked write itself",
-		"cmd/pn-scripts-assistant/main.go runApp: saves cfg":                 "setup finished, before any brain exists",
-		"internal/brain/server/paired.go handleUnpair: saves t":              "the tunnel's own file, not the settings",
-		"internal/brain/server/tunnel.go handleTunnelSetup: saves t":         "the tunnel's own file, not the settings",
-		"internal/brain/server/tunnel.go handleTunnelAdd: saves t":           "the tunnel's own file, not the settings",
-		"internal/brain/server/tunnel.go handleTunnelConfig: saves t":        "the tunnel's own file, not the settings",
-		"internal/brain/server/tunnel.go handleTunnelRemove: saves t":        "the tunnel's own file, not the settings",
+	// What may appear, why, and how many times.
+	allowed := map[string]struct {
+		why   string
+		times int
+	}{
+		"internal/brain/brain/profiles.go changeConfigLocked: saves cfg":         {"the locked write itself", 1},
+		"internal/brain/brain/profiles.go ChangeConfigForThisRun: saves cfg":     {"the locked write, kept for this run", 1},
+		"internal/brain/brain/profiles.go takeConfig: changes b.Cfg.TakeChanges": {"the locked keep", 1},
+		"cmd/pn-scripts-assistant/main.go runApp: saves cfg":                     {"setup finished, before the brain is built", 1},
+		"cmd/pn-scripts-assistant/main.go runApp: names the settings file":       {"handed to setup before the brain is built", 1},
+		"cmd/pn-scripts-assistant/main.go runSetup: names the settings file":     {"the setup command, its own process", 1},
+		"cmd/pn-scripts-assistant/vault.go sealTheRest: names the settings file": {"sealed when the brain is opened, before it runs", 1},
+		"internal/brain/server/paired.go handleUnpair: saves t":                  {"the tunnel's own file, not the settings", 1},
+		"internal/brain/server/tunnel.go handleTunnelSetup: saves t":             {"the tunnel's own file, not the settings", 1},
+		"internal/brain/server/tunnel.go handleTunnelAdd: saves t":               {"the tunnel's own file, not the settings", 1},
+		"internal/brain/server/tunnel.go handleTunnelConfig: saves t":            {"the tunnel's own file, not the settings", 1},
+		"internal/brain/server/tunnel.go handleTunnelRemove: saves t":            {"the tunnel's own file, not the settings", 1},
 	}
 
 	found := settingsWrites(t, module)
 
-	seen := map[string]bool{}
+	seen := map[string]int{}
 
 	var wrong []string
 
 	for _, f := range found {
 		key := f.file + " " + f.fn + ": " + f.what
-		seen[key] = true
+		seen[key]++
 
-		if _, ok := allowed[key]; !ok {
+		if allow, ok := allowed[key]; !ok || seen[key] > allow.times {
 			wrong = append(wrong, f.file+":"+strconv.Itoa(f.line)+" in "+f.fn+": "+f.what)
 		}
 	}
@@ -64,9 +71,10 @@ func TestOnlyChangeConfigWritesTheSettings(t *testing.T) {
 			"never by writing or saving them in place", w)
 	}
 
-	for key, why := range allowed {
-		if !seen[key] {
-			t.Errorf("the exception %q (%s) is not in the code any more: take it off the list", key, why)
+	for key, allow := range allowed {
+		if seen[key] < allow.times {
+			t.Errorf("the exception %q (%s) is in the code %d times, not %d: correct the list",
+				key, allow.why, seen[key], allow.times)
 		}
 	}
 }
@@ -105,6 +113,16 @@ func secret(b *brainish) { b.Cfg.TypeSecret("MAIL_PASSWORD", "z") }
 func whole(b *brainish, c config.Config) { b.Cfg = c }
 
 func packageSave() { _ = config.Save("root") }
+
+func wholeInClosure(b *brainish, snap config.Config, change func(func(*config.Config))) {
+	change(func(c *config.Config) { *c = snap })
+}
+
+func methodValue(b *brainish) func(string) error { return b.Cfg.Save }
+
+func fileByName(root string) string { return config.Path(root) + config.FileName }
+
+var later = func(b *brainish) { b.Cfg.Owner = "z" }
 `
 
 	if err := os.WriteFile(filepath.Join(dir, "x.go"), []byte(src), 0o600); err != nil {
@@ -123,6 +141,10 @@ func packageSave() { _ = config.Save("root") }
 		"pointer: takes &s.brain.Cfg",
 		"secret: changes b.Cfg.TypeSecret",
 		"whole: assigns b.Cfg",
+		"wholeInClosure: replaces the whole settings *c",
+		"methodValue: saves b.Cfg",
+		"fileByName: names the settings file",
+		"var later: assigns b.Cfg.Owner",
 	} {
 		if !got[want] {
 			t.Errorf("the scan missed %q; it found %v", want, got)
@@ -192,55 +214,31 @@ func settingsWrites(t *testing.T, root string) []settingsWrite {
 		}
 
 		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
+			name, body := "", ast.Node(nil)
+
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				if d.Body == nil {
+					continue
+				}
+
+				name, body = d.Name.Name, d.Body
+
+			case *ast.GenDecl:
+				// Bodies of package-level values: var f = func() { ... }.
+				for _, spec := range d.Specs {
+					vs, ok := spec.(*ast.ValueSpec)
+					if !ok || len(vs.Values) == 0 {
+						continue
+					}
+
+					out = append(out, scanBody(fset, rel, "var "+vs.Names[0].Name, vs, imported, changing)...)
+				}
+
 				continue
 			}
 
-			note := func(n ast.Node, what string) {
-				out = append(out, settingsWrite{file: rel, fn: fn.Name.Name, what: what,
-					line: fset.Position(n.Pos()).Line})
-			}
-
-			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				switch n := n.(type) {
-				case *ast.AssignStmt:
-					for _, lhs := range n.Lhs {
-						if throughCfg(lhs) {
-							note(n, "assigns "+types.ExprString(lhs))
-						}
-					}
-
-				case *ast.IncDecStmt:
-					if throughCfg(n.X) {
-						note(n, "assigns "+types.ExprString(n.X))
-					}
-
-				case *ast.UnaryExpr:
-					if n.Op == token.AND && throughCfg(n.X) {
-						note(n, "takes &"+types.ExprString(n.X))
-					}
-
-				case *ast.CallExpr:
-					sel, ok := n.Fun.(*ast.SelectorExpr)
-					if !ok {
-						break
-					}
-
-					if id, isIdent := sel.X.(*ast.Ident); isIdent && imported[id.Name] {
-						break
-					}
-
-					switch {
-					case sel.Sel.Name == "Save":
-						note(n, "saves "+types.ExprString(sel.X))
-					case changing[sel.Sel.Name] && throughCfg(sel.X):
-						note(n, "changes "+types.ExprString(sel))
-					}
-				}
-
-				return true
-			})
+			out = append(out, scanBody(fset, rel, name, body, imported, changing)...)
 		}
 
 		return nil
@@ -248,6 +246,89 @@ func settingsWrites(t *testing.T, root string) []settingsWrite {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	return out
+}
+
+// scanBody notes every write of the settings inside one function or value.
+func scanBody(fset *token.FileSet, file, fn string, body ast.Node, imported, changing map[string]bool) []settingsWrite {
+	var out []settingsWrite
+
+	note := func(n ast.Node, what string) {
+		out = append(out, settingsWrite{file: file, fn: fn, what: what, line: fset.Position(n.Pos()).Line})
+	}
+
+	// Parameters of type *config.Config in function literals: the change
+	// handed to ChangeConfig. Replacing all of it (*c = snap) brings back a
+	// copy taken before the lock, the very thing the lock is there to stop.
+	whole := map[string]bool{}
+
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			for _, field := range n.Type.Params.List {
+				if star, ok := field.Type.(*ast.StarExpr); ok && types.ExprString(star.X) == "config.Config" {
+					for _, id := range field.Names {
+						whole[id.Name] = true
+					}
+				}
+			}
+
+		case *ast.AssignStmt:
+			for _, lhs := range n.Lhs {
+				if throughCfg(lhs) {
+					note(n, "assigns "+types.ExprString(lhs))
+				}
+
+				if star, ok := lhs.(*ast.StarExpr); ok {
+					if id, ok := star.X.(*ast.Ident); ok && whole[id.Name] {
+						note(n, "replaces the whole settings *"+id.Name)
+					}
+				}
+			}
+
+		case *ast.IncDecStmt:
+			if throughCfg(n.X) {
+				note(n, "assigns "+types.ExprString(n.X))
+			}
+
+		case *ast.UnaryExpr:
+			if n.Op == token.AND && throughCfg(n.X) {
+				note(n, "takes &"+types.ExprString(n.X))
+			}
+
+		case *ast.SelectorExpr:
+			// The settings file by name: only setup and the seal may.
+			if id, ok := n.X.(*ast.Ident); ok && id.Name == "config" && imported["config"] &&
+				(n.Sel.Name == "Path" || n.Sel.Name == "FileName") {
+				note(n, "names the settings file")
+			}
+
+			// A Save reached through Cfg, called or kept as a value.
+			if n.Sel.Name == "Save" && throughCfg(n.X) {
+				note(n, "saves "+types.ExprString(n.X))
+			}
+
+		case *ast.CallExpr:
+			sel, ok := n.Fun.(*ast.SelectorExpr)
+			if !ok {
+				break
+			}
+
+			if id, isIdent := sel.X.(*ast.Ident); isIdent && imported[id.Name] {
+				break
+			}
+
+			switch {
+			case sel.Sel.Name == "Save" && !throughCfg(sel.X):
+				note(n, "saves "+types.ExprString(sel.X))
+			case changing[sel.Sel.Name] && throughCfg(sel.X):
+				note(n, "changes "+types.ExprString(sel))
+			}
+		}
+
+		return true
+	})
 
 	return out
 }

@@ -2,7 +2,6 @@ package brain
 
 import (
 	"context"
-	"errors"
 	"regexp"
 	"strings"
 	"unicode"
@@ -167,11 +166,18 @@ func (b *Brain) learnFromFirstMeeting(message string) Learned {
 
 	heard := LearnFromWords(message)
 
+	if heard.empty() {
+		return Learned{}
+	}
+
 	var took Learned
 
-	// Read and written under one lock (1.6.0), so a switch pressed at the
-	// same moment is not written back as it was.
-	_, err := b.ChangeConfigChecked(func(cfg *config.Config) error {
+	/*
+	 * Read and written under one lock (1.6.0), so a switch pressed at the
+	 * same moment is not written back as it was. Kept for this run even
+	 * when it cannot be saved, as before: the name was heard.
+	 */
+	_, err := b.ChangeConfigForThisRun(func(cfg *config.Config) {
 		if heard.Owner != "" && strings.TrimSpace(cfg.Owner) == "" {
 			cfg.Owner, took.Owner = heard.Owner, heard.Owner
 		}
@@ -184,13 +190,9 @@ func (b *Brain) learnFromFirstMeeting(message string) Learned {
 			cfg.Language, took.Language = heard.Language, heard.Language
 		}
 
-		if took.empty() {
-			return errNothingLearned
+		if !took.empty() {
+			cfg.New = false
 		}
-
-		cfg.New = false
-
-		return nil
 	})
 
 	switch {
@@ -204,9 +206,6 @@ func (b *Brain) learnFromFirstMeeting(message string) Learned {
 
 	return took
 }
-
-// errNothingLearned leaves the settings as they were: nothing to save.
-var errNothingLearned = errors.New("nothing learned")
 
 /*
  * firstWords is the opener on a first meeting, in the model's own words, or

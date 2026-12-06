@@ -165,10 +165,30 @@ func (b *Brain) ChangeConfigChecked(change func(*config.Config) error) (config.C
 }
 
 /*
- * changeConfigLocked is the one place b.Cfg is replaced and saved; the
- * caller holds b.mu. quietMu is taken for the replacement too, because
- * QuietHours reads its field under that lock alone (b.mu, then quietMu:
- * nothing holding quietMu takes b.mu).
+ * ChangeConfigForThisRun is ChangeConfig for something that has already
+ * happened and must be believed for the rest of this run even when it
+ * cannot be written down (the memories re-embedded, the model in use, what
+ * the first conversation settled): the change is kept in memory and the
+ * error of the save is returned.
+ */
+func (b *Brain) ChangeConfigForThisRun(change func(*config.Config)) (config.Config, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	cfg := b.Cfg
+	change(&cfg)
+
+	err := cfg.Save(b.Root)
+
+	b.takeConfig(cfg)
+
+	return cfg, err
+}
+
+/*
+ * changeConfigLocked is the one place b.Cfg is changed and saved; the
+ * caller holds b.mu. Nothing is kept when the change refuses or the save
+ * fails.
  */
 func (b *Brain) changeConfigLocked(change func(*config.Config) error) (config.Config, error) {
 	cfg := b.Cfg
@@ -181,9 +201,20 @@ func (b *Brain) changeConfigLocked(change func(*config.Config) error) (config.Co
 		return b.Cfg, err
 	}
 
-	b.quietMu.Lock()
-	b.Cfg = cfg
-	b.quietMu.Unlock()
+	b.takeConfig(cfg)
 
 	return cfg, nil
+}
+
+/*
+ * takeConfig keeps changed settings, field by field (config.TakeChanges),
+ * so a reader of one field that does not hold the lock is not written over
+ * by a change to another. quietMu is taken as well, because QuietHours
+ * reads its field under that lock alone (b.mu, then quietMu: nothing
+ * holding quietMu takes b.mu). The caller holds b.mu.
+ */
+func (b *Brain) takeConfig(cfg config.Config) {
+	b.quietMu.Lock()
+	b.Cfg.TakeChanges(cfg)
+	b.quietMu.Unlock()
 }

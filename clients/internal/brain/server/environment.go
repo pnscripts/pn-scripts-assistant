@@ -127,7 +127,7 @@ func (s *Server) handleEnvironmentOff(w http.ResponseWriter, r *http.Request) {
 
 	// A new list, made under the brain's lock (1.6.0): the old one is the
 	// settings in use until the save succeeds.
-	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) {
+	cfg, err := s.brain.ChangeConfig(func(cfg *config.Config) {
 		kept := make([]string, 0, len(cfg.TurnedOff)+1)
 
 		for _, each := range cfg.TurnedOff {
@@ -141,7 +141,8 @@ func (s *Server) handleEnvironmentOff(w http.ResponseWriter, r *http.Request) {
 		}
 
 		cfg.TurnedOff = kept
-	}); err != nil {
+	})
+	if err != nil {
 		fail(w, http.StatusInternalServerError, "that could not be saved: "+err.Error())
 
 		return
@@ -154,7 +155,7 @@ func (s *Server) handleEnvironmentOff(w http.ResponseWriter, r *http.Request) {
 
 	s.brain.World().Again(ctx)
 
-	ok(w, map[string]any{"off": s.brain.Cfg.TurnedOff})
+	ok(w, map[string]any{"off": cfg.TurnedOff})
 }
 
 func known(things []environs.Thing, id string) bool {

@@ -24,7 +24,7 @@ import (
 
 // handleDevices lists what is connected, or says plainly why nothing is.
 func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
-	cfg := s.brain.Cfg
+	cfg := s.brain.Settings()
 
 	answer := map[string]any{
 		"url":        cfg.HomeAssistantURL,

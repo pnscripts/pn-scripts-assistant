@@ -39,7 +39,7 @@ func tail(key string) string {
 
 // handleProviders describes every model provider and how to reach it.
 func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
-	cfg := s.brain.Cfg
+	cfg := s.brain.Settings()
 
 	reach := map[string]llm.Availability{}
 
