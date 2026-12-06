@@ -31,6 +31,7 @@ import (
 	"unicode/utf8"
 
 	"pn-scripts-assistant/internal/brain/learning"
+	"pn-scripts-assistant/internal/brain/passages"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -78,6 +79,12 @@ type Source struct {
 	// Cited is whether the answer names it. A source that is not cited was
 	// still read, and is listed as such.
 	Cited bool `json:"cited"`
+
+	// Page and Passage say where in a document: the page (0 for a document
+	// without pages) and the passage's number, for a document asked a
+	// question rather than read whole.
+	Page    int `json:"page,omitempty"`
+	Passage int `json:"passage,omitempty"`
 
 	// FactID is the remembered fact, for a source that is one, so the
 	// interface can open it in the memory view.
@@ -243,6 +250,37 @@ type readArgs struct {
 	Path   string `json:"path"`
 	Number int    `json:"number"`
 	Folder string `json:"folder"`
+
+	// Question is what a document was asked, which makes its answer
+	// passages rather than the whole of it.
+	Question string `json:"question"`
+}
+
+/*
+ * passages numbers each passage of a document as its own source, with its
+ * page, and labels each where the model reads it.
+ *
+ * One source per passage rather than one per file, because "the contract
+ * says" sends somebody through forty pages to check it, and "the contract,
+ * page 12" does not. The same passage met again in the turn keeps its number,
+ * and what is shown of it is the sentence that matched the question.
+ */
+func (l *Ledger) passages(path, question, output string) string {
+	clean := filepath.Clean(path)
+
+	return passages.Label(output, func(p passages.Passage) string {
+		// The sentence that matched, so the list says why it was chosen.
+		shown := passages.Focus(p.Text, question)
+		if shown == "" {
+			shown = p.Text
+		}
+
+		n := l.add(Source{Kind: Document, Title: filepath.Base(path), Where: path,
+			Excerpt: excerpt(shown), Page: p.Page, Passage: p.N,
+			key: fmt.Sprintf("file:%s#%d", clean, p.N)})
+
+		return fmt.Sprintf("Source [%d]. If your answer uses this passage, end that sentence with [%d].", n, n)
+	})
 }
 
 // noting numbers what one call read and returns its output labelled.
@@ -269,6 +307,12 @@ func (l *Ledger) noting(tool string, a readArgs, output string) string {
 		path := strings.TrimSpace(a.Path)
 		if path == "" {
 			return output
+		}
+
+		if tool == "read_document" && strings.TrimSpace(a.Question) != "" {
+			if found := passages.Parse(output); len(found) > 0 {
+				return l.passages(path, a.Question, output)
+			}
 		}
 
 		n := l.add(Source{Kind: Document, Title: filepath.Base(path), Where: path,

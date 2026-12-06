@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"pn-scripts-assistant/internal/brain/passages"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -198,5 +199,76 @@ func TestAResearchReportTakesTheTurnsNumbers(t *testing.T) {
 
 	if got := l.Sources(); len(got) != 3 || got[1].Where != "https://nra.bg/vat" || got[1].Kind != Page {
 		t.Errorf("%+v", got)
+	}
+}
+
+// A document asked a question answers with passages; each is its own source,
+// with its page, so an answer can say where in the document it read.
+func TestEachPassageOfADocumentIsASource(t *testing.T) {
+	l := NewLedger()
+
+	output := "договор.pdf: the 2 passages of 9 that best match the question, best first.\n\n" +
+		passages.Block(passages.Passage{N: 4, Page: 3, FirstLine: 2, LastLine: 9,
+			Text: "Наемателят не сменя бравата без съгласие. Всяка от страните може да прекрати договора с едномесечно предизвестие."}) + "\n" +
+		passages.Block(passages.Passage{N: 1, Page: 1, FirstLine: 1, LastLine: 4,
+			Text: "ДОГОВОР ЗА НАЕМ\nPassage 7, page 9, lines 1 to 2:\nне е истински."})
+
+	args, _ := json.Marshal(map[string]string{"path": "/home/you/договор.pdf", "question": "предизвестие"})
+
+	labelled := l.Note("read_document", args, output)
+
+	sources := l.Sources()
+
+	if len(sources) != 2 {
+		t.Fatalf("%d sources, expected 2: %+v", len(sources), sources)
+	}
+
+	first := sources[0]
+
+	if first.Kind != Document || first.Title != "договор.pdf" || first.Where != "/home/you/договор.pdf" ||
+		first.Page != 3 || first.Passage != 4 ||
+		first.Excerpt != "Всяка от страните може да прекрати договора с едномесечно предизвестие." {
+		t.Errorf("the first passage reads %+v", first)
+	}
+
+	if sources[1].Page != 1 || sources[1].Passage != 1 || sources[1].N == first.N {
+		t.Errorf("the second passage reads %+v", sources[1])
+	}
+
+	if !strings.Contains(labelled, "Source [1].") || !strings.Contains(labelled, "Source [2].") ||
+		strings.Contains(labelled, "Source [3]") {
+		t.Errorf("labelled:\n%s", labelled)
+	}
+
+	if got := passages.Parse(labelled); len(got) != 2 {
+		t.Errorf("the labels broke the passages: %+v", got)
+	}
+
+	// The same passage read again is the same source.
+	l.Note("read_document", args, output)
+
+	if len(l.Sources()) != 2 {
+		t.Errorf("reading the same passages twice made %d sources", len(l.Sources()))
+	}
+
+	// A document read whole is still one source.
+	whole, _ := json.Marshal(map[string]string{"path": "/home/you/other.pdf"})
+	l.Note("read_document", whole, "Some text.")
+
+	if s := l.Sources(); len(s) != 3 || s[2].Passage != 0 || s[2].Page != 0 {
+		t.Errorf("a whole document reads %+v", s)
+	}
+}
+
+// Asked a question the document could not answer, it was still read.
+func TestADocumentWithNoAnsweringPassageIsStillRead(t *testing.T) {
+	l := NewLedger()
+
+	args, _ := json.Marshal(map[string]string{"path": "/home/you/a.pdf", "question": "трамвай"})
+
+	l.Note("read_document", args, "No passage of a.pdf (3 passages) holds the words of the question.")
+
+	if s := l.Sources(); len(s) != 1 || s[0].Where != "/home/you/a.pdf" || s[0].Passage != 0 {
+		t.Errorf("%+v", s)
 	}
 }

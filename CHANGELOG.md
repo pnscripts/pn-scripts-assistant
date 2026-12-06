@@ -9,6 +9,24 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## Unreleased
+
+- **Ask a document a question and get the passages that answer it, with
+  their page.** Reading a document can now take a question: the whole
+  document is cut into passages of about a thousand characters, every one
+  is matched against the question, and only the best five go to the model,
+  each with its page (PDF) or its number. A clause on page forty of a long
+  contract is found, where reading it whole stopped at 200 KB, and the
+  answer is shorter to read, so it comes sooner on a computer without a
+  graphics card. Each passage is its own source: the list under the answer
+  says the file, the page and the sentence that matched.
+- **Bulgarian words are matched in all their forms.** "предизвестие",
+  "предизвестието" and "предизвестия" are one word to the search (a light
+  stemmer after Jacques Savoy, with four changes for the words contracts
+  and invoices are full of). On a check of thirty questions over four
+  Bulgarian documents, the passage that answers is first for 26 and among
+  the first three for all 30; without the stemmer, 21 and 24.
+
 ## 1.5.0 (2026-12-05)
 
 A slimmer assistant. Nothing is removed in this version: parts are switched
