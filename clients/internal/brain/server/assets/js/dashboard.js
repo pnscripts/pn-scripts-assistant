@@ -123,27 +123,23 @@
     const navItems = Array.from(document.querySelectorAll('.nav-item'));
 
     /*
-     * The memory map is not a view of its own.
-     *
-     * It has a panel on the command centre, and asking for it enlarges that
-     * panel in place rather than moving to a different screen. Moving it would
-     * mean either a second canvas drawing the same graph twice, or picking the
-     * canvas up and putting it down somewhere else — and a canvas that has been
-     * re-parented has to be measured and redrawn from nothing. Growing the card
-     * it already lives in avoids both.
+     * Memory is its own screen (interface 2.0, step 3). The memory map card
+     * stays where it is on the command centre; asking for "memory" no
+     * longer grows it in place.
      */
     const dash = document.querySelector('.dash');
 
     function show(name) {
-        const focusMap = name === 'memory';
-        const view = focusMap ? 'console' : name;
+        // Memory is a screen of its own since interface 2.0 step 3
+        // (memory.js); the map no longer grows in place for it.
+        const view = name;
 
         if (dash) {
-            dash.classList.toggle('focus-map', focusMap);
+            dash.classList.remove('focus-map');
 
             // Going anywhere leaves focus mode, or the destination would be
             // hidden behind it.
-            if (!focusMap) dash.classList.remove('focus-talk');
+            dash.classList.remove('focus-talk');
         }
 
         for (const item of views) item.hidden = item.dataset.view !== view;

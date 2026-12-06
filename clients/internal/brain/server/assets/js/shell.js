@@ -32,7 +32,7 @@
 
         if (shell) {
             shell.dataset.view = view;
-            shell.classList.toggle('on-conversation', view === 'console' && name !== 'memory');
+            shell.classList.toggle('on-conversation', view === 'console');
         }
 
         const title = el('view-title');
@@ -514,6 +514,9 @@
         sources(list) {
             lastSources = Array.isArray(list) ? list : [];
             drawSources();
+
+            // The latest answer's recalled facts, for From memory (memory.js).
+            window.dispatchEvent(new CustomEvent('pn-sources', { detail: lastSources }));
         },
         lightSource,
         attachedLines,

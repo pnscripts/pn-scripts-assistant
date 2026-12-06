@@ -1689,6 +1689,71 @@
             a search. Each is a real button that says whether it is chosen
             (aria-pressed); a choice is saved and applied at once.
         -->
+        <section class="view view-mem" data-view="memory" hidden>
+            <!--
+                Memory (interface 2.0, step 3): what it knows, each fact with
+                where it came from, the facts waiting for a yes, Correct and
+                Forget (with Undo), writing the memory out to a file; and
+                what it did, each with whether it can be put back. Drawn by
+                memory.js with textContent: facts are a person's words.
+            -->
+            <div class="mem">
+                <div class="mem-tabs" role="tablist" aria-label="Memory" data-i18n-label="nav2.memory">
+                    <button type="button" role="tab" id="mem-tab-know" aria-selected="true" aria-controls="mem-know" data-i18n="mem.know">What I know</button>
+                    <button type="button" role="tab" id="mem-tab-did" aria-selected="false" aria-controls="mem-did" tabindex="-1" data-i18n="mem.did">What I did</button>
+                </div>
+                <section class="mem-know" id="mem-know" role="tabpanel" aria-labelledby="mem-title">
+                    <div class="mem-head">
+                        <div class="mem-head-text">
+                            <h2 class="mem-title" id="mem-title" data-i18n="mem.know">What I know</h2>
+                            <p class="mem-lead" data-i18n="mem.lead">Every fact has a source. Correct or forget whatever you like.</p>
+                        </div>
+                        <button type="button" class="mem-btn" id="mem-export" data-i18n="mem.export">Write out the memory</button>
+                    </div>
+                    <div class="mem-written" id="mem-written" hidden>
+                        <p class="mem-said" id="mem-written-said" role="status" aria-live="polite"></p>
+                        <button type="button" class="mem-btn" id="mem-written-show" data-i18n="sources.folder">Show in folder</button>
+                    </div>
+                    <p class="mem-said" id="mem-export-said" role="status" aria-live="polite" hidden></p>
+                    <div class="mem-filter">
+                        <label class="sr-only" for="mem-search" data-i18n="mem.searchLabel">Search the memory</label>
+                        <input type="search" class="mem-search" id="mem-search" autocomplete="off" placeholder="Search the memory…" data-i18n-placeholder="mem.search">
+                        <div class="mem-chips" id="mem-from" role="group" aria-label="Where from" data-i18n-label="mem.fromLabel">
+                            <button type="button" class="mem-chip" data-from="" aria-pressed="true" data-i18n="mem.fromAll">Everything</button>
+                            <button type="button" class="mem-chip" data-from="conversations" aria-pressed="false" data-i18n="mem.fromConversations">From conversations</button>
+                            <button type="button" class="mem-chip" data-from="documents" aria-pressed="false" data-i18n="mem.fromDocuments">From documents</button>
+                        </div>
+                    </div>
+                    <div class="mem-waiting" id="mem-waiting" hidden>
+                        <div class="mem-waiting-head">
+                            <span class="mem-label" id="mem-waiting-title"></span>
+                            <button type="button" class="mem-btn mem-btn-fill" id="mem-accept-all"></button>
+                        </div>
+                        <ul class="mem-waiting-list" id="mem-waiting-list" aria-labelledby="mem-waiting-title"></ul>
+                        <p class="mem-said" id="mem-waiting-said" role="status" aria-live="polite" hidden></p>
+                    </div>
+                    <p class="mem-count" id="mem-count" aria-live="polite"></p>
+                    <ul class="mem-facts" id="mem-facts" aria-labelledby="mem-title"></ul>
+                    <p class="mem-empty" id="mem-empty" hidden></p>
+                    <div class="mem-toast" id="mem-toast" role="status" aria-live="polite" hidden>
+                        <span id="mem-toast-text"></span>
+                        <button type="button" class="mem-btn mem-btn-main" id="mem-toast-undo" data-i18n="mem.undo">Undo</button>
+                    </div>
+                </section>
+                <section class="mem-did" id="mem-did" role="tabpanel" aria-labelledby="mem-did-title">
+                    <h2 class="mem-did-title" id="mem-did-title" data-i18n="mem.did">What I did</h2>
+                    <div class="mem-chips" id="mem-kinds" role="group" aria-label="What kind" data-i18n-label="mem.kindLabel">
+                        <button type="button" class="mem-chip" data-kind="" aria-pressed="true" data-i18n="mem.kindAll">All</button>
+                        <button type="button" class="mem-chip" data-kind="files" aria-pressed="false" data-i18n="mem.kindFiles">Files</button>
+                        <button type="button" class="mem-chip" data-kind="mail" aria-pressed="false" data-i18n="mem.kindMail">Mail</button>
+                        <button type="button" class="mem-chip" data-kind="reminders" aria-pressed="false" data-i18n="mem.kindReminders">Reminders</button>
+                    </div>
+                    <ul class="mem-actions" id="mem-actions" aria-labelledby="mem-did-title"></ul>
+                    <p class="mem-empty" id="mem-actions-empty" hidden></p>
+                </section>
+            </div>
+        </section>
+
         <section class="view view-docs" data-view="documents" hidden>
             <!--
                 Documents (interface 2.0, step 2): the documents it learns
@@ -4037,6 +4102,17 @@
             <div class="aside-sources" id="aside-sources"></div>
             <p class="aside-empty" id="aside-sources-empty" data-i18n="aside.noSources">The documents and pages an answer is built from appear here, numbered as it cites them.</p>
         </section>
+        <!-- What the latest answer recalled, and what this conversation
+             changed that can be put back (memory.js). Shown when there is
+             something to show. -->
+        <section class="aside-block" id="aside-memory-block" hidden>
+            <h2 class="nav-label" data-i18n="aside.memory">From memory</h2>
+            <ul class="aside-list" id="aside-memory"></ul>
+        </section>
+        <section class="aside-block" id="aside-undo-block" hidden>
+            <h2 class="nav-label" data-i18n="aside.undo">Can be put back</h2>
+            <ul class="aside-list" id="aside-undo"></ul>
+        </section>
     </aside>
 
 </div>
@@ -4130,6 +4206,7 @@
 <script src="/js/copies.js"></script>
 <script src="/js/places.js"></script>
 <script src="/js/docs.js"></script>
+<script src="/js/memory.js"></script>
 <script src="/js/journey.js"></script>
 <script src="/js/operations.js"></script>
 <script src="/js/protection.js"></script>

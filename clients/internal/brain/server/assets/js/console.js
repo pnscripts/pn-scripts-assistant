@@ -298,6 +298,10 @@ function openSource(where, web, button) {
 // The sources beside the conversation open the same way (shell.js).
 window.pnOpenSource = openSource;
 
+// The conversation on screen, for what it changed that can be put back
+// (memory.js, the right column).
+window.pnConversationId = () => state.conversationId;
+
 /*
  * A question asked from another screen (the Documents screen, docs.js):
  * sent in the conversation like any, so it is kept there with its steps,
@@ -1725,6 +1729,9 @@ async function decide(id, decision, programName) {
 
     try {
         const answer = await api.post(`/api/approvals/${id}/${decision}`);
+
+        // A file written on a yes can be put back from the right column.
+        window.dispatchEvent(new Event('pn-decided'));
 
         /*
          * What the action actually did, from where the server actually puts it.

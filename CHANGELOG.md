@@ -11,6 +11,18 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Interface 2.0, third part: Memory.** What it knows, each fact with
+  where it came from (a conversation, a document by name, or you), when it
+  was learned and how often it was used; search it, or show only what came
+  from conversations or documents. Correct a fact (the old wording is kept
+  behind the new), Forget it with Undo, approve what waits one by one or all
+  at once, and write the whole memory out to a file in your Documents
+  folder. Beside it, what it did: each action says whether it can be put
+  back, and a file it wrote or edited has Put back, which says what it will
+  do first and is itself kept; a file changed again since, and a protected
+  file, are not put back from here. An answer given on a paired phone is
+  marked as approved from the phone. Beside the conversation, the facts the
+  last answer used and what this conversation can put back.
 - **Interface 2.0, second part: Documents.** Every document it learns from,
   with its state in plain words: ready, being read (and how far), a picture
   with no text, needs a password, did not open. Drop files on the screen (or
