@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/profiles"
 	"pn-scripts-assistant/internal/brain/quiethours"
 	"pn-scripts-assistant/internal/brain/vault"
 	"sort"
@@ -135,6 +136,25 @@ type Config struct {
 	 * first start, so an upgrade takes nothing away.
 	 */
 	Extras []string
+
+	/*
+	 * ExtrasOff are the groups of tools switched off by hand (1.6.0).
+	 *
+	 * Needed once profiles switch groups on: a person who switched a group
+	 * off says it stays off, whatever a profile they chose would give. Never
+	 * holds a group that is in Extras (brain.SetExtra keeps them apart).
+	 */
+	ExtrasOff []string
+
+	/*
+	 * Profiles are what the assistant is used for, by key (see package
+	 * profiles), several at once; "all" is every one. Each offers its skills
+	 * first and switches on its groups of tools, as a switch by hand would.
+	 * ProfilesChosen is whether the person has answered the question at
+	 * all, "later" included: the first-run choice is shown until then.
+	 */
+	Profiles       []string
+	ProfilesChosen bool
 
 	/*
 	 * ProfileToHosted is whether what you have written about yourself may go
@@ -775,6 +795,18 @@ func LoadFrom(path string) (Config, error) {
 		return values[key]
 	}
 
+	// lookup is get, telling an empty value written in the file ("none")
+	// from a value never written.
+	lookup := func(key string) (string, bool) {
+		if v := os.Getenv(key); v != "" {
+			return v, true
+		}
+
+		v, set := values[key]
+
+		return v, set
+	}
+
 	assign := func(dst *string, key string) {
 		if v := get(key); v != "" {
 			*dst = v
@@ -854,6 +886,33 @@ func LoadFrom(path string) (Config, error) {
 				cfg.Extras = append(cfg.Extras, id)
 			}
 		}
+	}
+
+	if v, set := lookup("BRAIN_EXTRAS_OFF"); set {
+		cfg.ExtrasOff = nil
+
+		for _, id := range strings.Split(v, ",") {
+			if id = strings.ToLower(strings.TrimSpace(id)); id != "" {
+				cfg.ExtrasOff = append(cfg.ExtrasOff, id)
+			}
+		}
+	}
+
+	/*
+	 * Profiles (1.6.0). A settings file written by hand, or before the list,
+	 * may name one profile under BRAIN_PROFILE or use an older word for it
+	 * ("everything", "programmer"): profiles.Normalise reads each as what it
+	 * means now. The list wins where a file has both.
+	 */
+	if v, set := lookup("BRAIN_PROFILES"); set {
+		cfg.Profiles = profiles.Normalise(strings.Split(v, ","))
+	} else if v := get("BRAIN_PROFILE"); v != "" {
+		cfg.Profiles = profiles.Normalise(strings.Split(v, ","))
+		cfg.ProfilesChosen = len(cfg.Profiles) > 0
+	}
+
+	if v := get("BRAIN_PROFILES_CHOSEN"); v != "" {
+		cfg.ProfilesChosen = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
 	}
 
 	if v := get("BRAIN_ALWAYS_LISTEN"); v != "" {
@@ -1082,6 +1141,11 @@ func (c Config) Save(root string) error {
 	b.WriteString("BRAIN_TURNED_OFF=" + strings.Join(c.TurnedOff, ",") + "\n")
 	b.WriteString("# Groups of tools switched on on the System page, under More tools. Empty: none.\n")
 	b.WriteString("BRAIN_EXTRAS=" + strings.Join(c.Extras, ",") + "\n")
+	b.WriteString("# Groups switched off by hand: they stay off whatever a profile gives.\n")
+	b.WriteString("BRAIN_EXTRAS_OFF=" + strings.Join(c.ExtrasOff, ",") + "\n")
+	b.WriteString("# What it is used for, several at once (see the Profiles page); all = everything.\n")
+	b.WriteString("BRAIN_PROFILES=" + strings.Join(c.Profiles, ",") + "\n")
+	b.WriteString("BRAIN_PROFILES_CHOSEN=" + boolText(c.ProfilesChosen) + "\n")
 	b.WriteString("OLLAMA_FAST_MODEL=" + c.FastModel + "\n\n")
 
 	b.WriteString("MAIL_HOST=" + c.MailHost + "\n")

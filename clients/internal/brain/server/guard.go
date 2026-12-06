@@ -209,6 +209,9 @@ var onThisComputerOnly = []string{
 	// The groups of tools that are off until switched on: decided at the
 	// computer they would act on, never from a device elsewhere.
 	"/api/extras",
+
+	// Which profiles are chosen (1.6.0): they switch the same groups on.
+	"/api/profiles",
 }
 
 func hereOnly(path string) bool {

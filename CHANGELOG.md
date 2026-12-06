@@ -9,6 +9,27 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## Unreleased
+
+- **Profiles: say what you use it for, several at once.** Thirty profiles in
+  five groups (work, tech, learning, creative, home and personal), or
+  everything. Chosen at the first start, on the new Profiles page (with a
+  search) or in the Profiles block on System. A profile offers its skills
+  first when a request fits them, and switches on the groups of More tools
+  its work needs: Small business and Accounting switch on invoices and VAT,
+  Developer and Games switch on projects, hiring and games, Teacher and
+  Pupil switch on lessons and quizzes. A change works from the next message,
+  without a restart. Your own switch on System still wins both ways, and no
+  profile switches on a browser signed in as you or administrator rights.
+  Only the assistant's own window, at this computer, can choose a profile.
+- **Fourteen new built-in skills, English and Bulgarian**, so every profile
+  has at least five: assessment rubrics, messages to parents, school essays,
+  a sales pipeline and follow-ups, performance reviews, backups and tidy
+  files, making a decision, exporting images for web and print, a video
+  script and storyboard, 3D models ready to print, planning a big purchase,
+  travel delays and claims, a garden calendar by season, and the first steps
+  after a car accident. 152 skills in the pack.
+
 ## 1.5.0 (2026-12-05)
 
 A slimmer assistant. Nothing is removed in this version: parts are switched

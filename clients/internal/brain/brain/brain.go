@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/activity"
@@ -232,6 +233,9 @@ type Brain struct {
 	// taught is which skills are currently in the registry, so a reload can
 	// remove the ones whose files have gone.
 	taught taught
+
+	// preferred are the skill names the chosen profiles offer first (1.6.0).
+	preferred atomic.Pointer[map[string]bool]
 
 	// What this program knows how to install, and the capability packages in
 	// use, read when first asked for. See organise.go.
@@ -977,7 +981,9 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 	 * most people never need stay off until switched on. See tools/extras.go.
 	 */
 	b.Agent.Registry.Arrange()
-	b.Agent.Registry.ApplyExtras(b.Cfg.Extras)
+	b.Agent.Registry.ApplyExtras(extrasOn(b.Cfg))
+	b.Agent.Prefer = b.preferredSkill
+	b.preferProfileSkills(b.Cfg.Profiles)
 
 	/*
 	 * The same registry, the same gate, the same privacy rule — and quiet.

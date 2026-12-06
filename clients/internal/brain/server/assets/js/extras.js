@@ -30,6 +30,26 @@
         el('use-said').classList.toggle('is-bad', !!bad);
     }
 
+    // A profile's name in the page's language, from what profiles.js was told.
+    let profileNames = {};
+
+    function profileName(key) {
+        const p = profileNames[key];
+        return p ? (bg() ? p.bg : p.en) : '';
+    }
+
+    // A profile chosen switches groups on: draw what the server said.
+    window.addEventListener('pn-profiles', (e) => {
+        const out = e.detail || {};
+        if (out.catalogue) {
+            profileNames = {};
+            for (const g of out.catalogue.groups) for (const p of g.profiles) profileNames[p.key] = p;
+        }
+        if (out.groups) groups = out.groups;
+        if (typeof out.offered === 'number') offered = out.offered;
+        drawExtras();
+    });
+
     function drawExtras() {
         const card = el('extras-card');
         if (!card) return;
@@ -82,6 +102,22 @@
             state.textContent = T(g.on ? 'extras.on' : 'extras.off');
 
             label.append(box, state);
+
+            // Why it is on or off (1.6.0): a profile, or the person's own switch.
+            const from = (g.from || []).map(profileName).filter(Boolean).join(', ');
+            let why = '';
+
+            if (g.by_hand === 'on') why = T('extras.byYouOn');
+            else if (g.by_hand === 'off') why = from ? T('extras.byYouOffFrom', { names: from }) : T('extras.byYouOff');
+            else if (g.on && from) why = T('extras.byProfile', { names: from });
+
+            if (why) {
+                const source = document.createElement('small');
+                source.className = 'extras-source';
+                source.textContent = why;
+                text.append(source);
+            }
+
             li.append(text, label);
 
             return li;
@@ -121,6 +157,7 @@
             groups = out.groups;
             offered = out.offered;
             drawExtras();
+            window.dispatchEvent(new CustomEvent('pn-extras'));
             sayExtras(T(box.checked ? 'extras.switchedOn' : 'extras.switchedOff', { name: T(`extras.g.${id}.name`) }));
             loadUse();
         } catch (err) {

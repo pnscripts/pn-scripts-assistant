@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/profiles"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
 )
@@ -20,21 +22,50 @@ type ExtraState struct {
 	On      bool     `json:"on"`
 	Tools   []string `json:"tools"`
 	Leaving bool     `json:"leaving"`
+
+	// ByHand is the person's own switch: "on", "off", or empty when the
+	// group follows the profiles (1.6.0).
+	ByHand string `json:"by_hand,omitempty"`
+
+	// From are the chosen profiles that would switch it on.
+	From []string `json:"from,omitempty"`
 }
 
 // ExtrasNow is every group and whether it is on.
 func (b *Brain) ExtrasNow() []ExtraState {
 	b.mu.Lock()
-	on := append([]string(nil), b.Cfg.Extras...)
+	cfg := b.Cfg
 	b.mu.Unlock()
 
+	on := extrasOn(cfg)
 	out := []ExtraState{}
 
 	for _, e := range tools.Extras() {
-		out = append(out, ExtraState{ID: e.ID, On: tools.Listed(on, e.ID), Tools: e.Tools, Leaving: e.Leaving})
+		state := ExtraState{ID: e.ID, On: tools.Listed(on, e.ID), Tools: e.Tools, Leaving: e.Leaving,
+			From: profiles.GrantedBy(cfg.Profiles, e.ID)}
+
+		switch {
+		case tools.Listed(cfg.Extras, e.ID):
+			state.ByHand = "on"
+		case tools.Listed(cfg.ExtrasOff, e.ID):
+			state.ByHand = "off"
+		}
+
+		out = append(out, state)
 	}
 
 	return out
+}
+
+/*
+ * extrasOn is which groups of tools are on for a configuration: what its
+ * profiles switch on and what was switched on by hand, less what was
+ * switched off by hand (see profiles.On). The one place this is decided;
+ * the registry is told the result, and every path to a tool asks the
+ * registry, so a group that is off is refused exactly as in 1.5.0.
+ */
+func extrasOn(cfg config.Config) []string {
+	return profiles.On(cfg.Profiles, cfg.Extras, cfg.ExtrasOff)
 }
 
 /*
@@ -54,29 +85,38 @@ func (b *Brain) SetExtra(id string, on bool) error {
 
 	b.mu.Lock()
 
-	kept := make([]string, 0, len(b.Cfg.Extras)+1)
+	/*
+	 * Written down as the person's own decision either way (1.6.0): on in
+	 * Extras, off in ExtrasOff, never both. Both win over the profiles, so
+	 * a group switched off here stays off whatever profile is chosen later.
+	 * A switch that only says what the chosen profiles already give writes
+	 * nothing down: the group follows the profiles again, which is the way
+	 * back from a switch by hand.
+	 */
+	kept := without(b.Cfg.Extras, id)
+	off := without(b.Cfg.ExtrasOff, id)
+	given := tools.Listed(profiles.Extras(b.Cfg.Profiles), id)
 
-	for _, each := range b.Cfg.Extras {
-		if each != id && tools.IsExtra(each) {
-			kept = append(kept, each)
-		}
-	}
-
-	if on {
+	switch {
+	case on == given:
+	case on:
 		kept = append(kept, id)
+	default:
+		off = append(off, id)
 	}
 
 	sort.Strings(kept)
+	sort.Strings(off)
 
-	before := b.Cfg.Extras
-	b.Cfg.Extras = kept
+	before, beforeOff := b.Cfg.Extras, b.Cfg.ExtrasOff
+	b.Cfg.Extras, b.Cfg.ExtrasOff = kept, off
 	err := b.Cfg.Save(b.Root)
 
 	if err != nil {
-		b.Cfg.Extras = before
+		b.Cfg.Extras, b.Cfg.ExtrasOff = before, beforeOff
 	}
 
-	now := append([]string(nil), b.Cfg.Extras...)
+	now := extrasOn(b.Cfg)
 
 	b.mu.Unlock()
 
@@ -137,7 +177,7 @@ func (b *Brain) keepTheGroupsAlreadyUsed() {
 			used = used || ran[name]
 		}
 
-		if !used || tools.Listed(b.Cfg.Extras, e.ID) {
+		if !used || tools.Listed(b.Cfg.Extras, e.ID) || tools.Listed(b.Cfg.ExtrasOff, e.ID) {
 			continue
 		}
 
@@ -169,4 +209,18 @@ func (b *Brain) ToolUse() ([]store.ToolUsed, error) {
 	}
 
 	return b.DB.ToolUse()
+}
+
+// without is a list of groups less one, and less anything that is not a
+// group (a file edited by hand).
+func without(list []string, id string) []string {
+	out := make([]string, 0, len(list)+1)
+
+	for _, each := range list {
+		if each != id && tools.IsExtra(each) {
+			out = append(out, each)
+		}
+	}
+
+	return out
 }

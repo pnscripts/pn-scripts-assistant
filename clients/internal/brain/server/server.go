@@ -479,6 +479,10 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	// count of calls by tool. See extras.go.
 	s.mux.HandleFunc("GET /api/extras", s.handleExtras)
 	s.mux.HandleFunc("POST /api/extras", s.handleExtraSet)
+
+	// Profiles (1.6.0): several at once, each switching groups on. See profiles.go.
+	s.mux.HandleFunc("GET /api/profiles", s.handleProfiles)
+	s.mux.HandleFunc("POST /api/profiles", s.handleProfilesSet)
 	s.mux.HandleFunc("GET /api/upkeep/use", s.handleToolUse)
 	s.mux.HandleFunc("POST /api/upkeep/use/forget", s.handleToolUseForget)
 	s.mux.HandleFunc("POST /api/upkeep/self", s.handleSelfUpdate)

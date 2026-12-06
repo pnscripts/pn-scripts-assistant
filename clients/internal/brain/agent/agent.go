@@ -233,6 +233,12 @@ type Loop struct {
 	Have func(id string) bool
 
 	/*
+	 * Prefer says a skill is one of the chosen profiles' (1.6.0): among the
+	 * skills that match a message it is offered first. Nil is none.
+	 */
+	Prefer func(tool string) bool
+
+	/*
 	 * Rules is its user's live rules, asked for at the moment of acting so a
 	 * rule kept or switched off a second ago already counts. Nil is none.
 	 * See rules.go.
@@ -744,6 +750,8 @@ func (l *Loop) RunBrief(
 			Cued:  l.cuesFor,
 			Skill: l.isSkill,
 			Names: l.namesFor,
+
+			Preferred: l.Prefer,
 		}.choose(
 			l.offerable(brief),
 			lastUserMessage(messages),

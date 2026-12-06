@@ -280,6 +280,14 @@
             </svg>
             <span data-i18n="nav.system">System</span>
         </button>
+        <button type="button" class="nav-item" data-view="profiles">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <circle cx="8" cy="8.5" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <circle cx="16" cy="8.5" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M3 19c.8-3 2.7-4.6 5-4.6s4.2 1.6 5 4.6M11 19c.8-3 2.7-4.6 5-4.6s4.2 1.6 5 4.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
+            <span data-i18n="nav.profiles">Profiles</span>
+        </button>
         <button type="button" class="nav-item" data-view="programs">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                 <rect x="4" y="4" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -1150,6 +1158,18 @@
                     no conversation, no other program and no device elsewhere
                     turns one on.
                 -->
+                <!--
+                    Profiles (profiles.js, 1.6.0): what it is used for,
+                    several at once. The popular ones here, all of them on
+                    the Profiles page. Chosen in the window only, like the
+                    switches below, which a profile switches on.
+                -->
+                <div class="card" id="profiles-card">
+                    <h2 data-i18n="prof.title">Profiles</h2>
+                    <div class="prof-popular" id="prof-popular" role="group" aria-label="Profiles" data-i18n-label="prof.title"></div>
+                    <p class="note"><span data-i18n="prof.several">You can choose several.</span> <a href="#" class="prof-see-all" id="prof-see-all" data-i18n="prof.seeAllShort">All profiles</a>.</p>
+                    <p class="note" id="prof-sys-said" role="status" aria-live="polite"></p>
+                </div>
                 <div class="card" id="extras-card">
                     <h2 data-i18n="extras.title">More tools</h2>
                     <p class="note" data-i18n="extras.note">Off until you switch them on here. Nothing said in a conversation can switch one on.</p>
@@ -1563,6 +1583,34 @@
                         <div class="ops-legend" id="ops-io-legend"></div>
                         <div class="ops-chart ops-chart-short" id="ops-io-chart"></div>
                     </figure>
+                </div>
+            </div>
+        </section>
+
+        <!--
+            Profiles (profiles.js, 1.6.0): every profile, by its group, with
+            a search. Each is a real button that says whether it is chosen
+            (aria-pressed); a choice is saved and applied at once.
+        -->
+        <section class="view" data-view="profiles" hidden>
+            <div class="view-inner">
+                <div class="prof-page">
+                    <div class="prof-head">
+                        <div class="prof-head-text">
+                            <h2 class="prof-title" data-i18n="prof.title">Profiles</h2>
+                            <p class="note" id="prof-lead"></p>
+                        </div>
+                        <div class="prof-tools">
+                            <label class="prof-search">
+                                <span class="sr-only" data-i18n="prof.search">Search profiles</span>
+                                <input type="search" id="prof-search" autocomplete="off" placeholder="Search profiles…" data-i18n-placeholder="prof.searchHint">
+                            </label>
+                            <span class="prof-count" id="prof-count" aria-live="polite"></span>
+                        </div>
+                    </div>
+                    <div class="prof-groups" id="prof-groups"></div>
+                    <p class="note" id="prof-none" hidden data-i18n="prof.none">No profile matches.</p>
+                    <p class="note" id="prof-said" role="status" aria-live="polite"></p>
                 </div>
             </div>
         </section>
@@ -3767,6 +3815,34 @@
 
 </div>
 
+<!--
+    The first run's question (profiles.js, 1.6.0): what it will be used
+    for. Every profile as a chip under its group, or everything; shown
+    once, in the window, until it is answered ("later" is an answer).
+-->
+<div class="first-profiles" id="first-profiles" role="dialog" aria-modal="true" aria-labelledby="fp-title" hidden>
+    <div class="fp-inner">
+        <div class="fp-top">
+            <span class="fp-brand">PN Scripts Assistant</span>
+            <div class="fp-lang" role="group" aria-label="Language" data-i18n-label="first.language">
+                <button type="button" id="fp-lang-bg" lang="bg" aria-pressed="false">БГ</button>
+                <button type="button" id="fp-lang-en" lang="en" aria-pressed="false">EN</button>
+            </div>
+        </div>
+        <div class="fp-intro">
+            <h1 id="fp-title" data-i18n="first.title">What will you use it for?</h1>
+            <p data-i18n="first.lead">Choose your profiles. Each brings the skills and tools for its work, and the rest stay out of the way.</p>
+        </div>
+        <div class="fp-box" id="fp-groups"></div>
+        <p class="fp-said" id="fp-said" role="alert" hidden></p>
+        <div class="fp-actions">
+            <button type="button" class="fp-go" id="fp-go" data-i18n="first.go">Continue</button>
+            <button type="button" class="fp-later" id="fp-later" data-i18n="first.later">I will choose later</button>
+        </div>
+    </div>
+</div>
+
+
 <!-- One status vocabulary and one palette, before anything that colours a
      status. See status.js. -->
 <!-- Before every other script, so every timer and animation on the page rests
@@ -3823,6 +3899,7 @@
 <script src="/js/install.js"></script>
 <script src="/js/upkeep.js"></script>
 <script src="/js/extras.js"></script>
+<script src="/js/profiles.js"></script>
 <script src="/js/history.js"></script>
 <script src="/js/copies.js"></script>
 <script src="/js/places.js"></script>

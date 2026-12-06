@@ -30,6 +30,22 @@ shown to you first, as before.
 
 If you had used a group before version 1.5.0, it was left on for you.
 
+## Profiles
+A profile says what you use the assistant for: Office and documents,
+Small business, Developer, Teacher, Travel and thirty in all, in five
+groups. Choose as many as you like on the page **Profiles**, in the block
+**Profiles** on **System**, or at the first start; **Everything** is all
+of them together. Each profile offers its skills first when a request fits
+them, and switches on the groups of tools its work needs (Small business
+switches on Invoices and VAT, Developer switches on Projects, hiring and
+games). A change works from the next message, without a restart.
+
+Your own switch wins: a group you switched off stays off whatever profile
+you choose, and a group you switched on stays on. Switch it back to what
+the profiles give and it follows the profiles again. No profile switches on
+a browser signed in as you or administrator rights; only you do, here.
+Profiles are chosen in the assistant's own window, at this computer.
+
 ## One tool for one job
 Tools that did the same job under several names are one tool now: one for
 looking at the diary and what is next, one for changing the diary, one for

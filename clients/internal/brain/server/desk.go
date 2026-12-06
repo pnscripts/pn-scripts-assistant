@@ -186,6 +186,9 @@ var fromTheWindowOnly = []string{
 	 */
 	"/api/extras",
 
+	// And which profiles are chosen (1.6.0): each switches groups on.
+	"/api/profiles",
+
 	// And emptying the count of calls, which is what 2.0.0 is decided by:
 	// its owner's to empty, not a program's.
 	"/api/upkeep/use/forget",
