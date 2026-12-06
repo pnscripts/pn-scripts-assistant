@@ -590,3 +590,36 @@ func TestNewVectorsDoNotReloadTheIndexOnEverySearch(t *testing.T) {
 		t.Errorf("a new document was not taken in at once: %d loads, %+v", counting.loads.Load(), way)
 	}
 }
+
+// A document that runs out of time every round is tried MostTimeouts times,
+// then kept as read and empty until it changes.
+func TestADocumentThatAlwaysRunsOutOfTimeIsSetAside(t *testing.T) {
+	db := opened(t)
+	dir := t.TempDir()
+
+	write(t, filepath.Join(dir, "ogromen.txt"), lease)
+
+	was := readText
+	readText = func(context.Context, string) (string, error) {
+		return "", fmt.Errorf("could not read ogromen.txt: %w", context.DeadlineExceeded)
+	}
+
+	defer func() { readText = was }()
+
+	budget := EachBite
+	budget.Tries = &Tries{}
+
+	for round := 1; round < MostTimeouts; round++ {
+		_, _ = Take(context.Background(), db, []Root{rootOf(t, dir)}, nil, Model, budget)
+
+		if docs, _ := db.IndexedDocuments(Model); len(docs) != 0 {
+			t.Fatalf("set aside after %d rounds", round)
+		}
+	}
+
+	bite, _ := Take(context.Background(), db, []Root{rootOf(t, dir)}, nil, Model, budget)
+
+	if docs, _ := db.IndexedDocuments(Model); len(docs) != 1 || bite.Unreadable != 1 {
+		t.Errorf("not set aside after %d rounds: %+v", MostTimeouts, bite)
+	}
+}

@@ -28,10 +28,12 @@ package docindex
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/learning"
@@ -87,6 +89,47 @@ type Budget struct {
 	// Working is called once, when the bite first reads or embeds, so it
 	// can say on the screen that it is working; nil is fine.
 	Working func()
+
+	// Tries remembers, from round to round, documents whose reading ran out
+	// of time; nil forgets them (each is then tried again for ever).
+	Tries *Tries
+}
+
+// MostTimeouts is how many rounds a document may run out of time before it
+// is kept as read and empty until it changes.
+const MostTimeouts = 3
+
+// Tries counts, per document as it is on the disk, the reads that ran out
+// of time.
+type Tries struct {
+	mu    sync.Mutex
+	times map[string]int
+}
+
+// ranOut counts one more read of path (as it is now) that ran out of time,
+// and reports whether that is the last one allowed.
+func (t *Tries) ranOut(path string, size int64, modified time.Time) bool {
+	if t == nil {
+		return false
+	}
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	if t.times == nil {
+		t.times = map[string]int{}
+	}
+
+	key := fmt.Sprintf("%s\x00%d\x00%d", path, size, modified.UnixNano())
+	t.times[key]++
+
+	if t.times[key] >= MostTimeouts {
+		delete(t.times, key)
+
+		return true
+	}
+
+	return false
 }
 
 // EachBite is a bite: about twenty seconds of embedding here, and a few
@@ -223,9 +266,11 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 			}
 
 			// Out of time (a long PDF on a busy machine) is not a broken
-			// file: it is tried again next round.
+			// file: it is tried again next round, up to MostTimeouts rounds.
 			if errors.Is(err, context.DeadlineExceeded) || time.Since(began) >= learning.ReadingTimeout {
-				continue
+				if !budget.Tries.ranOut(path, info.Size(), info.ModTime()) {
+					continue
+				}
 			}
 
 			/*

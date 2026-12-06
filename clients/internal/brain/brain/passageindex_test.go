@@ -386,3 +386,62 @@ func TestARoundWithoutTheModelLeavesTheBrainIdle(t *testing.T) {
 		t.Errorf("left on the screen: %+v", now)
 	}
 }
+
+// A model removed while the brain still believes it installed (Ollama
+// answers 404) sets no passage aside: once it is back they are embedded.
+func TestAModelThatWentAwaySetsNoPassageAside(t *testing.T) {
+	b := quietBrain(t)
+	meaning, _ := fakeMeaning(t, true)
+
+	var gone atomic.Bool
+
+	gone.Store(true)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/embeddings" && gone.Load() {
+			http.Error(w, `{"error":"model \"bge-m3\" not found, try pulling it first"}`, http.StatusNotFound)
+
+			return
+		}
+
+		resp, err := http.Post(meaning.URL+r.URL.Path, "application/json", r.Body)
+		if r.Method == http.MethodGet {
+			resp, err = http.Get(meaning.URL + r.URL.Path)
+		}
+
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+
+			return
+		}
+
+		defer resp.Body.Close()
+
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	t.Cleanup(srv.Close)
+
+	b.ollama.BaseURL = srv.URL
+
+	learnedDocument(t, b)
+	indexAll(t, b)
+
+	gone.Store(false)
+
+	b.passageIdx.mu.Lock()
+	b.passageIdx.checked = time.Time{}
+	b.passageIdx.mu.Unlock()
+
+	indexAll(t, b)
+
+	if left, _ := b.DB.CountPassagesToEmbed(docindex.Model); left != 0 {
+		t.Errorf("%d passages left unembedded after the model came back", left)
+	}
+
+	docs, _ := b.DB.IndexedDocuments(docindex.Model)
+	for _, d := range docs {
+		if d.Embedded != d.Passages {
+			t.Errorf("%s: %d of %d embedded", filepath.Base(d.Path), d.Embedded, d.Passages)
+		}
+	}
+}

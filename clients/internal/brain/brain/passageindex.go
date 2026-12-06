@@ -2,6 +2,7 @@ package brain
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -55,6 +56,9 @@ type passageIndex struct {
 	mu      sync.Mutex
 	checked time.Time
 	have    bool
+
+	// tries counts documents that ran out of time, across rounds.
+	tries docindex.Tries
 }
 
 func (b *Brain) passages() *docindex.Index {
@@ -122,7 +126,20 @@ func (l *lazyEmbedder) Embed(ctx context.Context, text string) ([]float32, error
 		return nil, docindex.ErrNoModel
 	}
 
-	return l.e.Embed(ctx, text)
+	vector, err := l.e.Embed(ctx, text)
+
+	// Removed since it was found installed: nothing is set aside for it,
+	// and the next round asks again.
+	var status *llm.StatusError
+	if errors.As(err, &status) && status.Code == http.StatusNotFound {
+		l.b.passageIdx.mu.Lock()
+		l.b.passageIdx.checked = time.Time{}
+		l.b.passageIdx.mu.Unlock()
+
+		return nil, fmt.Errorf("%w: %v", docindex.ErrNoModel, err)
+	}
+
+	return vector, err
 }
 
 /*
@@ -197,6 +214,7 @@ func (b *Brain) indexPassages(ctx context.Context) bool {
 	worked := false
 
 	budget := docindex.EachBite
+	budget.Tries = &b.passageIdx.tries
 	budget.Working = func() {
 		worked = true
 

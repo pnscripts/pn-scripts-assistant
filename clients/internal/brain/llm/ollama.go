@@ -757,5 +757,8 @@ type StatusError struct {
 
 func (e *StatusError) Error() string { return fmt.Sprintf("ollama returned %d: %s", e.Code, e.Body) }
 
-// Refused reports whether Ollama refused this request itself (4xx).
-func (e *StatusError) Refused() bool { return e.Code >= 400 && e.Code < 500 }
+// Refused reports whether Ollama refused this request itself (4xx), as
+// against a model it does not have (404), which is not about the request.
+func (e *StatusError) Refused() bool {
+	return e.Code >= 400 && e.Code < 500 && e.Code != http.StatusNotFound
+}
