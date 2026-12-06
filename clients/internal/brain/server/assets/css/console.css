@@ -3240,7 +3240,7 @@ select { font-size: 13.5px; }
     z-index: 9000;
     padding: 10px 18px;
     background: var(--status-error, #e06c75);
-    color: var(--on-warn);
+    color: var(--on-banner);
     font-size: 13px;
     line-height: 1.5;
     display: flex;
@@ -5601,8 +5601,8 @@ summary.equip-head { cursor: pointer; }
 .recovery { background: var(--status-warning, #e5c07b); }
 .recovery .drive-lost-note { flex-basis: 100%; }
 .recovery code { flex-basis: 100%; font-family: ui-monospace, monospace; word-break: break-all; }
-.recovery a { color: var(--on-warn); font-weight: 600; }
-.recovery button { font: inherit; padding: 4px 12px; border-radius: 4px; border: 0; background: var(--on-warn); color: #e5c07b; }
+.recovery a { color: var(--on-banner); font-weight: 600; }
+.recovery button { font: inherit; padding: 4px 12px; border-radius: 4px; border: 0; background: var(--on-banner); color: #e5c07b; }
 
 /* The answers of a question, one click each (ask.Show). */
 .answers {
@@ -7279,6 +7279,9 @@ button.agreement-accept:disabled { opacity: 0.4; cursor: default; filter: none; 
     --warn-line: #F5B14C;
     --warn-button: #5A4520;
     --on-warn: #1A1206;
+    /* Words on the bright warning banners (drive gone, recovery key): dark
+       in both themes, because the banners keep their own bright ground. */
+    --on-banner: #080C11;
     --danger: #FCA5A5;
     --danger-rgb: 252 165 165;
     --danger-line: #5A2A2A;
@@ -8060,7 +8063,7 @@ button.agreement-accept:disabled { opacity: 0.4; cursor: default; filter: none; 
 /* Beside a wide conversation the sources are in their own column: the list
    under each answer stays for narrower windows and the phone. */
 @media (min-width: 1200px) {
-    [data-theme] .shell.on-conversation .msg .sources { display: none; }
+    [data-theme] .shell.on-conversation .msg.sources-beside .sources { display: none; }
 }
 
 [data-theme] .source-open { min-height: 44px; display: inline-flex; align-items: center; }
@@ -8479,3 +8482,10 @@ html[data-theme],
    list opening below its edge) makes the page itself longer and scrollable.
    The warnings about the drive and the key stay above it (fixed, z 9000). */
 [data-theme] .shell { position: fixed; inset: 0; height: auto; }
+
+/* Review notes (06.12.2026). */
+[data-theme] .source.cited .source-state { color: var(--accent); }
+[data-theme] .attached-remove { height: 44px; }
+[data-theme] .msg.sources-elsewhere .sources { display: block; }
+[data-theme] .talkbar > #voice-status { margin: 6px 4px 0; font-size: 13px; color: var(--text-dim); text-align: left; }
+[data-theme] .talkbar > #voice-status:empty { display: none; }

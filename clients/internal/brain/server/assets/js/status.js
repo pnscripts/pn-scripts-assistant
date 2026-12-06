@@ -111,18 +111,28 @@ function statusOf(step) {
  */
 function paintStatusPalette(look) {
     const root = document.documentElement;
+    // On a light page the same colours are drawn darker, so a word in them
+    // stays readable on white (interface 2.0): the hue is still the one chosen.
+    const shown = (colour) => (root.dataset.theme === 'light'
+        ? `color-mix(in srgb, ${colour} 50%, #000)`
+        : colour);
 
     STATUSES.forEach((status) => {
         const colour = look[status === 'thinking' ? 'thinking_core' : status];
 
-        if (colour) root.style.setProperty(`--status-${status}`, colour);
+        if (colour) root.style.setProperty(`--status-${status}`, shown(colour));
     });
 
     // The sweeping line has its own colour and is not a status.
     if (look.thinking_line) {
-        root.style.setProperty('--status-line', look.thinking_line);
+        root.style.setProperty('--status-line', shown(look.thinking_line));
     }
 }
+
+// The theme changed (theme.js): the same colours, drawn for it.
+window.addEventListener('pn-theme', () => {
+    if (window.brainLook) paintStatusPalette(window.brainLook);
+});
 
 async function loadStatusPalette() {
     try {

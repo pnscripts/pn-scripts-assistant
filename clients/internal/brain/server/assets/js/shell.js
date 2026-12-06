@@ -54,7 +54,13 @@
 
         if (inMore) openMore(true);
 
+        // Chosen from the phone's menu: the focus goes to what was chosen,
+        // not to an entry of a menu that is no longer shown.
+        const wasOpen = shell && shell.classList.contains('menu-open');
+
         closeMenu(false);
+
+        if (wasOpen && title) title.focus();
     }
 
     /* ---------- more sections ---------- */
@@ -408,7 +414,9 @@
 
     function addAttached() {
         const box = el('attach-path');
-        const path = (box.value || '').trim();
+        // A path copied with its quotes (Windows' "Copy as path") is taken
+        // without them.
+        const path = (box.value || '').trim().replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
         const said = el('attach-said');
 
         if (!fullPath(path)) {
@@ -440,16 +448,22 @@
         }
     });
 
-    // The message as sent: one line per attached file first, then the words.
-    function withAttached(text) {
+    // The message as it will be sent: one line per attached file first, then
+    // the words. The files stay attached until sent() says it went: a
+    // message refused while the assistant is busy keeps them.
+    function attachedLines(text) {
         if (!attached.length) return text;
 
         const lines = attached.map((path) => T('att.line', { path }));
 
+        return lines.join('\n') + (text.trim() ? '\n' + text : '');
+    }
+
+    function sent() {
+        if (!attached.length) return;
+
         attached.length = 0;
         drawAttached();
-
-        return lines.join('\n') + (text.trim() ? '\n' + text : '');
     }
 
     /* ---------- the message box's words ---------- */
@@ -502,7 +516,8 @@
             drawSources();
         },
         lightSource,
-        withAttached,
+        attachedLines,
+        sent,
         openMenu,
         closeMenu,
     };

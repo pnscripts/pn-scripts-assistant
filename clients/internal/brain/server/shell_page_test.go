@@ -35,7 +35,7 @@ class El {
         this.children = [];
         this.parentNode = null;
         this.inert = false;
-        this.textContent = '';
+        this.text = '';
         for (const [k, v] of Object.entries(attrs || {})) this.setAttribute(k, v);
         for (const k of kids || []) this.appendChild(k);
         const self = this;
@@ -59,6 +59,9 @@ class El {
     hasAttribute(k) { return k in this.attrs; }
     removeAttribute(k) { delete this.attrs[k]; }
     appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+    append(...kids) { for (const c of kids) this.appendChild(c); }
+    get textContent() { return this.text + this.children.map((c) => c.textContent).join(''); }
+    set textContent(v) { this.children = []; this.text = String(v); }
     addEventListener(type, fn) { on(this, type, fn); }
     focus() { focused = this; }
     closest(sel) { let e = this; while (e) { if (e.matches && e.matches(sel)) return e; e = e.parentNode; } return null; }
@@ -291,7 +294,7 @@ fire(menuOpen, 'click');
 window.pnShell.shown('tasks', 'tasks');
 out.chosen = { open: shell.classList.contains('menu-open'), title: title.textContent,
     tab: tabs.querySelector('.tab-item[aria-current="page"]').dataset.view,
-    inert: main.inert };
+    inert: main.inert, focus: focused && focused.id };
 
 // A place inside "More sections" opens that list so it is seen.
 window.pnShell.shown('deeds', 'deeds');
@@ -305,7 +308,8 @@ process.stdout.write(JSON.stringify(out));
 		"escaped":       `{"open":false,"expanded":"false","dialog":null,"modal":null,"inert":[false,false,false,false,false],"focus":"menu-open"}`,
 		"escapeStopped": `true`,
 		"closed":        `{"open":false,"expanded":"false","dialog":null,"modal":null,"inert":[false,false,false,false,false],"focus":"menu-open"}`,
-		"chosen":        `{"open":false,"title":"Day and tasks","tab":"tasks","inert":false}`,
+		// The place chosen has the focus, not an entry of the closed menu.
+		"chosen":        `{"open":false,"title":"Day and tasks","tab":"tasks","inert":false,"focus":"view-title"}`,
 		"more":          `{"hidden":false,"expanded":"true"}`,
 	}
 
@@ -351,5 +355,168 @@ func TestTheShellMarkupCarriesTheThemeAndThePhoneMenu(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %s", want)
 		}
+	}
+}
+
+// Attaching by path: a bare name is refused, a path copied with quotes (as
+// Windows' "Copy as path" gives it) is taken without them, and the files go
+// with the message only once it is sent: a message refused while the
+// assistant is busy keeps them (review, 06.12.2026).
+func TestAttachedFilesGoWithTheMessageThatIsSent(t *testing.T) {
+	got := runPageScript(t, `
+const fs = require('fs');
+const path = require('path');
+const dir = process.argv[2];
+const code = fs.readFileSync(path.join(dir, 'shell.js'), 'utf8');
+const ids = {};
+const x = (tag, attrs, ...kids) => { const e = h(tag, attrs, ...kids); if (attrs && attrs.id) ids[attrs.id] = e; return e; };
+const row = x('div', { id: 'attach-row', hidden: '' }, x('input', { id: 'attach-path' }), x('button', { id: 'attach-add' }), x('p', { id: 'attach-said', hidden: '' }));
+const shell = x('div', { class: 'shell' }, x('button', { id: 'attach' }), row, x('div', { id: 'attached', hidden: '' }), x('textarea', { id: 'input' }));
+const body = h('body', {}, shell);
+const document = { body, getElementById: (id) => ids[id] || null, querySelector: (s) => body.querySelector(s),
+    querySelectorAll: (s) => body.querySelectorAll(s), addEventListener: (type, fn) => on(document, type, fn), get activeElement() { return focused; } };
+document.createElement = (tag) => h(tag);
+const window = { matchMedia, localStorage, addEventListener() {}, dispatchEvent() {}, pnT: (k, v) => (k === 'att.line' ? 'Attached file: ' + v.path : k), pnLang: () => 'en' };
+new Function('window', 'document', 'MutationObserver', code)(window, document, undefined);
+const box = ids['attach-path'];
+const add = (text) => { box.value = text; fire(ids['attach-add'], 'click'); };
+const out = {};
+add('offer.pdf');
+out.bare = { said: !ids['attach-said'].hidden, count: ids['attached'].children.length };
+add('"C:\\Users\\you\\offer.pdf"');
+add('/home/you/notes.txt');
+out.lines = window.pnShell.attachedLines('Look at these');
+// Refused while busy: nothing was sent, the files stay.
+out.stayed = ids['attached'].children.length;
+window.pnShell.sent();
+out.afterSent = { count: ids['attached'].children.length, lines: window.pnShell.attachedLines('Next') };
+process.stdout.write(JSON.stringify(out));
+`)
+
+	expect := map[string]string{
+		"bare":      `{"said":true,"count":0}`,
+		"lines":     `"Attached file: C:\\Users\\you\\offer.pdf\nAttached file: /home/you/notes.txt\nLook at these"`,
+		"stayed":    `2`,
+		"afterSent": `{"count":0,"lines":"Next"}`,
+	}
+
+	for key, want := range expect {
+		if string(got[key]) != want {
+			t.Errorf("%s: %s, want %s", key, got[key], want)
+		}
+	}
+}
+
+// The banners that must be read whatever the theme (the recovery key, shown
+// once, and the drive gone) keep dark words on their own bright ground in
+// both themes: the light theme's white "on warning" would leave them at
+// about 1.6:1 (review, 06.12.2026).
+func TestTheBannersStayReadableInTheLightTheme(t *testing.T) {
+	css := readAsset(t, filepath.Join("css", "console.css"))
+
+	for _, rule := range []string{".recovery a {", ".recovery button {"} {
+		at := strings.Index(css, rule)
+		if at < 0 {
+			t.Fatalf("no %s rule", rule)
+		}
+
+		body := css[at : at+strings.Index(css[at:], "}")]
+		if strings.Contains(body, "var(--on-warn)") {
+			t.Errorf("%s takes the theme's words-on-warning colour, white in the light theme: %s", rule, body)
+		}
+	}
+
+	for _, at := range []int{strings.Index(css, ".drive-lost {")} {
+		body := css[at : at+strings.Index(css[at:], "}")]
+		if strings.Contains(body, "var(--on-warn)") {
+			t.Errorf(".drive-lost takes the theme's words-on-warning colour, white in the light theme")
+		}
+	}
+}
+
+// A conversation opened from the column is shown: the Conversation view in
+// front and the phone's menu closed (review, 06.12.2026: it loaded into a
+// hidden view).
+func TestOpeningAConversationShowsIt(t *testing.T) {
+	src := readAsset(t, filepath.Join("js", "console.js"))
+	at := strings.Index(src, "window.brainOpenConversation = async function (id) {")
+
+	if at < 0 {
+		t.Fatal("no brainOpenConversation")
+	}
+
+	body := src[at : at+400]
+	if !strings.Contains(body, "window.pnShow('console')") {
+		t.Errorf("opening a conversation does not bring the Conversation view to the front:\n%s", body)
+	}
+}
+
+// Documents opens System's page through System's own entry, so the scripts
+// that load System run, and comes back marked as Documents: once, without
+// going round in circles (a walk on 06.12.2026 found the stack overflow).
+func TestDocumentsOpensSystemsPageOnce(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+
+	dir := t.TempDir()
+
+	src, err := assets.ReadFile("assets/js/dashboard.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	os.WriteFile(filepath.Join(dir, "dashboard.js"), src, 0o644)
+	os.WriteFile(filepath.Join(dir, "run.js"), []byte(fakeDOM+`
+const fs = require('fs');
+const path = require('path');
+const code = fs.readFileSync(path.join(process.argv[2], 'dashboard.js'), 'utf8');
+const ids = {};
+const x = (tag, attrs, ...kids) => { const e = h(tag, attrs, ...kids); if (attrs && attrs.id) ids[attrs.id] = e; return e; };
+const item = (view) => x('button', { class: 'nav-item', 'data-view': view });
+const system = item('system');
+const documents = item('documents');
+const card = x('div', { class: 'card' }, x('div', { id: 'places' }));
+card.scrollIntoView = () => { scrolled++; };
+let scrolled = 0;
+const body = h('body', {}, x('nav', { class: 'nav' }, item('console'), documents, system),
+    x('section', { class: 'view', 'data-view': 'console' }, x('div', { class: 'dash' })),
+    x('section', { class: 'view', 'data-view': 'system', hidden: '' }, card));
+El.prototype.click = function () { fire(this, 'click'); };
+const document = { body, documentElement: h('html'), getElementById: (id) => ids[id] || null,
+    querySelector: (s) => body.querySelector(s), querySelectorAll: (s) => body.querySelectorAll(s),
+    addEventListener: (type, fn) => on(document, type, fn), readyState: 'complete' };
+let systemLoads = 0;
+system.addEventListener('click', () => { systemLoads++; });
+const shown = [];
+const window = { pnT: (k) => k, pnLang: () => 'en', addEventListener() {}, dispatchEvent() {},
+    pnShell: { shown: (name, view) => shown.push(name + ':' + view) }, brainMapState() {} };
+const noop = () => 0;
+const frames = [];
+try {
+    new Function('window', 'document', 'setInterval', 'setTimeout', 'requestAnimationFrame', 'fetch', 'CustomEvent', code)(
+        window, document, noop, noop, (f) => { frames.push(f); return 1; }, () => Promise.reject(new Error('no server')), class { constructor(t, i) { this.detail = i && i.detail; } });
+} catch (err) {
+    process.stdout.write(JSON.stringify({ started: String(err), at: String(err.stack).split('\n').slice(0, 6).join(' / ') }));
+    process.exit(0);
+}
+let error = '';
+try { frames.length = 0; documents.click(); for (const f of frames.splice(0)) { try { f(0); } catch {} } } catch (err) { error = String(err).slice(0, 80); }
+process.stdout.write(JSON.stringify({
+    error, systemLoads, scrolled,
+    systemShown: !document.querySelector('section.view[data-view="system"]').hidden,
+    active: body.querySelectorAll('.nav-item').filter((b) => b.classList.contains('is-active')).map((b) => b.dataset.view),
+    last: shown[shown.length - 1],
+}));
+`), 0o644)
+
+	out, err := exec.Command("node", filepath.Join(dir, "run.js"), dir).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+
+	want := `{"error":"","systemLoads":1,"scrolled":1,"systemShown":true,"active":["documents"],"last":"documents:system"}`
+	if strings.TrimSpace(string(out)) != want {
+		t.Errorf("pressing Documents: %s\nwant %s", out, want)
 	}
 }

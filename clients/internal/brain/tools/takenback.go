@@ -15,8 +15,9 @@ import "encoding/json"
  *   - "no": anything that must be asked whatever has been allowed because it
  *     cannot be put back or is said in the owner's name (Consenting: a
  *     message sent, software installed or removed, a command that deletes),
- *     and anything that leaves this machine (Reaches): what reached somebody
- *     else cannot be called back from here.
+ *     and anything that changes something by leaving this machine (Reaches):
+ *     what reached somebody else cannot be called back from here. A read
+ *     that reaches out (a page, a search) changes nothing and gets no word.
  *   - "": everything else. Nothing is claimed that the program has not made
  *     true itself.
  */
@@ -42,7 +43,9 @@ func TakenBack(t Tool, args json.RawMessage) string {
 		return ""
 	}
 
-	if ConsentFor(t, args) != "" || Reaches(t, args) != "" {
+	// A read that reaches another machine changes nothing to take back:
+	// only a call that changes something is "no" for reaching out.
+	if ConsentFor(t, args) != "" || (Reaches(t, args) != "" && t.Risk() != Safe) {
 		return NotUndone
 	}
 

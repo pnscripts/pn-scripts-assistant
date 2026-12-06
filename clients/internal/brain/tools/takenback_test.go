@@ -22,6 +22,9 @@ func TestTakenBackSaysOnlyWhatTheProgramKnows(t *testing.T) {
 		{"a command that deletes", RunCommand{}, `{"argv":["rm","-rf","/tmp/x"]}`, NotUndone},
 		{"a command that only lists", RunCommand{}, `{"argv":["ls","/tmp"]}`, ""},
 		{"reading a file", ReadFile{}, `{"path":"/tmp/a.txt"}`, ""},
+		// Reading a page reaches another machine and changes nothing: there
+		// is nothing to take back, so nothing is said (review, 06.12.2026).
+		{"reading a page", FetchURL{}, `{"url":"https://example.invalid/"}`, ""},
 		{"no tool at all", nil, `{}`, ""},
 	}
 

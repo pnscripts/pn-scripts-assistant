@@ -244,7 +244,12 @@ function citeMarks(body, sources) {
         mark.textContent = part.padStart(2, '0');
         mark.setAttribute('aria-label', words('sources.mark', { n: part }));
         mark.addEventListener('click', () => {
-            const box = body.parentNode && body.parentNode.querySelector('details.sources');
+            const msg = body.parentNode;
+            const box = msg && msg.querySelector('details.sources');
+
+            // An earlier answer's number means that answer's own source: its
+            // list is shown where it is, never the latest answer's beside.
+            if (msg && !msg.classList.contains('sources-beside')) msg.classList.add('sources-elsewhere');
 
             if (box) {
                 box.open = true;
@@ -254,7 +259,7 @@ function citeMarks(body, sources) {
                 if (item) item.scrollIntoView({ block: 'nearest' });
             }
 
-            if (window.pnShell) window.pnShell.lightSource(part);
+            if (window.pnShell && msg && msg.classList.contains('sources-beside')) window.pnShell.lightSource(part);
         });
         body.appendChild(mark);
     });
@@ -339,8 +344,13 @@ function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps =
         sourcesBox = renderSources(sources);
         wrap.appendChild(sourcesBox);
 
-        // And beside the conversation, the last answer's (shell.js).
-        if (window.pnShell) window.pnShell.sources(sources);
+        // And beside the conversation, the last answer's (shell.js): that
+        // answer's own list makes way for it on a wide window.
+        if (window.pnShell) {
+            document.querySelectorAll('#transcript .msg.sources-beside').forEach((m) => m.classList.remove('sources-beside'));
+            wrap.classList.add('sources-beside');
+            window.pnShell.sources(sources);
+        }
     }
 
     /*
@@ -482,8 +492,11 @@ function whenSaid(iso) {
 
 /* ---------- sending ---------- */
 
-async function send(text) {
+async function send(text, { withAttached = false } = {}) {
     if (state.busy || !text.trim()) return;
+
+    // Accepted: the files attached to it went with it (shell.js).
+    if (withAttached && window.pnShell) window.pnShell.sent();
 
     state.busy = true;
     el('send').disabled = true;
@@ -1909,6 +1922,9 @@ async function restoreConversation() {
  * continues that one instead of quietly starting another.
  */
 window.brainOpenConversation = async function (id) {
+    // Opened from the column (or the phone's menu): shown, in front.
+    if (window.pnShow) window.pnShow('console');
+
     let convo;
 
     try {
@@ -1960,8 +1976,9 @@ window.brainOpenConversation = async function (id) {
 el('composer').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = el('input');
-    // With any files attached (shell.js): their full paths go first.
-    const text = window.pnShell ? window.pnShell.withAttached(input.value) : input.value;
+    // With any files attached (shell.js): their full paths go first. They
+    // stay attached unless send() takes the message.
+    const text = window.pnShell ? window.pnShell.attachedLines(input.value) : input.value;
     input.value = '';
     input.style.height = 'auto';
 
@@ -1984,7 +2001,7 @@ el('composer').addEventListener('submit', (e) => {
         stopTalking();
     }
 
-    send(text);
+    send(text, { withAttached: true });
 });
 
 // Enter sends, Shift+Enter breaks the line — the convention everywhere else.

@@ -134,6 +134,8 @@
      */
     const dash = document.querySelector('.dash');
 
+    let opening = false;
+
     function show(name) {
         const focusMap = name === 'memory';
         // Documents (interface 2.0) opens where the documents it learns
@@ -162,6 +164,23 @@
         if (window.pnShell) window.pnShell.shown(name, view);
 
         if (documents) {
+            // System's loaders listen for a press on System's entry: they run
+            // for Documents too (the page it opens is System's).
+            const system = document.querySelector('.nav-item[data-view="system"]');
+
+            if (system && !opening) {
+                opening = true;
+
+                try {
+                    system.click();
+                    show('documents');
+                } finally {
+                    opening = false;
+                }
+
+                return;
+            }
+
             const places = document.getElementById('places');
             const card = places && places.closest('.card');
 
@@ -221,7 +240,15 @@
      * in the rail down the side.
      */
     for (const button of document.querySelectorAll('button[data-view]:not(.nav-item)')) {
-        button.addEventListener('click', () => show(button.dataset.view));
+        button.addEventListener('click', () => {
+            // Through the place's own entry when it has one (the phone's
+            // tabs, the profiles chip): the scripts that load a view listen
+            // for a press on its entry.
+            const item = document.querySelector(`.nav-item[data-view="${button.dataset.view}"]`);
+
+            if (item) item.click();
+            else show(button.dataset.view);
+        });
     }
 
     window.pnShow = show;

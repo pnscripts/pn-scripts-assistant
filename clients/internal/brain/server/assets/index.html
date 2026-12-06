@@ -149,7 +149,7 @@
             </svg>
         </button>
         <div class="head-title">
-            <h1 class="view-title" id="view-title" data-i18n="nav2.console">Conversation</h1>
+            <h1 class="view-title" id="view-title" tabindex="-1" data-i18n="nav2.console">Conversation</h1>
             <p class="profiles-line" id="profiles-line" hidden></p>
         </div>
 
@@ -3856,7 +3856,8 @@
                     which name to say is no use on the other side of the screen
                     from the button they are looking at.
                 -->
-                <p class="voice-hint" id="voice-status"></p>
+                <!-- The line about whose turn it is sits under the message box
+                     now (interface 2.0): see #voice-status there. -->
 <!-- The talk button is in the composer (interface 2.0). -->
             </section>
 
@@ -3921,6 +3922,10 @@
 
             <canvas id="wave-right" class="wave" aria-hidden="true"></canvas>
         </div>
+
+        <!-- Whose turn it is ("say its name", "heard, not addressed"):
+             under the box it is said into. -->
+        <p class="voice-hint" id="voice-status" aria-live="polite"></p>
 
         <!-- The Stop button is on the steps card now (interface 2.0); shown
              only while it is talking or working. -->
