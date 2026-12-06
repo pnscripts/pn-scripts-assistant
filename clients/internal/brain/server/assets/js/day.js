@@ -96,7 +96,7 @@
         return T('day.hoursMin', { h: Math.floor(n / 60), m: n % 60 });
     }
 
-    const WRITES = { ask: 'day.asks', free: 'day.free', some: 'day.some', off: 'day.off' };
+    const WRITES = { ask: 'day.asks', free: 'day.free', some: 'day.some', off: 'day.off', partoff: 'day.partoff' };
 
     const KIND = {
         diary: 'day.k.calendar',
@@ -527,7 +527,7 @@
             })).join(' ');
         }
 
-        el('day-permissions').hidden = states.length === 1 && states[0] === 'ask';
+        el('day-permissions').hidden = !states.length || (states.length === 1 && states[0] === 'ask');
 
         const add = el('day-cal-add');
         add.textContent = T(v.online_set_up ? 'day.changeCalendar' : 'day.addCalendar');

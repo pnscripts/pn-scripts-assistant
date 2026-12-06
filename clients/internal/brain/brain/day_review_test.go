@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"pn-scripts-assistant/internal/brain/permits"
+	"pn-scripts-assistant/internal/brain/risk"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -111,6 +113,50 @@ func TestWhetherACalendarWriteAsksIsSaidPerCalendar(t *testing.T) {
 	if w := writes(); w[DayOnline] != WritesOff {
 		t.Errorf("refused under Permissions: %v", w)
 	}
+
+	// Mixes (review pass 2): one diary tool allowed and one refused is
+	// "some" (not "free"); one asking and one refused is not "every entry
+	// waits", it is WritesPartOff.
+	b.Permits.Remember("change_the_diary", "refuse", "test")
+
+	if w := writes(); w[DayDiary] != WritesSome {
+		t.Errorf("allowed and refused: %v", w)
+	}
+
+	b.Permits = nil
+	b.Agent.MayI = func(_, tool string, _ bool, _ risk.Level) permits.Answer {
+		if tool == "change_the_diary" {
+			return permits.Refuse
+		}
+
+		return permits.Ask
+	}
+
+	if w := writes(); w[DayDiary] != WritesPartOff {
+		t.Errorf("asking and refused: %v", w)
+	}
+}
+
+// A reading cut short by its own caller (the page closed) is not kept as
+// the calendar's problem (review pass 2).
+func TestAReadingCutShortByItsCallerIsNotKept(t *testing.T) {
+	cal := &calendar{ics: "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"}
+	srv := httptest.NewServer(cal)
+	defer srv.Close()
+
+	b := testBrain(t)
+	b.Cfg.CalendarURL, b.Cfg.CalendarUser, b.Cfg.CalendarPassword = srv.URL+"/cal/", "anna", "app-password"
+
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	now := time.Now()
+	b.Day(gone, now, false)
+
+	v := b.Day(context.Background(), now.Add(5*time.Second), false)
+	if c := v.Calendars[1]; c.Problem != "" || c.Read == nil {
+		t.Errorf("a reading its caller gave up on was kept: %+v", c)
+	}
 }
 
 func TestACalendarThatCouldNotBeReadIsNotAskedOnEveryPress(t *testing.T) {
@@ -156,7 +202,9 @@ func TestDroppingTheReadingNeverWaitsForOne(t *testing.T) {
 	b := testBrain(t)
 	b.Cfg.CalendarURL = srv.URL + "/cal/"
 
-	go b.Day(context.Background(), time.Now(), false)
+	reading := make(chan struct{})
+	go func() { b.Day(context.Background(), time.Now(), false); close(reading) }()
+	defer func() { <-reading }()
 	time.Sleep(200 * time.Millisecond)
 
 	done := make(chan struct{})

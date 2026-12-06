@@ -117,6 +117,9 @@ const (
 	WritesFree = "free" // written without asking (Permissions)
 	WritesSome = "some" // some writes without asking, some ask
 	WritesOff  = "off"  // refused under Permissions
+
+	// WritesPartOff: the writes that are allowed ask; some are refused.
+	WritesPartOff = "partoff"
 )
 
 // DayView is the Day screen.
@@ -386,6 +389,12 @@ func (b *Brain) readOnline(ctx context.Context, cal caldav.Calendar, from, to, n
 	if err != nil {
 		o.events, o.problem = nil, plainCalendarProblem(err)
 
+		// Its caller gave up (the page closed): not the calendar's fault,
+		// so nothing is kept and the next look asks again.
+		if ctx.Err() != nil {
+			o.read = time.Time{}
+		}
+
 		return o.name, nil, time.Time{}, o.problem
 	}
 
@@ -476,6 +485,8 @@ func writesOf(asks map[string]permits.Answer, names ...string) string {
 		return WritesSome
 	case seen[permits.Allow]:
 		return WritesFree
+	case seen[permits.Ask] && seen[permits.Refuse]:
+		return WritesPartOff
 	case seen[permits.Ask]:
 		return WritesAsk
 	}
