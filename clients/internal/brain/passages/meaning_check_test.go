@@ -25,7 +25,11 @@ import (
  * It says, for the same thirty questions and passages as the words check, how
  * many find their passage first and in the first three by meaning alone, by
  * words alone, and by both fused with reciprocal rank fusion (Cormack, Clarke
- * and Büttcher, SIGIR 2009, k = 60).
+ * and Büttcher, SIGIR 2009, k = 60), and the mean reciprocal rank of each.
+ *
+ * With PN_BG_CHECK_INSTRUCT=1 the question and the passages carry the
+ * prefixes the model's own card asks for (see instructions), so a model built
+ * to be told "this is a query" is measured the way it is meant to be used.
  */
 func TestTheBulgarianMeaningCheck(t *testing.T) {
 	address := os.Getenv("PN_BG_CHECK_OLLAMA")
@@ -37,9 +41,15 @@ func TestTheBulgarianMeaningCheck(t *testing.T) {
 
 	all, questions := bgCheck(t)
 
+	var asQuery, asPassage string
+	if os.Getenv("PN_BG_CHECK_INSTRUCT") == "1" {
+		asQuery, asPassage = instructions(model)
+		t.Logf("%s: query prefix %q, passage prefix %q", model, asQuery, asPassage)
+	}
+
 	texts := make([]string, len(all))
 	for i, p := range all {
-		texts[i] = p.Text
+		texts[i] = asPassage + p.Text
 	}
 
 	started := time.Now()
@@ -61,6 +71,18 @@ func TestTheBulgarianMeaningCheck(t *testing.T) {
 
 	var meaning, words, fused [2]int
 
+	var reciprocal [3]float64
+
+	mrr := func(into *float64, order []int, q question) {
+		for rank, i := range order {
+			if right(i, q) {
+				*into += 1 / float64(rank+1)
+
+				return
+			}
+		}
+	}
+
 	tally := func(into *[2]int, order []int, q question) {
 		for rank, i := range order {
 			if rank >= 3 {
@@ -80,7 +102,7 @@ func TestTheBulgarianMeaningCheck(t *testing.T) {
 	}
 
 	for _, q := range questions {
-		asked := embed(t, address, model, []string{q.Q})[0]
+		asked := embed(t, address, model, []string{asQuery + q.Q})[0]
 
 		byMeaning := make([]int, len(all))
 		for i := range byMeaning {
@@ -96,16 +118,45 @@ func TestTheBulgarianMeaningCheck(t *testing.T) {
 			byWords = append(byWords, h.N-1)
 		}
 
+		together := rrf(byMeaning, byWords)
+
 		tally(&meaning, byMeaning, q)
 		tally(&words, byWords, q)
-		tally(&fused, rrf(byMeaning, byWords), q)
+		tally(&fused, together, q)
+
+		mrr(&reciprocal[0], byMeaning, q)
+		mrr(&reciprocal[1], byWords, q)
+		mrr(&reciprocal[2], together, q)
 	}
 
 	n := len(questions)
 
-	t.Logf("by meaning: %d of %d first, %d in three", meaning[0], n, meaning[1])
-	t.Logf("by words:   %d of %d first, %d in three", words[0], n, words[1])
-	t.Logf("fused:      %d of %d first, %d in three", fused[0], n, fused[1])
+	t.Logf("by meaning: %d of %d first, %d in three, MRR %.3f", meaning[0], n, meaning[1], reciprocal[0]/float64(n))
+	t.Logf("by words:   %d of %d first, %d in three, MRR %.3f", words[0], n, words[1], reciprocal[1]/float64(n))
+	t.Logf("fused:      %d of %d first, %d in three, MRR %.3f", fused[0], n, fused[1], reciprocal[2]/float64(n))
+}
+
+// instructions are the prefixes a model's card asks for on a search question
+// and on a passage it may be found in; a model that asks for none gets none.
+//   - embeddinggemma: "task: search result | query: " and "title: none | text: "
+//     (Google, EmbeddingGemma model card, prompt instructions).
+//   - qwen3-embedding: "Instruct: <task>\nQuery:" on the question only
+//     (Qwen, Qwen3-Embedding model card).
+//   - nomic-embed-text: "search_query: " and "search_document: " (Nomic, model card).
+//   - bge-m3: none (BAAI, BGE-M3 model card: no instruction is needed).
+func instructions(model string) (query, passage string) {
+	name := strings.ToLower(model)
+
+	switch {
+	case strings.HasPrefix(name, "embeddinggemma"):
+		return "task: search result | query: ", "title: none | text: "
+	case strings.HasPrefix(name, "qwen3-embedding"):
+		return "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:", ""
+	case strings.HasPrefix(name, "nomic-embed-text"):
+		return "search_query: ", "search_document: "
+	}
+
+	return "", ""
 }
 
 // rrf fuses rankings: each item scores the sum of 1/(60 + rank) over the
@@ -170,4 +221,22 @@ func cosine(a, b []float64) float64 {
 	}
 
 	return dot / (math.Sqrt(na)*math.Sqrt(nb) + 1e-12)
+}
+
+func TestTheMeaningCheckUsesEachModelsOwnPrefixes(t *testing.T) {
+	cases := []struct{ model, query, passage string }{
+		{"embeddinggemma", "task: search result | query: ", "title: none | text: "},
+		{"embeddinggemma:300m", "task: search result | query: ", "title: none | text: "},
+		{"qwen3-embedding:0.6b", "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:", ""},
+		{"nomic-embed-text:latest", "search_query: ", "search_document: "},
+		{"bge-m3", "", ""},
+		{"an-unknown-model", "", ""},
+	}
+
+	for _, c := range cases {
+		query, passage := instructions(c.model)
+		if query != c.query || passage != c.passage {
+			t.Errorf("%s: got %q and %q, want %q and %q", c.model, query, passage, c.query, c.passage)
+		}
+	}
 }
