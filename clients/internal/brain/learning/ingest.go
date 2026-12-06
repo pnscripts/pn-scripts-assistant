@@ -57,8 +57,35 @@ func (w *Worker) Ingest(ctx context.Context, observations Observations, progress
 		}
 	}
 
+	/*
+	 * Everything one place says in this call is one reading of it: its
+	 * lines keep each other (see Curator.Promote), and what it said before
+	 * that is not said again is what goes. Numbered by its first lesson.
+	 */
+	readings := map[string]int64{}
+	readBefore := map[string][]string{}
+	waitingFrom := map[string][]string{}
+	saying := map[string][]string{}
+
+	for _, o := range observations {
+		if strings.TrimSpace(o.Content) != "" {
+			saying[o.Source] = append(saying[o.Source], o.Content)
+		}
+	}
+
 	for i, o := range observations {
 		if err := ctx.Err(); err != nil {
+			/*
+			 * Stopped in the middle of a document: what it said is on
+			 * record only in part, and a place on record counts as read.
+			 * It is read whole again on the next pass.
+			 */
+			if i > 0 && observations[i-1].Source == o.Source && readings[o.Source] != 0 {
+				if err := w.DB.ReadAgain(o.Source); err != nil {
+					w.Log.Warn("could not ask for a document to be read again", "error", err)
+				}
+			}
+
 			// Seen says how far it got, so a caller can tell what was taken
 			// in from what was never reached. See places.Look.
 			rep.Seen = i
@@ -92,9 +119,57 @@ func (w *Worker) Ingest(ctx context.Context, observations Observations, progress
 			continue
 		}
 
-		id, err := w.DB.AddLesson(0, o.Content, status, "high", o.Source)
+		/*
+		 * A line its person already said yes to from this same document is
+		 * not asked again: read again, the document saying it is what was
+		 * agreed to. Only the lines that changed wait for a person.
+		 */
+		asked := false
+
+		if status == StatusProposed && strings.HasPrefix(o.Source, "reading:") {
+			before, ok := readBefore[o.Source]
+			if !ok {
+				before, _ = w.DB.ReadBefore(o.Source)
+				readBefore[o.Source] = before
+			}
+
+			waiting, ok := waitingFrom[o.Source]
+			if !ok {
+				waiting, _ = w.DB.WaitingFrom(o.Source)
+				waitingFrom[o.Source] = waiting
+			}
+
+			switch {
+			case saidIn(before, o.Content):
+				status = StatusValidated
+			case saidIn(waiting, o.Content):
+				// Already on a card from an earlier reading: recorded as
+				// said by this one, not asked a second time.
+				status, asked = StatusRejected, true
+			}
+		}
+
+		id, err := w.DB.AddLessonOfReading(0, o.Content, status, "high", o.Source, readings[o.Source])
 		if err != nil {
 			return rep, fmt.Errorf("recording an observation: %w", err)
+		}
+
+		if readings[o.Source] == 0 {
+			readings[o.Source] = id
+
+			// Read once more, as an earlier version needed: see
+			// store.ReadAgainDone.
+			if err := w.DB.ReadAgainDone(o.Source); err != nil {
+				return rep, err
+			}
+		}
+
+		if asked {
+			rep.Rejected++
+
+			report()
+
+			continue
 		}
 
 		rep.Recorded++
@@ -122,7 +197,7 @@ func (w *Worker) Ingest(ctx context.Context, observations Observations, progress
 		// Background reading gives way to a question here, before the one
 		// thing in the loop that costs seconds: see yield.go.
 		factID, err := yielding(ctx, func(ctx context.Context) (int64, error) {
-			return w.Curator.Promote(ctx, *lesson)
+			return w.Curator.PromoteSaying(ctx, *lesson, saying[o.Source])
 		})
 		if err != nil {
 			// One unembeddable observation must not end a scan of thousands.
@@ -176,6 +251,9 @@ func (w *Worker) LearnFromText(ctx context.Context, text, source string, note fu
 
 	chunks := splitForExtraction(text)
 
+	// One reading of the page: what its passages say keep each other.
+	var reading int64
+
 	for i, chunk := range chunks {
 		if err := ctx.Err(); err != nil {
 			return rep, err
@@ -201,10 +279,15 @@ func (w *Worker) LearnFromText(ctx context.Context, text, source string, note fu
 
 		status := w.Validator.StatusFor(source)
 
-		if _, err := w.DB.AddLesson(0, proposal.Lesson, status, proposal.Confidence, source); err != nil {
+		id, err := w.DB.AddLessonOfReading(0, proposal.Lesson, status, proposal.Confidence, source, reading)
+		if err != nil {
 			rep.Failed++
 
 			continue
+		}
+
+		if reading == 0 {
+			reading = id
 		}
 
 		rep.Recorded++

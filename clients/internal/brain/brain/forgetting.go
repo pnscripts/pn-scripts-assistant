@@ -103,7 +103,9 @@ func pathOf(source string) (string, bool) {
 	// A correction its person made is about the place the fact came from.
 	source = strings.TrimPrefix(source, store.CorrectedFrom)
 
-	for _, prefix := range []string{"document:", "project:"} {
+	// "reading:" is what a document says: it goes with the document. It
+	// was left out, so every line read from a deleted file stayed believed.
+	for _, prefix := range []string{"document:", "reading:", "project:"} {
 		if rest, found := strings.CutPrefix(source, prefix); found {
 			return learning.Resolve(rest), rest != ""
 		}

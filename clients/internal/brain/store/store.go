@@ -1394,6 +1394,39 @@ var migrations = []string{
 	ALTER TABLE deeds ADD COLUMN decided_on TEXT NOT NULL DEFAULT '';
 	ALTER TABLE deeds ADD COLUMN touched TEXT NOT NULL DEFAULT '';
 	`,
+
+	/*
+	 * 44: which lessons were one reading of a place (1.6, review of interface
+	 * 2.0 step 3). Every fact of a reading used to retire the others of that
+	 * same reading, so a document was remembered as its last line. See
+	 * readings.go.
+	 *
+	 * lessons.reading: the first lesson of the reading, NULL for that first
+	 * one. knowledge_facts.reading: the reading that last said the fact, NULL
+	 * (older than any) for every fact from before. Lessons still waiting for a
+	 * person from before are grouped by place and time: one pass records a
+	 * document's lines within moments, two readings of it are passes apart.
+	 *
+	 * read_again: every document that had a fact replaced by another of the
+	 * same place, which is how the lost ones look. Each is read once more on
+	 * the next pass and its lines come back (SourcesSeenAt, ReadAgainDone).
+	 */
+	`
+	ALTER TABLE lessons ADD COLUMN reading INTEGER;
+	ALTER TABLE knowledge_facts ADD COLUMN reading INTEGER;
+	CREATE INDEX IF NOT EXISTS idx_lessons_source ON lessons(source);
+	UPDATE lessons SET reading = (
+		SELECT MIN(p.id) FROM lessons p
+		WHERE p.source = lessons.source
+		  AND abs(julianday(p.created_at) - julianday(lessons.created_at)) * 86400 < 60)
+	WHERE status IN ('proposed', 'validated') AND source LIKE 'reading:%';
+	CREATE TABLE IF NOT EXISTS read_again (source TEXT PRIMARY KEY);
+	INSERT OR IGNORE INTO read_again (source)
+		SELECT DISTINCT o.source FROM knowledge_facts o
+		JOIN knowledge_facts n ON n.id = o.superseded_by
+		WHERE o.why_retired LIKE 'read again from %' AND n.source = o.source
+		  AND o.source LIKE 'reading:%';
+	`,
 }
 
 /*

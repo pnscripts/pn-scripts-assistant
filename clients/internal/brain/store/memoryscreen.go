@@ -133,11 +133,16 @@ func (d *DB) CorrectFact(id int64, content, source string, embedding []float32) 
 
 	defer tx.Rollback()
 
-	var category string
+	var (
+		category string
+		reading  sql.NullInt64
+	)
 
+	// The correction is of the reading the old wording came from: a later
+	// line of that same reading leaves it standing (readings.go).
 	err = tx.QueryRow(`
-		SELECT COALESCE(category,'conversation') FROM knowledge_facts
-		WHERE id = ? AND retired_at IS NULL AND superseded_by IS NULL`, id).Scan(&category)
+		SELECT COALESCE(category,'conversation'), reading FROM knowledge_facts
+		WHERE id = ? AND retired_at IS NULL AND superseded_by IS NULL`, id).Scan(&category, &reading)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, false, nil
@@ -155,9 +160,9 @@ func (d *DB) CorrectFact(id int64, content, source string, embedding []float32) 
 	}
 
 	res, err := tx.Exec(`
-		INSERT INTO knowledge_facts (category, content, embedding, dimensions, source, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		category, d.seal(content), blob, dims, source, now, now)
+		INSERT INTO knowledge_facts (category, content, embedding, dimensions, source, created_at, updated_at, reading)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		category, d.seal(content), blob, dims, source, now, now, reading)
 	if err != nil {
 		return 0, false, fmt.Errorf("storing the correction: %w", err)
 	}
