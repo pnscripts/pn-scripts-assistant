@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/store"
 )
@@ -129,5 +130,64 @@ func TestRecognisedTextIsKept(t *testing.T) {
 
 	if docs, _ = db.IndexedDocuments(Model); docs[0].Reason != store.ReasonRecognised {
 		t.Errorf("%+v", docs)
+	}
+}
+
+// A document dropped on the screen while a round lists it is read by both:
+// it is still one document in the index, not two (review, 06.12.2026).
+func TestADocumentReadTwiceAtOnceIsOneDocument(t *testing.T) {
+	db := opened(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "naem.txt")
+
+	write(t, path, lease)
+
+	was := readText
+	readText = func(ctx context.Context, p string) (string, error) {
+		time.Sleep(150 * time.Millisecond)
+
+		return was(ctx, p)
+	}
+
+	defer func() { readText = was }()
+
+	roots := []Root{rootOf(t, dir)}
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		_, _ = Take(context.Background(), db, roots, nil, Model, EachBite)
+	}()
+
+	if err := ReadOne(context.Background(), db, roots, path); err != nil {
+		t.Fatal(err)
+	}
+
+	<-done
+
+	if docs, _ := db.IndexedDocuments(Model); len(docs) != 1 {
+		t.Fatalf("%d rows for one document", len(docs))
+	}
+}
+
+// Read again gives a document that ran out of time all its tries again.
+func TestTriesCanBeForgotten(t *testing.T) {
+	var tries Tries
+
+	when := time.Now()
+
+	for i := 1; i < MostTimeouts; i++ {
+		if tries.ranOut("/a.pdf", 1, when) {
+			t.Fatalf("set aside after %d", i)
+		}
+	}
+
+	tries.Forget()
+
+	for i := 1; i < MostTimeouts; i++ {
+		if tries.ranOut("/a.pdf", 1, when) {
+			t.Fatalf("after Forget, set aside after %d", i)
+		}
 	}
 }

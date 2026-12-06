@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/brain"
+	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/pair"
 	"pn-scripts-assistant/internal/brain/places"
 )
 
@@ -170,5 +172,30 @@ func TestTheDocumentsAreTheWindowsOnly(t *testing.T) {
 
 	if b.Settings().PauseReading {
 		t.Error("another program paused the reading")
+	}
+}
+
+// A device paired with limited rights reads and changes none of it: the
+// documents are what it learns from, like /api/places (review, 06.12.2026).
+func TestALimitedDeviceHasNoDocuments(t *testing.T) {
+	s, got := guarded(t, config.ReachNetwork)
+
+	code, _, _ := s.paired.Offer(pair.Limited)
+	_, token, _ := s.paired.Accept(code, "phone", "192.168.1.9")
+
+	carry := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
+
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/api/documents"}, {"GET", "/api/documents/text?path=%2Fx"}, {"GET", "/api/documents/search?q=x"},
+		{"POST", "/api/documents/pause"}, {"POST", "/api/documents/add"}, {"POST", "/api/documents/again"},
+		{"POST", "/api/documents/recognise"},
+	} {
+		*got = false
+
+		w := ask(s, c.method, c.path, "192.168.1.9:4000", carry)
+
+		if w.Code != http.StatusForbidden || *got {
+			t.Errorf("a limited device: %s %s gave %d (reached %v)", c.method, c.path, w.Code, *got)
+		}
 	}
 }

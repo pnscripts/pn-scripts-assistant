@@ -25,6 +25,11 @@ func TestTheKnowledgeFolderIsNotTheBrainsSecrets(t *testing.T) {
 		filepath.Join(root, "knowledge-old", "x.txt"),
 		filepath.Join(root, "knowledge", ".env"),
 		filepath.Join(root, "knowledge", ".ssh", "id_rsa"),
+		// Back out of the knowledge folder (review, 06.12.2026).
+		root + "/knowledge/../vault.json",
+		root + "/knowledge/../brain.sqlite-wal",
+		root + "/knowledge/./../appearance.json",
+		root + "/knowledge/sub/../../vault.json",
 	} {
 		if _, ask := Ask(path); !ask {
 			t.Errorf("%s was not asked about", path)
@@ -43,6 +48,10 @@ func TestTheBrainsFolderWithBackslashes(t *testing.T) {
 
 	if _, ask := Ask(`C:\Users\Alex\PN Brain\anything\else.txt`); !ask {
 		t.Error("a file in the brain's folder on Windows was not asked about")
+	}
+
+	if _, ask := Ask(`C:\Users\Alex\PN Brain\knowledge\..\vault.json`); !ask {
+		t.Error("backing out of the knowledge folder on Windows was not asked about")
 	}
 
 	if _, ask := Ask(`C:\Users\Alex\PN Brain\knowledge\offer.docx`); ask {

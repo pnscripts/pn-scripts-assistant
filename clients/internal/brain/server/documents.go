@@ -210,6 +210,8 @@ func (s *Server) handleDocumentsRecognise(w http.ResponseWriter, r *http.Request
 	switch {
 	case errors.Is(err, brain.ErrNotADocument):
 		fail(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, brain.ErrNotAScan):
+		fail(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, brain.ErrRecognising):
 		fail(w, http.StatusConflict, err.Error())
 	case err != nil:

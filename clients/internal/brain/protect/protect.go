@@ -34,6 +34,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -253,7 +254,7 @@ func OwnFolder(root string) {
 	own.mu.Lock()
 	// Written as paths are compared: lower case, forward slashes (a
 	// Windows folder named with backslashes was never matched).
-	own.root = strings.TrimRight(strings.ToLower(strings.ReplaceAll(strings.TrimSpace(root), `\`, "/")), "/")
+	own.root = strings.TrimRight(normalise(strings.TrimSpace(root)), "/")
 	own.mu.Unlock()
 }
 
@@ -316,7 +317,7 @@ func On(id string) bool {
  * be stepped around by typing a capital letter is not being asked.
  */
 func Ask(path string) (Rule, bool) {
-	normalised := strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
+	normalised := normalise(path)
 	name := filepath.Base(normalised)
 	ext := strings.TrimPrefix(filepath.Ext(normalised), ".")
 
@@ -353,7 +354,7 @@ func Ask(path string) (Rule, bool) {
  * there. A file he allowed is not asked about.
  */
 func AskOwn(path string) (Rule, bool) {
-	normalised := strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
+	normalised := normalise(path)
 
 	for _, allowed := range InForce().Allowed {
 		if strings.EqualFold(strings.TrimSpace(allowed), strings.TrimSpace(path)) {
@@ -362,6 +363,27 @@ func AskOwn(path string) (Rule, bool) {
 	}
 
 	return ownRule(normalised, filepath.Base(normalised))
+}
+
+/*
+ * normalise is a path as the rules compare it: lower case, forward slashes,
+ * and cleaned, so "knowledge/../vault.json" is the vault it opens rather
+ * than something inside the knowledge folder (review, 06.12.2026).
+ */
+func normalise(p string) string {
+	n := strings.ToLower(strings.ReplaceAll(p, `\`, "/"))
+	if n == "" {
+		return n
+	}
+
+	clean := path.Clean(n)
+
+	// A folder written with its slash keeps it: the rules name folders so.
+	if strings.HasSuffix(n, "/") && clean != "/" {
+		clean += "/"
+	}
+
+	return clean
 }
 
 func ownRule(normalised, name string) (Rule, bool) {

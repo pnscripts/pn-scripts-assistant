@@ -96,7 +96,9 @@
     }
 
     function stateWords(row) {
-        if (row.state === 'reading' && view && view.paused) return T('docs.s.paused');
+        // Paused is the reading in the background; one read at its
+        // person's request is read now all the same.
+        if (row.state === 'reading' && view && view.paused && !row.now) return T('docs.s.paused');
 
         return T('docs.s.' + row.state);
     }
@@ -153,7 +155,7 @@
 
         const meta = metaOf(row);
 
-        if (row.state === 'reading' && !(view && view.paused)) {
+        if (row.state === 'reading' && (row.now || !(view && view.paused))) {
             const progress = document.createElement('span');
             progress.className = 'docs-row-progress';
 
@@ -830,8 +832,14 @@
 
     el('docs-again').addEventListener('click', async () => {
         try {
+            const wasPaused = !!(view && view.paused);
             const out = await post('/api/documents/again', {});
-            say('docs-drop-said', out.again ? T('docs.againSome', { n: out.again }) : T('docs.againNone'), 'ok');
+            const words = [out.again ? T('docs.againSome', { n: out.again }) : T('docs.againNone')];
+
+            // Reading again lifts a pause: said, not done quietly.
+            if (wasPaused) words.push(T('docs.resumedSaid'));
+
+            say('docs-drop-said', words.join(' '), 'ok');
         } catch (err) {
             say('docs-drop-said', String(err.message || err), 'bad');
         }

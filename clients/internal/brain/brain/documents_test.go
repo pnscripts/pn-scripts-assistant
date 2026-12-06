@@ -333,3 +333,95 @@ func TestTheProgramsOwnGuidesAreNotListed(t *testing.T) {
 		t.Skip("no guides were installed in this brain")
 	}
 }
+
+// Names Windows reads as something else are refused everywhere: a colon
+// writes into a stream of another file, a device name is a device
+// (review, 06.12.2026).
+func TestNamesWindowsReadsOtherwiseAreRefused(t *testing.T) {
+	b := quietBrain(t)
+
+	for _, bad := range []string{"notes.txt:x.pdf", "NUL.pdf", "con.txt", "Com1.docx", "lpt9.md", "a\x00b.txt"} {
+		if _, err := b.AddDocument(bad, strings.NewReader("x")); err == nil {
+			t.Errorf("%q was kept", bad)
+		}
+	}
+
+	if _, err := b.AddDocument("Console.txt", strings.NewReader("x")); err != nil {
+		t.Errorf("an ordinary name was refused: %v", err)
+	}
+}
+
+// Recognise is for a scan only, and one at a time even when asked twice at
+// once (review, 06.12.2026).
+func TestRecogniseIsForOneScanAtATime(t *testing.T) {
+	b := quietBrain(t)
+
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	_ = os.WriteFile(filepath.Join(bin, "pdftoppm"), []byte("#!/bin/sh\nsleep 1\nfor last; do :; done; printf x > \"$last-1.png\"\n"), 0o755)
+
+	scan := knowledgeFile(t, b, "scan.pdf", []byte("%PDF-1.4"))
+	info, _ := os.Stat(scan)
+	_, _ = b.DB.IndexDocumentWhy(0, scan, info.Size(), info.ModTime(), nil, store.ReasonNoText)
+
+	text := knowledgeFile(t, b, "text.pdf", []byte("%PDF-1.4 text"))
+	info, _ = os.Stat(text)
+	_, _ = b.DB.IndexDocumentWhy(0, text, info.Size(), info.ModTime(), []store.DocPassage{{N: 1, Text: "Наемът е петстотин."}}, "")
+
+	if err := b.StartRecognising(text); err == nil {
+		t.Error("a PDF with text was recognised over its text")
+	}
+
+	errs := make(chan error, 2)
+
+	for range 2 {
+		go func() { errs <- b.StartRecognising(scan) }()
+	}
+
+	first, second := <-errs, <-errs
+	if (first == nil) == (second == nil) {
+		t.Errorf("two at once: %v, %v", first, second)
+	}
+
+	for range 100 {
+		if stateOf(t, b, "scan.pdf").State != DocRecognising {
+			break
+		}
+
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// A document read now (added while the reading is paused) says it is read
+// now, not paused.
+func TestADocumentReadNowIsSaidSo(t *testing.T) {
+	b := quietBrain(t)
+
+	path := learnedDocument(t, b)
+	indexAll(t, b)
+	_ = b.PauseDocuments(true)
+	b.markDocument(path, DocReading)
+
+	if row := stateOf(t, b, "naem.txt"); row.State != DocReading || !row.Now {
+		t.Errorf("%+v", row)
+	}
+}
+
+// The program's own guides are not among the places a search shows.
+func TestTheProgramsGuidesAreNotFound(t *testing.T) {
+	b := quietBrain(t)
+
+	learnedDocument(t, b)
+	indexAll(t, b)
+
+	hits, _, err := b.SearchDocuments(context.Background(), "skills profiles assistant")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, h := range hits {
+		if strings.Contains(h.Path, string(filepath.Separator)+"guides"+string(filepath.Separator)) {
+			t.Errorf("a guide was found: %s", h.Path)
+		}
+	}
+}

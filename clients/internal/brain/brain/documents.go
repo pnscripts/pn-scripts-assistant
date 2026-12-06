@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -56,6 +57,10 @@ type DocumentRow struct {
 
 	// Recognised is a scan whose text was recognised on request.
 	Recognised bool `json:"recognised,omitempty"`
+
+	// Now: being read or recognised at this moment, at its person's
+	// request, also while the reading in the background is paused.
+	Now bool `json:"now,omitempty"`
 
 	// Said is how recognising it last ended when it did not: "noReader"
 	// (nothing here reads pictures) or "failed".
@@ -163,6 +168,9 @@ func (b *Brain) ReadDocumentsAgain() (int, error) {
 		n++
 	}
 
+	// Every try again for what ran out of time.
+	b.passageIdx.tries.Forget()
+
 	if b.Settings().PauseReading {
 		if _, err := b.ChangeConfig(func(cfg *config.Config) { cfg.PauseReading = false }); err != nil {
 			return n, err
@@ -217,6 +225,12 @@ func (b *Brain) AddDocument(name string, r io.Reader) (string, error) {
 		return "", errors.New("that has no name to keep it under")
 	}
 
+	// Kept the same on every system: a colon writes into a stream of
+	// another file on Windows, and a device's name is a device there.
+	if strings.ContainsAny(name, ":\x00") || !filepath.IsLocal(name) || windowsDevice(name) {
+		return "", fmt.Errorf("%q cannot be kept under that name", name)
+	}
+
 	if !learning.CanRead(name) {
 		return "", fmt.Errorf("%s is not a document it can read", name)
 	}
@@ -267,6 +281,23 @@ func (b *Brain) AddDocument(name string, r io.Reader) (string, error) {
 	}
 
 	return path, nil
+}
+
+// windowsDevice reports a name Windows takes for a device (CON, NUL,
+// COM1, ...), whatever follows its first dot.
+func windowsDevice(name string) bool {
+	base := strings.ToUpper(strings.TrimSpace(strings.SplitN(name, ".", 2)[0]))
+
+	switch base {
+	case "CON", "PRN", "AUX", "NUL":
+		return true
+	}
+
+	if len(base) == 4 && (strings.HasPrefix(base, "COM") || strings.HasPrefix(base, "LPT")) && base[3] >= '0' && base[3] <= '9' {
+		return true
+	}
+
+	return false
 }
 
 // ReadAdded reads a document added from the screen into the index now.
@@ -336,6 +367,9 @@ func (b *Brain) indexedDocument(path string) (store.IndexedDocument, error) {
 // ErrNotADocument is a path that is not among the documents it learned.
 var ErrNotADocument = errors.New("that is not one of the documents it learns from")
 
+// ErrNotAScan refuses recognising a document that is not a scanned PDF.
+var ErrNotAScan = errors.New("only a scanned PDF with no text can be recognised")
+
 // ErrRecognising refuses a second scan while one is being recognised: each
 // is minutes of the processor.
 var ErrRecognising = errors.New("a scan is already being recognised")
@@ -346,10 +380,20 @@ var ErrRecognising = errors.New("a scan is already being recognised")
  * as read, or says why not.
  */
 func (b *Brain) StartRecognising(path string) error {
-	if _, err := b.indexedDocument(path); err != nil {
+	doc, err := b.indexedDocument(path)
+	if err != nil {
 		return err
 	}
 
+	// Only a scan: recognising a PDF that has text would write guesses
+	// over its real words.
+	if doc.Reason != store.ReasonNoText || !strings.EqualFold(filepath.Ext(doc.Path), ".pdf") {
+		return ErrNotAScan
+	}
+
+	// Looked for and marked under one lock, so two presses at once start
+	// one (review, 06.12.2026); marked before the answer goes back, so the
+	// next list shows it.
 	b.passageIdx.mu.Lock()
 	for _, doing := range b.passageIdx.busy {
 		if doing == DocRecognising {
@@ -358,10 +402,13 @@ func (b *Brain) StartRecognising(path string) error {
 			return ErrRecognising
 		}
 	}
-	b.passageIdx.mu.Unlock()
 
-	// Marked before the answer goes back, so the next list shows it.
-	b.markDocument(filepath.Clean(path), DocRecognising)
+	if b.passageIdx.busy == nil {
+		b.passageIdx.busy = map[string]string{}
+	}
+
+	b.passageIdx.busy[filepath.Clean(path)] = DocRecognising
+	b.passageIdx.mu.Unlock()
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), RecogniseFor)
@@ -493,6 +540,7 @@ func (b *Brain) DocumentsOverview() (DocumentsView, error) {
 		switch {
 		case busy[path] != "":
 			row.State = busy[path]
+			row.Now = true
 		case d.Reason == store.ReasonNoText && strings.EqualFold(filepath.Ext(path), ".pdf"):
 			row.State = DocScan
 		case d.Reason == store.ReasonNoText:
@@ -537,21 +585,23 @@ func (b *Brain) DocumentsOverview() (DocumentsView, error) {
 // (package seed): its own guides, searched like any document, but not its
 // person's and so not on the Documents screen.
 func (b *Brain) shippedGuides() map[string]bool {
-	out := map[string]bool{}
+	shippedOnce.Do(func() { shippedFiles, _ = seed.Files() })
 
-	files, err := seed.Files()
-	if err != nil {
-		return out
-	}
-
+	out := make(map[string]bool, len(shippedFiles))
 	folder := places.Knowledge(b.Root)
 
-	for _, rel := range files {
+	for _, rel := range shippedFiles {
 		out[filepath.Join(folder, filepath.FromSlash(rel))] = true
 	}
 
 	return out
 }
+
+// The files the program ships, read once: they are built into it.
+var (
+	shippedOnce  sync.Once
+	shippedFiles []string
+)
 
 // folderOf is where a document is, said the way its place is named: the
 // folder inside the place, or the place's own name; nothing for one kept
@@ -627,9 +677,10 @@ func (b *Brain) SearchDocuments(ctx context.Context, question string) ([]Documen
 	}
 
 	out := make([]DocumentHit, 0, len(hits))
+	shipped := b.shippedGuides()
 
 	for _, h := range hits {
-		if b.hiddenPassage(h.Path) {
+		if b.hiddenPassage(h.Path) || shipped[filepath.Clean(h.Path)] {
 			continue
 		}
 

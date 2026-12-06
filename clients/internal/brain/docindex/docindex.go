@@ -132,6 +132,18 @@ func (t *Tries) ranOut(path string, size int64, modified time.Time) bool {
 	return false
 }
 
+// Forget lets every document that ran out of time have all its tries
+// again ("Read again" on the Documents screen).
+func (t *Tries) Forget() {
+	if t == nil {
+		return
+	}
+
+	t.mu.Lock()
+	t.times = nil
+	t.mu.Unlock()
+}
+
 // EachBite is a bite: about twenty seconds of embedding here, and a few
 // documents read, between the learning's own pauses.
 var EachBite = Budget{Documents: 10, Passages: 24}
@@ -170,6 +182,9 @@ type Store interface {
  * question first.
  */
 func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model string, budget Budget) (Bite, error) {
+	writing.Lock()
+	defer writing.Unlock()
+
 	var bite Bite
 
 	said := false
@@ -392,6 +407,16 @@ func whyNot(path string) string {
 	return store.ReasonUnreadable
 }
 
+/*
+ * writing keeps the three writers of the index apart: a round (Take), a
+ * document added from the screen (ReadOne) and a recognised scan
+ * (KeepRecognised). Each looks a document up and then writes it; two at
+ * once on the same new file made two rows for it, and a round reading a
+ * scan while its text was recognised wrote "no text" over it (review,
+ * 06.12.2026). A document added while a round embeds waits for that bite.
+ */
+var writing sync.Mutex
+
 // ErrNotAPlace refuses a document under no place it learns from: the next
 // round would forget it again.
 var ErrNotAPlace = errors.New("that document is not in a folder it reads")
@@ -433,6 +458,9 @@ func placed(db Store, roots []Root, path string) (int64, error) {
  * is kept with its reason; one under no place is refused.
  */
 func ReadOne(ctx context.Context, db Store, roots []Root, path string) error {
+	writing.Lock()
+	defer writing.Unlock()
+
 	id, err := placed(db, roots, path)
 	if err != nil {
 		return err
@@ -465,6 +493,9 @@ func ReadOne(ctx context.Context, db Store, roots []Root, path string) error {
  * the disk, so the rounds after leave it be until it changes.
  */
 func KeepRecognised(db Store, roots []Root, path string, pages []string) error {
+	writing.Lock()
+	defer writing.Unlock()
+
 	id, err := placed(db, roots, path)
 	if err != nil {
 		return err

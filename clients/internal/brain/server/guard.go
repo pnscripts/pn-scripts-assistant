@@ -96,6 +96,7 @@ var atTheDeskOnly = []string{
 	"/api/pair",        // pairing another device, or unpairing this one
 	"/api/reach",       // whether it is reachable at all
 	"/api/places",      // what it is allowed to learn from
+	"/api/documents",   // the documents it learns from, their words, and adding to them
 	"/api/home",        // where its memory lives
 	"/api/parts",       // installing and removing pieces of the machine
 
