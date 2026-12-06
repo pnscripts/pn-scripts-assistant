@@ -42,6 +42,9 @@ func TestOnlyChangeConfigWritesTheSettings(t *testing.T) {
 		"cmd/pn-scripts-assistant/main.go runApp: names the settings file":       {"handed to setup before the brain is built", 1},
 		"cmd/pn-scripts-assistant/main.go runSetup: names the settings file":     {"the setup command, its own process", 1},
 		"cmd/pn-scripts-assistant/vault.go sealTheRest: names the settings file": {"sealed when the brain is opened, before it runs", 1},
+		"internal/brain/brain/hearing.go itsOwnData: names the settings file":    {"only compares a path with it", 1},
+		"internal/brain/copies/write.go Write: names the settings file":          {"copies it into a backup, never writes it", 2},
+		"internal/brain/protect/protect.go var BuiltIn: names the settings file": {"a rule that protects it", 1},
 		"internal/brain/server/paired.go handleUnpair: saves t":                  {"the tunnel's own file, not the settings", 1},
 		"internal/brain/server/tunnel.go handleTunnelSetup: saves t":             {"the tunnel's own file, not the settings", 1},
 		"internal/brain/server/tunnel.go handleTunnelAdd: saves t":               {"the tunnel's own file, not the settings", 1},
@@ -123,6 +126,12 @@ func methodValue(b *brainish) func(string) error { return b.Cfg.Save }
 func fileByName(root string) string { return config.Path(root) + config.FileName }
 
 var later = func(b *brainish) { b.Cfg.Owner = "z" }
+
+func staleKeep(snap config.Config, change func(func(*config.Config))) {
+	change(func(c *config.Config) { c.TakeChanges(snap) })
+}
+
+func literal(root string) string { return root + "/" + "brain.conf" }
 `
 
 	if err := os.WriteFile(filepath.Join(dir, "x.go"), []byte(src), 0o600); err != nil {
@@ -145,6 +154,8 @@ var later = func(b *brainish) { b.Cfg.Owner = "z" }
 		"methodValue: saves b.Cfg",
 		"fileByName: names the settings file",
 		"var later: assigns b.Cfg.Owner",
+		"staleKeep: changes c.TakeChanges",
+		"literal: names the settings file",
 	} {
 		if !got[want] {
 			t.Errorf("the scan missed %q; it found %v", want, got)
@@ -297,6 +308,11 @@ func scanBody(fset *token.FileSet, file, fn string, body ast.Node, imported, cha
 				note(n, "takes &"+types.ExprString(n.X))
 			}
 
+		case *ast.BasicLit:
+			if n.Kind == token.STRING && strings.Trim(n.Value, "`\"") == "brain.conf" {
+				note(n, "names the settings file")
+			}
+
 		case *ast.SelectorExpr:
 			// The settings file by name: only setup and the seal may.
 			if id, ok := n.X.(*ast.Ident); ok && id.Name == "config" && imported["config"] &&
@@ -322,7 +338,9 @@ func scanBody(fset *token.FileSet, file, fn string, body ast.Node, imported, cha
 			switch {
 			case sel.Sel.Name == "Save" && !throughCfg(sel.X):
 				note(n, "saves "+types.ExprString(sel.X))
-			case changing[sel.Sel.Name] && throughCfg(sel.X):
+			// TakeChanges anywhere but the brain's keep: c.TakeChanges(snap)
+			// in a change function writes a stale copy back like *c = snap.
+			case changing[sel.Sel.Name] && (throughCfg(sel.X) || sel.Sel.Name == "TakeChanges"):
 				note(n, "changes "+types.ExprString(sel))
 			}
 		}

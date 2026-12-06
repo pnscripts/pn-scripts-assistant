@@ -50,7 +50,7 @@ func (s *Server) handlePaired(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{
 		"devices": s.paired.List(),
 		"reach":   s.brain.Cfg.Reach,
-		"open":    s.brain.Cfg.OpenToNetwork(),
+		"open":    s.brain.Settings().OpenToNetwork(),
 
 		// The code being offered right now, so the screen can keep showing it
 		// and stop when it runs out.

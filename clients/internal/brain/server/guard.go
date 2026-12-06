@@ -346,7 +346,7 @@ func (s *Server) Guard(next http.Handler) http.Handler {
 		 * second of two locks rather than the first. Belt and braces on the
 		 * one thing in this program where being wrong is unrecoverable.
 		 */
-		if !s.brain.Cfg.OpenToNetwork() {
+		if !s.brain.Settings().OpenToNetwork() {
 			http.Error(w, "this assistant only answers on the computer it runs on", http.StatusForbidden)
 
 			return
