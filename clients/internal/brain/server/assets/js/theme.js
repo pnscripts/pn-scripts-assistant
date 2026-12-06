@@ -62,7 +62,14 @@
     }
 
     if (query) {
-        const follow = () => { if (choice === 'system') apply(); };
+        // The system changed while the page is open: the page is told too,
+        // so what script draws (the status colours) follows at once.
+        const follow = () => {
+            if (choice !== 'system') return;
+
+            apply();
+            window.dispatchEvent(new CustomEvent('pn-theme', { detail: { choice, theme: applied() } }));
+        };
 
         if (query.addEventListener) query.addEventListener('change', follow);
         else if (query.addListener) query.addListener(follow);

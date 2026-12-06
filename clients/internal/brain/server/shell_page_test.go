@@ -167,7 +167,7 @@ function page() {
         querySelectorAll: (s) => html.querySelectorAll(s),
         addEventListener: (type, fn) => on(document, type, fn),
     };
-    const window = { localStorage, matchMedia, dispatchEvent() {} };
+    const window = { localStorage, matchMedia, dispatchEvent(e) { if (e.type === 'pn-theme') told.push(e.detail.theme); } };
     window.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } };
     new Function('window', 'document', 'CustomEvent', code)(window, document, window.CustomEvent);
     const pressed = () => buttons.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.themeChoice);
@@ -175,6 +175,7 @@ function page() {
 }
 
 const out = {};
+const told = [];
 
 // A first start, the system light: "As the system", light.
 let p = page();
@@ -184,6 +185,8 @@ out.first = [p.window.pnTheme.get(), p.html.dataset.theme, p.pressed()];
 systemDark = true;
 for (const f of matchMedia('(prefers-color-scheme: dark)').fns) f();
 out.followed = p.html.dataset.theme;
+// And the page is told, so colours drawn by script follow it too.
+out.toldOfIt = told.slice();
 
 // Light chosen with its button; kept.
 fire(p.document, 'click', { target: p.buttons[0] });
@@ -212,6 +215,7 @@ process.stdout.write(JSON.stringify(out));
 	expect := map[string]string{
 		"first":        `["system","light",["system"]]`,
 		"followed":     `"dark"`,
+		"toldOfIt":     `["dark"]`,
 		"chosen":       `["light","light",["light"],"light"]`,
 		"reopened":     `["light","light",["light"]]`,
 		"nonsense":     `["system","dark"]`,

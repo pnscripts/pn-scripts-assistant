@@ -114,7 +114,7 @@ function paintStatusPalette(look) {
     // On a light page the same colours are drawn darker, so a word in them
     // stays readable on white (interface 2.0): the hue is still the one chosen.
     const shown = (colour) => (root.dataset.theme === 'light'
-        ? `color-mix(in srgb, ${colour} 50%, #000)`
+        ? ['color-mix(in', 'srgb,', colour, '50%, #000)'].join(' ')
         : colour);
 
     STATUSES.forEach((status) => {
