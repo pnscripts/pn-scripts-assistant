@@ -6,6 +6,11 @@
     <title>{{ .Name }}</title>
     <meta name="color-scheme" content="light dark">
     <link rel="stylesheet" href="/css/console.css">
+    <!-- Before every other script, so every timer and animation on the page
+         rests while nobody is using it (pace.js), and the window's key before
+         anything that posts (desk.js). Neither needs the body. -->
+<script src="/js/pace.js"></script>
+<script src="/js/desk.js"></script>
     <!-- The theme (interface 2.0): light, dark or as the system says,
          chosen per device. In the head so the first frame already has it. -->
     <script src="/js/theme.js"></script>
@@ -345,7 +350,7 @@
             <span data-i18n="nav.mail">Mail</span>
             <span class="nav-count" id="nav-mail" hidden>0</span>
         </button>
-        <button type="button" class="nav-item" id="nav-code" data-view="programs">
+        <button type="button" class="nav-item" data-view="programs" id="nav-code">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                 <rect x="4" y="4" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
                 <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -3980,10 +3985,8 @@
 
 <!-- One status vocabulary and one palette, before anything that colours a
      status. See status.js. -->
-<!-- Before every other script, so every timer and animation on the page rests
-     while nobody is using it. See pace.js. -->
-<script src="/js/pace.js"></script>
-<script src="/js/desk.js"></script>
+<!-- pace.js and desk.js are in the head (interface 2.0), still the first
+     two scripts: see there. -->
 <!-- First, so brainBooted exists before anything can report finishing. -->
 <script src="/js/i18n.js"></script>
 <script src="/js/boot.js"></script>

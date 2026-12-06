@@ -36,50 +36,9 @@ for (const start of [startCore, startMemoryMap]) {
  * Not started since interface 2.0 (06.12.2026): the column of sections is
  * the way round on every machine, as the approved design draws it, and a
  * world of panels behind it would only cost frames. The stage's code stays
- * (setup's page shares its three.js); this page no longer starts it, and
- * the lines below that speak to it do nothing.
+ * in package stage; this page no longer starts it, so nothing here speaks
+ * to it (its name on the bar, its hint, its count of what is waiting).
  */
-const stage = null;
-
-// The name on the bar is the page's own word for the panel, and the page's
-// language can arrive after the first drawing: said again when it changes.
-// (No stage where there is no WebGL: the page is flat and has no bar name.)
-window.addEventListener('pn-language', () => { if (stage) stage.retitle(); });
-
-// And once the page's words are first filled in: this script runs before
-// that (i18n.js fills them when the document is ready), so the first name
-// written was the English the markup carries.
-document.addEventListener('DOMContentLoaded', () => { if (stage) stage.retitle(); });
-
-/*
- * Everything waiting, on the button that shows every panel.
- *
- * The column put a number beside each place with something in it — updates to
- * install, tasks that need an answer. With the column out of sight those
- * numbers would be kept and never seen, so they are added up here, and each
- * panel out in the world still carries its own.
- */
-const waiting = document.getElementById('stage-waiting');
-const counts = [...document.querySelectorAll('.nav-item .nav-count')];
-
-function addUpWaiting() {
-    if (!waiting || !document.documentElement.classList.contains('has-stage')) return;
-
-    const total = counts
-        .filter((badge) => !badge.hidden)
-        .reduce((sum, badge) => sum + (parseInt(badge.textContent, 10) || 0), 0);
-
-    waiting.textContent = String(total);
-    waiting.hidden = total === 0;
-}
-
-const recount = new MutationObserver(addUpWaiting);
-
-for (const badge of counts) {
-    recount.observe(badge, { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
-}
-
-addUpWaiting();
 
 /* ---------- clicking a memory ---------- */
 
