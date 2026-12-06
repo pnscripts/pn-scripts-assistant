@@ -108,13 +108,11 @@ func (b *Brain) SetExtra(id string, on bool) error {
 	sort.Strings(kept)
 	sort.Strings(off)
 
-	before, beforeOff := b.Cfg.Extras, b.Cfg.ExtrasOff
-	b.Cfg.Extras, b.Cfg.ExtrasOff = kept, off
-	err := b.Cfg.Save(b.Root)
+	_, err := b.changeConfigLocked(func(cfg *config.Config) error {
+		cfg.Extras, cfg.ExtrasOff = kept, off
 
-	if err != nil {
-		b.Cfg.Extras, b.Cfg.ExtrasOff = before, beforeOff
-	}
+		return nil
+	})
 
 	/*
 	 * Applied before the lock is let go: two switches pressed at once

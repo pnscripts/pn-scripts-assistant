@@ -52,13 +52,11 @@ func (b *Brain) SetProfiles(keys []string) error {
 
 	b.mu.Lock()
 
-	before, beforeAnswered := b.Cfg.Profiles, b.Cfg.ProfilesChosen
-	b.Cfg.Profiles, b.Cfg.ProfilesChosen = chosen, true
-	err := b.Cfg.Save(b.Root)
+	_, err := b.changeConfigLocked(func(cfg *config.Config) error {
+		cfg.Profiles, cfg.ProfilesChosen = chosen, true
 
-	if err != nil {
-		b.Cfg.Profiles, b.Cfg.ProfilesChosen = before, beforeAnswered
-	}
+		return nil
+	})
 
 	// Applied under the lock, like SetExtra: the registry and the preferred
 	// skills always say what the settings say.
@@ -128,19 +126,64 @@ func (b *Brain) preferredSkill(name string) bool {
  * profiles and switches of a moment before (a note of the review of 1.6.0):
  * a group just switched off by hand would come back on at the next start.
  * Nothing is kept when saving fails.
+ *
+ * Since 1.6.0 this is the only way the brain's settings are written while
+ * it runs (TestOnlyChangeConfigWritesTheSettings): no other code assigns to
+ * b.Cfg or saves it. Two writers at once also shared the file's temporary
+ * name, so one of them failed to save at all.
+ *
+ * The function must not take b.mu (it is held) and must replace a list
+ * rather than change it in place: the copy it is given shares its lists
+ * with the settings in use until the save has succeeded.
  */
 func (b *Brain) ChangeConfig(change func(*config.Config)) (config.Config, error) {
+	return b.ChangeConfigChecked(func(cfg *config.Config) error {
+		change(cfg)
+
+		return nil
+	})
+}
+
+// Settings is a copy of the settings in use, read under the lock.
+func (b *Brain) Settings() config.Config {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
+	return b.Cfg
+}
+
+/*
+ * ChangeConfigChecked is ChangeConfig for a change that may turn out not to
+ * be wanted once the settings are read under the lock: when the function
+ * returns an error, nothing is saved or kept and that error is returned.
+ */
+func (b *Brain) ChangeConfigChecked(change func(*config.Config) error) (config.Config, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	return b.changeConfigLocked(change)
+}
+
+/*
+ * changeConfigLocked is the one place b.Cfg is replaced and saved; the
+ * caller holds b.mu. quietMu is taken for the replacement too, because
+ * QuietHours reads its field under that lock alone (b.mu, then quietMu:
+ * nothing holding quietMu takes b.mu).
+ */
+func (b *Brain) changeConfigLocked(change func(*config.Config) error) (config.Config, error) {
 	cfg := b.Cfg
-	change(&cfg)
+
+	if err := change(&cfg); err != nil {
+		return b.Cfg, err
+	}
 
 	if err := cfg.Save(b.Root); err != nil {
 		return b.Cfg, err
 	}
 
+	b.quietMu.Lock()
 	b.Cfg = cfg
+	b.quietMu.Unlock()
 
 	return cfg, nil
 }

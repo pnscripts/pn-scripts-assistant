@@ -660,18 +660,13 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 			Reroute: func(ctx context.Context, on bool) error {
 				if !on {
 					speech.PutTheSoundBack(ctx)
-					b.Cfg.CancelRoom = false
-
-					return b.Cfg.Save(b.Root)
-				}
-
-				if err := speech.CancelWhatThisMachinePlays(ctx); err != nil {
+				} else if err := speech.CancelWhatThisMachinePlays(ctx); err != nil {
 					return err
 				}
 
-				b.Cfg.CancelRoom = true
+				_, err := b.ChangeConfig(func(cfg *config.Config) { cfg.CancelRoom = on })
 
-				return b.Cfg.Save(b.Root)
+				return err
 			},
 			Rerouting: speech.Rerouting,
 		},
@@ -1168,9 +1163,8 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		logger.Info("the voice chosen before is no longer offered; using the default", "was", cfg.Voice, "now", now)
 
 		cfg.Voice = now
-		b.Cfg.Voice = now
 
-		if err := b.Cfg.Save(root); err != nil {
+		if _, err := b.ChangeConfig(func(c *config.Config) { c.Voice = now }); err != nil {
 			logger.Warn("could not save the voice setting", "error", err)
 		}
 	}
@@ -1186,9 +1180,8 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		logger.Info("answer only me is not offered in this version; switched off")
 
 		cfg.OnlyMe = false
-		b.Cfg.OnlyMe = false
 
-		if err := b.Cfg.Save(root); err != nil {
+		if _, err := b.ChangeConfig(func(c *config.Config) { c.OnlyMe = false }); err != nil {
 			logger.Warn("could not save the answer only me setting", "error", err)
 		}
 	}
@@ -1436,13 +1429,12 @@ func (b *Brain) WakeWord() string { return b.Cfg.WakeWord }
 // Empty turns it off. Saved immediately, because a setting that lasts until the
 // next restart and then reverts is worse than one never offered.
 func (b *Brain) SetWakeWord(word string) error {
-	b.Cfg.WakeWord = strings.TrimSpace(word)
-
-	if err := b.Cfg.Save(b.Root); err != nil {
+	cfg, err := b.ChangeConfig(func(cfg *config.Config) { cfg.WakeWord = strings.TrimSpace(word) })
+	if err != nil {
 		return err
 	}
 
-	b.Log.Info("wake word changed", "word", b.Cfg.WakeWord)
+	b.Log.Info("wake word changed", "word", cfg.WakeWord)
 
 	return nil
 }
@@ -1468,10 +1460,10 @@ func (b *Brain) SetWakeWord(word string) error {
  * was built for and what most turns should use.
  */
 func (b *Brain) ChooseAutomatically() error {
-	b.Cfg.AutoModel = true
-	b.Cfg.ModelChosen = false
-
-	if err := b.Cfg.Save(b.Root); err != nil {
+	if _, err := b.ChangeConfig(func(cfg *config.Config) {
+		cfg.AutoModel = true
+		cfg.ModelChosen = false
+	}); err != nil {
 		return fmt.Errorf("could not save the choice: %w", err)
 	}
 
@@ -1486,18 +1478,20 @@ func (b *Brain) UseModel(name string) error {
 	}
 
 	b.ollama.ChatModel = name
-	b.Cfg.OllamaModel = name
-	b.Cfg.ModelChosen = true
-
-	// Pinned by hand means pinned: leaving auto on would let the brain move off
-	// the model somebody just asked for, which reads as the setting not working.
-	b.Cfg.AutoModel = false
 
 	// Written down, or the choice lasts until the next restart and then quietly
 	// reverts. That is exactly what happened: a model was chosen in the panel,
 	// used for the rest of the session, and the brain came back on the old one
 	// with nothing saying it had changed back.
-	if err := b.Cfg.Save(b.Root); err != nil {
+	if _, err := b.ChangeConfig(func(cfg *config.Config) {
+		cfg.OllamaModel = name
+		cfg.ModelChosen = true
+
+		// Pinned by hand means pinned: leaving auto on would let the brain move
+		// off the model somebody just asked for, which reads as the setting not
+		// working.
+		cfg.AutoModel = false
+	}); err != nil {
 		b.Log.Warn("the model was changed but could not be saved", "error", err)
 	}
 
@@ -3011,7 +3005,17 @@ func (b *Brain) ReEmbed(ctx context.Context, model string, note func(done, total
 		}
 	}
 
-	b.Cfg.EmbedModel = model
+	/*
+	 * Written down as well (1.6.0): before, only the next save of some other
+	 * setting wrote it, so a restart before one came back on the old model
+	 * with every memory embedded by the new one.
+	 */
+	if _, err := b.ChangeConfig(func(cfg *config.Config) { cfg.EmbedModel = model }); err != nil {
+		b.Log.Warn("memories re-indexed, but the model could not be written down", "model", model, "error", err)
+
+		return len(facts), fmt.Errorf("memories re-indexed with %s, but that could not be saved: %w", model, err)
+	}
+
 	b.Log.Info("memories re-indexed", "model", model, "facts", len(facts))
 
 	return len(facts), nil
@@ -3139,17 +3143,27 @@ func (b *Brain) UsePrivacy(mode string) (llm.Mode, error) {
 	 * two: the brain answers questions about it and the router enforces it.
 	 */
 	b.mu.Lock()
-	b.Cfg.Privacy = string(parsed)
-	b.Mode = parsed
-	cfg := b.Cfg
+
+	_, err := b.changeConfigLocked(func(cfg *config.Config) error {
+		cfg.Privacy = string(parsed)
+
+		return nil
+	})
+	if err == nil {
+		b.Mode = parsed
+	}
+
+	now := b.Mode
 	b.mu.Unlock()
+
+	// Nothing changes when it cannot be written down (1.6.0): before, the
+	// mode moved for this run and the file kept the old one.
+	if err != nil {
+		return now, fmt.Errorf("privacy could not be saved, so it is unchanged: %w", err)
+	}
 
 	if b.Router != nil {
 		b.Router.UseMode(parsed)
-	}
-
-	if err := cfg.Save(b.Root); err != nil {
-		return parsed, fmt.Errorf("privacy changed but could not be saved: %w", err)
 	}
 
 	b.Log.Info("privacy changed", "what may leave this machine", parsed,
@@ -3220,12 +3234,8 @@ func (b *Brain) UseFreedom(level string) (permits.Freedom, error) {
 	 * Privacy is changed in the privacy panel, by somebody who meant to
 	 * change privacy.
 	 */
-	b.mu.Lock()
-	b.Cfg.Freedom = string(f)
-	cfg := b.Cfg
-	b.mu.Unlock()
-
-	if err := cfg.Save(b.Root); err != nil {
+	cfg, err := b.ChangeConfig(func(cfg *config.Config) { cfg.Freedom = string(f) })
+	if err != nil {
 		return b.Freedom(), fmt.Errorf("could not write it down: %w", err)
 	}
 
@@ -3236,7 +3246,7 @@ func (b *Brain) UseFreedom(level string) (permits.Freedom, error) {
 	 * question, and this one did not ask it.
 	 */
 	b.Log.Info("freedom changed", "level", f,
-		"what may leave this machine", b.Cfg.Privacy, "unchanged by this", true)
+		"what may leave this machine", cfg.Privacy, "unchanged by this", true)
 
 	return f, nil
 }

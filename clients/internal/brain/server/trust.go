@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -108,15 +109,14 @@ func (s *Server) handleCiteSources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.brain.Cfg.CiteSources = body.On
-
-	if err := s.brain.Cfg.Save(s.brain.Root); err != nil {
+	cfg, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.CiteSources = body.On })
+	if err != nil {
 		fail(w, http.StatusInternalServerError, "that could not be saved: "+err.Error())
 
 		return
 	}
 
-	ok(w, map[string]any{"cite_sources": s.brain.Cfg.CiteSources})
+	ok(w, map[string]any{"cite_sources": cfg.CiteSources})
 }
 
 /*

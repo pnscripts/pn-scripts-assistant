@@ -29,6 +29,14 @@ whenever something visible changed.
   script and storyboard, 3D models ready to print, planning a big purchase,
   travel delays and claims, a garden calendar by season, and the first steps
   after a car accident. 152 skills in the pack.
+- **A setting saved at the same moment as a switch no longer undoes it.**
+  About twenty places (the settings form, mail, calendar, voice, model,
+  privacy, permissions, quiet hours, skill folders and the spoken settings)
+  wrote back a copy of every setting taken a moment before. A group of
+  tools switched off on System at that moment came back on at the next
+  start, and two saves at once could fail outright. Every setting is now
+  changed and saved in one place, one at a time. The model chosen for
+  memories is now written down when the memories are re-indexed.
 
 ## 1.5.0 (2026-12-05)
 

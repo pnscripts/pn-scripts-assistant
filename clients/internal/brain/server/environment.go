@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/environs"
 )
 
@@ -124,21 +125,23 @@ func (s *Server) handleEnvironmentOff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	kept := make([]string, 0, len(s.brain.Cfg.TurnedOff)+1)
+	// A new list, made under the brain's lock (1.6.0): the old one is the
+	// settings in use until the save succeeds.
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) {
+		kept := make([]string, 0, len(cfg.TurnedOff)+1)
 
-	for _, each := range s.brain.Cfg.TurnedOff {
-		if !strings.EqualFold(strings.TrimSpace(each), id) {
-			kept = append(kept, each)
+		for _, each := range cfg.TurnedOff {
+			if !strings.EqualFold(strings.TrimSpace(each), id) {
+				kept = append(kept, each)
+			}
 		}
-	}
 
-	if body.Off {
-		kept = append(kept, id)
-	}
+		if body.Off {
+			kept = append(kept, id)
+		}
 
-	s.brain.Cfg.TurnedOff = kept
-
-	if err := s.brain.Cfg.Save(s.brain.Root); err != nil {
+		cfg.TurnedOff = kept
+	}); err != nil {
 		fail(w, http.StatusInternalServerError, "that could not be saved: "+err.Error())
 
 		return

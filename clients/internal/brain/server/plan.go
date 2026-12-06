@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/caldav"
+	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -147,13 +148,11 @@ func (s *Server) handleCalendarSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	cfg := &s.brain.Cfg
-
 	if body.Remove {
-		cfg.CalendarURL, cfg.CalendarUser = "", ""
-		cfg.TypeSecret("CALDAV_PASSWORD", "")
-
-		if err := cfg.Save(s.brain.Root); err != nil {
+		if _, err := s.brain.ChangeConfig(func(cfg *config.Config) {
+			cfg.CalendarURL, cfg.CalendarUser = "", ""
+			cfg.TypeSecret("CALDAV_PASSWORD", "")
+		}); err != nil {
 			fail(w, http.StatusInternalServerError, "That could not be saved: "+err.Error())
 
 			return
@@ -167,7 +166,7 @@ func (s *Server) handleCalendarSettings(w http.ResponseWriter, r *http.Request) 
 
 	password := body.Password
 	if password == "" {
-		password = cfg.CalendarPassword
+		password = s.brain.Settings().CalendarPassword
 	}
 
 	cal := caldav.Calendar{URL: strings.TrimSpace(body.URL), User: strings.TrimSpace(body.User), Password: password}
@@ -182,15 +181,16 @@ func (s *Server) handleCalendarSettings(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	cfg.CalendarURL, cfg.CalendarUser = cal.URL, cal.User
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) {
+		cfg.CalendarURL, cfg.CalendarUser = cal.URL, cal.User
 
-	// Only a password typed now is the person's to save: a blank one keeps
-	// whatever is in use, which may be the environment's for this run.
-	if body.Password != "" {
-		cfg.TypeSecret("CALDAV_PASSWORD", body.Password)
-	}
-
-	if err := cfg.Save(s.brain.Root); err != nil {
+		// Only a password typed now is the person's to save: a blank one
+		// keeps whatever is in use, which may be the environment's for this
+		// run.
+		if body.Password != "" {
+			cfg.TypeSecret("CALDAV_PASSWORD", body.Password)
+		}
+	}); err != nil {
 		fail(w, http.StatusInternalServerError, "That could not be saved: "+err.Error())
 
 		return

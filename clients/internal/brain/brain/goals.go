@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/quiethours"
 	"pn-scripts-assistant/internal/brain/store"
 )
@@ -151,13 +152,12 @@ func (b *Brain) QuietHours() string {
 	return b.Cfg.QuietHours
 }
 
-// SetQuietHours changes the window; the loops waiting on it see it at their
-// next look. The caller saves the settings.
-func (b *Brain) SetQuietHours(window string) {
-	b.quietMu.Lock()
-	defer b.quietMu.Unlock()
+// SetQuietHours changes the window and saves it (through ChangeConfig,
+// 1.6.0); the loops waiting on it see it at their next look.
+func (b *Brain) SetQuietHours(window string) error {
+	_, err := b.ChangeConfig(func(cfg *config.Config) { cfg.QuietHours = window })
 
-	b.Cfg.QuietHours = window
+	return err
 }
 
 // UnaskedWorkWaits is the sentence for goals that start themselves and the

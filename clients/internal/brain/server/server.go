@@ -1752,26 +1752,37 @@ func (s *Server) handleMail(w http.ResponseWriter, r *http.Request) {
 	 * whichever server was typed in, and nobody would have typed it for that
 	 * server.
 	 */
-	cfg := s.brain.Cfg
-	if body.Password == "" && cfg.MailPassword != "" &&
-		(user != cfg.MailUser || host != cfg.MailHost || smtp != cfg.SMTPHost) {
+	errOtherAccount := errors.New("the saved password is for another account or server")
+
+	// Checked and written under one lock (1.6.0), so the password is judged
+	// against the account it is saved beside.
+	_, err := s.brain.ChangeConfigChecked(func(cfg *config.Config) error {
+		if body.Password == "" && cfg.MailPassword != "" &&
+			(user != cfg.MailUser || host != cfg.MailHost || smtp != cfg.SMTPHost) {
+			return errOtherAccount
+		}
+
+		cfg.MailUser = user
+		cfg.MailHost = host
+		cfg.SMTPHost = smtp
+
+		// Blank means keep what is saved, not clear it: the form never shows
+		// the password, so submitting the form must not wipe it.
+		if body.Password != "" {
+			cfg.TypeSecret("MAIL_PASSWORD", body.Password)
+		}
+
+		return nil
+	})
+
+	switch {
+	case errors.Is(err, errOtherAccount):
 		fail(w, http.StatusBadRequest,
 			"Type the password again: the saved one was for another account or server.")
 
 		return
-	}
 
-	s.brain.Cfg.MailUser = user
-	s.brain.Cfg.MailHost = host
-	s.brain.Cfg.SMTPHost = smtp
-
-	// Blank means keep what is saved, not clear it: the form never shows the
-	// password, so submitting the form must not wipe it.
-	if body.Password != "" {
-		s.brain.Cfg.TypeSecret("MAIL_PASSWORD", body.Password)
-	}
-
-	if err := s.brain.Cfg.Save(s.brain.Root); err != nil {
+	case err != nil:
 		fail(w, http.StatusInternalServerError, err.Error())
 
 		return
@@ -1966,9 +1977,7 @@ func (s *Server) handleVoiceSex(w http.ResponseWriter, r *http.Request) {
 
 	speech.SetVoice(id)
 
-	s.brain.Cfg.Voice = id
-
-	if err := s.brain.Cfg.Save(s.brain.Root); err != nil {
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.Voice = id }); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 
 		return
@@ -2386,36 +2395,26 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		quiet = w2
 	}
 
-	if body.Name != nil {
-		if name := strings.TrimSpace(*body.Name); name != "" {
-			/*
-			 * Naming it also gives it something to answer to.
-			 *
-			 * Only when nothing has been set, so this can never overwrite a
-			 * list somebody has tuned. The alternative is a brain that has a
-			 * name and does not respond to it, which on first run reads as
-			 * broken rather than as a setting left at its default.
-			 */
-			untouched := strings.TrimSpace(s.brain.Cfg.WakeWord) == "" ||
-				strings.EqualFold(s.brain.Cfg.WakeWord, s.brain.Cfg.Name) ||
-				strings.EqualFold(s.brain.Cfg.WakeWord, config.DefaultWakeWord)
+	/*
+	 * Answering one voice needs a voice to have been taught.
+	 *
+	 * Switched on without one, this would either ignore everybody or ignore
+	 * nobody, and which of the two it did would depend on a detail nobody can
+	 * see. Refused with a reason instead, before anything is changed.
+	 */
+	if body.OnlyMe != nil && *body.OnlyMe {
+		if !voiceprint.Offered() {
+			fail(w, http.StatusBadRequest, withdrawnSentence)
 
-			if untouched {
-				s.brain.Cfg.WakeWord = name
-			}
-
-			s.brain.Cfg.Name = name
+			return
 		}
-	}
 
-	if body.Owner != nil {
-		if owner := strings.TrimSpace(*body.Owner); owner != "" {
-			s.brain.Cfg.Owner = owner
+		if !voiceprint.Enrolled(s.brain.Root) {
+			fail(w, http.StatusBadRequest,
+				"Teach it your voice first: there is nothing to compare against yet.")
+
+			return
 		}
-	}
-
-	if body.WakeWord != nil {
-		s.brain.Cfg.WakeWord = strings.TrimSpace(*body.WakeWord)
 	}
 
 	if body.Privacy != nil {
@@ -2437,54 +2436,6 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if body.AlwaysName != nil {
-		s.brain.Cfg.AlwaysName = *body.AlwaysName
-	}
-
-	if body.AutoModel != nil {
-		s.brain.Cfg.AutoModel = *body.AutoModel
-	}
-
-	if body.GoalMode != nil {
-		s.brain.Cfg.GoalMode = *body.GoalMode
-	}
-
-	if body.AlwaysSpeak != nil {
-		s.brain.Cfg.AlwaysSpeak = *body.AlwaysSpeak
-	}
-
-	if body.AlwaysListen != nil {
-		s.brain.Cfg.AlwaysListen = *body.AlwaysListen
-	}
-
-	/*
-	 * Answering one voice needs a voice to have been taught.
-	 *
-	 * Switched on without one, this would either ignore everybody or ignore
-	 * nobody, and which of the two it did would depend on a detail nobody can
-	 * see. Refused with a reason instead.
-	 */
-	if body.OnlyMe != nil {
-		if *body.OnlyMe && !voiceprint.Offered() {
-			fail(w, http.StatusBadRequest, withdrawnSentence)
-
-			return
-		}
-
-		if *body.OnlyMe && !voiceprint.Enrolled(s.brain.Root) {
-			fail(w, http.StatusBadRequest,
-				"Teach it your voice first: there is nothing to compare against yet.")
-
-			return
-		}
-
-		s.brain.Cfg.OnlyMe = *body.OnlyMe
-	}
-
-	if body.VoiceMatch != nil && *body.VoiceMatch > -1 && *body.VoiceMatch < 1 {
-		s.brain.Cfg.VoiceMatch = *body.VoiceMatch
-	}
-
 	/*
 	 * Rerouting the machine's sound takes effect at once, not at the next
 	 * start.
@@ -2492,21 +2443,13 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	 * Somebody switches this on because music is confusing the brain now, and
 	 * an answer of "restart and it will be better" is not one.
 	 */
-	if body.QuietHours != nil {
-		s.brain.SetQuietHours(quiet.String())
-	}
-
 	if body.KeepQuiet != nil {
-		s.brain.Cfg.KeepQuiet = *body.KeepQuiet
-
 		// Immediately, and putting back anything currently turned down: a
 		// setting about the sound in the room has to take effect in the room.
 		speech.DuckOthersWhileTalking(*body.KeepQuiet)
 	}
 
 	if body.CancelRoom != nil {
-		s.brain.Cfg.CancelRoom = *body.CancelRoom
-
 		if *body.CancelRoom {
 			if err := speech.CancelWhatThisMachinePlays(r.Context()); err != nil {
 				fail(w, http.StatusBadRequest, err.Error())
@@ -2518,27 +2461,106 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Saved as soon as it is set, and the file existing is what stops the
-	// interface asking to be introduced a second time.
-	s.brain.Cfg.New = false
+	/*
+	 * Every field in one change, read and written under the brain's lock
+	 * (1.6.0): copying the settings, changing them and saving the copy put
+	 * back a group of tools switched off by hand at the same moment.
+	 */
+	cfg, err := s.brain.ChangeConfig(func(cfg *config.Config) {
+		if body.Name != nil {
+			if name := strings.TrimSpace(*body.Name); name != "" {
+				/*
+				 * Naming it also gives it something to answer to.
+				 *
+				 * Only when nothing has been set, so this can never overwrite
+				 * a list somebody has tuned. The alternative is a brain that
+				 * has a name and does not respond to it, which on first run
+				 * reads as broken rather than as a setting left at its
+				 * default.
+				 */
+				untouched := strings.TrimSpace(cfg.WakeWord) == "" ||
+					strings.EqualFold(cfg.WakeWord, cfg.Name) ||
+					strings.EqualFold(cfg.WakeWord, config.DefaultWakeWord)
 
-	if err := s.brain.Cfg.Save(s.brain.Root); err != nil {
+				if untouched {
+					cfg.WakeWord = name
+				}
+
+				cfg.Name = name
+			}
+		}
+
+		if body.Owner != nil {
+			if owner := strings.TrimSpace(*body.Owner); owner != "" {
+				cfg.Owner = owner
+			}
+		}
+
+		if body.WakeWord != nil {
+			cfg.WakeWord = strings.TrimSpace(*body.WakeWord)
+		}
+
+		if body.AlwaysName != nil {
+			cfg.AlwaysName = *body.AlwaysName
+		}
+
+		if body.AutoModel != nil {
+			cfg.AutoModel = *body.AutoModel
+		}
+
+		if body.GoalMode != nil {
+			cfg.GoalMode = *body.GoalMode
+		}
+
+		if body.AlwaysSpeak != nil {
+			cfg.AlwaysSpeak = *body.AlwaysSpeak
+		}
+
+		if body.AlwaysListen != nil {
+			cfg.AlwaysListen = *body.AlwaysListen
+		}
+
+		if body.OnlyMe != nil {
+			cfg.OnlyMe = *body.OnlyMe
+		}
+
+		if body.VoiceMatch != nil && *body.VoiceMatch > -1 && *body.VoiceMatch < 1 {
+			cfg.VoiceMatch = *body.VoiceMatch
+		}
+
+		if body.QuietHours != nil {
+			cfg.QuietHours = quiet.String()
+		}
+
+		if body.KeepQuiet != nil {
+			cfg.KeepQuiet = *body.KeepQuiet
+		}
+
+		if body.CancelRoom != nil {
+			cfg.CancelRoom = *body.CancelRoom
+		}
+
+		// Saved as soon as it is set, and the file existing is what stops the
+		// interface asking to be introduced a second time.
+		cfg.New = false
+	})
+	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 
 		return
 	}
 
 	ok(w, map[string]any{
-		"name":          s.brain.Cfg.Name,
-		"owner":         s.brain.Cfg.Owner,
-		"wake_word":     s.brain.Cfg.WakeWord,
-		"privacy":       s.brain.Cfg.Privacy,
-		"always_name":   s.brain.Cfg.AlwaysName,
-		"auto_model":    s.brain.Cfg.AutoModel,
-		"goal_mode":     s.brain.Cfg.GoalMode,
-		"quiet_hours":   s.brain.QuietHours(),
-		"always_speak":  s.brain.Cfg.AlwaysSpeak,
-		"always_listen": s.brain.Cfg.AlwaysListen,
+		"name":          cfg.Name,
+		"owner":         cfg.Owner,
+		"wake_word":     cfg.WakeWord,
+		"privacy":       cfg.Privacy,
+		"always_name":   cfg.AlwaysName,
+		"auto_model":    cfg.AutoModel,
+		"goal_mode":     cfg.GoalMode,
+		"quiet_hours":   cfg.QuietHours,
+		"always_speak":  cfg.AlwaysSpeak,
+		"always_listen": cfg.AlwaysListen,
 	})
 }
 

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
 )
@@ -77,15 +78,14 @@ func (s *Server) handleMailMorning(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.brain.Cfg.MailMorning = body.On
-
-	if err := s.brain.Cfg.Save(s.brain.Root); err != nil {
+	cfg, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.MailMorning = body.On })
+	if err != nil {
 		fail(w, http.StatusInternalServerError, "That could not be saved: "+err.Error())
 
 		return
 	}
 
-	ok(w, map[string]any{"morning": s.brain.Cfg.MailMorning})
+	ok(w, map[string]any{"morning": cfg.MailMorning})
 }
 
 func (s *Server) handleDraftChange(w http.ResponseWriter, r *http.Request) {
