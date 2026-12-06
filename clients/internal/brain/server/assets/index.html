@@ -4,7 +4,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ .Name }}</title>
+    <meta name="color-scheme" content="light dark">
     <link rel="stylesheet" href="/css/console.css">
+    <!-- The theme (interface 2.0): light, dark or as the system says,
+         chosen per device. In the head so the first frame already has it. -->
+    <script src="/js/theme.js"></script>
 </head>
 <body>
 <!--
@@ -131,13 +135,22 @@
             turning to it now. A name is not a place to go, so it came up here
             rather than going with them.
         -->
-        <div class="brand">
-            <div class="orb" id="orb" aria-hidden="true"><span></span><span></span><span></span></div>
-            <div class="brand-text">
-                <h1 id="brain-name">{{ .Name }}</h1>
-                <p class="brand-sub" data-i18n="cc.brandSub">command centre</p>
-            </div>
+        <!-- Interface 2.0: the phone's menu button, then what is on screen
+             and the profiles in use. -->
+        <button type="button" class="icon-button phone-only" id="menu-open" aria-expanded="false" aria-controls="nav"
+                aria-label="Menu" data-i18n-label="nav2.menu">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+        </button>
+        <div class="head-title">
+            <h1 class="view-title" id="view-title" data-i18n="nav2.console">Conversation</h1>
+            <p class="profiles-line" id="profiles-line" hidden></p>
         </div>
+
+        <!-- Where it works, in plain words (from the privacy mode); the pill
+             beside it speaks only when something is wrong. -->
+        <p class="net-line" id="net-line" hidden><span class="nav-system-dot" id="net-dot" aria-hidden="true"></span><span id="net-text"></span></p>
 
         <div class="pill pill-status" id="status-pill">
             <span class="dot" id="conn-dot"></span><span id="conn-text">connecting…</span>
@@ -147,19 +160,29 @@
         <div class="topbar-gap"></div>
 
         <!--
-            What it is getting through, where the clock used to be.
-
-            The machine already has a clock, at the top of the same screen, and
-            a second one told nobody anything. What is not shown anywhere else
-            is the work that happens without being asked for: a drive being
-            read a bite at a time over hours, and how much of it is left.
+            Details (interface 2.0, 06.12.2026): what is technical stays one
+            press away, not on the conversation screen by default.
         -->
-        <div class="clock" id="headline">
-            <span id="headline-what">…</span>
-            <strong id="headline-count">…</strong>
-        </div>
+        <div class="details">
+            <button type="button" class="details-toggle" id="details-toggle" aria-expanded="false" aria-controls="details-panel"
+                    data-i18n="nav2.details">Details</button>
+            <div class="details-panel" id="details-panel" hidden>
+        <!--
+                    What it is getting through, where the clock used to be.
 
-        <div class="topbar-gap"></div>
+                    The machine already has a clock, at the top of the same screen, and
+                    a second one told nobody anything. What is not shown anywhere else
+                    is the work that happens without being asked for: a drive being
+                    read a bite at a time over hours, and how much of it is left.
+                -->
+                <div class="clock" id="headline">
+                    <span id="headline-what">…</span>
+                    <strong id="headline-count">…</strong>
+                </div>
+                <p class="details-model" id="details-model"></p>
+                <button type="button" class="details-switch" id="details-steps" aria-pressed="false" data-i18n="nav2.detailsSteps">Show technical details in the steps</button>
+            </div>
+        </div>
 
         <!--
             Where it is on the ring, and the way to either side.
@@ -240,6 +263,12 @@
                 </svg>
             </div>
         </div>
+        <button type="button" class="icon-button phone-only accent" id="phone-new" data-command="new"
+                aria-label="New conversation" data-i18n-label="cc.newConversation">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+        </button>
     </header>
 
     <!--
@@ -252,74 +281,78 @@
         with no WebGL this column is the only way round, and it shows as it
         always did.
     -->
-    <nav class="nav">
+    <nav class="nav" id="nav" aria-label="Main menu" data-i18n-label="nav2.main">
+        <!-- The phone's menu screen: its own head, shown only there. -->
+        <div class="menu-head phone-only">
+            <button type="button" class="icon-button" id="menu-close" aria-label="Close the menu" data-i18n-label="nav2.closeMenu">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+            </button>
+            <span class="menu-title" data-i18n="nav2.menu">Menu</span>
+        </div>
+        <div class="brand">
+            <div class="brand-mark" aria-hidden="true">PN<div class="orb" id="orb"><span></span><span></span><span></span></div></div>
+            <div class="brand-text">
+                <p class="brand-name" id="brain-name">{{ .Name }}</p>
+                <p class="brand-sub">PN SCRIPTS</p>
+            </div>
+        </div>
+
+        <button type="button" class="nav-new" data-command="new">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span data-i18n="cc.newConversation">New conversation</span>
+        </button>
+
+        <div class="nav-primary">
         <button type="button" class="nav-item is-active" data-view="console">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                 <path d="M4 5h16v12H4z" fill="none" stroke="currentColor" stroke-width="1.6"/>
                 <path d="M8 20h8" fill="none" stroke="currentColor" stroke-width="1.6"/>
             </svg>
-            <span data-i18n="nav.console">Command centre</span>
+            <span data-i18n="nav2.console">Conversation</span>
         </button>
         <button type="button" class="nav-item" data-view="memory">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                 <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/>
                 <circle cx="12" cy="12" r="2.5" fill="currentColor"/>
             </svg>
-            <span data-i18n="nav.memory">Memory map</span>
+            <span data-i18n="nav2.memory">Memory</span>
         </button>
-        <button type="button" class="nav-item" data-view="models">
+        <!-- Documents: until its own screen (interface 2.0, a later step)
+             it opens where the documents it learns from are listed. -->
+        <button type="button" class="nav-item" data-view="documents">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" fill="none" stroke="currentColor" stroke-width="1.6"/>
-                <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M6 3h8l4 4v14H6z M14 3v4h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
             </svg>
-            <span data-i18n="nav.models">Models</span>
+            <span data-i18n="nav2.documents">Documents</span>
         </button>
-        <button type="button" class="nav-item" data-view="system">
+        <button type="button" class="nav-item" data-view="tasks">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                <path d="M5 19V9 M12 19V5 M19 19v-7" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M4 7h16M4 12h16M4 17h9" fill="none" stroke="currentColor" stroke-width="1.6"/>
             </svg>
-            <span data-i18n="nav.system">System</span>
+            <span data-i18n="nav2.day">Day and tasks</span>
+            <span class="nav-count" id="nav-tasks" hidden>0</span>
         </button>
-        <button type="button" class="nav-item" data-view="profiles">
+        <button type="button" class="nav-item" data-view="mail">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                <circle cx="8" cy="8.5" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/>
-                <circle cx="16" cy="8.5" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/>
-                <path d="M3 19c.8-3 2.7-4.6 5-4.6s4.2 1.6 5 4.6M11 19c.8-3 2.7-4.6 5-4.6s4.2 1.6 5 4.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M3.5 6.5l8.5 6.5 8.5-6.5" fill="none" stroke="currentColor" stroke-width="1.6"
+                      stroke-linejoin="round"/>
             </svg>
-            <span data-i18n="nav.profiles">Profiles</span>
+            <span data-i18n="nav.mail">Mail</span>
+            <span class="nav-count" id="nav-mail" hidden>0</span>
         </button>
-        <button type="button" class="nav-item" data-view="programs">
+        <button type="button" class="nav-item" id="nav-code" data-view="programs">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                 <rect x="4" y="4" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
                 <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
                 <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
                 <path d="M16.75 13.5v6.5 M13.5 16.75h6.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
             </svg>
-            <span data-i18n="nav.programs">Programs</span>
-        </button>
-        <button type="button" class="nav-item" data-view="operations">
-            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                <path d="M3 17l4-6 4 3 4-8 6 11" fill="none" stroke="currentColor" stroke-width="1.7"
-                      stroke-linejoin="round" stroke-linecap="round"/>
-            </svg>
-            <span data-i18n="nav.operations">Operations</span>
-        </button>
-        <button type="button" class="nav-item" data-view="updates">
-            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                <path d="M12 4v9M12 4l-3.5 3.5M12 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
-                <path d="M4 15v3a2 2 0 002 2h12a2 2 0 002-2v-3" fill="none" stroke="currentColor" stroke-width="1.6"/>
-            </svg>
-            <span data-i18n="nav.updates">What it runs on</span>
-            <!--
-                Noticed without going looking.
-
-                An update nobody is told about is an update nobody installs,
-                and the honest place to say so is beside the page that does
-                something about it. A number rather than a dot: "three things
-                are out of date" is a decision, "there are updates" is a badge
-                people learn to ignore.
-            -->
-            <span class="nav-count" id="nav-upkeep" hidden>0</span>
+            <span data-i18n="nav2.code">Code</span>
         </button>
         <!--
             Work that outlives the sentence that asked for it.
@@ -345,10 +378,65 @@
                 <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/>
                 <path d="M12 2v2M12 20v2M2 12h2M20 12h2" stroke="currentColor" stroke-width="1.6"/>
             </svg>
-            <span data-i18n="nav.room">The room</span>
+            <span data-i18n="nav2.routines">Automatic tasks</span>
             <span class="nav-count" id="nav-room" hidden>0</span>
         </button>
+        <button type="button" class="nav-item" data-view="profiles">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <circle cx="8" cy="8.5" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <circle cx="16" cy="8.5" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M3 19c.8-3 2.7-4.6 5-4.6s4.2 1.6 5 4.6M11 19c.8-3 2.7-4.6 5-4.6s4.2 1.6 5 4.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
+            <span data-i18n="nav2.profilesItem">Profiles</span>
+        </button>
+        <button type="button" class="nav-item" data-view="system">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M5 19V9 M12 19V5 M19 19v-7" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            </svg>
+            <span data-i18n="nav.system">System</span>
+        </button>
+        <button type="button" class="nav-item" data-view="models">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
+            <span data-i18n="nav2.settings">Settings</span>
+        </button>
+        </div>
 
+        <!-- Everything else the program has, one press away until each finds
+             its place in the nine sections (interface 2.0, later steps). -->
+        <button type="button" class="nav-more-toggle" id="nav-more-toggle" aria-expanded="false" aria-controls="nav-more">
+            <span data-i18n="nav2.more">More sections</span>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+        </button>
+        <div class="nav-more" id="nav-more" hidden>
+        <button type="button" class="nav-item" data-view="operations">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M3 17l4-6 4 3 4-8 6 11" fill="none" stroke="currentColor" stroke-width="1.7"
+                      stroke-linejoin="round" stroke-linecap="round"/>
+            </svg>
+            <span data-i18n="nav.operations">Operations</span>
+        </button>
+        <button type="button" class="nav-item" data-view="updates">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M12 4v9M12 4l-3.5 3.5M12 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M4 15v3a2 2 0 002 2h12a2 2 0 002-2v-3" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
+            <span data-i18n="nav.updates">What it runs on</span>
+            <!--
+                Noticed without going looking.
+
+                An update nobody is told about is an update nobody installs,
+                and the honest place to say so is beside the page that does
+                something about it. A number rather than a dot: "three things
+                are out of date" is a decision, "there are updates" is a badge
+                people learn to ignore.
+            -->
+            <span class="nav-count" id="nav-upkeep" hidden>0</span>
+        </button>
         <!--
             The two things somebody writes rather than the program works out.
 
@@ -408,13 +496,6 @@
             </svg>
             <span data-i18n="nav.organisation">Organisation</span>
         </button>
-        <button type="button" class="nav-item" data-view="tasks">
-            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                <path d="M4 7h16M4 12h16M4 17h9" fill="none" stroke="currentColor" stroke-width="1.6"/>
-            </svg>
-            <span data-i18n="nav.tasks">Tasks</span>
-            <span class="nav-count" id="nav-tasks" hidden>0</span>
-        </button>
         <!--
             What it did and why: every call, with the request behind it, who
             acted, the model and why, and whether anything left the machine.
@@ -433,15 +514,6 @@
                       stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             <span data-i18n="nav.plan">Plan</span>
-        </button>
-        <button type="button" class="nav-item" data-view="mail">
-            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                <rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
-                <path d="M3.5 6.5l8.5 6.5 8.5-6.5" fill="none" stroke="currentColor" stroke-width="1.6"
-                      stroke-linejoin="round"/>
-            </svg>
-            <span data-i18n="nav.mail">Mail</span>
-            <span class="nav-count" id="nav-mail" hidden>0</span>
         </button>
         <!--
             Customers: replies to a business's customers from its own answer
@@ -602,6 +674,25 @@
             </svg>
             <span data-i18n="nav.control">Control</span>
         </button>
+        </div>
+
+        <div class="nav-convs">
+            <span class="nav-label" data-i18n="cc.conversations">Conversations</span>
+            <label class="sr-only" for="conv-search" data-i18n="nav2.searchLabel">Search the conversations</label>
+            <input type="search" id="conv-search" autocomplete="off" placeholder="Search the conversations…" data-i18n-placeholder="nav2.search">
+            <div class="thinking-now" id="thinking-now" hidden>
+                <span class="thinking-dot" aria-hidden="true"></span>
+                <span id="thinking-now-text" data-i18n="cc.thinking">Thinking</span>
+                <span class="thinking-clock" id="thinking-now-clock"></span>
+            </div>
+            <div id="history-rows" class="rows"></div>
+            <p class="activity-empty" id="history-empty" data-i18n="cc.nothingSaid">Nothing said yet.</p>
+        </div>
+
+        <div class="nav-system" id="nav-system">
+            <span class="nav-system-line"><span class="nav-system-dot" id="nav-privacy-dot" aria-hidden="true"></span><span id="nav-privacy">…</span></span>
+            <span class="nav-system-note" id="nav-privacy-note"></span>
+        </div>
     </nav>
 
     <main class="main">
@@ -634,7 +725,12 @@
                      occupying the best position on the page while the thing
                      that changes every few seconds had nowhere to appear. -->
                 <div class="card" data-area="core">
-                    <h2 data-i18n="cc.doingNow">Doing now</h2>
+                    <div class="steps-head">
+                        <h2 data-i18n="cc.stepsTitle">Steps</h2>
+                        <button type="button" class="talk-action stop-action" id="stop-now" hidden>
+            <span class="row-icon">■</span><span data-i18n="cc.stop">Stop</span>
+        </button>
+                    </div>
                     <!--
                         One line saying whether it is working on something.
 
@@ -670,30 +766,6 @@
                     <div class="core-caption">
                         <p class="core-title" id="core-title">{{ .Name }}</p>
                         <p class="core-sub" id="core-sub">…</p>
-                    </div>
-                </div>
-
-                <div class="card" data-area="activity">
-                    <h2 data-i18n="cc.activity">Activity</h2>
-                    <!--
-                        Two writers, one each.
-
-                        This was a single empty div that both feed.js and
-                        console.js drew into, and console.js began by clearing
-                        it — so every three seconds it deleted the running
-                        background job, and feed.js put it back a second and a
-                        half later. That is the flicker, and it is also how a
-                        job came to sit above the words "Nothing yet.": the
-                        panel was empty as far as the half that wrote them was
-                        concerned.
-
-                        Now each owns a box, and the empty note belongs to
-                        neither — it answers a question about both.
-                    -->
-                    <div id="activity" class="activity">
-                        <div id="activity-jobs" class="jobs" hidden></div>
-                        <div id="activity-items"></div>
-                        <p class="activity-empty" id="activity-empty" data-i18n="cc.nothingYet">Nothing yet.</p>
                     </div>
                 </div>
 
@@ -753,125 +825,22 @@
                     <span id="lesson-count" hidden>0</span>
                 </div>
 
-                <!--
-                    Where the quick commands were.
-                    Four buttons for things reachable from the rail beside them
-                    is not what that space is for; what was said before, and
-                    what the brain is doing right now, is.
-                -->
-                <div class="card" data-area="knows">
-                    <h2 data-i18n="cc.conversations">Conversations</h2>
-                    <div class="thinking-now" id="thinking-now" hidden>
-                        <span class="thinking-dot" aria-hidden="true"></span>
-                        <span id="thinking-now-text" data-i18n="cc.thinking">Thinking</span>
-                        <span class="thinking-clock" id="thinking-now-clock"></span>
-                    </div>
-                    <div id="history-rows" class="rows"></div>
-                    <p class="activity-empty" id="history-empty" data-i18n="cc.nothingSaid">Nothing said yet.</p>
-                </div>
-
-                <!-- Row three: the measurements. -->
-                <!-- Keeps its own colours: the gauges mean load, not status, and
-                     tinting them by what the brain is doing would make a busy
-                     processor look like a state of the conversation. -->
-                <div class="card card-measured" data-area="monitor">
-                    <h2 data-i18n="cc.monitor">System monitor</h2>
-                    <div class="gauges">
-                        <div class="gauge">
-                            <svg viewBox="0 0 44 44" aria-hidden="true">
-                                <circle class="gauge-track" cx="22" cy="22" r="18"/>
-                                <circle class="gauge-fill" id="gauge-cpu" cx="22" cy="22" r="18"/>
-                            </svg>
-                            <span class="gauge-value" id="cpu-value">…</span>
-                            <span class="gauge-label" data-i18n="cc.gauge.cpu">cpu</span>
-                        </div>
-                        <div class="gauge">
-                            <svg viewBox="0 0 44 44" aria-hidden="true">
-                                <circle class="gauge-track" cx="22" cy="22" r="18"/>
-                                <circle class="gauge-fill" id="gauge-ram" cx="22" cy="22" r="18"/>
-                            </svg>
-                            <span class="gauge-value" id="ram-value">…</span>
-                            <span class="gauge-label" data-i18n="cc.gauge.memory">memory</span>
-                        </div>
-                        <div class="gauge">
-                            <svg viewBox="0 0 44 44" aria-hidden="true">
-                                <circle class="gauge-track" cx="22" cy="22" r="18"/>
-                                <circle class="gauge-fill" id="gauge-disk" cx="22" cy="22" r="18"/>
-                            </svg>
-                            <span class="gauge-value" id="disk-value">…</span>
-                            <span class="gauge-label" data-i18n="cc.gauge.disk">disk</span>
-                        </div>
-                    </div>
-                    <p class="note tiny" id="machine-note"></p>
-                    <!--
-                        The way through to the detail, on the panel the question
-                        starts at.
-
-                        Three dials answer "is it busy". The next question is
-                        always "with what" — which core, which card, which
-                        process — and until now the only answer was a terminal.
-                    -->
-                    <button type="button" class="model-action card-corner" data-view="operations" data-i18n="cc.everything">
-                        Everything it is doing
-                    </button>
-                </div>
-
-                <div class="card" data-area="commands">
-                    <h2 data-i18n="cc.whatItKnows">What it knows</h2>
-                    <!--
-                        Outside the grid below, not inside it.
-
-                        .insight is two columns — bars, then figures — so a
-                        third child took the first cell and pushed the bars into
-                        the second column and the figures onto a row of their
-                        own. The note belongs to the whole panel anyway, which
-                        is where it now sits.
-
-                        It is here because the bars say where memories came from
-                        while the figures count different things entirely, and
-                        both used the word "conversation" two inches apart: four
-                        memories learned from conversations beside two
-                        conversation threads, the same word meaning neither the
-                        same thing nor the same number.
-                    -->
-                    <p class="insight-note" data-i18n="cc.byWhere">What it remembers, by where it learned it</p>
-                    <div class="insight">
-                        <div class="bars" id="category-breakdown"></div>
-                        <div class="insight-figures">
-                            <div><span class="figure" id="fig-facts">…</span><span class="figure-label" data-i18n="cc.memories">memories</span></div>
-                            <div><span class="figure" id="fig-convos">…</span><span class="figure-label" data-i18n="cc.threads">threads</span></div>
-                            <!--
-                                "Awaiting review" was here, and does not belong
-                                in a panel called What it knows: the queue is
-                                the exact opposite, the things it has not been
-                                allowed to know. It was also the biggest number
-                                on the panel, so the eye read 9197 as the size
-                                of its memory.
-
-                                It has two homes already — the badge on Waiting
-                                for you, which is where the decision is made,
-                                and the footer, which is where the standing
-                                figures live.
-                            -->
-                        </div>
-                    </div>
-                    <!--
-                        The way to the map of it. With the stage (the world the
-                        panels stand in) there is no column of places, and the
-                        memory map has no place on the ring of its own — it grows
-                        inside this view — so it had no way in at all: the entry
-                        was in the column the stage hides.
-                    -->
-                    <button type="button" class="model-action card-corner" data-view="memory" data-i18n="cc.seeMap">
-                        See the memory map
-                    </button>
-                </div>
-
             </div>
         </section>
 
         <section class="view" data-view="models" hidden>
             <div class="view-inner">
+                <!-- How it looks, on this device (theme.js). -->
+                <div class="card" id="look-card">
+                    <h2 data-i18n="look.title">Appearance</h2>
+                    <span class="look-label" id="look-theme-label" data-i18n="look.theme">Theme</span>
+                    <div class="segmented" role="group" aria-labelledby="look-theme-label">
+                        <button type="button" data-theme-choice="light" aria-pressed="false" data-i18n="look.light">Light</button>
+                        <button type="button" data-theme-choice="dark" aria-pressed="false" data-i18n="look.dark">Dark</button>
+                        <button type="button" data-theme-choice="system" aria-pressed="false" data-i18n="look.system">As the system</button>
+                    </div>
+                    <p class="note" data-i18n="look.note">Kept on this device. Both themes have the same light effects.</p>
+                </div>
                 <div class="card">
                     <h2 data-i18n="mdl.here">Models on this machine</h2>
                     <p class="note" id="models-note"></p>
@@ -1041,6 +1010,129 @@
 
         <section class="view" data-view="system" hidden>
             <div class="view-inner view-grid">
+                <!-- From the command centre (interface 2.0): the conversation
+                     screen keeps only the conversation. -->
+                <div class="card" data-area="activity">
+                    <h2 data-i18n="cc.activity">Activity</h2>
+                    <!--
+                        Two writers, one each.
+
+                        This was a single empty div that both feed.js and
+                        console.js drew into, and console.js began by clearing
+                        it — so every three seconds it deleted the running
+                        background job, and feed.js put it back a second and a
+                        half later. That is the flicker, and it is also how a
+                        job came to sit above the words "Nothing yet.": the
+                        panel was empty as far as the half that wrote them was
+                        concerned.
+
+                        Now each owns a box, and the empty note belongs to
+                        neither — it answers a question about both.
+                    -->
+                    <div id="activity" class="activity">
+                        <div id="activity-jobs" class="jobs" hidden></div>
+                        <div id="activity-items"></div>
+                        <p class="activity-empty" id="activity-empty" data-i18n="cc.nothingYet">Nothing yet.</p>
+                    </div>
+                </div>
+
+                <!-- Row three: the measurements. -->
+                <!-- Keeps its own colours: the gauges mean load, not status, and
+                     tinting them by what the brain is doing would make a busy
+                     processor look like a state of the conversation. -->
+                <div class="card card-measured" data-area="monitor">
+                    <h2 data-i18n="cc.monitor">System monitor</h2>
+                    <div class="gauges">
+                        <div class="gauge">
+                            <svg viewBox="0 0 44 44" aria-hidden="true">
+                                <circle class="gauge-track" cx="22" cy="22" r="18"/>
+                                <circle class="gauge-fill" id="gauge-cpu" cx="22" cy="22" r="18"/>
+                            </svg>
+                            <span class="gauge-value" id="cpu-value">…</span>
+                            <span class="gauge-label" data-i18n="cc.gauge.cpu">cpu</span>
+                        </div>
+                        <div class="gauge">
+                            <svg viewBox="0 0 44 44" aria-hidden="true">
+                                <circle class="gauge-track" cx="22" cy="22" r="18"/>
+                                <circle class="gauge-fill" id="gauge-ram" cx="22" cy="22" r="18"/>
+                            </svg>
+                            <span class="gauge-value" id="ram-value">…</span>
+                            <span class="gauge-label" data-i18n="cc.gauge.memory">memory</span>
+                        </div>
+                        <div class="gauge">
+                            <svg viewBox="0 0 44 44" aria-hidden="true">
+                                <circle class="gauge-track" cx="22" cy="22" r="18"/>
+                                <circle class="gauge-fill" id="gauge-disk" cx="22" cy="22" r="18"/>
+                            </svg>
+                            <span class="gauge-value" id="disk-value">…</span>
+                            <span class="gauge-label" data-i18n="cc.gauge.disk">disk</span>
+                        </div>
+                    </div>
+                    <p class="note tiny" id="machine-note"></p>
+                    <!--
+                        The way through to the detail, on the panel the question
+                        starts at.
+
+                        Three dials answer "is it busy". The next question is
+                        always "with what" — which core, which card, which
+                        process — and until now the only answer was a terminal.
+                    -->
+                    <button type="button" class="model-action card-corner" data-view="operations" data-i18n="cc.everything">
+                        Everything it is doing
+                    </button>
+                </div>
+
+                <div class="card" data-area="commands">
+                    <h2 data-i18n="cc.whatItKnows">What it knows</h2>
+                    <!--
+                        Outside the grid below, not inside it.
+
+                        .insight is two columns — bars, then figures — so a
+                        third child took the first cell and pushed the bars into
+                        the second column and the figures onto a row of their
+                        own. The note belongs to the whole panel anyway, which
+                        is where it now sits.
+
+                        It is here because the bars say where memories came from
+                        while the figures count different things entirely, and
+                        both used the word "conversation" two inches apart: four
+                        memories learned from conversations beside two
+                        conversation threads, the same word meaning neither the
+                        same thing nor the same number.
+                    -->
+                    <p class="insight-note" data-i18n="cc.byWhere">What it remembers, by where it learned it</p>
+                    <div class="insight">
+                        <div class="bars" id="category-breakdown"></div>
+                        <div class="insight-figures">
+                            <div><span class="figure" id="fig-facts">…</span><span class="figure-label" data-i18n="cc.memories">memories</span></div>
+                            <div><span class="figure" id="fig-convos">…</span><span class="figure-label" data-i18n="cc.threads">threads</span></div>
+                            <!--
+                                "Awaiting review" was here, and does not belong
+                                in a panel called What it knows: the queue is
+                                the exact opposite, the things it has not been
+                                allowed to know. It was also the biggest number
+                                on the panel, so the eye read 9197 as the size
+                                of its memory.
+
+                                It has two homes already — the badge on Waiting
+                                for you, which is where the decision is made,
+                                and the footer, which is where the standing
+                                figures live.
+                            -->
+                        </div>
+                    </div>
+                    <!--
+                        The way to the map of it. With the stage (the world the
+                        panels stand in) there is no column of places, and the
+                        memory map has no place on the ring of its own — it grows
+                        inside this view — so it had no way in at all: the entry
+                        was in the column the stage hides.
+                    -->
+                    <button type="button" class="model-action card-corner" data-view="memory" data-i18n="cc.seeMap">
+                        See the memory map
+                    </button>
+                </div>
+
                 <div class="card">
                     <h2 data-i18n="sys.settings">Settings</h2>
                     <form id="settings-form">
@@ -3760,19 +3852,7 @@
                     from the button they are looking at.
                 -->
                 <p class="voice-hint" id="voice-status"></p>
-                <button type="button" id="talk" hidden aria-pressed="false"
-                        aria-label="Talk to the assistant" data-i18n-label="cc.talkLabel"
-                        title="Talk instead of typing. It listens until you stop, answers aloud, and listens again."
-                        data-i18n-title="cc.talkTitle">
-                    <span class="talk-ring" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="20" height="20">
-                            <rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/>
-                            <path d="M5 11a7 7 0 0014 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.7"/>
-                        </svg>
-                    </span>
-                    <span class="talk-dot" aria-hidden="true"></span>
-                    <span id="talk-label" data-i18n="cc.status.idle">Talk</span>
-                </button>
+<!-- The talk button is in the composer (interface 2.0). -->
             </section>
 
             <button type="button" class="focus-button" id="focus-button"
@@ -3789,30 +3869,83 @@
             <canvas id="wave-left" class="wave" aria-hidden="true"></canvas>
 
             <form class="composer" id="composer" autocomplete="off">
+                <!--
+                    Attaching (interface 2.0): a file on this computer, named
+                    by its full path, goes with the message so the assistant
+                    reads it from where it is. Nothing is copied or uploaded.
+                -->
+                <div class="attach-row" id="attach-row" hidden>
+                    <label class="sr-only" for="attach-path" data-i18n="att.label">Full path of a file on this computer</label>
+                    <input type="text" id="attach-path" autocomplete="off" spellcheck="false"
+                           placeholder="Full path of a file on this computer" data-i18n-placeholder="att.label">
+                    <button type="button" class="comp-text" id="attach-add" data-i18n="att.add">Attach</button>
+                    <button type="button" class="comp-text quiet" id="attach-cancel" data-i18n="att.cancel">Cancel</button>
+                    <p class="attach-said" id="attach-said" role="alert" hidden></p>
+                </div>
+                <div class="attached" id="attached" hidden></div>
                 <textarea id="input" rows="1" placeholder="Say something…" aria-label="Message" data-i18n-placeholder="cc.inputPlaceholder" data-i18n-label="cc.inputLabel"></textarea>
-                <button type="submit" id="send" aria-label="Send" data-i18n-label="cc.send">
-                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                        <path d="M3 12l18-9-9 18-2-7-7-2z" fill="currentColor"/>
-                    </svg>
-                </button>
+                <div class="composer-row">
+                    <button type="button" class="comp-btn" id="attach" aria-expanded="false" aria-controls="attach-row"
+                            aria-label="Attach a file" data-i18n-label="att.button">
+                        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                            <path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                    <button type="button" class="comp-chip" id="profiles-chip" data-view="profiles" hidden></button>
+                    <span class="composer-gap"></span>
+                    <button type="button" id="talk" hidden aria-pressed="false"
+                                aria-label="Talk to the assistant" data-i18n-label="cc.talkLabel"
+                                title="Talk instead of typing. It listens until you stop, answers aloud, and listens again."
+                                data-i18n-title="cc.talkTitle">
+                            <span class="talk-ring" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" width="20" height="20">
+                                    <rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/>
+                                    <path d="M5 11a7 7 0 0014 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.7"/>
+                                </svg>
+                            </span>
+                            <span class="talk-dot" aria-hidden="true"></span>
+                            <span id="talk-label" data-i18n="cc.status.idle">Talk</span>
+                        </button>
+                    <button type="submit" id="send" aria-label="Send" data-i18n-label="cc.send">
+                        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                            <path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+                </div>
             </form>
 
             <canvas id="wave-right" class="wave" aria-hidden="true"></canvas>
         </div>
 
-        <!-- Shown only while it is talking or working. A control that is always
-             there is one more thing to read past; a control that appears at the
-             moment it becomes useful reads as an offer. -->
-        <button type="button" class="talk-action stop-action" id="stop-now" hidden>
-            <span class="row-icon">■</span><span data-i18n="cc.stop">Stop</span>
-        </button>
-
+        <!-- The Stop button is on the steps card now (interface 2.0); shown
+             only while it is talking or working. -->
         <button type="button" class="talk-action" id="new-conversation">
             <span class="row-icon">+</span><span data-i18n="cc.newConversation">New conversation</span>
         </button>
 
         <p class="hint" data-i18n="cc.hint">Reads run on their own. Anything that changes something waits for you.</p>
     </footer>
+
+    <!-- The phone's four places at the foot of the screen (interface 2.0). -->
+    <nav class="tabbar phone-only" aria-label="Sections" data-i18n-label="nav2.sections">
+        <button type="button" class="tab-item" data-view="console" data-i18n="nav2.console">Conversation</button>
+        <button type="button" class="tab-item" data-view="tasks" data-i18n="nav2.day1">Day</button>
+        <button type="button" class="tab-item" data-view="documents" data-i18n="nav2.documents">Documents</button>
+        <button type="button" class="tab-item" data-view="memory" data-i18n="nav2.memory">Memory</button>
+    </nav>
+
+    <!--
+        Beside the conversation (interface 2.0): what the last answer was
+        built from, numbered as it cites. The same sources stay under the
+        answer itself, where a phone shows them.
+    -->
+    <aside class="conv-aside" id="conv-aside" aria-label="Sources" data-i18n-label="sources.title">
+        <section class="aside-block">
+            <h2 class="nav-label" data-i18n="aside.sources">Sources</h2>
+            <div class="aside-sources" id="aside-sources"></div>
+            <p class="aside-empty" id="aside-sources-empty" data-i18n="aside.noSources">The documents and pages an answer is built from appear here, numbered as it cites them.</p>
+        </section>
+    </aside>
 
 </div>
 
@@ -3902,6 +4035,7 @@
 <script src="/js/upkeep.js"></script>
 <script src="/js/extras.js"></script>
 <script src="/js/profiles.js"></script>
+<script src="/js/shell.js"></script>
 <script src="/js/history.js"></script>
 <script src="/js/copies.js"></script>
 <script src="/js/places.js"></script>

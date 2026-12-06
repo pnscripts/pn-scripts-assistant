@@ -11,6 +11,21 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Interface 2.0, first part: light and dark, a column of sections, the
+  conversation with its sources.** Light, dark or as the system says, chosen
+  in Settings and kept on each device; both have the same lit look. A column
+  of sections (Conversation, Memory, Documents, Day and tasks, Mail, Code,
+  Automatic tasks, Profiles, System, Settings) with every other page one
+  press away under More sections, your conversations with a search, and
+  whether it works without the internet. The conversation shows the steps
+  of an answer while it works with Stop beside them, numbers that lead to
+  each source, and the sources of the last answer beside it. A question
+  waiting for you says whether what it asks can be undone. Attach a file by
+  its full path from the message box. Technical details (the model, the
+  words it read) are under Details. On a phone: a menu screen, and
+  Conversation, Day, Documents and Memory at the foot of the screen. The
+  world of panels is no longer started; the old command centre's measures
+  are on System.
 - **Profiles: say what you use it for, several at once.** Thirty profiles in
   five groups (work, tech, learning, creative, home and personal), or
   everything. Chosen at the first start, on the new Profiles page (with a

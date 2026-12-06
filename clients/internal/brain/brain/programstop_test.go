@@ -366,3 +366,28 @@ func TestAYesDoesNotOutliveANeverOrARemoval(t *testing.T) {
 		t.Fatalf("approved for a program removed while it waited: %v (ran %d)", err, *ran)
 	}
 }
+
+// The card says whether what it asks for can be taken back (interface 2.0):
+// a file this program writes can, a command that deletes cannot, and
+// for anything else it says nothing.
+func TestApprovalCardsSayWhetherItCanBeTakenBack(t *testing.T) {
+	b, _ := demoBrain(t)
+
+	write, _ := b.DB.RecordInvocation(0, "write_file", `{"path":"/tmp/zz-new.txt","content":"x"}`, "Write a file", string(tools.Mutating))
+	mail, _ := b.DB.RecordInvocation(0, "run_command", `{"argv":["rm","-rf","/tmp/zz-gone"]}`, "Delete a folder", string(tools.Mutating))
+	other, _ := b.DB.RecordInvocation(0, "remember", `{"what":"x"}`, "Remember x", string(tools.Mutating))
+
+	cards, err := b.ApprovalCards()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	said := map[int64]string{}
+	for _, c := range cards {
+		said[c.ID] = c.TakenBack
+	}
+
+	if said[write] != tools.Undone || said[mail] != tools.NotUndone || said[other] != "" {
+		t.Errorf("taken back: write %q, mail %q, remember %q; want yes, no and nothing", said[write], said[mail], said[other])
+	}
+}

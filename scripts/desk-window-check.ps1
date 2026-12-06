@@ -83,7 +83,8 @@ for ($i = 0; $i -lt 60 -and $null -eq $window; $i++) {
 if ($null -eq $window) { Fail 'the program has no window' }
 Write-Output "window: $($window.Current.Name)"
 
-# 3. A person goes to Programs with the next arrow, as the page offers it.
+# 3. A person goes to Programs: "Code" in the column of sections (interface
+#    2.0, 06.12.2026; the stage and its next arrow are no longer started).
 #    A fresh brain first asks which profiles to use (1.6.0) and the page
 #    behind that question is inert, so its arrow is not in the tree: the
 #    person answers "I will choose later" first, as on any first start.
@@ -110,7 +111,7 @@ for ($i = 0; $i -lt 90 -and $null -eq $box; $i++) {
         continue
     }
 
-    if ($null -eq $next) { $next = Find-ById $window 'stage-next' }
+    if ($null -eq $next) { $next = Find-ById $window 'nav-code' }
     if ($null -ne $next -and ($i % 2) -eq 0) {
         try { $next.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { $next = $null }
     }

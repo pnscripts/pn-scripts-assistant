@@ -130,6 +130,11 @@ type ApprovalCard struct {
 	// handleDecision). Set by the server for that reader only; the page
 	// shows a line in place of the buttons.
 	AtTheComputerOnly bool `json:"at_the_computer_only,omitempty"`
+
+	// TakenBack is whether what it asks for can be taken back afterwards:
+	// "yes", "no" or empty when the program does not know (tools.TakenBack).
+	// The card says it in a word beside the question.
+	TakenBack string `json:"taken_back,omitempty"`
 }
 
 // AnsweredAtTheComputerOnly is whether a card belongs to the assistant's own
@@ -169,10 +174,12 @@ func (b *Brain) ApprovalCards() ([]ApprovalCard, error) {
 			}
 		}
 
-		if stopped {
-			if tool, ok := b.Agent.Registry.Get(inv.Tool); ok && tools.UsesOtherPrograms(tool) {
+		if tool, ok := b.Agent.Registry.Get(inv.Tool); ok {
+			if stopped && tools.UsesOtherPrograms(tool) {
 				card.Stopped = true
 			}
+
+			card.TakenBack = tools.TakenBack(tool, json.RawMessage(inv.Arguments))
 		}
 
 		cards = append(cards, card)

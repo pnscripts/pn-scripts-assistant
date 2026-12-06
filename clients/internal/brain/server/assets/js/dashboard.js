@@ -136,7 +136,10 @@
 
     function show(name) {
         const focusMap = name === 'memory';
-        const view = focusMap ? 'console' : name;
+        // Documents (interface 2.0) opens where the documents it learns
+        // from are listed, until it has a screen of its own.
+        const documents = name === 'documents';
+        const view = focusMap ? 'console' : documents ? 'system' : name;
 
         if (dash) {
             dash.classList.toggle('focus-map', focusMap);
@@ -150,6 +153,19 @@
 
         for (const item of navItems) {
             item.classList.toggle('is-active', item.dataset.view === name);
+
+            if (item.dataset.view === name) item.setAttribute('aria-current', 'page');
+            else item.removeAttribute('aria-current');
+        }
+
+        // The phone's tabs, the title and the shell (shell.js).
+        if (window.pnShell) window.pnShell.shown(name, view);
+
+        if (documents) {
+            const places = document.getElementById('places');
+            const card = places && places.closest('.card');
+
+            if (card) requestAnimationFrame(() => card.scrollIntoView({ block: 'start' }));
         }
 
         // A canvas in a hidden card has no size, and gets none back on its own
@@ -207,6 +223,8 @@
     for (const button of document.querySelectorAll('button[data-view]:not(.nav-item)')) {
         button.addEventListener('click', () => show(button.dataset.view));
     }
+
+    window.pnShow = show;
 
     const bell = el('bell');
 
@@ -641,6 +659,9 @@
     };
 
     function renderStatus(status) {
+        // The shell's own lines read the same answer (shell.js): no second poll.
+        window.dispatchEvent(new CustomEvent('pn-status', { detail: status }));
+
         const memory = status.memory || {};
         const storage = status.storage || {};
         const waiting = memory.pending_lessons ?? 0;

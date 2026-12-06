@@ -12,7 +12,6 @@
 
 import { startCore } from './core3d.js';
 import { startMemoryMap } from './memorymap3d.js';
-import { startStage } from '/stage/stage.js';
 import { signals } from './signals.js';
 
 /*
@@ -34,51 +33,13 @@ for (const start of [startCore, startMemoryMap]) {
 /* ---------- the stage ---------- */
 
 /*
- * Every view stands in the world, in the order the column lists them.
- *
- * So the panel beside this one on the ring is the entry beside this one in the
- * column, and turning to it is a short turn. The memory map has an entry and
- * no view of its own — it grows inside the command centre — so it takes no
- * place on the ring.
+ * Not started since interface 2.0 (06.12.2026): the column of sections is
+ * the way round on every machine, as the approved design draws it, and a
+ * world of panels behind it would only cost frames. The stage's code stays
+ * (setup's page shares its three.js); this page no longer starts it, and
+ * the lines below that speak to it do nothing.
  */
-const entryOf = new Map();
-
-for (const item of document.querySelectorAll('.nav-item[data-view]')) {
-    const view = document.querySelector(`section.view[data-view="${item.dataset.view}"]`);
-
-    if (view && !entryOf.has(view)) entryOf.set(view, item);
-}
-
-function statusColour() {
-    const status = document.documentElement.dataset.status || 'idle';
-
-    return getComputedStyle(document.documentElement).getPropertyValue(`--status-${status}`).trim();
-}
-
-const stage = startStage({
-    frame: document.querySelector('.main'),
-    panels: [...entryOf.keys()],
-    fill: true,
-    title: (view) => entryOf.get(view)?.querySelector('span')?.textContent.trim() || view.dataset.view,
-    count: (view) => {
-        const badge = entryOf.get(view)?.querySelector('.nav-count');
-
-        return badge && !badge.hidden && badge.textContent.trim() !== '0' ? badge.textContent.trim() : '';
-    },
-    icon: (view) => entryOf.get(view)?.querySelector('svg'),
-    go: (view) => entryOf.get(view)?.click(),
-    // The light in the middle is the brain's status colour and the measured
-    // sound level: the same two readings the core draws, from the same place.
-    pulse: () => ({ colour: statusColour(), level: signals.level }),
-    hint: () => (window.pnT ? window.pnT('stage.hint') : ''),
-    button: document.getElementById('stage-overview'),
-    turner: {
-        root: document.getElementById('stage-turner'),
-        prev: document.getElementById('stage-prev'),
-        here: document.getElementById('stage-here'),
-        next: document.getElementById('stage-next'),
-    },
-});
+const stage = null;
 
 // The name on the bar is the page's own word for the panel, and the page's
 // language can arrive after the first drawing: said again when it changes.

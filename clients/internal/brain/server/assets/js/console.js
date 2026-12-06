@@ -211,6 +211,56 @@ function renderSources(sources) {
 }
 
 /*
+ * "[2]" in an answer that cites, as a mark: pressing it opens the list of
+ * sources under the answer and shows that one (and the one beside the
+ * conversation lights up). Only numbers that are sources become marks; the
+ * rest of the text stays exactly as written.
+ */
+function citeMarks(body, sources) {
+    const known = new Set(sources.map((s) => String(s.n)));
+    const text = body.textContent;
+    const parts = text.split(/\[(\d{1,3})\]/);
+
+    if (parts.length < 3) return;
+
+    body.textContent = '';
+
+    parts.forEach((part, i) => {
+        if (i % 2 === 0) {
+            if (part) body.appendChild(document.createTextNode(part));
+
+            return;
+        }
+
+        if (!known.has(part)) {
+            body.appendChild(document.createTextNode(`[${part}]`));
+
+            return;
+        }
+
+        const mark = document.createElement('button');
+        mark.type = 'button';
+        mark.className = 'cite-mark';
+        mark.textContent = part.padStart(2, '0');
+        mark.setAttribute('aria-label', words('sources.mark', { n: part }));
+        mark.addEventListener('click', () => {
+            const box = body.parentNode && body.parentNode.querySelector('details.sources');
+
+            if (box) {
+                box.open = true;
+
+                const item = [...box.querySelectorAll('.source')].find((li) => li.querySelector('.source-n')?.textContent === `[${part}]`);
+
+                if (item) item.scrollIntoView({ block: 'nearest' });
+            }
+
+            if (window.pnShell) window.pnShell.lightSource(part);
+        });
+        body.appendChild(mark);
+    });
+}
+
+/*
  * Opening a source: on this machine the program hands it to the system's own
  * browser or file manager (the window cannot follow a link itself); from
  * another device an address opens in that device's browser, and a file — which
@@ -231,6 +281,9 @@ function openSource(where, web, button) {
     });
 }
 
+// The sources beside the conversation open the same way (shell.js).
+window.pnOpenSource = openSource;
+
 function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps = [], answers = true, sources = [] } = {}) {
     clearBoot();
 
@@ -249,6 +302,10 @@ function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps =
     // script running in this console.
     body.textContent = text;
     wrap.appendChild(body);
+
+    // The numbers an answer cites, as marks that lead to their source
+    // (interface 2.0): still text nodes and spans, never markup.
+    if (sources && sources.length && cssClass.includes('brain')) citeMarks(body, sources);
 
     /*
      * Steps when there are any, chips otherwise.
@@ -281,6 +338,9 @@ function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps =
     if (sources && sources.length) {
         sourcesBox = renderSources(sources);
         wrap.appendChild(sourcesBox);
+
+        // And beside the conversation, the last answer's (shell.js).
+        if (window.pnShell) window.pnShell.sources(sources);
     }
 
     /*
@@ -786,6 +846,8 @@ window.brainCommands = {
         const transcript = el('transcript');
 
         if (transcript) transcript.innerHTML = '';
+
+        if (window.pnShell) window.pnShell.sources([]);
 
         addMessage(state.brainName, words('cc.newConversationSaid'),
             { cssClass: 'brain' });
@@ -1575,6 +1637,13 @@ async function refreshApprovals() {
             else summary.prepend(by);
         }
 
+        /*
+         * The card's head (interface 2.0): that it waits for you, and in a
+         * word whether what it asks for can be taken back. Said only when
+         * the server knows (tools.TakenBack); otherwise nothing is claimed.
+         */
+        card.prepend(approvalHead(item.taken_back));
+
         card.append(summary);
         if (stoppedNote) card.append(stoppedNote);
         card.append(actions);
@@ -1582,6 +1651,27 @@ async function refreshApprovals() {
     });
 
     syncWaitingEmpty();
+}
+
+// The head line of an approval card: "waiting for you" and, when known,
+// whether it can be taken back ("yes" / "no" from the server).
+function approvalHead(takenBack) {
+    const head = document.createElement('div');
+    head.className = 'approval-head';
+
+    const waits = document.createElement('span');
+    waits.className = 'approval-waits';
+    waits.textContent = words('cc.approvalWaits');
+    head.appendChild(waits);
+
+    if (takenBack === 'yes' || takenBack === 'no') {
+        const back = document.createElement('span');
+        back.className = 'approval-back ' + (takenBack === 'yes' ? 'can' : 'cannot');
+        back.textContent = words(takenBack === 'yes' ? 'cc.canUndo' : 'cc.cannotUndo');
+        head.appendChild(back);
+    }
+
+    return head;
 }
 
 /*
@@ -1833,6 +1923,8 @@ window.brainOpenConversation = async function (id) {
 
     if (transcript) transcript.innerHTML = '';
 
+    if (window.pnShell) window.pnShell.sources([]);
+
     state.conversationId = convo.id;
 
     /*
@@ -1868,7 +1960,8 @@ window.brainOpenConversation = async function (id) {
 el('composer').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = el('input');
-    const text = input.value;
+    // With any files attached (shell.js): their full paths go first.
+    const text = window.pnShell ? window.pnShell.withAttached(input.value) : input.value;
     input.value = '';
     input.style.height = 'auto';
 
