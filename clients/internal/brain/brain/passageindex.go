@@ -59,6 +59,17 @@ type passageIndex struct {
 
 	// tries counts documents that ran out of time, across rounds.
 	tries docindex.Tries
+
+	// For the Documents screen (documents.go), under mu: what is being done
+	// to a document now, how recognising one last ended when it did not,
+	// and how many the last round left to read.
+	busy map[string]string
+	said map[string]string
+	left int
+
+	// wake is a nudge to read now (readingWake).
+	wakeOnce sync.Once
+	wake     chan struct{}
 }
 
 func (b *Brain) passages() *docindex.Index {
@@ -187,28 +198,9 @@ func (b *Brain) indexPassages(ctx context.Context) bool {
 		return false
 	}
 
-	list, err := places.Status(b.Root)
+	roots, err := b.documentRoots()
 	if err != nil {
 		return false
-	}
-
-	var roots []docindex.Root
-
-	for _, p := range list {
-		root := docindex.Root{Path: p.Path, Reachable: p.Reachable, Hidden: b.hiddenPassage}
-
-		if p.Reachable {
-			docs, err := places.DocumentsIn(p)
-			if err != nil {
-				// Not read this time: kept as if it could not be reached,
-				// rather than every document of it forgotten.
-				root.Reachable = false
-			}
-
-			root.Documents = docs
-		}
-
-		roots = append(roots, root)
 	}
 
 	worked := false
@@ -222,6 +214,10 @@ func (b *Brain) indexPassages(ctx context.Context) bool {
 	}
 
 	bite, err := docindex.Take(learning.InBackground(ctx), b.DB, roots, &lazyEmbedder{b: b, ctx: ctx}, docindex.Model, budget)
+
+	b.passageIdx.mu.Lock()
+	b.passageIdx.left = bite.LeftToRead
+	b.passageIdx.mu.Unlock()
 
 	// Whatever came of it: a round that began to embed and found no model
 	// did nothing, and must not leave its line on the screen.

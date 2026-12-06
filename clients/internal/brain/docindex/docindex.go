@@ -152,7 +152,7 @@ func (b Bite) Did() bool { return b.Read+b.Forgotten+b.Embedded+b.Unreadable > 0
 // Store is the part of the database the index needs.
 type Store interface {
 	IndexedDocuments(model string) ([]store.IndexedDocument, error)
-	IndexDocument(id int64, path string, size int64, modified time.Time, ps []store.DocPassage) (int64, error)
+	IndexDocumentWhy(id int64, path string, size int64, modified time.Time, ps []store.DocPassage, reason string) (int64, error)
 	ForgetIndexedDocument(id int64) error
 	PassagesToEmbed(model string, most int) ([]store.DocPassage, error)
 	CountPassagesToEmbed(model string) (int, error)
@@ -280,7 +280,7 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 			 * (a drive unplugged): tried again next time.
 			 */
 			if again, err := os.Stat(path); err == nil && again.Size() == info.Size() && again.ModTime().Equal(info.ModTime()) {
-				if _, err := db.IndexDocument(have[path].ID, path, info.Size(), info.ModTime(), nil); err != nil {
+				if _, err := db.IndexDocumentWhy(have[path].ID, path, info.Size(), info.ModTime(), nil, whyNot(path)); err != nil {
 					return bite, err
 				}
 
@@ -290,7 +290,7 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 			continue
 		}
 
-		if _, err := db.IndexDocument(have[path].ID, path, info.Size(), info.ModTime(), stored(passages.Split(text))); err != nil {
+		if err := keep(db, have[path].ID, path, info, text); err != nil {
 			return bite, err
 		}
 
@@ -366,6 +366,134 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 	}
 
 	return bite, nil
+}
+
+// keep stores what a document said; nothing readable in it is kept as
+// read, with that reason.
+func keep(db Store, id int64, path string, info os.FileInfo, text string) error {
+	ps := stored(passages.Split(text))
+
+	reason := ""
+	if len(ps) == 0 {
+		reason = store.ReasonNoText
+	}
+
+	_, err := db.IndexDocumentWhy(id, path, info.Size(), info.ModTime(), ps, reason)
+
+	return err
+}
+
+// whyNot is the reason a document that would not read is kept empty.
+func whyNot(path string) string {
+	if learning.Locked(path) {
+		return store.ReasonLocked
+	}
+
+	return store.ReasonUnreadable
+}
+
+// ErrNotAPlace refuses a document under no place it learns from: the next
+// round would forget it again.
+var ErrNotAPlace = errors.New("that document is not in a folder it reads")
+
+// placed finds the document's row in the index (0 for none), refusing one
+// under no reachable place or kept out by a place's rule.
+func placed(db Store, roots []Root, path string) (int64, error) {
+	path = filepath.Clean(path)
+	inside := false
+
+	for _, r := range roots {
+		if r.Reachable && under(path, r.Path) {
+			inside = true
+		}
+	}
+
+	if !inside || hidden(path, roots) || !learning.CanRead(path) {
+		return 0, ErrNotAPlace
+	}
+
+	known, err := db.IndexedDocuments(Model)
+	if err != nil {
+		return 0, err
+	}
+
+	for _, k := range known {
+		if filepath.Clean(k.Path) == path {
+			return k.ID, nil
+		}
+	}
+
+	return 0, nil
+}
+
+/*
+ * ReadOne reads one document into the index now, for one added from the
+ * Documents screen: it would otherwise wait for the next round. Its passages
+ * are embedded by the rounds after, like any. A document that will not read
+ * is kept with its reason; one under no place is refused.
+ */
+func ReadOne(ctx context.Context, db Store, roots []Root, path string) error {
+	id, err := placed(db, roots, path)
+	if err != nil {
+		return err
+	}
+
+	path = filepath.Clean(path)
+
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+
+	text, err := readText(ctx, path)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		_, err = db.IndexDocumentWhy(id, path, info.Size(), info.ModTime(), nil, whyNot(path))
+
+		return err
+	}
+
+	return keep(db, id, path, info, text)
+}
+
+/*
+ * KeepRecognised keeps the text recognised in a scan, a page each, as the
+ * document's passages (store.ReasonRecognised). The document is as it was on
+ * the disk, so the rounds after leave it be until it changes.
+ */
+func KeepRecognised(db Store, roots []Root, path string, pages []string) error {
+	id, err := placed(db, roots, path)
+	if err != nil {
+		return err
+	}
+
+	path = filepath.Clean(path)
+
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+
+	// Each page ends with a form feed, as pdftotext gives them, so the
+	// passages carry their page.
+	var text strings.Builder
+
+	for _, page := range pages {
+		text.WriteString(strings.ReplaceAll(page, "\f", ""))
+		text.WriteString("\f")
+	}
+
+	ps := stored(passages.Split(text.String()))
+	if len(ps) == 0 {
+		return errors.New("no text was recognised")
+	}
+
+	_, err = db.IndexDocumentWhy(id, path, info.Size(), info.ModTime(), ps, store.ReasonRecognised)
+
+	return err
 }
 
 /*

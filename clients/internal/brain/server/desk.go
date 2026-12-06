@@ -140,6 +140,10 @@ var fromTheWindowOnly = []string{
 	"/api/approvals/",
 	"/api/outside/allow",
 
+	// The Documents screen: pausing the reading, adding files, and the
+	// processor-heavy recognising of a scan (documents.go).
+	"/api/documents/",
+
 	/*
 	 * What other programs may run, and what is written into another
 	 * program's settings: an action is a command its person wrote, and a
@@ -206,6 +210,11 @@ var fromTheWindowOnly = []string{
 var readInTheWindowOnly = []string{
 	"/api/outside/actions",
 	"/api/outside/connect",
+
+	// The Documents screen: the names of a person's files and their words.
+	"/api/documents",
+	"/api/documents/text",
+	"/api/documents/search",
 }
 
 func windowOnly(r *http.Request) bool {

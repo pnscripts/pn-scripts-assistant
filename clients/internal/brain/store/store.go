@@ -1370,6 +1370,17 @@ var migrations = []string{
 	CREATE TRIGGER IF NOT EXISTS doc_passages_changed_delete AFTER DELETE ON doc_passages
 		BEGIN UPDATE doc_index_state SET generation = generation + 1 WHERE id = 1; END;
 	`,
+
+	/*
+	 * 42: why a document in the passage index holds nothing (1.6, the
+	 * Documents screen): no text in it (a scan), a password, or a file that
+	 * would not open; empty for one read fine, and "recognised" for a scan
+	 * whose text was recognised on request. A fixed word, not sealed: it
+	 * says nothing of what the document is. See passages.go.
+	 */
+	`
+	ALTER TABLE doc_index ADD COLUMN reason TEXT NOT NULL DEFAULT '';
+	`,
 }
 
 /*

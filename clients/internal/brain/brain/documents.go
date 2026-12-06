@@ -1,0 +1,648 @@
+package brain
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/docindex"
+	"pn-scripts-assistant/internal/brain/learning"
+	"pn-scripts-assistant/internal/brain/places"
+	"pn-scripts-assistant/internal/brain/quiethours"
+	"pn-scripts-assistant/internal/brain/seed"
+	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/brain/tools"
+)
+
+/*
+ * The Documents screen (interface 2.0, step 2): the documents it learns
+ * from, each with a state a person understands; a pause that holds all the
+ * reading; reading again what would not read; documents added from the
+ * screen into the knowledge folder; and the text of a scan recognised when
+ * its person asks. Everything here reads the passage index (docindex) and
+ * the places; nothing new runs on its own.
+ */
+
+// The states of a document, as the screen says them.
+const (
+	DocReady       = "ready"       // read; its words, and its meaning when embedded, can be searched
+	DocReading     = "reading"     // being read now, or its meaning still being taken in
+	DocRecognising = "recognising" // the text of a scan being recognised on request
+	DocScan        = "scan"        // a PDF with pictures of pages and no text
+	DocEmpty       = "empty"       // opened, and nothing readable in it
+	DocLocked      = "locked"      // protected with a password
+	DocUnreadable  = "unreadable"  // would not open
+)
+
+// DocumentRow is one document on the screen.
+type DocumentRow struct {
+	Path   string `json:"path"`
+	Name   string `json:"name"`
+	Folder string `json:"folder"`
+	State  string `json:"state"`
+
+	// Percent is how much of its meaning is taken in, while reading.
+	Percent  int `json:"percent"`
+	Pages    int `json:"pages"`
+	Passages int `json:"passages"`
+
+	// Recognised is a scan whose text was recognised on request.
+	Recognised bool `json:"recognised,omitempty"`
+
+	// Said is how recognising it last ended when it did not: "noReader"
+	// (nothing here reads pictures) or "failed".
+	Said string `json:"said,omitempty"`
+}
+
+// DocumentsView is the screen's list and what is said above it.
+type DocumentsView struct {
+	Documents []DocumentRow `json:"documents"`
+	Total     int           `json:"total"`
+	Reading   int           `json:"reading"`
+
+	// Waiting is how many documents the last round left to read.
+	Waiting int  `json:"waiting"`
+	Paused  bool `json:"paused"`
+
+	// Quiet: reading waits for the quiet hours set in Settings.
+	Quiet bool `json:"quiet"`
+
+	// Meaning: "yes" the model for meaning is here, "no" words alone
+	// search, "" not asked yet.
+	Meaning string `json:"meaning"`
+}
+
+// MostAddedBytes is the largest document taken from the screen: the largest
+// one the learning opens at all.
+const MostAddedBytes = learning.BiggestWorthOpening
+
+// readingWake is woken to look at the places now rather than at the end of
+// the wait: a pause lifted, "Read again", a document added.
+func (b *Brain) readingWake() chan struct{} {
+	b.passageIdx.wakeOnce.Do(func() { b.passageIdx.wake = make(chan struct{}, 1) })
+
+	return b.passageIdx.wake
+}
+
+func (b *Brain) wakeReading() {
+	select {
+	case b.readingWake() <- struct{}{}:
+	default:
+	}
+}
+
+/*
+ * readingRound is one round of reading the places: the learning first, the
+ * passage index when the learning had nothing to do, and nothing at all
+ * while its person has paused the reading.
+ */
+func (b *Brain) readingRound(ctx context.Context) bool {
+	if b.Settings().PauseReading {
+		return false
+	}
+
+	if b.lookAtOnePlace(ctx) {
+		return true
+	}
+
+	// The passage index takes its bite only when the learning had nothing
+	// to do, so the two never run at once (passageindex.go).
+	return b.indexPassages(ctx)
+}
+
+// PauseDocuments holds the reading of documents, or lifts the hold. Kept in
+// the settings, so a pause stays over a restart.
+func (b *Brain) PauseDocuments(paused bool) error {
+	if _, err := b.ChangeConfig(func(cfg *config.Config) { cfg.PauseReading = paused }); err != nil {
+		return err
+	}
+
+	if !paused {
+		b.wakeReading()
+	}
+
+	return nil
+}
+
+/*
+ * ReadDocumentsAgain takes the documents that would not open out of the
+ * index, so the next round tries them again (a file that was open in
+ * another program, a drive that was busy), lifts a pause and wakes the
+ * reading. Scans and locked files are left: reading them again changes
+ * nothing until they change. Reports how many were taken back.
+ */
+func (b *Brain) ReadDocumentsAgain() (int, error) {
+	if b.DB == nil {
+		return 0, errors.New("there is no memory to read into")
+	}
+
+	docs, err := b.DB.IndexedDocuments(docindex.Model)
+	if err != nil {
+		return 0, err
+	}
+
+	n := 0
+
+	for _, d := range docs {
+		if d.Reason != store.ReasonUnreadable {
+			continue
+		}
+
+		if err := b.DB.ForgetIndexedDocument(d.ID); err != nil {
+			return n, err
+		}
+
+		n++
+	}
+
+	if b.Settings().PauseReading {
+		if _, err := b.ChangeConfig(func(cfg *config.Config) { cfg.PauseReading = false }); err != nil {
+			return n, err
+		}
+	}
+
+	b.wakeReading()
+
+	return n, nil
+}
+
+// documentRoots is the places as the passage index sees them.
+func (b *Brain) documentRoots() ([]docindex.Root, error) {
+	list, err := places.Status(b.Root)
+	if err != nil {
+		return nil, err
+	}
+
+	var roots []docindex.Root
+
+	for _, p := range list {
+		root := docindex.Root{Path: p.Path, Reachable: p.Reachable, Hidden: b.hiddenPassage}
+
+		if p.Reachable {
+			docs, err := places.DocumentsIn(p)
+			if err != nil {
+				// Not read this time: kept as if it could not be reached,
+				// rather than every document of it forgotten.
+				root.Reachable = false
+			}
+
+			root.Documents = docs
+		}
+
+		roots = append(roots, root)
+	}
+
+	return roots, nil
+}
+
+/*
+ * AddDocument keeps a document dropped on the screen in the knowledge
+ * folder, which is always read, under its own name (a second one of the
+ * same name is "name (2)"). Only the name is taken from what was given, never
+ * a folder; only documents it can read are taken, at most MostAddedBytes.
+ * Returns where it was kept; ReadAdded reads it.
+ */
+func (b *Brain) AddDocument(name string, r io.Reader) (string, error) {
+	name = filepath.Base(strings.ReplaceAll(strings.TrimSpace(name), "\\", "/"))
+
+	if name == "" || name == "." || name == ".." || strings.HasPrefix(name, ".") || name == "/" {
+		return "", errors.New("that has no name to keep it under")
+	}
+
+	if !learning.CanRead(name) {
+		return "", fmt.Errorf("%s is not a document it can read", name)
+	}
+
+	folder := places.Knowledge(b.Root)
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return "", err
+	}
+
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+
+	var (
+		f    *os.File
+		path string
+		err  error
+	)
+
+	for i := 1; i <= 100; i++ {
+		path = filepath.Join(folder, name)
+		if i > 1 {
+			path = filepath.Join(folder, fmt.Sprintf("%s (%d)%s", stem, i, ext))
+		}
+
+		f, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil || !errors.Is(err, os.ErrExist) {
+			break
+		}
+	}
+
+	if err != nil {
+		return "", err
+	}
+
+	n, err := io.Copy(f, io.LimitReader(r, MostAddedBytes+1))
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+
+	if err == nil && n > MostAddedBytes {
+		err = fmt.Errorf("%s is larger than %d MB", name, MostAddedBytes>>20)
+	}
+
+	if err != nil {
+		os.Remove(path)
+
+		return "", err
+	}
+
+	return path, nil
+}
+
+// ReadAdded reads a document added from the screen into the index now.
+func (b *Brain) ReadAdded(ctx context.Context, path string) error {
+	if b.DB == nil {
+		return errors.New("there is no memory to read into")
+	}
+
+	path = filepath.Clean(path)
+
+	b.markDocument(path, DocReading)
+	defer b.markDocument(path, "")
+
+	roots, err := b.documentRoots()
+	if err != nil {
+		return err
+	}
+
+	err = docindex.ReadOne(ctx, b.DB, roots, path)
+
+	// Its meaning is taken in by the rounds after: one now.
+	b.wakeReading()
+
+	return err
+}
+
+// markDocument says what is being done to a document right now ("" for
+// nothing), for the screen.
+func (b *Brain) markDocument(path, doing string) {
+	b.passageIdx.mu.Lock()
+	defer b.passageIdx.mu.Unlock()
+
+	if b.passageIdx.busy == nil {
+		b.passageIdx.busy = map[string]string{}
+	}
+
+	if doing == "" {
+		delete(b.passageIdx.busy, path)
+	} else {
+		b.passageIdx.busy[path] = doing
+	}
+}
+
+// indexedDocument is the document of the index at path, when it is there
+// and may be shown.
+func (b *Brain) indexedDocument(path string) (store.IndexedDocument, error) {
+	if b.DB == nil {
+		return store.IndexedDocument{}, errors.New("there is no memory")
+	}
+
+	path = filepath.Clean(path)
+
+	docs, err := b.DB.IndexedDocuments(docindex.Model)
+	if err != nil {
+		return store.IndexedDocument{}, err
+	}
+
+	for _, d := range docs {
+		if filepath.Clean(d.Path) == path && !b.hiddenPassage(d.Path) {
+			return d, nil
+		}
+	}
+
+	return store.IndexedDocument{}, ErrNotADocument
+}
+
+// ErrNotADocument is a path that is not among the documents it learned.
+var ErrNotADocument = errors.New("that is not one of the documents it learns from")
+
+// ErrRecognising refuses a second scan while one is being recognised: each
+// is minutes of the processor.
+var ErrRecognising = errors.New("a scan is already being recognised")
+
+/*
+ * StartRecognising recognises the text of a scan in the background, for
+ * "Recognise" on the screen: the screen shows it as being recognised, then
+ * as read, or says why not.
+ */
+func (b *Brain) StartRecognising(path string) error {
+	if _, err := b.indexedDocument(path); err != nil {
+		return err
+	}
+
+	b.passageIdx.mu.Lock()
+	for _, doing := range b.passageIdx.busy {
+		if doing == DocRecognising {
+			b.passageIdx.mu.Unlock()
+
+			return ErrRecognising
+		}
+	}
+	b.passageIdx.mu.Unlock()
+
+	// Marked before the answer goes back, so the next list shows it.
+	b.markDocument(filepath.Clean(path), DocRecognising)
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), RecogniseFor)
+		defer cancel()
+
+		if err := b.recogniseNow(ctx, path); err != nil {
+			b.Log.Info("a scan was not recognised", "error", err)
+		}
+	}()
+
+	return nil
+}
+
+// RecogniseFor bounds recognising one scan (tools.MaxScanPages pages).
+const RecogniseFor = 15 * time.Minute
+
+// recogniseNow recognises the text of a scan in the index and keeps it as
+// its passages.
+func (b *Brain) recogniseNow(ctx context.Context, path string) error {
+	path = filepath.Clean(path)
+
+	b.markDocument(path, DocRecognising)
+	defer b.markDocument(path, "")
+
+	if _, err := b.indexedDocument(path); err != nil {
+		return err
+	}
+
+	said := func(word string) {
+		b.passageIdx.mu.Lock()
+		defer b.passageIdx.mu.Unlock()
+
+		if b.passageIdx.said == nil {
+			b.passageIdx.said = map[string]string{}
+		}
+
+		if word == "" {
+			delete(b.passageIdx.said, path)
+		} else {
+			b.passageIdx.said[path] = word
+		}
+	}
+
+	reader := tools.ReadDocument{OllamaURL: b.Settings().OllamaURL}
+
+	pages, err := reader.RecognisePages(ctx, path)
+	if err == nil {
+		var roots []docindex.Root
+
+		if roots, err = b.documentRoots(); err == nil {
+			err = docindex.KeepRecognised(b.DB, roots, path, pages)
+		}
+	}
+
+	switch {
+	case err == nil:
+		said("")
+		b.wakeReading()
+	case errors.Is(err, tools.ErrNoReader):
+		said("noReader")
+	default:
+		said("failed")
+	}
+
+	return err
+}
+
+// DocumentsOverview is the list for the screen.
+func (b *Brain) DocumentsOverview() (DocumentsView, error) {
+	view := DocumentsView{Documents: []DocumentRow{}}
+
+	if b.DB == nil {
+		return view, nil
+	}
+
+	docs, err := b.DB.IndexedDocuments(docindex.Model)
+	if err != nil {
+		return view, err
+	}
+
+	cfg := b.Settings()
+	view.Paused = cfg.PauseReading
+	view.Quiet, _ = quiethours.Waits(cfg.QuietHours, time.Now())
+
+	b.passageIdx.mu.Lock()
+	meaning := ""
+	if !b.passageIdx.checked.IsZero() {
+		meaning = "no"
+		if b.passageIdx.have {
+			meaning = "yes"
+		}
+	}
+
+	busy := map[string]string{}
+	for k, v := range b.passageIdx.busy {
+		busy[k] = v
+	}
+
+	said := map[string]string{}
+	for k, v := range b.passageIdx.said {
+		said[k] = v
+	}
+
+	view.Waiting = b.passageIdx.left
+	b.passageIdx.mu.Unlock()
+
+	view.Meaning = meaning
+
+	placeList, _ := places.Status(b.Root)
+
+	shipped := b.shippedGuides()
+
+	for _, d := range docs {
+		if b.hiddenPassage(d.Path) || shipped[filepath.Clean(d.Path)] {
+			continue
+		}
+
+		path := filepath.Clean(d.Path)
+		row := DocumentRow{
+			Path:       path,
+			Name:       filepath.Base(path),
+			Folder:     folderOf(path, placeList),
+			Pages:      d.Pages,
+			Passages:   d.Passages,
+			Recognised: d.Reason == store.ReasonRecognised,
+			Said:       said[path],
+		}
+
+		switch {
+		case busy[path] != "":
+			row.State = busy[path]
+		case d.Reason == store.ReasonNoText && strings.EqualFold(filepath.Ext(path), ".pdf"):
+			row.State = DocScan
+		case d.Reason == store.ReasonNoText:
+			row.State = DocEmpty
+		case d.Reason == store.ReasonLocked:
+			row.State = DocLocked
+		case d.Reason == store.ReasonUnreadable:
+			row.State = DocUnreadable
+		case meaning == "yes" && d.Passages > 0 && d.Embedded < d.Passages:
+			row.State = DocReading
+			row.Percent = d.Embedded * 100 / d.Passages
+		default:
+			row.State = DocReady
+		}
+
+		if row.State == DocReading || row.State == DocRecognising {
+			view.Reading++
+		}
+
+		view.Documents = append(view.Documents, row)
+	}
+
+	// Ones being read, then ones that need their person, then the rest,
+	// each by name.
+	order := map[string]int{DocRecognising: 0, DocReading: 0, DocScan: 1, DocLocked: 1, DocUnreadable: 2, DocEmpty: 2, DocReady: 3}
+
+	sort.SliceStable(view.Documents, func(i, j int) bool {
+		a, c := view.Documents[i], view.Documents[j]
+		if order[a.State] != order[c.State] {
+			return order[a.State] < order[c.State]
+		}
+
+		return strings.ToLower(a.Name) < strings.ToLower(c.Name)
+	})
+
+	view.Total = len(view.Documents)
+
+	return view, nil
+}
+
+// shippedGuides is the files the program writes into the knowledge folder
+// (package seed): its own guides, searched like any document, but not its
+// person's and so not on the Documents screen.
+func (b *Brain) shippedGuides() map[string]bool {
+	out := map[string]bool{}
+
+	files, err := seed.Files()
+	if err != nil {
+		return out
+	}
+
+	folder := places.Knowledge(b.Root)
+
+	for _, rel := range files {
+		out[filepath.Join(folder, filepath.FromSlash(rel))] = true
+	}
+
+	return out
+}
+
+// folderOf is where a document is, said the way its place is named: the
+// folder inside the place, or the place's own name.
+func folderOf(path string, list []places.Place) string {
+	best := places.Place{}
+
+	for _, p := range list {
+		root := filepath.Clean(p.Path)
+		if (strings.HasPrefix(path, root+string(filepath.Separator))) && len(root) > len(best.Path) {
+			best = p
+		}
+	}
+
+	if best.Path == "" {
+		return filepath.Base(filepath.Dir(path))
+	}
+
+	rel, err := filepath.Rel(filepath.Clean(best.Path), filepath.Dir(path))
+	if err != nil || rel == "." {
+		if best.Name != "" {
+			return best.Name
+		}
+
+		return filepath.Base(best.Path)
+	}
+
+	return filepath.ToSlash(rel)
+}
+
+// DocumentText is a learned document's passages, for showing it.
+func (b *Brain) DocumentText(path string) ([]store.DocPassage, error) {
+	d, err := b.indexedDocument(path)
+	if err != nil {
+		return nil, err
+	}
+
+	return b.DB.DocumentPassages(d.ID)
+}
+
+// DocumentHit is one place a search of the documents found.
+type DocumentHit struct {
+	Path    string `json:"path"`
+	Name    string `json:"name"`
+	Page    int    `json:"page"`
+	Passage int    `json:"passage"`
+	Text    string `json:"text"`
+}
+
+// MostFoundOnTheScreen is how many places a search on the screen shows.
+const MostFoundOnTheScreen = 8
+
+/*
+ * SearchDocuments is the screen's search: by meaning and by words in turn,
+ * as read_document searches, or by words alone (meaning false) without the
+ * model for meaning.
+ */
+func (b *Brain) SearchDocuments(ctx context.Context, question string) ([]DocumentHit, bool, error) {
+	if b.DB == nil {
+		return nil, false, errors.New("there is no memory to search")
+	}
+
+	ask, cancel := context.WithTimeout(ctx, MeaningWait)
+	defer cancel()
+
+	hits, way, err := b.passages().SearchWith(ask, question, func() docindex.Embedder { return b.passageEmbedder(ctx) }, MostFoundOnTheScreen)
+	if err != nil {
+		return nil, false, err
+	}
+
+	out := make([]DocumentHit, 0, len(hits))
+
+	for _, h := range hits {
+		if b.hiddenPassage(h.Path) {
+			continue
+		}
+
+		out = append(out, DocumentHit{
+			Path: h.Path, Name: filepath.Base(h.Path), Page: h.Page, Passage: h.N,
+			Text: firstRunes(strings.Join(strings.Fields(h.Text), " "), 240),
+		})
+	}
+
+	return out, way.Meaning, nil
+}
+
+func firstRunes(s string, most int) string {
+	if utf8.RuneCountInString(s) <= most {
+		return s
+	}
+
+	r := []rune(s)
+
+	return strings.TrimSpace(string(r[:most])) + "…"
+}

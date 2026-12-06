@@ -307,6 +307,15 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/places/forget", s.handleForgetPlace)
 	s.mux.HandleFunc("POST /api/places/rename", s.handleRenamePlace)
 	s.mux.HandleFunc("POST /api/places/look", s.handleLookNow)
+
+	// The Documents screen (documents.go): the window's only.
+	s.mux.HandleFunc("GET /api/documents", s.handleDocuments)
+	s.mux.HandleFunc("GET /api/documents/text", s.handleDocumentText)
+	s.mux.HandleFunc("GET /api/documents/search", s.handleDocumentSearch)
+	s.mux.HandleFunc("POST /api/documents/pause", s.handleDocumentsPause)
+	s.mux.HandleFunc("POST /api/documents/again", s.handleDocumentsAgain)
+	s.mux.HandleFunc("POST /api/documents/add", s.handleDocumentsAdd)
+	s.mux.HandleFunc("POST /api/documents/recognise", s.handleDocumentsRecognise)
 	s.mux.HandleFunc("GET /api/voiceprint", s.handleVoiceprint)
 	s.mux.HandleFunc("POST /api/voiceprint/teach", s.handleTeachVoice)
 	s.mux.HandleFunc("POST /api/voiceprint/forget", s.handleForgetVoice)

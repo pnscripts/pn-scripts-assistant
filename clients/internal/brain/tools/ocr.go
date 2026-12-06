@@ -271,3 +271,21 @@ func letters(s string) int {
 
 	return n
 }
+
+/*
+ * RecognisePages reads the text of a scanned PDF page by page, as read_
+ * document does, for the Documents screen's "Recognise": the pages are kept
+ * in the passage index. ErrNoReader when nothing here reads pictures.
+ */
+func (t ReadDocument) RecognisePages(ctx context.Context, path string) ([]string, error) {
+	if strings.ToLower(filepath.Ext(path)) != ".pdf" {
+		return nil, fmt.Errorf("%s is not a scanned PDF", filepath.Base(path))
+	}
+
+	doc, err := t.scannedPDF(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+
+	return doc.pages, nil
+}

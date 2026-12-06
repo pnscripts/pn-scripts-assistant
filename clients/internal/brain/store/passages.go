@@ -26,7 +26,28 @@ type IndexedDocument struct {
 	// of them carry a vector of the model asked about.
 	Passages int
 	Embedded int
+
+	// Pages is the highest page a passage is on (0 for a document without
+	// pages), and Reason why it holds nothing (the Reason words), or
+	// ReasonRecognised.
+	Pages  int
+	Reason string
 }
+
+// Why a document in the index holds nothing, or how its text was had.
+const (
+	// ReasonNoText: it opened and held no text, most often a scan.
+	ReasonNoText = "no-text"
+
+	// ReasonLocked: it is protected with a password.
+	ReasonLocked = "locked"
+
+	// ReasonUnreadable: it would not open, or ran out of time every time.
+	ReasonUnreadable = "unreadable"
+
+	// ReasonRecognised: a scan whose text was recognised on request.
+	ReasonRecognised = "recognised"
+)
 
 // DocPassage is one passage as it is stored.
 type DocPassage struct {
@@ -51,10 +72,11 @@ type IndexedPassage struct {
 // each one's passages carry a vector made by model.
 func (d *DB) IndexedDocuments(model string) ([]IndexedDocument, error) {
 	rows, err := d.sql().Query(`
-		SELECT i.id, i.path, i.size, i.modified,
+		SELECT i.id, i.path, i.size, i.modified, i.reason,
 		       (SELECT COUNT(*) FROM doc_passages p WHERE p.doc_id = i.id),
 		       (SELECT COUNT(*) FROM doc_passages p WHERE p.doc_id = i.id
-		              AND p.model = ? AND p.embedding IS NOT NULL)
+		              AND p.model = ? AND p.embedding IS NOT NULL),
+		       (SELECT COALESCE(MAX(page), 0) FROM doc_passages p WHERE p.doc_id = i.id)
 		FROM doc_index i ORDER BY i.id`, model)
 	if err != nil {
 		return nil, err
@@ -70,7 +92,7 @@ func (d *DB) IndexedDocuments(model string) ([]IndexedDocument, error) {
 			modified string
 		)
 
-		if err := rows.Scan(&doc.ID, &doc.Path, &doc.Size, &modified, &doc.Passages, &doc.Embedded); err != nil {
+		if err := rows.Scan(&doc.ID, &doc.Path, &doc.Size, &modified, &doc.Reason, &doc.Passages, &doc.Embedded, &doc.Pages); err != nil {
 			return nil, err
 		}
 
@@ -89,6 +111,12 @@ func (d *DB) IndexedDocuments(model string) ([]IndexedDocument, error) {
  * the row's id is returned. The passages carry no vector yet.
  */
 func (d *DB) IndexDocument(id int64, path string, size int64, modified time.Time, passages []DocPassage) (int64, error) {
+	return d.IndexDocumentWhy(id, path, size, modified, passages, "")
+}
+
+// IndexDocumentWhy is IndexDocument with the reason it holds what it holds
+// (one of the Reason words, empty for a document read fine).
+func (d *DB) IndexDocumentWhy(id int64, path string, size int64, modified time.Time, passages []DocPassage, reason string) (int64, error) {
 	tx, err := d.sql().Begin()
 	if err != nil {
 		return 0, err
@@ -100,8 +128,8 @@ func (d *DB) IndexDocument(id int64, path string, size int64, modified time.Time
 	stamp := modified.UTC().Format(time.RFC3339Nano)
 
 	if id == 0 {
-		res, err := tx.Exec(`INSERT INTO doc_index (path, size, modified, indexed_at) VALUES (?, ?, ?, ?)`,
-			d.seal(path), size, stamp, now)
+		res, err := tx.Exec(`INSERT INTO doc_index (path, size, modified, indexed_at, reason) VALUES (?, ?, ?, ?, ?)`,
+			d.seal(path), size, stamp, now, reason)
 		if err != nil {
 			return 0, fmt.Errorf("indexing a document: %w", err)
 		}
@@ -110,8 +138,8 @@ func (d *DB) IndexDocument(id int64, path string, size int64, modified time.Time
 			return 0, err
 		}
 	} else {
-		res, err := tx.Exec(`UPDATE doc_index SET size = ?, modified = ?, indexed_at = ? WHERE id = ?`,
-			size, stamp, now, id)
+		res, err := tx.Exec(`UPDATE doc_index SET size = ?, modified = ?, indexed_at = ?, reason = ? WHERE id = ?`,
+			size, stamp, now, reason, id)
 		if err != nil {
 			return 0, fmt.Errorf("indexing a document again: %w", err)
 		}
@@ -135,6 +163,33 @@ func (d *DB) IndexDocument(id int64, path string, size int64, modified time.Time
 	}
 
 	return id, tx.Commit()
+}
+
+// DocumentPassages is one document's passages in their order, for showing
+// it.
+func (d *DB) DocumentPassages(id int64) ([]DocPassage, error) {
+	rows, err := d.sql().Query(`
+		SELECT id, n, page, first_line, last_line, text FROM doc_passages
+		WHERE doc_id = ? ORDER BY n, id`, id)
+	if err != nil {
+		return nil, err
+	}
+
+	defer rows.Close()
+
+	var out []DocPassage
+
+	for rows.Next() {
+		var p DocPassage
+
+		if err := rows.Scan(&p.ID, &p.N, &p.Page, &p.FirstLine, &p.LastLine, &p.Text); err != nil {
+			return nil, err
+		}
+
+		out = append(out, p)
+	}
+
+	return out, rows.Err()
 }
 
 // ForgetIndexedDocument takes a document and its passages out of the index.

@@ -364,6 +364,13 @@ type Config struct {
 	QuietHours string
 
 	/*
+	 * PauseReading holds the reading of documents (the learning from the
+	 * places and the passage index) until it is lifted: "Pause" on the
+	 * Documents screen. Kept over a restart, so a pause asked for stays.
+	 */
+	PauseReading bool
+
+	/*
 	 * CiteSources numbers what an answer was built from and asks the model
 	 * to say which sentence came from where (see the cite package). On by
 	 * default: an answer that says where it came from can be checked. Off
@@ -929,6 +936,10 @@ func LoadFrom(path string) (Config, error) {
 		cfg.QuietHours = w.String()
 	}
 
+	if v := get("BRAIN_PAUSE_READING"); v != "" {
+		cfg.PauseReading = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
+	}
+
 	if v := get("BRAIN_MAIL_MORNING"); v != "" {
 		cfg.MailMorning = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
 	}
@@ -1132,6 +1143,8 @@ func (c Config) Save(root string) error {
 	b.WriteString("# Hours set aside for heavy work, like 22:00-07:00. Outside them, work on a\n")
 	b.WriteString("# paid allowance spent faster than it renews waits, and a yes starts it anyway.\n")
 	b.WriteString("BRAIN_QUIET_HOURS=" + c.QuietHours + "\n")
+	b.WriteString("# Reading documents paused from the Documents screen.\n")
+	b.WriteString("BRAIN_PAUSE_READING=" + boolText(c.PauseReading) + "\n")
 	b.WriteString("# Say which sentence of an answer came from which source, by number.\n")
 	b.WriteString("BRAIN_CITE_SOURCES=" + boolText(c.CiteSources) + "\n")
 	b.WriteString("# A summary of new mail in the conversation once a morning.\n")
