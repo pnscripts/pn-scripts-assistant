@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -517,5 +518,53 @@ func TestFocusIsTheSentenceThatMatches(t *testing.T) {
 
 	if got := Focus(text, "трамвай"); got != "" {
 		t.Errorf("a question the passage does not match focused on %q", got)
+	}
+}
+
+// Review 06.12, B1: a long line with no sentence end (a Word paragraph
+// without a full stop) was cut in time that grew with the square of its
+// length: 2 MB took 37 seconds. It must take a fraction of a second.
+func TestALongLineWithoutSentencesIsCutQuickly(t *testing.T) {
+	line := strings.Repeat("дума ", 400_000) // 2 MB
+
+	started := time.Now()
+	all := Split(line)
+	took := time.Since(started)
+
+	if took > 3*time.Second {
+		t.Errorf("2 MB with no sentence end took %s", took)
+	}
+
+	total := 0
+	for _, p := range all {
+		total += strings.Count(p.Text, "дума")
+	}
+
+	if total != 400_000 {
+		t.Errorf("%d words kept of 400000", total)
+	}
+}
+
+// Review 06.12, N4: a row of a spreadsheet is cells between tabs; it is cut
+// between cells, never inside one.
+func TestALongRowIsCutBetweenCells(t *testing.T) {
+	var cells []string
+	for i := 0; i < 400; i++ {
+		cells = append(cells, fmt.Sprintf("cell%04d", i))
+	}
+
+	all := Split(strings.Join(cells, "\t"))
+
+	if len(all) < 3 {
+		t.Fatalf("%d passages", len(all))
+	}
+
+	var got []string
+	for _, p := range all {
+		got = append(got, strings.Fields(p.Text)...)
+	}
+
+	if strings.Join(got, " ") != strings.Join(cells, " ") {
+		t.Errorf("cells cut inside: first passage ends …%s", tail(all[0].Text, 20))
 	}
 }

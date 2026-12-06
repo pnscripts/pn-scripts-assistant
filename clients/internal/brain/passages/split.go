@@ -3,6 +3,7 @@ package passages
 import (
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -121,25 +122,38 @@ func pieces(line string) []string {
 	return out
 }
 
-// hardCut cuts a sentence longer than Size at the last space that fits, or at
-// Size characters when there is none.
+// hardCut cuts a sentence longer than Size at the last space (or tab) that
+// fits, or at Size characters when there is none. One pass over the runes:
+// a megabyte paragraph with no full stop is cut as fast as a short one.
 func hardCut(s string) []string {
+	r := []rune(s)
+
 	var out []string
 
-	for utf8.RuneCountInString(s) > Size {
-		r := []rune(s)
+	for len(r) > Size {
 		cut := Size
 
-		if sp := strings.LastIndex(string(r[:Size]), " "); sp > 0 {
-			cut = utf8.RuneCountInString(string(r[:Size])[:sp])
+		for j := Size - 1; j > 0; j-- {
+			if unicode.IsSpace(r[j]) {
+				cut = j
+
+				break
+			}
 		}
 
-		out = append(out, strings.TrimSpace(string(r[:cut])))
-		s = strings.TrimSpace(string(r[cut:]))
+		if piece := strings.TrimSpace(string(r[:cut])); piece != "" {
+			out = append(out, piece)
+		}
+
+		r = r[cut:]
+
+		for len(r) > 0 && unicode.IsSpace(r[0]) {
+			r = r[1:]
+		}
 	}
 
-	if s != "" {
-		out = append(out, s)
+	if rest := strings.TrimSpace(string(r)); rest != "" {
+		out = append(out, rest)
 	}
 
 	return out

@@ -277,7 +277,9 @@ func (l *Ledger) passages(path, question, output string) string {
 
 		n := l.add(Source{Kind: Document, Title: filepath.Base(path), Where: path,
 			Excerpt: excerpt(shown), Page: p.Page, Passage: p.N,
-			key: fmt.Sprintf("file:%s#%d", clean, p.N)})
+			// A NUL is the one character no path can hold, so no file's
+			// own key can be a passage's.
+			key: fmt.Sprintf("file:%s\x00%d", clean, p.N)})
 
 		return fmt.Sprintf("Source [%d]. If your answer uses this passage, end that sentence with [%d].", n, n)
 	})

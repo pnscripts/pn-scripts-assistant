@@ -272,3 +272,19 @@ func TestADocumentWithNoAnsweringPassageIsStillRead(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 }
+
+// Review 06.12, N2: a passage of one file and a file whose name ends like a
+// passage's number are two sources.
+func TestAPassageIsNeverAnotherFile(t *testing.T) {
+	l := NewLedger()
+
+	whole, _ := json.Marshal(map[string]string{"path": "/home/you/a.pdf#4"})
+	l.Note("read_document", whole, "Some text.")
+
+	asked, _ := json.Marshal(map[string]string{"path": "/home/you/a.pdf", "question": "наем"})
+	l.Note("read_document", asked, passages.Block(passages.Passage{N: 4, Page: 1, FirstLine: 1, LastLine: 1, Text: "Наемът е 450 евро."}))
+
+	if s := l.Sources(); len(s) != 2 {
+		t.Errorf("%+v", s)
+	}
+}
