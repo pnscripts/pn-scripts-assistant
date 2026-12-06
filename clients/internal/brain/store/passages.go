@@ -162,8 +162,8 @@ func (d *DB) ForgetIndexedDocument(id int64) error {
 func (d *DB) PassagesToEmbed(model string, most int) ([]DocPassage, error) {
 	rows, err := d.sql().Query(`
 		SELECT id, n, page, first_line, last_line, text FROM doc_passages
-		WHERE embedding IS NULL OR model <> ?
-		ORDER BY id LIMIT ?`, model, most)
+		WHERE (embedding IS NULL OR model <> ?) AND model <> ?
+		ORDER BY id LIMIT ?`, model, refusedPrefix+model, most)
 	if err != nil {
 		return nil, err
 	}
@@ -189,8 +189,8 @@ func (d *DB) PassagesToEmbed(model string, most int) ([]DocPassage, error) {
 func (d *DB) CountPassagesToEmbed(model string) (int, error) {
 	var n int
 
-	err := d.sql().QueryRow(`SELECT COUNT(*) FROM doc_passages WHERE embedding IS NULL OR model <> ?`,
-		model).Scan(&n)
+	err := d.sql().QueryRow(`SELECT COUNT(*) FROM doc_passages WHERE (embedding IS NULL OR model <> ?) AND model <> ?`,
+		model, refusedPrefix+model).Scan(&n)
 
 	return n, err
 }
@@ -249,13 +249,31 @@ func (d *DB) IndexedPassages(model string) ([]IndexedPassage, error) {
 	return out, rows.Err()
 }
 
-// PassageIndexGeneration changes whenever the passage index does (triggers
-// on both tables raise it), so a copy of it kept in memory knows when it is
-// stale. One row read: it costs the same with a million passages as with one.
-func (d *DB) PassageIndexGeneration() (string, error) {
-	var n int64
+// IndexGeneration says when the passage index last changed: Documents
+// when a document or a passage came or went, Vectors when a passage was
+// embedded (or set aside).
+type IndexGeneration struct {
+	Documents, Vectors int64
+}
 
-	err := d.sql().QueryRow(`SELECT generation FROM doc_index_state WHERE id = 1`).Scan(&n)
+// PassageIndexGeneration is the index's generation (triggers on both tables
+// raise it), so a copy kept in memory knows when it is stale. One row read:
+// it costs the same with a million passages as with one.
+func (d *DB) PassageIndexGeneration() (IndexGeneration, error) {
+	var g IndexGeneration
 
-	return fmt.Sprint(n), err
+	err := d.sql().QueryRow(`SELECT generation, vectors FROM doc_index_state WHERE id = 1`).Scan(&g.Documents, &g.Vectors)
+
+	return g, err
+}
+
+// refusedPrefix marks, in the model column, a passage the model refused: it
+// is not asked for again until its document is read again (new rows).
+const refusedPrefix = "refused:"
+
+// SetPassageRefused sets a passage aside for model.
+func (d *DB) SetPassageRefused(id int64, model string) error {
+	_, err := d.sql().Exec(`UPDATE doc_passages SET model = ?, embedding = NULL WHERE id = ?`, refusedPrefix+model, id)
+
+	return err
 }

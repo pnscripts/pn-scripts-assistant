@@ -34,12 +34,20 @@ func rank(all []Passage, question string, most int, stem func(string) string) []
  * again for each would cost more than the answer.
  */
 type Corpus struct {
-	all     []Passage
-	counts  []map[string]int
-	lengths []int
-	holding map[string]int
-	average float64
-	stem    func(string) string
+	all []Passage
+
+	// postings are, for each term, the passages holding it and how often:
+	// a search reads only the lists of the words it asks, and memory grows
+	// with the words of the text, not with a table per passage.
+	postings map[string][]posting
+	lengths  []int32
+	average  float64
+	stem     func(string) string
+}
+
+type posting struct {
+	at    int32
+	times int32
 }
 
 // NewCorpus counts the words of every passage once.
@@ -49,28 +57,27 @@ func NewCorpus(all []Passage) *Corpus {
 
 func corpusWith(all []Passage, stem func(string) string) *Corpus {
 	c := &Corpus{
-		all:     all,
-		counts:  make([]map[string]int, len(all)),
-		lengths: make([]int, len(all)),
-		holding: map[string]int{},
-		stem:    stem,
+		all:      all,
+		postings: map[string][]posting{},
+		lengths:  make([]int32, len(all)),
+		stem:     stem,
 	}
 
 	total := 0
 
 	for i, p := range all {
 		terms := termsWith(p.Text, stem)
-		c.counts[i] = map[string]int{}
+		counts := map[string]int32{}
 
 		for _, t := range terms {
-			c.counts[i][t]++
+			counts[t]++
 		}
 
-		for t := range c.counts[i] {
-			c.holding[t]++
+		for t, n := range counts {
+			c.postings[t] = append(c.postings[t], posting{at: int32(i), times: n})
 		}
 
-		c.lengths[i] = len(terms)
+		c.lengths[i] = int32(len(terms))
 		total += len(terms)
 	}
 
@@ -86,8 +93,7 @@ func (c *Corpus) Len() int { return len(c.all) }
 
 /*
  * Best is the passages that answer a question best, most first, at most most
- * of them; see the function Best. Hit.N is the passage's own number, and
- * Order (BestIndexes) gives where each is in the corpus.
+ * of them; see the function Best.
  */
 func (c *Corpus) Best(question string, most int) []Hit {
 	var hits []Hit
@@ -118,31 +124,39 @@ func (c *Corpus) BestIndexes(question string, most int) []Scored {
 	}
 
 	n := float64(len(c.all))
+	score := map[int32]float64{}
 
-	var hits []Scored
-
-	for i := range c.all {
-		var score float64
-
-		for t := range asked {
-			f, ok := c.counts[i][t]
-			if !ok {
-				continue
-			}
-
-			df := float64(c.holding[t])
-			idf := math.Log(1 + (n-df+0.5)/(df+0.5))
-			tf := float64(f)
-
-			score += idf * tf * (k1 + 1) / (tf + k1*(1-b+b*float64(c.lengths[i])/c.average))
+	for t := range asked {
+		list := c.postings[t]
+		if len(list) == 0 {
+			continue
 		}
 
-		if score > 0 {
-			hits = append(hits, Scored{At: i, Score: score})
+		df := float64(len(list))
+		idf := math.Log(1 + (n-df+0.5)/(df+0.5))
+
+		for _, p := range list {
+			tf := float64(p.times)
+			score[p.at] += idf * tf * (k1 + 1) / (tf + k1*(1-b+b*float64(c.lengths[p.at])/c.average))
 		}
 	}
 
-	sort.SliceStable(hits, func(i, j int) bool { return hits[i].Score > hits[j].Score })
+	hits := make([]Scored, 0, len(score))
+
+	for at, s := range score {
+		if s > 0 {
+			hits = append(hits, Scored{At: int(at), Score: s})
+		}
+	}
+
+	// Best first; a tie keeps the order of the passages, as it always did.
+	sort.Slice(hits, func(i, j int) bool {
+		if hits[i].Score != hits[j].Score {
+			return hits[i].Score > hits[j].Score
+		}
+
+		return hits[i].At < hits[j].At
+	})
 
 	if len(hits) > most {
 		hits = hits[:most]

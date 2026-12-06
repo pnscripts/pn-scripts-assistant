@@ -60,9 +60,19 @@ type Root struct {
 	Hidden func(path string) bool
 }
 
+// readText reads a whole document; a test puts a reader that fails in its
+// place.
+var readText = learning.WholeTextOf
+
 // ErrNoModel is what an Embedder answers when the model for meaning is not
 // installed: the bite stops embedding, quietly, and words alone search.
 var ErrNoModel = errors.New("the model for meaning is not installed")
+
+// Refusal is an error by which the model server refused one input (it
+// answered, and said no), as against one that did not answer.
+type Refusal interface {
+	Refused() bool
+}
 
 // MostFailuresInARow is how many passages in a row may fail to embed before
 // a bite stops: one passage the model refuses is skipped, a model server
@@ -104,8 +114,9 @@ type Store interface {
 	PassagesToEmbed(model string, most int) ([]store.DocPassage, error)
 	CountPassagesToEmbed(model string) (int, error)
 	SetPassageVector(id int64, model string, vector []float32) error
+	SetPassageRefused(id int64, model string) error
 	IndexedPassages(model string) ([]store.IndexedPassage, error)
-	PassageIndexGeneration() (string, error)
+	PassageIndexGeneration() (store.IndexGeneration, error)
 }
 
 /*
@@ -177,9 +188,11 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 	// than started again at random.
 	sort.Strings(changed)
 
+	tried := 0
+
 	for _, path := range changed {
 		// Every attempt counts, a document that would not read as well.
-		if bite.Read+bite.Unreadable >= budget.Documents {
+		if tried >= budget.Documents {
 			bite.LeftToRead++
 
 			continue
@@ -200,10 +213,19 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 
 		working()
 
-		text, err := learning.WholeTextOf(ctx, path)
+		tried++
+		began := time.Now()
+
+		text, err := readText(ctx, path)
 		if err != nil {
 			if ctx.Err() != nil {
 				return bite, ctx.Err()
+			}
+
+			// Out of time (a long PDF on a busy machine) is not a broken
+			// file: it is tried again next round.
+			if errors.Is(err, context.DeadlineExceeded) || time.Since(began) >= learning.ReadingTimeout {
+				continue
 			}
 
 			/*
@@ -251,6 +273,19 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 			if err != nil {
 				if errors.Is(err, learning.ErrGaveWay) || errors.Is(err, ErrNoModel) || ctx.Err() != nil {
 					break
+				}
+
+				// The server said no to this passage: set aside until its
+				// document changes, never asked for again before that.
+				var said Refusal
+				if errors.As(err, &said) && said.Refused() {
+					if err := db.SetPassageRefused(p.ID, model); err != nil {
+						return bite, err
+					}
+
+					failed = 0
+
+					continue
 				}
 
 				// One passage refused is skipped (it is asked for again

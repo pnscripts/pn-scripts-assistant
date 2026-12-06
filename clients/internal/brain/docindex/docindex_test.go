@@ -3,6 +3,7 @@ package docindex
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,8 +31,10 @@ type topics struct {
 	block chan struct{}
 
 	// refuse, when set, makes every text holding it an error the server
-	// gave, as Ollama refuses an input it cannot embed.
-	refuse string
+	// gave, as Ollama refuses an input it cannot embed; refusal makes that
+	// error say it is a refusal (the server answered no), not a failure.
+	refuse  string
+	refusal bool
 }
 
 var topicWords = [][]string{
@@ -44,7 +47,12 @@ func (e *topics) Embed(ctx context.Context, text string) ([]float32, error) {
 	e.calls.Add(1)
 
 	if e.refuse != "" && strings.Contains(text, e.refuse) {
-		return nil, errors.New("ollama returned 400: input cannot be embedded")
+		err := errors.New("ollama returned 400: input cannot be embedded")
+		if e.refusal {
+			return nil, refusal{err}
+		}
+
+		return nil, err
 	}
 
 	if e.block != nil {
@@ -466,5 +474,119 @@ func TestOnePassageTheModelRefusesDoesNotStopTheRest(t *testing.T) {
 
 	if bite.LeftToEmbed != 1 {
 		t.Errorf("the refused passage is not counted as left: %+v", bite)
+	}
+}
+
+// A refusal is the model server saying no to this input (it answered).
+type refusal struct{ error }
+
+func (refusal) Refused() bool { return true }
+
+// Passages the model refuses are set aside until their document changes, so
+// several at the front of the queue do not stop every later bite there.
+func TestRefusedPassagesAreSetAsideNotRetriedForEver(t *testing.T) {
+	db := opened(t)
+	dir := t.TempDir()
+
+	for _, name := range []string{"a1.txt", "a2.txt", "a3.txt", "a4.txt"} {
+		write(t, filepath.Join(dir, name), "Отказан текст "+name+".\n")
+	}
+
+	write(t, filepath.Join(dir, "b.txt"), washer)
+
+	e := &topics{refuse: "Отказан", refusal: true}
+
+	bite, err := Take(context.Background(), db, []Root{rootOf(t, dir)}, e, Model, EachBite)
+	if err != nil || bite.Embedded != count(washer) || bite.LeftToEmbed != 0 {
+		t.Fatalf("%+v %v", bite, err)
+	}
+
+	calls := e.calls.Load()
+
+	if bite, _ = Take(context.Background(), db, []Root{rootOf(t, dir)}, e, Model, EachBite); e.calls.Load() != calls || bite.Did() {
+		t.Errorf("refused passages were asked for again: %+v", bite)
+	}
+
+	// Changed, the document is read and asked for again.
+	write(t, filepath.Join(dir, "a1.txt"), "Нов текст.\n")
+
+	later := time.Now().Add(time.Minute)
+	_ = os.Chtimes(filepath.Join(dir, "a1.txt"), later, later)
+
+	if bite, _ = Take(context.Background(), db, []Root{rootOf(t, dir)}, e, Model, EachBite); bite.Embedded != 1 {
+		t.Errorf("a changed document was not embedded again: %+v", bite)
+	}
+}
+
+// A read that ran out of time (a long PDF on a busy machine) is tried again,
+// not kept as empty.
+func TestAReadThatRanOutOfTimeIsTriedAgain(t *testing.T) {
+	db := opened(t)
+	dir := t.TempDir()
+
+	write(t, filepath.Join(dir, "dulag.txt"), lease)
+
+	was := readText
+	readText = func(context.Context, string) (string, error) {
+		return "", fmt.Errorf("could not read dulag.txt: %w", context.DeadlineExceeded)
+	}
+
+	defer func() { readText = was }()
+
+	_, _ = Take(context.Background(), db, []Root{rootOf(t, dir)}, nil, Model, EachBite)
+
+	if docs, _ := db.IndexedDocuments(Model); len(docs) != 0 {
+		t.Fatalf("a read that ran out of time was kept as read: %+v", docs)
+	}
+
+	readText = was
+
+	if bite, _ := Take(context.Background(), db, []Root{rootOf(t, dir)}, nil, Model, EachBite); bite.Read != 1 {
+		t.Errorf("not read again: %+v", bite)
+	}
+}
+
+// Counting how often the whole index is loaded.
+type countingStore struct {
+	Store
+	loads atomic.Int64
+}
+
+func (c *countingStore) IndexedPassages(model string) ([]store.IndexedPassage, error) {
+	c.loads.Add(1)
+
+	return c.Store.IndexedPassages(model)
+}
+
+// New vectors alone do not load the whole index again on every search: they
+// are taken in at most every RefreshVectorsAfter; new or changed documents
+// at once.
+func TestNewVectorsDoNotReloadTheIndexOnEverySearch(t *testing.T) {
+	db := opened(t)
+	dir := t.TempDir()
+
+	write(t, filepath.Join(dir, "naem.txt"), lease)
+
+	_, _ = Take(context.Background(), db, []Root{rootOf(t, dir)}, nil, Model, EachBite)
+
+	counting := &countingStore{Store: db}
+	x := &Index{DB: counting, Model: Model}
+	e := &topics{}
+
+	_, _, _ = x.Search(context.Background(), "депозит", e, 3)
+
+	_, _ = Take(context.Background(), db, []Root{rootOf(t, dir)}, e, Model, Budget{Passages: 1})
+	_, _, _ = x.Search(context.Background(), "депозит", e, 3)
+
+	if counting.loads.Load() != 1 {
+		t.Errorf("one new vector loaded the whole index again: %d loads", counting.loads.Load())
+	}
+
+	write(t, filepath.Join(dir, "peralnya.md"), washer)
+	_, _ = Take(context.Background(), db, []Root{rootOf(t, dir)}, nil, Model, EachBite)
+	_, way, _ := x.Search(context.Background(), "депозит", e, 3)
+
+	if counting.loads.Load() != 2 || way.Documents != 2 {
+		t.Errorf("a new document was not taken in at once: %d loads, %+v", counting.loads.Load(), way)
 	}
 }

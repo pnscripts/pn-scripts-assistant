@@ -16,6 +16,7 @@ import (
 	"pn-scripts-assistant/internal/brain/docindex"
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/places"
+	"pn-scripts-assistant/internal/brain/progress"
 	"pn-scripts-assistant/internal/brain/protect"
 )
 
@@ -332,5 +333,56 @@ func TestAProtectedDocumentIsNeitherIndexedNorFound(t *testing.T) {
 		if d.Path == secret {
 			t.Errorf("a protected document is still in the index")
 		}
+	}
+}
+
+// In the brain's own knowledge folder a file its owner protected by name is
+// kept out too: the folder is exempt from the rule for the brain's folder,
+// not from his own rules.
+func TestTheOwnersRulesHoldInTheKnowledgeFolder(t *testing.T) {
+	b := quietBrain(t)
+	srv, _ := fakeMeaning(t, false)
+	b.ollama.BaseURL = srv.URL
+
+	before := protect.InForce()
+	t.Cleanup(func() { protect.Use(before) })
+
+	protect.OwnFolder(b.Root)
+	t.Cleanup(func() { protect.OwnFolder("") })
+
+	path := learnedDocument(t, b)
+
+	protect.Use(protect.Choices{Extra: []string{"naem.txt"}})
+
+	if !b.hiddenPassage(path) {
+		t.Error("a file of the knowledge folder its owner protected is not kept out")
+	}
+
+	if b.hiddenPassage(filepath.Join(places.Knowledge(b.Root), "drug.txt")) {
+		t.Error("the knowledge folder is kept out as a whole")
+	}
+}
+
+// A round that found passages to embed and no model ends with the brain
+// idle, not saying for ever that it is reading documents.
+func TestARoundWithoutTheModelLeavesTheBrainIdle(t *testing.T) {
+	b := quietBrain(t)
+	srv, _ := fakeMeaning(t, false)
+	b.ollama.BaseURL = srv.URL
+
+	learnedDocument(t, b)
+	indexAll(t, b)
+
+	// Passages wait for a model that is not there; the next round says so
+	// and must clear it.
+	b.passageIdx.mu.Lock()
+	b.passageIdx.checked = time.Time{}
+	b.passageIdx.mu.Unlock()
+
+	b.indexPassages(context.Background())
+
+	if now := progress.Now(); now.Busy {
+		progress.BackgroundDone()
+		t.Errorf("left on the screen: %+v", now)
 	}
 }

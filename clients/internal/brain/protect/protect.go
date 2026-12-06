@@ -331,6 +331,28 @@ func Ask(path string) (Rule, bool) {
 		}
 	}
 
+	return ownRule(normalised, name)
+}
+
+/*
+ * AskOwn is Ask for the rules its owner added himself only, for a place
+ * exempt from the built-in rule that matched first (the brain's own
+ * knowledge folder is inside the brain's folder): his own rules still hold
+ * there. A file he allowed is not asked about.
+ */
+func AskOwn(path string) (Rule, bool) {
+	normalised := strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
+
+	for _, allowed := range InForce().Allowed {
+		if strings.EqualFold(strings.TrimSpace(allowed), strings.TrimSpace(path)) {
+			return Rule{}, false
+		}
+	}
+
+	return ownRule(normalised, filepath.Base(normalised))
+}
+
+func ownRule(normalised, name string) (Rule, bool) {
 	for _, extra := range InForce().Extra {
 		if own := strings.ToLower(strings.TrimSpace(extra)); own != "" &&
 			(strings.Contains(normalised, own) || name == own) {

@@ -642,7 +642,7 @@ func (o *Ollama) post(ctx context.Context, path string, body, into any) error {
 		var buf bytes.Buffer
 		buf.ReadFrom(resp.Body)
 
-		return fmt.Errorf("ollama returned %d: %s", resp.StatusCode, truncate(buf.String(), 300))
+		return &StatusError{Code: resp.StatusCode, Body: truncate(buf.String(), 300)}
 	}
 
 	return json.NewDecoder(resp.Body).Decode(into)
@@ -747,3 +747,15 @@ func notAnswering(baseURL string, err error) error {
 	return fmt.Errorf("Ollama is not answering at %s: start it (ollama serve), or point this at "+
 		"another one with OLLAMA_BASE_URL: %w", baseURL, err)
 }
+
+// StatusError is Ollama answering with an error status: it answered, so it
+// is up, and for a request it refused (4xx) asking again will not help.
+type StatusError struct {
+	Code int
+	Body string
+}
+
+func (e *StatusError) Error() string { return fmt.Sprintf("ollama returned %d: %s", e.Code, e.Body) }
+
+// Refused reports whether Ollama refused this request itself (4xx).
+func (e *StatusError) Refused() bool { return e.Code >= 400 && e.Code < 500 }

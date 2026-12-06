@@ -142,7 +142,9 @@ func (b *Brain) hiddenPassage(path string) bool {
 		clean := filepath.Clean(path)
 
 		if strings.HasPrefix(clean, knowledge+string(filepath.Separator)) {
-			return false
+			_, his := protect.AskOwn(path)
+
+			return his
 		}
 	}
 
@@ -192,11 +194,20 @@ func (b *Brain) indexPassages(ctx context.Context) bool {
 		roots = append(roots, root)
 	}
 
+	worked := false
+
 	budget := docindex.EachBite
-	budget.Working = func() { progress.Aside("learning", "Reading documents into the passage index") }
+	budget.Working = func() {
+		worked = true
+
+		progress.Aside("learning", "Reading documents into the passage index")
+	}
 
 	bite, err := docindex.Take(learning.InBackground(ctx), b.DB, roots, &lazyEmbedder{b: b, ctx: ctx}, docindex.Model, budget)
-	if bite.Did() || err != nil {
+
+	// Whatever came of it: a round that began to embed and found no model
+	// did nothing, and must not leave its line on the screen.
+	if worked || bite.Did() || err != nil {
 		progress.BackgroundDone()
 	}
 

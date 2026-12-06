@@ -51,6 +51,14 @@ const OfferFloor = 0.52
 // KeptInMemory is how long the index stays loaded after its last search.
 var KeptInMemory = 10 * time.Minute
 
+/*
+ * RefreshVectorsAfter is how stale the vectors of a loaded index may grow:
+ * while the index is being embedded every bite adds some, and loading and
+ * unsealing all of it again for each question would cost more than the few
+ * new vectors bring. A document that came or went is taken in at once.
+ */
+var RefreshVectorsAfter = 2 * time.Minute
+
 // Index is the passage index loaded for searching, kept until it changes or
 // has not been searched for KeptInMemory.
 type Index struct {
@@ -63,7 +71,8 @@ type Index struct {
 	Hidden func(path string) bool
 
 	mu      sync.Mutex
-	gen     string
+	gen     store.IndexGeneration
+	loaded  time.Time
 	list    []store.IndexedPassage
 	corpus  *passages.Corpus
 	docs    int
@@ -81,7 +90,10 @@ func (x *Index) load() ([]store.IndexedPassage, *passages.Corpus, int, int, erro
 	x.mu.Lock()
 	defer x.mu.Unlock()
 
-	if x.corpus == nil || gen != x.gen {
+	stale := x.corpus == nil || gen.Documents != x.gen.Documents ||
+		gen.Vectors != x.gen.Vectors && time.Since(x.loaded) >= RefreshVectorsAfter
+
+	if stale {
 		list, err := x.DB.IndexedPassages(x.Model)
 		if err != nil {
 			return nil, nil, 0, 0, err
@@ -101,6 +113,7 @@ func (x *Index) load() ([]store.IndexedPassage, *passages.Corpus, int, int, erro
 		}
 
 		x.gen, x.list, x.corpus, x.docs, x.vectors = gen, list, passages.NewCorpus(plain), len(docs), vectors
+		x.loaded = time.Now()
 	}
 
 	if x.drop == nil {
@@ -117,7 +130,7 @@ func (x *Index) forget() {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 
-	x.gen, x.list, x.corpus, x.docs, x.vectors = "", nil, nil, 0, 0
+	x.gen, x.list, x.corpus, x.docs, x.vectors = store.IndexGeneration{}, nil, nil, 0, 0
 }
 
 // Loaded reports whether the index is held in memory now.
