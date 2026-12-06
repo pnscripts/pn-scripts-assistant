@@ -26,6 +26,7 @@ func TestTheMigrationsKeepTheirNumbers(t *testing.T) {
 		40: "CREATE TABLE IF NOT EXISTS tool_use",
 		41: "CREATE TABLE IF NOT EXISTS doc_index (",
 		42: "ALTER TABLE doc_index ADD COLUMN reason",
+		43: "ALTER TABLE deeds ADD COLUMN decided_on",
 	} {
 		if !strings.Contains(migrations[number-1], wants) {
 			t.Errorf("migration %d is not %q", number, wants)

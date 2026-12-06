@@ -70,6 +70,10 @@ type Brain struct {
 	// handover is what other programs hand over (handover.go).
 	handover handover
 
+	// putting holds one Put back from the Memory screen at a time, so two
+	// presses cannot both find the same change ready (memoryscreen.go).
+	putting sync.Mutex
+
 	// leftPermits closes, once, what an earlier run left of them.
 	leftPermits sync.Once
 

@@ -1381,6 +1381,19 @@ var migrations = []string{
 	`
 	ALTER TABLE doc_index ADD COLUMN reason TEXT NOT NULL DEFAULT '';
 	`,
+
+	/*
+	 * 43: two things the Memory screen says of what was done (1.6, interface
+	 * 2.0 step 3). decided_on: where a question was answered when that was
+	 * not at this computer ("device", a paired device), a fixed word written
+	 * with the row. touched: the file a call changed after the program kept
+	 * its previous version (package undo), sealed, so the row can offer to
+	 * put it back. See deeds.go.
+	 */
+	`
+	ALTER TABLE deeds ADD COLUMN decided_on TEXT NOT NULL DEFAULT '';
+	ALTER TABLE deeds ADD COLUMN touched TEXT NOT NULL DEFAULT '';
+	`,
 }
 
 /*

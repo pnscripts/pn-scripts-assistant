@@ -55,3 +55,25 @@ func TakenBack(t Tool, args json.RawMessage) string {
 
 	return ""
 }
+
+/*
+ * KeptFile is the file a call of a tool that keeps the previous version
+ * changes, as written in its arguments: the path each of them hands to
+ * undo.Keep, so the record can find what was kept (the Memory screen's
+ * "put it back"). Empty for every other tool.
+ */
+func KeptFile(t Tool, args json.RawMessage) string {
+	if t == nil || !keptBeforeWriting[t.Name()] {
+		return ""
+	}
+
+	var a struct {
+		Path string `json:"path"`
+	}
+
+	if json.Unmarshal(args, &a) != nil {
+		return ""
+	}
+
+	return a.Path
+}

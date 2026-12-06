@@ -53,7 +53,7 @@ var sealedColumns = []struct {
 	{"evidence", []string{"subject", "detail"}, nil},
 	{"activity", []string{"said", "data"}, nil},
 	{"message_sources", []string{"sources"}, nil},
-	{"deeds", []string{"summary", "asked", "request", "result", "leaves", "summary_bg", "asked_by"}, nil},
+	{"deeds", []string{"summary", "asked", "request", "result", "leaves", "summary_bg", "asked_by", "touched"}, nil},
 	{"mail_drafts", []string{"to_addr", "subject", "body", "answers", "warning", "note"}, nil},
 	{"todos", []string{"list", "text"}, nil},
 	{"outside_actions", []string{"name", "command"}, nil},

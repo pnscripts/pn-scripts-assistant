@@ -144,6 +144,10 @@ var fromTheWindowOnly = []string{
 	// processor-heavy recognising of a scan (documents.go).
 	"/api/documents/",
 
+	// The Memory screen: forgetting and correcting what it knows, writing
+	// it out to a file, and putting a file back (memoryscreen.go).
+	"/api/memory/",
+
 	/*
 	 * What other programs may run, and what is written into another
 	 * program's settings: an action is a command its person wrote, and a
@@ -215,6 +219,12 @@ var readInTheWindowOnly = []string{
 	"/api/documents",
 	"/api/documents/text",
 	"/api/documents/search",
+
+	// The Memory screen: what it knows about its person, and what it did
+	// to their files.
+	"/api/memory/facts",
+	"/api/memory/actions",
+	"/api/memory/putback",
 }
 
 func windowOnly(r *http.Request) bool {

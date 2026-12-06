@@ -97,6 +97,7 @@ var atTheDeskOnly = []string{
 	"/api/reach",       // whether it is reachable at all
 	"/api/places",      // what it is allowed to learn from
 	"/api/documents",   // the documents it learns from, their words, and adding to them
+	"/api/memory/",     // what it knows (to correct, forget, write out) and putting files back
 	"/api/home",        // where its memory lives
 	"/api/parts",       // installing and removing pieces of the machine
 

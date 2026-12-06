@@ -74,3 +74,37 @@ func TestEveryToolSaidToBeUndoneKeepsTheFileFirst(t *testing.T) {
 		}
 	}
 }
+
+// The file a call changes is the path its tool hands undo.Keep, and every
+// such tool keeps exactly "undo.Keep(<root>, a.Path, ...)": the record finds
+// what was kept by it (the Memory screen's Put back).
+func TestKeptFileIsThePathEachToolKeeps(t *testing.T) {
+	if got := KeptFile(WriteFile{}, json.RawMessage(`{"path":"/tmp/a.txt","content":"x"}`)); got != "/tmp/a.txt" {
+		t.Errorf("write_file: %q", got)
+	}
+
+	if got := KeptFile(ReadFile{}, json.RawMessage(`{"path":"/tmp/a.txt"}`)); got != "" {
+		t.Errorf("read_file keeps nothing, said %q", got)
+	}
+
+	if got := KeptFile(nil, json.RawMessage(`{}`)); got != "" {
+		t.Errorf("no tool: %q", got)
+	}
+
+	files, _ := os.ReadDir(".")
+	kept := regexp.MustCompile(`undo\.Keep\([A-Za-z.]*Root, ([^,]+),`)
+
+	for _, f := range files {
+		if !strings.HasSuffix(f.Name(), ".go") || strings.HasSuffix(f.Name(), "_test.go") {
+			continue
+		}
+
+		src, _ := os.ReadFile(f.Name())
+
+		for _, m := range kept.FindAllStringSubmatch(string(src), -1) {
+			if m[1] != "a.Path" {
+				t.Errorf("%s keeps %s, not the path of its arguments", f.Name(), m[1])
+			}
+		}
+	}
+}

@@ -49,7 +49,23 @@ type Deed struct {
 	// a question put through the MCP server (package otherprograms). Empty for
 	// everything asked at the desk.
 	AskedBy string `json:"asked_by,omitempty"`
+
+	// DecidedOn is where its yes or no was given when that was not at this
+	// computer: DecidedOnDevice for a paired device (the Memory screen says
+	// "approved from the phone"). Empty for everything decided here, and for
+	// everything nobody was asked about. Written in the same statement as
+	// the row, never afterwards.
+	DecidedOn string `json:"decided_on,omitempty"`
+
+	// Touched is the file a call changed when the program kept its previous
+	// version first (package undo), so the row can offer to put it back.
+	// Sealed; not sent with the record other programs read.
+	Touched string `json:"-"`
 }
+
+// DecidedOnDevice marks a deed whose question was answered on a paired
+// device rather than at this computer.
+const DecidedOnDevice = "device"
 
 // How much of a call's arguments, result and request is kept: enough to
 // recognise, not a second copy of the conversation.
@@ -98,8 +114,9 @@ func (d *DB) insertDeed(to execer, deed Deed) (sql.Result, error) {
 
 	res, err := to.Exec(`
 		INSERT INTO deeds (conversation_id, task_id, tool, summary, summary_bg, asked, request, result,
-			specialist, model, model_why, outcome, level, changes, leaves, millis, created_at, asked_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			specialist, model, model_why, outcome, level, changes, leaves, millis, created_at, asked_by,
+			decided_on, touched)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		nullID(deed.ConversationID), nullID(deed.TaskID), deed.Tool,
 		d.seal(redact.Text(truncate(deed.Summary, deedAskedLimit))),
 		d.seal(redact.Text(truncate(deed.SummaryBG, deedAskedLimit))),
@@ -109,12 +126,22 @@ func (d *DB) insertDeed(to execer, deed Deed) (sql.Result, error) {
 		deed.Specialist, deed.Model, deed.ModelWhy, deed.Outcome, deed.Level, changes,
 		d.seal(deed.Leaves), deed.Millis, now.UTC().Format(time.RFC3339Nano),
 		d.seal(askedByName(redact.Text(truncate(deed.AskedBy, 120)))),
+		decidedOn(deed.DecidedOn), d.seal(deed.Touched),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("recording what was done: %w", err)
 	}
 
 	return res, nil
+}
+
+// decidedOn keeps only the one word the column holds.
+func decidedOn(where string) string {
+	if where == DecidedOnDevice {
+		return where
+	}
+
+	return ""
 }
 
 // DeedsKept is how long the record of what was done is kept.
@@ -157,6 +184,12 @@ type DeedFilter struct {
 
 	// Tool keeps one tool's calls; empty is every tool.
 	Tool string
+
+	// Tools keeps the calls of these tools; empty is every tool.
+	Tools []string
+
+	// ID keeps one deed.
+	ID int64
 
 	// Limit is the most returned, newest first; zero is a hundred.
 	Limit int
@@ -207,12 +240,26 @@ func (d *DB) Deeds(f DeedFilter) ([]Deed, error) {
 		args = append(args, f.Tool)
 	}
 
+	if len(f.Tools) > 0 {
+		where = append(where, "d.tool IN (?"+strings.Repeat(", ?", len(f.Tools)-1)+")")
+
+		for _, t := range f.Tools {
+			args = append(args, t)
+		}
+	}
+
+	if f.ID != 0 {
+		where = append(where, "d.id = ?")
+		args = append(args, f.ID)
+	}
+
 	args = append(args, limit)
 
 	rows, err := d.sql().Query(`
 		SELECT d.id, COALESCE(d.conversation_id, 0), COALESCE(t.id, d.task_id, 0), COALESCE(t.name, ''),
 			d.tool, d.summary, d.summary_bg, d.asked, d.request, d.result, d.specialist, d.model, d.model_why,
-			d.outcome, d.level, d.changes, d.leaves, d.millis, d.created_at, d.asked_by
+			d.outcome, d.level, d.changes, d.leaves, d.millis, d.created_at, d.asked_by,
+			d.decided_on, d.touched
 		FROM deeds d
 		LEFT JOIN tasks t ON t.work_conversation_id = d.conversation_id AND d.conversation_id IS NOT NULL
 		WHERE `+strings.Join(where, " AND ")+`
@@ -232,7 +279,8 @@ func (d *DB) Deeds(f DeedFilter) ([]Deed, error) {
 		if err := rows.Scan(&deed.ID, &deed.ConversationID, &deed.TaskID, &deed.TaskName,
 			&deed.Tool, &deed.Summary, &deed.SummaryBG, &deed.Asked, &deed.Request, &deed.Result,
 			&deed.Specialist, &deed.Model, &deed.ModelWhy, &deed.Outcome, &deed.Level,
-			&changes, &deed.Leaves, &deed.Millis, &created, &deed.AskedBy); err != nil {
+			&changes, &deed.Leaves, &deed.Millis, &created, &deed.AskedBy,
+			&deed.DecidedOn, &deed.Touched); err != nil {
 			return nil, err
 		}
 

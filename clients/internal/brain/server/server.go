@@ -316,6 +316,15 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/documents/again", s.handleDocumentsAgain)
 	s.mux.HandleFunc("POST /api/documents/add", s.handleDocumentsAdd)
 	s.mux.HandleFunc("POST /api/documents/recognise", s.handleDocumentsRecognise)
+	// The Memory screen (memoryscreen.go): the window's only.
+	s.mux.HandleFunc("GET /api/memory/facts", s.handleMemoryFacts)
+	s.mux.HandleFunc("POST /api/memory/facts/{id}/forget", s.handleForgetFact)
+	s.mux.HandleFunc("POST /api/memory/facts/{id}/back", s.handleBringBackFact)
+	s.mux.HandleFunc("POST /api/memory/facts/{id}/correct", s.handleCorrectFact)
+	s.mux.HandleFunc("POST /api/memory/export", s.handleExportMemory)
+	s.mux.HandleFunc("GET /api/memory/actions", s.handleMemoryActions)
+	s.mux.HandleFunc("GET /api/memory/putback", s.handlePutBackPreview)
+	s.mux.HandleFunc("POST /api/memory/putback", s.handlePutBack)
 	s.mux.HandleFunc("GET /api/voiceprint", s.handleVoiceprint)
 	s.mux.HandleFunc("POST /api/voiceprint/teach", s.handleTeachVoice)
 	s.mux.HandleFunc("POST /api/voiceprint/forget", s.handleForgetVoice)
@@ -1004,7 +1013,17 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	invocation, execErr := s.brain.Decide(r.Context(), id, decision == "approve")
+	/*
+	 * Answered on a paired device (the guard let only one with every right
+	 * through): the same decision, and the record says where it was given
+	 * ("approved from the phone" on the Memory screen).
+	 */
+	decide := s.brain.Decide
+	if !s.whoIsAsking(r).Here {
+		decide = s.brain.DecideOnDevice
+	}
+
+	invocation, execErr := decide(r.Context(), id, decision == "approve")
 
 	// An action that ran and failed is still a completed decision, so the
 	// outcome is reported rather than turned into an HTTP error — the person

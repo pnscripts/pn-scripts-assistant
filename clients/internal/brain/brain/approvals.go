@@ -34,6 +34,31 @@ func (b *Brain) Decide(ctx context.Context, id int64, approve bool) (store.Invoc
 }
 
 /*
+ * DecideOnDevice is Decide for an answer given on a paired device (the
+ * server knows which: the answer did not come from this computer). The
+ * same checks run and the same rules hold; the record says where it was
+ * answered ("approved from the phone" on the Memory screen), written with
+ * the row. Which cards a device may answer at all is the server's
+ * (handleDecision, the guard's rights).
+ */
+func (b *Brain) DecideOnDevice(ctx context.Context, id int64, approve bool) (store.Invocation, error) {
+	return b.decide(withDecidedOn(ctx, store.DecidedOnDevice), id, approve, false)
+}
+
+type decidedOnKey struct{}
+
+func withDecidedOn(ctx context.Context, where string) context.Context {
+	return context.WithValue(ctx, decidedOnKey{}, where)
+}
+
+// decidedOnOf is where the answer being carried out was given, or "".
+func decidedOnOf(ctx context.Context) string {
+	where, _ := ctx.Value(decidedOnKey{}).(string)
+
+	return where
+}
+
+/*
  * decide is Decide, or, with itself, the yes a question held for the quiet
  * hours alone gives itself when they open (see AnswerHeldQuestions). That
  * yes moves the row only while it is still waiting and still marked, so its
@@ -106,7 +131,7 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	if !approve {
 		invocation.Status = store.InvocationDenied
 
-		b.recordDenied(*invocation)
+		b.recordDenied(*invocation, decidedOnOf(ctx))
 
 		b.carryOn(ctx, *invocation)
 
@@ -263,7 +288,7 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	invocation.Status = status
 	invocation.Result = result
 
-	b.recordApproved(*invocation, tool, status == store.InvocationDone)
+	b.recordApproved(*invocation, tool, status == store.InvocationDone, decidedOnOf(ctx))
 
 	b.Log.Info("carried out an approved action", "id", id, "tool", invocation.Tool, "status", status)
 
