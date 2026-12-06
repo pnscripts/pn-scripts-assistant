@@ -1089,6 +1089,8 @@
         'sources.open': ['Open', 'Отвори'],
         'sources.folder': ['Show in folder', 'Покажи в папката'],
         'sources.failed': ['It could not be opened.', 'Не можа да се отвори.'],
+        'sources.page': ['page {n}', 'стр. {n}'],
+        'sources.passage': ['passage {n}', 'откъс {n}'],
         'kind.memory': ['Remembered', 'Запомнено'],
         'kind.document': ['File', 'Файл'],
         'kind.project': ['Project', 'Проект'],

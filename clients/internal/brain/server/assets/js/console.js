@@ -174,6 +174,15 @@ function renderSources(sources) {
         title.title = s.where || '';
         text.appendChild(title);
 
+        // Where in a document: its page, or the passage's number when the
+        // document has no pages.
+        if (s.page || s.passage) {
+            const place = document.createElement('span');
+            place.className = 'source-place';
+            place.textContent = s.page ? T('sources.page', { n: s.page }) : T('sources.passage', { n: s.passage });
+            text.appendChild(place);
+        }
+
         if (s.excerpt && s.excerpt !== s.title) {
             const ex = document.createElement('span');
             ex.className = 'source-excerpt';

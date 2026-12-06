@@ -8,6 +8,7 @@ It also contains or links third-party software, which keeps its own licence.
 | Path | Component | Licence |
 |---|---|---|
 | `clients/internal/stage/three.module.js` | three.js, © 2010-2024 Three.js Authors | MIT |
+| `clients/internal/brain/passages/terms.go` (`stemBulgarian`) | The Bulgarian light stemmer of Jacques Savoy, "Searching Strategies for the Bulgarian Language", Information Retrieval 10 (2007), with its rules in the order of Apache Lucene's `BulgarianStemmer`; written here, with four changes described in the file | Lucene: Apache License 2.0, © The Apache Software Foundation |
 
 ## Go modules compiled into the binaries
 

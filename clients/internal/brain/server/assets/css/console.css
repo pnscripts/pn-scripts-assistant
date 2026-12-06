@@ -5689,6 +5689,7 @@ summary.equip-head { cursor: pointer; }
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
+.source-place { font-size: 11px; color: var(--text-dim); }
 .source-state { font-size: 10px; color: var(--text-faint); font-style: italic; }
 .source.cited .source-state { color: var(--accent-dim); font-style: normal; }
 .source-open { align-self: flex-start; font-size: 11px; margin-top: 2px; padding: 0; }

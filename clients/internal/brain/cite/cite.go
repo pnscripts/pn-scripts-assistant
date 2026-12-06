@@ -31,6 +31,7 @@ import (
 	"unicode/utf8"
 
 	"pn-scripts-assistant/internal/brain/learning"
+	"pn-scripts-assistant/internal/brain/passages"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -78,6 +79,12 @@ type Source struct {
 	// Cited is whether the answer names it. A source that is not cited was
 	// still read, and is listed as such.
 	Cited bool `json:"cited"`
+
+	// Page and Passage say where in a document: the page (0 for a document
+	// without pages) and the passage's number, for a document asked a
+	// question rather than read whole.
+	Page    int `json:"page,omitempty"`
+	Passage int `json:"passage,omitempty"`
 
 	// FactID is the remembered fact, for a source that is one, so the
 	// interface can open it in the memory view.
@@ -243,6 +250,178 @@ type readArgs struct {
 	Path   string `json:"path"`
 	Number int    `json:"number"`
 	Folder string `json:"folder"`
+
+	// Question is what a document was asked, which makes its answer
+	// passages rather than the whole of it.
+	Question string `json:"question"`
+}
+
+/*
+ * passages numbers each passage of a document as its own source, with its
+ * page, and labels each where the model reads it.
+ *
+ * One source per passage rather than one per file, because "the contract
+ * says" sends somebody through forty pages to check it, and "the contract,
+ * page 12" does not. The same passage met again in the turn keeps its number,
+ * and what is shown of it is the sentence that matched the question.
+ */
+func (l *Ledger) passages(path, question, output string) string {
+	clean := filepath.Clean(path)
+
+	return passages.Label(output, func(p passages.Passage) string {
+		// The sentence that matched, so the list says why it was chosen.
+		shown := passages.Focus(p.Text, question)
+		if shown == "" {
+			shown = p.Text
+		}
+
+		n := l.add(Source{Kind: Document, Title: filepath.Base(path), Where: path,
+			Excerpt: excerpt(shown), Page: p.Page, Passage: p.N,
+			// A NUL is the one character no path can hold, so no file's
+			// own key can be a passage's.
+			key: fmt.Sprintf("file:%s\x00%d", clean, p.N)})
+
+		return fmt.Sprintf("Source [%d]. If your answer uses this passage, end that sentence with [%d].", n, n)
+	})
+}
+
+// fromLine is the line that names the document the passages under it are
+// from, as docindex.Format writes it: both names quoted, at column 0.
+var fromLine = regexp.MustCompile(`^From ("(?:[^"\\]|\\.)*") at ("(?:[^"\\]|\\.)*"):$`)
+
+/*
+ * learned numbers the passages of a search of every learned document: each
+ * under the From line before it, each its own source with its document and
+ * page. A From line is only ever at column 0 and quoted, and a document's
+ * own lines are indented in its passages, so no document makes one up.
+ */
+func (l *Ledger) learned(question, output string) string {
+	lines := strings.Split(output, "\n")
+
+	var (
+		out     []string
+		section []string
+		path    string
+	)
+
+	flush := func() {
+		if len(section) == 0 {
+			return
+		}
+
+		text := strings.Join(section, "\n")
+		if path != "" {
+			text = l.passages(path, question, text)
+		}
+
+		out = append(out, text)
+		section = nil
+	}
+
+	for _, line := range lines {
+		if m := fromLine.FindStringSubmatch(line); m != nil {
+			if where, err := strconv.Unquote(m[2]); err == nil {
+				flush()
+
+				path = where
+			}
+		}
+
+		section = append(section, line)
+	}
+
+	flush()
+
+	return strings.Join(out, "\n")
+}
+
+// Offered is a passage of a learned document offered with a question.
+type Offered struct {
+	Path    string
+	Passage passages.Passage
+}
+
+/*
+ * Offer numbers passages offered with the question, each its own source
+ * with its document and page, like a passage the model asked for.
+ */
+func (l *Ledger) Offer(offered []Offered, question string) []int {
+	if l == nil {
+		return nil
+	}
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	numbers := make([]int, len(offered))
+
+	for i, o := range offered {
+		numbers[i] = l.add(offeredSource(o, question))
+	}
+
+	return numbers
+}
+
+func offeredSource(o Offered, question string) Source {
+	shown := passages.Focus(o.Passage.Text, question)
+	if shown == "" {
+		shown = o.Passage.Text
+	}
+
+	return Source{Kind: Document, Title: filepath.Base(o.Path), Where: o.Path,
+		Excerpt: excerpt(shown), Page: o.Passage.Page, Passage: o.Passage.N,
+		key: fmt.Sprintf("file:%s\x00%d", filepath.Clean(o.Path), o.Passage.N)}
+}
+
+/*
+ * OfferedPreamble is the passages offered with a question as the model reads
+ * them: one line each, the document's name quoted, its page, and the
+ * sentence that matched (whole lines of a document never stand on their
+ * own). Numbered for citing, or not when numbers is nil.
+ */
+func OfferedPreamble(offered []Offered, numbers []int, question string) string {
+	if len(offered) == 0 {
+		return ""
+	}
+
+	var b strings.Builder
+
+	b.WriteString("Passages of the person's own documents that may answer this, each with its place")
+	if numbers != nil {
+		b.WriteString(" and source number")
+	}
+
+	b.WriteString(":\n")
+
+	for i, o := range offered {
+		shown := passages.Focus(o.Passage.Text, question)
+		if shown == "" {
+			shown = o.Passage.Text
+		}
+
+		shown = strings.Join(strings.Fields(shown), " ")
+		if r := []rune(shown); len(r) > 300 {
+			shown = string(r[:300]) + "…"
+		}
+
+		place := fmt.Sprintf("%q", filepath.Base(o.Path))
+		if o.Passage.Page > 0 {
+			place += fmt.Sprintf(", page %d", o.Passage.Page)
+		} else {
+			place += fmt.Sprintf(", passage %d", o.Passage.N)
+		}
+
+		if numbers != nil && i < len(numbers) {
+			fmt.Fprintf(&b, "[%d] %s: %s\n", numbers[i], place, shown)
+		} else {
+			fmt.Fprintf(&b, "- %s: %s\n", place, shown)
+		}
+	}
+
+	b.WriteString("\nUse one if it answers the question and say where it is from. For more of a document, " +
+		"read_document with its path and the question. Do not mention this list itself.")
+
+	return b.String()
 }
 
 // noting numbers what one call read and returns its output labelled.
@@ -267,8 +446,21 @@ func (l *Ledger) noting(tool string, a readArgs, output string) string {
 
 	case "read_document", "read_file":
 		path := strings.TrimSpace(a.Path)
+
+		// No path and a question: the learned documents were searched,
+		// each passage under a line naming its document.
+		if path == "" && tool == "read_document" && strings.TrimSpace(a.Question) != "" {
+			return l.learned(a.Question, output)
+		}
+
 		if path == "" {
 			return output
+		}
+
+		if tool == "read_document" && strings.TrimSpace(a.Question) != "" {
+			if found := passages.Parse(output); len(found) > 0 {
+				return l.passages(path, a.Question, output)
+			}
 		}
 
 		n := l.add(Source{Kind: Document, Title: filepath.Base(path), Where: path,

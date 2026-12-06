@@ -162,6 +162,11 @@ func plainText(path string) (string, error) {
  * what is wanted here and would be quite wrong for a converter.
  */
 func insideOffice(path, entry string) (string, error) {
+	return insideOfficeUpTo(path, entry, MostOfADocument)
+}
+
+// insideOfficeUpTo is insideOffice reading at most most bytes of text.
+func insideOfficeUpTo(path, entry string, most int) (string, error) {
 	archive, err := zip.OpenReader(path)
 	if err != nil {
 		return "", err
@@ -181,7 +186,7 @@ func insideOffice(path, entry string) (string, error) {
 
 		defer inside.Close()
 
-		return charactersIn(inside)
+		return charactersInUpTo(inside, most)
 	}
 
 	// A document with no such entry is not an error: an empty spreadsheet has
@@ -196,6 +201,11 @@ func insideOffice(path, entry string) (string, error) {
  * is no single entry holding the text.
  */
 func insidePresentation(path string) (string, error) {
+	return insidePresentationUpTo(path, MostOfADocument)
+}
+
+// insidePresentationUpTo is insidePresentation reading at most most bytes.
+func insidePresentationUpTo(path string, most int) (string, error) {
 	archive, err := zip.OpenReader(path)
 	if err != nil {
 		return "", err
@@ -216,7 +226,7 @@ func insidePresentation(path string) (string, error) {
 			continue
 		}
 
-		text, err := charactersIn(inside)
+		text, err := charactersInUpTo(inside, most)
 
 		inside.Close()
 
@@ -227,7 +237,7 @@ func insidePresentation(path string) (string, error) {
 		said.WriteString(text)
 		said.WriteString("\n\n")
 
-		if said.Len() > MostOfADocument {
+		if said.Len() > most {
 			break
 		}
 	}
@@ -244,6 +254,11 @@ func insidePresentation(path string) (string, error) {
  * nothing to show for it.
  */
 func charactersIn(from io.Reader) (string, error) {
+	return charactersInUpTo(from, MostOfADocument)
+}
+
+// charactersInUpTo is charactersIn stopping after most bytes of text.
+func charactersInUpTo(from io.Reader, most int) (string, error) {
 	decoder := xml.NewDecoder(from)
 	decoder.Strict = false
 
@@ -289,7 +304,7 @@ func charactersIn(from io.Reader) (string, error) {
 			}
 		}
 
-		if out.Len() > MostOfADocument {
+		if out.Len() > most {
 			break
 		}
 	}

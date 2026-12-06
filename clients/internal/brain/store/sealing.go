@@ -67,6 +67,8 @@ var sealedColumns = []struct {
 	{"rules", []string{"text", "words", "source"}, nil},
 	{"programs", []string{"ident", "name", "version", "path", "exec", "previous_version"}, nil},
 	{"program_permits", []string{"version"}, nil},
+	{"doc_index", []string{"path"}, nil},
+	{"doc_passages", []string{"text"}, []string{"embedding"}},
 }
 
 // SealBatch is how many rows one transaction seals.

@@ -52,6 +52,41 @@ whenever something visible changed.
   start, and two saves at once could fail outright. Every setting is now
   changed and saved in one place, one at a time. The model chosen for
   memories is now written down when the memories are re-indexed.
+- **Ask a document a question and get the passages that answer it, with
+  their page.** Reading a document can now take a question: the whole
+  document is cut into passages of about a thousand characters, every one
+  is matched against the question, and only the best five go to the model,
+  each with its page (PDF) or its number. A clause on page forty of a long
+  contract is found, where reading it whole stopped at 200 KB, and the
+  answer is shorter to read, so it comes sooner on a computer without a
+  graphics card. Each passage is its own source: the list under the answer
+  says the file, the page and the sentence that matched.
+- **Bulgarian words are matched in all their forms.** "предизвестие",
+  "предизвестието" and "предизвестия" are one word to the search (a light
+  stemmer after Jacques Savoy, with four changes for the words contracts
+  and invoices are full of). On a check of thirty questions over four
+  Bulgarian documents, the passage that answers is first for 26 and among
+  the first three for all 30; without the stemmer, 21 and 24.
+- **Everything it learns from is searched for passages, with their file and
+  page.** The documents in the places it reads are cut into passages and
+  kept in its sealed memory, read again only when a file changes and let go
+  when a file is gone. Asked a question about "my documents" without naming
+  one, it searches all of them; a question also gets up to two passages
+  that come close (one when spoken), each with its file and page, listed as
+  sources under the answer, by the same rule as memory: to a model on this
+  computer, or to a hosted one only with privacy set to open. Protected
+  files are never read into it, and a file protected later is no longer
+  found. The passages are embedded with the model bge-m3 when it is
+  installed in Ollama (nothing is downloaded for it), only while nobody is
+  waiting: a question stops the work and it carries on afterwards. Without
+  that model the search goes by words, and says so.
+- **Questions in your own words find the passage.** On a second check of
+  106 questions over 147 passages of 12 Bulgarian documents (contracts,
+  invoices, manuals, rules, letters, notes), 65 of them asked with not one
+  word of the passage that answers: meaning and words taken in turn put the
+  right passage first for 64 and among the first three for 85; words alone
+  34 and 40. Mixing the two scores (reciprocal rank fusion) did worse, 36
+  and 46, so it is not used.
 
 ## 1.5.0 (2026-12-05)
 
