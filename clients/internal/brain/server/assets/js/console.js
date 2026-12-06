@@ -570,6 +570,9 @@ async function send(text, { withAttached = false } = {}) {
         state.conversationId = data.conversation_id;
         placeholder.remove();
 
+        // What this turn changed that can be put back (memory.js).
+        window.dispatchEvent(new Event('pn-answered'));
+
         addMessage(state.brainName, data.reply, {
             cssClass: 'brain',
             meta: `${data.provider} · ${data.model}`,
@@ -1104,6 +1107,7 @@ async function talkLoop() {
             }
 
             state.conversationId = reply.conversation_id;
+            window.dispatchEvent(new Event('pn-answered'));
 
             // The draft goes as the real thing arrives, or the answer appears
             // twice — once as it was written and once finished.

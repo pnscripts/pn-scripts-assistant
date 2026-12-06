@@ -26,6 +26,11 @@ type MemoryFact struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// CorrectedFrom marks a fact its person wrote on the Memory screen, in front
+// of the source of the fact it corrected: the correction is theirs, and it
+// still goes when that place is read again or is gone.
+const CorrectedFrom = "you:"
+
 // ForgottenOnTheScreen is why a fact its person forgot is retired: the one
 // reason "bring it back" undoes, so nothing retired for another reason (a
 // file that is gone, a newer reading) comes back through it.

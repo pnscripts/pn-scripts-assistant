@@ -560,12 +560,13 @@ func (d *DB) Restore(id int64) error {
 }
 
 // FactsFromSource is everything still believed that came from one place, so a
-// place that has changed can have its old readings retired.
+// place that has changed can have its old readings retired: its person's
+// corrections of them too (CorrectedFrom), which were about that reading.
 func (d *DB) FactsFromSource(source string) ([]Fact, error) {
 	rows, err := d.sql().Query(`
 		SELECT id, COALESCE(category,'unknown'), content, COALESCE(source,''), used_count
 		FROM knowledge_facts
-		WHERE source = ? AND superseded_by IS NULL AND retired_at IS NULL`, source)
+		WHERE (source = ? OR source = ?) AND superseded_by IS NULL AND retired_at IS NULL`, source, CorrectedFrom+source)
 	if err != nil {
 		return nil, err
 	}

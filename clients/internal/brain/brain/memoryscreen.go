@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/learning"
+	"pn-scripts-assistant/internal/brain/permits"
 	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/rules"
 	"pn-scripts-assistant/internal/brain/store"
@@ -40,7 +42,7 @@ const (
 
 // fromYou marks a fact its person wrote on the Memory screen (a correction),
 // in front of where the corrected fact had come from.
-const fromYou = "you:"
+const fromYou = store.CorrectedFrom
 
 // MemoryRow is one believed fact with its source in parts the page can say
 // in either language.
@@ -61,8 +63,11 @@ type MemoryRow struct {
 func SourceOf(f store.MemoryFact) (from, name, where string) {
 	source := strings.TrimSpace(f.Source)
 
-	if strings.HasPrefix(source, fromYou) {
-		return FromYou, "", ""
+	// Corrected by its person: from them, about the place it came from.
+	if inner, found := strings.CutPrefix(source, fromYou); found {
+		_, name, where := SourceOf(store.MemoryFact{Source: inner})
+
+		return FromYou, name, where
 	}
 
 	kind, rest, _ := strings.Cut(source, ":")
@@ -501,21 +506,36 @@ func (b *Brain) logged(d store.Deed, changes []undo.Change) LoggedAction {
 	return a
 }
 
+// keptBefore is how long before its deed a file's copy may have been kept:
+// the copy is taken just before the write and the deed written just after
+// it, so a copy older than this belongs to something else.
+const keptBefore = 2 * time.Minute
+
+// samePath is one file: exactly, and without regard to case where the
+// system's files are named so (Windows, macOS).
+func samePath(a, b string) bool {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		return strings.EqualFold(a, b)
+	}
+
+	return a == b
+}
+
 // changeOf is the change kept for a deed that touched a file, and how it
-// stands: the newest copy of that file kept in the quarter of an hour
-// before the deed was written down (the copy is kept before the write,
-// the deed after it; a later change, a put back among them, is not it).
+// stands: the newest copy of that very file kept in the two minutes before
+// the deed was written down (the copy is kept before the write, the deed
+// after it; a later change, a put back among them, is not it).
 func changeOf(d store.Deed, changes []undo.Change) (undo.Change, string) {
 	var found *undo.Change
 
 	for i := range changes {
 		c := changes[i]
 
-		if !strings.EqualFold(c.Path, d.Touched) {
+		if !samePath(c.Path, d.Touched) {
 			continue
 		}
 
-		if c.At.After(d.CreatedAt) || c.At.Before(d.CreatedAt.Add(-15*time.Minute)) {
+		if c.At.After(d.CreatedAt) || c.At.Before(d.CreatedAt.Add(-keptBefore)) {
 			continue
 		}
 
@@ -530,7 +550,7 @@ func changeOf(d store.Deed, changes []undo.Change) (undo.Change, string) {
 	}
 
 	for _, c := range changes {
-		if strings.EqualFold(c.Path, d.Touched) {
+		if samePath(c.Path, d.Touched) {
 			if c.ID != found.ID {
 				return *found, UndoLater
 			}
@@ -551,6 +571,11 @@ type PutBackPlan struct {
 	Bytes int64     `json:"bytes"`
 	At    time.Time `json:"at"`
 	Undo  string    `json:"undo"`
+
+	// ChangedSince is a file whose time on disk is later than the change:
+	// somebody (its person, another program) changed it afterwards. What
+	// is there now is kept before it is put back, and the page says so.
+	ChangedSince bool `json:"changed_since,omitempty"`
 }
 
 // Errors of Put back, each said in plain words by the page.
@@ -559,6 +584,7 @@ var (
 	ErrChangedSince     = errors.New("the file was changed again afterwards, so this is not put back from here")
 	ErrPutBackProtected = errors.New("that file is protected: ask in the conversation to put it back, and you will be asked first")
 	ErrPutBackOff       = errors.New("putting files back is switched off")
+	ErrPutBackRefused   = errors.New("putting files back is refused under Permissions")
 )
 
 // PutBackPreview is what Put back would restore for one deed.
@@ -568,8 +594,14 @@ func (b *Brain) PutBackPreview(deedID int64) (PutBackPlan, error) {
 		return PutBackPlan{}, err
 	}
 
-	return PutBackPlan{Deed: d.ID, File: filepath.Base(change.Path), Path: change.Path,
-		New: change.New, Bytes: change.Bytes, At: change.At, Undo: state}, nil
+	plan := PutBackPlan{Deed: d.ID, File: filepath.Base(change.Path), Path: change.Path,
+		New: change.New, Bytes: change.Bytes, At: change.At, Undo: state}
+
+	if info, err := os.Stat(change.Path); err == nil && info.ModTime().After(d.CreatedAt.Add(2*time.Second)) {
+		plan.ChangedSince = true
+	}
+
+	return plan, nil
 }
 
 func (b *Brain) putBackTarget(deedID int64) (store.Deed, undo.Change, string, error) {
@@ -583,8 +615,8 @@ func (b *Brain) putBackTarget(deedID int64) (store.Deed, undo.Change, string, er
 	}
 
 	change, state := changeOf(deeds[0], undo.List(b.Root))
-	if state == UndoGone {
-		return deeds[0], change, state, ErrNothingToPutBack
+	if state == UndoGone || !samePath(change.Path, deeds[0].Touched) {
+		return deeds[0], change, UndoGone, ErrNothingToPutBack
 	}
 
 	return deeds[0], change, state, nil
@@ -621,10 +653,26 @@ func (b *Brain) PutBackDeed(ctx context.Context, deedID int64, on string) (PutBa
 
 	var tool tools.Tool = tools.PutBack{Root: b.Root}
 
+	args, _ := json.Marshal(map[string]string{"path": path})
+
+	/*
+	 * As the conversation's put_it_back would be judged: switched off by
+	 * its owner (by name or by what it needs), in a group not switched on,
+	 * or refused for good under Permissions. A press is the yes a card
+	 * would ask for; it is not a way round a "never".
+	 */
 	if b.Agent != nil && b.Agent.Registry != nil {
 		registered, ok := b.Agent.Registry.Get("put_it_back")
 		if !ok || b.Agent.Registry.Hidden("put_it_back") {
 			return PutBackPlan{}, ErrPutBackOff
+		}
+
+		if b.Agent.OffLimits != nil && b.Agent.OffLimits("put_it_back") {
+			return PutBackPlan{}, ErrPutBackOff
+		}
+
+		if b.Agent.MayI != nil && b.Agent.MayI("", "put_it_back", true, tools.LevelOf(registered, args)) == permits.Refuse {
+			return PutBackPlan{}, ErrPutBackRefused
 		}
 
 		tool = registered
@@ -633,8 +681,6 @@ func (b *Brain) PutBackDeed(ctx context.Context, deedID int64, on string) (PutBa
 	if why := b.stoppedFor(tool); why != "" {
 		return PutBackPlan{}, errors.New(why)
 	}
-
-	args, _ := json.Marshal(map[string]string{"path": path})
 	act := agent.ActOf(tool, args, tool.Summarize(args), time.Now())
 
 	if len(act.Actions) > 0 {

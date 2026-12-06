@@ -33,19 +33,20 @@ func (b *Brain) Decide(ctx context.Context, id int64, approve bool) (store.Invoc
 	return b.decide(ctx, id, approve, false)
 }
 
-/*
- * DecideOnDevice is Decide for an answer given on a paired device (the
- * server knows which: the answer did not come from this computer). The
- * same checks run and the same rules hold; the record says where it was
- * answered ("approved from the phone" on the Memory screen), written with
- * the row. Which cards a device may answer at all is the server's
- * (handleDecision, the guard's rights).
- */
-func (b *Brain) DecideOnDevice(ctx context.Context, id int64, approve bool) (store.Invocation, error) {
-	return b.decide(withDecidedOn(ctx, store.DecidedOnDevice), id, approve, false)
-}
-
 type decidedOnKey struct{}
+
+/*
+ * OnADevice marks a decision carried in ctx as given on a paired device
+ * (the server knows: the answer did not come from this computer). The same
+ * checks run and the same rules hold, and every way a card is decided from
+ * there ends in Decide with this ctx ("Always for <program>" too); the
+ * record says where it was answered ("approved from the phone" on the
+ * Memory screen), written with the row. Which cards a device may answer at
+ * all is the server's (handleDecision, the guard's rights).
+ */
+func OnADevice(ctx context.Context) context.Context {
+	return withDecidedOn(ctx, store.DecidedOnDevice)
+}
 
 func withDecidedOn(ctx context.Context, where string) context.Context {
 	return context.WithValue(ctx, decidedOnKey{}, where)

@@ -20,6 +20,8 @@
 
     // The title of each place: its own word in the column, or the view's.
     function titleOf(name) {
+        if (name === 'memory-map') return T('nav.memory');
+
         const item = document.querySelector(`.nav-item[data-view="${name}"] span[data-i18n]`);
 
         return item ? T(item.dataset.i18n) : name;
@@ -32,7 +34,7 @@
 
         if (shell) {
             shell.dataset.view = view;
-            shell.classList.toggle('on-conversation', view === 'console');
+            shell.classList.toggle('on-conversation', view === 'console' && name !== 'memory-map');
         }
 
         const title = el('view-title');

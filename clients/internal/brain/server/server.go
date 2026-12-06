@@ -989,8 +989,15 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 	 * use and version, then the call is approved. Refused with nothing
 	 * written when it would not stand for what was asked.
 	 */
+	// Answered on a paired device (the guard let only one with every right
+	// through): the record says where it was given, however it was given.
+	ctx := r.Context()
+	if !s.whoIsAsking(r).Here {
+		ctx = brain.OnADevice(ctx)
+	}
+
 	if decision == "always-program" {
-		invocation, err := s.brain.AlwaysForProgram(r.Context(), id)
+		invocation, err := s.brain.AlwaysForProgram(ctx, id)
 
 		switch {
 		case errors.Is(err, brain.ErrNoSuchQuestion):
@@ -1013,17 +1020,7 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	/*
-	 * Answered on a paired device (the guard let only one with every right
-	 * through): the same decision, and the record says where it was given
-	 * ("approved from the phone" on the Memory screen).
-	 */
-	decide := s.brain.Decide
-	if !s.whoIsAsking(r).Here {
-		decide = s.brain.DecideOnDevice
-	}
-
-	invocation, execErr := decide(r.Context(), id, decision == "approve")
+	invocation, execErr := s.brain.Decide(ctx, id, decision == "approve")
 
 	// An action that ran and failed is still a completed decision, so the
 	// outcome is reported rather than turned into an HTTP error — the person

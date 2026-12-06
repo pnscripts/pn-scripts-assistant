@@ -57,6 +57,15 @@ func TestTheMemoryScreenHasEveryWordAndElement(t *testing.T) {
 		}
 	}
 
+	// "See the memory map" still grows the map (review, 06.12.2026).
+	if !strings.Contains(string(page), `data-view="memory-map" data-i18n="cc.seeMap"`) {
+		t.Error("See the memory map does not lead to the map")
+	}
+
+	if dash, _ := assets.ReadFile("assets/js/dashboard.js"); !strings.Contains(string(dash), "name === 'memory-map'") {
+		t.Error("the map's own way in is gone")
+	}
+
 	if !strings.Contains(string(page), `<script src="/js/memory.js"></script>`) {
 		t.Error("memory.js is not loaded")
 	}
@@ -128,20 +137,28 @@ const actions = [
 const got = [];
 const posted = [];
 const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
+let correctOK = false;
 const fetch = async (url, init) => {
     if (init && init.method === 'POST') {
         posted.push(url + ' ' + (init.body || ''));
-        if (url.endsWith('/correct')) return reply(503, { error: 'no model' });
+        if (url.endsWith('/correct')) return correctOK ? reply(200, { id: 99, replaced: 11 }) : reply(503, { error: 'no model' });
         if (url === '/api/memory/putback' && init.body.includes('47')) return reply(403, { error: 'protected', why: 'protected' });
         if (url === '/api/memory/export') return reply(200, { path: '/home/you/Documents/Memory.md', name: 'Memory.md', facts: 2 });
         return reply(200, {});
     }
     got.push(url);
     if (url === '/api/lessons') return reply(200, lessons);
-    if (url.startsWith('/api/memory/facts?ids=')) return reply(200, { facts: [facts[0]], total: 2, matching: 1 });
+    if (url.startsWith('/api/memory/facts?ids=')) {
+        const ids = url.split('=')[1].split(',').map(Number);
+        const all = facts.concat([{ id: 99, content: 'The lease renews on 18 December each year.', from: 'you', used: 0, created_at: now }]);
+        return reply(200, { facts: all.filter((f) => ids.includes(f.id)), total: 3, matching: 1 });
+    }
+    // A slow first search and a quick second one: the second is drawn.
+    if (url.includes('q=slow')) return reply(200, { facts: [facts[0]], total: 2, matching: 1 });
+    if (url.includes('q=slo')) { await new Promise((r) => setTimeout(r, 60)); return reply(200, { facts: [facts[1]], total: 2, matching: 1 }); }
     if (url.startsWith('/api/memory/facts')) return reply(200, { facts, total: 2, matching: 2 });
     if (url.startsWith('/api/memory/actions')) return reply(200, { actions });
-    if (url.startsWith('/api/memory/putback?deed=')) return reply(200, { file: 'notes.txt', new: false, at: now });
+    if (url.startsWith('/api/memory/putback?deed=')) return reply(200, { file: 'notes.txt', new: false, at: now, changed_since: url.endsWith('=41') });
     return reply(404, {});
 };
 const winListeners = {};
@@ -170,6 +187,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
     await settle();
     out.afterForget = byId['mem-facts'].querySelectorAll('li').length;
     out.toast = byId['mem-toast'].hidden ? '' : byId['mem-toast-text'].textContent;
+    out.focusUndo = focused === byId['mem-toast-undo'];
     byId['mem-toast-undo'].click();
     await settle();
     // Correct: the person's words go; a refusal is said plainly.
@@ -198,6 +216,14 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
     guarded.querySelectorAll('div').filter((d) => d.classList.contains('mem-plan'))[0].querySelectorAll('button')[0].click();
     await settle();
     out.protectedSaid = guarded.querySelectorAll('p').map((p) => p.textContent).join('|');
+    // Two searches: the later one is drawn, whatever answers first.
+    byId['mem-search'].value = 'slo';
+    const slow = window.pnMemoryScreen.facts();
+    byId['mem-search'].value = 'slow';
+    await window.pnMemoryScreen.facts();
+    await slow;
+    out.searched = byId['mem-facts'].querySelectorAll('li').map((l) => l.dataset.id);
+    byId['mem-search'].value = '';
     // A filter asks the server again.
     docsChip.click();
     fire(byId['mem-from'], 'click', { target: docsChip });
@@ -211,6 +237,24 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
     await settle();
     out.asideMemory = byId['aside-memory-block'].hidden ? '' : byId['aside-memory'].textContent;
     out.asideUndo = byId['aside-undo-block'].hidden ? [] : byId['aside-undo'].querySelectorAll('li').map((l) => l.dataset.id);
+    // Corrected in the column: the corrected fact stays there.
+    correctOK = true;
+    const inAside = byId['aside-memory'].querySelectorAll('li')[0];
+    inAside.querySelectorAll('button')[0].click();
+    inAside.querySelectorAll('form')[0].querySelectorAll('textarea')[0].value = 'The lease renews on 18 December each year.';
+    fire(inAside.querySelectorAll('form')[0], 'submit');
+    await settle();
+    out.asideCorrected = byId['aside-memory'].textContent;
+    // Forgotten in the column: said there, with Undo.
+    byId['aside-memory'].querySelectorAll('li')[0].querySelectorAll('button')[1].click();
+    await settle();
+    out.asideForgot = byId['aside-memory'].textContent;
+    out.asideFocus = focused && focused.textContent;
+    // A turn that wrote a file and cited nothing still refreshes the column.
+    const before = got.length;
+    for (const fn of winListeners['pn-answered'] || []) fn();
+    await settle();
+    out.answeredRead = got.slice(before).some((u) => u.startsWith('/api/memory/actions'));
     out.got = got;
     out.posted = posted;
     process.stdout.write(JSON.stringify(out));
@@ -245,6 +289,12 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 		Written         string   `json:"written"`
 		AsideMemory     string   `json:"asideMemory"`
 		AsideUndo       []string `json:"asideUndo"`
+		FocusUndo       bool     `json:"focusUndo"`
+		Searched        []string `json:"searched"`
+		AsideCorrected  string   `json:"asideCorrected"`
+		AsideForgot     string   `json:"asideForgot"`
+		AsideFocus      string   `json:"asideFocus"`
+		AnsweredRead    bool     `json:"answeredRead"`
 		Got             []string `json:"got"`
 		Posted          []string `json:"posted"`
 	}
@@ -305,6 +355,30 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 	if got.AfterForget != 1 || !strings.Contains(got.Toast, "mem.forgot") ||
 		!strings.Contains(posted, "/api/memory/facts/12/forget") || !strings.Contains(posted, "/api/memory/facts/12/back") {
 		t.Errorf("forget and undo: %d %q\n%s", got.AfterForget, got.Toast, posted)
+	}
+
+	if !got.FocusUndo {
+		t.Error("after Forget the focus is not on Undo")
+	}
+
+	if strings.Join(got.Searched, ",") != "11" {
+		t.Errorf("an older search was drawn over a newer one: %v", got.Searched)
+	}
+
+	if !strings.Contains(got.Plan, "mem.pb.changedSince") {
+		t.Errorf("a file changed since is not said in the plan: %q", got.Plan)
+	}
+
+	if !strings.Contains(got.AsideCorrected, "The lease renews on 18 December each year.") {
+		t.Errorf("a fact corrected in the column left it: %q", got.AsideCorrected)
+	}
+
+	if !strings.Contains(got.AsideForgot, "mem.forgotShort") || got.AsideFocus != "mem.undo" {
+		t.Errorf("forgotten in the column: %q, focus %q", got.AsideForgot, got.AsideFocus)
+	}
+
+	if !got.AnsweredRead {
+		t.Error("an answer did not refresh what can be put back")
 	}
 
 	if !got.FormOpen || !strings.Contains(posted, `/api/memory/facts/11/correct {"text":"The lease renews on 18 December each year."}`) ||

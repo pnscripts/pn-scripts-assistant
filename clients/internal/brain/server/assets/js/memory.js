@@ -264,8 +264,8 @@
             save.disabled = true;
 
             try {
-                await post(`/api/memory/facts/${f.id}/correct`, { text: field.value });
-                if (opts && opts.corrected) opts.corrected(f);
+                const out = await post(`/api/memory/facts/${f.id}/correct`, { text: field.value });
+                if (opts && opts.corrected) opts.corrected(f, out.id);
                 else editing(false);
             } catch (err) {
                 save.disabled = false;
@@ -407,10 +407,20 @@
                 try {
                     const p = await read(`/api/memory/putback?deed=${a.id}`);
 
-                    plan.textContent = '';
-
                     const words = document.createElement('p');
                     words.textContent = T(p.new ? 'mem.pb.remove' : 'mem.pb.restore', { file: p.file, time: when(p.at) });
+
+                    plan.textContent = '';
+                    plan.appendChild(words);
+
+                    // Changed on disk since (by its person or another
+                    // program): said before anything is done.
+                    if (p.changed_since) {
+                        const since = document.createElement('p');
+                        since.className = 'mem-plan-since';
+                        since.textContent = T('mem.pb.changedSince');
+                        plan.appendChild(since);
+                    }
 
                     const row = document.createElement('div');
                     row.className = 'mem-fact-btns';
@@ -436,7 +446,7 @@
                         back.focus();
                     }));
 
-                    plan.append(words, row);
+                    plan.appendChild(row);
                     plan.hidden = false;
                     back.setAttribute('aria-expanded', 'true');
                     yes.focus();
@@ -491,6 +501,9 @@
         el('mem-toast-text').textContent = narrow.matches ? T('mem.forgotShort') : T('mem.forgot', { text: short(f.content) });
         el('mem-toast').hidden = false;
 
+        // The pressed button is gone: the way back takes the focus.
+        el('mem-toast-undo').focus();
+
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => { el('mem-toast').hidden = true; }, 15000);
     }
@@ -511,7 +524,10 @@
         }
     });
 
+    let asking = 0;
+
     async function facts() {
+        const turn = ++asking;
         const q = el('mem-search').value.trim();
         const params = new URLSearchParams();
 
@@ -527,6 +543,9 @@
 
             return;
         }
+
+        // A newer search started while this one waited: it draws instead.
+        if (turn !== asking) return;
 
         const list = el('mem-facts');
         list.textContent = '';
@@ -782,7 +801,7 @@
     });
 
     // For the walk and tests.
-    window.pnMemoryScreen = { refresh, tab };
+    window.pnMemoryScreen = { refresh, tab, facts };
 })();
 
 /*
@@ -842,8 +861,8 @@
 
         for (const f of facts) {
             memory.appendChild(window.pnMemory.factRow(f, {
-                forgotten: () => { factIds = factIds.filter((id) => id !== f.id); draw(); },
-                corrected: () => draw(),
+                forgotten: () => forgotten(f),
+                corrected: (old, now) => { factIds = factIds.map((id) => (id === old.id ? now : id)); draw(); },
             }));
         }
 
@@ -866,7 +885,41 @@
         setTimeout(draw, 0);
     });
 
+    // Forgotten from the column: said in its place, with the way back.
+    function forgotten(f) {
+        factIds = factIds.filter((id) => id !== f.id);
+
+        const note = document.createElement('li');
+        note.className = 'aside-forgot';
+
+        const words = document.createElement('span');
+        words.textContent = T('mem.forgotShort');
+
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.className = 'mem-btn mem-btn-main';
+        back.textContent = T('mem.undo');
+        back.addEventListener('click', async () => {
+            back.disabled = true;
+
+            const res = await fetch(`/api/memory/facts/${f.id}/back`, { method: 'POST' }).catch(() => null);
+
+            if (res && res.ok) {
+                factIds.push(f.id);
+                draw();
+            } else {
+                back.disabled = false;
+            }
+        });
+
+        note.append(words, back);
+        el('aside-memory').appendChild(note);
+        el('aside-memory-block').hidden = false;
+        back.focus();
+    }
+
     window.addEventListener('pn-decided', () => draw());
+    window.addEventListener('pn-answered', () => setTimeout(draw, 0));
     window.addEventListener('pn-language', () => draw());
 
     window.pnMemoryAside = draw;

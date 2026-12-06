@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/places"
+	"pn-scripts-assistant/internal/brain/store"
 )
 
 /*
@@ -99,6 +100,9 @@ func (b *Brain) forgetWhatIsGone() {
 // pathOf is the file or folder a source refers to, or false when it refers to
 // no file at all.
 func pathOf(source string) (string, bool) {
+	// A correction its person made is about the place the fact came from.
+	source = strings.TrimPrefix(source, store.CorrectedFrom)
+
 	for _, prefix := range []string{"document:", "project:"} {
 		if rest, found := strings.CutPrefix(source, prefix); found {
 			return learning.Resolve(rest), rest != ""

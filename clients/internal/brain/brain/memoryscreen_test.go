@@ -25,7 +25,8 @@ func TestWhereAFactCameFromIsSaidInParts(t *testing.T) {
 		{"project:/code/shop", FromProject, "shop"},
 		{"browser:example.invalid", FromSite, "example.invalid"},
 		{"", FromConversation, ""},
-		{"you:document:/docs/lease.pdf", FromYou, ""},
+		{"you:document:/docs/lease.pdf", FromYou, "lease.pdf"},
+		{"you:", FromYou, ""},
 	}
 
 	for _, c := range cases {

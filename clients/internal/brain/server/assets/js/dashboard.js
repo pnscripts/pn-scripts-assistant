@@ -130,16 +130,17 @@
     const dash = document.querySelector('.dash');
 
     function show(name) {
-        // Memory is a screen of its own since interface 2.0 step 3
-        // (memory.js); the map no longer grows in place for it.
-        const view = name;
+        // "See the memory map" grows the map in place, as it always did;
+        // Memory itself is a screen of its own (memory.js).
+        const focusMap = name === 'memory-map';
+        const view = focusMap ? 'console' : name;
 
         if (dash) {
-            dash.classList.remove('focus-map');
+            dash.classList.toggle('focus-map', focusMap);
 
             // Going anywhere leaves focus mode, or the destination would be
             // hidden behind it.
-            dash.classList.remove('focus-talk');
+            if (!focusMap) dash.classList.remove('focus-talk');
         }
 
         for (const item of views) item.hidden = item.dataset.view !== view;

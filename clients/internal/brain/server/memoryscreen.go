@@ -82,11 +82,12 @@ func (s *Server) handleMemoryFacts(w http.ResponseWriter, r *http.Request) {
 // factFrom is the screen's filter: from conversations (said, told or
 // corrected) or from documents (a file or a project).
 func factFrom(row brain.MemoryRow, from string) bool {
+	// A correction is filed with what it corrected: by a document's name.
 	switch from {
 	case "documents":
-		return row.From == brain.FromDocument || row.From == brain.FromProject
+		return row.From == brain.FromDocument || row.From == brain.FromProject || (row.From == brain.FromYou && row.Where != "")
 	case "conversations":
-		return row.From == brain.FromConversation || row.From == brain.FromYou
+		return row.From == brain.FromConversation || (row.From == brain.FromYou && row.Where == "")
 	}
 
 	return true
