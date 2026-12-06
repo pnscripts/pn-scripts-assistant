@@ -9091,7 +9091,7 @@ html[data-theme],
 
     .mem-action { grid-template-columns: 48px minmax(0, 1fr); }
     .mem-action-end { grid-column: 2; align-items: flex-start; }
-    .mem-action-phone { max-width: none; text-align: left; }
+    .mem-action-phone { max-width: none; font: 400 13px var(--font); text-align: left; }
     .mem-waiting-head { flex-wrap: nowrap; gap: 8px; }
     .mem-waiting-head .mem-btn { padding: 0 12px; font-size: 14px; }
     /* Writing the memory out comes after the lists on a phone: it saves

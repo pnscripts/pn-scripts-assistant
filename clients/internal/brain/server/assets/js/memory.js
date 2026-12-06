@@ -882,7 +882,7 @@
     }
 
     window.addEventListener('pn-sources', (e) => {
-        const list = (e.detail || []).filter((s) => s.fact_id > 0);
+        const list = (e.detail || []).filter((s) => s.fact_id > 0).sort((a, b) => a.n - b.n);
 
         factIds = [...new Set(list.map((s) => s.fact_id))];
 

@@ -234,7 +234,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
     await settle();
     out.written = byId['mem-written'].hidden ? '' : byId['mem-written-said'].textContent;
     // The right column: the latest answer recalled fact 11.
-    for (const fn of winListeners['pn-sources'] || []) fn({ detail: [{ n: 1, kind: 'memory', fact_id: 11 }, { n: 2, kind: 'document' }] });
+    for (const fn of winListeners['pn-sources'] || []) fn({ detail: [{ n: 3, kind: 'memory', fact_id: 12 }, { n: 1, kind: 'memory', fact_id: 11 }, { n: 2, kind: 'document' }] });
     await settle();
     out.asideMemory = byId['aside-memory-block'].hidden ? '' : byId['aside-memory'].textContent;
     out.asideUndo = byId['aside-undo-block'].hidden ? [] : byId['aside-undo'].querySelectorAll('li').map((l) => l.dataset.id);
@@ -417,7 +417,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 		t.Errorf("written %q", got.Written)
 	}
 
-	if !strings.Contains(got.AsideMemory, "The lease renews every year") || strings.Join(got.AsideUndo, ",") != "41,47" ||
+	if !strings.HasPrefix(got.AsideMemory, "The lease renews every year") || !strings.Contains(got.AsideMemory, "Answers in Bulgarian") || strings.Join(got.AsideUndo, ",") != "41,47" ||
 		!strings.Contains(strings.Join(got.Got, " "), "/api/memory/actions?kind=files&conversation=7") {
 		t.Errorf("the column: %q %v %v", got.AsideMemory, got.AsideUndo, got.Got)
 	}
