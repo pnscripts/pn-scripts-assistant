@@ -82,8 +82,8 @@
             /*
              * How many tools, and which profiles switch the group on (1.6.0,
              * the System design of 06.12.2026): what a person decides by.
-             * The tools by name stay in the line's tooltip and on the page
-             * What it runs on.
+             * The tools by name are read out by a screen reader and shown on
+             * the page What it runs on.
              */
             const tools = document.createElement('small');
             tools.className = 'extras-tools';
@@ -91,7 +91,12 @@
             tools.textContent = givers.length
                 ? T('extras.countFrom', { n: g.tools.length, names: givers.join(', ') })
                 : T('extras.count', { n: g.tools.length });
-            tools.title = g.tools.map(toolName).join(', ');
+
+            // The tools by name, for a screen reader.
+            const names = document.createElement('span');
+            names.className = 'sr-only';
+            names.textContent = `: ${g.tools.map(toolName).join(', ')}`;
+            tools.append(names);
 
             text.append(name, what, tools);
 

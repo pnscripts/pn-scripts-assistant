@@ -765,11 +765,6 @@
         'extras.count': ['{n} tools', 'Инструменти: {n}'],
         'extras.countFrom': ['{n} tools · profiles {names}', 'Инструменти: {n} · профили {names}'],
         'extras.quoted': ['“{name}”', '„{name}“'],
-        'extras.tools': ['{n} tools: {names}', 'Инструменти ({n}): {names}'],
-        'extras.leaving': [
-            'Planned to be removed in version 2.0.0, unless the count on the page What it runs on shows that it is used.',
-            'Предвидено е да отпадне във версия 2.0.0, освен ако броячът на страницата „На какво работи“ не покаже, че се ползва.',
-        ],
         'extras.byProfile': ['Switched on by the profile: {names}', 'Включено от профил: {names}'],
         'extras.byYouOn': ['Switched on by you', 'Включено от вас'],
         'extras.byYouOff': ['Switched off by you', 'Изключено от вас'],

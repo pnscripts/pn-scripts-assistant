@@ -41,8 +41,8 @@ switches on Invoices and VAT, Developer switches on Projects, hiring and
 games). A change works from the next message, without a restart.
 
 Your own switch wins: a group you switched off stays off whatever profile
-you choose, and a group you switched on stays on. Switch it back to what
-the profiles give and it follows the profiles again. No profile switches on
+you choose, and a group you switched on stays on. Switch a group on again
+while a chosen profile gives it, and it follows the profiles again. No profile switches on
 a browser signed in as you or administrator rights; only you do, here.
 Profiles are chosen in the assistant's own window, at this computer.
 

@@ -195,8 +195,13 @@
         const keys = chosenAll(list) ? every().map((p) => p.key) : list;
         const ids = [];
 
+        // A group switched off by hand stays off whatever is chosen.
+        const offByHand = (state.groups || []).filter((g) => g.by_hand === 'off').map((g) => g.id);
+
         for (const k of keys) {
-            for (const id of (profile(k) || {}).extras || []) if (!ids.includes(id)) ids.push(id);
+            for (const id of (profile(k) || {}).extras || []) {
+                if (!ids.includes(id) && !offByHand.includes(id)) ids.push(id);
+            }
         }
 
         if (!ids.length) return T('prof.givesNothing');
