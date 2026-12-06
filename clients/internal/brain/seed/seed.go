@@ -34,7 +34,7 @@ import (
 var pack embed.FS
 
 // Version is the pack's version; raise it when a file in pack/ changes.
-const Version = 40
+const Version = 41
 
 // ManifestName is the record of what was shipped, inside the knowledge folder.
 const ManifestName = ".seed.json"

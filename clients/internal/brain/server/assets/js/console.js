@@ -298,6 +298,15 @@ function openSource(where, web, button) {
 // The sources beside the conversation open the same way (shell.js).
 window.pnOpenSource = openSource;
 
+/*
+ * A question asked from another screen (the Documents screen, docs.js):
+ * sent in the conversation like any, so it is kept there with its steps,
+ * approvals and sources, and its answer handed back (null when it was not
+ * sent, because the assistant is busy, or failed).
+ */
+window.pnAsk = (text) => send(text);
+window.pnBusy = () => state.busy;
+
 function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps = [], answers = true, sources = [] } = {}) {
     clearBoot();
 
@@ -502,7 +511,7 @@ function whenSaid(iso) {
 /* ---------- sending ---------- */
 
 async function send(text, { withAttached = false } = {}) {
-    if (state.busy || !text.trim()) return;
+    if (state.busy || !text.trim()) return null;
 
     // Accepted: the files attached to it went with it (shell.js).
     if (withAttached && window.pnShell) window.pnShell.sent();
@@ -585,6 +594,8 @@ async function send(text, { withAttached = false } = {}) {
         if (data.pending_approvals?.length) refreshApprovals();
         refreshStatus();
         refreshActivity();
+
+        return data;
     } catch (err) {
         placeholder.remove();
 
@@ -601,6 +612,8 @@ async function send(text, { withAttached = false } = {}) {
         } else {
             addMessage('error', String(err.message || err), { cssClass: 'error' });
         }
+
+        return null;
     } finally {
         state.inFlight = null;
         state.busy = false;

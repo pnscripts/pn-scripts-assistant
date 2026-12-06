@@ -483,7 +483,7 @@ func (b *Brain) DocumentsOverview() (DocumentsView, error) {
 		row := DocumentRow{
 			Path:       path,
 			Name:       filepath.Base(path),
-			Folder:     folderOf(path, placeList),
+			Folder:     folderOf(path, placeList, places.Knowledge(b.Root)),
 			Pages:      d.Pages,
 			Passages:   d.Passages,
 			Recognised: d.Reason == store.ReasonRecognised,
@@ -554,8 +554,9 @@ func (b *Brain) shippedGuides() map[string]bool {
 }
 
 // folderOf is where a document is, said the way its place is named: the
-// folder inside the place, or the place's own name.
-func folderOf(path string, list []places.Place) string {
+// folder inside the place, or the place's own name; nothing for one kept
+// in the knowledge folder itself (one added from the screen).
+func folderOf(path string, list []places.Place, knowledge string) string {
 	best := places.Place{}
 
 	for _, p := range list {
@@ -570,6 +571,10 @@ func folderOf(path string, list []places.Place) string {
 	}
 
 	rel, err := filepath.Rel(filepath.Clean(best.Path), filepath.Dir(path))
+	if err == nil && rel == "." && filepath.Clean(best.Path) == filepath.Clean(knowledge) {
+		return ""
+	}
+
 	if err != nil || rel == "." {
 		if best.Name != "" {
 			return best.Name

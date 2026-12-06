@@ -251,16 +251,28 @@ var own struct {
 // OwnFolder tells the list where the brain keeps itself.
 func OwnFolder(root string) {
 	own.mu.Lock()
-	own.root = strings.ToLower(strings.TrimSpace(root))
+	// Written as paths are compared: lower case, forward slashes (a
+	// Windows folder named with backslashes was never matched).
+	own.root = strings.TrimRight(strings.ToLower(strings.ReplaceAll(strings.TrimSpace(root), `\`, "/")), "/")
 	own.mu.Unlock()
 }
 
+/*
+ * insideOwnFolder is a path in the brain's own folder, except its knowledge
+ * folder: that one holds documents its person put there for it to read (the
+ * Documents screen keeps dropped files there), not its secrets. The other
+ * rules still apply inside it (a key file is still a key file).
+ */
 func insideOwnFolder(path string) bool {
 	own.mu.RLock()
 	root := own.root
 	own.mu.RUnlock()
 
-	return root != "" && strings.HasPrefix(path, root)
+	if root == "" || (path != root && !strings.HasPrefix(path, root+"/")) {
+		return false
+	}
+
+	return !strings.HasPrefix(path, root+"/knowledge/")
 }
 
 // chosen is what is in force, which every read goes through.

@@ -455,10 +455,10 @@ func TestOpeningAConversationShowsIt(t *testing.T) {
 	}
 }
 
-// Documents opens System's page through System's own entry, so the scripts
-// that load System run, and comes back marked as Documents: once, without
-// going round in circles (a walk on 06.12.2026 found the stack overflow).
-func TestDocumentsOpensSystemsPageOnce(t *testing.T) {
+// Documents opens its own screen (interface 2.0, step 2), marked as
+// Documents, without pressing System (step 1 borrowed System's page; a walk
+// on 06.12.2026 found that going round in circles).
+func TestDocumentsOpensItsOwnScreen(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
 	}
@@ -485,7 +485,8 @@ card.scrollIntoView = () => { scrolled++; };
 let scrolled = 0;
 const body = h('body', {}, x('nav', { class: 'nav' }, item('console'), documents, system),
     x('section', { class: 'view', 'data-view': 'console' }, x('div', { class: 'dash' })),
-    x('section', { class: 'view', 'data-view': 'system', hidden: '' }, card));
+    x('section', { class: 'view', 'data-view': 'system', hidden: '' }, card),
+    x('section', { class: 'view', 'data-view': 'documents', hidden: '' }));
 El.prototype.click = function () { fire(this, 'click'); };
 const document = { body, documentElement: h('html'), getElementById: (id) => ids[id] || null,
     querySelector: (s) => body.querySelector(s), querySelectorAll: (s) => body.querySelectorAll(s),
@@ -509,6 +510,7 @@ try { frames.length = 0; documents.click(); for (const f of frames.splice(0)) { 
 process.stdout.write(JSON.stringify({
     error, systemLoads, scrolled,
     systemShown: !document.querySelector('section.view[data-view="system"]').hidden,
+    documentsShown: !document.querySelector('section.view[data-view="documents"]').hidden,
     active: body.querySelectorAll('.nav-item').filter((b) => b.classList.contains('is-active')).map((b) => b.dataset.view),
     last: shown[shown.length - 1],
 }));
@@ -519,7 +521,7 @@ process.stdout.write(JSON.stringify({
 		t.Fatalf("node: %v\n%s", err, out)
 	}
 
-	want := `{"error":"","systemLoads":1,"scrolled":1,"systemShown":true,"active":["documents"],"last":"documents:system"}`
+	want := `{"error":"","systemLoads":0,"scrolled":0,"systemShown":false,"documentsShown":true,"active":["documents"],"last":"documents:documents"}`
 	if strings.TrimSpace(string(out)) != want {
 		t.Errorf("pressing Documents: %s\nwant %s", out, want)
 	}

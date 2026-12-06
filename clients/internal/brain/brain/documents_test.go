@@ -85,8 +85,21 @@ func TestEachDocumentHasAStateAPersonUnderstands(t *testing.T) {
 		}
 	}
 
-	row := stateOf(t, b, "naem.txt")
-	if row.Path == "" || row.Folder == "" {
+	// Kept in the knowledge folder itself: no folder to name; in a folder
+	// of it, that folder.
+	if row := stateOf(t, b, "naem.txt"); row.Path == "" || row.Folder != "" {
+		t.Errorf("%+v", row)
+	}
+
+	sub := filepath.Join(places.Knowledge(b.Root), "Договори")
+	_ = os.MkdirAll(sub, 0o700)
+	_ = os.WriteFile(filepath.Join(sub, "наем.txt"), []byte("Наемът е петстотин евро на месец, платим до пето число."), 0o600)
+
+	if err := b.ReadAdded(context.Background(), filepath.Join(sub, "наем.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	if row := stateOf(t, b, "наем.txt"); row.Folder != "Договори" {
 		t.Errorf("%+v", row)
 	}
 
@@ -101,7 +114,7 @@ func TestEachDocumentHasAStateAPersonUnderstands(t *testing.T) {
 	}
 
 	over, _ := b.DocumentsOverview()
-	if over.Total != 4 || over.Reading != 1 {
+	if over.Total != 5 || over.Reading != 2 {
 		t.Errorf("total %d, reading %d", over.Total, over.Reading)
 	}
 }

@@ -326,8 +326,7 @@
             </svg>
             <span data-i18n="nav2.memory">Memory</span>
         </button>
-        <!-- Documents: until its own screen (interface 2.0, a later step)
-             it opens where the documents it learns from are listed. -->
+        <!-- Documents (interface 2.0, step 2): its own screen, docs.js. -->
         <button type="button" class="nav-item" data-view="documents">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                 <path d="M6 3h8l4 4v14H6z M14 3v4h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
@@ -1690,6 +1689,89 @@
             a search. Each is a real button that says whether it is chosen
             (aria-pressed); a choice is saved and applied at once.
         -->
+        <section class="view view-docs" data-view="documents" hidden>
+            <!--
+                Documents (interface 2.0, step 2): the documents it learns
+                from with a plain state each, a drop zone that keeps files in
+                the knowledge folder, Pause and Read again, and a document
+                with the places an answer cited lit. Drawn by docs.js with
+                textContent: a document's words are somebody else's.
+            -->
+            <div class="docs">
+                <section class="docs-lib" aria-labelledby="docs-title">
+                    <div class="docs-lib-head">
+                        <h2 class="docs-title" id="docs-title" data-i18n="docs.title">Documents</h2>
+                        <button type="button" class="docs-btn docs-btn-main" id="docs-add-folder" aria-expanded="false" aria-controls="docs-folder-row" data-i18n="docs.addFolder">Add a folder</button>
+                    </div>
+                    <div class="docs-folder-row" id="docs-folder-row" hidden>
+                        <label class="docs-field">
+                            <span data-i18n="docs.folderPath">Full path of a folder on this computer</span>
+                            <input type="text" id="docs-folder-path" autocomplete="off" spellcheck="false">
+                        </label>
+                        <div class="docs-row-btns">
+                            <button type="button" class="docs-btn docs-btn-main" id="docs-folder-add" data-i18n="docs.folderAdd">Add</button>
+                            <button type="button" class="docs-btn" id="docs-folder-cancel" data-i18n="att.cancel">Cancel</button>
+                        </div>
+                    </div>
+                    <p class="docs-said" id="docs-folder-said" role="status" aria-live="polite" hidden></p>
+                    <label class="sr-only" for="docs-search" data-i18n="docs.searchLabel">Search the documents</label>
+                    <input type="search" class="docs-search" id="docs-search" autocomplete="off" placeholder="Search by a word or by meaning…" data-i18n-placeholder="docs.searchHint">
+                    <button type="button" class="docs-drop" id="docs-drop" aria-describedby="docs-drop-what">
+                        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span class="docs-drop-text">
+                            <span class="docs-drop-head" data-i18n="docs.dropHead">Drop files or a folder here</span>
+                            <span class="docs-drop-what" id="docs-drop-what" data-i18n="docs.dropWhat">Documents, spreadsheets and text. They stay on this computer.</span>
+                        </span>
+                    </button>
+                    <input type="file" id="docs-file" multiple hidden accept=".pdf,.docx,.dotx,.odt,.ods,.odp,.xlsx,.pptx,.txt,.md,.markdown,.rst,.csv,.log">
+                    <p class="docs-said" id="docs-drop-said" role="status" aria-live="polite" hidden></p>
+                    <div class="docs-bar">
+                        <span class="docs-count" id="docs-count" aria-live="polite"></span>
+                        <div class="docs-bar-btns">
+                            <button type="button" class="docs-btn" id="docs-pause" aria-pressed="false" data-i18n="docs.pause">Pause</button>
+                            <button type="button" class="docs-btn" id="docs-again" data-i18n="docs.again">Read again</button>
+                        </div>
+                    </div>
+                    <p class="docs-state" id="docs-state" role="status" aria-live="polite"></p>
+                    <ul class="docs-list" id="docs-list" aria-labelledby="docs-title"></ul>
+                    <ul class="docs-list docs-found" id="docs-found" hidden></ul>
+                    <p class="docs-empty" id="docs-empty" hidden></p>
+                    <button type="button" class="docs-btn docs-more" id="docs-more" hidden></button>
+                </section>
+                <section class="docs-view" id="docs-view" aria-labelledby="docs-name">
+                    <header class="docs-view-head">
+                        <div class="docs-view-name">
+                            <h2 id="docs-name"></h2>
+                            <span class="docs-where" id="docs-where"></span>
+                        </div>
+                        <div class="docs-view-btns" id="docs-view-btns" hidden>
+                            <button type="button" class="docs-btn" id="docs-show" data-i18n="sources.folder">Show in folder</button>
+                            <button type="button" class="docs-btn docs-btn-main" id="docs-ask-open" data-i18n="docs.ask">Ask about this document</button>
+                        </div>
+                    </header>
+                    <p class="docs-pick" id="docs-pick" data-i18n="docs.pick">Choose a document to read it here and ask about it.</p>
+                    <div class="docs-view-body" id="docs-view-body" hidden>
+                        <div class="docs-paper">
+                            <div class="docs-problem" id="docs-problem" hidden></div>
+                            <article class="docs-text" id="docs-text" aria-labelledby="docs-name"></article>
+                            <button type="button" class="docs-btn docs-whole" id="docs-whole" hidden data-i18n="docs.whole">Show the whole document</button>
+                        </div>
+                        <aside class="docs-qa" id="docs-qa" aria-label="Questions about this document" data-i18n-label="docs.qaLabel">
+                            <form class="docs-ask" id="docs-ask">
+                                <label class="docs-label" for="docs-question" data-i18n="docs.question">Question</label>
+                                <textarea id="docs-question" rows="2" maxlength="2000" placeholder="What do you want to know from this document?" data-i18n-placeholder="docs.questionHint"></textarea>
+                                <button type="submit" class="docs-btn docs-btn-main" id="docs-send" data-i18n="docs.send">Ask</button>
+                            </form>
+                            <div class="docs-asked" id="docs-asked" hidden></div>
+                            <span class="docs-label" id="docs-answer-label" hidden data-i18n="docs.answer">Answer</span>
+                            <div class="docs-answer" id="docs-answer" hidden></div>
+                            <p class="docs-said" id="docs-ask-said" role="status" aria-live="polite" hidden></p>
+                        </aside>
+                    </div>
+                </section>
+            </div>
+        </section>
+
         <section class="view" data-view="profiles" hidden>
             <div class="view-inner">
                 <div class="prof-page">
@@ -4047,6 +4129,7 @@
 <script src="/js/history.js"></script>
 <script src="/js/copies.js"></script>
 <script src="/js/places.js"></script>
+<script src="/js/docs.js"></script>
 <script src="/js/journey.js"></script>
 <script src="/js/operations.js"></script>
 <script src="/js/protection.js"></script>

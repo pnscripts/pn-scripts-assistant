@@ -8490,3 +8490,288 @@ html[data-theme],
 [data-theme] .msg.sources-elsewhere .sources { display: block; }
 [data-theme] .talkbar > #voice-status { margin: 6px 4px 0; font-size: 13px; color: var(--text-dim); text-align: left; }
 [data-theme] .talkbar > #voice-status:empty { display: none; }
+
+/* ---------- Documents (interface 2.0, step 2; docs.js) ----------
+   The library beside the document, as the Documents boards draw it: the
+   library 400 px with its own glass, the document on paper with the cited
+   places lit, the questions beside it. One column on a phone. The message
+   box of the conversation is not shown here: the screen asks its own. */
+[data-theme] .shell[data-view="documents"] .talkbar { display: none; }
+[data-theme] .main > .view-docs:not([hidden]) { overflow: hidden; display: flex; }
+
+.docs {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 400px minmax(0, 1fr);
+}
+
+.docs [hidden] { display: none !important; }
+
+.docs-lib {
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px 18px;
+    border-right: 1px solid var(--line);
+    background: var(--panel-glass);
+}
+
+.docs-lib-head,
+.docs-bar,
+.docs-view-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.docs-title {
+    margin: 0;
+    font: 800 24px var(--font-head);
+    color: var(--text);
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.docs-btn {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--bg-input);
+    color: var(--text);
+    font: 600 14px var(--font);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.docs-btn-main {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.docs-btn:disabled { opacity: 0.6; cursor: default; }
+.docs-btn[aria-pressed="true"] { border-color: var(--warn-line); background: var(--warn-bg); }
+
+.docs-folder-row { display: flex; flex-direction: column; gap: 8px; }
+.docs-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-dim); }
+.docs-row-btns, .docs-bar-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.docs-field input,
+.docs-search,
+.docs-ask textarea {
+    min-height: 44px;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--bg-input);
+    color: var(--text);
+    font: 400 15px var(--font);
+}
+
+.docs-ask textarea { padding: 10px 12px; resize: vertical; line-height: 1.45; }
+
+.docs-drop {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px;
+    border: 2px dashed var(--accent-dim);
+    border-radius: 12px;
+    background: rgb(var(--accent-rgb) / 0.08);
+    color: var(--accent);
+    text-align: left;
+    cursor: pointer;
+}
+
+.docs-drop.is-over { border-style: solid; border-color: var(--accent); background: rgb(var(--accent-rgb) / 0.16); }
+.docs-drop svg { flex: none; }
+.docs-drop-text { display: flex; flex-direction: column; color: var(--text); }
+.docs-drop-head { font-weight: 600; font-size: 15px; }
+.docs-drop-what { font-size: 13px; color: var(--text-dim); }
+
+.docs-count { font-size: 14px; color: var(--text-dim); }
+
+.docs-said,
+.docs-state { margin: 0; font-size: 13px; color: var(--text-dim); }
+.docs-state:empty { display: none; }
+.docs-said[data-kind="bad"] { color: var(--danger); }
+.docs-said[data-kind="ok"] { color: var(--ok); }
+
+.docs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+
+.docs-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 0 12px 0 0;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+}
+
+.docs-row.is-selected { border-color: var(--accent); background: rgb(var(--accent-rgb) / 0.08); }
+.docs-row[data-state="scan"] { border-color: var(--warn-line); background: var(--warn-bg); }
+.docs-row[data-state="locked"],
+.docs-row[data-state="unreadable"] { border-color: var(--danger-line); }
+
+.docs-open {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 8px;
+    min-height: 52px;
+    width: 100%;
+    padding: 8px 0 8px 12px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.docs-row-name { font-weight: 600; overflow-wrap: anywhere; }
+.docs-row-state { font: 400 13px var(--mono); white-space: nowrap; color: var(--ok); }
+.docs-row[data-state="reading"] .docs-row-state,
+.docs-row[data-state="recognising"] .docs-row-state,
+.docs-row[data-state="scan"] .docs-row-state { color: var(--warn); }
+.docs-row[data-state="locked"] .docs-row-state,
+.docs-row[data-state="unreadable"] .docs-row-state,
+.docs-row[data-state="empty"] .docs-row-state { color: var(--danger); }
+.docs-hit .docs-row-state { color: var(--text-dim); }
+
+.docs-row-meta { grid-column: 1 / -1; font: 400 13px var(--mono); color: var(--text-dim); overflow-wrap: anywhere; }
+.docs-hit-text { font-family: var(--font); }
+.docs-row-progress { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
+.docs-bar-track { display: block; height: 6px; border-radius: 3px; background: var(--chip); }
+.docs-bar-fill { display: block; height: 6px; border-radius: 3px; background: var(--accent); }
+
+.docs-row-need { padding: 0 0 10px 12px; font-size: 13px; color: var(--text-dim); }
+.docs-row[data-state="scan"] .docs-row-need { color: var(--warn); }
+.docs-row[data-state="locked"] .docs-row-need,
+.docs-row[data-state="unreadable"] .docs-row-need { color: var(--danger); }
+.docs-row-act { margin: 0 0 10px; border-color: var(--warn-button); }
+
+.docs-empty { margin: 0; font-size: 14px; color: var(--text-dim); }
+.docs-more { align-self: flex-start; }
+
+/* The document. */
+.docs-view { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+.docs-view-head {
+    min-height: 72px;
+    padding: 8px 28px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel-glass);
+    flex-wrap: wrap;
+}
+
+.docs-view-name { display: flex; flex-direction: column; min-width: 0; }
+.docs-view-name h2 { margin: 0; font: 700 19px var(--font-head); color: var(--text); letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
+.docs-where { font: 400 13px var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--text-dim); }
+.docs-view-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.docs-pick { margin: 28px; font-size: 15px; color: var(--text-dim); }
+
+.docs-view-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 24px;
+    padding: 24px 28px;
+    overflow: hidden;
+}
+
+.docs-view-body.is-alone { grid-template-columns: minmax(0, 1fr); }
+
+.docs-paper {
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 40px 48px;
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: 0 0 0 1px var(--line), var(--shadow);
+}
+
+.docs-text { display: flex; flex-direction: column; gap: 14px; font: 400 15px/1.65 Georgia, "Times New Roman", serif; }
+.docs-page-head { margin: 8px 0 0; font: 600 13px var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--text-dim); }
+.docs-page-head:first-child { margin-top: 0; }
+.docs-passage { display: flex; flex-direction: column; gap: 10px; overflow-wrap: anywhere; }
+.docs-passage p { margin: 0; }
+.docs-passage.is-lit { padding: 4px 8px; border-left: 3px solid var(--accent); background: rgb(var(--accent-rgb) / 0.14); }
+.docs-lit-where { font: 400 13px var(--mono); color: var(--text-dim); }
+.docs-wait { margin: 0; color: var(--text-dim); font-family: var(--font); }
+.docs-whole { align-self: flex-start; }
+
+.docs-problem { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; font-family: var(--font); }
+.docs-problem p { margin: 0; }
+.docs-problem[data-state="scan"], .docs-problem[data-state="recognising"] { border-color: var(--warn-line); background: var(--warn-bg); }
+.docs-problem[data-state="locked"], .docs-problem[data-state="unreadable"] { border-color: var(--danger-line); }
+.docs-details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent); font-weight: 600; }
+.docs-details p { font-size: 13px; color: var(--text-dim); }
+
+.docs-qa { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.docs-ask { display: flex; flex-direction: column; gap: 8px; }
+.docs-ask .docs-btn { align-self: flex-start; }
+.docs-label { font: 400 13px var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--text-dim); }
+.docs-asked { padding: 12px; border: 1px solid var(--user-line); border-radius: 12px; background: var(--user-bg); color: var(--text); overflow-wrap: anywhere; }
+.docs-answer { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.docs-mark {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    margin: 0 2px;
+    padding: 1px 6px;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    background: none;
+    color: var(--accent);
+    font: 400 13px var(--mono);
+    cursor: pointer;
+    vertical-align: baseline;
+}
+
+/* Narrower windows: the questions go under the document. */
+@media (max-width: 1279px) {
+    .docs { grid-template-columns: 340px minmax(0, 1fr); }
+    .docs-view-body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+    .docs-paper { overflow: visible; padding: 28px 24px; }
+    .docs-qa { overflow: visible; }
+}
+
+/* A phone: one column, the list, then the document and its answer. */
+@media (max-width: 760px) {
+    [data-theme] .main > .view-docs:not([hidden]) { overflow-y: auto; display: block; }
+    .docs { display: flex; flex-direction: column; }
+    .docs-lib { overflow: visible; padding: 12px 16px; border-right: 0; background: transparent; }
+    .docs-title { font-size: 20px; }
+    .docs-drop { display: none; }
+    .docs-view { min-height: auto; }
+    .docs-view-head { padding: 12px 16px; }
+    .docs-view-body { display: flex; flex-direction: column-reverse; padding: 0 16px 16px; gap: 10px; overflow: visible; }
+    .docs-paper { padding: 12px 14px; gap: 8px; border-radius: 14px; }
+    .docs-text { font-size: 16px; line-height: 1.6; }
+    .docs-mark { min-height: 44px; padding: 0 14px; font-size: 14px; border-radius: 10px; margin: 4px 2px; }
+    .docs-pick { margin: 16px; }
+    /* The phone's head already names the screen, and the question box is
+       right under the document's name. */
+    .docs-title { display: none; }
+    .docs-lib-head { justify-content: flex-end; }
+    #docs-ask-open { display: none; }
+}

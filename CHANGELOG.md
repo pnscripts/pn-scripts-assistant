@@ -11,6 +11,20 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Interface 2.0, second part: Documents.** Every document it learns from,
+  with its state in plain words: ready, being read (and how far), a picture
+  with no text, needs a password, did not open. Drop files on the screen (or
+  press to choose them) and they are kept in its knowledge folder and read
+  at once; add a folder by its path. Pause holds all the reading, also over
+  a restart, until Continue; Read again tries again what did not open. A
+  document opens beside the list, with the places an answer cited lit and
+  its page named; ask about it right there, and the question and the answer
+  are kept in the conversation too. A scanned PDF can have its text
+  recognised on this computer with one press, and is then searched like any
+  other. A file with a password is said to have one; opening it with the
+  password is not there yet. The program's own guides are not listed among
+  your documents. Asking about a document in the knowledge folder no longer
+  asks for permission as if it were the brain's own secrets.
 - **Interface 2.0, first part: light and dark, a column of sections, the
   conversation with its sources.** Light, dark or as the system says, chosen
   in Settings and kept on each device; both have the same lit look. A column

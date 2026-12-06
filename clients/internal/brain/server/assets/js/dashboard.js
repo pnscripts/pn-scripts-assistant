@@ -134,14 +134,9 @@
      */
     const dash = document.querySelector('.dash');
 
-    let opening = false;
-
     function show(name) {
         const focusMap = name === 'memory';
-        // Documents (interface 2.0) opens where the documents it learns
-        // from are listed, until it has a screen of its own.
-        const documents = name === 'documents';
-        const view = focusMap ? 'console' : documents ? 'system' : name;
+        const view = focusMap ? 'console' : name;
 
         if (dash) {
             dash.classList.toggle('focus-map', focusMap);
@@ -162,30 +157,6 @@
 
         // The phone's tabs, the title and the shell (shell.js).
         if (window.pnShell) window.pnShell.shown(name, view);
-
-        if (documents) {
-            // System's loaders listen for a press on System's entry: they run
-            // for Documents too (the page it opens is System's).
-            const system = document.querySelector('.nav-item[data-view="system"]');
-
-            if (system && !opening) {
-                opening = true;
-
-                try {
-                    system.click();
-                    show('documents');
-                } finally {
-                    opening = false;
-                }
-
-                return;
-            }
-
-            const places = document.getElementById('places');
-            const card = places && places.closest('.card');
-
-            if (card) requestAnimationFrame(() => card.scrollIntoView({ block: 'start' }));
-        }
 
         // A canvas in a hidden card has no size, and gets none back on its own
         // when the card returns. Measuring it again here is what stops the
