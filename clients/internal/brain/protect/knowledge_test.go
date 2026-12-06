@@ -58,3 +58,22 @@ func TestTheBrainsFolderWithBackslashes(t *testing.T) {
 		t.Error("a document in the knowledge folder on Windows was asked about")
 	}
 }
+
+// Cleaning a path must not take away what a rule looks for: a relative
+// path keeps the folder it names (review pass 2, 06.12.2026).
+func TestARelativePathIsStillAskedAbout(t *testing.T) {
+	fresh(t)
+
+	for _, path := range []string{
+		"./.ssh/config",
+		"a/../.ssh/config",
+		"./.kube/config",
+		"./.mozilla/firefox/p/places.sqlite",
+		"cat x/../.aws/config",
+		".ssh/id_rsa",
+	} {
+		if _, ask := Ask(path); !ask {
+			t.Errorf("%q was not asked about", path)
+		}
+	}
+}

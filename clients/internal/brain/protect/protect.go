@@ -321,6 +321,11 @@ func Ask(path string) (Rule, bool) {
 	name := filepath.Base(normalised)
 	ext := strings.TrimPrefix(filepath.Ext(normalised), ".")
 
+	// The rules look at the path as written as well as cleaned: cleaning
+	// takes the slash off the front of a relative "./.ssh/config", which is
+	// the slash a folder rule looks for (review pass 2, 06.12.2026).
+	written := strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
+
 	// Already answered for this file. The point of remembering is not being
 	// asked again.
 	for _, allowed := range InForce().Allowed {
@@ -334,17 +339,32 @@ func Ask(path string) (Rule, bool) {
 			continue
 		}
 
-		if matches(r, normalised, name, ext) {
+		if matches(r, normalised, name, ext) || matches(r, written, name, ext) || matches(r, rooted(normalised), name, ext) {
 			return r, true
 		}
 
-		// The brain's own folder, wherever its owner put it.
+		// The brain's own folder, wherever its owner put it, as the path
+		// really goes (cleaned).
 		if r.ID == "brain" && insideOwnFolder(normalised) {
 			return r, true
 		}
 	}
 
+	if rule, ask := ownRule(written, name); ask {
+		return rule, true
+	}
+
 	return ownRule(normalised, name)
+}
+
+// rooted puts a slash in front of a relative cleaned path, so a rule
+// naming "/.ssh/" sees ".ssh/config" too.
+func rooted(p string) string {
+	if p == "" || strings.HasPrefix(p, "/") || (len(p) > 1 && p[1] == ':') {
+		return p
+	}
+
+	return "/" + p
 }
 
 /*
@@ -355,11 +375,16 @@ func Ask(path string) (Rule, bool) {
  */
 func AskOwn(path string) (Rule, bool) {
 	normalised := normalise(path)
+	written := strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
 
 	for _, allowed := range InForce().Allowed {
 		if strings.EqualFold(strings.TrimSpace(allowed), strings.TrimSpace(path)) {
 			return Rule{}, false
 		}
+	}
+
+	if rule, ask := ownRule(written, filepath.Base(normalised)); ask {
+		return rule, true
 	}
 
 	return ownRule(normalised, filepath.Base(normalised))

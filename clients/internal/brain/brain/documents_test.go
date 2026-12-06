@@ -425,3 +425,46 @@ func TestTheProgramsGuidesAreNotFound(t *testing.T) {
 		}
 	}
 }
+
+// A reading of the same file ending does not take the "recognising" mark
+// away, so a second scan still waits (review pass 2, 06.12.2026).
+func TestReadingTheSameFileKeepsTheRecognisingMark(t *testing.T) {
+	b := quietBrain(t)
+
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	_ = os.WriteFile(filepath.Join(bin, "pdftoppm"), []byte("#!/bin/sh\nsleep 2\nexit 1\n"), 0o755)
+
+	var scans []string
+
+	for _, name := range []string{"a.pdf", "b.pdf"} {
+		p := knowledgeFile(t, b, name, []byte("%PDF-1.4"))
+		info, _ := os.Stat(p)
+		_, _ = b.DB.IndexDocumentWhy(0, p, info.Size(), info.ModTime(), nil, store.ReasonNoText)
+		scans = append(scans, p)
+	}
+
+	if err := b.StartRecognising(scans[0]); err != nil {
+		t.Fatal(err)
+	}
+
+	// What ReadAdded does when it ends.
+	b.markDocument(scans[0], DocReading)
+	b.markDocument(scans[0], "")
+
+	if err := b.StartRecognising(scans[1]); !errors.Is(err, ErrRecognising) {
+		t.Errorf("a second scan started while the first is recognised: %v", err)
+	}
+
+	if got := stateOf(t, b, "a.pdf"); got.State != DocRecognising {
+		t.Errorf("%+v", got)
+	}
+
+	for range 100 {
+		if stateOf(t, b, "a.pdf").State != DocRecognising {
+			break
+		}
+
+		time.Sleep(50 * time.Millisecond)
+	}
+}

@@ -395,19 +395,13 @@ func (b *Brain) StartRecognising(path string) error {
 	// one (review, 06.12.2026); marked before the answer goes back, so the
 	// next list shows it.
 	b.passageIdx.mu.Lock()
-	for _, doing := range b.passageIdx.busy {
-		if doing == DocRecognising {
-			b.passageIdx.mu.Unlock()
+	if b.passageIdx.recognising != "" {
+		b.passageIdx.mu.Unlock()
 
-			return ErrRecognising
-		}
+		return ErrRecognising
 	}
 
-	if b.passageIdx.busy == nil {
-		b.passageIdx.busy = map[string]string{}
-	}
-
-	b.passageIdx.busy[filepath.Clean(path)] = DocRecognising
+	b.passageIdx.recognising = filepath.Clean(path)
 	b.passageIdx.mu.Unlock()
 
 	go func() {
@@ -430,8 +424,19 @@ const RecogniseFor = 15 * time.Minute
 func (b *Brain) recogniseNow(ctx context.Context, path string) error {
 	path = filepath.Clean(path)
 
-	b.markDocument(path, DocRecognising)
-	defer b.markDocument(path, "")
+	// Its own mark, apart from the readings' (a reading of the same file
+	// ending must not take it away: review pass 2, 06.12.2026).
+	b.passageIdx.mu.Lock()
+	b.passageIdx.recognising = path
+	b.passageIdx.mu.Unlock()
+
+	defer func() {
+		b.passageIdx.mu.Lock()
+		if b.passageIdx.recognising == path {
+			b.passageIdx.recognising = ""
+		}
+		b.passageIdx.mu.Unlock()
+	}()
 
 	if _, err := b.indexedDocument(path); err != nil {
 		return err
@@ -505,6 +510,10 @@ func (b *Brain) DocumentsOverview() (DocumentsView, error) {
 	busy := map[string]string{}
 	for k, v := range b.passageIdx.busy {
 		busy[k] = v
+	}
+
+	if b.passageIdx.recognising != "" {
+		busy[b.passageIdx.recognising] = DocRecognising
 	}
 
 	said := map[string]string{}
@@ -671,7 +680,8 @@ func (b *Brain) SearchDocuments(ctx context.Context, question string) ([]Documen
 	ask, cancel := context.WithTimeout(ctx, MeaningWait)
 	defer cancel()
 
-	hits, way, err := b.passages().SearchWith(ask, question, func() docindex.Embedder { return b.passageEmbedder(ctx) }, MostFoundOnTheScreen)
+	// More than are shown: the program's own guides are taken out after.
+	hits, way, err := b.passages().SearchWith(ask, question, func() docindex.Embedder { return b.passageEmbedder(ctx) }, 4*MostFoundOnTheScreen)
 	if err != nil {
 		return nil, false, err
 	}
@@ -682,6 +692,10 @@ func (b *Brain) SearchDocuments(ctx context.Context, question string) ([]Documen
 	for _, h := range hits {
 		if b.hiddenPassage(h.Path) || shipped[filepath.Clean(h.Path)] {
 			continue
+		}
+
+		if len(out) == MostFoundOnTheScreen {
+			break
 		}
 
 		out = append(out, DocumentHit{

@@ -67,6 +67,9 @@ type passageIndex struct {
 	said map[string]string
 	left int
 
+	// recognising is the one scan being recognised now ("" for none).
+	recognising string
+
 	// wake is a nudge to read now (readingWake).
 	wakeOnce sync.Once
 	wake     chan struct{}

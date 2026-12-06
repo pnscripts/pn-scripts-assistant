@@ -177,7 +177,8 @@ func (s *Server) handleDocumentsAdd(w http.ResponseWriter, r *http.Request) {
 	if len(added) > 0 {
 		go func(paths []string) {
 			for _, path := range paths {
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+				// Long enough to wait out a round holding the index (docindex.writing).
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 				if err := s.brain.ReadAdded(ctx, path); err != nil {
 					s.log.Info("an added document was not read", "error", err)
 				}
