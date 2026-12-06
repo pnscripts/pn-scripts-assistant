@@ -309,8 +309,8 @@ process.stdout.write(JSON.stringify(out));
 		"escapeStopped": `true`,
 		"closed":        `{"open":false,"expanded":"false","dialog":null,"modal":null,"inert":[false,false,false,false,false],"focus":"menu-open"}`,
 		// The place chosen has the focus, not an entry of the closed menu.
-		"chosen":        `{"open":false,"title":"Day and tasks","tab":"tasks","inert":false,"focus":"view-title"}`,
-		"more":          `{"hidden":false,"expanded":"true"}`,
+		"chosen": `{"open":false,"title":"Day and tasks","tab":"tasks","inert":false,"focus":"view-title"}`,
+		"more":   `{"hidden":false,"expanded":"true"}`,
 	}
 
 	for key, want := range expect {
