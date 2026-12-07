@@ -136,7 +136,9 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 
 		// Whatever became of it, the goal goes on: a card that could not
 		// be kept as allowed fails its step, and the goal works without
-		// the installs (review pass 2: it waited for ever before).
+		// the installs (review pass 2: it waited for ever before). Only a
+		// database that cannot read the step at all leaves it waiting,
+		// until the database answers again and it is picked up.
 		b.carryOn(ctx, decided)
 
 		return decided, err
