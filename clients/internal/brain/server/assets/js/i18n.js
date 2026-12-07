@@ -2483,7 +2483,7 @@
         'code.acceptAnyway': ['Accept anyway', 'Приеми въпреки това'],
         'code.untriedNote': ['The tests have not passed since the last change.', 'Тестовете не са минали след последната промяна.'],
         'code.runnerNote': ['The agent changed how the tests are run, so their pass is not taken as proof.', 'Агентът промени как се пускат тестовете, затова минаването им не се брои за доказателство.'],
-        'code.noneRanNote': ['The tests ran, but not one test was counted.', 'Тестовете се пуснаха, но не беше преброен нито един тест.'],
+        'code.noneRanNote': ['The tests passed, but no passing test could be counted, so that is not taken as proof.', 'Тестовете минаха, но не се преброи нито един минал тест, затова това не се брои за доказателство.'],
         'code.anywayNote': ['{why} Press again to accept anyway.', '{why} Натиснете отново, за да приемете въпреки това.'],
         'code.noTestsNote': ['The program found no tests to run in this folder.', 'Програмата не намери тестове, които да пусне в тази папка.'],
         'code.undo': ['Undo', 'Върни'],

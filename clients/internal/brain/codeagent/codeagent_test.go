@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -832,6 +833,72 @@ func TestSecretsAreNotReadAndGitIsGitInAnyCase(t *testing.T) {
 
 	if len(results) != 3 || !strings.HasPrefix(results[0], "error:") || results[1] != "API_KEY=" || !strings.HasPrefix(results[2], "error:") {
 		t.Fatalf("results %q", results)
+	}
+	// Not even in the copy, where a test the agent wrote could print it.
+	if _, err := os.Stat(filepath.Join(s.Base.Work, ".env")); err == nil {
+		t.Fatal(".env was copied")
+	}
+}
+
+// Closed tests may read the tools, never a folder that keeps a login.
+func TestClosedTestsReadNoFolderThatKeepsALogin(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	for _, d := range []string{".cargo/bin", ".cargo/registry", ".config/composer/vendor", ".local/bin", ".local/share/brain"} {
+		os.MkdirAll(filepath.Join(home, d), 0o755)
+	}
+
+	os.WriteFile(filepath.Join(home, ".cargo/credentials.toml"), []byte("token"), 0o600)
+	os.WriteFile(filepath.Join(home, ".config/composer/auth.json"), []byte("{}"), 0o600)
+	os.WriteFile(filepath.Join(home, ".cargo/bin/cargo"), []byte("#!/bin/sh\n"), 0o755)
+	t.Setenv("PATH", filepath.Join(home, ".cargo/bin")+":/usr/bin:/bin")
+
+	places := ToolPlaces([]string{filepath.Join(home, ".local/share/brain")})
+
+	for _, p := range places {
+		for _, kept := range []string{".cargo/credentials.toml", ".config/composer/auth.json", ".local/share/brain/x"} {
+			if strings.HasPrefix(filepath.Join(home, kept), p+"/") {
+				t.Errorf("%s is readable through %s", kept, p)
+			}
+		}
+
+		if p == home {
+			t.Error("the home folder is readable")
+		}
+	}
+
+	if !strings.Contains(strings.Join(places, ","), filepath.Join(home, ".cargo/bin")) {
+		t.Errorf("cargo's own folder is missing: %v", places)
+	}
+}
+
+// A real Go project's tests pass closed in.
+func TestARealGoProjectsTestsPassClosedIn(t *testing.T) {
+	if !sandbox.CanClose() {
+		t.Skip("this computer cannot close a program in")
+	}
+
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go is not installed")
+	}
+
+	folder := filepath.Join(t.TempDir(), "gop")
+	os.MkdirAll(folder, 0o755)
+	os.WriteFile(filepath.Join(folder, "go.mod"), []byte("module example.com/p\n\ngo 1.21\n"), 0o644)
+	os.WriteFile(filepath.Join(folder, "p.go"), []byte("package p\n\nfunc Two() int { return 2 }\n"), 0o644)
+	os.WriteFile(filepath.Join(folder, "p_test.go"), []byte("package p\n\nimport \"testing\"\n\nfunc TestTwo(t *testing.T) {\n\tif Two() != 2 {\n\t\tt.Fatal()\n\t}\n}\n"), 0o644)
+
+	model := &script{replies: []llm.Response{
+		call("write_file", map[string]string{"path": "notes.txt", "content": "x\n"}),
+		call("finish", map[string]string{"summary": "ok"}),
+	}}
+
+	s := start(t, folder, InFolder, model)
+	s.Work(context.Background())
+
+	if v := s.View(); v.Tests == nil || !v.Tests.OK || v.Tests.Passed != 1 || !v.Fresh {
+		t.Fatalf("tests %+v (fresh %v)", v.Tests, v.Fresh)
 	}
 }
 

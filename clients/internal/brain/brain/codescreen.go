@@ -147,6 +147,12 @@ func (b *Brain) CodeModels(ctx context.Context) []CodeModel {
 		case strings.HasPrefix(r.ID, "ollama:"):
 			out = append(out, CodeModel{ID: r.ID, Name: r.Model, Label: r.Model, Local: true})
 		case strings.HasPrefix(r.ID, "api:"):
+			// The owner's policy may keep work on this machine, or away
+			// from this service.
+			if b.Orchestrator().Policy().Refuses(r.ID) {
+				continue
+			}
+
 			id := strings.TrimPrefix(r.ID, "api:")
 
 			s, ok := llm.ServiceByID(id)
@@ -303,7 +309,7 @@ func (b *Brain) StartCode(ctx context.Context, t CodeTask) error {
 		}
 	}
 
-	b.code.starting = true
+	b.code.starting, b.code.cancelled = true, false
 	b.code.mu.Unlock()
 
 	cfg, chosen, err := b.codeConfig(ctx, t, folder)
@@ -331,7 +337,7 @@ func (b *Brain) StartCode(ctx context.Context, t CodeTask) error {
 		b.code.run = nil
 	}
 
-	b.code.problem, b.code.problemKey, b.code.cancelled = "", "", false
+	b.code.problem, b.code.problemKey = "", ""
 
 	if chosen != "" {
 		b.code.chosen = chosen
@@ -475,7 +481,7 @@ func (b *Brain) codeByAgent(cfg *codeagent.Config, id string) error {
 
 	// What it reads goes to its own service: as for a key of the person's,
 	// only when privacy lets the folder leave this computer.
-	if b.Router == nil || b.Router.Mode() != llm.ModeOpen {
+	if b.Router == nil || b.Router.Mode() != llm.ModeOpen || b.Orchestrator().Policy().Refuses(id) {
 		return ErrCodePrivacy
 	}
 

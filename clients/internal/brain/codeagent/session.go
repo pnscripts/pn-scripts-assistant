@@ -1228,7 +1228,9 @@ func (s *Session) View() View {
 		}
 	}
 
-	v.NoneRan = s.tests != nil && s.tests.Known && s.tests.Passed+s.tests.Failed == 0
+	// A pass whose tests could not be counted is not taken as proof
+	// either: the agent could have made the runner exit with 0.
+	v.NoneRan = s.tests != nil && s.tests.OK && (!s.tests.Known || s.tests.Passed == 0)
 
 	v.Fresh = s.tests != nil && s.tests.OK && s.testsSeq == s.changeSeq && !v.RunnerChanged && !v.NoneRan
 	v.Seen = Fingerprint(s.changes)

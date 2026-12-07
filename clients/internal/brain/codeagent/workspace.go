@@ -173,6 +173,13 @@ func Copy(folder, work string, link bool) (Base, error) {
 
 			return os.Symlink(target, to)
 
+		case d.Type().IsRegular() && secret(slash):
+			// What looks like a password or a key stays out of the copy:
+			// a test the agent wrote could print it to the model otherwise.
+			b.Skipped = append(b.Skipped, slash)
+
+			return nil
+
 		case d.Type().IsRegular():
 			info, err := d.Info()
 			if err != nil {

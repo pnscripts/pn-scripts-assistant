@@ -76,16 +76,22 @@ func ToolPlaces(protect []string) []string {
 		bin := filepath.Dir(found)
 		top := filepath.Dir(bin)
 
-		if top == home || top == "/" {
+		// A toolchain's own folder (~/sdk/go, ~/.nvm/versions/node/v22),
+		// but only the bin folder of a folder straight in the home folder
+		// (~/.cargo, ~/.local): those also keep their owner's tokens.
+		if top == "/" || top == home || (home != "" && filepath.Dir(top) == home) {
 			add(bin)
 		} else {
 			add(top)
 		}
 	}
 
+	// Named narrowly: the code and toolchains, never a folder that also
+	// keeps a login (~/.cargo/credentials.toml, ~/.config/composer/auth.json).
 	if home != "" {
-		for _, rel := range []string{"go/pkg/mod", ".cargo", ".rustup", ".nvm", ".volta", ".bun", ".deno", ".pyenv",
-			".local/bin", ".local/lib", ".composer", ".config/composer"} {
+		for _, rel := range []string{"go/pkg/mod", ".cargo/bin", ".cargo/registry", ".cargo/git", ".rustup/toolchains",
+			".nvm/versions", ".volta/tools", ".bun/bin", ".deno/bin", ".pyenv/versions", ".local/bin", ".local/lib",
+			".composer/vendor", ".config/composer/vendor"} {
 			add(filepath.Join(home, rel))
 		}
 	}

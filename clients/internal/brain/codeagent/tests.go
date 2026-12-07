@@ -165,6 +165,14 @@ func (c Commands) Run(ctx context.Context, dir string, limit time.Duration, clos
 	spec := sandbox.Spec{Dir: dir, Writable: c.Writable, Env: env}
 
 	if closed {
+		// npm's settings file in the home folder holds tokens; npm gets
+		// the copy's own, empty.
+		if c.Cache != "" {
+			npmrc := filepath.Join(c.Cache, "npmrc")
+			_ = os.WriteFile(npmrc, nil, 0o600)
+			spec.Env = append(spec.Env, "npm_config_userconfig="+npmrc)
+		}
+
 		spec.Closed, spec.Readable = true, append(sandbox.System(), c.Readable...)
 		spec.Env = append(spec.Env, "GOPROXY=off")
 	}
