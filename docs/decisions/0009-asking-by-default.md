@@ -43,9 +43,13 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
    path that is not absolute, the brain's own folder (its settings, its
    standing yes answers in `permissions.json`, its protections), the
    program's settings folder, shell profiles, programs started at login,
-   services, git hooks, `.ssh` and `.gnupg`, the system's folders, a link to
-   any of them, and a file whose earlier version cannot be read or is over
-   20 MB. A write there is a command run later or permission given to
+   services, git hooks, programs on PATH (`~/.local/bin`, `~/bin`), the
+   program itself and its machine folders, `.gitconfig`, editor start files,
+   desktop launchers, Python start files (`.pth`, `sitecustomize.py`), `.ssh`
+   and `.gnupg`, the system's folders, a link to any of them (also through
+   folders the write would make), and a file whose earlier version cannot be
+   read or is over 20 MB. If keeping the earlier version still fails at the
+   moment of writing (a full disk), the write goes ahead, as undo always did. A write there is a command run later or permission given to
    itself. Undo keeps the last 60 versions for up to 14 days; an older one
    is gone, which the page says. Every other path that asks the book (a task's steps
    share the loop; held questions, the Day screen's sentence) reads it as the
@@ -69,7 +73,7 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
      line, secret and the file mode kept), with `BRAIN_ASKING_CHANGED=1`.
    A read-only file reads as moved for the run and is written at the next
    save. While `BRAIN_FREEDOM` is set in the environment the notice is not
-   shown, because for that run nothing changed. After that whatever its
+   shown, because for that run nothing changed; it stays owed in the file. After that whatever its
    person sets is left alone.
 5. **The notice, once, in plain words.** While `BRAIN_ASKING_CHANGED=1` the
    window shows one line above every screen: „От тази версия асистентът пита,

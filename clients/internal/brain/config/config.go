@@ -674,9 +674,10 @@ func Default() Config {
 		 *
 		 * Changed on 07.12.2026 (ADR 0009): every action with consequences
 		 * waits for its person's yes unless they have allowed it, and
-		 * sending, installing and deleting are asked every time. The record and the undo
-		 * above are unchanged; "everything" is one choice away under
-		 * Permissions, and a brain whose person chose it keeps it.
+		 * sending, installing and deleting are asked every time. The
+		 * record and the undo above are unchanged; "everything" is one
+		 * choice away under Permissions, and a brain whose person chose it
+		 * keeps it.
 		 */
 		Freedom: "granted",
 
@@ -884,9 +885,9 @@ func LoadFrom(path string) (Config, error) {
 	cfg.Opened = cfg.New || values[OpenedKey] != ""
 	cfg.FreedomChosen = values[FreedomChosenKey] == "1"
 
-	// Not owed while the environment decides how much it asks: for this run
-	// nothing changed, and the notice would say it did.
-	cfg.AskingChanged = values[AskingChangedKey] == "1" && os.Getenv("BRAIN_FREEDOM") == ""
+	// As the file says, so a save keeps it; whether it is said this run is
+	// the brain's question (Brain.AskingChanged).
+	cfg.AskingChanged = values[AskingChangedKey] == "1"
 
 	if v := get("BRAIN_LOOK_ONLINE"); v != "" {
 		cfg.LookOnline = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")

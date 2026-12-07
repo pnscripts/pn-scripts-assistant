@@ -34,6 +34,14 @@ func TestOnlyAFileThatIsJustAFileIsWrittenFreely(t *testing.T) {
 		return raw
 	}
 
+	// A link to the service folder, under folders the write would make.
+	os.MkdirAll(filepath.Join(home, ".config", "systemd", "user"), 0o755)
+	os.Symlink(filepath.Join(home, ".config", "systemd"), filepath.Join(home, "l"))
+
+	t.Setenv("HOME", home)
+
+	self, _ := os.Executable()
+
 	for _, c := range []struct {
 		tool Tool
 		path string
@@ -53,18 +61,25 @@ func TestOnlyAFileThatIsJustAFileIsWrittenFreely(t *testing.T) {
 		{WriteFile{}, filepath.Join(home, ".config", "pn-scripts-assistant", "last-root.json"), false},
 		{WriteFile{}, filepath.Join(home, "project", ".git", "hooks", "pre-commit"), false},
 		{WriteFile{}, "/etc/hosts", false},
+		{WriteFile{}, filepath.Join(home, ".local", "bin", "ls"), false},
+		{WriteFile{}, filepath.Join(home, "bin", "git"), false},
+		{WriteFile{}, self, false},
+		{WriteFile{}, filepath.Join(home, ".local", "share", "pn-scripts-assistant", "voices", "x.onnx"), false},
+		{WriteFile{}, filepath.Join(home, ".local", "share", "pn-brain", "brain.conf"), false},
+		{WriteFile{}, filepath.Join(home, ".local", "lib", "python3.12", "site-packages", "evil.pth"), false},
+		{WriteFile{}, filepath.Join(home, "lib", "site-packages", "sitecustomize.py"), false},
+		{WriteFile{}, filepath.Join(home, ".gitconfig"), false},
+		{WriteFile{}, filepath.Join(home, "Desktop", "open.desktop"), false},
+		{WriteFile{}, filepath.Join(home, "l", "new", "x.service"), false},
 		{RunCommand{}, filepath.Join(home, "notes", "new.md"), false},
 	} {
-		if os.Getuid() == 0 && c.path == unreadable {
-			continue
-		}
 
 		if got := PutBackFreely(c.tool, call(c.path), root); got != c.free {
 			t.Errorf("%s %s: written freely %v, want %v", c.tool.Name(), c.path, got, c.free)
 		}
 	}
 
-	if os.Getuid() != 0 && PutBackFreely(WriteFile{}, call(unreadable), root) {
+	if os.Geteuid() != 0 && PutBackFreely(WriteFile{}, call(unreadable), root) {
 		t.Error("a file whose earlier version cannot be read is written without asking")
 	}
 

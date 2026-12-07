@@ -129,6 +129,27 @@ func TestChoosingHowMuchItAsksIsWrittenAsAChoice(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Not said while the environment decides, and not lost either.
+	if _, err := b.ChangeConfig(func(cfg *config.Config) { cfg.AskingChanged = true }); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("BRAIN_FREEDOM", "everything")
+
+	if b.AskingChanged() || !b.Settings().AskingChanged {
+		t.Error("with the environment deciding, the notice is said, or it was dropped")
+	}
+
+	t.Setenv("BRAIN_FREEDOM", "")
+
+	if !b.AskingChanged() {
+		t.Error("the notice is not said once the environment no longer decides")
+	}
+
+	if err := b.AskingNoticeSeen(); err != nil {
+		t.Fatal(err)
+	}
+
 	got, _ = config.Load(b.Root)
 	if got.AskingChanged || got.Freedom != "everything" {
 		t.Errorf("after the notice: %q, notice %v", got.Freedom, got.AskingChanged)

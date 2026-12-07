@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+
+	"pn-scripts-assistant/internal/brain/paths"
 )
 
 /*
@@ -34,16 +37,16 @@ func PutBackFreely(t Tool, args json.RawMessage, root string) bool {
 		return false
 	}
 
-	path = filepath.Clean(path)
+	path = resolved(filepath.Clean(path))
 
-	// Through a link, it is where the link points that is written.
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		path = real
-	} else if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
-		path = filepath.Join(dir, filepath.Base(path))
+	for _, own := range []string{root, paths.MachineFolder(), paths.LegacyHomeRoot()} {
+		if own != "" && within(own, path) {
+			return false
+		}
 	}
 
-	if root != "" && within(root, path) {
+	// The program itself.
+	if self, err := os.Executable(); err == nil && samePath(resolved(self), path) {
 		return false
 	}
 
@@ -80,14 +83,56 @@ func PutBackFreely(t Tool, args json.RawMessage, root string) bool {
 // keep for a write nobody was asked about.
 const KeptAtMost = 20 << 20
 
-func within(root, path string) bool {
-	root = filepath.Clean(root)
+/*
+ * resolved is where a write to path lands: through a link anywhere on the
+ * way, including folders the write will make (write_file makes missing
+ * folders, so a link above them still decides where it goes). The deepest
+ * folder that exists is resolved and the rest joined back on.
+ */
+func resolved(path string) string {
+	rest := ""
+	at := path
 
-	if real, err := filepath.EvalSymlinks(root); err == nil {
-		root = real
+	for {
+		if real, err := filepath.EvalSymlinks(at); err == nil {
+			if rest == "" {
+				return real
+			}
+
+			return filepath.Join(real, rest)
+		}
+
+		parent := filepath.Dir(at)
+		if parent == at {
+			return path
+		}
+
+		if rest == "" {
+			rest = filepath.Base(at)
+		} else {
+			rest = filepath.Join(filepath.Base(at), rest)
+		}
+
+		at = parent
+	}
+}
+
+// folded is a path as the file system compares it: without case where the
+// usual file systems ignore it (Windows, macOS).
+func folded(p string) string {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		return strings.ToLower(p)
 	}
 
-	rel, err := filepath.Rel(root, path)
+	return p
+}
+
+func samePath(a, b string) bool { return folded(filepath.Clean(a)) == folded(filepath.Clean(b)) }
+
+func within(root, path string) bool {
+	root = resolved(filepath.Clean(root))
+
+	rel, err := filepath.Rel(folded(root), folded(path))
 
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
@@ -100,7 +145,14 @@ var profiles = map[string]bool{
 	".xinitrc": true, ".xsession": true, ".xsessionrc": true, ".pam_environment": true,
 	".inputrc": true, "config.fish": true, "crontab": true,
 	"microsoft.powershell_profile.ps1": true, "profile.ps1": true,
+	// Run later by git, an editor or every Python start (review pass 2).
+	".gitconfig": true, ".vimrc": true, ".exrc": true, "sitecustomize.py": true,
+	"usercustomize.py": true,
 }
+
+// runEndings are files that run when they are opened or a program starts:
+// a desktop launcher, a Python path file.
+var runEndings = []string{".desktop", ".pth"}
 
 // startsThings are folders whose files are run later, by the system, a
 // session, a service manager, git, or this program.
@@ -108,6 +160,8 @@ var startsThings = []string{
 	"/.config/autostart/", "/.config/systemd/", "/.config/environment.d/",
 	"/.config/fish/", "/.config/pn-scripts-assistant/", "/.config/pn-brain/",
 	"/.local/share/systemd/", "/.local/share/applications/", "/.git/hooks/",
+	// Programs on PATH: a new file there stands in for a command.
+	"/.local/bin/", "/.config/nvim/", "/.vim/",
 	"/.ssh/", "/.gnupg/", "/library/launchagents/", "/library/launchdaemons/",
 	"/start menu/programs/startup/", "/var/spool/cron/",
 }
@@ -119,7 +173,20 @@ var system = []string{"/etc/", "/usr/", "/bin/", "/sbin/", "/lib/", "/lib64/", "
 func actsLater(path string) bool {
 	p := strings.ToLower(filepath.ToSlash(path))
 
-	if profiles[strings.ToLower(filepath.Base(path))] {
+	base := strings.ToLower(filepath.Base(path))
+
+	if profiles[base] {
+		return true
+	}
+
+	for _, e := range runEndings {
+		if strings.HasSuffix(base, e) {
+			return true
+		}
+	}
+
+	// ~/bin, on PATH on most systems.
+	if home, err := os.UserHomeDir(); err == nil && within(filepath.Join(home, "bin"), path) {
 		return true
 	}
 

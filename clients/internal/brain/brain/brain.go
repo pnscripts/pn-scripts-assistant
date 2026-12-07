@@ -3326,8 +3326,14 @@ func (b *Brain) AskingNoticeSeen() error {
 	return err
 }
 
-// AskingChanged is whether that notice is still owed.
-func (b *Brain) AskingChanged() bool { return b.Settings().AskingChanged }
+/*
+ * AskingChanged is whether that notice is said now: owed, and how much it
+ * asks not decided by BRAIN_FREEDOM in the environment, under which nothing
+ * changed for this run. Still owed (and saved so) for a run without it.
+ */
+func (b *Brain) AskingChanged() bool {
+	return b.Settings().AskingChanged && os.Getenv("BRAIN_FREEDOM") == ""
+}
 
 /*
  * providersFor is which model providers exist, given the keys.

@@ -173,9 +173,10 @@ func TestTheAskingUpgradeDoesNotWriteTheEnvironmentDown(t *testing.T) {
 		t.Errorf("the environment did not win: %q", got.Freedom)
 	}
 
-	// And nothing is said to have changed for this run: it did not.
-	if got.AskingChanged {
-		t.Error("the notice is owed while the environment keeps it acting freely")
+	// The notice stays owed in the file and in what is saved: it is only
+	// not said while the environment decides (Brain.AskingChanged).
+	if !got.AskingChanged {
+		t.Error("the notice was dropped because of the environment, and a save would lose it")
 	}
 
 	raw, _ := os.ReadFile(path)
