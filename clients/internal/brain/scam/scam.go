@@ -54,6 +54,9 @@ type Verdict struct {
 	Level string
 	Score int
 	Flags []string
+
+	// FlagsBG are the same, in Bulgarian, one for one.
+	FlagsBG []string
 }
 
 // Warns reports whether anything is worth saying.
@@ -131,16 +134,17 @@ var secondLevel = map[string]bool{
 
 type rule struct {
 	name    string
+	nameBG  string
 	pattern *regexp.Regexp
 }
 
 var (
-	urgency = rule{"urgency", regexp.MustCompile(`(?i)\b(urgent|immediately|within 24 hours|within 48 hours|final notice|last warning|act now|suspend(ed)?|locked|deactivat|expire[sd]?|limited time)\b|спешно|незабавно|блокиран|спрян`)}
+	urgency = rule{"urgency", "натиск", regexp.MustCompile(`(?i)\b(urgent|immediately|within 24 hours|within 48 hours|final notice|last warning|act now|suspend(ed)?|locked|deactivat|expire[sd]?|limited time)\b|спешно|незабавно|блокиран|спрян`)}
 	asksFor = []rule{
-		{"asks for a password or code", regexp.MustCompile(`(?i)\b(verify your (account|identity|email)|confirm your (account|password|identity)|password|passcode|one[- ]time code|2fa|login details|sign[- ]in details|security code|seed phrase|recovery phrase|private key)\b|парола|код за потвърждение`)},
-		{"asks for payment or bank details", regexp.MustCompile(`(?i)\b(wire transfer|bank details|iban|swift|gift ?cards?|bitcoin|crypto|usdt|western union|payment (is )?(required|overdue|pending)|unpaid invoice|outstanding (balance|invoice)|customs fee|delivery fee|processing fee|release fee|update (your )?(billing|payment))\b|доплат|такса за доставка|банкова сметка`)},
-		{"asks to install or authorise something", regexp.MustCompile(`(?i)\b(install (this|the) (app|extension|software)|remote access|anydesk|teamviewer|authori[sz]e (the |this |our )?app|grant access|run (this|the) (script|command)|npm install)\b`)},
-		{"moves the talk to another channel", regexp.MustCompile(`(?i)\b(telegram|whatsapp|signal me|text me|contact me on)\b`)},
+		{"asks for a password or code", "иска парола или код", regexp.MustCompile(`(?i)\b(verify your (account|identity|email)|confirm your (account|password|identity)|password|passcode|one[- ]time code|2fa|login details|sign[- ]in details|security code|seed phrase|recovery phrase|private key)\b|парола|код за потвърждение`)},
+		{"asks for payment or bank details", "иска плащане или банкови данни", regexp.MustCompile(`(?i)\b(wire transfer|bank details|iban|swift|gift ?cards?|bitcoin|crypto|usdt|western union|payment (is )?(required|overdue|pending)|unpaid invoice|outstanding (balance|invoice)|customs fee|delivery fee|processing fee|release fee|update (your )?(billing|payment))\b|доплат|такса за доставка|банкова сметка`)},
+		{"asks to install or authorise something", "иска да инсталирате или разрешите нещо", regexp.MustCompile(`(?i)\b(install (this|the) (app|extension|software)|remote access|anydesk|teamviewer|authori[sz]e (the |this |our )?app|grant access|run (this|the) (script|command)|npm install)\b`)},
+		{"moves the talk to another channel", "мести разговора другаде", regexp.MustCompile(`(?i)\b(telegram|whatsapp|signal me|text me|contact me on)\b`)},
 	}
 	companyWords = regexp.MustCompile(`(?i)\b(ltd|llc|inc|gmbh|company|corporation|support team|billing department|legal department|security team)\b`)
 	links        = regexp.MustCompile(`(?i)https?://([^/\s"'<>)\]]+)`)
@@ -156,9 +160,10 @@ var (
 func Check(m Message, look Lookup) Verdict {
 	var v Verdict
 
-	add := func(score int, flag string) {
+	add := func(score int, flag, bg string) {
 		v.Score += score
 		v.Flags = append(v.Flags, flag)
+		v.FlagsBG = append(v.FlagsBG, bg)
 	}
 
 	sender, name := address(m.From)
@@ -168,24 +173,26 @@ func Check(m Message, look Lookup) Verdict {
 
 	if look != nil && base != "" {
 		if exists, known := look.Resolves(base); known && !exists {
-			add(4, "the sender's domain "+base+" does not exist")
+			add(4, "the sender's domain "+base+" does not exist", "домейнът на подателя "+base+" не съществува")
 		}
 	}
 
 	if reply, _ := address(m.ReplyTo); reply != "" {
 		if rb := Registrable(domainOf(reply)); rb != "" && base != "" && rb != base {
-			add(2, "replies go to "+rb+", not to the sender's "+base)
+			add(2, "replies go to "+rb+", not to the sender's "+base, "отговорите отиват към "+rb+", а не към "+base+" на подателя")
 		}
 	}
 
 	if brand := wears(name+" "+localPart(sender), base); brand != "" {
-		add(3, fmt.Sprintf("the sender calls itself %s but writes from %s", brand, base))
+		add(3, fmt.Sprintf("the sender calls itself %s but writes from %s", brand, base),
+			fmt.Sprintf("подателят се представя като %s, а пише от %s", brand, base))
 	} else if brand := lookalike(base); brand != "" {
-		add(3, fmt.Sprintf("the sender's domain %s imitates %s", base, brand))
+		add(3, fmt.Sprintf("the sender's domain %s imitates %s", base, brand),
+			fmt.Sprintf("домейнът на подателя %s подражава на %s", base, brand))
 	}
 
 	if freeMail[base] && companyWords.MatchString(name+" "+text) {
-		add(2, "a company writing from a free mail address ("+base+")")
+		add(2, "a company writing from a free mail address ("+base+")", "фирма, която пише от безплатна поща ("+base+")")
 	}
 
 	seen := map[string]bool{}
@@ -197,7 +204,7 @@ func Check(m Message, look Lookup) Verdict {
 		if at := strings.LastIndex(host, "@"); at >= 0 {
 			// user@host in a link is a classic way to show one name and go
 			// to another.
-			add(3, "a link hides its real address behind "+host[:at]+"@")
+			add(3, "a link hides its real address behind "+host[:at]+"@", "връзка крие истинския си адрес зад "+host[:at]+"@")
 			host = host[at+1:]
 		}
 
@@ -214,22 +221,22 @@ func Check(m Message, look Lookup) Verdict {
 
 		switch {
 		case net.ParseIP(host) != nil:
-			add(2, "a link goes to a bare address, "+host)
+			add(2, "a link goes to a bare address, "+host, "връзка води към гол адрес, "+host)
 		case strings.Contains(host, "xn--"):
-			add(3, "a link uses look-alike letters ("+host+")")
+			add(3, "a link uses look-alike letters ("+host+")", "връзка използва подобни на вид букви ("+host+")")
 		case shorteners[hb]:
-			add(1, "a link hides where it goes ("+hb+")")
+			add(1, "a link hides where it goes ("+hb+")", "връзка крие къде води ("+hb+")")
 		}
 
 		if brand := lookalike(hb); brand != "" {
-			add(3, fmt.Sprintf("a link to %s imitates %s", hb, brand))
+			add(3, fmt.Sprintf("a link to %s imitates %s", hb, brand), fmt.Sprintf("връзка към %s подражава на %s", hb, brand))
 		} else if brand := wears(host, hb); brand != "" && net.ParseIP(host) == nil {
-			add(3, fmt.Sprintf("a link puts %s in front of %s", brand, hb))
+			add(3, fmt.Sprintf("a link puts %s in front of %s", brand, hb), fmt.Sprintf("връзка слага %s пред %s", brand, hb))
 		}
 
 		if look != nil && hb != "" {
 			if exists, known := look.Resolves(hb); known && !exists {
-				add(1, "a link goes to "+hb+", which does not exist")
+				add(1, "a link goes to "+hb+", which does not exist", "връзка води към "+hb+", който не съществува")
 			}
 		}
 	}
@@ -255,16 +262,16 @@ func Check(m Message, look Lookup) Verdict {
 		if r.pattern.MatchString(text) {
 			asks++
 
-			add(1, r.name)
+			add(1, r.name, r.nameBG)
 		}
 	}
 
 	if urgent {
-		add(1, "pressure to act quickly")
+		add(1, "pressure to act quickly", "натиск да действате бързо")
 	}
 
 	if urgent && asks > 0 {
-		add(2, "pressure combined with a request for credentials, money or access")
+		add(2, "pressure combined with a request for credentials, money or access", "натиск заедно с искане на данни за вход, пари или достъп")
 	}
 
 	/*

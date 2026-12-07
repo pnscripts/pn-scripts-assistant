@@ -247,7 +247,7 @@ func TestASilentServerTimesOut(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- deliver("127.0.0.1", portNumber, "me@example.com", "x",
-			"me@example.com", []string{"you@example.com"}, []byte("hi"))
+			"me@example.com", []string{"you@example.com"}, []byte("hi"), nil)
 	}()
 
 	select {

@@ -4,9 +4,11 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/maildesk"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
 )
@@ -41,7 +43,34 @@ func (s *Server) handleMailDigest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ok(w, map[string]any{"digest": d, "source": source, "hours": hours})
+	ok(w, map[string]any{"digest": d, "source": source, "hours": hours,
+		"checked_at": time.Now().UTC().Format(time.RFC3339), "drafted": s.draftedFor()})
+}
+
+/*
+ * draftedFor is, for each message a draft answers (by its key), the newest
+ * such draft's number and state: what the list says beside a message
+ * ("draft ready", "sent"). Discarded drafts say nothing.
+ */
+func (s *Server) draftedFor() map[string]map[string]any {
+	out := map[string]map[string]any{}
+
+	all, err := s.brain.DB.Drafts("", 200)
+	if err != nil {
+		return out
+	}
+
+	for _, d := range all { // newest first
+		if d.AnswersKey == "" || d.Status == store.DraftDiscarded {
+			continue
+		}
+
+		if _, seen := out[d.AnswersKey]; !seen {
+			out[d.AnswersKey] = map[string]any{"id": d.ID, "status": d.Status}
+		}
+	}
+
+	return out
 }
 
 func (s *Server) handleDrafts(w http.ResponseWriter, r *http.Request) {
@@ -65,7 +94,30 @@ func (s *Server) handleDrafts(w http.ResponseWriter, r *http.Request) {
 
 	canSend := s.brain.Desk.Account != nil && s.brain.Desk.Account().Configured()
 
-	ok(w, map[string]any{"waiting": waiting, "done": done, "can_send": canSend, "morning": s.brain.Cfg.MailMorning})
+	// Each waiting draft with its files and the last look before Send.
+	type shown struct {
+		store.Draft
+		Files []store.DraftFile `json:"files"`
+		Check maildesk.Check    `json:"check"`
+	}
+
+	owner := ""
+	if s.brain.Desk.Owner != nil {
+		owner = s.brain.Desk.Owner()
+	}
+
+	list := make([]shown, 0, len(waiting))
+
+	for _, d := range waiting {
+		files, err := s.brain.DB.DraftFiles(d.ID, false)
+		if err != nil {
+			files = []store.DraftFile{}
+		}
+
+		list = append(list, shown{Draft: d, Files: files, Check: maildesk.CheckDraft(d.Body, d.Subject, owner, fileNames(files), time.Now())})
+	}
+
+	ok(w, map[string]any{"waiting": list, "done": done, "can_send": canSend, "morning": s.brain.Settings().MailMorning})
 }
 
 // handleMailMorning switches the morning mail summary on or off. A setting,

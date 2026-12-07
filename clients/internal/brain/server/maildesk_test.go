@@ -17,7 +17,7 @@ func TestDraftsAreChangedDiscardedAndRecordedWhenSent(t *testing.T) {
 		None bool `json:"none"`
 	}
 
-	getJSON(t, ts.URL+"/api/mail/digest", &digest)
+	windowGet(t, ts.URL+"/api/mail/digest", &digest)
 
 	if !digest.None {
 		t.Errorf("with no mailbox the digest did not say so: %+v", digest)
@@ -48,7 +48,7 @@ func TestDraftsAreChangedDiscardedAndRecordedWhenSent(t *testing.T) {
 		CanSend bool          `json:"can_send"`
 	}
 
-	getJSON(t, ts.URL+"/api/mail/drafts", &list)
+	windowGet(t, ts.URL+"/api/mail/drafts", &list)
 
 	if len(list.Waiting) != 1 || list.Waiting[0].ID != a.ID || len(list.Done) != 1 || list.CanSend {
 		t.Errorf("%+v", list)

@@ -1441,6 +1441,29 @@ var migrations = []string{
 		WHERE o.why_retired LIKE 'read again from %' AND n.source = o.source
 		  AND o.source LIKE 'reading:%';
 	`,
+
+	/*
+	 * 45: the Mail screen (interface 2.0 step 5). answers_key names the
+	 * message a draft answers (maildesk.Key: a hash, nothing readable), so
+	 * the list can say which messages have a reply waiting. mail_draft_files
+	 * are the files attached to a draft, kept sealed in the database (name
+	 * and bytes) until the draft is sent or let go; nothing is written to a
+	 * folder.
+	 */
+	`
+	ALTER TABLE mail_drafts ADD COLUMN answers_key TEXT NOT NULL DEFAULT '';
+	CREATE INDEX IF NOT EXISTS idx_mail_drafts_answers ON mail_drafts(answers_key);
+	CREATE TABLE IF NOT EXISTS mail_draft_files (
+		id       INTEGER PRIMARY KEY AUTOINCREMENT,
+		draft_id INTEGER NOT NULL,
+		name     TEXT NOT NULL,
+		kind     TEXT NOT NULL DEFAULT '',
+		size     INTEGER NOT NULL,
+		data     BLOB NOT NULL,
+		added_at TEXT NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS idx_mail_draft_files ON mail_draft_files(draft_id, id);
+	`,
 }
 
 /*

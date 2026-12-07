@@ -13,6 +13,7 @@ package mail
 import (
 	"bufio"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -37,6 +38,11 @@ type Account struct {
 	// an imap.<domain> Host as smtp.<domain>; an empty port means 587.
 	SMTPHost string
 	SMTPPort int
+
+	// Roots, when set, are the only certificates the servers are checked
+	// against: a stand-in server in a test. Nil (always, in the program) is
+	// the computer's own trusted roots.
+	Roots *x509.CertPool
 }
 
 // Configured reports whether there is enough to try.
@@ -60,6 +66,11 @@ type Message struct {
 	// with an unsubscribe link or an automatic sender.
 	Seen bool
 	Bulk bool
+
+	// MessageID is the message's own name (its Message-ID header), when it
+	// has one: how the mail desk knows a message again when its number in
+	// the folder has moved.
+	MessageID string
 }
 
 // client is one IMAP connection.
@@ -82,8 +93,7 @@ func dial(a Account, timeout time.Duration) (*client, error) {
 
 	conn, err := tls.DialWithDialer(
 		&net.Dialer{Timeout: timeout},
-		"tcp", net.JoinHostPort(a.Host, strconv.Itoa(port)),
-		&tls.Config{ServerName: a.Host, MinVersion: tls.VersionTLS12})
+		"tcp", net.JoinHostPort(a.Host, strconv.Itoa(port)), tlsFor(a.Host, a.Roots))
 	if err != nil {
 		return nil, fmt.Errorf("connecting to %s: %w", a.Host, err)
 	}
@@ -108,6 +118,12 @@ func dial(a Account, timeout time.Duration) (*client, error) {
 	}
 
 	return c, nil
+}
+
+// tlsFor is how every connection checks the server it reached: by its name,
+// against the trusted roots (Account.Roots), TLS 1.2 at least.
+func tlsFor(host string, roots *x509.CertPool) *tls.Config {
+	return &tls.Config{ServerName: host, RootCAs: roots, MinVersion: tls.VersionTLS12}
 }
 
 func (c *client) close() {
@@ -254,7 +270,7 @@ func Recent(a Account, box string, count int) ([]Message, error) {
 
 	// PEEK, so that looking at the list does not mark anybody's mail as read.
 	lines, err := c.send(
-		"FETCH %d:%d (FLAGS BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO SUBJECT DATE LIST-UNSUBSCRIBE LIST-ID PRECEDENCE AUTO-SUBMITTED)])",
+		"FETCH %d:%d (FLAGS BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO SUBJECT DATE MESSAGE-ID LIST-UNSUBSCRIBE LIST-ID PRECEDENCE AUTO-SUBMITTED)])",
 		from, total)
 	if err != nil {
 		return nil, fmt.Errorf("reading %s: %w", box, err)
@@ -295,7 +311,7 @@ func Read(a Account, box string, number int) (Message, error) {
 		return Message{}, err
 	}
 
-	lines, err := c.send("FETCH %d (BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO SUBJECT DATE)] BODY.PEEK[TEXT])",
+	lines, err := c.send("FETCH %d (BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO SUBJECT DATE MESSAGE-ID)] BODY.PEEK[TEXT])",
 		number)
 	if err != nil {
 		return Message{}, fmt.Errorf("reading message %d: %w", number, err)
@@ -367,6 +383,8 @@ func parseHeaders(lines []string) []Message {
 				current.Subject = value
 			case "date":
 				current.Date = value
+			case "message-id":
+				current.MessageID = value
 			case "list-unsubscribe", "list-id":
 				current.Bulk = true
 			case "precedence":

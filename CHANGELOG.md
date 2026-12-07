@@ -11,6 +11,19 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **The Mail screen.** New mail sorted under *Waiting for a reply*,
+  *People*, *Newsletters* and *Suspicious*, with their counts, a summary of
+  the period and when it was checked; "draft ready" beside every message
+  that has a reply waiting. The draft is beside the list with the last
+  check before sending; when it speaks of an attachment it does not have,
+  *Attach a file* comes first and *Send without a file* second. Files can
+  now be attached to a draft and go with it. A suspicious message shows
+  what the check found (in Bulgarian too), its headers on request, and
+  *Move to spam*, which moves exactly that message to the spam folder on
+  the server and writes it in What I did. Only the assistant's own window
+  can now send a draft, change one or read the mail list: before this,
+  another program on the computer could press Send on a waiting draft.
+
 - **Goal mode asks once for what it installs.** On an assistant that asks
   (any setting but *Never, just record everything*), a goal worked on alone
   stopped at its first install. Now it asks once at its start, on one card

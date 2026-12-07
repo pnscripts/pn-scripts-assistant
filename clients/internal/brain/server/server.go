@@ -188,6 +188,12 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/mail/drafts/{id}", s.handleDraftChange)
 	s.mux.HandleFunc("POST /api/mail/drafts/{id}/discard", s.handleDraftDiscard)
 	s.mux.HandleFunc("POST /api/mail/send/{id}", s.handleDraftSend)
+	// The Mail screen (interface 2.0 step 5). See mailscreen.go.
+	s.mux.HandleFunc("POST /api/mail/check", s.handleMailCheck)
+	s.mux.HandleFunc("POST /api/mail/drafts/{id}/files", s.handleDraftFileAdd)
+	s.mux.HandleFunc("POST /api/mail/drafts/{id}/files/{file}/remove", s.handleDraftFileRemove)
+	s.mux.HandleFunc("GET /api/mail/headers", s.handleMailHeaders)
+	s.mux.HandleFunc("POST /api/mail/junk", s.handleMailJunk)
 	s.mux.HandleFunc("POST /api/settings/mail-morning", s.handleMailMorning)
 
 	// Plan: what is next, the to-do lists, the online calendar. See plan.go.

@@ -1,74 +1,106 @@
 /*
- * The mail desk.
+ * Mail (interface 2.0, step 5; server/maildesk.go, server/mailscreen.go).
  *
- * New mail, sorted by the program from its headers: suspicious first, then
- * what needs a reply, then people, then newsletters by sender. Nothing is
- * opened to sort it. "Draft a reply" hands the request to the conversation,
- * where the assistant reads the message and writes the draft.
+ * New mail sorted by the program from its headers, under four filters with
+ * their counts: waiting for a reply, from people, newsletters, suspicious.
+ * Beside each message whether a reply is drafted. A suspicious message is a
+ * card with Move to spam (mail read from the server only: Thunderbird's own
+ * folders are only read here) and Show the headers. Nothing is opened to
+ * sort it; "Draft a reply" hands the request to the conversation.
  *
- * Drafts wait here for one press of Send each — that press is the yes for
- * that message, as it stands on the screen. Changing the text first saves it;
- * Send and Discard each ask a second press, so neither happens by accident.
+ * The draft waits in the side column with the last look before Send (the
+ * server's check, again as the words change): when the text speaks of an
+ * attachment and none is there, "Attach a file" is the main button and
+ * "Send without a file" the second. Send is the yes for that one message
+ * (ADR 0009) and asks a second press; nothing is sent without it. Drawn
+ * with textContent only. Nothing polls: it reads when shown, on Refresh and
+ * after each press.
  */
 (function () {
     const el = (id) => document.getElementById(id);
     const T = (key, vars) => (window.pnT ? window.pnT(key, vars) : key);
-    const bg = () => window.pnLang && window.pnLang() === 'bg';
+    const bg = () => (window.pnLang ? window.pnLang() === 'bg' : document.documentElement.lang === 'bg');
 
-    let canSend = false;
-    let lastDigest = null;
+    const section = document.querySelector('.view[data-view="mail"]');
 
-    async function get(path) {
-        const res = await fetch(path, { headers: { Accept: 'application/json' } });
+    if (!section || !el('mail-list')) return;
+
+    /* ---------- talking to the server ---------- */
+
+    function refusal(status, body) {
+        const refused = window.pnDesk && window.pnDesk.refused && window.pnDesk.refused(status, body);
+        const elsewhere = body.desk === 'at the computer' || /at the computer/.test(body.error || '');
+        const err = new Error(refused ? T('desk.notHere') : (elsewhere ? T('mail.atTheComputer') : (body.error || String(status))));
+        err.status = status;
+
+        return err;
+    }
+
+    async function read(path) {
+        const res = await fetch(path, window.pnDesk ? window.pnDesk.read(path.split('?')[0]) : undefined);
         const body = await res.json().catch(() => ({}));
 
-        if (!res.ok) throw new Error(body.error || `${res.status}`);
+        if (!res.ok) throw refusal(res.status, body);
 
         return body.data !== undefined ? body.data : body;
     }
 
-    async function send(path, body) {
-        const res = await fetch(path, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify(body || {}),
-        });
-        const data = await res.json().catch(() => ({}));
+    async function post(path, body, raw) {
+        const init = raw
+            ? { method: 'POST', headers: { 'Content-Type': raw.type || 'application/octet-stream' }, body: raw }
+            : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) };
+        const res = await fetch(path, init);
+        const out = await res.json().catch(() => ({}));
 
-        // Refused because this page is not the assistant's own window: said
-        // in the page's language (the morning summary is the window's own to
-        // switch on, ADR 0009).
-        if (window.pnDesk && window.pnDesk.refused(res.status, data)) throw new Error(T('desk.notHere'));
+        if (!res.ok) throw refusal(res.status, out);
 
-        if (!res.ok) throw new Error(data.error || `${res.status}`);
-
-        return data.data !== undefined ? data.data : data;
+        return out.data !== undefined ? out.data : out;
     }
 
-    function say(id, text, bad) {
+    function say(id, text, kind) {
         const p = el(id);
         if (!p) return;
 
         p.textContent = text || '';
-        p.classList.toggle('is-bad', !!bad);
+        p.hidden = !text;
+
+        if (kind) p.setAttribute('data-kind', kind);
+        else p.removeAttribute('data-kind');
     }
 
-    function when(iso) {
-        const at = new Date(iso);
-        if (Number.isNaN(at.getTime()) || at.getFullYear() < 2000) return '';
+    /* ---------- words ---------- */
 
-        try {
-            return at.toLocaleString(bg() ? 'bg-BG' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-        } catch {
-            return at.toISOString().slice(0, 16).replace('T', ' ');
-        }
+    const two = (n) => String(n).padStart(2, '0');
+
+    function at(iso) {
+        const d = new Date(iso);
+
+        return Number.isNaN(d.getTime()) || d.getFullYear() < 2000 ? null : d;
+    }
+
+    const clock = (d) => `${two(d.getHours())}:${two(d.getMinutes())}`;
+
+    // 09:12 today, "yesterday", else the day and month.
+    function when(iso) {
+        const d = at(iso);
+        if (!d) return '';
+
+        const midnight = new Date();
+        midnight.setHours(0, 0, 0, 0);
+
+        if (d >= midnight) return clock(d);
+        if (d >= new Date(midnight.getTime() - 864e5)) return T('mail.yesterday');
+
+        return `${two(d.getDate())}.${two(d.getMonth() + 1)}`;
     }
 
     function nameOf(from) {
         const m = String(from || '').match(/^\s*"?([^"<]+?)"?\s*<[^>]+>\s*$/);
 
-        return m ? m[1] : String(from || '');
+        return m ? m[1] : String(from || '').replace(/[<>]/g, '');
     }
+
+    const plural = (n, key) => T(n === 1 ? `${key}1` : `${key}N`, { n });
 
     // Puts a request in the conversation and goes there.
     function askInChat(text) {
@@ -81,364 +113,793 @@
         input.focus();
     }
 
-    function messageRow(item, kind) {
+    /* ---------- state ---------- */
+
+    const GROUPS = { reply: 'needs_reply', people: 'from_people', bulk: 'bulk', suspicious: 'suspicious' };
+
+    let digest = null; // the digest's answer
+    let drafts = null; // the drafts' answer
+    let group = 'reply';
+    let chosen = null; // the key of the message chosen
+    let draftId = 0; // the draft shown
+    let checking = 0;
+
+    const list = (g) => (digest && digest.digest && digest.digest[GROUPS[g]]) || [];
+    const waiting = () => (drafts && drafts.waiting) || [];
+    const draftOf = (id) => waiting().find((d) => d.id === id) || null;
+
+    function draftFor(item) {
+        const d = digest && digest.drafted && digest.drafted[item.key];
+
+        return d || null;
+    }
+
+    async function load() {
+        say('mail-said', T('mail.reading'));
+
+        const hours = el('mail-hours').value || '24';
+
+        const [got, kept] = await Promise.allSettled([read(`/api/mail/digest?hours=${encodeURIComponent(hours)}`), read('/api/mail/drafts')]);
+
+        if (kept.status === 'fulfilled') drafts = kept.value;
+        if (got.status === 'fulfilled') digest = got.value;
+
+        const failed = [got, kept].find((r) => r.status === 'rejected');
+        say('mail-said', failed ? T('mail.failed', { why: failed.reason.message }) : '', failed ? 'bad' : '');
+
+        draw();
+    }
+
+    async function loadDrafts() {
+        try {
+            drafts = await read('/api/mail/drafts');
+        } catch (err) {
+            say('mail-said', T('mail.failed', { why: err.message }), 'bad');
+        }
+
+        draw();
+    }
+
+    /* ---------- the list ---------- */
+
+    function drawSummary() {
+        const box = el('mail-summary');
+
+        if (!digest || digest.none || !digest.digest) {
+            box.hidden = true;
+            return;
+        }
+
+        const d = digest.digest;
+        const drafted = d.needs_reply.filter((it) => {
+            const x = draftFor(it);
+            return x && x.status !== 'sent';
+        }).length;
+
+        const parts = [];
+
+        if (d.needs_reply.length) {
+            let words = plural(d.needs_reply.length, 'mail.s.reply');
+
+            if (drafted && drafted === d.needs_reply.length) words += ' ' + plural(drafted, 'mail.s.allDrafted');
+            else if (drafted) words += ' ' + plural(drafted, 'mail.s.drafted');
+
+            parts.push(words);
+        }
+
+        if (d.from_people.length) parts.push(plural(d.from_people.length, 'mail.s.people'));
+        if (d.bulk.length) parts.push(plural(d.bulk.length, 'mail.s.bulk'));
+        if (d.suspicious.length) parts.push(plural(d.suspicious.length, 'mail.s.suspicious'));
+
+        el('mail-summary-label').textContent = T('mail.sumLabel', { period: T(`mail.p${digest.hours || 24}`) });
+        el('mail-summary-text').textContent = d.total
+            ? T('mail.sum', { all: plural(d.total, 'mail.s.total'), parts: parts.length > 1 ? parts.slice(0, -1).join(', ') + T('mail.and') + parts[parts.length - 1] : parts.join('') })
+            : T('mail.nothing');
+        box.hidden = false;
+    }
+
+    function stateWords(item) {
+        const d = draftFor(item);
+        if (!d) return null;
+
+        return { waiting: 'mail.st.ready', failed: 'mail.st.failed', sending: 'mail.st.sending', sent: 'mail.st.sent' }[d.status] || null;
+    }
+
+    function row(item) {
         const li = document.createElement('li');
-        li.className = 'writing-item mail-item' + ({ suspicious: ' is-warn', reply: ' is-sure', people: ' is-plain' }[kind] || '');
 
-        const text = document.createElement('div');
-        text.className = 'writing-pick';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mail-row';
 
-        const top = document.createElement('span');
-        top.className = 'writing-what';
+        const drafted = draftFor(item);
+        if (chosen ? item.key === chosen : drafted && drafted.id === draftId && draftId) b.setAttribute('aria-current', 'true');
 
-        const who = document.createElement('strong');
+        const who = document.createElement('span');
+        who.className = 'mail-who';
         who.textContent = nameOf(item.from);
 
-        const subject = document.createElement('span');
-        subject.textContent = item.subject || T('mail.noSubject');
+        const what = document.createElement('span');
+        what.className = 'mail-what';
+        what.textContent = item.subject || T('mail.noSubject');
 
-        const at = document.createElement('span');
-        at.className = 'mail-when';
-        at.textContent = when(item.when);
+        const state = document.createElement('span');
+        state.className = 'mail-state';
 
-        top.append(who, subject, at);
-
-        if (!item.seen) {
-            const dot = document.createElement('span');
-            dot.className = 'mail-new';
-            dot.textContent = T('mail.unread');
-            top.append(dot);
+        const words = stateWords(item);
+        if (words) {
+            state.textContent = T(words);
+            state.setAttribute('data-state', draftFor(item).status);
+        } else if (!item.seen) {
+            state.textContent = T('mail.unread');
+            state.setAttribute('data-state', 'new');
         }
 
-        const why = document.createElement('span');
-        why.className = 'writing-why';
-        why.textContent = bg() ? item.why_bg : item.why;
+        const time = document.createElement('span');
+        time.className = 'mail-when';
+        time.textContent = when(item.when);
 
-        text.append(top, why);
-        li.append(text);
+        b.append(who, what, state, time);
+        b.addEventListener('click', () => {
+            chosen = item.key;
 
-        if (kind === 'reply' || kind === 'people') {
-            const draft = document.createElement('button');
-            draft.type = 'button';
-            draft.className = 'model-action';
-            draft.textContent = T('mail.draftIt');
-            draft.addEventListener('click', () => askInChat(T('mail.draftAsk', { ref: item.ref, who: nameOf(item.from) })));
-            li.append(draft);
-        }
+            const d = draftFor(item);
+            draftId = d && draftOf(d.id) ? d.id : 0;
+            draw();
+            el('mail-side').scrollIntoView?.({ block: 'nearest' });
+        });
+
+        li.append(b);
 
         return li;
     }
 
-    function drawDigest(data) {
-        const box = el('mail-groups');
-        box.replaceChildren();
+    function drawFilters() {
+        const box = el('mail-filters');
+        const ok = digest && !digest.none && digest.digest;
 
-        if (data.none) {
-            say('mail-said', T('mail.none'), true);
-            el('mail-counts').textContent = '';
+        box.hidden = !ok;
+
+        if (!ok) return;
+
+        for (const b of box.querySelectorAll('button')) {
+            const g = b.getAttribute('data-group');
+            b.textContent = T(`mail.f.${g}`, { n: list(g).length });
+            b.setAttribute('aria-pressed', String(g === group));
+        }
+    }
+
+    function suspectCard(item) {
+        const card = document.createElement('div');
+        card.className = 'mail-suspect';
+
+        const head = document.createElement('div');
+        head.className = 'mail-suspect-head';
+
+        const label = document.createElement('span');
+        label.className = 'mail-suspect-label';
+        label.textContent = T('mail.suspect');
+
+        const time = document.createElement('span');
+        time.className = 'mail-when';
+        time.textContent = when(item.when);
+
+        head.append(label, time);
+
+        const line = document.createElement('p');
+        line.className = 'mail-suspect-line';
+
+        const strong = document.createElement('strong');
+        strong.textContent = `„${nameOf(item.from)}“`;
+
+        line.append(strong, document.createTextNode(`, ${item.subject || T('mail.noSubject')}`));
+
+        const why = document.createElement('p');
+        why.className = 'mail-hint';
+
+        const flags = (bg() ? item.flags_bg : item.flags) || [];
+        const said = flags.length ? flags.join('; ') : '';
+        why.textContent = (said ? said.charAt(0).toUpperCase() + said.slice(1) + '. ' : '') + T('mail.notOpened');
+
+        const btns = document.createElement('div');
+        btns.className = 'mail-btns';
+
+        const out = document.createElement('p');
+        out.className = 'mail-said';
+        out.setAttribute('role', 'status');
+        out.hidden = true;
+
+        const headers = document.createElement('pre');
+        headers.className = 'mail-headers';
+        headers.hidden = true;
+
+        if (digest.source === 'server') {
+            const spam = document.createElement('button');
+            spam.type = 'button';
+            spam.className = 'mail-btn mail-btn-warn';
+            spam.textContent = T('mail.toSpam');
+            spam.addEventListener('click', async () => {
+                spam.disabled = true;
+
+                try {
+                    const r = await post('/api/mail/junk', { ref: item.ref, key: item.key, from: item.from, subject: item.subject });
+                    await load();
+                    say('mail-said', T('mail.moved', { folder: r.folder }), 'ok');
+                } catch (err) {
+                    spam.disabled = false;
+                    out.textContent = T('mail.failed', { why: err.message });
+                    out.hidden = false;
+                }
+            });
+            btns.append(spam);
+        }
+
+        const show = document.createElement('button');
+        show.type = 'button';
+        show.className = 'mail-btn';
+        show.textContent = T('mail.headers');
+        show.setAttribute('aria-expanded', 'false');
+        show.addEventListener('click', async () => {
+            if (!headers.hidden) {
+                headers.hidden = true;
+                show.textContent = T('mail.headers');
+                show.setAttribute('aria-expanded', 'false');
+                return;
+            }
+
+            show.disabled = true;
+
+            try {
+                const r = await read(`/api/mail/headers?ref=${encodeURIComponent(item.ref)}&key=${encodeURIComponent(item.key)}`);
+                headers.textContent = r.headers;
+                headers.hidden = false;
+                out.hidden = true;
+                show.textContent = T('mail.hideHeaders');
+                show.setAttribute('aria-expanded', 'true');
+            } catch (err) {
+                out.textContent = T('mail.failed', { why: err.message });
+                out.hidden = false;
+            } finally {
+                show.disabled = false;
+            }
+        });
+
+        btns.append(show);
+        card.append(head, line, why);
+
+        if (digest.source !== 'server') {
+            const local = document.createElement('p');
+            local.className = 'mail-hint';
+            local.textContent = T('mail.junkLocal');
+            card.append(local);
+        }
+
+        card.append(btns, out, headers);
+
+        return card;
+    }
+
+    function drawList() {
+        const ul = el('mail-list');
+        const empty = el('mail-empty');
+        const suspects = el('mail-suspects');
+
+        ul.replaceChildren();
+        suspects.replaceChildren();
+
+        if (!digest) {
+            empty.hidden = true;
             return;
         }
 
-        const d = data.digest;
-        lastDigest = data;
-
-        el('mail-counts').textContent = T('mail.counts', {
-            total: d.total, unseen: d.unseen, source: T(data.source === 'server' ? 'mail.fromServer' : 'mail.fromLocal'),
-        });
-        say('mail-said', d.total ? '' : T('mail.nothing'));
-
-        const groups = [
-            ['suspicious', 'mail.suspicious', d.suspicious],
-            ['reply', 'mail.reply', d.needs_reply],
-            ['people', 'mail.people', d.from_people],
-        ];
-
-        for (const [kind, title, list] of groups) {
-            if (!list || !list.length) continue;
-
-            const h = document.createElement('h3');
-            h.className = 'tr-sub';
-            h.textContent = `${T(title)} · ${list.length}`;
-
-            const ol = document.createElement('ul');
-            ol.className = 'writing-list';
-            list.forEach((item) => ol.append(messageRow(item, kind)));
-
-            box.append(h, ol);
+        if (digest.none) {
+            empty.textContent = T('mail.none');
+            empty.hidden = false;
+            return;
         }
 
-        if (d.bulk && d.bulk.length) {
-            const counts = {};
-            const order = [];
+        const items = group === 'suspicious' ? [] : list(group);
 
-            for (const item of d.bulk) {
-                const n = nameOf(item.from);
-                if (!counts[n]) order.push(n);
-                counts[n] = (counts[n] || 0) + 1;
-            }
+        for (const item of items) ul.append(row(item));
 
-            order.sort((a, b) => counts[b] - counts[a]);
+        empty.textContent = group === 'suspicious' && !list('suspicious').length ? T('mail.e.suspicious') : T(`mail.e.${group}`);
+        empty.hidden = items.length > 0 || (group === 'suspicious' && list('suspicious').length > 0);
 
-            const h = document.createElement('h3');
-            h.className = 'tr-sub';
-            h.textContent = `${T('mail.bulk')} · ${d.bulk.length}`;
+        // The suspicious ones: every one under its own filter, the newest
+        // under the others with how many more there are.
+        const all = list('suspicious');
+        const shown = group === 'suspicious' ? all : all.slice(0, 1);
 
-            const p = document.createElement('p');
-            p.className = 'note';
-            p.textContent = order.slice(0, 12).map((n) => (counts[n] > 1 ? `${n} (${counts[n]})` : n)).join(', ');
+        for (const item of shown) suspects.append(suspectCard(item));
 
-            box.append(h, p);
+        if (group !== 'suspicious' && all.length > 1) {
+            const more = document.createElement('button');
+            more.type = 'button';
+            more.className = 'mail-btn mail-btn-link';
+            more.textContent = T('mail.moreSuspects', { n: all.length - 1 });
+            more.addEventListener('click', () => choose('suspicious'));
+            suspects.append(more);
         }
     }
 
-    async function loadDigest() {
-        say('mail-said', T('mail.reading'));
-
-        try {
-            drawDigest(await get(`/api/mail/digest?hours=${encodeURIComponent(el('mail-hours').value)}`));
-        } catch (err) {
-            say('mail-said', T('writing.failed', { why: err.message }), true);
-        }
+    function choose(g) {
+        group = g;
+        draw();
     }
 
-    // A button that does its work only on a second press within four seconds.
-    function twoStep(button, armed, act) {
-        const plain = button.textContent;
+    /* ---------- the draft ---------- */
 
-        button.addEventListener('click', async () => {
-            if (!button.classList.contains('danger')) {
-                button.classList.add('danger');
-                button.textContent = armed();
+    function button(text, cls, act) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `mail-btn ${cls || ''}`.trim();
+        b.textContent = text;
+
+        if (act) b.addEventListener('click', act);
+
+        return b;
+    }
+
+    // Does its work only on a second press within four seconds.
+    function twoStep(b, armed, act) {
+        let plain = '';
+
+        b.addEventListener('click', async () => {
+            if (!b.classList.contains('is-armed')) {
+                plain = b.textContent;
+                b.classList.add('is-armed');
+                b.textContent = armed();
                 setTimeout(() => {
-                    if (!button.disabled) {
-                        button.classList.remove('danger');
-                        button.textContent = plain;
+                    if (!b.disabled && b.classList.contains('is-armed')) {
+                        b.classList.remove('is-armed');
+                        b.textContent = plain;
                     }
                 }, 4000);
                 return;
             }
 
-            button.disabled = true;
+            b.disabled = true;
 
             try {
                 await act();
             } finally {
-                button.disabled = false;
-                button.classList.remove('danger');
-                button.textContent = plain;
+                b.disabled = false;
+                b.classList.remove('is-armed');
+                b.textContent = plain;
             }
         });
     }
 
-    function field(labelKey, value, multiline) {
+    function checkLine(line) {
+        const div = document.createElement('div');
+        div.className = 'mail-check-line' + (line.ok ? '' : ' is-warn');
+
+        const mark = document.createElement('span');
+        mark.className = 'mail-check-mark';
+        mark.setAttribute('aria-hidden', 'true');
+        mark.textContent = line.ok ? '✓' : '!';
+
+        const words = document.createElement('span');
+        const found = (line.found || []).map((f) => `„${f}“`).join(', ');
+        const names = (line.found || []).join(', ');
+
+        if (line.key === 'attachment') {
+            words.textContent = line.ok ? T('mail.c.attached', { names }) : T('mail.c.missing', { word: String((line.found || [''])[0]).toLowerCase() });
+        } else if (line.ok) {
+            words.textContent = T(`mail.c.${line.key}`);
+        } else {
+            words.textContent = T(`mail.c.${line.key}.no`, { found }) + (line.hint ? ' ' + T('mail.c.hint', { hint: line.hint }) : '');
+        }
+
+        div.append(mark, words);
+
+        return div;
+    }
+
+    function drawCheck(box, actions, d, check) {
+        box.replaceChildren(...check.lines.map(checkLine));
+
+        actions.replaceChildren();
+
+        const canSend = !!(drafts && drafts.can_send);
+        const send = button(T(check.missing_file ? 'mail.sendWithout' : 'mail.send'), check.missing_file ? 'mail-btn-main' : 'mail-btn-fill');
+        const attach = button(T('mail.attach'), check.missing_file ? 'mail-btn-fill' : 'mail-btn-main', () => el('mail-file').click());
+        const discard = button(T('mail.discard'), 'mail-btn-link');
+
+        send.disabled = !canSend || check.blocking;
+        send.setAttribute('data-act', 'send');
+        attach.setAttribute('data-act', 'attach');
+        discard.setAttribute('data-act', 'discard');
+
+        twoStep(send, () => T('mail.sendSure'), async () => {
+            try {
+                await saveShown();
+                await post(`/api/mail/send/${d.id}`);
+                say('mail-draft-said', T('mail.sent', { to: d.to }), 'ok');
+                draftId = 0;
+                await load();
+                say('mail-said', T('mail.sent', { to: d.to }), 'ok');
+            } catch (err) {
+                say('mail-draft-said', T('mail.failed', { why: err.message }), 'bad');
+            }
+        });
+
+        twoStep(discard, () => T('mail.discardSure'), async () => {
+            try {
+                await post(`/api/mail/drafts/${d.id}/discard`);
+                draftId = 0;
+                await load();
+            } catch (err) {
+                say('mail-draft-said', T('mail.failed', { why: err.message }), 'bad');
+            }
+        });
+
+        if (check.missing_file) actions.append(attach, send, discard);
+        else actions.append(send, attach, discard);
+
+        if (check.fixed) {
+            actions.append(button(T('mail.useFixed'), 'mail-btn-link', () => {
+                el('mail-body').value = check.fixed;
+                recheck();
+            }));
+        }
+
+        if (check.blocking) say('mail-draft-said', T('mail.blocking'), 'bad');
+    }
+
+    let shown = null; // { d, to, subject, body } as drawn
+
+    async function saveShown() {
+        if (!shown) return;
+
+        const to = el('mail-to').value;
+        const subject = el('mail-subject').value;
+        const body = el('mail-body').value;
+        const d = shown.d;
+
+        if (to === d.to && subject === d.subject && body === d.body) return;
+
+        const saved = await post(`/api/mail/drafts/${d.id}`, { to, subject, body });
+        Object.assign(d, saved);
+    }
+
+    // The last look again, on the words as they stand in the box.
+    function recheck() {
+        if (!shown) return;
+
+        const n = ++checking;
+        const d = shown.d;
+
+        setTimeout(async () => {
+            if (n !== checking || !shown || shown.d !== d) return;
+
+            try {
+                const check = await post('/api/mail/check', {
+                    body: el('mail-body').value, subject: el('mail-subject').value, files: (d.files || []).map((f) => f.name),
+                });
+
+                if (n === checking && shown && shown.d === d) drawCheck(el('mail-check'), el('mail-actions'), d, check);
+            } catch {
+                // The last check drawn stays; Send checks again on the server.
+            }
+        }, 500);
+    }
+
+    function field(id, labelKey, value) {
         const label = document.createElement('label');
-        label.className = 'field';
+        label.className = 'mail-field';
 
         const span = document.createElement('span');
         span.textContent = T(labelKey);
 
-        const input = document.createElement(multiline ? 'textarea' : 'input');
-        if (multiline) {
-            input.rows = 7;
-            input.className = 'writing-text';
-        } else {
-            input.type = 'text';
-        }
-
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.id = id;
         input.value = value || '';
-        input.spellcheck = multiline;
+        input.setAttribute('autocomplete', 'off');
+        input.addEventListener('input', recheck);
 
         label.append(span, input);
 
-        return [label, input];
+        return label;
     }
 
-    function draftCard(d) {
-        const card = document.createElement('div');
-        card.className = 'mail-draft' + (d.warning ? ' is-warn' : '');
+    function size(n) {
+        if (n >= 1 << 20) return T('mail.mb', { n: (n / (1 << 20)).toFixed(1).replace('.', bg() ? ',' : '.') });
 
-        const head = document.createElement('p');
-        head.className = 'deeds-counts';
-        head.textContent = T('mail.draftHead', { id: d.id, at: when(d.created_at) })
-            + (d.answers ? ' · ' + T('mail.answers', { what: d.answers }) : '');
-        card.append(head);
+        return T('mail.kb', { n: Math.max(1, Math.round(n / 1024)) });
+    }
+
+    function drawDraft(d) {
+        const box = el('mail-draft');
+        box.replaceChildren();
+        shown = null;
+
+        if (!d) return;
+
+        shown = { d };
+
+        const title = document.createElement('p');
+        title.className = 'mail-draft-subject';
+        title.textContent = d.subject || T('mail.noSubject');
+
+        const to = document.createElement('p');
+        to.className = 'mail-hint';
+        to.textContent = T('mail.toWho', { who: d.to });
+
+        box.append(title, to);
 
         if (d.warning) {
             const warn = document.createElement('p');
-            warn.className = 'mail-warning';
-            warn.textContent = T('mail.warning', { what: d.warning });
-            card.append(warn);
+            warn.className = 'mail-warn';
+            warn.textContent = bg() ? T('mail.warningPlain') : T('mail.warning', { what: d.warning });
+            box.append(warn);
         }
 
         if (d.status === 'failed' && d.note) {
             const failed = document.createElement('p');
-            failed.className = 'mail-warning';
+            failed.className = 'mail-warn';
             failed.textContent = T('mail.failedNote', { why: d.note });
-            card.append(failed);
+            box.append(failed);
         }
 
-        const [toLabel, to] = field('mail.to', d.to);
-        const [subjectLabel, subject] = field('mail.subject', d.subject);
-        const [bodyLabel, body] = field('mail.body', d.body, true);
+        const bodyLabel = document.createElement('label');
+        bodyLabel.className = 'sr-only';
+        bodyLabel.setAttribute('for', 'mail-body');
+        bodyLabel.textContent = T('mail.body');
 
-        card.append(toLabel, subjectLabel, bodyLabel);
+        const body = document.createElement('textarea');
+        body.id = 'mail-body';
+        body.className = 'mail-text';
+        body.rows = 9;
+        body.value = d.body || '';
+        body.addEventListener('input', recheck);
 
-        const said = document.createElement('p');
-        said.className = 'note';
-        said.setAttribute('role', 'status');
+        const more = document.createElement('details');
+        more.className = 'mail-details';
+
+        const summary = document.createElement('summary');
+        summary.textContent = T('mail.addressSubject');
+
+        more.append(summary, field('mail-to', 'mail.to', d.to), field('mail-subject', 'mail.subject', d.subject));
+
+        box.append(bodyLabel, body, more);
+
+        if ((d.files || []).length) {
+            const files = document.createElement('ul');
+            files.className = 'mail-files';
+
+            for (const f of d.files) {
+                const li = document.createElement('li');
+
+                const name = document.createElement('span');
+                name.className = 'mail-file-name';
+                name.textContent = `${f.name} · ${size(f.size)}`;
+
+                const off = button('×', 'mail-file-off', async () => {
+                    try {
+                        await saveShown();
+                        await post(`/api/mail/drafts/${d.id}/files/${f.id}/remove`);
+                        await loadDrafts();
+                    } catch (err) {
+                        say('mail-draft-said', T('mail.failed', { why: err.message }), 'bad');
+                    }
+                });
+                off.setAttribute('aria-label', T('mail.removeFile', { name: f.name }));
+
+                li.append(name, off);
+                files.append(li);
+            }
+
+            box.append(files);
+        }
+
+        const label = document.createElement('h4');
+        label.className = 'mail-label';
+        label.textContent = T('mail.lastCheck');
+
+        const check = document.createElement('div');
+        check.className = 'mail-check';
+        check.id = 'mail-check';
 
         const actions = document.createElement('div');
-        actions.className = 'writing-actions';
+        actions.className = 'mail-btns mail-actions';
+        actions.id = 'mail-actions';
 
-        const changed = () => to.value !== d.to || subject.value !== d.subject || body.value !== d.body;
+        const said = document.createElement('p');
+        said.className = 'mail-said';
+        said.id = 'mail-draft-said';
+        said.setAttribute('role', 'status');
+        said.setAttribute('aria-live', 'polite');
+        said.hidden = true;
 
-        async function save() {
-            if (!changed()) return;
+        box.append(label, check, actions, said);
 
-            const saved = await send(`/api/mail/drafts/${d.id}`, { to: to.value, subject: subject.value, body: body.value });
-            Object.assign(d, saved);
-        }
-
-        const saveButton = document.createElement('button');
-        saveButton.type = 'button';
-        saveButton.className = 'model-action';
-        saveButton.textContent = T('mail.save');
-        saveButton.addEventListener('click', async () => {
-            try {
-                await save();
-                said.textContent = T('mail.saved');
-            } catch (err) {
-                said.textContent = T('writing.failed', { why: err.message });
-            }
-        });
-
-        const sendButton = document.createElement('button');
-        sendButton.type = 'button';
-        sendButton.className = 'model-action mail-send';
-        sendButton.textContent = T('mail.send');
-        sendButton.disabled = !canSend;
-        twoStep(sendButton, () => T('mail.sendSure', { to: to.value }), async () => {
-            try {
-                await save();
-                await send(`/api/mail/send/${d.id}`);
-                said.textContent = T('mail.sent', { to: d.to });
-                await loadDrafts();
-            } catch (err) {
-                said.textContent = T('writing.failed', { why: err.message });
-            }
-        });
-
-        const discard = document.createElement('button');
-        discard.type = 'button';
-        discard.className = 'model-action';
-        discard.textContent = T('mail.discard');
-        twoStep(discard, () => T('gl.sure'), async () => {
-            try {
-                await send(`/api/mail/drafts/${d.id}/discard`);
-                await loadDrafts();
-            } catch (err) {
-                said.textContent = T('writing.failed', { why: err.message });
-            }
-        });
-
-        const copy = document.createElement('button');
-        copy.type = 'button';
-        copy.className = 'model-action';
-        copy.textContent = T('writing.copy');
-        copy.addEventListener('click', async () => {
-            try {
-                await navigator.clipboard.writeText(body.value);
-                said.textContent = T('writing.copied');
-            } catch {
-                body.select();
-            }
-        });
-
-        actions.append(sendButton, saveButton, copy, discard);
-        card.append(actions, said);
-
-        return card;
+        drawCheck(check, actions, d, d.check || { lines: [], missing_file: false, blocking: false });
     }
 
-    async function loadDrafts() {
+    function drawSide() {
+        const all = waiting();
+        const nodraft = el('mail-nodraft');
+
+        let d = draftOf(draftId);
+        let item = null;
+        let its = '';
+
+        if (chosen && digest && digest.digest) {
+            for (const g of Object.keys(GROUPS)) {
+                const found = list(g).find((it) => it.key === chosen);
+                if (found && !item) {
+                    item = found;
+                    its = g;
+                }
+            }
+        }
+
+        // A message chosen without a draft: say so, and offer one.
+        if (!d && item) {
+            const x = draftFor(item);
+            d = x ? draftOf(x.id) : null;
+        }
+
+        if (!d && !item) d = all[0] || null;
+
+        draftId = d ? d.id : 0;
+
+        // Words being changed in the box stay through a redraw of the same
+        // draft (a refresh, the language, a file added).
+        const typed = shown && d && shown.d.id === d.id && el('mail-body')
+            ? { to: el('mail-to').value, subject: el('mail-subject').value, body: el('mail-body').value } : null;
+
+        el('mail-draft-label').hidden = !d;
+        drawDraft(d);
+
+        if (typed && (typed.to !== d.to || typed.subject !== d.subject || typed.body !== d.body)) {
+            el('mail-to').value = typed.to;
+            el('mail-subject').value = typed.subject;
+            el('mail-body').value = typed.body;
+            recheck();
+        }
+
+        nodraft.replaceChildren();
+        nodraft.hidden = !!d;
+
+        if (!d) {
+            const x = item && draftFor(item);
+
+            nodraft.textContent = item ? T(x && x.status === 'sent' ? 'mail.wasAnswered' : 'mail.noDraftFor', { who: nameOf(item.from) }) : T('mail.noDrafts');
+
+            if (item && !(x && x.status === 'sent') && (its === 'reply' || its === 'people')) {
+                const ask = button(T('mail.draftIt'), 'mail-btn-main', () => askInChat(T('mail.draftAsk', { ref: item.ref, who: nameOf(item.from) })));
+                nodraft.append(document.createElement('br'), ask);
+            }
+        }
+
+        el('mail-nosend').hidden = !drafts || drafts.can_send || all.length === 0;
+
+        const others = all.filter((x) => x.id !== draftId);
+        const ul = el('mail-others');
+        ul.replaceChildren();
+
+        for (const o of others) {
+            const li = document.createElement('li');
+            li.append(button(`${o.to} · ${o.subject || T('mail.noSubject')}`, 'mail-other', () => {
+                draftId = o.id;
+                chosen = null;
+                draw();
+            }));
+            ul.append(li);
+        }
+
+        el('mail-others-label').hidden = others.length === 0;
+    }
+
+    function drawDone() {
+        const ul = el('mail-done');
+        ul.replaceChildren();
+
+        const done = (drafts && drafts.done) || [];
+
+        for (const d of done.slice(0, 30)) {
+            const li = document.createElement('li');
+            li.textContent = `${T(d.status === 'sent' ? 'mail.wasSent' : 'mail.wasDiscarded')} · ${when(d.sent_at || d.updated_at)} · ${d.to} · ${d.subject}`;
+            ul.append(li);
+        }
+
+        el('mail-done-label').hidden = done.length === 0;
+    }
+
+    function drawCount() {
+        const count = el('nav-mail');
+        if (!count || !drafts) return;
+
+        const n = waiting().length;
+        count.textContent = String(n);
+        count.hidden = n === 0;
+    }
+
+    function draw() {
+        const checked = digest && at(digest.checked_at);
+        el('mail-checked').textContent = checked ? T('mail.checked', { at: clock(checked) }) : '';
+
+        el('mail-source').textContent = digest && digest.digest
+            ? T('mail.counts', { total: digest.digest.total, unseen: digest.digest.unseen, source: T(digest.source === 'server' ? 'mail.fromServer' : 'mail.fromLocal') })
+            : '';
+
+        if (drafts) el('mail-morning').checked = !!drafts.morning;
+
+        drawSummary();
+        drawFilters();
+        drawSide(); // first: it decides which draft is shown, which the list marks
+        drawList();
+        drawDone();
+        drawCount();
+    }
+
+    /* ---------- presses ---------- */
+
+    for (const b of el('mail-filters').querySelectorAll('button')) {
+        b.addEventListener('click', () => choose(b.getAttribute('data-group')));
+    }
+
+    el('mail-refresh').addEventListener('click', () => load());
+    el('mail-hours').addEventListener('change', () => load());
+
+    el('mail-morning').addEventListener('change', async (e) => {
+        const box = e.target;
+        box.disabled = true;
+
         try {
-            const data = await get('/api/mail/drafts');
-
-            canSend = !!data.can_send;
-            el('mail-morning').checked = !!data.morning;
-            el('mail-nosend').hidden = canSend || data.waiting.length === 0;
-
-            const list = el('mail-drafts');
-            list.replaceChildren(...data.waiting.map(draftCard));
-            el('mail-nodrafts').hidden = data.waiting.length > 0;
-
-            const count = el('nav-mail');
-            if (count) {
-                count.textContent = String(data.waiting.length);
-                count.hidden = data.waiting.length === 0;
-            }
-
-            const done = el('mail-done');
-            done.replaceChildren();
-
-            for (const d of data.done.slice(0, 30)) {
-                const li = document.createElement('li');
-                li.className = 'writing-item' + (d.status === 'sent' ? ' is-sure' : '');
-
-                const span = document.createElement('span');
-                span.className = 'writing-why';
-                span.textContent = `${T(d.status === 'sent' ? 'mail.wasSent' : 'mail.wasDiscarded')} · ${when(d.sent_at || d.updated_at)} · ${d.to} · ${d.subject}`;
-
-                li.append(span);
-                done.append(li);
-            }
-
-            el('mail-done-box').hidden = data.done.length === 0;
+            const res = await post('/api/settings/mail-morning', { on: box.checked });
+            box.checked = !!res.morning;
+            say('mail-said', T(box.checked ? 'mail.morningOn' : 'mail.morningOff'));
         } catch (err) {
-            say('mail-said', T('writing.failed', { why: err.message }), true);
+            box.checked = !box.checked;
+            say('mail-said', T('mail.failed', { why: err.message }), 'bad');
+        } finally {
+            box.disabled = false;
         }
-    }
+    });
 
-    function wire() {
-        if (!el('mail-groups')) return;
+    el('mail-file').addEventListener('change', async () => {
+        const input = el('mail-file');
+        const files = Array.from(input.files || []);
+        const d = shown && shown.d;
 
-        el('mail-refresh').addEventListener('click', () => { loadDigest(); loadDrafts(); });
-        el('mail-hours').addEventListener('change', loadDigest);
+        input.value = '';
 
-        el('mail-morning').addEventListener('change', async (e) => {
-            const box = e.target;
-            box.disabled = true;
+        if (!d || !files.length) return;
 
-            try {
-                const res = await send('/api/settings/mail-morning', { on: box.checked });
-                box.checked = !!res.morning;
-                say('mail-said', T(box.checked ? 'mail.morningOn' : 'mail.morningOff'));
-            } catch (err) {
-                box.checked = !box.checked;
-                say('mail-said', T('writing.failed', { why: err.message }), true);
-            } finally {
-                box.disabled = false;
+        say('mail-draft-said', T('mail.attaching'));
+
+        try {
+            await saveShown();
+
+            for (const f of files) {
+                await post(`/api/mail/drafts/${d.id}/files?name=${encodeURIComponent(f.name)}`, null, f);
             }
-        });
 
-        for (const item of document.querySelectorAll('.nav-item[data-view="mail"]')) {
-            item.addEventListener('click', () => { loadDigest(); loadDrafts(); });
+            await loadDrafts();
+            say('mail-draft-said', plural(files.length, 'mail.attached'), 'ok');
+        } catch (err) {
+            await loadDrafts();
+            say('mail-draft-said', T('mail.failed', { why: err.message }), 'bad');
         }
+    });
 
-        window.addEventListener('pn-language', () => {
-            if (el('mail-groups').closest('[hidden]')) return;
+    /* ---------- when it is read ---------- */
 
-            if (lastDigest) drawDigest(lastDigest);
-            loadDrafts();
-        });
-
-        // The count of drafts waiting is worth seeing from anywhere.
-        loadDrafts();
+    for (const item of document.querySelectorAll('.nav-item[data-view="mail"]')) {
+        item.addEventListener('click', () => load());
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', wire);
-    } else {
-        wire();
-    }
+    window.addEventListener('pn-language', () => {
+        if (digest || drafts) draw();
+    });
+
+    // The count of drafts waiting is worth seeing from anywhere.
+    loadDrafts();
+
+    // For the tests in node.
+    window.pnMail = { load, draw, choose, get digest() { return digest; } };
 }());

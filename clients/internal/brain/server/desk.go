@@ -152,6 +152,16 @@ var fromTheWindowOnly = []string{
 	"/api/day/",
 
 	/*
+	 * The Mail screen: a draft changed, discarded or SENT, a file attached
+	 * to it, a message moved to spam (maildesk.go, mailscreen.go). Pressing
+	 * Send is the yes for that message (ADR 0009: sending always asks), so
+	 * a program here may not press it: before this, one could post
+	 * /api/mail/send/{id} and send a waiting draft. Saving the mailbox's own
+	 * settings (/api/mail, no slash) stays as ADR 0009 left it.
+	 */
+	"/api/mail/",
+
+	/*
 	 * What other programs may run, and what is written into another
 	 * program's settings: an action is a command its person wrote, and a
 	 * program that could post one here would run whatever it liked through
@@ -253,6 +263,12 @@ var readInTheWindowOnly = []string{
 
 	// The Day screen: a person's day, their calendars and reminders.
 	"/api/day",
+
+	// The Mail screen: who wrote to its person, about what, the replies
+	// waiting in their name, and a message's headers.
+	"/api/mail/digest",
+	"/api/mail/drafts",
+	"/api/mail/headers",
 }
 
 func windowOnly(r *http.Request) bool {

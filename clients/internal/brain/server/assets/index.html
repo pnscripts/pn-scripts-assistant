@@ -3033,48 +3033,72 @@
             </div>
         </section>
 
-        <section class="view" data-view="mail" hidden>
-            <div class="view-inner">
-                <!--
-                    The mail desk: new mail sorted from its headers (maildesk
-                    package) and replies waiting for a yes. Sending is one
-                    press per draft, at the desk only. Drawn by maildesk.js
-                    with textContent: every line here came from somebody else.
-                -->
-                <div class="card card-wide">
-                    <h2 data-i18n="mail.title">New mail</h2>
-                    <p class="note" data-i18n="mail.intro"></p>
-                    <div class="gl-tools">
-                        <label class="field">
-                            <span data-i18n="mail.period">Since</span>
-                            <select id="mail-hours">
-                                <option value="24" data-i18n="mail.day">The last 24 hours</option>
-                                <option value="72" data-i18n="mail.three">The last 3 days</option>
-                                <option value="168" data-i18n="mail.week">The last 7 days</option>
-                            </select>
-                        </label>
-                        <button type="button" class="model-action" id="mail-refresh" data-i18n="deeds.refresh">Refresh</button>
+        <section class="view view-mail" data-view="mail" hidden>
+            <!--
+                Mail (interface 2.0, step 5): new mail sorted from its headers
+                (maildesk package) under four filters with their counts, which
+                messages have a reply drafted, the suspicious ones with Move to
+                spam and Show the headers, and the draft that waits for its
+                person with the last look before Send. Sending is one press per
+                draft in the window: nothing is sent without it (ADR 0009).
+                Drawn by maildesk.js with textContent: every line here came
+                from somebody else.
+            -->
+            <div class="mail">
+                <section class="mail-main" aria-labelledby="mail-title">
+                    <div class="mail-head">
+                        <div class="mail-head-text">
+                            <h2 class="mail-title" id="mail-title" data-i18n="nav.mail">Mail</h2>
+                            <p class="mail-lead" data-i18n="mail.lead">Sorted by its headers. Replies wait as drafts until you press Send on each.</p>
+                        </div>
+                        <span class="mail-checked" id="mail-checked" role="status" aria-live="polite"></span>
                     </div>
-                    <label class="switch mail-morning">
-                        <input type="checkbox" id="mail-morning">
-                        <span data-i18n="mail.morning">A summary of new mail every morning, in the conversation</span>
-                    </label>
-                    <p class="deeds-counts" id="mail-counts" aria-live="polite"></p>
-                    <p class="note" id="mail-said" role="status" aria-live="polite"></p>
-                    <div id="mail-groups"></div>
-                </div>
-
-                <div class="card card-wide">
-                    <h2 data-i18n="mail.draftsTitle">Waiting for your yes</h2>
-                    <p class="note" data-i18n="mail.draftsIntro"></p>
-                    <p class="note is-bad" id="mail-nosend" hidden data-i18n="mail.noSend"></p>
-                    <div id="mail-drafts" class="mail-drafts"></div>
-                    <p class="activity-empty" id="mail-nodrafts" hidden data-i18n="mail.noDrafts"></p>
-                    <details class="gl-import" id="mail-done-box" hidden>
-                        <summary data-i18n="mail.done">Sent and discarded</summary>
-                        <ul id="mail-done" class="writing-list"></ul>
+                    <div class="mail-summary" id="mail-summary" hidden>
+                        <span class="mail-label" id="mail-summary-label"></span>
+                        <span id="mail-summary-text"></span>
+                    </div>
+                    <p class="mail-said" id="mail-said" role="status" aria-live="polite" hidden></p>
+                    <div class="mail-filters" id="mail-filters" role="group" aria-label="Kind of mail" data-i18n-label="mail.kinds" hidden>
+                        <button type="button" aria-pressed="true" data-group="reply" id="mail-f-reply"></button>
+                        <button type="button" aria-pressed="false" data-group="people" id="mail-f-people"></button>
+                        <button type="button" aria-pressed="false" data-group="bulk" id="mail-f-bulk"></button>
+                        <button type="button" aria-pressed="false" data-group="suspicious" id="mail-f-suspicious"></button>
+                    </div>
+                    <ul class="mail-list" id="mail-list" aria-labelledby="mail-title"></ul>
+                    <p class="mail-empty" id="mail-empty" hidden></p>
+                    <div class="mail-suspects" id="mail-suspects"></div>
+                    <details class="mail-details" id="mail-details">
+                        <summary data-i18n="mail.details">Details</summary>
+                        <div class="mail-details-body">
+                            <label class="mail-field">
+                                <span data-i18n="mail.period">Since</span>
+                                <select id="mail-hours">
+                                    <option value="24" data-i18n="mail.day">The last 24 hours</option>
+                                    <option value="72" data-i18n="mail.three">The last 3 days</option>
+                                    <option value="168" data-i18n="mail.week">The last 7 days</option>
+                                </select>
+                            </label>
+                            <button type="button" class="mail-btn" id="mail-refresh" data-i18n="deeds.refresh">Refresh</button>
+                            <label class="mail-morning">
+                                <input type="checkbox" id="mail-morning">
+                                <span data-i18n="mail.morning">A summary of new mail every morning, in the conversation</span>
+                            </label>
+                            <p class="mail-hint" id="mail-source"></p>
+                            <h3 class="mail-label" id="mail-done-label" data-i18n="mail.done">Sent and discarded</h3>
+                            <ul class="mail-done" id="mail-done" aria-labelledby="mail-done-label"></ul>
+                        </div>
                     </details>
-                </div>
+                </section>
+                <aside class="mail-side" id="mail-side" aria-label="Draft reply" data-i18n-label="mail.draftLabel">
+                    <h3 class="mail-label" id="mail-draft-label" data-i18n="mail.waitsForYou">Draft · waits for you</h3>
+                    <div class="mail-draft" id="mail-draft"></div>
+                    <p class="mail-empty" id="mail-nodraft" hidden></p>
+                    <p class="mail-hint" id="mail-nosend" hidden data-i18n="mail.noSend"></p>
+                    <p class="mail-hint" id="mail-nothing-sent" data-i18n="mail.nothingSent">Nothing is sent without your press. What is sent goes into What I did.</p>
+                    <input type="file" id="mail-file" multiple hidden>
+                    <h3 class="mail-label" id="mail-others-label" hidden data-i18n="mail.others">Other drafts</h3>
+                    <ul class="mail-others" id="mail-others" aria-labelledby="mail-others-label"></ul>
+                </aside>
             </div>
         </section>
 
