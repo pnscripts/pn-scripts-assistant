@@ -115,6 +115,11 @@ type Origin struct {
 	Print     string `json:"print"`
 	GoneSince string `json:"gone_since,omitempty"`
 	WasActive bool   `json:"was_active,omitempty"`
+
+	// Changed: the entry was changed in the other program since it was
+	// approved, so it is asked about again (EntryChanged); cleared by the
+	// new yes. Said on the System screen, never part of Shown.
+	Changed bool `json:"changed,omitempty"`
 }
 
 /*

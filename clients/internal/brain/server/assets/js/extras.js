@@ -59,7 +59,14 @@
 
     function drawExtras() {
         const card = el('extras-card');
-        if (!card) return;
+
+        // The groups are drawn on the System screen by system.js (interface
+        // 2.0, step 8); the Organisation page's note still follows them.
+        if (!card) {
+            orgNote();
+
+            return;
+        }
 
         // A device elsewhere is not shown switches it cannot press.
         card.hidden = groupsFailed;

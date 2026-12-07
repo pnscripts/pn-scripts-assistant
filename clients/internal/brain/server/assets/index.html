@@ -1031,517 +1031,572 @@
             </div>
         </section>
 
-        <section class="view" data-view="system" hidden>
-            <div class="view-inner view-grid">
-                <!-- From the command centre (interface 2.0): the conversation
-                     screen keeps only the conversation. -->
-                <div class="card" data-area="activity">
-                    <h2 data-i18n="cc.activity">Activity</h2>
-                    <!--
-                        Two writers, one each.
-
-                        This was a single empty div that both feed.js and
-                        console.js drew into, and console.js began by clearing
-                        it — so every three seconds it deleted the running
-                        background job, and feed.js put it back a second and a
-                        half later. That is the flicker, and it is also how a
-                        job came to sit above the words "Nothing yet.": the
-                        panel was empty as far as the half that wrote them was
-                        concerned.
-
-                        Now each owns a box, and the empty note belongs to
-                        neither — it answers a question about both.
-                    -->
-                    <div id="activity" class="activity">
-                        <div id="activity-jobs" class="jobs" hidden></div>
-                        <div id="activity-items"></div>
-                        <p class="activity-empty" id="activity-empty" data-i18n="cc.nothingYet">Nothing yet.</p>
+        <section class="view view-system" data-view="system" hidden>
+            <!--
+                System (interface 2.0, step 8; system.js, GET /api/system,
+                brain/systemscreen.go), "for advanced use": the groups of
+                tools that are off until switched on, with the profiles that
+                switch each on; the connections with other programs, each in
+                one plain state with the one thing to do about it; the
+                profiles; which model does which kind of work, in words, the
+                names behind Details; and what Claude Code, Claude Desktop
+                and Cursor may ask. Every switch is the window's own (ADR
+                0009): a device elsewhere sees what is on and switches
+                nothing. Everything else that was here (activity, the
+                machine's load, what it knows, the older settings) is under
+                Details at the bottom, as it was.
+            -->
+            <div class="sys">
+                <section class="sys-main" aria-labelledby="sys-title">
+                    <div class="sys-head">
+                        <h2 class="sys-title" id="sys-title" data-i18n="nav.system">System</h2>
+                        <p class="sys-lead" data-i18n="sys2.lead">For advanced use. They are switched on here or by a profile; a conversation cannot switch them on by itself.</p>
                     </div>
-                </div>
-
-                <!-- Row three: the measurements. -->
-                <!-- Keeps its own colours: the gauges mean load, not status, and
-                     tinting them by what the brain is doing would make a busy
-                     processor look like a state of the conversation. -->
-                <div class="card card-measured" data-area="monitor">
-                    <h2 data-i18n="cc.monitor">System monitor</h2>
-                    <div class="gauges">
-                        <div class="gauge">
-                            <svg viewBox="0 0 44 44" aria-hidden="true">
-                                <circle class="gauge-track" cx="22" cy="22" r="18"/>
-                                <circle class="gauge-fill" id="gauge-cpu" cx="22" cy="22" r="18"/>
-                            </svg>
-                            <span class="gauge-value" id="cpu-value">…</span>
-                            <span class="gauge-label" data-i18n="cc.gauge.cpu">cpu</span>
-                        </div>
-                        <div class="gauge">
-                            <svg viewBox="0 0 44 44" aria-hidden="true">
-                                <circle class="gauge-track" cx="22" cy="22" r="18"/>
-                                <circle class="gauge-fill" id="gauge-ram" cx="22" cy="22" r="18"/>
-                            </svg>
-                            <span class="gauge-value" id="ram-value">…</span>
-                            <span class="gauge-label" data-i18n="cc.gauge.memory">memory</span>
-                        </div>
-                        <div class="gauge">
-                            <svg viewBox="0 0 44 44" aria-hidden="true">
-                                <circle class="gauge-track" cx="22" cy="22" r="18"/>
-                                <circle class="gauge-fill" id="gauge-disk" cx="22" cy="22" r="18"/>
-                            </svg>
-                            <span class="gauge-value" id="disk-value">…</span>
-                            <span class="gauge-label" data-i18n="cc.gauge.disk">disk</span>
-                        </div>
+                    <div class="sys-away" id="sys-away" hidden>
+                        <strong data-i18n="sys2.awayTitle">Switched on at the computer only</strong>
+                        <span data-i18n="sys2.awayText">Groups and connections are switched on in the assistant's window. Here you see what is on.</span>
                     </div>
-                    <p class="note tiny" id="machine-note"></p>
-                    <!--
-                        The way through to the detail, on the panel the question
-                        starts at.
+                    <div class="sys-block sys-block-groups">
+                        <h3 class="sys-label" id="sys-groups-label" data-i18n="sys2.groupsLabel">More skills</h3>
+                        <ul class="sys-groups" id="sys-groups" aria-labelledby="sys-groups-label"></ul>
+                        <p class="sys-said" id="sys-said" role="status" aria-live="polite" hidden></p>
+                    </div>
+                    <div class="sys-block sys-block-conns">
+                        <h3 class="sys-label" id="sys-conns-label" data-i18n="sys2.connsLabel">Connections with other programs · every use is recorded</h3>
+                        <ul class="sys-conns" id="sys-conns" aria-labelledby="sys-conns-label"></ul>
+                        <p class="sys-empty" id="sys-conns-empty" hidden data-i18n="sys2.connsNone">No connections with other programs yet. When Claude Desktop, Claude Code, Cursor or VS Code has one, it shows here to bring in.</p>
+                        <p class="sys-said" id="sys-conns-said" role="status" aria-live="polite" hidden></p>
+                        <button type="button" class="day-btn day-btn-link sys-conns-all" id="sys-conns-all" data-i18n="sys2.connsAll">Everything about the connections</button>
+                    </div>
+                    <div class="sys-block sys-block-more">
+                        <button type="button" class="day-btn sys-more-toggle" id="sys-more-toggle" aria-expanded="false" aria-controls="sys-more" data-i18n="sys2.moreShow">Details: activity, load and more settings</button>
+                        <div class="sys-more view-grid" id="sys-more" hidden>
 
-                        Three dials answer "is it busy". The next question is
-                        always "with what" — which core, which card, which
-                        process — and until now the only answer was a terminal.
-                    -->
-                    <button type="button" class="model-action card-corner" data-view="operations" data-i18n="cc.everything">
-                        Everything it is doing
-                    </button>
-                </div>
+                            <!-- From the command centre (interface 2.0): the conversation
+                                 screen keeps only the conversation. -->
+                            <div class="card" data-area="activity">
+                                <h2 data-i18n="cc.activity">Activity</h2>
+                                <!--
+                                    Two writers, one each.
 
-                <div class="card" data-area="commands">
-                    <h2 data-i18n="cc.whatItKnows">What it knows</h2>
-                    <!--
-                        Outside the grid below, not inside it.
+                                    This was a single empty div that both feed.js and
+                                    console.js drew into, and console.js began by clearing
+                                    it — so every three seconds it deleted the running
+                                    background job, and feed.js put it back a second and a
+                                    half later. That is the flicker, and it is also how a
+                                    job came to sit above the words "Nothing yet.": the
+                                    panel was empty as far as the half that wrote them was
+                                    concerned.
 
-                        .insight is two columns — bars, then figures — so a
-                        third child took the first cell and pushed the bars into
-                        the second column and the figures onto a row of their
-                        own. The note belongs to the whole panel anyway, which
-                        is where it now sits.
+                                    Now each owns a box, and the empty note belongs to
+                                    neither — it answers a question about both.
+                                -->
+                                <div id="activity" class="activity">
+                                    <div id="activity-jobs" class="jobs" hidden></div>
+                                    <div id="activity-items"></div>
+                                    <p class="activity-empty" id="activity-empty" data-i18n="cc.nothingYet">Nothing yet.</p>
+                                </div>
+                            </div>
 
-                        It is here because the bars say where memories came from
-                        while the figures count different things entirely, and
-                        both used the word "conversation" two inches apart: four
-                        memories learned from conversations beside two
-                        conversation threads, the same word meaning neither the
-                        same thing nor the same number.
-                    -->
-                    <p class="insight-note" data-i18n="cc.byWhere">What it remembers, by where it learned it</p>
-                    <div class="insight">
-                        <div class="bars" id="category-breakdown"></div>
-                        <div class="insight-figures">
-                            <div><span class="figure" id="fig-facts">…</span><span class="figure-label" data-i18n="cc.memories">memories</span></div>
-                            <div><span class="figure" id="fig-convos">…</span><span class="figure-label" data-i18n="cc.threads">threads</span></div>
+                            <!-- Row three: the measurements. -->
+                            <!-- Keeps its own colours: the gauges mean load, not status, and
+                                 tinting them by what the brain is doing would make a busy
+                                 processor look like a state of the conversation. -->
+                            <div class="card card-measured" data-area="monitor">
+                                <h2 data-i18n="cc.monitor">System monitor</h2>
+                                <div class="gauges">
+                                    <div class="gauge">
+                                        <svg viewBox="0 0 44 44" aria-hidden="true">
+                                            <circle class="gauge-track" cx="22" cy="22" r="18"/>
+                                            <circle class="gauge-fill" id="gauge-cpu" cx="22" cy="22" r="18"/>
+                                        </svg>
+                                        <span class="gauge-value" id="cpu-value">…</span>
+                                        <span class="gauge-label" data-i18n="cc.gauge.cpu">cpu</span>
+                                    </div>
+                                    <div class="gauge">
+                                        <svg viewBox="0 0 44 44" aria-hidden="true">
+                                            <circle class="gauge-track" cx="22" cy="22" r="18"/>
+                                            <circle class="gauge-fill" id="gauge-ram" cx="22" cy="22" r="18"/>
+                                        </svg>
+                                        <span class="gauge-value" id="ram-value">…</span>
+                                        <span class="gauge-label" data-i18n="cc.gauge.memory">memory</span>
+                                    </div>
+                                    <div class="gauge">
+                                        <svg viewBox="0 0 44 44" aria-hidden="true">
+                                            <circle class="gauge-track" cx="22" cy="22" r="18"/>
+                                            <circle class="gauge-fill" id="gauge-disk" cx="22" cy="22" r="18"/>
+                                        </svg>
+                                        <span class="gauge-value" id="disk-value">…</span>
+                                        <span class="gauge-label" data-i18n="cc.gauge.disk">disk</span>
+                                    </div>
+                                </div>
+                                <p class="note tiny" id="machine-note"></p>
+                                <!--
+                                    The way through to the detail, on the panel the question
+                                    starts at.
+
+                                    Three dials answer "is it busy". The next question is
+                                    always "with what" — which core, which card, which
+                                    process — and until now the only answer was a terminal.
+                                -->
+                                <button type="button" class="model-action card-corner" data-view="operations" data-i18n="cc.everything">
+                                    Everything it is doing
+                                </button>
+                            </div>
+
+                            <div class="card" data-area="commands">
+                                <h2 data-i18n="cc.whatItKnows">What it knows</h2>
+                                <!--
+                                    Outside the grid below, not inside it.
+
+                                    .insight is two columns — bars, then figures — so a
+                                    third child took the first cell and pushed the bars into
+                                    the second column and the figures onto a row of their
+                                    own. The note belongs to the whole panel anyway, which
+                                    is where it now sits.
+
+                                    It is here because the bars say where memories came from
+                                    while the figures count different things entirely, and
+                                    both used the word "conversation" two inches apart: four
+                                    memories learned from conversations beside two
+                                    conversation threads, the same word meaning neither the
+                                    same thing nor the same number.
+                                -->
+                                <p class="insight-note" data-i18n="cc.byWhere">What it remembers, by where it learned it</p>
+                                <div class="insight">
+                                    <div class="bars" id="category-breakdown"></div>
+                                    <div class="insight-figures">
+                                        <div><span class="figure" id="fig-facts">…</span><span class="figure-label" data-i18n="cc.memories">memories</span></div>
+                                        <div><span class="figure" id="fig-convos">…</span><span class="figure-label" data-i18n="cc.threads">threads</span></div>
+                                        <!--
+                                            "Awaiting review" was here, and does not belong
+                                            in a panel called What it knows: the queue is
+                                            the exact opposite, the things it has not been
+                                            allowed to know. It was also the biggest number
+                                            on the panel, so the eye read 9197 as the size
+                                            of its memory.
+
+                                            It has two homes already — the badge on Waiting
+                                            for you, which is where the decision is made,
+                                            and the footer, which is where the standing
+                                            figures live.
+                                        -->
+                                    </div>
+                                </div>
+                                <!--
+                                    The way to the map of it. With the stage (the world the
+                                    panels stand in) there is no column of places, and the
+                                    memory map has no place on the ring of its own — it grows
+                                    inside this view — so it had no way in at all: the entry
+                                    was in the column the stage hides.
+                                -->
+                                <button type="button" class="model-action card-corner" data-view="memory-map" data-i18n="cc.seeMap">
+                                    See the memory map
+                                </button>
+                            </div>
+
+                            <div class="card">
+                                <h2 data-i18n="sys.settings">Settings</h2>
+                                <form id="settings-form">
+                                    <label class="field">
+                                        <span data-i18n="sys.name">What it is called</span>
+                                        <input id="set-name" type="text" autocomplete="off">
+                                    </label>
+                                    <label class="field">
+                                        <span data-i18n="sys.owner">What to call you</span>
+                                        <input id="set-owner" type="text" autocomplete="off">
+                                    </label>
+                                    <label class="field">
+                                        <span data-i18n="sys.wake">What it answers to</span>
+                                        <input id="set-wake" type="text" autocomplete="off" placeholder="none" data-i18n-placeholder="sys.wakeNone">
+                                        <small class="field-note" data-i18n="sys.wakeNote">Separate several with commas. Add whatever
+                                            the microphone actually writes down: if it hears “Brain” as
+                                            “Bryan”, put Bryan here too. Empty means it answers everything
+                                            it hears, which suits a headset and not a room.</small>
+                                    </label>
+                                    <label class="field field-check">
+                                        <input id="set-always" type="checkbox">
+                                        <span data-i18n="sys.always">Call it by name every time</span>
+                                        <small class="field-note" data-i18n="sys.alwaysNote">On, it answers only sentences that carry
+                                            its name. Off, it stays in the conversation for about a minute
+                                            after being addressed, so follow-ups need no name, which is
+                                            easier alone and wrong in a room with a television in it,
+                                            because everything said in that minute is treated as yours.</small>
+                                    </label>
+                                    <label class="field">
+                                        <span data-i18n="sys.voice">Voice</span>
+                                        <div class="voice-choice">
+                                            <button type="button" class="model-action" data-sex="robot" data-i18n="sys.robot">A robot</button>
+                                            <button type="button" class="model-action" data-sex="woman" data-i18n="sys.woman">A woman</button>
+                                            <button type="button" class="model-action" data-sex="man" data-i18n="sys.man">A man</button>
+                                        </div>
+                                        <small class="field-note" data-i18n="sys.voiceNote">Picks the best installed voice of that
+                                            kind and says a line so you can hear it. Every voice one by one,
+                                            each robot, each woman, each man, is under Engine, in the
+                                            Voice list.</small>
+                                    </label>
+                                    <label class="field field-check">
+                                        <input id="set-always-listen" type="checkbox">
+                                        <span data-i18n="sys.listen">Open the microphone when the window opens</span>
+                                        <small class="field-note" data-i18n="sys.listenNote">On, it starts hearing the room as soon
+                                            as you open it, and waits for its name. Off, it stays quiet
+                                            until you press the button, and the microphone is free for
+                                            anything else, and the processor is doing only what you asked
+                                            for. Listening is not idle: it is voice detection and then
+                                            transcription of whatever was said near it.</small>
+                                    </label>
+                                    <label class="field field-check">
+                                        <input id="set-always-speak" type="checkbox">
+                                        <span data-i18n="sys.speak">Read every answer out loud</span>
+                                        <small class="field-note" data-i18n="sys.speakNote">On, it speaks whether you typed the
+                                            question or said it. Off, only spoken questions get spoken
+                                            answers. An answer takes a while to work out on this
+                                            processor, and the point of a voice is that you can be doing
+                                            something else while it does.</small>
+                                    </label>
+                                    <label class="field field-check">
+                                        <input id="set-goal-mode" type="checkbox">
+                                        <span data-i18n="sys.goals">Work on goals on its own</span>
+                                        <small class="field-note" data-i18n="sys.goalConsent" id="goal-mode-consent">I work on your goals on my own: I plan, choose
+                                            specialists and models, download the models, tools and integrations I
+                                            need from trusted sources with checks, work in a separate folder for each
+                                            goal and report to you. For this I download from the internet even when
+                                            privacy is set to "nothing leaves this machine"; these downloads send
+                                            nothing about you: no conversations, files or personal data. Everything
+                                            else follows your privacy setting. What I downloaded and have not used
+                                            for 30 days I remove on my own. I ask you only before a payment or a paid
+                                            service, sending or publishing in your name, deleting files outside the
+                                            goal's folder, and changing the whole system.</small>
+                                    </label>
+                                    <div class="field quiet-hours" role="group" aria-labelledby="quiet-title">
+                                        <span id="quiet-title" data-i18n="sys.quiet">Quiet hours for heavy work</span>
+                                        <div class="quiet-times">
+                                            <label><span data-i18n="sys.quietFrom">From</span>
+                                                <input id="set-quiet-from" type="time" step="60"></label>
+                                            <label><span data-i18n="sys.quietTo">Until</span>
+                                                <input id="set-quiet-to" type="time" step="60"></label>
+                                        </div>
+                                        <small class="field-note" data-i18n="sys.quietNote">Outside these hours, a coding agent
+                                            whose paid allowance is being spent faster than it renews waits, and
+                                            the question says until when; your yes starts it anyway, and when
+                                            nothing else would have asked about it, it starts by itself when
+                                            these hours begin. Goals that start themselves and the reading of the places it learns from wait
+                                            for these hours and start in them by themselves; their own buttons
+                                            start them at once. Leave both empty for no quiet hours.</small>
+                                    </div>
+                                    <label class="field field-check">
+                                        <input id="set-auto-model" type="checkbox">
+                                        <span data-i18n="sys.quick">Answer small talk with a quicker model</span>
+                                        <small class="field-note" data-i18n="sys.quickNote">Every answer is worked out on this
+                                            processor, so the size of the model is the whole of the wait.
+                                            With this on, "good morning" is answered by a small fast model
+                                            and anything that means doing something still goes to the
+                                            usual one.</small>
+                                    </label>
+                                    <label class="field">
+                                        <span data-i18n="sys.privacy">Privacy</span>
+                                        <select id="set-privacy">
+                                            <option value="open" data-i18n="sys.privOpen">open · may use a cloud model (default)</option>
+                                            <option value="research" data-i18n="sys.privResearch">research · may read the web</option>
+                                            <option value="private" data-i18n="sys.privPrivate">private · nothing leaves this machine</option>
+                                        </select>
+                                    </label>
+                                    <button type="submit" class="model-action" id="set-save" data-i18n="sys.save">Save</button>
+                                    <p class="engine-meta" id="set-note"></p>
+                                </form>
+                            </div>
+
+                            <div class="card">
+                                <h2 data-i18n="sys.modelsTitle">Models in use</h2>
+                                <p class="note" id="models-roles">…</p>
+                                <div id="models-warning" hidden>
+                                    <p class="storage-advice" data-i18n="sys.modelsWarn">Both models cannot be held in memory at
+                                        once on this machine, so every switch between them reloads one,
+                                        which costs more than choosing the smaller one saves. Ollama is
+                                        set to keep two models, and the memory used for remembering takes
+                                        one of those. Raising it to three fixes it; there is room.</p>
+                                    <pre class="fix-command" id="models-fix"></pre>
+                                </div>
+                            </div>
+                            <div class="card card-wide">
+                                <h2 data-i18n="sys.mail">Mailbox</h2>
+                                <p class="note" data-i18n="sys.mailIntro">Fill these in yourself and the brain can read and write
+                                    your mail. Use an app password, not your account password: every provider
+                                    worth using issues them, they can be revoked on their own, and they cannot
+                                    be used to take the account over. It is kept in the settings file beside
+                                    the brain and sent only to your own mail server.</p>
+                                <p class="note" data-i18n="sys.mailServers">Mail is read from one server and sent through
+                                    another: Gmail reads on imap.gmail.com and sends through smtp.gmail.com.
+                                    Leave the outgoing server blank and an incoming server named imap.something
+                                    is taken to send through smtp.something; any other name needs the outgoing
+                                    server filled in.</p>
+                                <form id="mail-form">
+                                    <label class="field">
+                                        <span data-i18n="sys.mailUser">Your address</span>
+                                        <input id="mail-user" type="email" autocomplete="off"
+                                               placeholder="you@example.com">
+                                    </label>
+                                    <label class="field">
+                                        <span data-i18n="cal.password">App password</span>
+                                        <input id="mail-password" type="password" autocomplete="off"
+                                               placeholder="leave blank to keep the one already saved"
+                                               data-i18n-placeholder="sys.mailPassKeep">
+                                    </label>
+                                    <label class="field">
+                                        <span data-i18n="sys.mailIn">Incoming server (IMAP)</span>
+                                        <input id="mail-host" type="text" autocomplete="off"
+                                               placeholder="imap.gmail.com">
+                                    </label>
+                                    <label class="field">
+                                        <span data-i18n="sys.mailOut">Outgoing server (SMTP)</span>
+                                        <input id="mail-smtp" type="text" autocomplete="off"
+                                               placeholder="smtp.gmail.com">
+                                    </label>
+                                    <button type="submit" class="model-action" data-i18n="sys.mailSave">Save mailbox</button>
+                                    <p class="engine-meta" id="mail-note"></p>
+                                </form>
+                            </div>
+                            <div class="card">
+                                <h2 data-i18n="sys.setup">Set up again</h2>
+                                <p class="note" data-i18n="sys.setupNote">Change which drive holds everything, which model does
+                                    the thinking, or the keys for a service. Opens the same wizard as
+                                    the first run. Nothing changes until you press Apply at the end,
+                                    and closing it changes nothing at all.</p>
+                                <button type="button" class="model-action" id="setup-open" data-i18n="sys.setupOpen">Open setup</button>
+                                <p class="engine-meta" id="setup-note"></p>
+                            </div>
+                            <div class="card">
+                                <h2 data-i18n="sys.menu">Applications menu</h2>
+                                <p class="note" id="menu-note">…</p>
+                                <button type="button" class="model-action" id="menu-add" data-i18n="sys.menuAdd">Add to the applications menu</button>
+                                <button type="button" class="model-action" id="menu-remove" hidden data-i18n="sys.menuRemove">Take it out of the menu</button>
+                            </div>
+                            <div class="card card-wide">
+                                <h2 data-i18n="sys.env">What is on this machine</h2>
+                                <p class="note" data-i18n="sys.envNote">Everything found here is available to the assistant, and
+                                    this is the same list it is given when it answers. Switch one off and
+                                    it stops being offered, including the tools that cannot work without
+                                    it.</p>
+                                <div id="environment-list" class="environment-list">…</div>
+                            </div>
+                            <div class="card card-wide">
+                                <h2 data-i18n="sys.heard">What it has been hearing</h2>
+                                <p class="note" data-i18n="sys.heardNote">The last few things the microphone made of the room, so
+                                    that “I said its name and nothing happened” has an answer. Held in
+                                    memory only, never written down, gone when the brain restarts.</p>
+                                <div id="heard-rows" class="rows"></div>
+                                <p class="engine-meta" id="heard-note"></p>
+                            </div>
+                            <div class="card">
+                                <h2 data-i18n="sys.colours">Colours</h2>
+                                <p class="note" data-i18n="sys.coloursNote">What the core is showing you, by what it is doing.
+                                    You can also just ask it to change one.</p>
+                                <div id="colour-rows" class="rows"></div>
+                            </div>
+                            <div class="card">
+                                <h2 data-i18n="sys.storage">Storage</h2>
+                                <div class="storage-bar"><div id="storage-fill"></div></div>
+                                <p class="storage-text" id="storage-text">…</p>
+                                <div id="storage-warning" hidden>
+                                    <p class="storage-advice" id="storage-advice"></p>
+                                </div>
+                                <div id="drives" class="drives"></div>
+                                <p class="drive-note" id="storage-outlook"></p>
+                                <!--
+                                    Moving the whole brain somewhere bigger.
+
+                                    This was a terminal command, which for this program is
+                                    the same as not existing. Running out of room on the
+                                    drive your assistant lives on is exactly the moment you
+                                    cannot be asked to remember a flag.
+                                -->
+                                <div class="copy-add" id="move-home" hidden>
+                                    <label class="field">
+                                        <span data-i18n="sys.moveTo">Move everything to</span>
+                                        <select id="move-where"></select>
+                                    </label>
+                                    <div class="copy-buttons">
+                                        <button type="button" class="model-action" id="move-go" data-i18n="sys.moveGo">Move the brain there</button>
+                                    </div>
+                                    <p class="drive-note" id="move-note"></p>
+                                </div>
+                            </div>
                             <!--
-                                "Awaiting review" was here, and does not belong
-                                in a panel called What it knows: the queue is
-                                the exact opposite, the things it has not been
-                                allowed to know. It was also the biggest number
-                                on the panel, so the eye read 9197 as the size
-                                of its memory.
+                                The brain, kept in more than one place.
 
-                                It has two homes already — the badge on Waiting
-                                for you, which is where the decision is made,
-                                and the footer, which is where the standing
-                                figures live.
+                                Everything it knows is one file on one disk that lives in a
+                                bag. This card is the answer to that, and the wording is
+                                careful about one thing throughout: a copy is a copy. Only
+                                the folder marked as the brain is ever opened as the brain,
+                                so a backup drive plugged into another machine cannot
+                                quietly become a second brain that then disagrees with this
+                                one. Choosing one is a thing you do here, on purpose.
                             -->
-                        </div>
-                    </div>
-                    <!--
-                        The way to the map of it. With the stage (the world the
-                        panels stand in) there is no column of places, and the
-                        memory map has no place on the ring of its own — it grows
-                        inside this view — so it had no way in at all: the entry
-                        was in the column the stage hides.
-                    -->
-                    <button type="button" class="model-action card-corner" data-view="memory-map" data-i18n="cc.seeMap">
-                        See the memory map
-                    </button>
-                </div>
+                            <div class="card">
+                                <h2 data-i18n="sys.copies">Copies of the brain</h2>
+                                <p class="note" data-i18n="sys.copiesNote">The brain is the assistant's knowledge base: everything it has
+                                    learned, remembered and been told, kept together in one folder.
+                                    A copy of everything it knows, kept on
+                                    another drive or folder and refreshed on its own
+                                    whenever that place is there and something has changed.
+                                    Nothing is ever opened from a copy unless you choose
+                                    it here.</p>
+                                <div id="copies" class="drives"></div>
+                                <p class="drive-note" id="copies-empty" data-i18n="sys.copiesEmpty">No copies yet.
+                                    Everything the brain knows is in one place.</p>
+                                <div class="copy-add">
+                                    <label class="field">
+                                        <span data-i18n="sys.copyIn">Keep a copy in</span>
+                                        <input id="copy-path" type="text" autocomplete="off"
+                                               placeholder="/media/you/backup/PN-SCRIPTS-ASSISTANT-COPY">
+                                    </label>
+                                    <div id="copy-suggestions" class="copy-suggestions"></div>
+                                    <div class="copy-buttons">
+                                        <button type="button" class="model-action" id="copy-add" data-i18n="sys.copyAdd">Keep a copy there</button>
+                                        <button type="button" class="model-action" id="copy-now" data-i18n="sys.copyNow">Copy now</button>
+                                    </div>
+                                    <p class="drive-note" id="copy-note"></p>
+                                </div>
+                            </div>
+                            <!--
+                                The drives and folders it looks after.
 
-                <div class="card">
-                    <h2 data-i18n="sys.settings">Settings</h2>
-                    <form id="settings-form">
+                                The other half of "the brain lives on drives": the copies
+                                card above is where it keeps itself, and this is where it
+                                reads from. Many of them, plugged in and unplugged through
+                                the week, each read a bite at a time whenever it is there
+                                and holds something new.
+
+                                Adding one is deliberate and removing one is smaller than
+                                it looks — what a place already taught stays. A button that
+                                silently unlearned a thousand things would be the worst
+                                button in the program, so it says so on the row.
+                            -->
+                            <div class="card">
+                                <h2 data-i18n="sys.places">Where it learns from</h2>
+                                <p class="note" data-i18n="sys.placesNote">Drives and folders it looks after. When one
+                                    is attached and holds something it has not seen, it
+                                    reads a little at a time on its own, so a drive you
+                                    plug in on Friday is learned by Saturday without you
+                                    asking.</p>
+                                <p class="drive-note places-quiet" id="places-quiet" hidden></p>
+                                <div id="places" class="drives"></div>
+                                <p class="drive-note" id="places-empty" data-i18n="sys.placesEmpty">Nowhere yet. It only
+                                    knows what it has been shown.</p>
+                                <div class="copy-add">
+                                    <label class="field">
+                                        <span data-i18n="sys.learnFrom">Learn from</span>
+                                        <input id="place-path" type="text" autocomplete="off"
+                                               placeholder="/media/you/work/Projects">
+                                    </label>
+                                    <div id="place-suggestions" class="copy-suggestions"></div>
+                                    <label class="field">
+                                        <span data-i18n="sys.readFor">Read it for</span>
+                                        <select id="place-kind">
+                                            <option value="everything" data-i18n="sys.kindAll">Everything: projects and documents</option>
+                                            <option value="projects" data-i18n="sys.kindProjects">Projects: code and repositories</option>
+                                            <option value="documents" data-i18n="sys.kindDocs">Documents: text and papers</option>
+                                        </select>
+                                    </label>
+                                    <div class="copy-buttons">
+                                        <button type="button" class="model-action" id="place-add" data-i18n="sys.placeAdd">Look after this</button>
+                                    </div>
+                                    <p class="drive-note" id="place-note"></p>
+                                </div>
+                            </div>
+                            <div class="card">
+                                <h2 data-i18n="sys.modelStatus">Model status</h2>
+                                <div class="rows" id="provider-rows"></div>
+                            </div>
+                    <section class="card">
+                        <h2 data-i18n="sys.engine">Engine</h2>
                         <label class="field">
-                            <span data-i18n="sys.name">What it is called</span>
-                            <input id="set-name" type="text" autocomplete="off">
+                            <span data-i18n="sys.provider">Provider</span>
+                            <select id="provider">
+                                <option value="" data-i18n="sys.provDefault">default</option>
+                                <option value="ollama" data-i18n="sys.provOllama">ollama · local</option>
+                                <option value="anthropic" data-i18n="sys.provAnthropic">anthropic · api</option>
+                            </select>
                         </label>
-                        <label class="field">
-                            <span data-i18n="sys.owner">What to call you</span>
-                            <input id="set-owner" type="text" autocomplete="off">
+                        <label class="field" id="language-field" hidden>
+                            <span data-i18n="sys.iSpeak">I speak</span>
+                            <select id="language" aria-label="Spoken language" data-i18n-label="sys.spoken">
+                                <option value="" data-i18n="sys.guess">Let it guess</option>
+                                <option value="bg">Български</option>
+                                <option value="en">English</option>
+                                <option value="de">Deutsch</option>
+                                <option value="fr">Français</option>
+                                <option value="es">Español</option>
+                                <option value="it">Italiano</option>
+                                <option value="ru">Русский</option>
+                                <option value="tr">Türkçe</option>
+                            </select>
                         </label>
-                        <label class="field">
-                            <span data-i18n="sys.wake">What it answers to</span>
-                            <input id="set-wake" type="text" autocomplete="off" placeholder="none" data-i18n-placeholder="sys.wakeNone">
-                            <small class="field-note" data-i18n="sys.wakeNote">Separate several with commas. Add whatever
-                                the microphone actually writes down: if it hears “Brain” as
-                                “Bryan”, put Bryan here too. Empty means it answers everything
-                                it hears, which suits a headset and not a room.</small>
-                        </label>
-                        <label class="field field-check">
-                            <input id="set-always" type="checkbox">
-                            <span data-i18n="sys.always">Call it by name every time</span>
-                            <small class="field-note" data-i18n="sys.alwaysNote">On, it answers only sentences that carry
-                                its name. Off, it stays in the conversation for about a minute
-                                after being addressed, so follow-ups need no name, which is
-                                easier alone and wrong in a room with a television in it,
-                                because everything said in that minute is treated as yours.</small>
-                        </label>
-                        <label class="field">
+                        <label class="field" id="voice-field" hidden>
                             <span data-i18n="sys.voice">Voice</span>
-                            <div class="voice-choice">
-                                <button type="button" class="model-action" data-sex="robot" data-i18n="sys.robot">A robot</button>
-                                <button type="button" class="model-action" data-sex="woman" data-i18n="sys.woman">A woman</button>
-                                <button type="button" class="model-action" data-sex="man" data-i18n="sys.man">A man</button>
+                            <select id="voice" aria-label="Voice" data-i18n-label="sys.voice"></select>
+                            <small class="field-note" data-i18n="sys.voiceListNote">Every voice this machine can speak in, one by one.
+                                The first three are the best robot, woman and man it has; the rest are
+                                named for what they are, so a particular one can be asked for again.
+                                Choosing one says a line immediately: a voice picked from a list of
+                                names without hearing it is picked blind.</small>
+                        </label>
+                        <label class="field" id="microphone-field" hidden>
+                            <span data-i18n="sys.mic">Microphone</span>
+                            <select id="microphone" aria-label="Microphone" data-i18n-label="sys.mic"></select>
+                        </label>
+                        <p class="engine-meta" id="engine-meta">…</p>
+                    </section>
+                            <div class="card">
+                                <h2 data-i18n="sys.capabilities">Capabilities</h2>
+                                <div id="capabilities" class="chips"></div>
                             </div>
-                            <small class="field-note" data-i18n="sys.voiceNote">Picks the best installed voice of that
-                                kind and says a line so you can hear it. Every voice one by one,
-                                each robot, each woman, each man, is under Engine, in the
-                                Voice list.</small>
-                        </label>
-                        <label class="field field-check">
-                            <input id="set-always-listen" type="checkbox">
-                            <span data-i18n="sys.listen">Open the microphone when the window opens</span>
-                            <small class="field-note" data-i18n="sys.listenNote">On, it starts hearing the room as soon
-                                as you open it, and waits for its name. Off, it stays quiet
-                                until you press the button, and the microphone is free for
-                                anything else, and the processor is doing only what you asked
-                                for. Listening is not idle: it is voice detection and then
-                                transcription of whatever was said near it.</small>
-                        </label>
-                        <label class="field field-check">
-                            <input id="set-always-speak" type="checkbox">
-                            <span data-i18n="sys.speak">Read every answer out loud</span>
-                            <small class="field-note" data-i18n="sys.speakNote">On, it speaks whether you typed the
-                                question or said it. Off, only spoken questions get spoken
-                                answers. An answer takes a while to work out on this
-                                processor, and the point of a voice is that you can be doing
-                                something else while it does.</small>
-                        </label>
-                        <label class="field field-check">
-                            <input id="set-goal-mode" type="checkbox">
-                            <span data-i18n="sys.goals">Work on goals on its own</span>
-                            <small class="field-note" data-i18n="sys.goalConsent" id="goal-mode-consent">I work on your goals on my own: I plan, choose
-                                specialists and models, download the models, tools and integrations I
-                                need from trusted sources with checks, work in a separate folder for each
-                                goal and report to you. For this I download from the internet even when
-                                privacy is set to "nothing leaves this machine"; these downloads send
-                                nothing about you: no conversations, files or personal data. Everything
-                                else follows your privacy setting. What I downloaded and have not used
-                                for 30 days I remove on my own. I ask you only before a payment or a paid
-                                service, sending or publishing in your name, deleting files outside the
-                                goal's folder, and changing the whole system.</small>
-                        </label>
-                        <div class="field quiet-hours" role="group" aria-labelledby="quiet-title">
-                            <span id="quiet-title" data-i18n="sys.quiet">Quiet hours for heavy work</span>
-                            <div class="quiet-times">
-                                <label><span data-i18n="sys.quietFrom">From</span>
-                                    <input id="set-quiet-from" type="time" step="60"></label>
-                                <label><span data-i18n="sys.quietTo">Until</span>
-                                    <input id="set-quiet-to" type="time" step="60"></label>
+                            <div class="card">
+                                <h2 data-i18n="sys.machine">Machine</h2>
+                                <div id="machine-detail" class="kv"></div>
                             </div>
-                            <small class="field-note" data-i18n="sys.quietNote">Outside these hours, a coding agent
-                                whose paid allowance is being spent faster than it renews waits, and
-                                the question says until when; your yes starts it anyway, and when
-                                nothing else would have asked about it, it starts by itself when
-                                these hours begin. Goals that start themselves and the reading of the places it learns from wait
-                                for these hours and start in them by themselves; their own buttons
-                                start them at once. Leave both empty for no quiet hours.</small>
                         </div>
-                        <label class="field field-check">
-                            <input id="set-auto-model" type="checkbox">
-                            <span data-i18n="sys.quick">Answer small talk with a quicker model</span>
-                            <small class="field-note" data-i18n="sys.quickNote">Every answer is worked out on this
-                                processor, so the size of the model is the whole of the wait.
-                                With this on, "good morning" is answered by a small fast model
-                                and anything that means doing something still goes to the
-                                usual one.</small>
-                        </label>
-                        <label class="field">
-                            <span data-i18n="sys.privacy">Privacy</span>
-                            <select id="set-privacy">
-                                <option value="open" data-i18n="sys.privOpen">open · may use a cloud model (default)</option>
-                                <option value="research" data-i18n="sys.privResearch">research · may read the web</option>
-                                <option value="private" data-i18n="sys.privPrivate">private · nothing leaves this machine</option>
-                            </select>
-                        </label>
-                        <button type="submit" class="model-action" id="set-save" data-i18n="sys.save">Save</button>
-                        <p class="engine-meta" id="set-note"></p>
-                    </form>
-                </div>
-
-                <!--
-                    More tools (extras.js, 1.5.0): the groups that are off
-                    until switched on here. Each switch is the window's own:
-                    no conversation, no other program and no device elsewhere
-                    turns one on.
-                -->
-                <!--
-                    Profiles (profiles.js, 1.6.0): what it is used for,
-                    several at once. The popular ones here, all of them on
-                    the Profiles page. Chosen in the window only, like the
-                    switches below, which a profile switches on.
-                -->
-                <div class="card" id="profiles-card">
-                    <h2 data-i18n="prof.title">Profiles</h2>
-                    <div class="prof-popular" id="prof-popular" role="group" aria-label="Profiles" data-i18n-label="prof.title"></div>
-                    <p class="note prof-gives" id="prof-sys-gives" aria-live="polite"></p>
-                    <p class="note"><span data-i18n="prof.several">You can choose several.</span> <a href="#" class="prof-see-all" id="prof-see-all" data-i18n="prof.seeAllShort">All profiles</a>.</p>
-                    <p class="note" id="prof-sys-said" role="status" aria-live="polite"></p>
-                </div>
-                <div class="card" id="extras-card">
-                    <h2 data-i18n="extras.title">More tools</h2>
-                    <p class="note" data-i18n="extras.note">Switched on here or by a profile. Nothing said in a conversation can switch one on.</p>
-                    <ul class="extras-list" id="extras-list"></ul>
-                    <p class="note" id="extras-offered"></p>
-                    <p class="note" id="extras-said" role="status" aria-live="polite"></p>
-                </div>
-                <div class="card">
-                    <h2 data-i18n="sys.modelsTitle">Models in use</h2>
-                    <p class="note" id="models-roles">…</p>
-                    <div id="models-warning" hidden>
-                        <p class="storage-advice" data-i18n="sys.modelsWarn">Both models cannot be held in memory at
-                            once on this machine, so every switch between them reloads one,
-                            which costs more than choosing the smaller one saves. Ollama is
-                            set to keep two models, and the memory used for remembering takes
-                            one of those. Raising it to three fixes it; there is room.</p>
-                        <pre class="fix-command" id="models-fix"></pre>
                     </div>
-                </div>
-                <div class="card card-wide">
-                    <h2 data-i18n="sys.mail">Mailbox</h2>
-                    <p class="note" data-i18n="sys.mailIntro">Fill these in yourself and the brain can read and write
-                        your mail. Use an app password, not your account password: every provider
-                        worth using issues them, they can be revoked on their own, and they cannot
-                        be used to take the account over. It is kept in the settings file beside
-                        the brain and sent only to your own mail server.</p>
-                    <p class="note" data-i18n="sys.mailServers">Mail is read from one server and sent through
-                        another: Gmail reads on imap.gmail.com and sends through smtp.gmail.com.
-                        Leave the outgoing server blank and an incoming server named imap.something
-                        is taken to send through smtp.something; any other name needs the outgoing
-                        server filled in.</p>
-                    <form id="mail-form">
-                        <label class="field">
-                            <span data-i18n="sys.mailUser">Your address</span>
-                            <input id="mail-user" type="email" autocomplete="off"
-                                   placeholder="you@example.com">
-                        </label>
-                        <label class="field">
-                            <span data-i18n="cal.password">App password</span>
-                            <input id="mail-password" type="password" autocomplete="off"
-                                   placeholder="leave blank to keep the one already saved"
-                                   data-i18n-placeholder="sys.mailPassKeep">
-                        </label>
-                        <label class="field">
-                            <span data-i18n="sys.mailIn">Incoming server (IMAP)</span>
-                            <input id="mail-host" type="text" autocomplete="off"
-                                   placeholder="imap.gmail.com">
-                        </label>
-                        <label class="field">
-                            <span data-i18n="sys.mailOut">Outgoing server (SMTP)</span>
-                            <input id="mail-smtp" type="text" autocomplete="off"
-                                   placeholder="smtp.gmail.com">
-                        </label>
-                        <button type="submit" class="model-action" data-i18n="sys.mailSave">Save mailbox</button>
-                        <p class="engine-meta" id="mail-note"></p>
-                    </form>
-                </div>
-                <div class="card">
-                    <h2 data-i18n="sys.setup">Set up again</h2>
-                    <p class="note" data-i18n="sys.setupNote">Change which drive holds everything, which model does
-                        the thinking, or the keys for a service. Opens the same wizard as
-                        the first run. Nothing changes until you press Apply at the end,
-                        and closing it changes nothing at all.</p>
-                    <button type="button" class="model-action" id="setup-open" data-i18n="sys.setupOpen">Open setup</button>
-                    <p class="engine-meta" id="setup-note"></p>
-                </div>
-                <div class="card">
-                    <h2 data-i18n="sys.menu">Applications menu</h2>
-                    <p class="note" id="menu-note">…</p>
-                    <button type="button" class="model-action" id="menu-add" data-i18n="sys.menuAdd">Add to the applications menu</button>
-                    <button type="button" class="model-action" id="menu-remove" hidden data-i18n="sys.menuRemove">Take it out of the menu</button>
-                </div>
-                <div class="card card-wide">
-                    <h2 data-i18n="sys.env">What is on this machine</h2>
-                    <p class="note" data-i18n="sys.envNote">Everything found here is available to the assistant, and
-                        this is the same list it is given when it answers. Switch one off and
-                        it stops being offered, including the tools that cannot work without
-                        it.</p>
-                    <div id="environment-list" class="environment-list">…</div>
-                </div>
-                <div class="card card-wide">
-                    <h2 data-i18n="sys.heard">What it has been hearing</h2>
-                    <p class="note" data-i18n="sys.heardNote">The last few things the microphone made of the room, so
-                        that “I said its name and nothing happened” has an answer. Held in
-                        memory only, never written down, gone when the brain restarts.</p>
-                    <div id="heard-rows" class="rows"></div>
-                    <p class="engine-meta" id="heard-note"></p>
-                </div>
-                <div class="card">
-                    <h2 data-i18n="sys.colours">Colours</h2>
-                    <p class="note" data-i18n="sys.coloursNote">What the core is showing you, by what it is doing.
-                        You can also just ask it to change one.</p>
-                    <div id="colour-rows" class="rows"></div>
-                </div>
-                <div class="card">
-                    <h2 data-i18n="sys.storage">Storage</h2>
-                    <div class="storage-bar"><div id="storage-fill"></div></div>
-                    <p class="storage-text" id="storage-text">…</p>
-                    <div id="storage-warning" hidden>
-                        <p class="storage-advice" id="storage-advice"></p>
-                    </div>
-                    <div id="drives" class="drives"></div>
-                    <p class="drive-note" id="storage-outlook"></p>
+                </section>
+                <aside class="sys-side" aria-label="Profiles, models and the connection with Claude" data-i18n-label="sys2.sideLabel">
                     <!--
-                        Moving the whole brain somewhere bigger.
-
-                        This was a terminal command, which for this program is
-                        the same as not existing. Running out of room on the
-                        drive your assistant lives on is exactly the moment you
-                        cannot be asked to remember a flag.
+                        Profiles (profiles.js, 1.6.0): what it is used for,
+                        several at once. The popular ones here, all of them
+                        on the Profiles page. Chosen in the window only; a
+                        device elsewhere sees the chosen ones (system.js).
                     -->
-                    <div class="copy-add" id="move-home" hidden>
-                        <label class="field">
-                            <span data-i18n="sys.moveTo">Move everything to</span>
-                            <select id="move-where"></select>
-                        </label>
-                        <div class="copy-buttons">
-                            <button type="button" class="model-action" id="move-go" data-i18n="sys.moveGo">Move the brain there</button>
-                        </div>
-                        <p class="drive-note" id="move-note"></p>
+                    <div class="sys-block sys-block-profiles" id="profiles-card">
+                        <h3 class="sys-label" data-i18n="prof.title">Profiles</h3>
+                        <div class="prof-popular" id="prof-popular" role="group" aria-label="Profiles" data-i18n-label="prof.title"></div>
+                        <p class="sys-note"><span data-i18n="prof.several">You can choose several.</span> <a href="#" class="prof-see-all" id="prof-see-all" data-i18n="prof.seeAllShort">All profiles</a>.</p>
+                        <p class="sys-note prof-gives" id="prof-sys-gives" aria-live="polite"></p>
+                        <p class="sys-said" id="prof-sys-said" role="status" aria-live="polite"></p>
                     </div>
-                </div>
-                <!--
-                    The brain, kept in more than one place.
-
-                    Everything it knows is one file on one disk that lives in a
-                    bag. This card is the answer to that, and the wording is
-                    careful about one thing throughout: a copy is a copy. Only
-                    the folder marked as the brain is ever opened as the brain,
-                    so a backup drive plugged into another machine cannot
-                    quietly become a second brain that then disagrees with this
-                    one. Choosing one is a thing you do here, on purpose.
-                -->
-                <div class="card">
-                    <h2 data-i18n="sys.copies">Copies of the brain</h2>
-                    <p class="note" data-i18n="sys.copiesNote">The brain is the assistant's knowledge base: everything it has
-                        learned, remembered and been told, kept together in one folder.
-                        A copy of everything it knows, kept on
-                        another drive or folder and refreshed on its own
-                        whenever that place is there and something has changed.
-                        Nothing is ever opened from a copy unless you choose
-                        it here.</p>
-                    <div id="copies" class="drives"></div>
-                    <p class="drive-note" id="copies-empty" data-i18n="sys.copiesEmpty">No copies yet.
-                        Everything the brain knows is in one place.</p>
-                    <div class="copy-add">
-                        <label class="field">
-                            <span data-i18n="sys.copyIn">Keep a copy in</span>
-                            <input id="copy-path" type="text" autocomplete="off"
-                                   placeholder="/media/you/backup/PN-SCRIPTS-ASSISTANT-COPY">
-                        </label>
-                        <div id="copy-suggestions" class="copy-suggestions"></div>
-                        <div class="copy-buttons">
-                            <button type="button" class="model-action" id="copy-add" data-i18n="sys.copyAdd">Keep a copy there</button>
-                            <button type="button" class="model-action" id="copy-now" data-i18n="sys.copyNow">Copy now</button>
-                        </div>
-                        <p class="drive-note" id="copy-note"></p>
+                    <div class="sys-block sys-block-profiles-away" id="sys-prof-away" hidden>
+                        <h3 class="sys-label" data-i18n="prof.title">Profiles</h3>
+                        <ul class="sys-prof-list" id="sys-prof-list"></ul>
                     </div>
-                </div>
-                <!--
-                    The drives and folders it looks after.
-
-                    The other half of "the brain lives on drives": the copies
-                    card above is where it keeps itself, and this is where it
-                    reads from. Many of them, plugged in and unplugged through
-                    the week, each read a bite at a time whenever it is there
-                    and holds something new.
-
-                    Adding one is deliberate and removing one is smaller than
-                    it looks — what a place already taught stays. A button that
-                    silently unlearned a thousand things would be the worst
-                    button in the program, so it says so on the row.
-                -->
-                <div class="card">
-                    <h2 data-i18n="sys.places">Where it learns from</h2>
-                    <p class="note" data-i18n="sys.placesNote">Drives and folders it looks after. When one
-                        is attached and holds something it has not seen, it
-                        reads a little at a time on its own, so a drive you
-                        plug in on Friday is learned by Saturday without you
-                        asking.</p>
-                    <p class="drive-note places-quiet" id="places-quiet" hidden></p>
-                    <div id="places" class="drives"></div>
-                    <p class="drive-note" id="places-empty" data-i18n="sys.placesEmpty">Nowhere yet. It only
-                        knows what it has been shown.</p>
-                    <div class="copy-add">
-                        <label class="field">
-                            <span data-i18n="sys.learnFrom">Learn from</span>
-                            <input id="place-path" type="text" autocomplete="off"
-                                   placeholder="/media/you/work/Projects">
-                        </label>
-                        <div id="place-suggestions" class="copy-suggestions"></div>
-                        <label class="field">
-                            <span data-i18n="sys.readFor">Read it for</span>
-                            <select id="place-kind">
-                                <option value="everything" data-i18n="sys.kindAll">Everything: projects and documents</option>
-                                <option value="projects" data-i18n="sys.kindProjects">Projects: code and repositories</option>
-                                <option value="documents" data-i18n="sys.kindDocs">Documents: text and papers</option>
-                            </select>
-                        </label>
-                        <div class="copy-buttons">
-                            <button type="button" class="model-action" id="place-add" data-i18n="sys.placeAdd">Look after this</button>
-                        </div>
-                        <p class="drive-note" id="place-note"></p>
+                    <div class="sys-block sys-block-models">
+                        <h3 class="sys-label" id="sys-models-label" data-i18n="sys2.modelsLabel">Model for each task</h3>
+                        <ul class="sys-card sys-models" id="sys-models" aria-labelledby="sys-models-label"></ul>
+                        <button type="button" class="day-btn day-btn-link sys-models-toggle" id="sys-models-toggle" aria-expanded="false" aria-controls="sys-models-details" data-i18n="sys2.details">Details</button>
+                        <ul class="sys-models-details" id="sys-models-details" hidden></ul>
                     </div>
-                </div>
-                <div class="card">
-                    <h2 data-i18n="sys.modelStatus">Model status</h2>
-                    <div class="rows" id="provider-rows"></div>
-                </div>
-        <section class="card">
-            <h2 data-i18n="sys.engine">Engine</h2>
-            <label class="field">
-                <span data-i18n="sys.provider">Provider</span>
-                <select id="provider">
-                    <option value="" data-i18n="sys.provDefault">default</option>
-                    <option value="ollama" data-i18n="sys.provOllama">ollama · local</option>
-                    <option value="anthropic" data-i18n="sys.provAnthropic">anthropic · api</option>
-                </select>
-            </label>
-            <label class="field" id="language-field" hidden>
-                <span data-i18n="sys.iSpeak">I speak</span>
-                <select id="language" aria-label="Spoken language" data-i18n-label="sys.spoken">
-                    <option value="" data-i18n="sys.guess">Let it guess</option>
-                    <option value="bg">Български</option>
-                    <option value="en">English</option>
-                    <option value="de">Deutsch</option>
-                    <option value="fr">Français</option>
-                    <option value="es">Español</option>
-                    <option value="it">Italiano</option>
-                    <option value="ru">Русский</option>
-                    <option value="tr">Türkçe</option>
-                </select>
-            </label>
-            <label class="field" id="voice-field" hidden>
-                <span data-i18n="sys.voice">Voice</span>
-                <select id="voice" aria-label="Voice" data-i18n-label="sys.voice"></select>
-                <small class="field-note" data-i18n="sys.voiceListNote">Every voice this machine can speak in, one by one.
-                    The first three are the best robot, woman and man it has; the rest are
-                    named for what they are, so a particular one can be asked for again.
-                    Choosing one says a line immediately: a voice picked from a list of
-                    names without hearing it is picked blind.</small>
-            </label>
-            <label class="field" id="microphone-field" hidden>
-                <span data-i18n="sys.mic">Microphone</span>
-                <select id="microphone" aria-label="Microphone" data-i18n-label="sys.mic"></select>
-            </label>
-            <p class="engine-meta" id="engine-meta">…</p>
-        </section>
-                <div class="card">
-                    <h2 data-i18n="sys.capabilities">Capabilities</h2>
-                    <div id="capabilities" class="chips"></div>
-                </div>
-                <div class="card">
-                    <h2 data-i18n="sys.machine">Machine</h2>
-                    <div id="machine-detail" class="kv"></div>
-                </div>
+                    <div class="sys-block sys-block-claude" id="sys-claude" hidden>
+                        <h3 class="sys-label" data-i18n="sys2.claudeLabel">Connection with Claude</h3>
+                        <div class="sys-card sys-claude-card">
+                            <p class="sys-claude-what" id="sys-claude-what"></p>
+                            <ul class="sys-claude-list" id="sys-claude-list"></ul>
+                            <div class="sys-claude-connect">
+                                <button type="button" class="day-btn day-btn-main" id="sys-claude-connect" aria-expanded="false" aria-controls="sys-claude-plan" data-i18n="sys2.connectCode">Connect Claude Code</button>
+                                <span class="sys-note" id="sys-claude-connect-note" data-i18n="sys2.connectNote">First shows the file and the line it will write.</span>
+                            </div>
+                            <div class="sys-claude-plan" id="sys-claude-plan" hidden></div>
+                            <p class="sys-said" id="sys-claude-said" role="status" aria-live="polite" hidden></p>
+                            <button type="button" class="day-btn day-btn-link" id="sys-claude-all" data-i18n="sys2.claudeAll">Everything other programs may ask</button>
+                        </div>
+                    </div>
+                </aside>
             </div>
         </section>
 
@@ -4564,6 +4619,7 @@
 <script src="/js/memory.js"></script>
 <script src="/js/day.js"></script>
 <script src="/js/routines.js"></script>
+<script src="/js/system.js"></script>
 <script src="/js/code.js"></script>
 <script src="/js/journey.js"></script>
 <script src="/js/operations.js"></script>

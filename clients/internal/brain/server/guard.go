@@ -227,6 +227,16 @@ var onThisComputerOnly = []string{
  */
 var madeAtThisComputerOnly = []string{
 	"/api/routines/",
+
+	/*
+	 * And the connections with other programs and signing in to them
+	 * (interface 2.0, step 8; the owner's rule of 07.12.2026: groups and
+	 * integrations are switched in the window only). A device with every
+	 * right could approve and start one before; it reads them on the
+	 * System screen (GET /api/system) and switches nothing.
+	 */
+	"/api/integrations/",
+	"/api/signin/",
 }
 
 func hereOnly(path string) bool {

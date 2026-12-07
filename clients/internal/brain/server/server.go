@@ -528,6 +528,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 
 	// Profiles (1.6.0): several at once, each switching groups on. See profiles.go.
 	s.mux.HandleFunc("GET /api/profiles", s.handleProfiles)
+	s.mux.HandleFunc("GET /api/system", s.handleSystem)
 	s.mux.HandleFunc("POST /api/profiles", s.handleProfilesSet)
 	s.mux.HandleFunc("GET /api/upkeep/use", s.handleToolUse)
 	s.mux.HandleFunc("POST /api/upkeep/use/forget", s.handleToolUseForget)

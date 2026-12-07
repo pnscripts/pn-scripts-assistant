@@ -154,3 +154,32 @@ func (d *DB) IntegrationEvents(server string, limit int) ([]IntegrationEvent, er
 
 	return out, rows.Err()
 }
+
+// IntegrationCalls is how many times each integration's tools were called,
+// by server (the System screen's "used N times"). Starts, sign-ins and
+// approvals are not uses.
+func (d *DB) IntegrationCalls() (map[string]int, error) {
+	rows, err := d.sql().Query(`SELECT server, COUNT(*) FROM integration_events WHERE event = 'call' GROUP BY server`)
+	if err != nil {
+		return nil, err
+	}
+
+	defer rows.Close()
+
+	out := map[string]int{}
+
+	for rows.Next() {
+		var (
+			server string
+			n      int
+		)
+
+		if err := rows.Scan(&server, &n); err != nil {
+			return nil, err
+		}
+
+		out[server] = n
+	}
+
+	return out, rows.Err()
+}

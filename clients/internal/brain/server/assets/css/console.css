@@ -10220,3 +10220,219 @@ html[data-theme],
     .rt-templates { grid-template-columns: minmax(0, 1fr); }
     .rt-template.day-btn { min-height: 52px; }
 }
+
+/* ---------- System (interface 2.0, step 8; system.js) ----------
+   As the System boards draw it: "for advanced use", the groups of tools as
+   two columns of cards with their switches, the connections with other
+   programs as one list, and on the right (400 px, its own glass) the
+   profiles, the model for each task and the connection with Claude. Under
+   Details everything that was on this page before. One column on a phone:
+   the note that switching is done at the computer (a device elsewhere),
+   the profiles, the groups, the connections, the models. */
+[data-theme] .shell[data-view="system"] .talkbar { display: none; }
+[data-theme] .main > .view-system:not([hidden]) { overflow: hidden; display: flex; }
+
+.sys {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+}
+
+.sys [hidden], .sys.is-away #profiles-card { display: none !important; }
+
+.sys-main,
+.sys-side {
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.sys-main > *, .sys-side > * { flex-shrink: 0; }
+.sys-main { padding: 32px 36px; }
+.sys-side { padding: 32px 24px; border-left: 1px solid var(--line); background: var(--panel-glass); }
+
+.sys-head { display: flex; flex-direction: column; gap: 4px; }
+.sys-title { margin: 0; font: 800 30px var(--font-head); color: var(--text); letter-spacing: 0; text-transform: none; }
+.sys-lead { margin: 0; color: var(--text-dim); }
+
+.sys-block { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sys-label { margin: 0; font: 400 13px var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--text-dim); }
+.sys-note { margin: 0; font-size: 14px; color: var(--text-dim); overflow-wrap: anywhere; }
+.sys-note.is-warn { color: var(--warn); }
+.sys-note.is-bad, .sys-said.is-bad { color: var(--danger); }
+.sys-said { margin: 0; font-size: 14px; color: var(--text-2); }
+.sys-empty { margin: 0; color: var(--text-dim); }
+
+.sys-away {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 14px;
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    background: var(--panel);
+}
+
+.sys-away span { font-size: 14px; color: var(--text-dim); }
+
+/* The groups. */
+.sys-groups { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+.sys-group {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 10px 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+}
+
+.sys-group.is-on { border-color: var(--accent); }
+.sys-group-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.sys-group-name { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.sys-group-line { font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; }
+.sys-group-state { font: 400 13px var(--mono); color: var(--text-dim); overflow-wrap: anywhere; }
+.sys-group.is-on .sys-group-state { color: var(--accent); }
+.sys-pill { flex: none; font: 400 13px var(--mono); color: var(--text-dim); white-space: nowrap; }
+.sys-pill.is-on { color: var(--accent); }
+
+/* The connections. */
+.sys-conns { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.sys-conns:empty { display: none; }
+
+.sys-conn {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 8px 10px 8px 14px;
+    min-height: 44px;
+}
+
+.sys-conn + .sys-conn { border-top: 1px solid var(--line); }
+.sys-conn-text { flex: 1 1 260px; display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.sys-conn-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.sys-conn-name { font-weight: 600; overflow-wrap: anywhere; }
+.sys-conn-state { font: 400 13px var(--mono); color: var(--text-dim); white-space: nowrap; }
+.sys-conn-works .sys-conn-state { color: var(--ok); }
+.sys-conn-waits .sys-conn-state { color: var(--warn); }
+.sys-conn-unusable .sys-conn-state, .sys-conn-gone .sys-conn-state { color: var(--danger); }
+.sys-conn-line { font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; }
+.sys-conn-said { flex: 1 1 100%; }
+.sys-conns-all.day-btn, .sys-models-toggle.day-btn, #sys-claude-all.day-btn { align-self: flex-start; padding: 0; min-height: 44px; color: var(--accent); }
+
+.sys-approve {
+    flex: 1 1 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 1px solid var(--warn-line);
+    border-radius: 10px;
+    background: var(--warn-bg);
+}
+
+.sys-approve-lead { margin: 0; font-weight: 600; }
+.sys-approve-what { margin: 0; font: 400 13px var(--mono); overflow-wrap: anywhere; }
+.sys-approve-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* The profiles on the right: two columns, as the board. */
+.sys-side .prof-popular { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.sys-side .prof-tile { min-height: 44px; }
+.sys-prof-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+.sys-prof {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 6px 12px;
+    box-sizing: border-box;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--panel);
+    font-size: 15px;
+}
+
+.sys-prof.is-on { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+/* The models and the connection with Claude. */
+.sys-card { margin: 0; padding: 6px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.sys-models { list-style: none; display: flex; flex-direction: column; }
+
+.sys-model {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 52px;
+}
+
+.sys-model + .sys-model { border-top: 1px solid var(--line); }
+.sys-model-task { min-width: 0; overflow-wrap: anywhere; }
+.sys-model-btn.day-btn { flex: none; max-width: 62%; white-space: normal; text-align: center; line-height: 1.25; padding: 4px 14px; }
+.sys-model-words { flex: none; font: 400 13px var(--mono); color: var(--text-dim); text-align: right; }
+.sys-models-details { margin: 0; padding-left: 18px; font: 400 13px var(--mono); color: var(--text-dim); overflow-wrap: anywhere; }
+.sys-models-details li + li { margin-top: 4px; }
+
+.sys-claude-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; }
+.sys-claude-what { margin: 0; color: var(--text-2); }
+.sys-claude-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sys-claude-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; }
+.sys-claude-connect { display: flex; align-items: center; gap: 12px; padding-top: 4px; }
+.sys-claude-connect .sys-note { font-size: 13px; }
+.sys-claude-plan { display: flex; flex-direction: column; gap: 6px; }
+.sys-plan-label { margin: 0; font: 400 13px var(--mono); color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
+
+.sys-plan-text {
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg-input);
+    font: 400 12px var(--mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* Details: what was here before, as it was, in the screen's cards. */
+.sys-more-toggle.day-btn { align-self: flex-start; max-width: 100%; white-space: normal; text-align: left; line-height: 1.3; padding: 8px 14px; }
+.sys-more.view-grid { max-width: none; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+
+/* Narrower windows: the right column under the rest. */
+@media (max-width: 1100px) {
+    [data-theme] .main > .view-system:not([hidden]) { overflow-y: auto; display: block; }
+    .sys { display: flex; flex-direction: column; }
+    .sys-main, .sys-side { overflow: visible; }
+    .sys-side { border-left: 0; border-top: 1px solid var(--line); }
+}
+
+/* A phone: one column in the board's order. */
+@media (max-width: 760px) {
+    .sys { gap: 12px; padding: 12px 16px 24px; }
+    .sys-main, .sys-side { display: contents; }
+    .sys-head { display: none; }
+    .sys-away { order: 1; }
+    .sys-block-profiles, .sys-block-profiles-away { order: 2; }
+    .sys-block-groups { order: 3; }
+    .sys-block-conns { order: 4; }
+    .sys-block-models { order: 5; }
+    .sys-block-claude { order: 6; }
+    .sys-block-more { order: 7; }
+    .sys-groups { grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+    .sys-group { border: 0; border-radius: 0; background: transparent; padding: 4px 6px 4px 14px; }
+    .sys-group + .sys-group { border-top: 1px solid var(--line); }
+    .sys-group.is-on { border-color: var(--line); }
+    .sys-group.is-on .sys-group-name { font-weight: 600; }
+    .sys-group-name { font-weight: 400; font-size: 15px; }
+    .sys-group-line, .sys-group-state { display: none; }
+    .sys-group.is-on .sys-group-state { display: block; }
+    .sys-model-btn.day-btn { max-width: 58%; font-size: 14px; }
+    .sys-claude-connect { flex-direction: column; align-items: stretch; }
+    .sys-more.view-grid { grid-template-columns: minmax(0, 1fr); }
+}

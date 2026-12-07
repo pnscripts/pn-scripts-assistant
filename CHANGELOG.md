@@ -11,6 +11,26 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **The System screen, for advanced use.** *More skills* lists the groups
+  of tools that are off until switched on, each with how many tools it
+  holds, the profiles that switch it on, why it is on or off now and how
+  often it was used. *Connections with other programs* says each
+  integration in one plain state with the one thing to do: *works* (stop
+  it), *waits for you* (Approve shows what it runs before the yes; one
+  changed in the program it came from asks again), *not signed in* (Sign
+  in), *stopped* (start it), *found* in another program (Bring in), with how
+  often each was used. On the right: the profiles, *Model for each task* in
+  plain words (Quick or Careful, on this computer or your key; the names
+  behind Details) and *Connection with Claude* (what Claude Code, Claude
+  Desktop and Cursor may ask, and connecting Claude Code after showing the
+  line it writes). Activity, the computer's load, what it knows and the
+  older settings are under Details at the bottom. A paired phone sees what
+  is on and switches nothing.
+- **Safety: connections are the window's own.** Approving, starting,
+  stopping or bringing in an integration, giving it a secret and signing in
+  to one were open to any program on this computer, and a phone paired with
+  every right could approve and start one. Now only the assistant's own
+  window may do these (ADR 0009).
 - **Automatic tasks.** A new section for work that repeats by itself:
   every day, on days of the week, on a day of the month or every few hours.
   Write in your own words what it should do, or start from a ready template

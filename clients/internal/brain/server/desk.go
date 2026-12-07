@@ -224,6 +224,16 @@ var fromTheWindowOnly = []string{
 	"/api/profiles",
 
 	/*
+	 * And the connections with other programs (integrations; interface
+	 * 2.0, step 8): approving one, starting or stopping it, bringing one
+	 * in from another program's settings, giving it a secret, writing one
+	 * by hand. Each lets a server run commands or reach a service in the
+	 * person's name; before this a program here could read a card's
+	 * fingerprint from GET /api/integrations, approve it and start it.
+	 */
+	"/api/integrations/",
+
+	/*
 	 * And how much it asks, a standing yes or never, and the notice of
 	 * the upgrade that made it ask (1.6.0, ADR 0009). A program here that
 	 * could post these would set the assistant to act freely, or allow
