@@ -221,7 +221,7 @@ func Check(m Message, look Lookup) Verdict {
 
 		switch {
 		case net.ParseIP(host) != nil:
-			add(2, "a link goes to a bare address, "+host, "връзка води към гол адрес, "+host)
+			add(2, "a link goes to a bare address, "+host, "връзка води към IP адрес, "+host)
 		case strings.Contains(host, "xn--"):
 			add(3, "a link uses look-alike letters ("+host+")", "връзка използва подобни на вид букви ("+host+")")
 		case shorteners[hb]:
@@ -236,7 +236,7 @@ func Check(m Message, look Lookup) Verdict {
 
 		if look != nil && hb != "" {
 			if exists, known := look.Resolves(hb); known && !exists {
-				add(1, "a link goes to "+hb+", which does not exist", "връзка води към "+hb+", който не съществува")
+				add(1, "a link goes to "+hb+", which does not exist", "връзка води към домейна "+hb+", който не съществува")
 			}
 		}
 	}

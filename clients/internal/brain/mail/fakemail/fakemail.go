@@ -50,6 +50,11 @@ type Server struct {
 	// Move and UIDPlus are what IMAP says it can do (both by default).
 	Move, UIDPlus bool
 
+	// Awkward makes FETCH replies as a server may lawfully send them: an
+	// unsolicited FETCH of the first message (its flags and UID) before
+	// the one asked for, and the UID after the header literal.
+	Awkward bool
+
 	mu      sync.Mutex
 	folders map[string][]*Message
 	order   []string
@@ -328,6 +333,10 @@ func (s *Server) fetch(conn net.Conn, tag, cmd, folder string) {
 	list := s.folders[folder]
 	s.mu.Unlock()
 
+	if s.Awkward && len(list) > 0 && from != 1 {
+		fmt.Fprintf(conn, "* 1 FETCH (UID %d FLAGS (\\Seen))\r\n", list[0].UID)
+	}
+
 	for n := from; n <= to && n <= len(list); n++ {
 		if n < 1 {
 			continue
@@ -338,7 +347,7 @@ func (s *Server) fetch(conn net.Conn, tag, cmd, folder string) {
 		var head strings.Builder
 		fmt.Fprintf(&head, "* %d FETCH (", n)
 
-		if strings.Contains(items, "UID") {
+		if strings.Contains(items, "UID") && !s.Awkward {
 			fmt.Fprintf(&head, "UID %d ", msg.UID)
 		}
 
@@ -376,6 +385,10 @@ func (s *Server) fetch(conn net.Conn, tag, cmd, folder string) {
 
 			if strings.Contains(items, "BODY.PEEK[TEXT]") {
 				fmt.Fprintf(conn, " BODY[TEXT] {%d}\r\n%s", len(msg.Body), msg.Body)
+			}
+
+			if strings.Contains(items, "UID") && s.Awkward {
+				fmt.Fprintf(conn, " UID %d", msg.UID)
 			}
 
 			fmt.Fprintf(conn, ")\r\n")

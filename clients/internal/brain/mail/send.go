@@ -41,9 +41,9 @@ type Attachment struct {
 }
 
 // MostAttached is the most all the files of one message may weigh together:
-// most mail servers refuse a message of more than 25 MB, and base64 makes
+// many mail servers refuse a message of more than 20 MB, and base64 makes
 // every file a third larger on the way.
-const MostAttached = 18 << 20
+const MostAttached = 15 << 20
 
 // SendWith delivers one message with its files, and returns what was sent.
 func SendWith(a Account, to []string, subject, body string, files []Attachment) (string, error) {
@@ -191,7 +191,10 @@ func composeWith(from string, to []string, subject, body string, files []Attachm
 
 	for _, f := range files {
 		kind := f.Type
-		if _, _, err := mime.ParseMediaType(kind); err != nil || kind == "" || strings.ContainsAny(kind, "\r\n") {
+		// message/* and multipart/* may not travel in base64 (RFC 2046):
+		// such a file goes as plain bytes.
+		if base, _, err := mime.ParseMediaType(kind); err != nil || kind == "" || strings.ContainsAny(kind, "\r\n") ||
+			strings.HasPrefix(base, "message/") || strings.HasPrefix(base, "multipart/") {
 			kind = "application/octet-stream"
 		}
 

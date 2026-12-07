@@ -193,12 +193,18 @@ func TestTheMailScreenOnAStandInServer(t *testing.T) {
 		t.Errorf("another message's key: %d", code)
 	}
 
+	if code := sendJSON(t, ts.URL+"/api/mail/junk", map[string]any{"ref": "imap:INBOX:x", "key": bank.Key}, nil); code != http.StatusBadRequest {
+		t.Errorf("a reference that is none: %d", code)
+	}
+
 	var moved struct {
 		Folder string `json:"folder"`
 	}
 
+	// What the page says the message was is not what is recorded: the
+	// message found is (review of step 5).
 	if code := sendJSON(t, ts.URL+"/api/mail/junk", map[string]any{"ref": bank.Ref, "key": bank.Key,
-		"from": bank.From, "subject": bank.Subject}, &moved); code != http.StatusOK || moved.Folder != "Junk" {
+		"from": "Somebody Else", "subject": "A made-up subject"}, &moved); code != http.StatusOK || moved.Folder != "Junk" {
 		t.Fatalf("%d %+v", code, moved)
 	}
 
@@ -211,7 +217,8 @@ func TestTheMailScreenOnAStandInServer(t *testing.T) {
 	found := false
 
 	for _, d := range deeds {
-		if d.Tool == "move_to_spam" && d.Outcome == "done" && strings.Contains(d.SummaryBG, "Преместване в спам") {
+		if d.Tool == "move_to_spam" && d.Outcome == "done" && strings.Contains(d.SummaryBG, "Преместване в спам: Bank, Confirm your account") &&
+			!strings.Contains(d.Summary, "made-up") {
 			found = true
 		}
 	}

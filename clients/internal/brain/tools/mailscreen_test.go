@@ -97,9 +97,9 @@ func TestAMessageMovesToSpamOnlyWhileItIsTheOneShown(t *testing.T) {
 		t.Fatalf("headers %q %v", raw, err)
 	}
 
-	folder, err := desk.MoveToJunk(context.Background(), bank.Ref, bank.Key)
-	if err != nil || folder != "Junk" {
-		t.Fatalf("%q %v", folder, err)
+	moved, err := desk.MoveToJunk(context.Background(), bank.Ref, bank.Key)
+	if err != nil || moved.Folder != "Junk" || moved.Subject != "Confirm your account today" || !strings.Contains(moved.From, "bank-secure.example") {
+		t.Fatalf("%+v %v", moved, err)
 	}
 
 	if got := s.Folder("Junk"); len(got) != 1 || got[0] != "Confirm your account today" {

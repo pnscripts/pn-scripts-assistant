@@ -61,6 +61,8 @@ func Headers(a Account, box string, number int, same func(Message) bool) (Messag
 		return Message{}, "", fmt.Errorf("reading message %d: %w", number, err)
 	}
 
+	lines = replyFor(lines, number)
+
 	found := parseHeaders(lines)
 	if len(found) == 0 {
 		return Message{}, "", ErrNotThatMessage
@@ -106,7 +108,7 @@ func (c *client) examine(name string) (int, error) {
 
 /*
  * MoveToJunk moves one message from box to the mailbox's spam folder and
- * says which folder that was.
+ * says which folder that was, and the message as it found it.
  *
  * The spam folder is the one the server marks \Junk (RFC 6154), else one
  * named as mail programs name it (Junk, Spam, Bulk Mail, …). A mailbox with
@@ -115,9 +117,9 @@ func (c *client) examine(name string) (int, error) {
  * that one message by UID (UIDPLUS). A server with neither is refused
  * rather than expunging every message somebody else marked deleted.
  */
-func MoveToJunk(a Account, box string, number int, same func(Message) bool) (string, error) {
+func MoveToJunk(a Account, box string, number int, same func(Message) bool) (string, Message, error) {
 	if !a.Configured() {
-		return "", errNotSetUp
+		return "", Message{}, errNotSetUp
 	}
 
 	if box == "" {
@@ -126,78 +128,79 @@ func MoveToJunk(a Account, box string, number int, same func(Message) bool) (str
 
 	c, err := dial(a, 60*time.Second)
 	if err != nil {
-		return "", err
+		return "", Message{}, err
 	}
 
 	defer c.close()
 
 	if err := c.login(a.User, a.Password); err != nil {
-		return "", err
+		return "", Message{}, err
 	}
 
 	caps, err := c.capabilities()
 	if err != nil {
-		return "", err
+		return "", Message{}, err
 	}
 
 	move, uidplus := caps["MOVE"], caps["UIDPLUS"]
 	if !move && !uidplus {
-		return "", ErrCannotMove
+		return "", Message{}, ErrCannotMove
 	}
 
 	listed, err := c.send(`LIST "" "*"`)
 	if err != nil {
-		return "", fmt.Errorf("listing the folders: %w", err)
+		return "", Message{}, fmt.Errorf("listing the folders: %w", err)
 	}
 
 	junk := junkFolder(listed, box)
 	if junk == "" {
-		return "", ErrNoJunkFolder
+		return "", Message{}, ErrNoJunkFolder
 	}
 
 	if _, err := c.selectBox(box); err != nil {
-		return "", err
+		return "", Message{}, err
 	}
 
 	lines, err := c.send("FETCH %d (UID BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO SUBJECT DATE MESSAGE-ID)])", number)
 	if err != nil {
-		return "", fmt.Errorf("reading message %d: %w", number, err)
+		return "", Message{}, fmt.Errorf("reading message %d: %w", number, err)
 	}
 
-	found := parseHeaders(lines)
-	uid := uidIn(lines)
+	own := replyFor(lines, number)
+	found := parseHeaders(own)
+	uid := uidIn(own)
 
 	if len(found) == 0 || uid == 0 {
-		return "", ErrNotThatMessage
+		return "", Message{}, ErrNotThatMessage
 	}
 
 	found[0].Number = number
 
 	if same != nil && !same(found[0]) {
-		return "", ErrNotThatMessage
+		return "", Message{}, ErrNotThatMessage
 	}
 
 	if move {
 		if _, err := c.send("UID MOVE %d %s", uid, quote(junk)); err != nil {
-			return "", fmt.Errorf("moving the message to %s: %w", junk, err)
+			return "", Message{}, fmt.Errorf("moving the message to %s: %w", junk, err)
 		}
 
-		return junk, nil
+		return junk, found[0], nil
 	}
 
 	if _, err := c.send("UID COPY %d %s", uid, quote(junk)); err != nil {
-		return "", fmt.Errorf("copying the message to %s: %w", junk, err)
+		return "", Message{}, fmt.Errorf("copying the message to %s: %w", junk, err)
 	}
 
 	if _, err := c.send(`UID STORE %d +FLAGS.SILENT (\Deleted)`, uid); err != nil {
-		return "", fmt.Errorf("the message was copied to %s but could not be taken out of %s: %w", junk, box, err)
+		return "", Message{}, fmt.Errorf("the message was copied to %s but could not be taken out of %s: %w", junk, box, err)
 	}
 
 	if _, err := c.send("UID EXPUNGE %d", uid); err != nil {
-		return "", fmt.Errorf("the message was copied to %s and marked deleted in %s: %w", junk, box, err)
+		return "", Message{}, fmt.Errorf("the message was copied to %s and marked deleted in %s: %w", junk, box, err)
 	}
 
-	return junk, nil
+	return junk, found[0], nil
 }
 
 // capabilities is what the server says it can do, by name in capitals.
@@ -223,12 +226,38 @@ func (c *client) capabilities() (map[string]bool, error) {
 	return out, nil
 }
 
+/*
+ * replyFor is the part of a FETCH reply about one message: from its own
+ * "* <number> FETCH" line to the next untagged line. A server may send
+ * other FETCH lines (flags of another message) in the same reply.
+ */
+func replyFor(lines []string, number int) []string {
+	var out []string
+
+	in := false
+
+	for _, line := range lines {
+		if strings.HasPrefix(line, "* ") && !strings.Contains(line, "\n") {
+			fields := strings.Fields(line)
+			in = len(fields) >= 3 && fields[1] == strconv.Itoa(number) && strings.EqualFold(fields[2], "FETCH")
+		}
+
+		if in {
+			out = append(out, line)
+		}
+	}
+
+	return out
+}
+
 var uidField = regexp.MustCompile(`(?i)\bUID (\d+)`)
 
-// uidIn is the UID in a FETCH reply's first line; 0 when there is none.
+// uidIn is the UID in one message's FETCH reply, read from the protocol's
+// own lines (a header literal has line breaks in it and may say anything,
+// "UID 5" too); 0 when there is none.
 func uidIn(lines []string) int {
 	for _, line := range lines {
-		if !strings.HasPrefix(line, "* ") {
+		if strings.Contains(line, "\n") {
 			continue
 		}
 
@@ -245,8 +274,9 @@ func uidIn(lines []string) int {
 var listLine = regexp.MustCompile(`^\* LIST \(([^)]*)\) (?:"(?:[^"\\]|\\.)*"|NIL) (.+)$`)
 
 // junkNames are the spam folders mail programs make, by the last part of
-// the name, lower case.
-var junkNames = []string{"junk", "spam", "junk e-mail", "junk email", "bulk mail", "нежелана поща", "спам"}
+// the name, lower case. (A name in another alphabet arrives in modified
+// UTF-7 and is found by its \Junk mark instead.)
+var junkNames = []string{"junk", "spam", "junk e-mail", "junk email", "bulk mail"}
 
 // junkFolder picks the spam folder out of a LIST reply: marked \Junk first,
 // then by name. Never the folder the message is in.

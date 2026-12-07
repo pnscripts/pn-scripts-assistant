@@ -27,6 +27,9 @@ import (
 // ErrMailMoved is a reference that now names another message, or none.
 var ErrMailMoved = errors.New("that message is no longer where it was; read the mail again")
 
+// ErrNotARef is a message reference that is none.
+var ErrNotARef = errors.New("that is not a message reference like imap:INBOX:12")
+
 // ErrLocalReadOnly is Thunderbird's own folders: read here, changed only in
 // Thunderbird.
 var ErrLocalReadOnly = errors.New("mail read from Thunderbird on this computer is only read here; move it in Thunderbird")
@@ -41,7 +44,7 @@ func splitRef(ref string) (kind, box string, number int, err error) {
 
 	number, convErr := strconv.Atoi(num)
 	if convErr != nil || number < 1 || (kind != "imap" && kind != "local") || box == "" {
-		return "", "", 0, fmt.Errorf("%q is not a message reference like imap:INBOX:12", ref)
+		return "", "", 0, fmt.Errorf("%q: %w", ref, ErrNotARef)
 	}
 
 	return kind, box, number, nil
@@ -132,25 +135,37 @@ func rawHeadersAt(file string, offset int64) (string, error) {
 	return strings.TrimRight(b.String(), "\n"), nil
 }
 
-// MoveToJunk moves one message to the spam folder and says which folder.
-func (m MailDesk) MoveToJunk(_ context.Context, ref, key string) (string, error) {
+// Moved is a message moved to spam: where to, and the message as the
+// server had it (not as the page described it).
+type Moved struct {
+	Folder  string
+	From    string
+	Subject string
+}
+
+// MoveToJunk moves one message to the spam folder.
+func (m MailDesk) MoveToJunk(_ context.Context, ref, key string) (Moved, error) {
 	kind, box, number, err := splitRef(ref)
 	if err != nil {
-		return "", err
+		return Moved{}, err
 	}
 
 	if kind != "imap" {
-		return "", ErrLocalReadOnly
+		return Moved{}, ErrLocalReadOnly
 	}
 
 	if m.Account == nil || !m.Account().Configured() {
-		return "", ErrNoMail
+		return Moved{}, ErrNoMail
 	}
 
-	folder, err := mail.MoveToJunk(m.Account(), box, number, func(msg mail.Message) bool { return keyOf(msg) == key })
+	folder, msg, err := mail.MoveToJunk(m.Account(), box, number, func(msg mail.Message) bool { return keyOf(msg) == key })
 	if errors.Is(err, mail.ErrNotThatMessage) {
-		return "", ErrMailMoved
+		return Moved{}, ErrMailMoved
 	}
 
-	return folder, err
+	if err != nil {
+		return Moved{}, err
+	}
+
+	return Moved{Folder: folder, From: msg.From, Subject: msg.Subject}, nil
 }

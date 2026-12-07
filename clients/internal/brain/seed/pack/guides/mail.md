@@ -45,8 +45,8 @@ Thunderbird.
 
 In the chat, sending a draft always asks you first and shows the whole
 message, even when everything else is allowed. Every message sent is in
-**What I did**. Only the assistant's own window can press Send; another
-program on this computer cannot.
+**What I did**. On the Mail page only the assistant's own window can press
+Send; another program on this computer cannot.
 
 Sending needs your mail account under Settings. Without one, copy the text
 into your mail program.

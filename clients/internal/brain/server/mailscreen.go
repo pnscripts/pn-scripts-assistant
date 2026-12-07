@@ -128,6 +128,8 @@ func (s *Server) handleMailHeaders(w http.ResponseWriter, r *http.Request) {
 	raw, err := s.brain.Desk.Headers(r.Context(), r.URL.Query().Get("ref"), r.URL.Query().Get("key"))
 
 	switch {
+	case errors.Is(err, tools.ErrNotARef):
+		fail(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, tools.ErrMailMoved):
 		fail(w, http.StatusConflict, err.Error())
 	case errors.Is(err, tools.ErrNoMail):
@@ -155,26 +157,31 @@ func (s *Server) handleMailJunk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	folder, err := s.brain.Desk.MoveToJunk(r.Context(), body.Ref, body.Key)
+	moved, err := s.brain.Desk.MoveToJunk(r.Context(), body.Ref, body.Key)
 
 	switch {
-	case errors.Is(err, tools.ErrMailMoved):
-		fail(w, http.StatusConflict, err.Error())
+	case errors.Is(err, tools.ErrNotARef):
+		fail(w, http.StatusBadRequest, err.Error())
 
 		return
-	case errors.Is(err, tools.ErrLocalReadOnly), errors.Is(err, tools.ErrNoMail):
+	case errors.Is(err, tools.ErrMailMoved), errors.Is(err, tools.ErrLocalReadOnly), errors.Is(err, tools.ErrNoMail):
 		fail(w, http.StatusConflict, err.Error())
 
 		return
 	}
 
-	who := maildesk.Name(body.From)
+	// What is written is the message the server had at that place, never
+	// the words the page sent along.
+	who, subject := maildesk.Name(moved.From), moved.Subject
+	if err != nil {
+		who, subject = clip(maildesk.Name(body.From)), clip(body.Subject)
+	}
 
 	deed := store.Deed{
-		Tool: "move_to_spam", Summary: "Move to spam: " + who + ", " + body.Subject,
-		SummaryBG: "Преместване в спам: " + who + ", " + body.Subject,
+		Tool: "move_to_spam", Summary: "Move to spam: " + who + ", " + subject,
+		SummaryBG: "Преместване в спам: " + who + ", " + subject,
 		Asked:     "ref: " + body.Ref, Changes: true,
-		Specialist: "you, from the Mail page", Outcome: "done", Result: "Moved to " + folder,
+		Specialist: "you, from the Mail page", Outcome: "done", Result: "Moved to " + moved.Folder,
 	}
 
 	if err != nil {
@@ -189,5 +196,14 @@ func (s *Server) handleMailJunk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ok(w, map[string]any{"folder": folder})
+	ok(w, map[string]any{"folder": moved.Folder})
+}
+
+// clip keeps a line the page sent to a length a record line can carry.
+func clip(s string) string {
+	if r := []rune(s); len(r) > 200 {
+		return string(r[:200]) + "…"
+	}
+
+	return s
 }

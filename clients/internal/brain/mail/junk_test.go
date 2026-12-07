@@ -45,7 +45,7 @@ func TestASuspiciousMessageIsMovedToTheJunkFolder(t *testing.T) {
 	s, a := standIn(t)
 	threeMessages(s)
 
-	folder, err := MoveToJunk(a, "INBOX", 2, bySubject("Confirm your account"))
+	folder, _, err := MoveToJunk(a, "INBOX", 2, bySubject("Confirm your account"))
 	if err != nil || folder != "Junk" {
 		t.Fatalf("moved to %q: %v", folder, err)
 	}
@@ -77,7 +77,7 @@ func TestAMessageThatMovedIsNotTakenForAnother(t *testing.T) {
 	s, a := standIn(t)
 	threeMessages(s)
 
-	if _, err := MoveToJunk(a, "INBOX", 3, bySubject("Confirm your account")); !errors.Is(err, ErrNotThatMessage) {
+	if _, _, err := MoveToJunk(a, "INBOX", 3, bySubject("Confirm your account")); !errors.Is(err, ErrNotThatMessage) {
 		t.Fatalf("want ErrNotThatMessage, got %v", err)
 	}
 
@@ -85,7 +85,7 @@ func TestAMessageThatMovedIsNotTakenForAnother(t *testing.T) {
 		t.Errorf("something moved: %v %v", s.Folder("INBOX"), s.Folder("Junk"))
 	}
 
-	if _, err := MoveToJunk(a, "INBOX", 9, nil); !errors.Is(err, ErrNotThatMessage) {
+	if _, _, err := MoveToJunk(a, "INBOX", 9, nil); !errors.Is(err, ErrNotThatMessage) {
 		t.Errorf("a number past the end: %v", err)
 	}
 }
@@ -95,7 +95,7 @@ func TestWithoutMoveOnlyThatMessageIsExpunged(t *testing.T) {
 	s.Move = false
 	threeMessages(s)
 
-	if _, err := MoveToJunk(a, "INBOX", 2, bySubject("Confirm your account")); err != nil {
+	if _, _, err := MoveToJunk(a, "INBOX", 2, bySubject("Confirm your account")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -115,7 +115,7 @@ func TestAServerThatCannotMoveOneMessageIsRefused(t *testing.T) {
 	s.Move, s.UIDPlus = false, false
 	threeMessages(s)
 
-	if _, err := MoveToJunk(a, "INBOX", 2, nil); !errors.Is(err, ErrCannotMove) {
+	if _, _, err := MoveToJunk(a, "INBOX", 2, nil); !errors.Is(err, ErrCannotMove) {
 		t.Fatalf("want ErrCannotMove, got %v", err)
 	}
 
@@ -129,13 +129,13 @@ func TestTheJunkFolderIsFoundByMarkOrName(t *testing.T) {
 	s.AddFolder("Archive", "")
 	s.Add("INBOX", map[string]string{"From": "x@example.com", "Subject": "Win"}, "")
 
-	if _, err := MoveToJunk(a, "INBOX", 1, nil); !errors.Is(err, ErrNoJunkFolder) {
+	if _, _, err := MoveToJunk(a, "INBOX", 1, nil); !errors.Is(err, ErrNoJunkFolder) {
 		t.Fatalf("no junk folder: %v", err)
 	}
 
 	s.AddFolder("INBOX.Spam", "")
 
-	if folder, err := MoveToJunk(a, "INBOX", 1, nil); err != nil || folder != "INBOX.Spam" {
+	if folder, _, err := MoveToJunk(a, "INBOX", 1, nil); err != nil || folder != "INBOX.Spam" {
 		t.Fatalf("by name: %q %v", folder, err)
 	}
 
@@ -268,5 +268,38 @@ func TestAFileNameCannotAddAHeader(t *testing.T) {
 
 	if strings.Contains(m, "\r\nBcc:") || strings.Contains(m, "\r\nX: y") {
 		t.Errorf("a header got in:\n%s", m)
+	}
+}
+
+/*
+ * A reply for message 2 may come after an unsolicited FETCH of message 1,
+ * and the UID may follow the header literal (RFC 3501 allows both). The
+ * UID moved is message 2's, never the first one seen (review of step 5).
+ */
+func TestTheUIDMovedIsTheMessagesOwn(t *testing.T) {
+	s, a := standIn(t)
+	s.Awkward = true
+	threeMessages(s)
+
+	if _, _, err := MoveToJunk(a, "INBOX", 2, bySubject("Confirm your account")); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := strings.Join(s.Folder("INBOX"), ","); got != "Offer,Lunch" {
+		t.Errorf("inbox now %s", got)
+	}
+
+	if got := strings.Join(s.Folder("Junk"), ","); got != "Confirm your account" {
+		t.Errorf("junk now %s", got)
+	}
+}
+
+// Files of a kind that may not travel in base64 go as plain bytes.
+func TestAMessageOrMultipartFileGoesAsBytes(t *testing.T) {
+	m := composeWith("me@example.com", []string{"you@example.com"}, "Hi", "x",
+		[]Attachment{{Name: "old.eml", Type: "message/rfc822", Data: []byte("From: a")}, {Name: "b.mix", Type: "multipart/mixed", Data: []byte("x")}})
+
+	if strings.Contains(m, "Content-Type: message/") || strings.Contains(m, "Content-Type: multipart/mixed; name") {
+		t.Errorf("a message or multipart part in base64:\n%s", m)
 	}
 }

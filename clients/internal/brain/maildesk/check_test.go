@@ -56,6 +56,10 @@ func TestOnlyWordsThatMeanEnclosedCount(t *testing.T) {
 		"Новото ни приложение е готово.":             "",
 		"I reattached nothing; detached house.":      "",
 		"> Прикачвам фактурата\nБлагодаря, получих.": "",
+		"Разработваме мобилни приложения.":           "",
+		"Please find the time to call.":              "",
+		"Please find attached the offer.":            "Please find attached",
+		"Приложените документи са в папката.":        "Приложените",
 		"Thanks, see you Monday.":                    "",
 	} {
 		if got := MentionsAttachment(text); got != want {

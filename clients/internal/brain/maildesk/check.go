@@ -117,11 +117,11 @@ func CheckDraft(body, subject, from string, files []string, now time.Time) Check
 
 /*
  * attachmentWords are the ways a letter says a file goes with it, English
- * and Bulgarian. "Приложение" alone also means a program, so only the forms
- * that mean "enclosed" count. Matched as whole words (Go's \b knows only
+ * and Bulgarian. "Приложение" and its plural also mean a program, so only
+ * the forms that mean "enclosed" count. Matched as whole words (Go's \b knows only
  * Latin letters, so the edges are written out).
  */
-var attachmentWords = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(attach(?:ed|ment|ments|ing)?|enclosed|please find|прикач\p{L}*|приложен(?:о|ия|ите|ата|ият)|прилагам|в приложение(?:то)?)(?:$|[^\p{L}])`)
+var attachmentWords = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(attach(?:ed|ment|ments|ing)?|enclosed|please find attached|прикач\p{L}*|приложен(?:о|ите|ата|ият)|прилагам|в приложение(?:то)?)(?:$|[^\p{L}])`)
 
 // MentionsAttachment is the first word in a letter's own lines (not those
 // quoted with ">") that says a file goes with it; "" when none does.
