@@ -282,6 +282,10 @@ func TestTheTextOfAScanIsRecognisedOnRequest(t *testing.T) {
 
 	script("pdftoppm", `for last; do :; done; printf x > "$last-1.png"; printf x > "$last-2.png"`)
 
+	// A PDF counts as readable only where pdftotext is (learning.CanRead):
+	// a stand-in, so the test does not need poppler-utils installed.
+	script("pdftotext", `exit 0`)
+
 	scan := knowledgeFile(t, b, "scan.pdf", []byte("%PDF-1.4"))
 	info, _ := os.Stat(scan)
 

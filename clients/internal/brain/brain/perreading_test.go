@@ -18,6 +18,11 @@ import (
  */
 func TestEveryLineOfADocumentIsKeptAndForgotten(t *testing.T) {
 	b := testBrain(t)
+
+	// A yes is stored with its embedding: its own stand-in, so the test
+	// asks no Ollama (on this computer one answers, on CI none does).
+	b.Learner.Curator.Embedder = fixedEmbedder{}
+
 	ctx := context.Background()
 
 	folder := t.TempDir()
@@ -88,6 +93,11 @@ func TestEveryLineOfADocumentIsKeptAndForgotten(t *testing.T) {
  */
 func TestAYesThatKeepsNothingSaysWhy(t *testing.T) {
 	b := testBrain(t)
+
+	// A yes is stored with its embedding: its own stand-in, so the test
+	// asks no Ollama (on this computer one answers, on CI none does).
+	b.Learner.Curator.Embedder = fixedEmbedder{}
+
 	ctx := context.Background()
 	source := "reading:/docs/lease.pdf"
 
