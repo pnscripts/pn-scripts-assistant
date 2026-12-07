@@ -263,9 +263,17 @@ func TestTheDayShowsCalendarWritesWaitingAndWhetherTheyAsk(t *testing.T) {
 		t.Fatalf("waiting: %+v", v.Waiting)
 	}
 
-	// A new brain runs without asking (config.Default: everything), and
-	// the screen says so rather than claim a yes is waited for.
-	if w := v.Calendars[0].Writes; w != WritesFree {
+	// A new brain asks about the new (config.Default: granted, ADR 0009),
+	// so every diary entry waits for a yes.
+	if w := v.Calendars[0].Writes; w != WritesAsk {
+		t.Errorf("a new brain writes the diary without asking: %q", w)
+	}
+
+	// Set to act freely, the screen says so rather than claim a yes is
+	// waited for.
+	b.Cfg.Freedom = "everything"
+
+	if w := b.Day(context.Background(), time.Now(), false).Calendars[0].Writes; w != WritesFree {
 		t.Errorf("on everything the diary is written without asking: %q", w)
 	}
 

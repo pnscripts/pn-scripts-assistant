@@ -6439,6 +6439,11 @@ html[data-pace="hidden"] *::after {
 .update-banner-text { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
 .update-banner .model-action { margin-left: 0; }
 
+/* The notice of the upgrade that made it ask (ADR 0009), and the select it
+   leads to: targets a finger can press, as on the screens of 2.0. */
+#asking-banner .model-action { min-height: 44px; min-width: 44px; }
+#freedom { min-height: 44px; }
+
 .upkeep-said { margin: 10px 0 4px; color: var(--text); }
 .upkeep-said[hidden] { display: none; }
 .upkeep-command {

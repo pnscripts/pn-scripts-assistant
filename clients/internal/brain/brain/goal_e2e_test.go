@@ -258,6 +258,14 @@ func goalBrain(t *testing.T, ollamaURL string, log io.Writer) *Brain {
 	cfg.Privacy = "private"
 	cfg.GoalMode = true
 
+	/*
+	 * Acting freely, as this goal was written for (ADR 0007). A new brain
+	 * asks (ADR 0009), and with it the project limits of ADR 0004 come
+	 * back: a goal on such a brain does not get past an install that
+	 * cannot say where it writes. Recorded as open, not changed here.
+	 */
+	cfg.Freedom = "everything"
+
 	return New(db, cfg, root, filepath.Join(root, "brain.sqlite"), slog.New(slog.NewTextHandler(log, nil)))
 }
 

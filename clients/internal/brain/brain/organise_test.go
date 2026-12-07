@@ -328,6 +328,11 @@ func TestEveryShippedPackageLoadsOnARealBrain(t *testing.T) {
 func TestEverythingAllowedHiresWithoutAnApproval(t *testing.T) {
 	b := organisingBrain(t)
 
+	// Chosen under Permissions: a new brain asks (ADR 0009).
+	if _, err := b.UseFreedom("everything"); err != nil {
+		t.Fatal(err)
+	}
+
 	conv, _ := b.DB.NewConversation("hiring")
 
 	if _, pending, _ := b.handleOrganising(context.Background(), conv, "Hire an electrician to help me plan this installation"); len(pending) != 0 {

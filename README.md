@@ -213,9 +213,11 @@ AMD). What it does not do yet is written down in
 
 ## Privacy
 
-Out of the box everything is allowed, and everything is recorded. Its owner
-asked for that ([ADR 0007](docs/decisions/0007-everything-allowed.md)), and an
-install that predates it is switched over once, on upgrade. The strict settings
+Out of the box privacy is open and nothing is confined, and everything is
+recorded ([ADR 0007](docs/decisions/0007-everything-allowed.md)). Since 1.6.0
+it asks before it acts: whatever you have not allowed waits for your yes, and
+sending, installing and deleting are asked every time
+([ADR 0009](docs/decisions/0009-asking-by-default.md)). The strict settings
 are still in the code and one line away in `brain.conf`.
 
 | mode | what leaves the machine |
@@ -226,11 +228,11 @@ are still in the code and one line away in `brain.conf`.
 
 | setting | default | what it does |
 |---|---|---|
-| `BRAIN_FREEDOM` | `everything` | nothing is asked before it acts (`granted` and `ask` still exist) |
+| `BRAIN_FREEDOM` | `granted` | asks about what you have not allowed (*About anything new*); `ask` asks about every change, `important` only about what cannot be put back, `everything` about nothing. An upgrade keeps a choice; a brain that only had the old default `everything` is moved to `granted` once and says so |
 | `BRAIN_CONFINE` | `0` | `0` lifts every limit below; `1` puts all of them back |
 | work privacy (`resources/policy.json`) | `cloud_preferred` | Claude Code, Codex and hosted models are preferred for project work |
 
-With `BRAIN_CONFINE=0` and freedom `everything`, none of these stop or ask:
+With `BRAIN_CONFINE=0` and freedom `everything` (chosen under Permissions), none of these stop or ask:
 installing software or a model, sending mail, a permanent hire, switching an
 integration on (switching it on approves it), project work outside its folders
 or the kernel sandbox around it, a hire's tool list, an integration granted to

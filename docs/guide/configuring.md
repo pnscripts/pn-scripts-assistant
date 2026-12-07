@@ -43,9 +43,14 @@ the window, which has the same settings one at a time, plus:
   download its own parts, such as a voice replaced by an update. Those
   downloads carry nothing about you; switch that setting off
   for a machine that must not reach the internet at all.
-- **Permissions**: *act freely* by default: it does what you ask without
-  stopping to confirm, and writes down everything it does. *Ask about what I
-  have not allowed* and *ask every time* are the other two.
+- **When to ask you** (Permissions): *About anything new* by default: what
+  you have not allowed waits for your yes, and sending, installing and
+  deleting are asked every time. *About everything* asks about every change;
+  *Only about what matters* writes files without asking (they are kept so they
+  can be put back) and asks about the rest, above all what cannot be put back;
+  *Never, just record everything* acts without asking. Everything it does is
+  written down whichever you choose. A brain from before 1.6.0 that was never
+  set otherwise moves to *About anything new* once and says so.
 
   These are two separate settings and neither moves the other. Allowing the
   assistant to act on this machine does not let anything leave it, and opening

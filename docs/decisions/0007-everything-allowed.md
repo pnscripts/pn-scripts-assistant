@@ -1,7 +1,8 @@
 # ADR 0007 — Everything allowed, and what it already knows how to do
 
 **Status:** accepted · **Date:** 2026-10-10 · **Supersedes:** parts of ADR 0004
-and ADR 0005, listed below
+and ADR 0005, listed below · **Superseded in part by:** ADR 0009 (the freedom
+default: a new brain asks, 1.6.0)
 
 ## The request
 
