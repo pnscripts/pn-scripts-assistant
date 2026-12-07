@@ -111,6 +111,19 @@ function Is-Open($element) {
     }
 }
 
+# Opens such a list. A button that keeps a state (aria-expanded) is not
+# "invokable" for the web view: it answers Expand, and Invoke is not there
+# (the first run of this step pressed 117 times and nothing opened). Says
+# how it was opened, or '' when neither way was there.
+function Open-List($element) {
+    try {
+        $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+        return 'expand'
+    } catch { }
+    if (Press $element) { return 'invoke' }
+    return ''
+}
+
 $box = $null
 $answered = 0
 $opened = 0
@@ -130,7 +143,7 @@ for ($i = 0; $i -lt 120 -and $null -eq $box; $i++) {
             $text = if ($said) { $said.Current.Name } else { '' }
             Fail "the first-run profiles question stayed after ""I will choose later""; it says: $text"
         }
-        Press $later | Out-Null
+        if (-not (Press $later)) { $seen['fp-later would not be pressed'] = $true }
         $answered++
         Start-Sleep -Milliseconds 1500
         continue
@@ -139,7 +152,7 @@ for ($i = 0; $i -lt 120 -and $null -eq $box; $i++) {
     $programs = Find-ById $window 'nav-programs'
     if ($null -ne $programs) {
         $seen['nav-programs'] = $true
-        Press $programs | Out-Null
+        if (-not (Press $programs)) { $seen['nav-programs would not be pressed'] = $true }
         Start-Sleep -Milliseconds 1000
         continue
     }
@@ -152,7 +165,8 @@ for ($i = 0; $i -lt 120 -and $null -eq $box; $i++) {
         $seen['nav-more-toggle'] = $true
         $open = Is-Open $more
         if ($open -eq $false -or ($null -eq $open -and ($opened -eq 0 -or $sinceOpened -ge 6))) {
-            Press $more | Out-Null
+            $how = Open-List $more
+            $seen["More sections opened by: $(if ($how) { $how } else { 'nothing' })"] = $true
             $opened++
             $sinceOpened = 0
         } else {

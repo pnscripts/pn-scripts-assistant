@@ -73,8 +73,10 @@ type routineState struct {
 	waitBegan time.Time
 	planned   time.Duration
 
-	// now and work stand in for the clock and the work in tests.
+	// now, boot and work stand in for the clock, for when the computer was
+	// switched on, and for the work in tests.
 	now   func() time.Time
+	boot  func() time.Time
 	work  func(ctx context.Context, r routines.Routine, runID int64) routineOutcome
 	limit time.Duration
 }
@@ -106,6 +108,15 @@ func (b *Brain) routineNow() time.Time {
 	}
 
 	return time.Now()
+}
+
+// routineBoot is when this computer was switched on, as far as it says.
+func (b *Brain) routineBoot() time.Time {
+	if b.routines.boot != nil {
+		return b.routines.boot()
+	}
+
+	return bootTime()
 }
 
 // keepRoutines is the engine's loop; started with the brain's other loops.
@@ -367,7 +378,7 @@ func (b *Brain) runIfDue(ctx context.Context, r routines.Routine, slept bool, be
 
 	r = fresh
 
-	late := routines.Late(due, now, bootTime(), b.routines.started)
+	late := routines.Late(due, now, b.routineBoot(), b.routines.started)
 
 	// Running all along: asleep only when the computer was seen to sleep
 	// and the run was due before this look began.

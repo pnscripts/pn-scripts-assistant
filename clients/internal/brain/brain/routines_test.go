@@ -24,6 +24,11 @@ func routineBrain(t *testing.T, now time.Time) (*Brain, *atomic.Int32) {
 	var ran atomic.Int32
 
 	b.routines.now = func() time.Time { return now }
+
+	// The computer has been on for a month, whatever machine the test runs
+	// on: a runner switched on a minute ago, with the real reading, made
+	// every run that was due earlier today "the computer was off".
+	b.routines.boot = func() time.Time { return now.Add(-30 * 24 * time.Hour) }
 	b.routines.started = now.Add(-time.Minute)
 	b.routines.work = func(context.Context, routines.Routine, int64) routineOutcome {
 		ran.Add(1)
@@ -392,10 +397,6 @@ func TestALateRunWhileTheAssistantRanAndTheComputerWasAwakeSaysBusy(t *testing.T
 		t.Skip("too close to midnight for a daily run half an hour ago")
 	}
 
-	if boot := bootTime(); !boot.IsZero() && boot.After(at) {
-		t.Skip("this computer was switched on less than half an hour ago")
-	}
-
 	addRoutine(t, b, routines.Mail, routines.Schedule{Repeat: routines.Daily, At: at.Format("15:04")}, now.Add(-48*time.Hour))
 
 	b.runDueRoutines(context.Background())
@@ -499,6 +500,26 @@ func TestOnlyARunDueBeforeTheLookSaysTheComputerSlept(t *testing.T) {
 	runs, _ := b.DB.RoutineRuns(1)
 	if len(runs) != 1 || runs[0].Late != routines.LateBusy {
 		t.Fatalf("due after the computer woke: %+v", runs)
+	}
+}
+
+// The same run on a computer switched on after it was due says so: this is
+// what a CI runner, switched on a minute before, answered in the test above
+// from the day its fixed date came (07.12.2026), until the reading got a
+// stand-in.
+func TestARunDueBeforeTheComputerWasSwitchedOnSaysItWasOff(t *testing.T) {
+	now := time.Date(2026, 12, 7, 9, 25, 0, 0, time.Local)
+	b, _ := routineBrain(t, now)
+	b.routines.started = now.Add(-10 * time.Minute)
+	b.routines.boot = func() time.Time { return now.Add(-12 * time.Minute) }
+
+	r := addRoutine(t, b, routines.Mail, routines.Schedule{Repeat: routines.Daily, At: "09:05"}, now.Add(-48*time.Hour))
+
+	b.runIfDue(context.Background(), r, false, now)
+
+	runs, _ := b.DB.RoutineRuns(1)
+	if len(runs) != 1 || runs[0].Late != routines.LateOff {
+		t.Fatalf("due before the computer was switched on: %+v", runs)
 	}
 }
 
