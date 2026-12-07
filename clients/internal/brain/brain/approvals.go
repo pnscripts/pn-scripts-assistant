@@ -133,13 +133,13 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	// goal carries on either way (goalinstalls.go).
 	if IsGoalInstalls(*invocation) {
 		decided, err := b.decideGoalInstalls(*invocation, approve, decidedOnOf(ctx))
-		if err != nil {
-			return decided, err
-		}
 
+		// Whatever became of it, the goal goes on: a card that could not
+		// be kept as allowed fails its step, and the goal works without
+		// the installs (review pass 2: it waited for ever before).
 		b.carryOn(ctx, decided)
 
-		return decided, nil
+		return decided, err
 	}
 
 	if !approve {

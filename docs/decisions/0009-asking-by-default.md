@@ -156,7 +156,10 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
    either (`.pn-assistant/`: its folders, integrations and skills) and a
    link that leads back into the brain's folder (followed as far as it
    exists, also when the brain's folder is itself reached by a link) are
-   still asked about.
+   still asked about; what a project's checks write as evidence
+   (`.pn-assistant/evidence/`) is not. A folder dropped into `knowledge/`
+   that carries its own `.pn-assistant/` is asked about there, the safe
+   way round. A relative path is judged as written, as before.
 
 ## Consequences
 

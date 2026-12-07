@@ -337,7 +337,18 @@ func exemptInOwnFolder(rest string) bool {
 		return false
 	}
 
-	return !strings.Contains(rest+"/", "/.pn-assistant/")
+	// What a project's checks write as evidence (screenshots) is the work;
+	// its settings and skills are not (workspace.Protected keeps the same
+	// line, but asks about skills here too: they are loaded into later
+	// turns).
+	at := strings.Index(rest+"/", "/.pn-assistant/")
+	if at < 0 {
+		return true
+	}
+
+	after := (rest + "/")[at+len("/.pn-assistant/"):]
+
+	return strings.HasPrefix(after, "evidence/") && !strings.Contains(after, "/.pn-assistant/")
 }
 
 /*

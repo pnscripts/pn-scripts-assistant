@@ -19,6 +19,8 @@ func TestTheGoalsFolderIsTheWorkNotTheBrainsSecrets(t *testing.T) {
 	for _, path := range []string{
 		filepath.Join(root, "goals", "1-space-strategy-game", "DESIGN.md"),
 		filepath.Join(root, "goals", "1-space-strategy-game", "src", "main.js"),
+		// What its checks write as evidence is the work too (review pass 2).
+		filepath.Join(root, "goals", "1-space-strategy-game", ".pn-assistant", "evidence", "shot.png"),
 	} {
 		if _, ask := Ask(path); ask {
 			t.Errorf("%s in a goal's folder was asked about", path)
@@ -39,6 +41,8 @@ func TestTheGoalsFolderIsTheWorkNotTheBrainsSecrets(t *testing.T) {
 		filepath.Join(root, "goals", "1-game", ".pn-assistant"),
 		filepath.Join(root, "goals", "1-game", ".pn-assistant", "skills", "x", "SKILL.md"),
 		filepath.Join(root, "knowledge", ".pn-assistant", "project.json"),
+		filepath.Join(root, "goals", "1-game", ".pn-assistant", "evidence", "..", "project.json"),
+		filepath.Join(root, "goals", "1-game", ".pn-assistant", "evidence", "x", ".pn-assistant", "project.json"),
 	} {
 		if _, ask := Ask(path); !ask {
 			t.Errorf("%s was not asked about", path)
