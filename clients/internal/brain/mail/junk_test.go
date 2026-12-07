@@ -277,8 +277,14 @@ func TestAFileNameCannotAddAHeader(t *testing.T) {
  * UID moved is message 2's, never the first one seen (review of step 5).
  */
 func TestTheUIDMovedIsTheMessagesOwn(t *testing.T) {
+	for _, after := range []bool{false, true} {
+		t.Run(map[bool]string{false: "stray first", true: "stray after"}[after], func(t *testing.T) { uidOwn(t, after) })
+	}
+}
+
+func uidOwn(t *testing.T, after bool) {
 	s, a := standIn(t)
-	s.Awkward = true
+	s.Awkward, s.AwkwardAfter = !after, after
 	threeMessages(s)
 
 	if _, _, err := MoveToJunk(a, "INBOX", 2, bySubject("Confirm your account")); err != nil {

@@ -43,7 +43,7 @@ type Attachment struct {
 // MostAttached is the most all the files of one message may weigh together:
 // many mail servers refuse a message of more than 20 MB, and base64 makes
 // every file a third larger on the way.
-const MostAttached = 15 << 20
+const MostAttached = 14 << 20
 
 // SendWith delivers one message with its files, and returns what was sent.
 func SendWith(a Account, to []string, subject, body string, files []Attachment) (string, error) {

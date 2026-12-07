@@ -170,8 +170,9 @@ func (s *Server) handleMailJunk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// What is written is the message the server had at that place, never
-	// the words the page sent along.
+	// A move done is written as the message the server had at that place,
+	// never the words the page sent along; a failed one (nothing found to
+	// say) with the page's words, clipped.
 	who, subject := maildesk.Name(moved.From), moved.Subject
 	if err != nil {
 		who, subject = clip(maildesk.Name(body.From)), clip(body.Subject)

@@ -55,6 +55,10 @@ type Server struct {
 	// the one asked for, and the UID after the header literal.
 	Awkward bool
 
+	// AwkwardAfter sends the unsolicited FETCH (with a UID) after the reply
+	// asked for, whose UID follows its header literal.
+	AwkwardAfter bool
+
 	mu      sync.Mutex
 	folders map[string][]*Message
 	order   []string
@@ -347,7 +351,7 @@ func (s *Server) fetch(conn net.Conn, tag, cmd, folder string) {
 		var head strings.Builder
 		fmt.Fprintf(&head, "* %d FETCH (", n)
 
-		if strings.Contains(items, "UID") && !s.Awkward {
+		if strings.Contains(items, "UID") && !s.Awkward && !s.AwkwardAfter {
 			fmt.Fprintf(&head, "UID %d ", msg.UID)
 		}
 
@@ -387,7 +391,7 @@ func (s *Server) fetch(conn net.Conn, tag, cmd, folder string) {
 				fmt.Fprintf(conn, " BODY[TEXT] {%d}\r\n%s", len(msg.Body), msg.Body)
 			}
 
-			if strings.Contains(items, "UID") && s.Awkward {
+			if strings.Contains(items, "UID") && (s.Awkward || s.AwkwardAfter) {
 				fmt.Fprintf(conn, " UID %d", msg.UID)
 			}
 
@@ -395,6 +399,10 @@ func (s *Server) fetch(conn net.Conn, tag, cmd, folder string) {
 		default:
 			fmt.Fprintf(conn, "%s)\r\n", strings.TrimSpace(head.String()))
 		}
+	}
+
+	if s.AwkwardAfter && len(list) > 0 && from != 1 {
+		fmt.Fprintf(conn, "* 1 FETCH (UID %d FLAGS (\\Seen))\r\n", list[0].UID)
 	}
 
 	fmt.Fprintf(conn, "%s OK\r\n", tag)

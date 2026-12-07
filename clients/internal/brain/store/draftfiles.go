@@ -29,11 +29,11 @@ type DraftFile struct {
 // 20 MB, and base64 adds a third on the way (mail.MostAttached).
 const (
 	MostDraftFiles = 10
-	MostDraftBytes = 15 << 20
+	MostDraftBytes = 14 << 20
 )
 
 // ErrDraftTooHeavy is a file that would take a draft over its limits.
-var ErrDraftTooHeavy = errors.New("a message can carry at most 10 files and 15 MB together")
+var ErrDraftTooHeavy = errors.New("a message can carry at most 10 files and 14 MB together")
 
 // AddDraftFile attaches a file to a waiting draft.
 func (d *DB) AddDraftFile(draftID int64, name, kind string, data []byte) (DraftFile, error) {
