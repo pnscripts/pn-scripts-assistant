@@ -2,9 +2,11 @@ package server
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/mcp"
 	"pn-scripts-assistant/internal/brain/pair"
 )
 
@@ -65,6 +67,8 @@ func TestTheConnectionsAreTheWindowsOwn(t *testing.T) {
 
 // What the screen is given, through the real server.
 func TestTheSystemScreenAnswers(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
 	ts, _, _ := newServer(t)
 
 	var d struct {
@@ -100,5 +104,42 @@ func TestTheSystemScreenAnswers(t *testing.T) {
 
 	if tasks != "talk documents code pictures " {
 		t.Errorf("tasks %q", tasks)
+	}
+}
+
+/*
+ * Review of step 8: a device elsewhere reads what is on, never what a yes
+ * or a bringing in is posted with (fingerprints, keys) nor what a waiting
+ * connection would run: it cannot use them, and they are not its to see.
+ */
+func TestADeviceElsewhereReadsNoTokensOfTheSystemScreen(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	s := plain(t, config.ReachNetwork)
+	s.Handler()
+
+	if err := s.brain.Integrations.AddOwn(mcp.Server{ID: "tool", Title: "tool", Transport: "stdio",
+		Command: []string{"node", "server.js"}, Env: map[string]string{"A": "b"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	code, _, _ := s.paired.Offer(pair.Full)
+	_, token, _ := s.paired.Accept(code, "phone", "192.168.1.9")
+	phone := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
+
+	away := askWith(s, "GET", "/api/system", "192.168.1.9:4000", "", phone)
+	if away.Code != http.StatusOK {
+		t.Fatalf("phone: %d %s", away.Code, away.Body.String())
+	}
+
+	for _, leak := range []string{`"shown":"`, `"command"`, `"settings"`, `server.js`} {
+		if strings.Contains(away.Body.String(), leak) {
+			t.Errorf("a device elsewhere reads %s: %s", leak, away.Body.String())
+		}
+	}
+
+	window := askWith(s, "GET", "/api/system", here, "", windowKey)
+	if !strings.Contains(window.Body.String(), `"shown":"`) || !strings.Contains(window.Body.String(), "server.js") {
+		t.Errorf("the window does not read what a yes is for: %s", window.Body.String())
 	}
 }

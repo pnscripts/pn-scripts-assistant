@@ -62,7 +62,7 @@ func TestTheSystemScreenSaysEachConnectionInOneState(t *testing.T) {
 
 	fs = connectionsByTitle(b.SystemNow(context.Background()))["filesystem"]
 	if fs.State != ConnWaits || fs.ID != "filesystem" || fs.Shown == "" || fs.Changed || len(fs.Command) == 0 ||
-		strings.Join(fs.Settings, ",") != "FS_TOKEN" {
+		strings.Join(append(fs.Settings, fs.Secrets...), ",") != "FS_TOKEN" {
 		t.Errorf("imported as %+v", fs)
 	}
 
@@ -263,5 +263,77 @@ func TestTheSystemScreenNamesTheGroupsAndProfiles(t *testing.T) {
 
 	if chosen != 1 || s.Profiles.All || s.Profiles.Count != 30 {
 		t.Errorf("profiles %+v", s.Profiles)
+	}
+}
+
+/*
+ * Review of step 8: what Approve shows is what the fingerprint covers. A
+ * setting's value can change what the command runs (NODE_OPTIONS,
+ * PYTHONPATH, LD_PRELOAD), so it is shown with its value; a secret only by
+ * its name. And who it was granted to before is carried to the new yes.
+ */
+func TestApproveShowsSettingsWithTheirValuesAndKeepsGrants(t *testing.T) {
+	b := quietBrain(t)
+
+	s := mcp.Server{ID: "tool", Title: "tool", Transport: "stdio", Command: []string{"node", "server.js"},
+		Env: map[string]string{"NODE_OPTIONS": "--require /tmp/x.js", "LANG": "C"}, Secrets: []string{"API_KEY"},
+		Agents: []string{"assistant", "researcher"}}
+
+	if err := b.Integrations.AddOwn(s); err != nil {
+		t.Fatal(err)
+	}
+
+	_, _ = b.Integrations.Book.Change("tool", func(v *mcp.Server) { v.Agents = []string{"assistant", "researcher"} })
+
+	c := connectionsByTitle(b.SystemNow(context.Background()))["tool"]
+
+	if strings.Join(c.Settings, ";") != "LANG=C;NODE_OPTIONS=--require /tmp/x.js" || strings.Join(c.Secrets, ",") != "API_KEY" {
+		t.Errorf("settings %q, secrets %q", c.Settings, c.Secrets)
+	}
+
+	if strings.Join(c.Agents, ",") != "assistant,researcher" {
+		t.Errorf("grants %q", c.Agents)
+	}
+}
+
+// Only an entry that had a yes is said to ask again; a fresh import that
+// changed before anybody approved it simply waits.
+func TestOnlyAnApprovedEntryAsksAgain(t *testing.T) {
+	b := quietBrain(t)
+	home := t.TempDir()
+
+	env := mcpimport.Env{GOOS: "linux", Home: home}
+	b.mcpImports.env = &env
+
+	writeSettings(t, filepath.Join(home, ".config", "Claude", "claude_desktop_config.json"),
+		`{"mcpServers": {"notes": {"command": "npx", "args": ["-y", "notes-mcp@1.0.0"]}}}`)
+
+	fs := connectionsByTitle(b.SystemNow(context.Background()))["notes"]
+	if _, err := b.ImportMCPShown(fs.Key, fs.Print); err != nil {
+		t.Fatal(err)
+	}
+
+	next := importedServer(t, b, "notes")
+	from := *next.From
+	from.Print = "changed"
+	next.From = &from
+	next.Command = append(next.Command, "--more")
+
+	if err := b.Integrations.EntryChanged(next, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if c := connectionsByTitle(b.SystemNow(context.Background()))["notes"]; c.State != ConnWaits || c.Changed {
+		t.Errorf("never approved, said to ask again: %+v", c)
+	}
+}
+
+// A model the owner chose on the Models page is not "quick" because it
+// does the work: quick is only what the program found quick.
+func TestAChosenWorkModelIsNotCalledQuick(t *testing.T) {
+	r := llm.Sizes{Work: "chosen-big", Talk: "small", Quick: "quick", Best: "best"}
+
+	if got := speedOf("chosen-big", r); got != "" {
+		t.Errorf("the chosen model is %q", got)
 	}
 }

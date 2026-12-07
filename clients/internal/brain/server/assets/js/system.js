@@ -248,13 +248,22 @@
         what.appendChild(node('bdi', '', whereWords(c)));
         box.appendChild(what);
 
-        if ((c.settings || []).length) box.appendChild(node('p', 'sys-note', T('sys2.c.settings', { names: c.settings.join(', ') })));
+        // Each setting with its value, as the fingerprint covers it: a value
+        // can change what the command runs. Secrets by name only.
+        if ((c.settings || []).length) {
+            const given = node('p', 'sys-note sys-approve-what');
+            given.dir = 'auto';
+            given.appendChild(node('bdi', '', T('sys2.c.settings', { names: c.settings.join(', ') })));
+            box.appendChild(given);
+        }
+
+        if ((c.secrets || []).length) box.appendChild(node('p', 'sys-note', T('sys2.c.secrets', { names: c.secrets.join(', ') })));
         if (c.remote) box.appendChild(node('p', 'sys-note is-warn', T('sys2.c.leaves')));
 
         const btns = node('div', 'sys-approve-btns');
 
         btns.append(
-            button(T('sys2.c.approveYes'), 'day-btn-fill', () => act(c, 'approve', { agents: ['assistant'], shown: c.shown })),
+            button(T('sys2.c.approveYes'), 'day-btn-fill', () => act(c, 'approve', { agents: c.agents || [], shown: c.shown })),
             button(T('day.cancel'), 'day-btn-link', () => { open.approve = ''; draw(); }),
         );
         box.appendChild(btns);
@@ -524,7 +533,12 @@
 
     const ASKS = ['programs', 'memory', 'reminders'];
     const ASK_WORDS = { programs: 'sys2.q.programs', memory: 'sys2.q.memory', reminders: 'sys2.q.reminders' };
-    const HANDS = { remember: 'sys2.h.remember', reminders: 'sys2.h.reminders', todos: 'sys2.h.todos', tell: 'sys2.h.tell', speak: 'sys2.h.speak', actions: 'sys2.h.actions' };
+    // What a program may do beyond asking, each said as what it does (the
+    // hand-over switches, and permission questions: a yes there lets it act).
+    const HANDS = {
+        remember: 'sys2.h.remember', reminders: 'sys2.h.reminders', todos: 'sys2.h.todos', tell: 'sys2.h.tell', speak: 'sys2.h.speak',
+        actions: 'sys2.h.actions', permissions: 'sys2.h.permissions',
+    };
 
     function claudeWhat() {
         const handing = (outside.subjects || []).filter((s) => s.allowed && HANDS[s.id]).map((s) => T(HANDS[s.id]));

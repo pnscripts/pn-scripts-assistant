@@ -137,7 +137,7 @@ const system = () => ({
     connections: [
         { id: 'files', title: 'Файлове', state: 'works', client: 'Claude Desktop', calls: 48 },
         { id: 'calendar', title: 'Календар', state: 'waits', client: 'Claude Code', changed: true, transport: 'stdio',
-          command: ['npx', '-y', '@example/calendar'], settings: ['CAL_TOKEN'], shown: 'f1', calls: 0 },
+          command: ['npx', '-y', '@example/calendar'], settings: ['NODE_OPTIONS=--require x.js'], secrets: ['CAL_TOKEN'], agents: ['assistant', 'researcher'], shown: 'f1', calls: 0 },
         { id: 'github', title: 'GitHub', state: 'signin', remote: true, calls: 0 },
         { title: 'Postgres', state: 'found', client: 'Cursor', key: 'k1', print: 'p1', remote: true } ],
     models: [ { task: 'talk', where: 'here', speed: 'quick', model: 'qwen3:4b', auto: true, careful: 'qwen3:14b' },
@@ -279,7 +279,7 @@ const rows = (id) => byId[id].querySelectorAll('li').filter((l) => l.parentNode 
 	expect("a group on by a profile", len(out.Groups) == 3 && strings.Contains(out.Groups[0], "3 инструмента · профили „Малък бизнес“, „Счетоводство и данъци“ · ползвано 1 път") &&
 		strings.Contains(out.Groups[0], "включено от профил „Малък бизнес“"), out.Groups)
 	expect("a group on by hand, used", len(out.Groups) == 3 && strings.Contains(out.Groups[1], "ползвано 14 пъти") && strings.Contains(out.Groups[1], "включено от вас"), out.Groups)
-	expect("admin in words", len(out.Groups) == 3 && strings.Contains(out.Groups[2], "първо виждате всяка команда") && !strings.Contains(out.Groups[2], "инструмент"), out.Groups)
+	expect("admin in words", len(out.Groups) == 3 && strings.Contains(out.Groups[2], "системата пита всеки път") && !strings.Contains(out.Groups[2], "инструмент"), out.Groups)
 	expect("switch labels", len(out.GroupSwitches) == 3 && out.GroupSwitches[2] == "Включи Права на администратор" && strings.HasPrefix(out.GroupSwitches[0], "Изключи"), out.GroupSwitches)
 	expect("connections in one state each", len(out.Conns) == 4 &&
 		strings.Contains(out.Conns[0], "● работи") && strings.Contains(out.Conns[0], "внесена от Claude Desktop · ползвано 48 пъти") &&
@@ -289,9 +289,9 @@ const rows = (id) => byId[id].querySelectorAll('li').filter((l) => l.parentNode 
 	expect("models in words", len(out.Models) == 4 && strings.Contains(out.Models[0], "Бърз · на компютъра") &&
 		strings.Contains(out.Models[2], "Anthropic · ваш ключ") && strings.Contains(out.Models[3], "изключено"), out.Models)
 	expect("nothing changes while nothing is handed over", strings.HasSuffix(out.What, "Нищо не променят."), out.What)
-	expect("reminders said once allowed", strings.Contains(out.WhatAfter, "Могат и да оставят: напомняния."), out.WhatAfter)
+	expect("reminders said once allowed", strings.Contains(out.WhatAfter, "Могат също да оставят напомняния.") && !strings.Contains(out.WhatAfter, "Нищо не променят"), out.WhatAfter)
 	expect("approve shows what runs first", out.PostedBeforeYes == 0 && strings.Contains(out.ApproveShows, "npx -y @example/calendar") &&
-		strings.Contains(out.ApproveShows, "CAL_TOKEN"), []any{out.PostedBeforeYes, out.ApproveShows})
+		strings.Contains(out.ApproveShows, "CAL_TOKEN") && strings.Contains(out.ApproveShows, "NODE_OPTIONS=--require x.js"), []any{out.PostedBeforeYes, out.ApproveShows})
 	expect("the plan shown before it is written", out.PostedBeforeWrite == 0 && strings.Contains(out.Plan, "/home/you/.claude.json") &&
 		strings.Contains(out.Plan, "pn-scripts-assistant"), out.Plan)
 	expect("written", strings.Contains(out.ConnectSaid, ".claude.json"), out.ConnectSaid)
@@ -300,7 +300,7 @@ const rows = (id) => byId[id].querySelectorAll('li').filter((l) => l.parentNode 
 	wantPosts := []string{
 		`/api/extras {"id":"admin","on":true}`,
 		`/api/integrations/files/deactivate {}`,
-		`/api/integrations/calendar/approve {"agents":["assistant"],"shown":"f1"}`,
+		`/api/integrations/calendar/approve {"agents":["assistant","researcher"],"shown":"f1"}`,
 		`/api/integrations/import {"key":"k1","print":"p1"}`,
 		`/api/signin/github/begin`,
 		`/api/outside/allow {"subject":"reminders","allowed":true}`,

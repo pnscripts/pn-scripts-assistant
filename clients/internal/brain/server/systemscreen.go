@@ -12,5 +12,20 @@ import "net/http"
  * nothing (desk.go, guard.go).
  */
 func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
-	ok(w, s.brain.SystemNow(r.Context()))
+	screen := s.brain.SystemNow(r.Context())
+
+	/*
+	 * A device elsewhere switches nothing here (guard.go), so it is not
+	 * given what a yes or a bringing in is posted with, nor what a waiting
+	 * connection would run (review of step 8): what is on, and its state.
+	 */
+	if !s.whoIsAsking(r).Here {
+		for i := range screen.Connections {
+			c := &screen.Connections[i]
+			c.Transport, c.URL, c.Command, c.Network, c.Settings, c.Secrets, c.Agents = "", "", nil, false, nil, nil, nil
+			c.Shown, c.Key, c.Print, c.Missing, c.Problem = "", "", "", "", ""
+		}
+	}
+
+	ok(w, screen)
 }

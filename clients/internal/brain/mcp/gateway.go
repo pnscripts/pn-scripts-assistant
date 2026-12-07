@@ -725,7 +725,9 @@ func (g *Gateway) EntryChanged(next Server, secrets map[string]string) error {
 	next.Approved, next.ApprovedAt, next.Active, next.FromCatalogue = false, "", false, false
 	next.Agents, next.ReadOnly, next.Hidden = s.Agents, nil, s.Hidden
 	next.From.GoneSince, next.From.WasActive = "", false
-	next.From.Changed = true
+
+	// Asked about "again" only when there was a yes before.
+	next.From.Changed = s.Approved || s.From.Changed
 
 	if err := g.Book.Put(next); err != nil {
 		return err

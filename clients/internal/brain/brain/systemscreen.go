@@ -106,9 +106,14 @@ type SystemConnection struct {
 	Command   []string `json:"command,omitempty"`
 	Network   bool     `json:"network,omitempty"`
 	Settings  []string `json:"settings,omitempty"`
-	Shown     string   `json:"shown,omitempty"`
-	Key       string   `json:"key,omitempty"`
-	Print     string   `json:"print,omitempty"`
+	Secrets   []string `json:"secrets,omitempty"`
+
+	// Agents are who it is granted to: a new yes keeps them (EntryChanged
+	// keeps them for it).
+	Agents []string `json:"agents,omitempty"`
+	Shown  string   `json:"shown,omitempty"`
+	Key    string   `json:"key,omitempty"`
+	Print  string   `json:"print,omitempty"`
 
 	// Missing is the part it needs, Problem why a found entry cannot be
 	// brought in (mcpimport's word).
@@ -226,7 +231,7 @@ func (b *Brain) systemConnections() []SystemConnection {
 
 		if c.State == ConnWaits {
 			c.Transport, c.URL, c.Command, c.Network, c.Shown = v.Transport, v.URL, v.Command, v.Network, v.Shown
-			c.Settings = settingNames(v.Server)
+			c.Settings, c.Secrets, c.Agents = settingsOf(v.Server), secretNames(v.Server), v.Agents
 		}
 
 		out = append(out, c)
@@ -272,16 +277,26 @@ func connectionState(v mcp.View) string {
 	}
 }
 
-// settingNames are the names of what a server is given: its settings and
-// its secrets, never a value.
-func settingNames(s mcp.Server) []string {
+/*
+ * settingsOf is what a server is given beside its secrets, NAME=value as
+ * the card's fingerprint covers it (Server.Shown): a value can change what
+ * the command runs (NODE_OPTIONS, PYTHONPATH), so it is shown before a yes
+ * (review of step 8). secretNames are the secrets, by name only.
+ */
+func settingsOf(s mcp.Server) []string {
 	var out []string
 
-	for k := range s.Env {
-		out = append(out, k)
+	for k, v := range s.Env {
+		out = append(out, k+"="+v)
 	}
 
-	out = append(out, s.Secrets...)
+	sort.Strings(out)
+
+	return out
+}
+
+func secretNames(s mcp.Server) []string {
+	out := append([]string{}, s.Secrets...)
 
 	if s.Header != "" {
 		out = append(out, s.Header)
@@ -388,9 +403,10 @@ func (b *Brain) pictureModel(on bool) TaskModel {
 		return TaskModel{Task: "pictures", Where: ModelKey, Service: serviceName(paid.ProviderName), Model: paid.Model}
 	}
 
-	// Private mode answers "this computer" without asking whether its
-	// image server runs; the screen asks.
-	if !pictures.Reachable(b.Settings().PicturesURL) {
+	// With privacy open Painter answers "this computer" only when its image
+	// server answered; private mode answers it without asking, so the
+	// screen asks (once either way).
+	if !b.Mode.AllowsProvider("openai") && !pictures.Reachable(b.Settings().PicturesURL) {
 		return TaskModel{Task: "pictures", Where: ModelStopped}
 	}
 
@@ -404,7 +420,7 @@ func speedOf(model string, r llm.Sizes) string {
 		return ""
 	case r.Best != "" && model == r.Best && r.Best != r.Quick:
 		return "careful"
-	case model == r.Quick || model == r.Talk || model == r.Work:
+	case model == r.Quick || model == r.Talk:
 		return "quick"
 	default:
 		return ""
