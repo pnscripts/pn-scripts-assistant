@@ -92,3 +92,12 @@ Cursor's agent when your privacy setting lets the folder leave this computer
 (it sends what it reads to its own service): it also works in a copy, gets
 at most "changes the folder", and what it changed waits for you in the same
 way.
+
+Known limits of the Code page: tests run closed in cannot use a Rust
+toolchain through rustup or a Python through pyenv shims, and cargo cannot
+take its lock in your cargo folder, so such projects' tests fail there; a
+key or certificate kept outside a test folder (certs/dev.key) is left out of
+the copy, and accepting a new file of that name is refused as changed in
+the folder; commands have no limit on processor or memory, and a program a
+command starts in its own session can outlive Cancel; another agent
+follows its own sign-in, not the assistant's rules for commands.
