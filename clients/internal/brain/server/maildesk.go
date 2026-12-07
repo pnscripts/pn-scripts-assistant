@@ -131,13 +131,23 @@ func (s *Server) handleMailMorning(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Switching it on reads the mailbox unasked once a day: the window's
-	// own (brain.Widens). Switching it off is anybody's.
+	/*
+	 * Switching it on reads the mailbox unasked once a day, and makes or
+	 * switches on an automatic task: the window's own, at this computer
+	 * (as /api/routines/), even when the setting already says on and
+	 * another mail routine is off. Switching it off is anybody's.
+	 */
+	if body.On && !s.whoIsAsking(r).Here {
+		atTheComputer(w)
+
+		return
+	}
+
 	before := s.brain.Settings()
 	after := before
 	after.MailMorning = body.On
 
-	if !s.mayWiden(r) && len(brain.Widens(before, after)) > 0 {
+	if body.On && !s.mayWiden(r) && (len(brain.Widens(before, after)) > 0 || !s.brain.MailRoutinesAllOn()) {
 		notTheWindow(w)
 
 		return

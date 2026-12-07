@@ -148,6 +148,7 @@ func TestARunWaitsForTheQuestionBeingAnswered(t *testing.T) {
 func TestHeavyWorkWaitsForTheQuietHours(t *testing.T) {
 	now := time.Date(2026, 12, 7, 15, 30, 0, 0, time.Local)
 	b, ran := routineBrain(t, now)
+	b.routines.started = now.Add(-24 * time.Hour)
 
 	addRoutine(t, b, routines.Learn, routines.Schedule{Repeat: routines.Daily, At: "15:00"}, now.Add(-24*time.Hour))
 	addRoutine(t, b, routines.Mail, routines.Schedule{Repeat: routines.Daily, At: "15:00"}, now.Add(-24*time.Hour))
@@ -378,5 +379,86 @@ func TestTheDayShowsTheNextRunOfEachRoutineThatIsOn(t *testing.T) {
 
 	if found != 1 {
 		t.Fatalf("%d automatic items, want the one that is on", found)
+	}
+}
+
+func TestALateRunWhileTheAssistantRanAndTheComputerWasAwakeSaysBusy(t *testing.T) {
+	now := time.Now()
+	b, _ := routineBrain(t, now)
+	b.routines.started = now.Add(-2 * time.Hour)
+
+	at := now.Add(-30 * time.Minute)
+	if at.Day() != now.Day() {
+		t.Skip("too close to midnight for a daily run half an hour ago")
+	}
+
+	if boot := bootTime(); !boot.IsZero() && boot.After(at) {
+		t.Skip("this computer was switched on less than half an hour ago")
+	}
+
+	addRoutine(t, b, routines.Mail, routines.Schedule{Repeat: routines.Daily, At: at.Format("15:04")}, now.Add(-48*time.Hour))
+
+	b.runDueRoutines(context.Background())
+
+	runs, _ := b.DB.RoutineRuns(1)
+	if len(runs) != 1 || runs[0].Late != routines.LateBusy {
+		t.Fatalf("a run late while nothing slept says %+v", runs)
+	}
+}
+
+func TestARoutineChangedDuringAnotherRunIsJudgedByItsNewSchedule(t *testing.T) {
+	now := time.Now()
+	b, ran := routineBrain(t, now)
+
+	first := addRoutine(t, b, routines.Mail, routines.Schedule{Repeat: routines.Hourly, Every: 1, At: "00:00"}, now.Add(-48*time.Hour))
+	second := addRoutine(t, b, routines.Backup, routines.Schedule{Repeat: routines.Hourly, Every: 1, At: "00:00"}, now.Add(-48*time.Hour))
+
+	clock := now
+	b.routines.now = func() time.Time { return clock }
+	b.routines.work = func(_ context.Context, r routines.Routine, _ int64) routineOutcome {
+		ran.Add(1)
+
+		if r.ID == first.ID {
+			// While the first runs, its person moves the second to once a
+			// day at a time that has not come yet; the first then runs on
+			// past the second's old hour.
+			moved := second
+			moved.Schedule = routines.Schedule{Repeat: routines.Daily, At: now.Add(3 * time.Hour).Format("15:04")}
+
+			if _, err := b.ChangeRoutine(moved); err != nil {
+				t.Error(err)
+			}
+
+			clock = now.Add(90 * time.Minute)
+		}
+
+		return routineOutcome{State: store.RoutineDone}
+	}
+
+	b.runDueRoutines(context.Background())
+
+	if ran.Load() != 1 {
+		t.Fatalf("%d runs: the second ran on the schedule it had before the change", ran.Load())
+	}
+}
+
+func TestARunWhoseTaskParkedItselfSaysWhy(t *testing.T) {
+	now := time.Now()
+	b, _ := routineBrain(t, now)
+
+	taskID, _ := b.DB.NewTask(store.Task{Name: "invoices", Goal: "read", State: store.TaskWorking})
+	b.routines.work = func(context.Context, routines.Routine, int64) routineOutcome {
+		return routineOutcome{State: store.RoutineRunning, TaskID: taskID}
+	}
+
+	addRoutine(t, b, routines.Ask, routines.Schedule{Repeat: routines.Hourly, Every: 1, At: "00:00"}, now.Add(-48*time.Hour))
+	b.runDueRoutines(context.Background())
+
+	b.DB.SetTaskState(taskID, store.TaskWaiting, "the computer was too busy to start it")
+	b.settleRoutineRuns()
+
+	runs, _ := b.DB.RoutineRuns(1)
+	if runs[0].State != store.RoutineWaiting || runs[0].Result != "the computer was too busy to start it" {
+		t.Fatalf("%+v", runs[0])
 	}
 }

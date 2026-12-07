@@ -166,7 +166,9 @@ func (d *DB) Routine(id int64) (routines.Routine, error) {
  * ChangeRoutine writes a routine's name, words, schedule and switch (its
  * kind stays what it was made as). A changed schedule starts counting from
  * now: handled is set to the moment of the change, so moving a daily run
- * from 09:00 to 07:00 at eight does not run it at once for 07:00.
+ * from 09:00 to 07:00 at eight does not run it at once for 07:00. So does
+ * a routine switched on here, as SetRoutineOn: what it missed while off is
+ * not caught up.
  */
 func (d *DB) ChangeRoutine(r routines.Routine, now time.Time) error {
 	schedule, err := json.Marshal(r.Schedule)
@@ -175,8 +177,8 @@ func (d *DB) ChangeRoutine(r routines.Routine, now time.Time) error {
 	}
 
 	res, err := d.sql().Exec(`UPDATE routines SET title = ?, instruction = ?, schedule = ?, enabled = ?,
-		handled = CASE WHEN schedule = ? THEN handled ELSE ? END WHERE id = ?`,
-		d.seal(r.Title), d.seal(r.Instruction), string(schedule), r.On, string(schedule), timeText(now), r.ID)
+		handled = CASE WHEN schedule = ? AND NOT (enabled = 0 AND ?) THEN handled ELSE ? END WHERE id = ?`,
+		d.seal(r.Title), d.seal(r.Instruction), string(schedule), r.On, string(schedule), r.On, timeText(now), r.ID)
 	if err != nil {
 		return err
 	}

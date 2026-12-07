@@ -10,8 +10,8 @@ Press **New task**, give it a name, say in your own words what it should
 do each time, and choose when. Or start from a ready template:
 
 - **Remind me of contract renewals**: once a week it looks through your
-  contracts for ones that end or renew in the next 30 days and asks before
-  it sets a reminder.
+  contracts for ones that end or renew in the next 30 days and sets a
+  reminder a week before each. It changes no document and sends nothing.
 - **Back up the memory every week**: refreshes the copies of the memory in
   the places you chose for them (More sections, Copies). They stay sealed.
 - **Learn the new documents in the folders**: reads what is new in the
@@ -36,7 +36,9 @@ hours, they wait for them.
 ## When the computer was off
 A run the computer missed is caught up once, for the latest time it
 missed, and the record says why it was late: the computer was off, the
-assistant was not running, or the computer was asleep. A run never starts
+assistant was not running, the computer was asleep, the assistant was busy
+with other work (another automatic task among it), it let a question go
+first, or it waited for your quiet hours. A run never starts
 twice, never beside the run before it while that one still works or waits
 for you, and gives way to a question you are asking. Each run has a time
 limit (2 minutes for the mail, 10 for the copies, 30 for the rest).
@@ -52,4 +54,9 @@ done and why, or caught up. The last 30 runs of each task are kept.
   minutes, so a computer that slept catches up within ten minutes of
   waking.
 - Work in your own words gives way to a question only before it starts;
-  once its steps run, they run like any other task.
+  once its steps run, they run like any other task, and like any task it
+  is listed with its words among the tasks, and what it says goes into
+  your latest conversation.
+- A task that parks itself (the computer too busy, its time used up) keeps
+  later runs of the same automatic task from starting until it is started
+  again or stopped from its own view; each skipped run says so.

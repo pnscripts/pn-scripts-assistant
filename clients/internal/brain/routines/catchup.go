@@ -27,13 +27,16 @@ const Grace = 2 * time.Minute
 const (
 	LateOff    = "off"    // the computer was switched on after the run's time
 	LateClosed = "closed" // the assistant was started after it
-	LateAsleep = "asleep" // the computer slept, or the assistant was held up
+	LateAsleep = "asleep" // the computer slept (the engine tells it apart, brain/routines.go)
+	LateBusy   = "busy"   // the assistant was busy with other work, another automatic task among it
 	LateQuiet  = "quiet"  // it waited for the quiet hours (heavy work)
 	LateAsked  = "asked"  // it waited for a question to be answered
 )
 
 // LateKeys are every reason a late run can carry.
-func LateKeys() []string { return []string{LateOff, LateClosed, LateAsleep, LateQuiet, LateAsked} }
+func LateKeys() []string {
+	return []string{LateOff, LateClosed, LateAsleep, LateBusy, LateQuiet, LateAsked}
+}
 
 // Due is the run to take at now, if any: the latest run at or before now
 // that is later than handled and not before made. ok is false when nothing
@@ -53,7 +56,9 @@ func Due(s Schedule, made, handled, now time.Time) (time.Time, bool) {
 
 // Late is why a run due at due and started at now is late, or "" when it
 // is on time. booted is when the computer was switched on (zero when it
-// cannot be told), started when the assistant was.
+// cannot be told), started when the assistant was. LateAsleep here means
+// only "running all along"; the engine says asleep only when it saw the
+// computer sleep, and busy otherwise.
 func Late(due, now, booted, started time.Time) string {
 	if now.Sub(due) <= Grace {
 		return ""

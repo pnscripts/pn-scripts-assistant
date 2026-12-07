@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -62,6 +64,12 @@ type routineState struct {
 	mu      sync.Mutex
 	running int64
 
+	// lastLook is when the engine last looked, by the real clock with its
+	// monotonic reading, so a late run can tell a computer that slept
+	// (the wall clock moved further than the program's own) from an
+	// assistant busy with other work.
+	lastLook time.Time
+
 	// now and work stand in for the clock and the work in tests.
 	now   func() time.Time
 	work  func(ctx context.Context, r routines.Routine, runID int64) routineOutcome
@@ -104,6 +112,15 @@ func (b *Brain) keepRoutines(ctx context.Context) {
 	}
 
 	b.routinesAfterAStart()
+
+	// Not in the first minutes: the program is starting, and a run caught
+	// up then would read mail or folders while everything else loads.
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(SettleBeforeLooking):
+	case <-b.routineWake():
+	}
 
 	for {
 		b.runDueRoutines(ctx)
@@ -148,10 +165,13 @@ func (b *Brain) routinesAfterAStart() {
 		for _, run := range left {
 			if run.TaskID == 0 {
 				b.DB.SetRoutineRunState(run.ID, store.RoutineStopped,
-					"The assistant was closed while it ran.", "Асистентът беше затворен, докато се изпълняваше.", time.Now())
+					"The assistant was closed while it ran.", "Асистентът беше затворен, докато задачата се изпълняваше.", time.Now())
 			}
 		}
 	}
+
+	// The day marker of the summary's loop before it became a routine.
+	os.Remove(filepath.Join(b.Root, "mail-morning"))
 
 	if !b.Settings().MailMorning {
 		return
@@ -170,7 +190,7 @@ func (b *Brain) routinesAfterAStart() {
 
 	t, _ := routines.TemplateByID("mail-summary")
 
-	if _, err := b.DB.AddRoutine(routines.FromTemplate(t, uiLanguageOf(b.Cfg.Language))); err != nil {
+	if _, err := b.DB.AddRoutine(routines.FromTemplate(t, uiLanguageOf(b.Settings().Language))); err != nil {
 		b.Log.Warn("the morning mail summary could not become an automatic task", "error", err)
 	}
 }
@@ -228,6 +248,10 @@ func (b *Brain) runDueRoutines(ctx context.Context) {
 
 	b.settleRoutineRuns()
 
+	previous := b.routines.lastLook
+	b.routines.lastLook = time.Now()
+	slept := sleptSince(previous, b.routines.lastLook)
+
 	list, err := b.DB.Routines()
 	if err != nil {
 		b.Log.Warn("the automatic tasks could not be read", "error", err)
@@ -241,12 +265,25 @@ func (b *Brain) runDueRoutines(ctx context.Context) {
 		}
 
 		if r.On {
-			b.runIfDue(ctx, r)
+			b.runIfDue(ctx, r, slept)
 		}
 	}
 }
 
-func (b *Brain) runIfDue(ctx context.Context, r routines.Routine) {
+/*
+ * sleptSince is whether the computer slept between two looks: the wall
+ * clock moved on further than the program's own clock, which stops while
+ * the computer sleeps. Zero (no look before) is not sleeping.
+ */
+func sleptSince(before, now time.Time) bool {
+	if before.IsZero() {
+		return false
+	}
+
+	return now.Round(0).Sub(before.Round(0))-now.Sub(before) > routines.Grace
+}
+
+func (b *Brain) runIfDue(ctx context.Context, r routines.Routine, slept bool) {
 	now := b.routineNow()
 
 	due, ok := routines.Due(r.Schedule, r.Made, r.Handled, now)
@@ -281,13 +318,31 @@ func (b *Brain) runIfDue(ctx context.Context, r routines.Routine) {
 
 	now = b.routineNow()
 
+	// Read again: it may have been changed, switched off or removed while
+	// the run before it or the question went on.
+	fresh, err := b.DB.Routine(r.ID)
+	if err != nil || !fresh.On {
+		return
+	}
+
+	if due, ok = routines.Due(fresh.Schedule, fresh.Made, fresh.Handled, now); !ok {
+		return
+	}
+
+	r = fresh
+
 	late := routines.Late(due, now, bootTime(), b.routines.started)
 
+	// Running all along: asleep only when the computer was seen to sleep.
+	if late == routines.LateAsleep && !slept {
+		late = routines.LateBusy
+	}
+
 	switch {
-	case late == "":
+	case late == "" || late == routines.LateOff || late == routines.LateClosed:
 	case r.Kind.Heavy() && quiet != "" && !quiethours.OpenNow(quiet, due):
 		late = routines.LateQuiet
-	case asked && now.Sub(due) <= routines.Grace+learning.GiveWayAtMost && late == routines.LateAsleep:
+	case asked && late == routines.LateBusy:
 		late = routines.LateAsked
 	}
 
@@ -331,9 +386,9 @@ func (b *Brain) runIfDue(ctx context.Context, r routines.Routine) {
 		b.DB.SetRoutineRunTask(runID, out.TaskID)
 	}
 
-	if ctx.Err() != nil && out.State != store.RoutineDone {
+	if ctx.Err() != nil && out.State != store.RoutineDone && out.TaskID == 0 {
 		out = routineOutcome{State: store.RoutineStopped, Result: "The assistant was closed while it ran.",
-			ResultBG: "Асистентът беше затворен, докато се изпълняваше.", TaskID: out.TaskID}
+			ResultBG: "Асистентът беше затворен, докато задачата се изпълняваше.", TaskID: out.TaskID}
 	} else if errors.Is(runCtx.Err(), context.DeadlineExceeded) && out.State != store.RoutineDone && out.TaskID == 0 {
 		out = routineOutcome{State: store.RoutineStopped,
 			Result:   fmt.Sprintf("Stopped: it may take at most %d minutes.", int(most.Minutes())),
@@ -396,8 +451,15 @@ func (b *Brain) settleRoutineRuns() {
 		case store.TaskStopped:
 			b.DB.SetRoutineRunState(run.ID, store.RoutineStopped, nonEmptyOr(task.Because, "Stopped."), nonEmptyOr(task.Because, "Спряна."), time.Now())
 		case store.TaskWaiting:
-			if run.State != store.RoutineWaiting {
-				b.DB.SetRoutineRunState(run.ID, store.RoutineWaiting, "", "", time.Now())
+			// Parked for something other than a card (the computer was too
+			// busy, its time ran out): its own reason, said on the run.
+			why := ""
+			if task.Because != tasks.ReasonDecision {
+				why = task.Because
+			}
+
+			if run.State != store.RoutineWaiting || run.Result != why {
+				b.DB.SetRoutineRunState(run.ID, store.RoutineWaiting, why, why, time.Now())
 			}
 		default:
 			if run.State != store.RoutineRunning {
@@ -456,7 +518,7 @@ func (b *Brain) routineMail(ctx context.Context) routineOutcome {
 	en := morningWords("en", len(d.Reply), len(d.Suspicious), len(d.People), len(d.Bulk), waiting, d.Total)
 	bg := morningWords("bg", len(d.Reply), len(d.Suspicious), len(d.People), len(d.Bulk), waiting, d.Total)
 
-	if uiLanguageOf(b.Cfg.Language) == "bg" {
+	if uiLanguageOf(b.Settings().Language) == "bg" {
 		b.sayWhenFinished(bg)
 	} else {
 		b.sayWhenFinished(en)
@@ -496,7 +558,7 @@ func (b *Brain) routineBackup(ctx context.Context) routineOutcome {
 
 	return routineOutcome{State: state,
 		Result:   fmt.Sprintf("Copies refreshed: %d. Drives not plugged in: %d. Could not be written: %d.", fresh, away, failed),
-		ResultBG: fmt.Sprintf("Обновени копия: %d. Непоставени дискове: %d. Неуспешни: %d.", fresh, away, failed)}
+		ResultBG: fmt.Sprintf("Обновени копия: %d. Невключени дискове: %d. Неуспешни: %d.", fresh, away, failed)}
 }
 
 // routineLearn reads the places it looks after until there is nothing new
@@ -551,7 +613,7 @@ func (b *Brain) routineAsk(ctx context.Context, r routines.Routine) routineOutco
 		return routineOutcome{State: store.RoutineFailed, Result: "There is no model to do the work.", ResultBG: "Няма модел, който да свърши работата."}
 	}
 
-	task, started, err := b.Tasks.TakeWith(ctx, b.latestConversation(), r.Instruction, b.Cfg.DefaultProvider, true,
+	task, started, err := b.Tasks.TakeWith(ctx, b.latestConversation(), r.Instruction, b.Settings().DefaultProvider, true,
 		tasks.Taking{Name: r.Title, HowLong: r.Kind.MostTime()})
 	if err != nil {
 		return routineOutcome{State: store.RoutineFailed,
@@ -648,13 +710,32 @@ func (b *Brain) DeleteRoutine(id int64) error {
 func (b *Brain) routinesChanged() {
 	b.wakeRoutines()
 
-	on := b.mailRoutineOn()
+	if b.Settings().MailMorning == b.mailRoutineOn() {
+		return
+	}
 
-	if b.Settings().MailMorning != on {
-		if _, err := b.ChangeConfig(func(cfg *config.Config) { cfg.MailMorning = on }); err != nil {
-			b.Log.Warn("the morning mail setting could not follow the automatic tasks", "error", err)
+	// Decided again under the settings' lock, so two changes at once leave
+	// the setting as the routines are after the later one.
+	if _, err := b.ChangeConfig(func(cfg *config.Config) { cfg.MailMorning = b.mailRoutineOn() }); err != nil {
+		b.Log.Warn("the morning mail setting could not follow the automatic tasks", "error", err)
+	}
+}
+
+// MailRoutinesAllOn is whether every mail routine there is is on (true
+// with none): switching the summary on then changes nothing that was off.
+func (b *Brain) MailRoutinesAllOn() bool {
+	list, err := b.DB.Routines()
+	if err != nil {
+		return false
+	}
+
+	for _, r := range list {
+		if r.Kind == routines.Mail && !r.On {
+			return false
 		}
 	}
+
+	return true
 }
 
 func (b *Brain) mailRoutineOn() bool {

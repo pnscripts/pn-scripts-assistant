@@ -246,3 +246,25 @@ func TestARoutinesWordsAreSealedOnDisk(t *testing.T) {
 		t.Fatalf("the words are readable in %v", found)
 	}
 }
+
+func TestARoutineSwitchedOnThroughAChangeCountsFromThen(t *testing.T) {
+	d := open(t)
+	r, _ := d.AddRoutine(aRoutine("Invoices"))
+	now := time.Now()
+
+	if err := d.SetRoutineOn(r.ID, false, now); err != nil {
+		t.Fatal(err)
+	}
+
+	later := now.Add(3 * time.Hour)
+	on := r
+	on.On = true
+
+	if err := d.ChangeRoutine(on, later); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok, _ := d.ClaimRoutineRun(r.ID, later.Add(-time.Hour), later, RoutineRunning, "", "", ""); ok {
+		t.Fatal("a run from while it was off was caught up after it was switched on through a change")
+	}
+}

@@ -850,7 +850,7 @@
         box.disabled = true;
 
         try {
-            const res = await post('/api/settings/mail-morning', { on: box.checked });
+            const res = await post('/api/settings/mail-morning', { on: box.checked, lang: bg() ? 'bg' : 'en' });
             box.checked = !!res.morning;
             say('mail-said', T(box.checked ? 'mail.morningOn' : 'mail.morningOff'));
         } catch (err) {

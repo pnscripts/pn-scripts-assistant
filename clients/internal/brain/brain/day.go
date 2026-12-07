@@ -11,6 +11,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/caldav"
 	"pn-scripts-assistant/internal/brain/permits"
+	"pn-scripts-assistant/internal/brain/quiethours"
 	"pn-scripts-assistant/internal/brain/risk"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
@@ -309,6 +310,13 @@ func (b *Brain) Day(ctx context.Context, now time.Time, refresh bool) DayView {
 			}
 
 			next := r.Schedule.Next(now)
+
+			// Heavy work held for the quiet hours runs when they open, as
+			// the Automatic tasks screen says.
+			if w, err := quiethours.Parse(b.QuietHours()); err == nil && r.Kind.Heavy() && w.Set() && !next.IsZero() && !w.Contains(next) {
+				next = w.Opens(next)
+			}
+
 			if next.IsZero() || !next.Before(end) {
 				continue
 			}

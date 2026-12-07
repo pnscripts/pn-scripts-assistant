@@ -150,8 +150,8 @@ func Templates() []Template {
 			ID: "contract-renewals", Kind: Ask,
 			Schedule: Schedule{Repeat: Weekly, Days: []int{1}, At: "09:00"},
 			Title:    "Remind me of contract renewals", TitleBG: "Напомни за подновявания на договори",
-			What:   "Looks through your contracts for ones that end or renew in the next 30 days and asks before it sets a reminder.",
-			WhatBG: "Преглежда договорите ви за такива, които изтичат или се подновяват в следващите 30 дни, и пита, преди да запише напомняне.",
+			What:   "Looks through your contracts for ones that end or renew in the next 30 days and sets a reminder a week before each. It changes no document.",
+			WhatBG: "Преглежда договорите ви за такива, които изтичат или се подновяват в следващите 30 дни, и записва напомняне седмица преди всеки. Не променя документи.",
 			Instruction: "Look through my documents for contracts that end, renew or must be cancelled within the next 30 days. " +
 				"For each one, name the contract, the date and what has to be done, and set a reminder a week before that date. " +
 				"Change no document and send nothing.",

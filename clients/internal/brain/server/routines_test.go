@@ -6,6 +6,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/pair"
+	"pn-scripts-assistant/internal/brain/routines"
 )
 
 /*
@@ -148,5 +149,53 @@ func TestTheMailScreenSwitchIsTheMailRoutine(t *testing.T) {
 
 	if list, _ := b.DB.Routines(); len(list) != 1 || list[0].On {
 		t.Fatalf("%+v", list)
+	}
+}
+
+func TestTheMailSwitchTurnsOnNothingFromElsewhere(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	s.Handler()
+
+	code, _, _ := s.paired.Offer(pair.Full)
+	_, token, _ := s.paired.Accept(code, "phone", "192.168.1.9")
+	phone := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
+
+	// The guard lets a device with every right through to the settings;
+	// the handler itself says no to switching on from there.
+
+	if w := askWith(s, "POST", "/api/settings/mail-morning", "192.168.1.9:4000", `{"on":true}`, phone); w.Code != http.StatusForbidden {
+		t.Errorf("a phone switched the morning summary on (%d)", w.Code)
+	}
+
+	if list, _ := s.brain.DB.Routines(); len(list) != 0 {
+		t.Fatalf("a routine was made from a phone: %+v", list)
+	}
+
+	// Switched on in the window, one mail routine switched off by hand,
+	// the setting still on: a program here may not switch it back on.
+	if w := askWith(s, "POST", "/api/settings/mail-morning", here, `{"on":true,"lang":"en"}`, windowKey); w.Code != 200 {
+		t.Fatalf("the window: %d %s", w.Code, w.Body)
+	}
+
+	t2, _ := routines.TemplateByID("mail-summary")
+	extra := routines.FromTemplate(t2, "en")
+	extra.On = false
+
+	if _, err := s.brain.DB.AddRoutine(extra); err != nil {
+		t.Fatal(err)
+	}
+
+	if w := askWith(s, "POST", "/api/settings/mail-morning", here, `{"on":true}`, nil); w.Code != http.StatusForbidden {
+		t.Errorf("a program here switched a mail routine back on (%d)", w.Code)
+	}
+
+	list, _ := s.brain.DB.Routines()
+	if len(list) != 2 || list[1].On {
+		t.Fatalf("%+v", list)
+	}
+
+	// Off is anybody's.
+	if w := askWith(s, "POST", "/api/settings/mail-morning", here, `{"on":false}`, nil); w.Code != 200 {
+		t.Errorf("a program here could not switch it off (%d)", w.Code)
 	}
 }

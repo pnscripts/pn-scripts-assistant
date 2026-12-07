@@ -15,9 +15,10 @@ whenever something visible changed.
   every day, on days of the week, on a day of the month or every few hours.
   Write in your own words what it should do, or start from a ready template
   (contract renewals reminder, a weekly copy of the memory, learning the
-  new documents in the folders, the morning mail summary). Anything that
-  sends, moves or changes something still waits for your approval: the run
-  says *waits for you* with *Approve* and *See*. A run the computer missed
+  new documents in the folders, the morning mail summary). As everywhere
+  else, anything that sends, moves or changes something waits for your
+  approval unless you allowed it without asking: the run says *waits for
+  you* with *Approve* and *See*. A run the computer missed
   is caught up once and says why it was late; a run never starts twice,
   gives way to a question you are asking, and has a time limit. Reading
   folders and work done by a model wait for your quiet hours when you set

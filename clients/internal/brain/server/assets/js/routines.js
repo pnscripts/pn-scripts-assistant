@@ -146,6 +146,7 @@
         off: 'rt.late.off',
         closed: 'rt.late.closed',
         asleep: 'rt.late.asleep',
+        busy: 'rt.late.busy',
         quiet: 'rt.late.quiet',
         asked: 'rt.late.asked',
     };
@@ -168,12 +169,12 @@
         const started = at(run.started);
 
         if (run.late && started && due) {
-            return T('rt.caughtUp', { day: dayOf(started, now), time: clock(started), why: T(LATE[run.late] || 'rt.late.asleep', { time: clock(due) }) });
+            return T('rt.caughtUp', { day: dayOf(started, now), time: clock(started), why: T(LATE[run.late] || 'rt.late.busy', { time: clock(due) }) });
         }
 
         const head = due ? `${dayOf(due, now)} ${clock(due)}` : '';
 
-        if (run.state === 'waiting') return `${head} · ${wantsOf(run)}`;
+        if (run.state === 'waiting') return `${head} · ${(run.waiting || []).length ? wantsOf(run) : (resultOf(run) || wantsOf(run))}`;
         if (run.state === 'running') return `${head} · ${T('rt.runningNow')}`;
 
         // The first part of what came of it; the whole behind Open the result.
@@ -385,14 +386,18 @@
 
             if (open.has(run.id)) li.appendChild(cardsOf(run));
 
-            if (elsewhere || !cards.length) {
+            if (elsewhere || (!cards.length && !resultOf(run))) {
                 li.appendChild(span('day-hint', T(cards.length ? 'rt.atTheComputerCard' : 'rt.inConversation')));
             }
 
             const btns = document.createElement('div');
             btns.className = 'rt-run-btns';
 
-            if (cards.length && !elsewhere) btns.appendChild(button(T('rt.approve'), 'day-btn-fill', () => decideAll(run)));
+            // Approve answers every card of the run, so it is offered once
+            // they can be read: one is said in the line, more after See.
+            if (cards.length && !elsewhere && (cards.length === 1 || open.has(run.id))) {
+                btns.appendChild(button(T(cards.length === 1 ? 'rt.approve' : 'rt.approveAll'), 'day-btn-fill', () => decideAll(run)));
+            }
 
             if (cards.length) {
                 const see = button(T(open.has(run.id) ? 'rt.hide' : 'rt.see'), 'rt-see', () => { toggle(run.id); });
@@ -440,7 +445,7 @@
         drawRuns(last, now);
 
         el('rt-problem').hidden = !last.problem;
-        el('rt-problem').textContent = last.problem ? T('rt.problem', { why: last.problem }) : '';
+        el('rt-problem').textContent = last.problem ? (bg() ? T('rt.problem') : `${T('rt.problem')} ${last.problem}`) : '';
     }
 
     /* ---------- reading, and again while something runs ---------- */
@@ -519,6 +524,8 @@
         el('rt-f-heavy').hidden = !(last && last.heavy && last.heavy[kind] && last.quiet);
         el('rt-f-heavy').textContent = last && last.quiet ? T('rt.f.heavy', { window: last.quiet }) : '';
         el('rt-f-delete').hidden = !r;
+        sure = false;
+        el('rt-f-delete').textContent = T('rt.f.delete');
         drawDays(s.days || [1]);
         showRepeat();
 
@@ -569,10 +576,23 @@
         el('rt-new').focus();
     });
 
+    // Remove asks once more: it takes the record of the runs with it.
+    let sure = false;
+
     el('rt-f-delete').addEventListener('click', () => {
         const r = editing;
 
         if (!r) return;
+
+        if (!sure) {
+            sure = true;
+            el('rt-f-delete').textContent = T('rt.f.deleteSure');
+            say(T('rt.f.deleteWhat', { name: r.title }), '', 'rt-f-said');
+
+            return;
+        }
+
+        sure = false;
 
         act(async () => {
             await post(`/api/routines/${r.id}/delete`);
@@ -626,6 +646,11 @@
     });
     window.addEventListener('pn-decided', () => {
         if (!section.hidden) load();
+    });
+
+    // Back in front while a run was under way: read again, and go on.
+    document.addEventListener && document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !section.hidden && last && underWay(last) && !again) load();
     });
 
     // For the tests in node: the screen's drawing, as it draws.

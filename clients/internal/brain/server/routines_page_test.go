@@ -175,11 +175,12 @@ global.Event = class { constructor(type) { this.type = type; } };
     const runs = byId['rt-runs'].querySelectorAll('li.rt-run');
     out.runs = runs.map((r) => r.textContent);
     out.waitingOnPhone = byId['rt-waiting'].querySelectorAll('li.rt-run').length;
-    // See shows the two cards; Approve answers each through the approvals.
-    runs[0].querySelectorAll('button')[1].click();
+    // Two cards: Approve only once they can be read, after See.
+    out.approveBeforeSee = runs[0].querySelectorAll('.day-btn-fill').length;
+    runs[0].querySelector('.rt-see').click();
     await settle();
     out.seen = byId['rt-runs'].querySelectorAll('li.rt-run')[0].querySelectorAll('.rt-card').map((c) => c.textContent);
-    byId['rt-runs'].querySelectorAll('li.rt-run')[0].querySelectorAll('button')[0].click();
+    byId['rt-runs'].querySelectorAll('li.rt-run')[0].querySelector('.day-btn-fill').click();
     await settle();
     out.said = byId['rt-said'].textContent;
     // Switching the first one off.
@@ -193,6 +194,14 @@ global.Event = class { constructor(type) { this.type = type; } };
     out.daysShown = !byId['rt-f-days-box'].hidden;
     out.chosenDays = byId['rt-f-days'].querySelectorAll('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
     fire(byId['rt-form'], 'submit');
+    await settle();
+    // Remove asks once more before it goes.
+    byId['rt-list'].querySelectorAll('li')[2].querySelector('.rt-change').click();
+    byId['rt-f-delete'].click();
+    await settle();
+    out.deletePostedAtOnce = posted.some((p) => p.includes('/delete'));
+    out.deleteAsks = byId['rt-f-said'].textContent;
+    byId['rt-f-delete'].click();
     await settle();
     // A device elsewhere: nothing to change, the note instead.
     here = false;
@@ -226,7 +235,9 @@ global.Event = class { constructor(type) { this.type = type; } };
 	var out struct {
 		Rows, Switches, Templates, Runs, Seen, Posted, ChosenDays []string
 		Count, Said, FormTitle                                    string
-		WaitingOnPhone, AwayChange                                int
+		WaitingOnPhone, AwayChange, ApproveBeforeSee              int
+		DeletePostedAtOnce                                        bool
+		DeleteAsks                                                string
 		FormOpen, WordsHidden, DaysShown                          bool
 		AwayShown, AwayNew, AwaySwitch                            bool
 	}
@@ -249,7 +260,7 @@ global.Event = class { constructor(type) { this.type = type; } };
 		strings.Contains(out.Rows[1], "в тихите часове"), out.Rows)
 	expect("the routine switched off", len(out.Rows) == 3 && strings.Contains(out.Rows[2], "на 3 часа от 08:00") && strings.Contains(out.Rows[2], "изключена"), out.Rows)
 	expect("the switches", strings.Join(out.Switches, ",") == "true,true,false", out.Switches)
-	expect("the count", out.Count == "Задачи · 2 включени", out.Count)
+	expect("the count", out.Count == "Задачи · включени: 2", out.Count)
 	expect("templates in use are not offered again", len(out.Templates) == 1 && out.Templates[0] == "Резервно копие на паметта всяка седмица", out.Templates)
 	expect("the waiting run", len(out.Runs) == 3 && strings.Contains(out.Runs[0], "чака вас") && strings.Contains(out.Runs[0], "иска одобрение за 2 стъпки"), out.Runs)
 	expect("the done run", len(out.Runs) == 3 && strings.Contains(out.Runs[1], "готово") && strings.Contains(out.Runs[1], "Днес 08:00 · 12 писма"), out.Runs)
@@ -258,6 +269,8 @@ global.Event = class { constructor(type) { this.type = type; } };
 	expect("what waits comes first on a phone", out.WaitingOnPhone == 1, out.WaitingOnPhone)
 	expect("See shows the cards", len(out.Seen) == 2 && strings.Contains(out.Seen[0], "Напомняне") && strings.Contains(out.Seen[0], "може да се върне"), out.Seen)
 	expect("approved", out.Said == "Одобрено. Задачата продължава.", out.Said)
+	expect("no Approve before the cards are seen", out.ApproveBeforeSee == 0, out.ApproveBeforeSee)
+	expect("Remove asks once more", !out.DeletePostedAtOnce && strings.Contains(out.DeleteAsks, "Натиснете отново"), out.DeleteAsks)
 	expect("the template's form", out.FormOpen && out.FormTitle == "Резервно копие на паметта всяка седмица" && out.WordsHidden && out.DaysShown &&
 		strings.Join(out.ChosenDays, ",") == "нд", out)
 	expect("a device elsewhere changes nothing", out.AwayShown && out.AwayNew && out.AwayChange == 0 && out.AwaySwitch, out)
@@ -267,6 +280,7 @@ global.Event = class { constructor(type) { this.type = type; } };
 	for _, want := range []string{
 		"/api/approvals/41/approve", "/api/approvals/42/approve",
 		`/api/routines/1/on {"on":false}`,
+		`/api/routines/3/delete`,
 		`/api/routines/new {"title":"Резервно копие на паметта всяка седмица","instruction":"","schedule":{"repeat":"weekly","at":"20:00","days":[0]},"lang":"bg","template":"memory-backup"}`,
 	} {
 		if !strings.Contains(posted, want) {
