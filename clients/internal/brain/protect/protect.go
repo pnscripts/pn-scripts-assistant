@@ -247,15 +247,56 @@ func keep(in []string, wanted func(string) bool) []string {
 var own struct {
 	mu   sync.RWMutex
 	root string
+
+	// real is the same folder with its links followed, when that is
+	// another path: a file reached through a link is compared by where it
+	// really is (review of ADR 0009 decision 8).
+	real string
 }
 
 // OwnFolder tells the list where the brain keeps itself.
 func OwnFolder(root string) {
+	root = strings.TrimSpace(root)
+
+	real := ""
+	if root != "" {
+		real = strings.TrimRight(normalise(realPath(root)), "/")
+	}
+
 	own.mu.Lock()
 	// Written as paths are compared: lower case, forward slashes (a
 	// Windows folder named with backslashes was never matched).
-	own.root = strings.TrimRight(normalise(strings.TrimSpace(root)), "/")
+	own.root = strings.TrimRight(normalise(root), "/")
+	own.real = real
 	own.mu.Unlock()
+}
+
+/*
+ * realPath is where an absolute path really is, its links followed as far
+ * as the path exists (the rest of it, not made yet, joined on). A relative
+ * path, or one that cannot be read, is given back as it is.
+ */
+func realPath(p string) string {
+	if !filepath.IsAbs(p) {
+		return p
+	}
+
+	rest := ""
+	at := filepath.Clean(p)
+
+	for {
+		if resolved, err := filepath.EvalSymlinks(at); err == nil {
+			return filepath.Join(resolved, rest)
+		}
+
+		parent := filepath.Dir(at)
+		if parent == at {
+			return p
+		}
+
+		rest = filepath.Join(filepath.Base(at), rest)
+		at = parent
+	}
 }
 
 /*
@@ -270,14 +311,51 @@ func OwnFolder(root string) {
  */
 func insideOwnFolder(path string) bool {
 	own.mu.RLock()
-	root := own.root
+	roots := []string{own.root, own.real}
 	own.mu.RUnlock()
 
-	if root == "" || (path != root && !strings.HasPrefix(path, root+"/")) {
+	for _, root := range roots {
+		if root == "" || (path != root && !strings.HasPrefix(path, root+"/")) {
+			continue
+		}
+
+		return !exemptInOwnFolder(strings.TrimPrefix(path, root))
+	}
+
+	return false
+}
+
+/*
+ * exemptInOwnFolder is whether a path inside the brain's folder (given from
+ * just after the folder) is in its knowledge or goals folder, and not in a
+ * project's own settings there (.pn-assistant: which folders and
+ * integrations a goal may use, and what its turns load; review of ADR 0009
+ * decision 8).
+ */
+func exemptInOwnFolder(rest string) bool {
+	if !strings.HasPrefix(rest, "/knowledge/") && !strings.HasPrefix(rest, "/goals/") {
 		return false
 	}
 
-	return !strings.HasPrefix(path, root+"/knowledge/") && !strings.HasPrefix(path, root+"/goals/")
+	return !strings.Contains(rest+"/", "/.pn-assistant/")
+}
+
+/*
+ * linksIntoOwnFolder is whether an absolute path, its links followed, is in
+ * the brain's own folder and not exempt there: a link a goal made in its
+ * folder to the brain's settings opens those settings.
+ */
+func linksIntoOwnFolder(path string) bool {
+	if !filepath.IsAbs(path) {
+		return false
+	}
+
+	real := realPath(path)
+	if real == filepath.Clean(path) {
+		return false
+	}
+
+	return insideOwnFolder(normalise(real))
 }
 
 // chosen is what is in force, which every read goes through.
@@ -349,7 +427,7 @@ func Ask(path string) (Rule, bool) {
 
 		// The brain's own folder, wherever its owner put it, as the path
 		// really goes (cleaned).
-		if r.ID == "brain" && insideOwnFolder(normalised) {
+		if r.ID == "brain" && (insideOwnFolder(normalised) || linksIntoOwnFolder(path)) {
 			return r, true
 		}
 	}

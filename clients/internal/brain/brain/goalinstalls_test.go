@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"pn-scripts-assistant/internal/brain/provision"
+	"pn-scripts-assistant/internal/brain/tasks"
 )
 
 /*
@@ -56,5 +57,60 @@ func TestAPlanNamesWhatItWillInstall(t *testing.T) {
 		if p.ID == "spacekit" && (!strings.Contains(p.Line, "Spacekit") || !strings.Contains(p.Line, "spacekit.example") || !strings.Contains(p.LineBG, "Инсталиране на Spacekit")) {
 			t.Errorf("the line: %+v", p)
 		}
+	}
+}
+
+/*
+ * Goal mode's question at its start is answered on its card, in the window,
+ * and nowhere else: "approve everything waiting" said in a conversation,
+ * which any program here can start and a page read in it can ask for,
+ * would lift a goal's project limit for good (review of this change).
+ */
+func TestTheInstallsCardIsAnsweredOnlyOnTheCard(t *testing.T) {
+	b := goalBrain(t, "", "granted", io.Discard)
+
+	id, err := b.DB.RecordInvocationIn(0, tasks.GoalInstallsTool, `{"recipes":["godot"]}`, "Always asked (installing software): x", "x", "mutating")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listed, err := b.PendingActions()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, item := range listed {
+		if item.ID == id {
+			t.Error("the installs card is offered to decide_waiting")
+		}
+	}
+
+	for _, yes := range []bool{true, false} {
+		if _, err := b.DecideAction(context.Background(), id, yes); err == nil {
+			t.Errorf("decided by number (yes %v)", yes)
+		}
+	}
+
+	if inv, _ := b.DB.Invocation(id); inv == nil || inv.Status != "pending" {
+		t.Errorf("the card was decided: %+v", inv)
+	}
+}
+
+// A card of this name that no goal waits on allows nothing, even said yes
+// to in the window.
+func TestAnInstallsCardNoGoalWaitsOnAllowsNothing(t *testing.T) {
+	b := goalBrain(t, "", "granted", io.Discard)
+
+	id, err := b.DB.RecordInvocationIn(0, tasks.GoalInstallsTool, `{"recipes":["godot"]}`, "x", "x", "mutating")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.Decide(context.Background(), id, true); err == nil {
+		t.Error("a card no goal waits on was said yes to")
+	}
+
+	if inv, _ := b.DB.Invocation(id); inv == nil || inv.Status == "done" {
+		t.Errorf("it counts as allowed: %+v", inv)
 	}
 }

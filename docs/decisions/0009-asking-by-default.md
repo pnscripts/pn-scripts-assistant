@@ -98,7 +98,9 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
    without the window's key (`Server.mayWiden`: the key, or a device
    elsewhere, which reaches the settings only with every right), a post is
    refused whole, before anything changes, when it would widen
-   (`brain.Widens`), and read again under the lock the change is made under:
+   (`brain.Widens`), and read again under the lock the change is made under
+   (if the settings changed between the two looks, privacy kept or closed
+   and the sound may already be applied; nothing that widens is):
    - `goal_mode` switched on: the one consent to work on goals alone.
    - `privacy` opened further (private, research, open): more leaves the
      machine unasked (`Brain.UsePrivacyNoWider`, checked under the lock).
@@ -139,12 +141,22 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
    and a hire's own tools still apply, and a no skips the step with the
    person's words carried forward while the goal goes on without them.
    Nothing is installed by the yes itself; each install still goes through
-   goal mode's checks when its step comes. Found on the way: a goal's folder
+   goal mode's checks when its step comes. The card is answered on the
+   card only: not by `decide_waiting` (a conversation can be started by any
+   program here, and a page read in it can ask for anything), and a card of
+   that name that no goal's step waits on, or that another program put up,
+   allows nothing. The goal's time starts at the answer, not when the card
+   went up (`startsAfterTheAnswer`), so a goal answered the next morning
+   still has its hours. Found on the way: a goal's folder
    sits in the brain's folder (`goals/`), which the brain rule of
    `protect` asks about, so every file a goal wrote was asked about on a
    brain that asks, and reported as high risk work under `everything`. The
    `goals/` folder is now the work, not the brain's secrets, like
-   `knowledge/`: key files and ways back out are still asked about.
+   `knowledge/`: key files, ways back out, a project's own settings in
+   either (`.pn-assistant/`: its folders, integrations and skills) and a
+   link that leads back into the brain's folder (followed as far as it
+   exists, also when the brain's folder is itself reached by a link) are
+   still asked about.
 
 ## Consequences
 

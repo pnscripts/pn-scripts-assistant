@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/store"
 )
@@ -124,11 +125,67 @@ func TestWhatAGoalWasAllowedToInstallReachesItsSpecialists(t *testing.T) {
 	card(goal, `{"recipes":["blender"]}`, store.InvocationDenied)
 	card(other, `{"recipes":["pandoc"]}`, store.InvocationPending)
 
+	// A card of the same name another program put up allows nothing.
+	theirs, err := db.RecordInvocationAskedBy(0, GoalInstallsTool, `{"recipes":["blender"]}`, "s", "s", "mutating", "a program")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	db.LinkInvocationToStep(theirs, goal, 0)
+	db.DecideInvocation(theirs, store.InvocationApproved)
+	db.CompleteInvocation(theirs, store.InvocationDone, "")
+
 	if got := strings.Join(con.InstallsAllowed(child), ","); got != "godot,node" {
 		t.Errorf("the specialist was allowed %q", got)
 	}
 
 	if got := con.InstallsAllowed(other); len(got) != 0 {
 		t.Errorf("a card still waiting allowed %v", got)
+	}
+}
+
+/*
+ * The time a goal has starts when its person answers the card, not when it
+ * was put up: a goal started at night and answered in the morning had its
+ * whole allowance spent waiting, and ended at once (review of this change).
+ */
+func TestAGoalAnsweredLateStillHasItsTime(t *testing.T) {
+	con, db, _ := newConductor(t, nil)
+
+	now := time.Date(2026, 12, 7, 22, 0, 0, 0, time.UTC)
+	con.Now = func() time.Time { return now }
+	con.Agent.GoalMode = func() bool { return true }
+	con.Agent.Unbounded = func() bool { return false }
+	con.PlannedInstalls = func([]string) []PlannedInstall { return []PlannedInstall{{ID: "godot", Line: "Install Godot"}} }
+
+	made, _, err := con.TakeWith(context.Background(), 0, "Make me a game", "", true,
+		Taking{Project: t.TempDir(), Steps: []store.TaskStep{{Instruction: "build it with godot"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	given := made.Deadline.Sub(now)
+
+	waiting, _ := db.PendingInvocations()
+	if len(waiting) != 1 {
+		t.Fatalf("waiting: %+v", waiting)
+	}
+
+	// Answered ten hours later.
+	now = now.Add(10 * time.Hour)
+
+	db.DecideInvocation(waiting[0].ID, store.InvocationApproved)
+	db.CompleteInvocation(waiting[0].ID, store.InvocationDone, "allowed")
+
+	card, _ := db.Invocation(waiting[0].ID)
+
+	if err := con.Resolved(context.Background(), *card); err != nil {
+		t.Fatal(err)
+	}
+
+	task, _ := db.Task(made.ID)
+
+	if want := now.Add(given); !task.Deadline.Equal(want) {
+		t.Errorf("deadline %s after a late answer, want %s (%s from the answer)", task.Deadline, want, given)
 	}
 }

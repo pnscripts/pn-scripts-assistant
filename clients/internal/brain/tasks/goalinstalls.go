@@ -3,6 +3,7 @@ package tasks
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/store"
@@ -47,6 +48,11 @@ type PlannedInstall struct {
 // goalInstalls is what the card's arguments hold.
 type goalInstalls struct {
 	Recipes []string `json:"recipes"`
+
+	// Seconds is the time the goal had left when it was parked on the
+	// card: given again from the answer (startsAfterTheAnswer), so a goal
+	// answered the next morning has not spent it waiting.
+	Seconds int64 `json:"seconds,omitempty"`
 }
 
 /*
@@ -91,10 +97,10 @@ func installsCard(goal string, installs []PlannedInstall) (string, string) {
 	var en, bg strings.Builder
 
 	en.WriteString(agent.AlwaysAsked("installing software"))
-	en.WriteString("„" + goal + "“, worked on alone, will install what it needs before it starts:")
+	en.WriteString("“" + goal + "”, worked on alone, will install what it needs before it starts:")
 
 	bg.WriteString(agent.AlwaysAskedBG("installing software"))
-	bg.WriteString("„" + goal + "“, по която се работи самостоятелно, ще инсталира нужното, преди да започне:")
+	bg.WriteString("Целта „" + goal + "“, по която се работи самостоятелно, ще инсталира нужното, преди да започне:")
 
 	for _, i := range installs {
 		en.WriteString("\n• " + i.Line)
@@ -121,6 +127,10 @@ func (c *Conductor) askForInstalls(task *store.Task, installs []PlannedInstall) 
 
 	for _, i := range installs {
 		asked.Recipes = append(asked.Recipes, i.ID)
+	}
+
+	if !task.Deadline.IsZero() {
+		asked.Seconds = int64(task.Deadline.Sub(c.now()) / time.Second)
 	}
 
 	args, err := json.Marshal(asked)
@@ -197,4 +207,27 @@ func (c *Conductor) InstallsAllowed(taskID int64) []string {
 	}
 
 	return out
+}
+
+/*
+ * startsAfterTheAnswer gives a goal parked on its installs card the time it
+ * had when it was parked, from now: its allowance runs while it works, not
+ * while it waits for its person.
+ */
+func (c *Conductor) startsAfterTheAnswer(task *store.Task, card store.Invocation) {
+	var asked goalInstalls
+
+	if json.Unmarshal([]byte(card.Arguments), &asked) != nil || asked.Seconds <= 0 {
+		return
+	}
+
+	deadline := c.now().Add(time.Duration(asked.Seconds) * time.Second)
+
+	if err := c.DB.SetTaskDeadline(task.ID, deadline); err != nil {
+		c.Log.Warn("could not give a goal its time again after its question", "task", task.ID, "error", err)
+
+		return
+	}
+
+	task.Deadline = deadline
 }

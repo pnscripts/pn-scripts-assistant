@@ -2,6 +2,7 @@ package brain
 
 import (
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 
@@ -72,6 +73,22 @@ func IsGoalInstalls(inv store.Invocation) bool { return inv.Tool == tasks.GoalIn
  * checks when its step comes. Either answer lets the goal carry on.
  */
 func (b *Brain) decideGoalInstalls(inv store.Invocation, approve bool, on string) (store.Invocation, error) {
+	/*
+	 * Only the conductor's own card, waiting on the first step of its goal:
+	 * a card of this name from anywhere else (another program's, or one no
+	 * goal waits on) allows nothing, whatever the answer.
+	 */
+	step, err := b.DB.StepWaitingOn(inv.ID)
+	if approve && (err != nil || step == nil || inv.AskedBy != "") {
+		inv.Status, inv.Result = store.InvocationFailed, "not a question of a goal, so nothing is allowed"
+
+		if err := b.DB.CompleteInvocation(inv.ID, inv.Status, inv.Result); err != nil {
+			return inv, err
+		}
+
+		return inv, errors.New(inv.Result)
+	}
+
 	if approve {
 		var allowed struct {
 			Recipes []string `json:"recipes"`

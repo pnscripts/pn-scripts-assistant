@@ -34,6 +34,12 @@ func (b *Brain) PendingActions() ([]tools.QueueItem, error) {
 			continue
 		}
 
+		// Nor goal mode's question at its start: a yes there lifts a
+		// goal's project limit for what it installs (goalinstalls.go).
+		if IsGoalInstalls(row) {
+			continue
+		}
+
 		// Nor is anything else another program asked for: a conversation
 		// can be started by any program on this computer, the asking one
 		// included, and only the card is the window's alone (server/desk.go).
@@ -51,6 +57,11 @@ func (b *Brain) PendingActions() ([]tools.QueueItem, error) {
 
 	return out, nil
 }
+
+// errInstallsOnTheCard is said to anything but the card that tries to
+// answer goal mode's question at its start: a conversation can be started
+// by any program here, and a page read in it can ask for anything.
+var errInstallsOnTheCard = errors.New("what a goal will install is answered on its card in the assistant's window")
 
 // errAskedOnTheCard is said to anything but the card that tries to answer
 // what another program asked for.
@@ -86,6 +97,8 @@ func (b *Brain) DecideAction(ctx context.Context, id int64, approve bool) (strin
 		return "", errPermitOnTheCard
 	} else if err == nil && waiting != nil && waiting.AskedBy != "" {
 		return "", errAskedOnTheCard
+	} else if err == nil && waiting != nil && IsGoalInstalls(*waiting) {
+		return "", errInstallsOnTheCard
 	}
 
 	invocation, err := b.Decide(ctx, id, approve)

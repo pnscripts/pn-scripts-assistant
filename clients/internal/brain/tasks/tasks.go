@@ -2096,6 +2096,11 @@ func (c *Conductor) Resolved(ctx context.Context, invocation store.Invocation) e
 		return err
 	}
 
+	// Goal mode's question at its start: its time starts at the answer.
+	if invocation.Tool == GoalInstallsTool {
+		c.startsAfterTheAnswer(task, invocation)
+	}
+
 	if err := c.DB.SetTaskState(task.ID, store.TaskWorking, ""); err != nil {
 		return err
 	}

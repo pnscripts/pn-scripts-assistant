@@ -505,6 +505,13 @@ func nullText(s string) any {
 
 // SetTaskJob records the background handle, so Stop in the interface reaches
 // the goroutine actually doing the work.
+// SetTaskDeadline moves when a task's time is up.
+func (d *DB) SetTaskDeadline(id int64, deadline time.Time) error {
+	_, err := d.sql().Exec(`UPDATE tasks SET deadline = ? WHERE id = ?`, asText(deadline), id)
+
+	return err
+}
+
 func (d *DB) SetTaskJob(id, jobID int64) error {
 	_, err := d.sql().Exec(`UPDATE tasks SET job_id = ? WHERE id = ?`, jobID, id)
 
@@ -798,7 +805,9 @@ func (d *DB) SetStepModelWhy(id int64, why string) error {
  */
 func (d *DB) ArgumentsOfDone(taskID int64, tool string) ([]string, error) {
 	rows, err := d.sql().Query(
-		`SELECT arguments FROM tool_invocations WHERE task_id = ? AND tool = ? AND status = ? ORDER BY id`,
+		`SELECT arguments FROM tool_invocations
+		 WHERE task_id = ? AND tool = ? AND status = ? AND COALESCE(asked_by, '') = ''
+		 ORDER BY id`,
 		taskID, tool, InvocationDone)
 	if err != nil {
 		return nil, err

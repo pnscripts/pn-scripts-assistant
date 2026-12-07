@@ -2519,7 +2519,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	 * anything is changed, so a post refused for one field changes none:
 	 * the sound below is rerouted at once, not at the save. Every other
 	 * field, and the same fields sent back as they are, stay open to
-	 * programs on this computer as before.
+	 * programs on this computer as before. Only when the settings change
+	 * underneath it between this look and the save does the locked check
+	 * below refuse after privacy (kept or closed only) and the sound were
+	 * already applied: never anything that widens.
 	 */
 	window := s.mayWiden(r)
 
@@ -2631,6 +2634,8 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 
 		// Read again under the lock the change is made under: a field
 		// that was not widened when it was looked at above may be by now.
+		// Privacy is not among them here: it was set above, and only
+		// through UsePrivacyNoWider when this is not the window.
 		if !window && len(brain.Widens(before, *cfg)) > 0 {
 			return brain.ErrWidensFreedom
 		}
