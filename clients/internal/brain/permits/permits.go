@@ -21,6 +21,7 @@ package permits
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -318,6 +319,86 @@ func (b *Book) RememberFor(who, tool string, answer Answer, why string) error {
 	b.mu.Unlock()
 
 	return b.save()
+}
+
+// ErrWidens is a standing decision refused because it would let more be
+// done without asking than the one in force.
+var ErrWidens = errors.New("that decision lets more be done without asking")
+
+/*
+ * Narrow records a standing decision only when it does not widen what runs
+ * without asking: a never, or a yes taken back to asking. A yes, and asking
+ * again about what is refused (which lifts the never), return ErrWidens
+ * with nothing changed. Read and written under one lock, so a decision the
+ * window gives meanwhile is not undone by a look taken before it.
+ */
+func (b *Book) Narrow(tool string, answer Answer, why string) error {
+	if tool == "" {
+		return fmt.Errorf("which capability?")
+	}
+
+	b.mu.Lock()
+
+	at := key("", tool)
+	now, decided := b.standing[at]
+
+	switch answer {
+	case Refuse:
+		b.standing[at] = Grant{Tool: tool, Answer: Refuse, Given: time.Now().UTC(), Why: strings.TrimSpace(why)}
+
+	case Ask:
+		if decided && now.Answer == Refuse {
+			b.mu.Unlock()
+
+			return ErrWidens
+		}
+
+		delete(b.standing, at)
+		delete(b.session, at)
+
+	case Allow:
+		// The yes it has already is left as it is; any other is a new one.
+		if !decided || now.Answer != Allow {
+			b.mu.Unlock()
+
+			return ErrWidens
+		}
+
+		b.mu.Unlock()
+
+		return nil
+
+	default:
+		b.mu.Unlock()
+
+		return fmt.Errorf("a standing decision is allow, refuse or ask, not %q", answer)
+	}
+
+	b.mu.Unlock()
+
+	return b.save()
+}
+
+/*
+ * AsksLess is whether one setting lets more run without asking than
+ * another: ask, granted, important, everything, in that order. A word this
+ * program does not know reads as ask, the careful reading, as everywhere.
+ */
+func AsksLess(after, before Freedom) bool {
+	return rank(after) > rank(before)
+}
+
+func rank(f Freedom) int {
+	switch f {
+	case WhatIveAllowed:
+		return 1
+	case OnlyWhatMatters:
+		return 2
+	case Everything:
+		return 3
+	default:
+		return 0
+	}
 }
 
 // ForThisRun allows a capability until the program stops. Never written down.

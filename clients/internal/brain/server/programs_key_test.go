@@ -309,6 +309,33 @@ func TestAStandingYesOnACardIsNotGivenFromElsewhere(t *testing.T) {
 		t.Errorf("the card should still wait and nothing should have run: %+v (%v), ran %d", inv, err, ran)
 	}
 
+	// A card about no program, and one about a program that is gone since:
+	// this once from elsewhere too, so no "Always" of any kind is offered.
+	if _, err := db.RecordInvocation(0, "write_file", `{}`, "Create a file", "mutating"); err != nil {
+		t.Fatal(err)
+	}
+
+	for from, set := range map[string]func(*http.Request){here: nil, "192.168.1.10:4000": tablet} {
+		w := ask(s, "GET", "/api/approvals", from, set)
+
+		var cards []struct {
+			Tool     string `json:"tool"`
+			ThisOnce bool   `json:"this_once"`
+		}
+
+		json.Unmarshal(w.Body.Bytes(), &cards)
+
+		for _, c := range cards {
+			if c.ThisOnce != (from != here) {
+				t.Errorf("read from %s, the card for %s says this once = %v", from, c.Tool, c.ThisOnce)
+			}
+		}
+
+		if len(cards) != 2 {
+			t.Errorf("read from %s: %d cards", from, len(cards))
+		}
+	}
+
 	// This once is still the device's to give, as before.
 	if w := ask(s, "POST", "/api/approvals/"+itoa(id)+"/approve", "192.168.1.10:4000", tablet); w.Code != http.StatusOK || ran != 1 {
 		t.Errorf("a device with every right could not approve the assistant's own card once (%d), ran %d: %s", w.Code, ran, w.Body.String())
@@ -459,10 +486,13 @@ const P = window.pnPrograms;
 const notWindow = { error: 'x', desk: 'not the window' };
 const standing = { error: 'x', desk: 'always at the computer' };
 const about = { id: 3, tool: 'use_program', summary: 'Demo: Start demo', program: { kind: 'deb', id: 'demo', name: 'Demo', verb: 'start', version: '1.0', always: true } };
+const noProgram = { id: 4, tool: 'write_file', summary: 'Create a file' };
 const atTheWindow = P.approvalChoices(about, 'use_program');
 const onADevice = P.approvalChoices(Object.assign({}, about, { this_once: true, program: Object.assign({}, about.program, { always: false }) }), 'use_program');
 process.stdout.write(JSON.stringify({
     windowOffers: String(atTheWindow.approve && atTheWindow.reject && Boolean(atTheWindow.forProgram) && Boolean(atTheWindow.anyProgram)),
+    plainWindow: String(Boolean(P.approvalChoices(noProgram, 'write_file').anyProgram)),
+    plainDevice: String(P.approvalChoices(Object.assign({}, noProgram, { this_once: true }), 'write_file').anyProgram === null),
     deviceOffers: String(onADevice.approve && onADevice.reject && onADevice.forProgram === null && onADevice.anyProgram === null),
     standingKnown: String(window.pnDesk.alwaysAtTheComputer(403, standing) && !window.pnDesk.alwaysAtTheComputer(403, notWindow)
         && !window.pnDesk.alwaysAtTheComputer(200, standing) && !window.pnDesk.refused(403, standing) && !window.pnDesk.atTheComputer(403, standing)),
@@ -483,14 +513,14 @@ process.stdout.write(JSON.stringify({
 			"permitFailed": "was not saved", "notFound": "was not saved",
 			"resumeWindow": "assistant’s own window", "resumePhone": "not from a phone",
 			"standingKnown": "true", "standingSaid": "approve it this once",
-			"windowOffers": "true", "deviceOffers": "true",
+			"windowOffers": "true", "deviceOffers": "true", "plainWindow": "true", "plainDevice": "true",
 		},
 		"bg-BG": {
 			"permitWindow": "собствения прозорец на асистента", "permitPhone": "не от телефон", "permitNoBody": "не от телефон",
 			"permitFailed": "не беше запазено", "notFound": "не беше запазено",
 			"resumeWindow": "собствения прозорец на асистента", "resumePhone": "не от телефон",
 			"standingKnown": "true", "standingSaid": "одобрите само този път",
-			"windowOffers": "true", "deviceOffers": "true",
+			"windowOffers": "true", "deviceOffers": "true", "plainWindow": "true", "plainDevice": "true",
 		},
 	} {
 		out, err := exec.Command("node", filepath.Join(dir, "run.js"), dir, language).CombinedOutput()
@@ -517,6 +547,10 @@ process.stdout.write(JSON.stringify({
 		if strings.Contains(js, old) {
 			t.Errorf("programs.js still says the phone's refusal for every 403: %s", old)
 		}
+	}
+
+	if console := readAsset(t, filepath.Join("js", "console.js")); !strings.Contains(console, "|| item.this_once ? null") {
+		t.Error("console.js offers Always on a card answered this once when programs.js is missing")
 	}
 
 	if console := readAsset(t, filepath.Join("js", "console.js")); !strings.Contains(console, "pnDesk.alwaysAtTheComputer(res.status, data)") ||

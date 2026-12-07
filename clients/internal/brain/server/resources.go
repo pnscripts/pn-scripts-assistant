@@ -33,6 +33,19 @@ func (s *Server) handleResources(w http.ResponseWriter, r *http.Request) {
 
 // handlePolicy saves the owner's policy — a decision, so from the desk only.
 func (s *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
+	/*
+	 * What may be installed and spent without asking is set in the window
+	 * (ADR 0009, decisions 7 and 10). The policy is one document with no
+	 * cheap reading of "less" and "more" (an order, lists, thresholds), so
+	 * a device elsewhere changes none of it, narrowing included; it reads
+	 * it as before.
+	 */
+	if !s.whoIsAsking(r).Here {
+		notTheWindow(w)
+
+		return
+	}
+
 	var p orchestrator.Policy
 
 	if !decode(w, r, &p) {

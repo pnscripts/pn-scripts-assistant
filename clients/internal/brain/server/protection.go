@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"pn-scripts-assistant/internal/brain/protect"
 )
@@ -72,6 +73,19 @@ func (s *Server) handleSetProtection(w http.ResponseWriter, r *http.Request) {
 		chosen.Allowed = *body.Learned
 	}
 
+	/*
+	 * From a device elsewhere only what tightens (ADR 0009, decision 10):
+	 * a rule switched back on, a path of its person's added, an exception
+	 * taken back. A rule switched off, a path taken out or a file told to
+	 * be fine lets more run with nobody asked, and is the window's. The
+	 * whole post is refused, so nothing of it is half saved.
+	 */
+	if !s.whoIsAsking(r).Here && loosens(protect.InForce(), chosen) {
+		notTheWindow(w)
+
+		return
+	}
+
 	if err := protect.Save(s.brain.Root, chosen); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 
@@ -82,4 +96,27 @@ func (s *Server) handleSetProtection(w http.ResponseWriter, r *http.Request) {
 		"switched off", len(chosen.Off), "yours", len(chosen.Extra), "allowed", len(chosen.Allowed))
 
 	s.handleProtection(w, r)
+}
+
+// loosens is whether the protection after a change asks about less than
+// before: a rule more is off, a path of the person's is gone, or a file
+// more is told to be fine.
+func loosens(before, after protect.Choices) bool {
+	return adds(before.Off, after.Off) || adds(after.Extra, before.Extra) || adds(before.Allowed, after.Allowed)
+}
+
+// adds is whether the second list holds something the first does not.
+func adds(first, second []string) bool {
+	have := make(map[string]bool, len(first))
+	for _, v := range first {
+		have[strings.TrimSpace(v)] = true
+	}
+
+	for _, v := range second {
+		if v = strings.TrimSpace(v); v != "" && !have[v] {
+			return true
+		}
+	}
+
+	return false
 }

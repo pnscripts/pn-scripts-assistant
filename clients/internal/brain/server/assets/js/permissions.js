@@ -45,6 +45,9 @@
      */
     const T = (key, vars) => (window.pnT ? window.pnT(key, vars) : key);
 
+    // Whether this page is read on a device elsewhere, which only narrows.
+    let narrowOnly = false;
+
     // What each setting means, in the page's language. Kept in step with
     // permits.Means, which the server sends after a change in English.
     const LEVELS = ['ask', 'granted', 'important', 'everything'];
@@ -134,6 +137,23 @@
             freedom.value = data.freedom || 'ask';
         }
 
+        /*
+         * On a device elsewhere only what narrows is offered (the server
+         * says so, and refuses the rest): the settings that ask less than
+         * the one in use cannot be chosen, and looking things up online
+         * cannot be switched on. They are given in the assistant's own
+         * window.
+         */
+        narrowOnly = data.narrow_only === true;
+
+        if (freedom) {
+            const now = LEVELS.indexOf(data.freedom || 'ask');
+
+            for (const option of freedom.options) {
+                option.disabled = narrowOnly && LEVELS.indexOf(option.value) > now;
+            }
+        }
+
         const summary = el('freedom-summary');
 
         if (summary) summary.textContent = means(data.freedom);
@@ -155,6 +175,8 @@
         if (lookingUp && document.activeElement !== lookingUp) {
             lookingUp.checked = data.look_online !== false;
         }
+
+        if (lookingUp) lookingUp.disabled = narrowOnly && data.look_online === false;
 
         const note = el('permissions-privacy-note');
 
@@ -317,6 +339,15 @@
         }
 
         choice.value = c.decision;
+
+        // On a device elsewhere: no standing yes, and a never stays (the
+        // window gives the first and lifts the second).
+        if (narrowOnly) {
+            for (const option of choice.options) {
+                option.disabled = (option.value === 'allow' && c.decision !== 'allow')
+                    || (option.value === 'ask' && c.decision === 'refuse');
+            }
+        }
 
         choice.onchange = async () => {
             try {

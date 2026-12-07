@@ -190,20 +190,69 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
      (`alwaysAtTheComputer`, said by the page as `desk.alwaysHere`), and
      the card a device reads offers no standing answer, neither this one
      nor the wider „Винаги, за всяка програма“ in its place
-     (`ApprovalCard.ForADeviceElsewhere`, `this_once`). Approve and
-     reject, this once, stay the device's.
-   Left as it was, and open: the tool-wide „Винаги“ and how much it asks
-   (`/api/permissions/`) need the window's key from this computer
-   (decision 6), but `atTheDeskOnly` keeps them only from a device with
-   fewer rights; a device paired with every right still posts them, as it
-   posts the settings. Whether "every right" should go on meaning that is
-   the owner's to decide, not this change's.
+     (`ApprovalCard.ForADeviceElsewhere`, `this_once`, set on every card
+     since decision 10). Approve and reject, this once, stay the device's.
    The prefix `/api/programs/` is in `fromTheWindowOnly`, so a post added
    under it later is the window's until decided; the two routes are named
    in `onThisComputerOnly`; `TestEveryPostAboutProgramsIsDecided` reads
    the routes from `server.go` and fails on one nobody decided. The page
    says the window's refusal with `desk.notHere` and a device's with the
    words it had.
+10. **Only the window widens** (the owner's decision of 07.12.2026, „Само
+   от прозореца“; same branch). Until now "the window's own" meant: from
+   this computer, with the key. A device paired with every right was let
+   through to the same routes by its token, so from elsewhere it could
+   give a tool a standing yes, set the assistant to act without asking,
+   switch a protection rule off, switch goal mode on or open privacy.
+   Now a device elsewhere, whatever its rights, narrows only. A program on
+   this computer without the key is refused as before (whole routes under
+   `fromTheWindowOnly`, the settings field by field). Route by route and
+   answer by answer, for a device elsewhere:
+   - `/api/permissions/decide`: `refuse` (a never) is taken, over a yes
+     too; `ask` is taken when it takes a yes back or changes nothing;
+     `allow`, and `ask` on what is refused (it lifts the never), are
+     refused. Read and written under one lock (`permits.Book.Narrow`).
+   - `/api/permissions/freedom`: only toward asking more, in the order
+     `ask`, `granted`, `important`, `everything` (`permits.AsksLess`,
+     `Brain.UseFreedomNoWider`, checked under the settings lock). The same
+     level sent back is not refused.
+   - `/api/permissions/look-online`: off is taken; on, while it is off,
+     is refused (it asks public servers unasked).
+   - `/api/permissions/asking-notice`: taken; it ends a notice and changes
+     nothing else.
+   - `/api/settings` and `/api/settings/mail-morning`: the fields of
+     decision 7 (`brain.Widens`) are refused when they would widen
+     (`Server.mayWiden` is the window's key at this computer and nothing
+     else now); every other field, and narrowing, as before.
+   - `/api/protection`: a rule switched back on, a path added, an
+     exception taken back are taken; a rule switched off, a path taken out
+     or a file told to be fine refuse the whole post (`loosens`).
+   - `/api/resources/policy`: refused whole. The policy is one document
+     (an order, lists, thresholds, a budget) with no cheap reading of less
+     and more, so a device changes none of it, narrowing included, and
+     reads it as before. This is the one place where narrowing from a
+     device is not possible.
+   - `/api/approvals/{id}/approve|deny`: the assistant's own card, this
+     once, as before. `always-program`: decision 9. Every card a device
+     reads is marked `this_once`, so its page offers no „Винаги“ of either
+     kind.
+   - `/api/programs/permit` stays as decision 9 made it: the window's
+     for every answer, `never` included. Whoever is away and wants less
+     done with other programs has `/api/programs/stop`.
+   - Already at this computer only: `/api/extras`, `/api/profiles`,
+     `/api/integrations/`, `/api/signin/`, `/api/routines/`,
+     `/api/outside/allow`, the actions and connecting a program.
+   The refusal is the one the pages already say (`desk: "not the window"`,
+   `desk.notHere`). `GET /api/permissions` says `narrow_only` to a device
+   and the Permissions page then disables the choices that would be
+   refused (a yes, lifting a never, a setting that asks less, looking
+   online switched on).
+   Not weighed here, and still a device's with every right, as before:
+   pairing another device and the reach (`/api/pair/offer`, `/api/reach`,
+   `/api/tunnel`), rules, skills, what a specialist may use, goals, the
+   mailbox and its servers, model keys and which model answers, the
+   places it learns from. Each can let more happen in some way; none sets
+   what is asked. They are listed so the next decision has the list.
 
 ## Consequences
 

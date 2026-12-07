@@ -39,6 +39,14 @@ whenever something visible changed.
   for this program* on a waiting card is the window's too: a paired device
   approves or rejects this once. *Stop using other programs* stays one
   press for anything here and for any paired device (ADR 0009).
+- **Safety: only the window lets it do more.** A phone or tablet paired
+  with every right could give a tool a standing yes, set the assistant to
+  act without asking, switch a protection rule off, switch goal mode on or
+  open privacy. Now these are given in the assistant's own window only. A
+  paired device still narrows: a never, a yes taken back, asking more, a
+  protection rule switched on, Stop, and approve or reject of a waiting
+  card, this once. Its pages no longer offer the choices that would be
+  refused (ADR 0009).
 - **Automatic tasks.** A new section for work that repeats by itself:
   every day, on days of the week, on a day of the month or every few hours.
   Write in your own words what it should do, or start from a ready template

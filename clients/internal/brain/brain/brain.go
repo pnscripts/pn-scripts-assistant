@@ -3293,6 +3293,21 @@ func (b *Brain) Unbounded() bool {
  * it, including a web page it was told to read, can ask.
  */
 func (b *Brain) UseFreedom(level string) (permits.Freedom, error) {
+	return b.useFreedom(level, true)
+}
+
+/*
+ * UseFreedomNoWider is UseFreedom for a caller that may only make it ask
+ * more (a device elsewhere; ADR 0009, decision 10): a level that asks less
+ * than the one in use, read under the lock the change is made under, is
+ * refused with ErrWidensFreedom and nothing is changed. The same level
+ * sent back changes nothing and is not refused.
+ */
+func (b *Brain) UseFreedomNoWider(level string) (permits.Freedom, error) {
+	return b.useFreedom(level, false)
+}
+
+func (b *Brain) useFreedom(level string, mayWiden bool) (permits.Freedom, error) {
 	f := permits.Freedom(strings.TrimSpace(strings.ToLower(level)))
 
 	if !permits.Known(f) {
@@ -3314,11 +3329,21 @@ func (b *Brain) UseFreedom(level string) (permits.Freedom, error) {
 	 * it (ADR 0009), and the notice of the upgrade is over: they have seen
 	 * the setting it was about.
 	 */
-	cfg, err := b.ChangeConfig(func(cfg *config.Config) {
+	cfg, err := b.ChangeConfigChecked(func(cfg *config.Config) error {
+		if !mayWiden && permits.AsksLess(f, permits.Freedom(cfg.Freedom)) {
+			return ErrWidensFreedom
+		}
+
 		cfg.Freedom = string(f)
 		cfg.FreedomChosen = true
 		cfg.AskingChanged = false
+
+		return nil
 	})
+	if errors.Is(err, ErrWidensFreedom) {
+		return b.Freedom(), err
+	}
+
 	if err != nil {
 		return b.Freedom(), fmt.Errorf("could not write it down: %w", err)
 	}

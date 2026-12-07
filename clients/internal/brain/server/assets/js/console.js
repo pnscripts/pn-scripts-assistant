@@ -1580,7 +1580,7 @@ async function refreshApprovals() {
         const offer = window.pnPrograms && window.pnPrograms.approvalChoices
             ? window.pnPrograms.approvalChoices(item, toolName)
             : { approve: true, forProgram: null, note: '',
-                anyProgram: /^Always asked/.test(item.summary || '') ? null
+                anyProgram: /^Always asked/.test(item.summary || '') || item.this_once ? null
                     : { label: words('cc.always'), title: words('cc.alwaysTitle', { tool: toolName }) } };
 
         const buttons = [];

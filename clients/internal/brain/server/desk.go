@@ -378,15 +378,13 @@ func takesAwayOnly(path string) bool {
 /*
  * mayWiden is whether a request may change a setting that lets the
  * assistant do more without asking (brain.Widens): the window, by its key,
- * or a device elsewhere, which the guard let through to the settings only
- * with every right. A program on this computer without the key may not.
+ * and nobody else. A program on this computer without the key may not, and
+ * since the owner's decision of 07.12.2026 („Само от прозореца“; ADR 0009,
+ * decision 10) neither may a device elsewhere, whatever its rights: it
+ * narrows only.
  */
 func (s *Server) mayWiden(r *http.Request) bool {
-	if !s.whoIsAsking(r).Here {
-		return true
-	}
-
-	return s.desk.holds(r.Header.Get(DeskHeader))
+	return s.whoIsAsking(r).Here && s.desk.holds(r.Header.Get(DeskHeader))
 }
 
 // notTheWindow is the refusal, with a word the page can say in its own
