@@ -1242,6 +1242,7 @@
         'sys2.c.cannot': ['cannot be brought in as it is written there', 'не може да се внесе така, както е записана'],
         'sys2.c.goneThere': ['no longer there, so not used', 'вече я няма там и не се ползва'],
         'sys2.c.needsPart': ['needs {part} installed', 'трябва да се инсталира {part}'],
+        'sys2.c.needsAPart': ['needs a part installed at the computer', 'трябва да се инсталира част на компютъра'],
         'sys2.c.stoppedNow': ['switched off', 'изключена'],
         'sys2.c.stop': ['Stop {name}', 'Спри {name}'],
         'sys2.c.start': ['Start {name}', 'Пусни {name}'],

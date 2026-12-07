@@ -219,7 +219,10 @@
             unusable: 'sys2.c.cannot', gone: 'sys2.c.goneThere', missing: 'sys2.c.needsPart', stopped: 'sys2.c.stoppedNow',
         }[c.state];
 
-        if (why) parts.push(T(why, { part: c.missing || '' }));
+        // The part by name where it is known (the window); a device
+        // elsewhere is told only that one is missing.
+        if (why === 'sys2.c.needsPart' && !c.missing) parts.push(T('sys2.c.needsAPart'));
+        else if (why) parts.push(T(why, { part: c.missing || '' }));
         if (c.calls) parts.push(usedWords(c.calls));
 
         return parts.join(' · ');
@@ -263,7 +266,7 @@
         const btns = node('div', 'sys-approve-btns');
 
         btns.append(
-            button(T('sys2.c.approveYes'), 'day-btn-fill', () => act(c, 'approve', { agents: c.agents || [], shown: c.shown })),
+            button(T('sys2.c.approveYes'), 'day-btn-fill', () => act(c, 'approve', { agents: (c.agents || []).length ? c.agents : ['assistant'], shown: c.shown })),
             button(T('day.cancel'), 'day-btn-link', () => { open.approve = ''; draw(); }),
         );
         box.appendChild(btns);

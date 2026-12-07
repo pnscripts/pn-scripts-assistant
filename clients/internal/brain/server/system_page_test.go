@@ -137,9 +137,11 @@ const system = () => ({
     connections: [
         { id: 'files', title: 'Файлове', state: 'works', client: 'Claude Desktop', calls: 48 },
         { id: 'calendar', title: 'Календар', state: 'waits', client: 'Claude Code', changed: true, transport: 'stdio',
-          command: ['npx', '-y', '@example/calendar'], settings: ['NODE_OPTIONS=--require x.js'], secrets: ['CAL_TOKEN'], agents: ['assistant', 'researcher'], shown: 'f1', calls: 0 },
+          command: ['npx', '-y', '@example/calendar'], settings: ['NODE_OPTIONS=--require x.js'], secrets: ['CAL_TOKEN'], shown: 'f1', calls: 0 },
         { id: 'github', title: 'GitHub', state: 'signin', remote: true, calls: 0 },
-        { title: 'Postgres', state: 'found', client: 'Cursor', key: 'k1', print: 'p1', remote: true } ],
+        { title: 'Postgres', state: 'found', client: 'Cursor', key: 'k1', print: 'p1', remote: true },
+        { id: 'notes', title: 'Бележки', state: 'waits', client: 'Claude Code', changed: true, transport: 'stdio', command: ['notes'],
+          agents: ['assistant', 'researcher'], shown: 'f2', calls: 0 } ],
     models: [ { task: 'talk', where: 'here', speed: 'quick', model: 'qwen3:4b', auto: true, careful: 'qwen3:14b' },
         { task: 'documents', where: 'here', speed: 'quick', model: 'nomic' }, { task: 'code', where: 'key', service: 'Anthropic', model: 'claude' },
         { task: 'pictures', where: 'off' } ],
@@ -154,7 +156,7 @@ const fetch = async (url, init) => {
         if (url === '/api/outside/connect') return reply(200, { done: { file: '/home/you/.claude.json', backup: '' } });
         return reply(200, {});
     }
-    if (url === '/api/system') return reply(200, system());
+    if (url === '/api/system') { const v = system(); if (!here) v.connections.push({ id: 'node', title: 'Node', state: 'missing', calls: 0 }); return reply(200, v); }
     if (url === '/api/upkeep/use') return reply(200, { used: [ { name: 'make_a_picture', times: 14, state: 'on' }, { name: 'vat_summary', times: 1, state: 'on' } ] });
     if (url === '/api/outside') return reply(here ? 200 : 403, outside());
     if (url === '/api/outside/connect') return reply(here ? 200 : 403, { programs: [ { client: 'claude-code', title: 'Claude Code', file: '/home/you/.claude.json',
@@ -196,6 +198,11 @@ const rows = (id) => byId[id].querySelectorAll('li').filter((l) => l.parentNode 
     out.postedBeforeYes = posted.filter((p) => p.includes('/approve')).length;
     rows('sys-conns')[1].querySelector('.sys-approve .day-btn-fill').click();
     await settle();
+    // One granted to more than the assistant keeps them on the new yes.
+    rows('sys-conns')[4].querySelector('button').click();
+    await settle();
+    rows('sys-conns')[4].querySelector('.sys-approve .day-btn-fill').click();
+    await settle();
 
     // Bring in carries the entry's key and fingerprint; Sign in begins one.
     rows('sys-conns')[3].querySelector('button').click();
@@ -230,6 +237,7 @@ const rows = (id) => byId[id].querySelectorAll('li').filter((l) => l.parentNode 
     await settle();
     out.awayShown = !byId['sys-away'].hidden;
     out.awaySwitches = byId['sys-groups'].querySelectorAll('.sys-switch').length + byId['sys-conns'].querySelectorAll('button').length;
+    out.awayConns = byId['sys-conns'].querySelectorAll('li').filter((l) => l.parentNode === byId['sys-conns']).map((l) => l.textContent);
     out.awayPills = byId['sys-groups'].querySelectorAll('.sys-pill').map((p) => p.textContent);
     out.awayProfiles = byId['sys-prof-list'].querySelectorAll('li').map((l) => l.textContent + (l.cls().includes('is-on') ? '*' : ''));
     out.awayClaude = !byId['sys-claude'].hidden;
@@ -258,7 +266,7 @@ const rows = (id) => byId[id].querySelectorAll('li').filter((l) => l.parentNode 
 	var out struct {
 		Label, What, WhatAfter, ApproveShows, Plan, ConnectSaid, Details string
 		Groups, GroupSwitches, Conns, Models, Posted, AwayPills          []string
-		AwayProfiles                                                     []string
+		AwayProfiles, AwayConns                                          []string
 		ClaudeShown, DetailsShown, AwayShown, AwayClaude, SysAway        bool
 		PostedBeforeYes, PostedBeforeWrite, AwaySwitches, AwayModels     int
 	}
@@ -281,7 +289,7 @@ const rows = (id) => byId[id].querySelectorAll('li').filter((l) => l.parentNode 
 	expect("a group on by hand, used", len(out.Groups) == 3 && strings.Contains(out.Groups[1], "ползвано 14 пъти") && strings.Contains(out.Groups[1], "включено от вас"), out.Groups)
 	expect("admin in words", len(out.Groups) == 3 && strings.Contains(out.Groups[2], "системата пита всеки път") && !strings.Contains(out.Groups[2], "инструмент"), out.Groups)
 	expect("switch labels", len(out.GroupSwitches) == 3 && out.GroupSwitches[2] == "Включи Права на администратор" && strings.HasPrefix(out.GroupSwitches[0], "Изключи"), out.GroupSwitches)
-	expect("connections in one state each", len(out.Conns) == 4 &&
+	expect("connections in one state each", len(out.Conns) == 5 &&
 		strings.Contains(out.Conns[0], "● работи") && strings.Contains(out.Conns[0], "внесена от Claude Desktop · ползвано 48 пъти") &&
 		strings.Contains(out.Conns[1], "● чака вас") && strings.Contains(out.Conns[1], "променена в Claude Code · пита ви отново") &&
 		strings.Contains(out.Conns[2], "● без вход") && strings.Contains(out.Conns[2], "сървър извън компютъра · иска вход") &&
@@ -300,7 +308,8 @@ const rows = (id) => byId[id].querySelectorAll('li').filter((l) => l.parentNode 
 	wantPosts := []string{
 		`/api/extras {"id":"admin","on":true}`,
 		`/api/integrations/files/deactivate {}`,
-		`/api/integrations/calendar/approve {"agents":["assistant","researcher"],"shown":"f1"}`,
+		`/api/integrations/calendar/approve {"agents":["assistant"],"shown":"f1"}`,
+		`/api/integrations/notes/approve {"agents":["assistant","researcher"],"shown":"f2"}`,
 		`/api/integrations/import {"key":"k1","print":"p1"}`,
 		`/api/signin/github/begin`,
 		`/api/outside/allow {"subject":"reminders","allowed":true}`,
@@ -318,6 +327,7 @@ const rows = (id) => byId[id].querySelectorAll('li').filter((l) => l.parentNode 
 
 	expect("posted nothing else", len(out.Posted) == len(wantPosts), out.Posted)
 	expect("not the window: the note", out.AwayShown && out.SysAway, out.AwayShown)
+	expect("not the window: a missing part said without its name", len(out.AwayConns) == 6 && strings.HasSuffix(out.AwayConns[5], "трябва да се инсталира част на компютъра"), out.AwayConns)
 	expect("not the window: nothing to press", out.AwaySwitches == 0 && out.AwayModels == 0 && !out.AwayClaude, []any{out.AwaySwitches, out.AwayModels, out.AwayClaude})
 	expect("not the window: what is on", len(out.AwayPills) == 3 && out.AwayPills[0] == "● включено" && out.AwayPills[2] == "○ изключено", out.AwayPills)
 	expect("not the window: the profiles chosen", len(out.AwayProfiles) == 4 && out.AwayProfiles[0] == "Офис и документи*" && out.AwayProfiles[2] == "Програмист", out.AwayProfiles)
