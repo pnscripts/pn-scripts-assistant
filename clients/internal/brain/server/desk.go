@@ -152,6 +152,14 @@ var fromTheWindowOnly = []string{
 	"/api/day/",
 
 	/*
+	 * The Code screen: a task given to the coding agent, a command it
+	 * asked for allowed, its changes accepted into a folder or taken back
+	 * (codescreen.go). Accepting writes into the person's folder, and
+	 * allowing a command runs it: a program here may do neither.
+	 */
+	"/api/code/",
+
+	/*
 	 * The Mail screen: a draft changed, discarded or SENT, a file attached
 	 * to it, a message moved to spam (maildesk.go, mailscreen.go). Pressing
 	 * Send is the yes for that message (ADR 0009: sending always asks), so
@@ -263,6 +271,9 @@ var readInTheWindowOnly = []string{
 
 	// The Day screen: a person's day, their calendars and reminders.
 	"/api/day",
+
+	// The Code screen: a project's files and what the agent changed in them.
+	"/api/code",
 
 	// The Mail screen: who wrote to its person, about what, the replies
 	// waiting in their name, and a message's headers.

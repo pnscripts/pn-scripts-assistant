@@ -11,6 +11,21 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **The Code screen: the assistant's own coding agent.** Choose a folder,
+  a model (one on this computer, or one reached with your own key, as your
+  privacy setting allows) and how far it may reach (*Only reads*, *Changes
+  the folder*, *Full, asks every time*), then write the task. It works in a
+  copy of the folder: every command started there, the tests included, can
+  write only in the copy, which the kernel enforces on Linux. Every command
+  it wants to run is asked, every time. The program runs the project's own
+  tests after the last change; the steps, the test result and every changed
+  file line by line wait on the screen with *Accept the changes*, *Ask for
+  a fix* and *Cancel*. Nothing reaches the folder before *Accept*, a file
+  you changed there meanwhile is never written over, and every accepted
+  change can be taken back with *Undo*. The same task can go to Claude Code,
+  Codex or Cursor's agent, which also work in a copy and wait for you. The
+  previous Code entry (other programs) is under *More sections*.
+
 - **The Mail screen.** New mail sorted under *Waiting for a reply*,
   *People*, *Newsletters* and *Suspicious*, with their counts, a summary of
   the period and when it was checked; "draft ready" beside every message

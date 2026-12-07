@@ -341,7 +341,7 @@ func TestTheProgramsPageIsOnThePage(t *testing.T) {
 	page := readAsset(t, "index.html")
 
 	for _, want := range []string{
-		`<button type="button" class="nav-item" data-view="programs" id="nav-code">`,
+		`<button type="button" class="nav-item" data-view="programs" id="nav-programs">`,
 		`<section class="view" data-view="programs" hidden>`,
 		`id="programs-summary"`, `id="programs-changes"`, `id="programs-list"`, `id="programs-card"`,
 	} {

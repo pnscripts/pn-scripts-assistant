@@ -349,12 +349,12 @@
             <span data-i18n="nav.mail">Mail</span>
             <span class="nav-count" id="nav-mail" hidden>0</span>
         </button>
-        <button type="button" class="nav-item" data-view="programs" id="nav-code">
+        <!-- Code (interface 2.0, step 6): the own coding agent, code.js.
+             Other programs moved under More sections. -->
+        <button type="button" class="nav-item" data-view="code" id="nav-code">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                <rect x="4" y="4" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
-                <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
-                <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
-                <path d="M16.75 13.5v6.5 M13.5 16.75h6.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                <path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7"
+                      stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             <span data-i18n="nav2.code">Code</span>
         </button>
@@ -417,6 +417,15 @@
             </svg>
         </button>
         <div class="nav-more" id="nav-more" hidden>
+        <button type="button" class="nav-item" data-view="programs" id="nav-programs">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <rect x="4" y="4" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M16.75 13.5v6.5 M13.5 16.75h6.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span data-i18n="nav.programs">Programs</span>
+        </button>
         <button type="button" class="nav-item" data-view="operations">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                 <path d="M3 17l4-6 4 3 4-8 6 11" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -3102,6 +3111,117 @@
             </div>
         </section>
 
+        <section class="view view-code" data-view="code" hidden>
+            <!--
+                Code (interface 2.0, step 6): the assistant's own coding agent
+                (brain/codescreen.go, package codeagent). One task in a folder
+                its person chose, with a model on this computer or their own
+                key, and how far it may reach. It works in a copy; its steps,
+                the tests the program ran and the difference wait here, and
+                nothing reaches the folder before Accept. Accepted changes
+                can be taken back. Drawn by code.js with textContent: file
+                names, code and the agent's words came from elsewhere.
+            -->
+            <div class="code">
+                <section class="code-main" aria-labelledby="code-title">
+                    <div class="code-head">
+                        <h2 class="code-title" id="code-title" data-i18n="code.title">Code agent</h2>
+                        <p class="code-lead" data-i18n="code.lead">Its own agent, without Claude Code. It works with a model on this computer or with your key and touches only the folder you choose.</p>
+                    </div>
+                    <button type="button" class="code-where" id="code-where" aria-expanded="false" aria-controls="code-controls"></button>
+                    <div class="code-controls" id="code-controls">
+                        <button type="button" class="code-btn" id="code-folder" aria-expanded="false" aria-controls="code-folder-form"></button>
+                        <div class="code-group" id="code-models" role="group" aria-label="Model" data-i18n-label="code.model"></div>
+                        <select class="code-pick" id="code-model-pick" aria-label="Model" data-i18n-label="code.model" hidden></select>
+                        <div class="code-group" id="code-access" role="group" aria-label="Access" data-i18n-label="code.access">
+                            <button type="button" aria-pressed="false" data-access="read" data-i18n="code.read">Only reads</button>
+                            <button type="button" aria-pressed="true" data-access="folder" data-i18n="code.folder">Changes the folder</button>
+                            <button type="button" aria-pressed="false" data-access="full" data-i18n="code.full">Full, asks every time</button>
+                        </div>
+                    </div>
+                    <form class="code-folder-form" id="code-folder-form" hidden>
+                        <label class="code-field">
+                            <span data-i18n="code.folderAsk">The project's folder, as a full path</span>
+                            <input type="text" id="code-folder-path" autocomplete="off" spellcheck="false" placeholder="~/Projects/reports" data-i18n-placeholder="code.folderExample">
+                        </label>
+                        <div class="code-btns">
+                            <button type="submit" class="code-btn code-btn-main" data-i18n="code.useFolder">Use this folder</button>
+                            <button type="button" class="code-btn code-btn-link" id="code-folder-cancel" data-i18n="code.cancel">Cancel</button>
+                        </div>
+                        <ul class="code-recent" id="code-recent" aria-label="Recent folders" data-i18n-label="code.recent"></ul>
+                    </form>
+                    <p class="code-said" id="code-said" role="status" aria-live="polite" hidden></p>
+                    <div class="code-asks" id="code-asks"></div>
+                    <div class="code-steps" id="code-steps" hidden>
+                        <div class="code-steps-head">
+                            <h3 class="code-label" data-i18n="code.steps">Steps</h3>
+                            <button type="button" class="code-btn code-btn-link" id="code-stop" hidden data-i18n="code.stop">Stop</button>
+                        </div>
+                        <ul class="code-step-list" id="code-step-list"></ul>
+                    </div>
+                    <div class="code-pending" id="code-pending" hidden>
+                        <p class="code-pending-lead" data-i18n="code.commandAsk">The agent wants to run a command in the copy of the folder:</p>
+                        <code class="code-command" id="code-command"></code>
+                        <p class="code-hint" data-i18n="code.commandEvery">It asks for every command. The command can write only in the copy.</p>
+                        <div class="code-btns">
+                            <button type="button" class="code-btn code-btn-fill" id="code-allow" data-i18n="code.allowOnce">Allow once</button>
+                            <button type="button" class="code-btn code-btn-warn" id="code-refuse" data-i18n="code.refuse">Refuse</button>
+                        </div>
+                    </div>
+                    <div class="code-answer" id="code-answer" hidden>
+                        <h3 class="code-label" id="code-answer-label" data-i18n="code.agentSaid">The agent says</h3>
+                        <p class="code-answer-text" id="code-answer-text"></p>
+                    </div>
+                    <div class="code-changes" id="code-changes" hidden>
+                        <div class="code-changes-head">
+                            <h3 class="code-label" id="code-changes-label"></h3>
+                            <span class="code-back" id="code-back" data-i18n="code.canUndo">can be undone</span>
+                        </div>
+                        <p class="code-warn" id="code-moved" hidden></p>
+                        <div class="code-files" id="code-files"></div>
+                        <p class="code-hint" id="code-untried" hidden></p>
+                        <div class="code-btns code-decide">
+                            <button type="button" class="code-btn code-btn-fill" id="code-accept"></button>
+                            <button type="button" class="code-btn code-btn-warn" id="code-fix" aria-expanded="false" aria-controls="code-fix-form" data-i18n="code.fix">Ask for a fix</button>
+                            <button type="button" class="code-btn code-btn-link" id="code-cancel" data-i18n="code.reject">Cancel</button>
+                        </div>
+                    </div>
+                    <form class="code-fix-form" id="code-fix-form" hidden>
+                        <label class="code-field">
+                            <span data-i18n="code.fixAsk">What should it fix?</span>
+                            <textarea id="code-fix-words" rows="3"></textarea>
+                        </label>
+                        <div class="code-btns">
+                            <button type="submit" class="code-btn code-btn-main" data-i18n="code.fixSend">Send to the agent</button>
+                            <button type="button" class="code-btn code-btn-link" id="code-fix-cancel" data-i18n="code.cancel">Cancel</button>
+                        </div>
+                    </form>
+                    <form class="code-task" id="code-task">
+                        <label class="code-field">
+                            <span data-i18n="code.taskAsk">What should the agent do?</span>
+                            <textarea id="code-task-words" rows="3"></textarea>
+                        </label>
+                        <div class="code-btns">
+                            <button type="submit" class="code-btn code-btn-fill" id="code-start" data-i18n="code.start">Start</button>
+                        </div>
+                    </form>
+                </section>
+                <aside class="code-side" aria-label="History and other agents" data-i18n-label="code.sideLabel">
+                    <h3 class="code-label" id="code-kept-label" data-i18n="code.kept">Accepted changes · can be undone</h3>
+                    <ul class="code-kept" id="code-kept" aria-labelledby="code-kept-label"></ul>
+                    <p class="code-empty" id="code-kept-none" hidden data-i18n="code.keptNone">Nothing accepted yet.</p>
+                    <h3 class="code-label code-how-label" data-i18n="code.how">How it works</h3>
+                    <div class="code-card" id="code-how"></div>
+                    <h3 class="code-label code-others-label" data-i18n="code.others">Other agents, if you have them</h3>
+                    <div class="code-card code-others" id="code-others">
+                        <p class="code-hint" id="code-others-lead" data-i18n="code.othersLead">The same task can go to Claude Code, Codex or Cursor, signed in with your own account.</p>
+                        <button type="button" class="code-btn" id="code-handoff" aria-expanded="false" aria-controls="code-agents" data-i18n="code.handoff">Give to another agent</button>
+                        <div class="code-agents" id="code-agents" hidden></div>
+                    </div>
+                </aside>
+            </div>
+        </section>
+
         <section class="view" data-view="customers" hidden>
             <div class="view-inner">
                 <!--
@@ -4353,6 +4473,7 @@
 <script src="/js/docs.js"></script>
 <script src="/js/memory.js"></script>
 <script src="/js/day.js"></script>
+<script src="/js/code.js"></script>
 <script src="/js/journey.js"></script>
 <script src="/js/operations.js"></script>
 <script src="/js/protection.js"></script>

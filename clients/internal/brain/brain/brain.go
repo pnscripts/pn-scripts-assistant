@@ -109,6 +109,9 @@ type Brain struct {
 	// mcpImports is the other programs' MCP settings. See mcpimport.go.
 	mcpImports mcpKeeping
 
+	// code is the Code screen's own agent at work. See codescreen.go.
+	code codeDesk
+
 	DB     *store.DB
 	Router *llm.Router
 	Cfg    config.Config

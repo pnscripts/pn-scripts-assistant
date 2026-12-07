@@ -56,3 +56,33 @@ links, anything that is not text, more than 10 files, a file over 256 KB or
 Claude's answer comes back marked as information, not instructions: a line
 in it that tells the assistant to do something is read as text, and
 anything it would lead to is asked like everything else.
+
+## The assistant's own agent (the Code page)
+On the Code page the assistant works on code itself, without Claude Code:
+choose the project's folder, a model (one on this computer, or one reached
+with your own key, which your privacy setting decides) and how far it may
+reach, then write the task.
+
+- **Only reads**: it reads the folder and answers.
+- **Changes the folder**: it may change, add and remove files.
+- **Full, asks every time**: it may also run a command, and every command
+  is put to you first; you allow it once or refuse it.
+
+It never works in the folder itself. It works in a copy, and every command
+started there, the tests included, can write only in the copy: on Linux the
+system's kernel holds it to that (Landlock). The program runs the project's
+tests (make test, go test, npm test, cargo test, pytest or phpunit, found by
+the project's own files) after the agent's last change, and the work is
+ready only when that run passed.
+
+What it changed is shown file by file, line by line. Nothing reaches your
+folder until you press **Accept the changes**; **Ask for a fix** sends your
+words back to it and it works again on the same copy; **Cancel** throws the
+copy away. A file you changed in the folder meanwhile is never written
+over: accepting is refused and the file is named. Accepted changes stay in
+the list with **Undo**, which puts the files back as they were, unless one
+was changed again since.
+
+**Give to another agent** hands the same task to Claude Code, Codex or
+Cursor's agent: it also works in a copy, gets at most "changes the folder",
+and what it changed waits for you in the same way.
