@@ -42,9 +42,26 @@ type Config struct {
 	 * more was to let more leave, which is a trade nobody would choose if it
 	 * were written down that plainly.
 	 *
-	 * "ask" | "granted" | "everything" — see the permits package.
+	 * "ask" | "granted" | "important" | "everything", see the permits
+	 * package. A new brain starts on "granted" (ADR 0009).
 	 */
 	Freedom string
+
+	/*
+	 * FreedomChosen is whether its person chose Freedom themselves, in setup
+	 * or under Permissions, rather than having the default it shipped with.
+	 *
+	 * Written so that a later change of default can tell the two apart: a
+	 * choice is never moved, a default may be (ADR 0009).
+	 */
+	FreedomChosen bool
+
+	/*
+	 * AskingChanged is a notice still owed: an upgrade moved this brain from
+	 * the old default ("everything", nothing asked) to asking, and its person
+	 * has not yet been told in the window. Cleared when they have.
+	 */
+	AskingChanged bool
 
 	/*
 	 * Confine is whether the limits that narrow an "everything" freedom are
@@ -654,8 +671,15 @@ func Default() Config {
 		 *
 		 * Somebody who wants to be asked sets this back to "ask" in the
 		 * System tab, and one grant at a time is still the middle setting.
+		 *
+		 * Changed on 07.12.2026 (ADR 0009): every action with consequences
+		 * waits for its person's yes unless they have allowed it, and the
+		 * ones that cannot be taken back (sending, an online calendar,
+		 * installing, deleting) are always asked. The record and the undo
+		 * above are unchanged; "everything" is one choice away under
+		 * Permissions, and a brain whose person chose it keeps it.
 		 */
-		Freedom: "everything",
+		Freedom: "granted",
 
 		// Looking up its own updates and the list of models sends nothing
 		// about anybody, so it is on. See LookOnline.
@@ -792,6 +816,35 @@ func LoadFrom(path string) (Config, error) {
 		}
 	}
 
+	/*
+	 * And a file written before asking became the default is moved to it
+	 * once (ADR 0009), after the step above so a file from before ADR 0007
+	 * is judged as what that made of it.
+	 *
+	 * Only the file's own value is weighed, never the environment's. A
+	 * freedom of "ask" or "granted" was chosen by somebody, because nothing
+	 * ever wrote either by default since ADR 0007: it is kept and marked as
+	 * chosen. "everything", or nothing at all, is what every brain got
+	 * whether or not anybody chose it, and there is no record that tells
+	 * the two apart; it is moved to asking, and the window says so once,
+	 * with the way back.
+	 */
+	if !cfg.New {
+		if _, marked := values[FreedomChosenKey]; !marked {
+			change := askingValues(values["BRAIN_FREEDOM"])
+
+			if err := rewriteLines(path, change, "# Asking by default since 1.6.0 (ADR 0009)."); err == nil {
+				if again, err := readOpened(path); err == nil {
+					values = again
+				}
+			} else {
+				for k, v := range change {
+					values[k] = v
+				}
+			}
+		}
+	}
+
 	// Environment wins over the file, so a one-off run can override without
 	// editing anything.
 	get := func(key string) string {
@@ -830,6 +883,8 @@ func LoadFrom(path string) (Config, error) {
 	}
 
 	cfg.Opened = cfg.New || values[OpenedKey] != ""
+	cfg.FreedomChosen = values[FreedomChosenKey] == "1"
+	cfg.AskingChanged = values[AskingChangedKey] == "1"
 
 	if v := get("BRAIN_LOOK_ONLINE"); v != "" {
 		cfg.LookOnline = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
@@ -1083,11 +1138,19 @@ func (c Config) Save(root string) error {
 	b.WriteString("# How much it asks before doing something on this machine.\n")
 	b.WriteString("# ask:        asks before anything that changes something\n")
 	b.WriteString("# granted:    does what has been allowed, asks about the rest\n")
+	b.WriteString("#              (the default)\n")
+	b.WriteString("# important:  asks only about what cannot be put back; files it\n")
+	b.WriteString("#              writes are kept for undo and written without asking\n")
 	b.WriteString("# everything: acts without asking; overwritten files are kept\n")
 	b.WriteString("#              for undo\n")
 	b.WriteString("# Every action is recorded whatever this says. It decides nothing\n")
 	b.WriteString("# about what leaves the machine; BRAIN_PRIVACY above does that.\n")
 	b.WriteString("BRAIN_FREEDOM=" + c.Freedom + "\n")
+	b.WriteString("# 1 when BRAIN_FREEDOM was chosen by you rather than left as it came\n")
+	b.WriteString("# (an upgrade never moves a choice); leave it as it is.\n")
+	b.WriteString(FreedomChosenKey + "=" + boolText(c.FreedomChosen) + "\n")
+	b.WriteString("# 1 while the window still has to say that an upgrade made it ask.\n")
+	b.WriteString(AskingChangedKey + "=" + boolText(c.AskingChanged) + "\n")
 	b.WriteString("# Whether \"everything\" is still kept inside the old limits: project\n")
 	b.WriteString("# folders, hires' tool lists, integration grants, credential files,\n")
 	b.WriteString("# the always-asked approvals and the coding agents' sandboxes.\n")
@@ -1556,6 +1619,47 @@ var openedValues = map[string]string{
  * stays exactly where it was. A key the file never had is added at the end.
  */
 func openUp(path string) error {
+	return rewriteLines(path, openedValues,
+		"# Opened up on upgrade: everything is allowed and still recorded (ADR 0007).")
+}
+
+// FreedomChosenKey says whether BRAIN_FREEDOM was its person's choice.
+const FreedomChosenKey = "BRAIN_FREEDOM_CHOSEN"
+
+// AskingChangedKey is the notice owed after an upgrade moved a brain to asking.
+const AskingChangedKey = "BRAIN_ASKING_CHANGED"
+
+/*
+ * askingValues is what a settings file written before ADR 0009 becomes,
+ * given the freedom it says: a choice is kept and marked as one, the old
+ * default is moved to asking with a notice owed.
+ */
+func askingValues(freedom string) map[string]string {
+	switch strings.ToLower(strings.TrimSpace(freedom)) {
+	case "ask", "granted":
+		return map[string]string{FreedomChosenKey: "1"}
+	}
+
+	/*
+	 * "everything", nothing, or a word this program does not know (which
+	 * already read as "ask", the careful one): asking about the new. An
+	 * unknown word is not somebody's choice of acting freely either.
+	 */
+	return map[string]string{
+		"BRAIN_FREEDOM":  "granted",
+		FreedomChosenKey: "0",
+		AskingChangedKey: "1",
+	}
+}
+
+/*
+ * rewriteLines sets some keys of a settings file, line by line.
+ *
+ * Only those lines change; every other line, comment and secret in the file
+ * stays exactly where it was, and so does its mode. A key the file never had
+ * is added at the end under the comment.
+ */
+func rewriteLines(path string, values map[string]string, comment string) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -1577,7 +1681,7 @@ func openUp(path string) error {
 
 		key = strings.TrimSpace(key)
 
-		if v, ok := openedValues[key]; ok {
+		if v, ok := values[key]; ok {
 			lines[i] = key + "=" + v
 			done[key] = true
 		}
@@ -1587,7 +1691,7 @@ func openUp(path string) error {
 
 	var added []string
 
-	for key := range openedValues {
+	for key := range values {
 		if !done[key] {
 			added = append(added, key)
 		}
@@ -1596,10 +1700,10 @@ func openUp(path string) error {
 	if len(added) > 0 {
 		sort.Strings(added)
 
-		out += "\n# Opened up on upgrade: everything is allowed and still recorded (ADR 0007).\n"
+		out += "\n" + comment + "\n"
 
 		for _, key := range added {
-			out += key + "=" + openedValues[key] + "\n"
+			out += key + "=" + values[key] + "\n"
 		}
 	}
 

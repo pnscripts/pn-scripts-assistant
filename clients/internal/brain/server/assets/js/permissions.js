@@ -47,8 +47,53 @@
 
     // What each setting means, in the page's language. Kept in step with
     // permits.Means, which the server sends after a change in English.
-    const means = (level) => T('means.' + (['ask', 'granted', 'everything'].includes(level) ? level : 'ask'));
-    const leavesOf = (level) => T('leaves.' + (['ask', 'granted', 'everything'].includes(level) ? level : 'ask'));
+    const LEVELS = ['ask', 'granted', 'important', 'everything'];
+    const means = (level) => T('means.' + (LEVELS.includes(level) ? level : 'ask'));
+    const leavesOf = (level) => T('leaves.' + (LEVELS.includes(level) ? level : 'ask'));
+
+    /*
+     * The notice an upgrade owes (1.6.0, ADR 0009): said once, in plain
+     * words, until its person presses OK or goes to choose. Either ends it
+     * on the server; neither changes how much it asks.
+     */
+    function askingNotice(owed) {
+        const box = el('asking-banner');
+
+        if (!box) return;
+
+        box.hidden = !owed;
+
+        if (!owed) return;
+
+        const text = el('asking-banner-text');
+
+        if (text) text.textContent = T('asking.banner');
+
+        const done = async () => {
+            box.hidden = true;
+
+            try {
+                await post('/api/permissions/asking-notice', {});
+            } catch (err) {
+                // Said again at the next start; nothing else depends on it.
+            }
+        };
+
+        const ok = el('asking-banner-ok');
+
+        if (ok) ok.onclick = done;
+
+        const see = el('asking-banner-see');
+
+        if (see) {
+            see.onclick = async () => {
+                await done();
+
+                if (window.pnShow) window.pnShow('permissions');
+                load();
+            };
+        }
+    }
 
     let last = null;
 
@@ -96,6 +141,8 @@
         const leaves = el('freedom-means');
 
         if (leaves) leaves.textContent = leavesOf(data.freedom);
+
+        askingNotice(data.asking_changed === true);
 
         /*
          * Privacy named on this page, and only as a pointer.
@@ -346,6 +393,9 @@
         freedom.onchange = async () => {
             try {
                 const answer = await post('/api/permissions/freedom', { level: freedom.value });
+
+                // Choosing ends the notice of the upgrade (Brain.UseFreedom).
+                askingNotice(false);
 
                 const summary = el('freedom-summary');
 

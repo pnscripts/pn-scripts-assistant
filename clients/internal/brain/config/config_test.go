@@ -134,8 +134,10 @@ func TestWhatIsSwitchedOffIsRemembered(t *testing.T) {
 func TestWhatAFreshBrainStartsAs(t *testing.T) {
 	cfg := Default()
 
-	if cfg.Freedom != "everything" {
-		t.Errorf("permissions start at %q, want everything", cfg.Freedom)
+	// Asking about what has not been allowed (ADR 0009, 07.12.2026); it
+	// was "everything" from ADR 0007 until then.
+	if cfg.Freedom != "granted" {
+		t.Errorf("permissions start at %q, want granted", cfg.Freedom)
 	}
 
 	// Open, and nothing confined: everything allowed, as its owner asked
@@ -152,7 +154,7 @@ func TestWhatAFreshBrainStartsAs(t *testing.T) {
 		t.Error("the profile is kept from hosted models, which is not the most open setting")
 	}
 
-	if cfg.Asking() != "everything" {
+	if cfg.Asking() != "granted" {
 		t.Errorf("what it asks is %q, and privacy must not decide it", cfg.Asking())
 	}
 
@@ -249,8 +251,9 @@ func TestOlderSettingsFilesStillRead(t *testing.T) {
 	t.Setenv("BRAIN_PRIVACY", "")
 
 	for file, want := range map[string]struct{ freedom, privacy string }{
-		OpenedKey + "=1\nBRAIN_PRIVACY=open\n":                          {"everything", "open"},
-		OpenedKey + "=1\nBRAIN_PRIVACY=research\n":                      {"everything", "research"},
+		// No freedom written: the old default, moved to asking (ADR 0009).
+		OpenedKey + "=1\nBRAIN_PRIVACY=open\n":                          {"granted", "open"},
+		OpenedKey + "=1\nBRAIN_PRIVACY=research\n":                      {"granted", "research"},
 		OpenedKey + "=1\nBRAIN_PRIVACY=private\nBRAIN_FREEDOM=ask\n":    {"ask", "private"},
 		OpenedKey + "=1\nBRAIN_PRIVACY=research\nBRAIN_FREEDOM=granted": {"granted", "research"},
 	} {
@@ -299,7 +302,9 @@ func TestAnOlderFileIsOpenedUpOnceOnUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got.Privacy != "open" || got.Freedom != "everything" || got.Confine || !got.ProfileToHosted || !got.Opened {
+	// Opened up (ADR 0007), and then asking about the new (ADR 0009): its
+	// "ask" was the strict default of then, not a choice.
+	if got.Privacy != "open" || got.Freedom != "granted" || got.Confine || !got.ProfileToHosted || !got.Opened {
 		t.Fatalf("not opened up: privacy %q, freedom %q, confine %v, profile %v, opened %v",
 			got.Privacy, got.Freedom, got.Confine, got.ProfileToHosted, got.Opened)
 	}

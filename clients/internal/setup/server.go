@@ -596,8 +596,9 @@ func (s *Server) state() map[string]any {
 	// key counts too.
 	paidBrain := false
 	chosenModel := ""
-	// The defaults, should the file not be readable: everything (ADR 0007).
-	freedom := string(permits.Everything)
+	// The defaults, should the file not be readable: asking about the new
+	// (ADR 0009; it was everything from ADR 0007).
+	freedom := string(permits.WhatIveAllowed)
 	privacy := llm.ModeOpen
 
 	if cfg, err := config.LoadFrom(s.envPath); err == nil {
@@ -973,6 +974,28 @@ func (s *Server) writeSetting(name, value string, mode os.FileMode) error {
 // writeSettings is writeSetting for settings that must change together, in
 // one write, so the file is never read with one of them changed and not the
 // other.
+// hasSetting is whether a settings file's text has a line for the key.
+func hasSetting(text, key string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), key+"=") {
+			return true
+		}
+	}
+
+	return false
+}
+
+// namesSetting is whether a key is among the settings about to be written.
+func namesSetting(settings [][2]string, key string) bool {
+	for _, s := range settings {
+		if s[0] == key {
+			return true
+		}
+	}
+
+	return false
+}
+
 func (s *Server) writeSettings(mode os.FileMode, settings ...[2]string) error {
 	/*
 	 * An older file is opened up first (ADR 0007), and every file setup
@@ -986,6 +1009,17 @@ func (s *Server) writeSettings(mode os.FileMode, settings ...[2]string) error {
 	data, err := os.ReadFile(s.envPath)
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("could not read %s: %w", s.envPath, err)
+	}
+
+	/*
+	 * And that it is not a file from before asking became the default (ADR
+	 * 0009), for the same reason: a file setup starts would otherwise be
+	 * read as an old one and owe a notice of a change nobody lived through.
+	 * An older file already has the mark, from LoadFrom above; a choice of
+	 * how much it asks writes its own (saveFreedom).
+	 */
+	if !hasSetting(string(data), config.FreedomChosenKey) && !namesSetting(settings, config.FreedomChosenKey) {
+		settings = append(settings, [2]string{config.FreedomChosenKey, "0"})
 	}
 
 	if err := os.MkdirAll(filepath.Dir(s.envPath), 0o755); err != nil {

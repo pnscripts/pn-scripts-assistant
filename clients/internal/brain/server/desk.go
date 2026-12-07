@@ -200,6 +200,14 @@ var fromTheWindowOnly = []string{
 	// And which profiles are chosen (1.6.0): each switches groups on.
 	"/api/profiles",
 
+	/*
+	 * And how much it asks, a standing yes or never, and the notice of
+	 * the upgrade that made it ask (1.6.0, ADR 0009). A program here that
+	 * could post these would set the assistant to act freely, or allow
+	 * itself a tool for good, and then ask through the door.
+	 */
+	"/api/permissions/",
+
 	// And emptying the count of calls, which is what 2.0.0 is decided by:
 	// its owner's to empty, not a program's.
 	"/api/upkeep/use/forget",

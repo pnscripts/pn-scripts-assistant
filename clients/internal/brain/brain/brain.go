@@ -875,6 +875,9 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		NothingAsks: func() bool { return b.Freedom() == permits.Everything },
 		Unbounded:   b.Unbounded,
 
+		// „Само за важното“: what can be put back is not asked (ADR 0009).
+		AsksOnlyWhatMatters: func() bool { return b.Freedom() == permits.OnlyWhatMatters },
+
 		// What its person decided on each program's card, at the moment
 		// of acting. See programs.go.
 		Programs:        b.ProgramRuling,
@@ -1016,11 +1019,13 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		Programs:    b.Agent.Programs,
 		NothingAsks: b.Agent.NothingAsks,
 		Unbounded:   b.Agent.Unbounded,
-		GoalMode:    b.Agent.GoalMode,
-		OffLimits:   b.Agent.OffLimits,
-		Rules:       b.Agent.Rules,
-		Did:         b.recordDeed,
-		Quietly:     true,
+
+		AsksOnlyWhatMatters: b.Agent.AsksOnlyWhatMatters,
+		GoalMode:            b.Agent.GoalMode,
+		OffLimits:           b.Agent.OffLimits,
+		Rules:               b.Agent.Rules,
+		Did:                 b.recordDeed,
+		Quietly:             true,
 
 		// "Stop using other programs" stops a task's steps too.
 		ProgramsStopped: b.Agent.ProgramsStopped,
@@ -1991,6 +1996,15 @@ func (b *Brain) howItActs(owner string) string {
 			"asked each time, so do the thing rather than describing what you would do.\n" +
 			"Everything you do is written down and a file you changed can be put back.\n" +
 			"Never say you did something you did not do."
+
+	case permits.OnlyWhatMatters:
+		return "A file you write or edit is written when you do it: " + owner + " has said\n" +
+			"you need not ask about what can be put back, and its previous version is kept.\n" +
+			"Anything else that changes something (running a command, sending, writing to\n" +
+			"an online calendar, installing, deleting) pauses for their approval, above all\n" +
+			"what cannot be put back. Both are normal. Say plainly what you intend to do\n" +
+			"and why; don't pretend an action already succeeded, and don't ask for\n" +
+			"permission in prose when calling the tool will ask properly."
 
 	case permits.WhatIveAllowed:
 		return "Anything that changes something — writing a file, running a command —\n" +
@@ -3260,7 +3274,7 @@ func (b *Brain) UseFreedom(level string) (permits.Freedom, error) {
 
 	if !permits.Known(f) {
 		return b.Freedom(), fmt.Errorf(
-			"%q is not something I understand. It is ask, granted, or everything", level)
+			"%q is not something I understand. It is ask, granted, important, or everything", level)
 	}
 
 	/*
@@ -3272,7 +3286,16 @@ func (b *Brain) UseFreedom(level string) (permits.Freedom, error) {
 	 * Privacy is changed in the privacy panel, by somebody who meant to
 	 * change privacy.
 	 */
-	cfg, err := b.ChangeConfig(func(cfg *config.Config) { cfg.Freedom = string(f) })
+	/*
+	 * Written as its person's choice, so no later change of default moves
+	 * it (ADR 0009), and the notice of the upgrade is over: they have seen
+	 * the setting it was about.
+	 */
+	cfg, err := b.ChangeConfig(func(cfg *config.Config) {
+		cfg.Freedom = string(f)
+		cfg.FreedomChosen = true
+		cfg.AskingChanged = false
+	})
 	if err != nil {
 		return b.Freedom(), fmt.Errorf("could not write it down: %w", err)
 	}
@@ -3288,6 +3311,20 @@ func (b *Brain) UseFreedom(level string) (permits.Freedom, error) {
 
 	return f, nil
 }
+
+/*
+ * AskingNoticeSeen ends the one-time notice that an upgrade moved this brain
+ * from acting freely to asking (ADR 0009). Nothing else changes: the
+ * setting stays as it is, and is still not counted as chosen.
+ */
+func (b *Brain) AskingNoticeSeen() error {
+	_, err := b.ChangeConfig(func(cfg *config.Config) { cfg.AskingChanged = false })
+
+	return err
+}
+
+// AskingChanged is whether that notice is still owed.
+func (b *Brain) AskingChanged() bool { return b.Settings().AskingChanged }
 
 /*
  * providersFor is which model providers exist, given the keys.

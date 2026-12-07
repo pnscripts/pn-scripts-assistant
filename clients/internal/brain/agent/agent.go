@@ -172,6 +172,20 @@ type Loop struct {
 	Unbounded func() bool
 
 	/*
+	 * AsksOnlyWhatMatters is its person's „Само за важното“ (permits.
+	 * OnlyWhatMatters, ADR 0009): a change the book would ask about runs
+	 * without asking when the program knows it can put it back (a file it
+	 * writes, whose previous version is kept: tools.TakenBack says yes) and
+	 * nothing else asks about it. Everything else is asked as before:
+	 * critical work, a protected file, what cannot be taken back, what the
+	 * program does not know it can take back, consent, rules, goal mode.
+	 *
+	 * Here and not in the book because only the call says whether it can
+	 * be put back. Nil, or false, asks as the book says.
+	 */
+	AsksOnlyWhatMatters func() bool
+
+	/*
 	 * Model chooses which model answers a turn, or is nil to leave it alone.
 	 *
 	 * Set by the brain, which knows what is installed. It is asked once per
@@ -1291,6 +1305,18 @@ func (l *Loop) RunBrief(
 			if l.MayI != nil {
 				answer = l.MayI(brief.As, tool.Name(), changes, level)
 			} else if !changes {
+				answer = permits.Allow
+			}
+
+			/*
+			 * „Само за важното“: what can be put back is not asked about.
+			 * Only a question of the book is answered here, never a refusal,
+			 * and never critical work; everything below that asks (a
+			 * protected file, consent, rules, another program) still does.
+			 */
+			if answer == permits.Ask && changes && !level.AtLeast(risk.Critical) &&
+				l.AsksOnlyWhatMatters != nil && l.AsksOnlyWhatMatters() &&
+				tools.TakenBack(tool, call.Arguments) == tools.Undone {
 				answer = permits.Allow
 			}
 

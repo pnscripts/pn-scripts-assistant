@@ -1417,18 +1417,31 @@
 
         // Control.
         'nav.control': ['Control', 'Контрол'],
-        'control.asks': ['How much it asks', 'Колко често пита'],
+        'control.asks': ['When to ask you', 'Кога да ви питам'],
         'control.before': ['Before it does something on this machine', 'Преди да направи нещо на този компютър'],
-        'freedom.ask': ['Ask me every time', 'Питай ме всеки път'],
-        'freedom.granted': ['Do what I have allowed, ask about the rest', 'Прави позволеното, питай за останалото'],
-        'freedom.everything': ['Act freely, and record everything', 'Действай свободно и записвай всичко'],
+        'freedom.ask': ['About everything', 'За всичко'],
+        'freedom.granted': ['About anything new', 'За новото'],
+        'freedom.important': ['Only about what matters', 'Само за важното'],
+        'freedom.everything': ['Never, just record everything', 'Никога, само записвай всичко'],
         'means.ask': [
             'It asks before anything that changes something. Every action is recorded.',
             'Пита преди всяко действие, което променя нещо. Всяко действие се записва.',
         ],
         'means.granted': [
-            'It does what you have already allowed and asks about the rest. Every action is recorded.',
-            'Прави това, което вече сте позволили, и пита за останалото. Всяко действие се записва.',
+            'It does what you have already allowed and asks about the rest, so nothing new happens '
+                + 'without your yes. Sending, installing and deleting are asked every time. '
+                + 'Every action is recorded.',
+            'Прави това, което вече сте позволили, и пита за останалото, така че нищо ново не става '
+                + 'без вашето „да“. Изпращане, инсталиране и изтриване се питат всеки път. '
+                + 'Всяко действие се записва.',
+        ],
+        'means.important': [
+            'It asks only about what cannot be put back: sending, writing to an online calendar, '
+                + 'installing, deleting, running a command. Files it writes are kept so they can be '
+                + 'put back, and are written without asking. Every action is recorded.',
+            'Пита само за това, което не може да се върне: изпращане, записване в онлайн календар, '
+                + 'инсталиране, изтриване, изпълнение на команда. Файловете, които пише, се пазят, '
+                + 'за да могат да бъдат върнати, и се пишат без питане. Всяко действие се записва.',
         ],
         'means.everything': [
             'It does anything it can without asking. Every action is recorded, and files it '
@@ -1438,10 +1451,22 @@
         ],
         'leaves.ask': ['Nothing changes until you say yes.', 'Нищо не се променя, докато не потвърдите.'],
         'leaves.granted': ['Anything you have not allowed waits for you.', 'Всичко непозволено изчаква вашето решение.'],
+        'leaves.important': [
+            'Overwritten files are kept for undo: the last 60, for up to 14 days.',
+            'Презаписаните файлове се пазят за връщане: последните 60, до 14 дни.',
+        ],
         'leaves.everything': [
             'Overwritten files are kept for undo: the last 60, for up to 14 days.',
             'Презаписаните файлове се пазят за връщане: последните 60, до 14 дни.',
         ],
+        'asking.banner': [
+            'Since this version the assistant asks before it acts: anything you have not allowed '
+                + 'waits for your yes. Until now it acted without asking.',
+            'От тази версия асистентът пита, преди да действа: всичко, което не сте позволили, '
+                + 'чака вашето „да“. Досега действаше, без да пита.',
+        ],
+        'asking.see': ['Choose how much it asks', 'Изберете кога да пита'],
+        'asking.ok': ['OK', 'Разбрах'],
         'control.lookOnline': ['May look things up about itself', 'Може да проверява информация за себе си'],
         'control.lookOnlineNote': [
             'Updates, the list of models it could install, documentation. Sends nothing about you. '

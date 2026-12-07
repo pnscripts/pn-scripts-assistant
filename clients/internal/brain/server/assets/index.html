@@ -722,6 +722,15 @@
             <button type="button" class="model-action quiet" id="update-banner-later" data-i18n="upd.later">Later</button>
         </div>
 
+        <!-- Said once after the upgrade that made it ask (1.6.0, ADR 0009):
+             a brain that acted without asking now waits for its person, and
+             is told so in plain words, with the way to choose. -->
+        <div class="update-banner" id="asking-banner" role="status" aria-live="polite" hidden>
+            <span class="update-banner-text" id="asking-banner-text" data-i18n="asking.banner"></span>
+            <button type="button" class="model-action" id="asking-banner-see" data-i18n="asking.see">Choose how much it asks</button>
+            <button type="button" class="model-action quiet" id="asking-banner-ok" data-i18n="asking.ok">OK</button>
+        </div>
+
         <!-- The command centre.
 
              Three columns of cards, the subject in the middle. Every tile is
@@ -3901,15 +3910,20 @@
                     about what leaves it.
                 -->
                 <div class="card card-wide">
-                    <h2 data-i18n="control.asks">How much it asks</h2>
+                    <h2 data-i18n="control.asks">When to ask you</h2>
                     <p class="privacy-summary" id="freedom-summary">…</p>
 
+                    <!-- The three choices of the Settings board „Кога да ви
+                         питам“ (ask, granted, important; granted is a new
+                         brain's, ADR 0009), and acting freely for whoever
+                         chose it. -->
                     <div class="field">
                         <span data-i18n="control.before">Before it does something on this machine</span>
                         <select id="freedom">
-                            <option value="ask" data-i18n="freedom.ask">Ask me every time</option>
-                            <option value="granted" data-i18n="freedom.granted">Do what I have allowed, ask about the rest</option>
-                            <option value="everything" data-i18n="freedom.everything">Act freely, and record everything</option>
+                            <option value="ask" data-i18n="freedom.ask">About everything</option>
+                            <option value="granted" data-i18n="freedom.granted">About anything new</option>
+                            <option value="important" data-i18n="freedom.important">Only about what matters</option>
+                            <option value="everything" data-i18n="freedom.everything">Never, just record everything</option>
                         </select>
                         <small class="field-note" id="freedom-means">…</small>
                     </div>

@@ -137,6 +137,10 @@ func (s *Server) handlePermissions(w http.ResponseWriter, r *http.Request) {
 		// Whether answers say where they came from, by number.
 		"cite_sources": s.brain.Cfg.CiteSources,
 		"confine":      s.brain.Cfg.Confine,
+
+		// An upgrade moved this brain from acting freely to asking, and
+		// the window has yet to say so (ADR 0009).
+		"asking_changed": s.brain.AskingChanged(),
 	})
 }
 
@@ -259,6 +263,21 @@ func (s *Server) handleFreedom(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ok(w, map[string]any{"freedom": string(level), "means": permits.Means(level)})
+}
+
+/*
+ * handleAskingNotice ends the one-time notice that an upgrade made this
+ * brain ask (ADR 0009). It changes nothing else: going back to acting
+ * freely is the freedom select, chosen on purpose.
+ */
+func (s *Server) handleAskingNotice(w http.ResponseWriter, r *http.Request) {
+	if err := s.brain.AskingNoticeSeen(); err != nil {
+		fail(w, http.StatusInternalServerError, "That could not be written down: "+err.Error())
+
+		return
+	}
+
+	ok(w, map[string]any{"asking_changed": false})
 }
 
 // switchedOff is whether its owner switched this one tool off by name.
