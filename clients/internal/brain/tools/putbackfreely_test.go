@@ -40,6 +40,11 @@ func TestOnlyAFileThatIsJustAFileIsWrittenFreely(t *testing.T) {
 
 	t.Setenv("HOME", home)
 
+	// A link that points at a file not made yet: the write makes its target.
+	os.MkdirAll(filepath.Join(home, ".local", "bin"), 0o755)
+	dangling := filepath.Join(home, "notes", "later.sh")
+	os.Symlink(filepath.Join(home, ".local", "bin", "ls"), dangling)
+
 	self, _ := os.Executable()
 
 	for _, c := range []struct {
@@ -71,6 +76,7 @@ func TestOnlyAFileThatIsJustAFileIsWrittenFreely(t *testing.T) {
 		{WriteFile{}, filepath.Join(home, ".gitconfig"), false},
 		{WriteFile{}, filepath.Join(home, "Desktop", "open.desktop"), false},
 		{WriteFile{}, filepath.Join(home, "l", "new", "x.service"), false},
+		{WriteFile{}, dangling, false},
 		{RunCommand{}, filepath.Join(home, "notes", "new.md"), false},
 	} {
 
