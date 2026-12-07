@@ -144,6 +144,25 @@ func AnsweredAtTheComputerOnly(inv store.Invocation) bool {
 	return inv.AskedBy != "" || IsPermitQuestion(inv)
 }
 
+/*
+ * ForADeviceElsewhere makes the card what a device elsewhere is shown:
+ * marked when it is answered at the computer only, and without the offer
+ * of "Always for <program>". A standing yes for a program is given in the
+ * assistant's own window (ADR 0009, decision 9); a device with every
+ * right approves or rejects the assistant's own card this once. The
+ * server's handleDecision refuses by the same two rules.
+ */
+func (c *ApprovalCard) ForADeviceElsewhere() {
+	c.AtTheComputerOnly = AnsweredAtTheComputerOnly(c.Invocation)
+
+	if c.Program != nil && c.Program.Always {
+		// A copy: whoever made the card may show it to the window next.
+		program := *c.Program
+		program.Always = false
+		c.Program = &program
+	}
+}
+
 // ApprovalCards is every waiting question, with the program each is about.
 func (b *Brain) ApprovalCards() ([]ApprovalCard, error) {
 	pending, err := b.PendingApprovals()

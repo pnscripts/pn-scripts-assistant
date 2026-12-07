@@ -30,7 +30,7 @@ func (s *Server) handleRoutines(w http.ResponseWriter, r *http.Request) {
 	if !here {
 		for i := range v.Runs {
 			for j := range v.Runs[i].Waiting {
-				v.Runs[i].Waiting[j].AtTheComputerOnly = brain.AnsweredAtTheComputerOnly(v.Runs[i].Waiting[j].Invocation)
+				v.Runs[i].Waiting[j].ForADeviceElsewhere()
 			}
 		}
 	}

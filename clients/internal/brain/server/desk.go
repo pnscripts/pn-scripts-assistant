@@ -286,7 +286,8 @@ var fromTheWindowOnly = []string{
 	 * other programs what is installed through it (mcpserve), and it
 	 * carries no secret, only names, versions and the standing answers.
 	 * The other way to a standing yes, "Always for this program" on a
-	 * waiting card, is under /api/approvals/ above.
+	 * waiting card, is under /api/approvals/ above, and is refused to a
+	 * device elsewhere in handleDecision.
 	 */
 	"/api/programs/",
 }
@@ -409,6 +410,19 @@ func atTheComputer(w http.ResponseWriter) {
 	json.NewEncoder(w).Encode(map[string]string{
 		"error": "What another program asked for is answered at the computer it runs on, in the assistant's own window.",
 		"desk":  "at the computer",
+	})
+}
+
+// alwaysAtTheComputer is the refusal a device elsewhere gets for "Always
+// for <program>" on a card: a standing yes for a program is given in the
+// window. The page says it in its own language (console.js, desk.alwaysHere).
+func alwaysAtTheComputer(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusForbidden)
+	json.NewEncoder(w).Encode(map[string]string{
+		"error": "A standing yes for a program is given at the computer it is on, in the assistant's own window. " +
+			"From here it can be approved this once.",
+		"desk": "always at the computer",
 	})
 }
 

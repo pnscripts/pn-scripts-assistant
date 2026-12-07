@@ -170,6 +170,12 @@ if ($null -eq $box) {
     Fail "the switch did not appear: the Programs view was not reached (met: $met; answered later $answered times, opened More sections $opened times)"
 }
 
+# Found again just before it is used: the page draws the switches anew when
+# it reads their state, and an element found before that is gone.
+Start-Sleep -Milliseconds 1500
+$again = Find-ById $window 'outside-programs'
+if ($null -ne $again) { $box = $again }
+
 $toggle = $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
 if ($toggle.Current.ToggleState -ne [System.Windows.Automation.ToggleState]::Off) { Fail 'the switch was already ticked' }
 

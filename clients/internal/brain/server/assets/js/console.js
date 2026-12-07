@@ -55,6 +55,10 @@ async function why(res, path) {
         // A card another program asked for, pressed on a device elsewhere
         // (a page drawn before the card was marked): where it is answered.
         if (window.pnDesk && window.pnDesk.atTheComputer && window.pnDesk.atTheComputer(res.status, data)) said = words('desk.atTheComputer');
+
+        // "Always for <program>" pressed on a device elsewhere (a page
+        // drawn before the offer was taken off): given in the window.
+        if (window.pnDesk && window.pnDesk.alwaysAtTheComputer && window.pnDesk.alwaysAtTheComputer(res.status, data)) said = words('desk.alwaysHere');
     } catch {
         said = '';
     }
@@ -1766,7 +1770,8 @@ async function decide(id, decision, programName) {
         // Refused because this page is not the assistant's own window:
         // that reason, whichever button was pressed.
         const notHere = String(err.message || '') === words('desk.notHere')
-            || String(err.message || '') === words('desk.atTheComputer');
+            || String(err.message || '') === words('desk.atTheComputer')
+            || String(err.message || '') === words('desk.alwaysHere');
 
         const why = decision === 'always-program' && !notHere
             ? words('prg.ap.failed', { name: programName || '' })

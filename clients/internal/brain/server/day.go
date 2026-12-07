@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -30,7 +29,7 @@ func (s *Server) handleDay(w http.ResponseWriter, r *http.Request) {
 	// approvals list (handleApprovals).
 	if !s.whoIsAsking(r).Here {
 		for i := range v.Waiting {
-			v.Waiting[i].AtTheComputerOnly = brain.AnsweredAtTheComputerOnly(v.Waiting[i].Invocation)
+			v.Waiting[i].ForADeviceElsewhere()
 		}
 	}
 

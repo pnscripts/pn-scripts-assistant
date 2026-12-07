@@ -14,6 +14,7 @@ import (
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/pair"
 	"pn-scripts-assistant/internal/brain/programs"
+	"pn-scripts-assistant/internal/brain/store"
 )
 
 /*
@@ -48,14 +49,40 @@ var programRoutes = map[string]struct {
 }
 
 func TestEveryPostAboutProgramsIsDecided(t *testing.T) {
-	src, err := os.ReadFile("server.go")
+	// Every route under the prefix, in any file of the package, with a
+	// method or without one (a pattern without a method takes posts too).
+	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	routes := regexp.MustCompile(`"(?:POST|PUT|PATCH|DELETE) (/api/programs/[^"]*)"`).FindAllStringSubmatch(string(src), -1)
+	named := regexp.MustCompile(`"(?:[A-Z]+ )?(/api/programs/[^"]*)"`)
+
+	var routes [][]string
+
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, line := range strings.Split(string(src), "\n") {
+			if !strings.Contains(line, "HandleFunc(") && !strings.Contains(line, "Handle(") {
+				continue
+			}
+
+			if m := named.FindStringSubmatch(line); m != nil && !strings.HasPrefix(strings.TrimSpace(line), "//") {
+				routes = append(routes, m)
+			}
+		}
+	}
+
 	if len(routes) != len(programRoutes) {
-		t.Errorf("server.go has %d posts under /api/programs/, %d are decided here", len(routes), len(programRoutes))
+		t.Errorf("the server has %d routes under /api/programs/, %d are decided here", len(routes), len(programRoutes))
 	}
 
 	for _, m := range routes {
@@ -181,6 +208,97 @@ func TestWhatAProgramMayBeMadeToDoIsTheWindowsOwn(t *testing.T) {
 	}
 }
 
+/*
+ * The other way to a standing yes for a program is "Always for <program>"
+ * on a waiting card (/api/approvals/{id}/always-program). From this
+ * computer it needs the window's key like every answer on a card. A device
+ * paired with every right answers the assistant's own cards, and before
+ * this it could press that too: start a turn that opens a program, then
+ * give the program a standing yes from elsewhere (found by the review of
+ * this change). Now it approves or rejects this once, is not offered the
+ * standing yes, and is refused it with a word the page says.
+ */
+func TestAStandingYesOnACardIsNotGivenFromElsewhere(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	s.Handler()
+
+	db := s.brain.DB
+
+	ran := 0
+	if err := s.brain.Agent.Registry.Register(startingDemo{ran: &ran}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, id := demoAsked(t, db, true)
+
+	offer, _, _ := s.paired.Offer(pair.Full)
+	_, token, _ := s.paired.Accept(offer, "tablet", "192.168.1.10")
+	tablet := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
+
+	offered := func(from string, set func(*http.Request)) bool {
+		t.Helper()
+
+		w := ask(s, "GET", "/api/approvals", from, set)
+
+		var cards []approvalCard
+		if err := json.Unmarshal(w.Body.Bytes(), &cards); err != nil || len(cards) != 1 || cards[0].Program == nil {
+			t.Fatalf("the card as read from %s: %v %s", from, err, w.Body.String())
+		}
+
+		return cards[0].Program.Always
+	}
+
+	if !offered(here, nil) {
+		t.Fatal("the window is not offered Always for Demo")
+	}
+
+	if offered("192.168.1.10:4000", tablet) {
+		t.Error("a device elsewhere is offered a standing yes it may not give")
+	}
+
+	// Read from elsewhere, the card the window reads next is as it was.
+	if !offered(here, nil) {
+		t.Error("reading from a device changed what the window is offered")
+	}
+
+	w := ask(s, "POST", "/api/approvals/"+itoa(id)+"/always-program", "192.168.1.10:4000", tablet)
+
+	var said map[string]string
+	json.Unmarshal(w.Body.Bytes(), &said)
+
+	if w.Code != http.StatusForbidden || said["desk"] != "always at the computer" {
+		t.Errorf("a device elsewhere gave Demo a standing yes (%d): %s", w.Code, w.Body.String())
+	}
+
+	decided, err := s.brain.ProgramPermits()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, p := range decided {
+		if len(p) != 0 {
+			t.Errorf("a standing decision was written from elsewhere: %+v", p)
+		}
+	}
+
+	if inv, err := db.Invocation(id); err != nil || inv == nil || inv.Status != store.InvocationPending || ran != 0 {
+		t.Errorf("the card should still wait and nothing should have run: %+v (%v), ran %d", inv, err, ran)
+	}
+
+	// This once is still the device's to give, as before.
+	if w := ask(s, "POST", "/api/approvals/"+itoa(id)+"/approve", "192.168.1.10:4000", tablet); w.Code != http.StatusOK || ran != 1 {
+		t.Errorf("a device with every right could not approve the assistant's own card once (%d), ran %d: %s", w.Code, ran, w.Body.String())
+	}
+
+	// And the window gives the standing yes, as before.
+	_, again := demoAsked(t, db, true)
+
+	w = ask(s, "POST", "/api/approvals/"+itoa(again)+"/always-program", here, windowKey)
+	if w.Code != http.StatusOK || ran != 2 {
+		t.Errorf("the window could not give Always for Demo (%d), ran %d: %s", w.Code, ran, w.Body.String())
+	}
+}
+
 // The same through the real server: what a program posts is not kept, and
 // the person's Stop stays on until the window lifts it.
 func TestAProgramHereGivesItselfNothing(t *testing.T) {
@@ -217,6 +335,23 @@ func TestAProgramHereGivesItselfNothing(t *testing.T) {
 
 	if n := permits(); n != 0 {
 		t.Fatalf("a program here left %d standing decisions", n)
+	}
+
+	// The same address written another way reaches nothing either: the
+	// guard and the routes read one cleaned path.
+	for _, path := range []string{
+		"/api/programs/permit/", "//api/programs/permit", "/api/programs//permit", "/api/programs/./permit",
+		"/api/x/../programs/permit", "/api/programs/%70ermit", "/api/programs/permit%2F", "/API/programs/permit",
+		"/api/programs/permit?x=1", "/api/programs/stop/../permit",
+	} {
+		code, said := barePost(t, ts.URL+path, `{"kind":"snap","id":"blender","verb":"start","answer":"allow"}`)
+		if code == http.StatusOK {
+			t.Errorf("a program here was answered at %s: %s", path, said)
+		}
+	}
+
+	if n := permits(); n != 0 {
+		t.Fatalf("a program here left %d standing decisions through another spelling of the address", n)
 	}
 
 	// The window gives the yes.
@@ -298,7 +433,11 @@ eval(read('desk.js'));
 eval(read('programs.js'));
 const P = window.pnPrograms;
 const notWindow = { error: 'x', desk: 'not the window' };
+const standing = { error: 'x', desk: 'always at the computer' };
 process.stdout.write(JSON.stringify({
+    standingKnown: String(window.pnDesk.alwaysAtTheComputer(403, standing) && !window.pnDesk.alwaysAtTheComputer(403, notWindow)
+        && !window.pnDesk.alwaysAtTheComputer(200, standing) && !window.pnDesk.refused(403, standing) && !window.pnDesk.atTheComputer(403, standing)),
+    standingSaid: window.pnT('desk.alwaysHere'),
     permitWindow: P.refusedSaying(403, notWindow, 'prg.mayDesk', 'prg.mayFailed'),
     permitPhone: P.refusedSaying(403, { error: 'decisions are made at the computer' }, 'prg.mayDesk', 'prg.mayFailed'),
     permitNoBody: P.refusedSaying(403, null, 'prg.mayDesk', 'prg.mayFailed'),
@@ -314,11 +453,13 @@ process.stdout.write(JSON.stringify({
 			"permitWindow": "assistant’s own window", "permitPhone": "not from a phone", "permitNoBody": "not from a phone",
 			"permitFailed": "was not saved", "notFound": "was not saved",
 			"resumeWindow": "assistant’s own window", "resumePhone": "not from a phone",
+			"standingKnown": "true", "standingSaid": "approve it this once",
 		},
 		"bg-BG": {
 			"permitWindow": "собствения прозорец на асистента", "permitPhone": "не от телефон", "permitNoBody": "не от телефон",
 			"permitFailed": "не беше запазено", "notFound": "не беше запазено",
 			"resumeWindow": "собствения прозорец на асистента", "resumePhone": "не от телефон",
+			"standingKnown": "true", "standingSaid": "одобрите само този път",
 		},
 	} {
 		out, err := exec.Command("node", filepath.Join(dir, "run.js"), dir, language).CombinedOutput()
@@ -345,6 +486,11 @@ process.stdout.write(JSON.stringify({
 		if strings.Contains(js, old) {
 			t.Errorf("programs.js still says the phone's refusal for every 403: %s", old)
 		}
+	}
+
+	if console := readAsset(t, filepath.Join("js", "console.js")); !strings.Contains(console, "pnDesk.alwaysAtTheComputer(res.status, data)") ||
+		!strings.Contains(console, "words('desk.alwaysHere')") {
+		t.Error("console.js does not say where a standing yes for a program is given")
 	}
 
 	if n := strings.Count(js, "await refusedBy(res, "); n < 2 {

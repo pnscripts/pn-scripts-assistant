@@ -946,11 +946,12 @@ func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request) {
 	/*
 	 * A device elsewhere is told which cards it cannot answer, so its page
 	 * shows a line where the buttons would be instead of buttons that can
-	 * only be refused (review of the window's key, 20.11.2026, note 2).
+	 * only be refused (review of the window's key, 20.11.2026, note 2),
+	 * and is not offered "Always for <program>", which is the window's.
 	 */
 	if !s.whoIsAsking(r).Here {
 		for i := range pending {
-			pending[i].AtTheComputerOnly = brain.AnsweredAtTheComputerOnly(pending[i].Invocation)
+			pending[i].ForADeviceElsewhere()
 		}
 	}
 
@@ -1026,6 +1027,20 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if decision == "always-program" {
+		/*
+		 * A standing yes for a program is the window's own, like the same
+		 * answer on the program's card (/api/programs/permit; ADR 0009,
+		 * decision 9). From this computer the guard asked for the key
+		 * already; a device elsewhere, which answers the assistant's own
+		 * cards with every right, approves this once and no more. Nothing
+		 * is decided: the card still waits.
+		 */
+		if !s.whoIsAsking(r).Here {
+			alwaysAtTheComputer(w)
+
+			return
+		}
+
 		invocation, err := s.brain.AlwaysForProgram(ctx, id)
 
 		switch {

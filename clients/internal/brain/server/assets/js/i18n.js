@@ -1005,6 +1005,10 @@
             'Another program asked for this, so it is answered at the computer that program runs on, in the assistant’s own window.',
             'Това е поискано от друга програма, затова на него се отговаря на компютъра, на който тя работи, в собствения прозорец на асистента.',
         ],
+        'desk.alwaysHere': [
+            'A standing yes for a program is given at the computer it is on, in the assistant’s own window. From here you can approve it this once.',
+            'Постоянно разрешение за програма се дава на компютъра, на който е тя, в собствения прозорец на асистента. Оттук можете да одобрите само този път.',
+        ],
         'out.notKept': ['That was not kept. Try again.', 'Това не беше запазено. Опитайте отново.'],
         'out.failed': [
             'What other programs may ask could not be read. Until it can, nothing but whether I am running is answered.',

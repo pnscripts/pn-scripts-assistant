@@ -94,5 +94,8 @@
         // Whether an answer is the server saying a card another program
         // asked for is answered at the computer, not on this device.
         atTheComputer: (status, body) => status === 403 && Boolean(body) && body.desk === 'at the computer',
+        // Whether an answer is the server saying that a standing yes for a
+        // program ("Always for <program>") is not given from a device.
+        alwaysAtTheComputer: (status, body) => status === 403 && Boolean(body) && body.desk === 'always at the computer',
     };
 })();

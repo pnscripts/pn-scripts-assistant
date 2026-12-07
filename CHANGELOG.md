@@ -35,9 +35,10 @@ whenever something visible changed.
   standing answer on a program's card (always, ask, never) and *Use other
   programs again* were open to any program on this computer, and to a
   device paired with every right: a program could allow itself and lift
-  your Stop. Now only the assistant's own window may do these. *Stop using
-  other programs* stays one press for anything here and for any paired
-  device (ADR 0009).
+  your Stop. Now only the assistant's own window may do these, and *Always
+  for this program* on a waiting card is the window's too: a paired device
+  approves or rejects this once. *Stop using other programs* stays one
+  press for anything here and for any paired device (ADR 0009).
 - **Automatic tasks.** A new section for work that repeats by itself:
   every day, on days of the week, on a day of the month or every few hours.
   Write in your own words what it should do, or start from a ready template

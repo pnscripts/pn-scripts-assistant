@@ -180,6 +180,23 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
      paired device (`awayMayDo`, `takesAwayOnly`): it only takes away.
    - `GET /api/programs`: read as before by programs here (the door
      serves it) and by paired devices.
+   - `/api/approvals/{id}/always-program` („Винаги за <програма>“ on a
+     waiting card, the other way to the same standing yes): from this
+     computer it had the window's key already, as every answer on a card;
+     a device paired with every right could still press it on the
+     assistant's own card (start a turn that opens a program, then give
+     the program a standing yes from elsewhere; found by the review of
+     this change). Refused there now with nothing decided
+     (`alwaysAtTheComputer`, said by the page as `desk.alwaysHere`), and
+     the card a device reads does not offer it
+     (`ApprovalCard.ForADeviceElsewhere`). Approve and reject, this once,
+     stay the device's.
+   Left as it was, and open: the tool-wide „Винаги“ and how much it asks
+   (`/api/permissions/`) need the window's key from this computer
+   (decision 6), but `atTheDeskOnly` keeps them only from a device with
+   fewer rights; a device paired with every right still posts them, as it
+   posts the settings. Whether "every right" should go on meaning that is
+   the owner's to decide, not this change's.
    The prefix `/api/programs/` is in `fromTheWindowOnly`, so a post added
    under it later is the window's until decided; the two routes are named
    in `onThisComputerOnly`; `TestEveryPostAboutProgramsIsDecided` reads
