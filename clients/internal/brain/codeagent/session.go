@@ -255,6 +255,11 @@ func instructions(cfg Config, base Base) string {
 		b.WriteString("Nothing you write reaches the user's folder until they accept it.\n")
 	}
 
+	if left := base.Secrets(); len(left) > 0 {
+		b.WriteString("These files look like they hold passwords or keys and are left out of the copy; they exist in the real folder, do not create or replace them: " +
+			strings.Join(left, ", ") + ".\n")
+	}
+
 	if len(base.Linked) > 0 {
 		b.WriteString("These folders are the project's dependencies and are not yours to read or change: " + strings.Join(base.Linked, ", ") + ".\n")
 	}

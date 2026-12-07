@@ -320,11 +320,37 @@ func secret(rel string) bool {
 		return true
 	}
 
-	for _, ext := range []string{".pem", ".key", ".p12", ".pfx", ".jks", ".keystore"} {
+	for _, ext := range []string{".p12", ".pfx", ".jks", ".keystore"} {
 		if strings.HasSuffix(name, ext) {
 			return true
 		}
 	}
 
-	return strings.HasPrefix(name, "credentials") || strings.Contains(name, "secret")
+	// A key or certificate: a test's own (testdata, fixtures) is code.
+	if strings.HasSuffix(name, ".pem") || strings.HasSuffix(name, ".key") {
+		for _, part := range strings.Split(strings.ToLower(rel), "/") {
+			switch part {
+			case "testdata", "test", "tests", "fixtures", "__fixtures__", "spec":
+				return false
+			}
+		}
+
+		return true
+	}
+
+	return false
+}
+
+// Secrets is the files left out of the copy because they look like they
+// hold passwords or keys.
+func (b Base) Secrets() []string {
+	var out []string
+
+	for _, p := range b.Skipped {
+		if secret(p) {
+			out = append(out, p)
+		}
+	}
+
+	return out
 }

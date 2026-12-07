@@ -918,3 +918,17 @@ func TestAcceptKeepsAFilesPermissions(t *testing.T) {
 		t.Fatalf("report.py is %v now", info.Mode().Perm())
 	}
 }
+
+// Only real secrets are left out: source files that speak of secrets and a
+// test's own certificates are code.
+func TestOnlyRealSecretsAreLeftOut(t *testing.T) {
+	for name, want := range map[string]bool{
+		".env": true, ".env.local": true, ".env.example": false, "id_rsa": true, "server.key": true, "certs/cert.pem": true,
+		"store.p12": true, "secrets.go": false, "credentials_test.go": false, "client_secret.py": false,
+		"testdata/server.key": false, "internal/tls/testdata/cert.pem": false, "tests/fixtures/k.pem": false,
+	} {
+		if secret(name) != want {
+			t.Errorf("%s: %v", name, !want)
+		}
+	}
+}
