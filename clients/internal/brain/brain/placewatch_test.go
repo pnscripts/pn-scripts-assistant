@@ -80,13 +80,27 @@ func TestTheKnowledgeFolderIsReadToTheEndOnce(t *testing.T) {
 		t.Fatalf("nothing to read in the shipped guides: %d %v", before, err)
 	}
 
-	// Enough bites for everything there, and some over: a folder that is
-	// never finished is the fault.
-	most := before/places.EachPass + 3
+	/*
+	 * A folder that is never finished is the fault: the same things read
+	 * again and again. So every bite must leave less to read than the one
+	 * before, and there can be no more bites than things. (The bound was
+	 * things / EachPass + 3, but a bite stops at EachPass observations,
+	 * not things, and a guide is several: 07.12.2026, two more guides made
+	 * the shipped folder need five honest bites.)
+	 */
+	most := before + 1
 	bites := 0
+	left := before
 
 	for b.lookAtOnePlace(context.Background()) {
 		bites++
+
+		now, err := places.Count(b.DB, b.Cfg.Owner, list[0])
+		if err != nil || now >= left {
+			t.Fatalf("bite %d left %d of %d things to read (%v): the same things again", bites, now, left, err)
+		}
+
+		left = now
 
 		if bites > most {
 			t.Fatalf("still reading after %d bites of a folder of %d things", bites, before)
@@ -97,7 +111,7 @@ func TestTheKnowledgeFolderIsReadToTheEndOnce(t *testing.T) {
 		t.Fatal("the knowledge folder was not read at all")
 	}
 
-	left, err := places.Count(b.DB, b.Cfg.Owner, list[0])
+	left, err = places.Count(b.DB, b.Cfg.Owner, list[0])
 	if err != nil || left != 0 {
 		t.Errorf("%d of %d still waiting after the folder was finished (%v)", left, before, err)
 	}
