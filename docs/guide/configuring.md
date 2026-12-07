@@ -46,8 +46,9 @@ the window, which has the same settings one at a time, plus:
 - **When to ask you** (Permissions): *About anything new* by default: what
   you have not allowed waits for your yes, and sending, installing and
   deleting are asked every time. *About everything* asks about every change;
-  *Only about what matters* writes files without asking (they are kept so they
-  can be put back) and asks about the rest, above all what cannot be put back;
+  *Only about what matters* writes files without asking (their earlier version
+  is kept so it can be put back; not its own settings or files that start
+  programs) and asks about the rest as *About anything new* does;
   *Never, just record everything* acts without asking. Everything it does is
   written down whichever you choose. A brain from before 1.6.0 that was never
   set otherwise moves to *About anything new* once and says so.

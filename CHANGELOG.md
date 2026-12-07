@@ -12,17 +12,18 @@ whenever something visible changed.
 ## Unreleased
 
 - **It asks before it acts.** A new assistant asks about anything you
-  have not allowed, and sending mail, writing to an online calendar,
-  installing, removing and deleting wait for your yes (Permissions, „Кога
-  да ви питам“: *About anything new*). The choices are now the ones of the
+  have not allowed, writing to an online calendar included, and sending
+  mail, installing, removing and deleting wait for your yes every time
+  (Permissions, „Кога да ви питам“: *About anything new*). The choices are now the ones of the
   new Settings: *About everything*, *About anything new*, *Only about what
   matters* (new: files it writes are kept for undo and written without
-  asking, everything else asks) and *Never, just record everything*. An
+  asking, except its own settings and files that start programs; everything
+  else asks as before) and *Never, just record everything*. An
   assistant updated from an earlier version keeps what you chose; one that
   was only ever on the old default (acting without asking) now asks about
-  the new and says so once, with the way to choose. How much it asks can
-  now be changed only in the assistant's own window, not by another program
-  on the computer.
+  the new and says so once, with the way to choose. How much it asks and
+  which files are protected can now be changed only in the assistant's own
+  window, not by another program on the computer.
 
 - **Interface 2.0, fourth part: Day and tasks.** Today in time order:
   appointments in its diary and in your online calendar, reminders, to-dos

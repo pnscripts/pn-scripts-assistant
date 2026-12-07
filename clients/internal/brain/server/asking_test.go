@@ -64,7 +64,16 @@ func TestHowMuchItAsksIsTheWindowsOwn(t *testing.T) {
 		t.Error("/api/permissions/ is not the window's own")
 	}
 
+	for _, path := range []string{"/api/protection"} {
+		if !listed(fromTheWindowOnly, path) {
+			t.Errorf("%s is not the window's own", path)
+		}
+	}
+
 	for _, call := range [][2]string{
+		// Protection decides which files ask: switching a rule off widens
+		// what runs with nobody asked (review of ADR 0009).
+		{"/api/protection", `{"off":["ssh"]}`},
 		{"/api/permissions/freedom", `{"level":"everything"}`},
 		{"/api/permissions/decide", `{"tool":"send_email","answer":"allow","why":"x"}`},
 		{"/api/permissions/asking-notice", `{}`},
@@ -79,4 +88,5 @@ func TestHowMuchItAsksIsTheWindowsOwn(t *testing.T) {
 	if f := b.Freedom(); f != "granted" {
 		t.Errorf("a program that is not the window changed it to %q", f)
 	}
+
 }

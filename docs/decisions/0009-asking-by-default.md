@@ -33,13 +33,21 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
    |---|---|---|
    | About everything / За всичко | `ask` | every change |
    | About anything new / За новото (default) | `granted` | every change not allowed by a standing or this-run yes; consent calls always |
-   | Only about what matters / Само за важното (new) | `important` | as `granted`, except a call `tools.TakenBack` says can be put back (a file the program writes or edits, kept for undo first) runs without asking |
+   | Only about what matters / Само за важното (new) | `important` | as `granted`, except a file the program writes or edits, its earlier version kept for undo first, runs without asking (`tools.PutBackFreely`) |
    | Never, just record everything / Никога, само записвай всичко | `everything` | nothing (ADR 0007), for whoever chooses it |
 
    `important` is decided in `permits.Book` exactly like `granted`, because
    the book sees a tool's name and not its call; the agent loop, which sees the
-   call, lets through only what can be put back (`agent.Loop.
-   AsksOnlyWhatMatters`). Every other path that asks the book (a task's steps
+   call, lets through only what can be put back (`agent.Loop.PutBackUnasked`),
+   in work no more than medium. Never there (the review of this change): a
+   path that is not absolute, the brain's own folder (its settings, its
+   standing yes answers in `permissions.json`, its protections), the
+   program's settings folder, shell profiles, programs started at login,
+   services, git hooks, `.ssh` and `.gnupg`, the system's folders, a link to
+   any of them, and a file whose earlier version cannot be read or is over
+   20 MB. A write there is a command run later or permission given to
+   itself. Undo keeps the last 60 versions for up to 14 days; an older one
+   is gone, which the page says. Every other path that asks the book (a task's steps
    share the loop; held questions, the Day screen's sentence) reads it as the
    stricter `granted`, which can only ask more. Critical work, a protected
    file, consent, rules, goal mode and another program's request still ask.
@@ -54,12 +62,15 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
    (never the environment's):
    - `ask` or `granted`: somebody chose it, because nothing wrote either by
      default since ADR 0007. Kept, marked chosen.
-   - `everything`, nothing, or a word the program does not know: every brain
-     got `everything` whether or not anybody chose it, and no record tells the
-     two apart. Moved to `granted`, line by line like ADR 0007 (every other
+   - A word the program does not know already reads as `ask`; moving it to
+     `granted` would ask less, so it is kept and marked like a choice.
+   - `everything`, or nothing: every brain got `everything` whether or not
+     anybody chose it, and no record tells the two apart. Moved to `granted`, line by line like ADR 0007 (every other
      line, secret and the file mode kept), with `BRAIN_ASKING_CHANGED=1`.
    A read-only file reads as moved for the run and is written at the next
-   save. After that whatever its person sets is left alone.
+   save. While `BRAIN_FREEDOM` is set in the environment the notice is not
+   shown, because for that run nothing changed. After that whatever its
+   person sets is left alone.
 5. **The notice, once, in plain words.** While `BRAIN_ASKING_CHANGED=1` the
    window shows one line above every screen: „От тази версия асистентът пита,
    преди да действа: всичко, което не сте позволили, чака вашето „да“. Досега
@@ -68,10 +79,13 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
    so does choosing a setting. Going back to acting freely is a choice in the
    select, never a button on the notice.
 6. **How much it asks is the window's own.** `/api/permissions/` (the
-   setting, a standing yes or never, the notice) joins `fromTheWindowOnly`:
-   until now a program on this computer could post `{"level":"everything"}`
-   and then ask through the door with nothing asked. It was already refused
-   to devices elsewhere (`atTheDeskOnly`).
+   setting, a standing yes or never, the notice) and `/api/protection` (which
+   files are asked about) join `fromTheWindowOnly`: until now a program on
+   this computer could post `{"level":"everything"}` and then ask through the
+   door with nothing asked. Both were already refused to devices elsewhere
+   (`atTheDeskOnly`). **Open:** goal mode is switched in `/api/settings`,
+   which the guard tests keep open to programs on this computer on purpose;
+   whether goal mode should be the window's own is a separate decision.
 
 ## Consequences
 
@@ -86,3 +100,11 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
   Permissions puts it back, marked as his choice.
 - The Day screen's „Всяко записване чака вашето да“ is now true on a new
   brain, computed as before (`Brain.calendarAsks`).
+- **Open:** goal mode on any setting but `everything` meets the project
+  limits that come back with it: an install that cannot say where it writes
+  is refused on a project, so such a goal stops at its first install. The
+  end to end test of a goal sets `everything`, as it was written for.
+- An online calendar entry, a command or a coding agent asked once can be
+  allowed for good on the card or under Permissions, and then is not asked;
+  sending, installing, removing and deleting are asked every time
+  (`tools.Consenting`), whatever was allowed.

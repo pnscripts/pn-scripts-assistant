@@ -1432,16 +1432,18 @@
                 + 'without your yes. Sending, installing and deleting are asked every time. '
                 + 'Every action is recorded.',
             'Прави това, което вече сте позволили, и пита за останалото, така че нищо ново не става '
-                + 'без вашето „да“. Изпращане, инсталиране и изтриване се питат всеки път. '
+                + 'без вашето „да“. За изпращане, инсталиране и изтриване пита всеки път. '
                 + 'Всяко действие се записва.',
         ],
         'means.important': [
-            'It asks only about what cannot be put back: sending, writing to an online calendar, '
-                + 'installing, deleting, running a command. Files it writes are kept so they can be '
-                + 'put back, and are written without asking. Every action is recorded.',
-            'Пита само за това, което не може да се върне: изпращане, записване в онлайн календар, '
-                + 'инсталиране, изтриване, изпълнение на команда. Файловете, които пише, се пазят, '
-                + 'за да могат да бъдат върнати, и се пишат без питане. Всяко действие се записва.',
+            'Files it writes or edits are written without asking, and their earlier version is kept '
+                + 'so it can be put back. Everything else that changes something asks unless you have '
+                + 'allowed it, and sending, installing and deleting are asked every time. '
+                + 'Every action is recorded.',
+            'Файловете, които пише или променя, записва, без да пита, а предишният им вид се пази, '
+                + 'за да може да бъде върнат. За всичко друго, което променя нещо, пита, освен ако не '
+                + 'сте го позволили, а за изпращане, инсталиране и изтриване пита всеки път. '
+                + 'Всяко действие се записва.',
         ],
         'means.everything': [
             'It does anything it can without asking. Every action is recorded, and files it '

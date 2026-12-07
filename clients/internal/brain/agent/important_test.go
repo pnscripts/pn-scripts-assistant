@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"testing"
 
 	"pn-scripts-assistant/internal/brain/llm"
@@ -46,21 +47,29 @@ func asGranted(_, _ string, changes bool, _ risk.Level) permits.Answer {
  * know it can put back (any other change) are asked.
  */
 func TestOnlyWhatMattersLetsThroughOnlyWhatCanBePutBack(t *testing.T) {
+	dir := t.TempDir()
+	note := `{"path":"` + filepath.ToSlash(filepath.Join(dir, "notes.md")) + `"}`
+
 	for _, c := range []struct {
 		tool      tools.Tool
 		args      string
 		important bool
-		brief     risk.Level
+		brief     Brief
 		runs      bool
 	}{
-		{undoable{counted{name: "write_file"}}, `{"path":"notes.md"}`, true, "", true},
-		{undoable{counted{name: "write_file"}}, `{"path":"notes.md"}`, false, "", false},
-		{reachingOut{undoable{counted{name: "write_calendar"}}}, `{}`, true, "", false},
-		{undoable{counted{name: "run_command"}}, `{"argv":["make"]}`, true, "", false},
-		// Critical work is asked through it, as through a standing yes.
-		{undoable{counted{name: "write_file"}}, `{"path":"notes.md"}`, true, risk.Critical, false},
+		{undoable{counted{name: "write_file"}}, note, true, Brief{}, true},
+		{undoable{counted{name: "write_file"}}, note, false, Brief{}, false},
+		{reachingOut{undoable{counted{name: "write_calendar"}}}, `{}`, true, Brief{}, false},
+		{undoable{counted{name: "run_command"}}, `{"argv":["make"]}`, true, Brief{}, false},
+		// A path that is not plainly a file of its own: asked.
+		{undoable{counted{name: "write_file"}}, `{"path":"notes.md"}`, true, Brief{}, false},
+		// High and critical work are asked through it, as through a standing yes.
+		{undoable{counted{name: "write_file"}}, note, true, Brief{Risk: risk.High}, false},
+		{undoable{counted{name: "write_file"}}, note, true, Brief{Risk: risk.Critical}, false},
 		// A protected file is asked whatever the setting.
-		{undoable{counted{name: "write_file"}}, `{"path":"/home/you/.ssh/id_ed25519"}`, true, "", false},
+		{undoable{counted{name: "write_file"}}, `{"path":"/home/you/.ssh/id_ed25519"}`, true, Brief{}, false},
+		// And what another program asked for is its person's.
+		{undoable{counted{name: "write_file"}}, note, true, Brief{AskedBy: "another program"}, false},
 	} {
 		ran := 0
 
@@ -79,18 +88,22 @@ func TestOnlyWhatMattersLetsThroughOnlyWhatCanBePutBack(t *testing.T) {
 		loop.MayI = asGranted
 
 		important := c.important
-		loop.AsksOnlyWhatMatters = func() bool { return important }
+		loop.PutBackUnasked = func(tool tools.Tool, args json.RawMessage) bool {
+			return important && tools.PutBackFreely(tool, args, "")
+		}
 
 		conv, _ := db.NewConversation("t")
 
-		res, err := loop.RunBrief(context.Background(), conv, callOf(tool.Name(), c.args), nil,
-			Brief{WithTools: true, Risk: c.brief})
+		brief := c.brief
+		brief.WithTools = true
+
+		res, err := loop.RunBrief(context.Background(), conv, callOf(tool.Name(), c.args), nil, brief)
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		if got := ran == 1; got != c.runs {
-			t.Errorf("%s %s (important %v, work %v): ran %v, want %v; waiting %d",
+			t.Errorf("%s %s (important %v, brief %+v): ran %v, want %v; waiting %d",
 				tool.Name(), c.args, c.important, c.brief, got, c.runs, len(res.Pending))
 		}
 
@@ -106,11 +119,11 @@ func TestOnlyWhatMattersDoesNotOverruleARefusal(t *testing.T) {
 
 	loop, db := newLoop(t, undoable{counted{name: "write_file", ran: &ran}})
 	loop.MayI = func(string, string, bool, risk.Level) permits.Answer { return permits.Refuse }
-	loop.AsksOnlyWhatMatters = func() bool { return true }
+	loop.PutBackUnasked = func(tools.Tool, json.RawMessage) bool { return true }
 
 	conv, _ := db.NewConversation("t")
 
-	res, err := loop.RunBrief(context.Background(), conv, callOf("write_file", `{"path":"notes.md"}`), nil,
+	res, err := loop.RunBrief(context.Background(), conv, callOf("write_file", `{"path":"/tmp/notes.md"}`), nil,
 		Brief{WithTools: true})
 	if err != nil {
 		t.Fatal(err)

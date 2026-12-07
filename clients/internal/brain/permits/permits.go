@@ -431,9 +431,10 @@ func Means(f Freedom) string {
 			"Every action is recorded."
 
 	case OnlyWhatMatters:
-		return "It asks only about what cannot be put back: sending, writing to an online " +
-			"calendar, installing, deleting, running a command. Files it writes are kept so " +
-			"they can be put back, and are written without asking. Every action is recorded."
+		return "Files it writes or edits are written without asking, and their earlier version is " +
+			"kept so it can be put back. Everything else that changes something asks unless you " +
+			"have allowed it, and sending, installing and deleting are asked every time. Every " +
+			"action is recorded."
 
 	case Everything:
 		return "It does anything it can without asking (installing, sending, hiring and " +

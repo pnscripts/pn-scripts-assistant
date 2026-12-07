@@ -673,9 +673,8 @@ func Default() Config {
 		 * System tab, and one grant at a time is still the middle setting.
 		 *
 		 * Changed on 07.12.2026 (ADR 0009): every action with consequences
-		 * waits for its person's yes unless they have allowed it, and the
-		 * ones that cannot be taken back (sending, an online calendar,
-		 * installing, deleting) are always asked. The record and the undo
+		 * waits for its person's yes unless they have allowed it, and
+		 * sending, installing and deleting are asked every time. The record and the undo
 		 * above are unchanged; "everything" is one choice away under
 		 * Permissions, and a brain whose person chose it keeps it.
 		 */
@@ -884,7 +883,10 @@ func LoadFrom(path string) (Config, error) {
 
 	cfg.Opened = cfg.New || values[OpenedKey] != ""
 	cfg.FreedomChosen = values[FreedomChosenKey] == "1"
-	cfg.AskingChanged = values[AskingChangedKey] == "1"
+
+	// Not owed while the environment decides how much it asks: for this run
+	// nothing changed, and the notice would say it did.
+	cfg.AskingChanged = values[AskingChangedKey] == "1" && os.Getenv("BRAIN_FREEDOM") == ""
 
 	if v := get("BRAIN_LOOK_ONLINE"); v != "" {
 		cfg.LookOnline = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
@@ -1636,15 +1638,18 @@ const AskingChangedKey = "BRAIN_ASKING_CHANGED"
  */
 func askingValues(freedom string) map[string]string {
 	switch strings.ToLower(strings.TrimSpace(freedom)) {
-	case "ask", "granted":
+	case "everything", "":
+		// The old default, or nothing: asking about the new, below.
+	default:
+		/*
+		 * "ask" or "granted", chosen by somebody; or a word this program
+		 * does not know, which already reads as "ask", the careful one, and
+		 * moving it to "granted" would ask less (review of ADR 0009).
+		 * Kept as it is.
+		 */
 		return map[string]string{FreedomChosenKey: "1"}
 	}
 
-	/*
-	 * "everything", nothing, or a word this program does not know (which
-	 * already read as "ask", the careful one): asking about the new. An
-	 * unknown word is not somebody's choice of acting freely either.
-	 */
 	return map[string]string{
 		"BRAIN_FREEDOM":  "granted",
 		FreedomChosenKey: "0",

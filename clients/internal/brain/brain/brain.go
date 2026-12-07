@@ -7,6 +7,7 @@
 package brain
 
 import (
+	"encoding/json"
 	"pn-scripts-assistant/internal/brain/redact"
 
 	"context"
@@ -876,7 +877,9 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		Unbounded:   b.Unbounded,
 
 		// „Само за важното“: what can be put back is not asked (ADR 0009).
-		AsksOnlyWhatMatters: func() bool { return b.Freedom() == permits.OnlyWhatMatters },
+		PutBackUnasked: func(tool tools.Tool, args json.RawMessage) bool {
+			return b.Freedom() == permits.OnlyWhatMatters && tools.PutBackFreely(tool, args, b.Root)
+		},
 
 		// What its person decided on each program's card, at the moment
 		// of acting. See programs.go.
@@ -1020,12 +1023,12 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		NothingAsks: b.Agent.NothingAsks,
 		Unbounded:   b.Agent.Unbounded,
 
-		AsksOnlyWhatMatters: b.Agent.AsksOnlyWhatMatters,
-		GoalMode:            b.Agent.GoalMode,
-		OffLimits:           b.Agent.OffLimits,
-		Rules:               b.Agent.Rules,
-		Did:                 b.recordDeed,
-		Quietly:             true,
+		PutBackUnasked: b.Agent.PutBackUnasked,
+		GoalMode:       b.Agent.GoalMode,
+		OffLimits:      b.Agent.OffLimits,
+		Rules:          b.Agent.Rules,
+		Did:            b.recordDeed,
+		Quietly:        true,
 
 		// "Stop using other programs" stops a task's steps too.
 		ProgramsStopped: b.Agent.ProgramsStopped,
@@ -1998,13 +2001,13 @@ func (b *Brain) howItActs(owner string) string {
 			"Never say you did something you did not do."
 
 	case permits.OnlyWhatMatters:
-		return "A file you write or edit is written when you do it: " + owner + " has said\n" +
-			"you need not ask about what can be put back, and its previous version is kept.\n" +
-			"Anything else that changes something (running a command, sending, writing to\n" +
-			"an online calendar, installing, deleting) pauses for their approval, above all\n" +
-			"what cannot be put back. Both are normal. Say plainly what you intend to do\n" +
-			"and why; don't pretend an action already succeeded, and don't ask for\n" +
-			"permission in prose when calling the tool will ask properly."
+		return "A file you write or edit is usually written when you do it: " + owner + " has\n" +
+			"said you need not ask about what can be put back, and its previous version is\n" +
+			"kept. Anything else that changes something (running a command, sending, writing\n" +
+			"to an online calendar, installing, deleting) pauses for their approval unless\n" +
+			"they have allowed it. Both are normal. Say plainly what you intend to do and\n" +
+			"why; don't pretend an action already succeeded, and don't ask for permission in\n" +
+			"prose when calling the tool will ask properly."
 
 	case permits.WhatIveAllowed:
 		return "Anything that changes something — writing a file, running a command —\n" +

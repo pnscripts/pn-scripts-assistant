@@ -971,9 +971,6 @@ func (s *Server) writeSetting(name, value string, mode os.FileMode) error {
 	return s.writeSettings(mode, [2]string{name, value})
 }
 
-// writeSettings is writeSetting for settings that must change together, in
-// one write, so the file is never read with one of them changed and not the
-// other.
 // hasSetting is whether a settings file's text has a line for the key.
 func hasSetting(text, key string) bool {
 	for _, line := range strings.Split(text, "\n") {
@@ -996,6 +993,9 @@ func namesSetting(settings [][2]string, key string) bool {
 	return false
 }
 
+// writeSettings is writeSetting for settings that must change together, in
+// one write, so the file is never read with one of them changed and not the
+// other.
 func (s *Server) writeSettings(mode os.FileMode, settings ...[2]string) error {
 	/*
 	 * An older file is opened up first (ADR 0007), and every file setup

@@ -1,6 +1,8 @@
 package brain
 
 import (
+	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -58,10 +60,13 @@ func TestANewBrainAsksBeforeWhatCannotBeTakenBack(t *testing.T) {
 func TestOnlyWhatMattersReachesTheConversationAndTheTasks(t *testing.T) {
 	b := testBrain(t)
 
+	note, _ := b.Agent.Registry.Get("write_file")
+	args, _ := json.Marshal(map[string]string{"path": filepath.Join(t.TempDir(), "note.md"), "content": "x"})
+
 	for _, f := range []permits.Freedom{permits.AskEveryTime, permits.WhatIveAllowed, permits.Everything} {
 		b.UseFreedom(string(f))
 
-		if b.Agent.AsksOnlyWhatMatters() || b.TaskAgent.AsksOnlyWhatMatters() {
+		if b.Agent.PutBackUnasked(note, args) || b.TaskAgent.PutBackUnasked(note, args) {
 			t.Errorf("%s reads as „Само за важното“", f)
 		}
 	}
@@ -70,19 +75,25 @@ func TestOnlyWhatMattersReachesTheConversationAndTheTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !b.Agent.AsksOnlyWhatMatters() || !b.TaskAgent.AsksOnlyWhatMatters() {
+	if !b.Agent.PutBackUnasked(note, args) || !b.TaskAgent.PutBackUnasked(note, args) {
 		t.Error("„Само за важното“ did not reach both loops")
+	}
+
+	// Never the brain's own folder: its standing yes answers are there.
+	own, _ := json.Marshal(map[string]string{"path": filepath.Join(b.Root, "permissions.json"), "content": "[]"})
+	if b.Agent.PutBackUnasked(note, own) {
+		t.Error("„Само за важното“ would write the brain's own permissions without asking")
 	}
 
 	if b.Unbounded() {
 		t.Error("„Само за важното“ lifted the limits of acting freely")
 	}
 
-	if s := b.howItActs("Alex"); !strings.Contains(s, "cannot be put back") {
+	if s := b.howItActs("Alex"); !strings.Contains(s, "can be put back") || !strings.Contains(s, "running a command") {
 		t.Errorf("the model is not told what it asks about: %q", s)
 	}
 
-	if s := b.howItAsks(); !strings.Contains(s, "cannot be put back") {
+	if s := b.howItAsks(); !strings.Contains(s, "kept so it can be put back") || !strings.Contains(s, "every time") {
 		t.Errorf("its person is not told what it asks about: %q", s)
 	}
 }

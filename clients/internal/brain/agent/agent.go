@@ -172,18 +172,21 @@ type Loop struct {
 	Unbounded func() bool
 
 	/*
-	 * AsksOnlyWhatMatters is its person's „Само за важното“ (permits.
-	 * OnlyWhatMatters, ADR 0009): a change the book would ask about runs
-	 * without asking when the program knows it can put it back (a file it
-	 * writes, whose previous version is kept: tools.TakenBack says yes) and
-	 * nothing else asks about it. Everything else is asked as before:
+	 * PutBackUnasked is its person's „Само за важното“ (permits.
+	 * OnlyWhatMatters, ADR 0009), asked of one call: true when the setting
+	 * is that and this call is one the program can put back and lets run
+	 * without asking (tools.PutBackFreely: a file it writes or edits, whose
+	 * previous version is kept, and not where a file acts later or on the
+	 * assistant itself). Then a question of the book is answered yes for
+	 * work no more than medium. Everything else is asked as before: high or
 	 * critical work, a protected file, what cannot be taken back, what the
-	 * program does not know it can take back, consent, rules, goal mode.
+	 * program does not know it can take back, consent, rules, goal mode,
+	 * another program's request.
 	 *
 	 * Here and not in the book because only the call says whether it can
 	 * be put back. Nil, or false, asks as the book says.
 	 */
-	AsksOnlyWhatMatters func() bool
+	PutBackUnasked func(tool tools.Tool, args json.RawMessage) bool
 
 	/*
 	 * Model chooses which model answers a turn, or is nil to leave it alone.
@@ -1311,12 +1314,11 @@ func (l *Loop) RunBrief(
 			/*
 			 * „Само за важното“: what can be put back is not asked about.
 			 * Only a question of the book is answered here, never a refusal,
-			 * and never critical work; everything below that asks (a
+			 * and never high or critical work; everything below that asks (a
 			 * protected file, consent, rules, another program) still does.
 			 */
-			if answer == permits.Ask && changes && !level.AtLeast(risk.Critical) &&
-				l.AsksOnlyWhatMatters != nil && l.AsksOnlyWhatMatters() &&
-				tools.TakenBack(tool, call.Arguments) == tools.Undone {
+			if answer == permits.Ask && changes && !level.AtLeast(risk.High) &&
+				l.PutBackUnasked != nil && l.PutBackUnasked(tool, call.Arguments) {
 				answer = permits.Allow
 			}
 

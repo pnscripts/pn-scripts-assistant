@@ -288,10 +288,10 @@ func (b *Brain) howItAsks() string {
 			"it changed can be put back"
 
 	case permits.OnlyWhatMatters:
-		return "a file it writes is written straight away, and kept so it can be put back; " +
-			"anything else that changes something, and above all what cannot be put back " +
-			"(sending, an online calendar, installing, deleting), stops and asks first; " +
-			"everything it does is written down"
+		return "a file it writes is usually written straight away, and kept so it can be put " +
+			"back; anything else that changes something stops and asks first unless you have " +
+			"allowed it, and sending, installing and deleting are asked every time; everything " +
+			"it does is written down"
 
 	case permits.WhatIveAllowed:
 		return "anything that changes something is done straight away where you have " +

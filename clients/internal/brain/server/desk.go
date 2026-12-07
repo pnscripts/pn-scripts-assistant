@@ -208,6 +208,15 @@ var fromTheWindowOnly = []string{
 	 */
 	"/api/permissions/",
 
+	/*
+	 * And which files are protected (review of ADR 0009): a protected file
+	 * is asked about whatever else is set, so switching a rule off widens
+	 * what runs with nobody asked. (Goal mode, in /api/settings, is left
+	 * open to programs here on purpose, as the guard tests say; ADR 0009
+	 * names it as open.)
+	 */
+	"/api/protection",
+
 	// And emptying the count of calls, which is what 2.0.0 is decided by:
 	// its owner's to empty, not a program's.
 	"/api/upkeep/use/forget",

@@ -173,6 +173,11 @@ func TestTheAskingUpgradeDoesNotWriteTheEnvironmentDown(t *testing.T) {
 		t.Errorf("the environment did not win: %q", got.Freedom)
 	}
 
+	// And nothing is said to have changed for this run: it did not.
+	if got.AskingChanged {
+		t.Error("the notice is owed while the environment keeps it acting freely")
+	}
+
 	raw, _ := os.ReadFile(path)
 	if !strings.Contains(string(raw), "BRAIN_FREEDOM=granted") {
 		t.Errorf("the file should say granted, whatever the environment says:\n%s", raw)
@@ -207,5 +212,27 @@ func TestAReadOnlyFileStillAsks(t *testing.T) {
 	raw, _ := os.ReadFile(path)
 	if !strings.Contains(string(raw), "BRAIN_FREEDOM=everything") {
 		t.Errorf("the read-only file was changed:\n%s", raw)
+	}
+}
+
+// A word this program does not know already read as "ask", the careful one;
+// moving it to "granted" would ask less. It is kept (review of ADR 0009).
+func TestAnUnknownWordIsNotMovedToAskingLess(t *testing.T) {
+	t.Setenv("BRAIN_FREEDOM", "")
+
+	root, path := writeConf(t, "BRAIN_FREEDOM=sometimes\n"+OpenedKey+"=1\n")
+
+	got, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Freedom != "sometimes" || got.AskingChanged {
+		t.Errorf("an unknown word read as %q, notice %v", got.Freedom, got.AskingChanged)
+	}
+
+	raw, _ := os.ReadFile(path)
+	if !strings.Contains(string(raw), "BRAIN_FREEDOM=sometimes") || !strings.Contains(string(raw), FreedomChosenKey+"=1") {
+		t.Errorf("the file should keep the word and be marked:\n%s", raw)
 	}
 }

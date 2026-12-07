@@ -48,7 +48,7 @@ func TestOnlyWhatMattersIsKnownAndDecidedLikeGranted(t *testing.T) {
 		t.Errorf("a refusal did not win under important: %v", got)
 	}
 
-	if m := Means(OnlyWhatMatters); !strings.Contains(m, "cannot be put back") {
+	if m := Means(OnlyWhatMatters); !strings.Contains(m, "earlier version is kept") {
 		t.Errorf("important is described as %q", m)
 	}
 }
