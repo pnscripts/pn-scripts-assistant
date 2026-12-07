@@ -114,13 +114,28 @@ func pythonTests(dir string) bool {
 	return false
 }
 
-// Commands is how a command is started in a copy; a test replaces it.
+/*
+ * Commands is how a command is started in a copy.
+ *
+ * Whatever it is, it may write only in the copy, the copy's temporary
+ * folder and its caches (Writable), where the kernel can hold it to that.
+ * The tests the program runs unasked are closed in further (Closed): they
+ * read only the system's folders, the copy and the tools a project builds
+ * with (Readable), and reach no network, so tests the agent wrote cannot
+ * read the person's files or send anything anywhere. Where this computer
+ * cannot close a program in, the tests are asked about like a command.
+ */
 type Commands struct {
-	// Writable is every folder a command may write in.
 	Writable []string
 
-	// Tmp is the copy's own temporary folder.
-	Tmp string
+	// Tmp and Cache are the copy's own temporary folder and caches.
+	Tmp, Cache string
+
+	// Readable is what closed tests may read besides Writable.
+	Readable []string
+
+	// Closed is whether tests can be closed in on this computer.
+	Closed bool
 }
 
 // mostOutput is how much of what a command prints is kept.
@@ -132,7 +147,7 @@ const mostOutput = 1 << 20
  * Writable says when this computer can hold it) and gives back its exit
  * code and the end of what it printed.
  */
-func (c Commands) Run(ctx context.Context, dir string, limit time.Duration, argv ...string) (int, string, error) {
+func (c Commands) Run(ctx context.Context, dir string, limit time.Duration, closed bool, argv ...string) (int, string, error) {
 	ctx, stop := context.WithTimeout(ctx, limit)
 	defer stop()
 
@@ -141,7 +156,20 @@ func (c Commands) Run(ctx context.Context, dir string, limit time.Duration, argv
 		env = append(env, "TMPDIR="+c.Tmp)
 	}
 
-	cmd, err := sandbox.Command(ctx, sandbox.Spec{Dir: dir, Writable: c.Writable, Env: env}, argv...)
+	// The copy's own caches: the person's are not the copy's to write.
+	if c.Cache != "" {
+		env = append(env, "XDG_CACHE_HOME="+c.Cache, "GOCACHE="+filepath.Join(c.Cache, "go-build"),
+			"npm_config_cache="+filepath.Join(c.Cache, "npm"), "PIP_CACHE_DIR="+filepath.Join(c.Cache, "pip"))
+	}
+
+	spec := sandbox.Spec{Dir: dir, Writable: c.Writable, Env: env}
+
+	if closed {
+		spec.Closed, spec.Readable = true, append(sandbox.System(), c.Readable...)
+		spec.Env = append(spec.Env, "GOPROXY=off")
+	}
+
+	cmd, err := sandbox.Command(ctx, spec, argv...)
 	if err != nil {
 		return -1, "", err
 	}
@@ -191,11 +219,12 @@ func (t *tailBuffer) Write(p []byte) (int, error) {
 
 func (t *tailBuffer) String() string { return string(t.b) }
 
-// RunTests runs the tests of the copy and reads what they said.
-func (c Commands) RunTests(ctx context.Context, dir string, test TestCommand) TestRun {
+// RunTests runs the tests of the copy and reads what they said, closed in
+// when closed is true.
+func (c Commands) RunTests(ctx context.Context, dir string, test TestCommand, closed bool) TestRun {
 	started := time.Now()
 
-	code, out, err := c.Run(ctx, dir, TestTimeout, test.Argv...)
+	code, out, err := c.Run(ctx, dir, TestTimeout, closed, test.Argv...)
 
 	r := TestRun{Command: test.String(), Took: time.Since(started), Tail: tail(out, 40, 4000)}
 
@@ -222,6 +251,7 @@ var (
 	cargoLine  = regexp.MustCompile(`test result: \w+\. (\d+) passed; (\d+) failed`)
 	jestLine   = regexp.MustCompile(`(?m)^Tests:\s+(.*)$`)
 	jestFailed = regexp.MustCompile(`(\d+) failed`)
+	noneRan    = regexp.MustCompile(`(?m)no tests ran\b|^ok\s.*\[no test files\]|^testing: warning: no tests to run`)
 	phpOK      = regexp.MustCompile(`OK \((\d+) tests?`)
 	phpFailing = regexp.MustCompile(`Tests: (\d+), Assertions: \d+(?:, Failures: (\d+))?(?:, Errors: (\d+))?`)
 )
@@ -242,7 +272,15 @@ func Counts(kind, out string) (passed, failed int, known bool) {
 		for sc.Scan() {
 			var ev struct{ Action, Test string }
 
-			if json.Unmarshal(sc.Bytes(), &ev) != nil || ev.Test == "" || strings.Contains(ev.Test, "/") {
+			if json.Unmarshal(sc.Bytes(), &ev) != nil {
+				continue
+			}
+
+			// go test -json speaks for every package: a stream with no
+			// test in it is zero tests, not an unknown number.
+			known = true
+
+			if ev.Test == "" || strings.Contains(ev.Test, "/") {
 				continue
 			}
 
@@ -296,6 +334,10 @@ func Counts(kind, out string) (passed, failed int, known bool) {
 	}
 
 	// pytest, and a make target or npm script that runs it.
+	if noneRan.MatchString(out) {
+		return 0, 0, true
+	}
+
 	last := ""
 
 	for _, line := range strings.Split(out, "\n") {

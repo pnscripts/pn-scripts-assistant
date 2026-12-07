@@ -175,6 +175,19 @@ func TestTheCodeAgentFromTheScreenWithAStandInModel(t *testing.T) {
 		t.Fatalf("start: %d %v", code, out)
 	}
 
+	// This test binary does not hold commands in (the real program does),
+	// so the tests are put to the person like a command, and answered.
+	screen = waitForCode(t, ts.URL, "asking")
+	pending := screen["run"].(map[string]any)["pending"].(map[string]any)
+
+	if pending["tests"] != true || pending["command"] != "make test" {
+		t.Fatalf("the question: %v", pending)
+	}
+
+	if code, out := codePost(t, ts.URL+"/api/code/answer", `{"id":1,"yes":true}`); code != http.StatusOK {
+		t.Fatalf("answer: %d %v", code, out)
+	}
+
 	screen = waitForCode(t, ts.URL, "ready")
 	run := screen["run"].(map[string]any)
 
@@ -192,7 +205,12 @@ func TestTheCodeAgentFromTheScreenWithAStandInModel(t *testing.T) {
 		t.Fatalf("a second task: %d %v", code, out)
 	}
 
-	code, out := codePost(t, ts.URL+"/api/code/accept", `{}`)
+	// Accepting what was not looked at is refused.
+	if code, out := codePost(t, ts.URL+"/api/code/accept", `{"seen":"other"}`); code != http.StatusConflict || out["key"] != "shown" {
+		t.Fatalf("accepted unseen: %d %v", code, out)
+	}
+
+	code, out := codePost(t, ts.URL+"/api/code/accept", `{"seen":"`+run["seen"].(string)+`"}`)
 	if code != http.StatusOK {
 		t.Fatalf("accept: %d %v", code, out)
 	}
@@ -253,9 +271,11 @@ func TestCodeWhoseTestsFailIsAcceptedOnlyOnASecondPress(t *testing.T) {
 	os.WriteFile(filepath.Join(folder, "Makefile"), []byte("test:\n\t@echo '1 failed in 0.1s'; exit 1\n"), 0o644)
 
 	codePost(t, ts.URL+"/api/code/start", `{"folder":"`+folder+`","task":"Add a due column.","model":"ollama:stand-in","access":"folder"}`)
-	waitForCode(t, ts.URL, "ready")
+	waitForCode(t, ts.URL, "asking")
+	codePost(t, ts.URL+"/api/code/answer", `{"id":1,"yes":true}`)
+	seen := waitForCode(t, ts.URL, "ready")["run"].(map[string]any)["seen"].(string)
 
-	if code, out := codePost(t, ts.URL+"/api/code/accept", `{}`); code != http.StatusConflict || out["key"] != "untried" {
+	if code, out := codePost(t, ts.URL+"/api/code/accept", `{"seen":"`+seen+`"}`); code != http.StatusConflict || out["key"] != "untried" {
 		t.Fatalf("accepted with failing tests: %d %v", code, out)
 	}
 
@@ -263,7 +283,7 @@ func TestCodeWhoseTestsFailIsAcceptedOnlyOnASecondPress(t *testing.T) {
 		t.Fatal("a refused Accept wrote the folder")
 	}
 
-	if code, out := codePost(t, ts.URL+"/api/code/accept", `{"anyway":true}`); code != http.StatusOK {
+	if code, out := codePost(t, ts.URL+"/api/code/accept", `{"seen":"`+seen+`","anyway":true}`); code != http.StatusOK {
 		t.Fatalf("the second press: %d %v", code, out)
 	}
 }

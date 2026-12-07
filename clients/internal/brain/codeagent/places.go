@@ -1,0 +1,102 @@
+package codeagent
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+/*
+ * ToolPlaces is what closed tests may read besides the system's folders:
+ * where the tools a project is built and tested with live when they are
+ * not under /usr (a Go or Node installed in the home folder, Go's module
+ * cache, Rust's toolchains, Python's user packages). Never the home folder
+ * itself, and never a folder that holds one of protect (the assistant's
+ * own data).
+ */
+func ToolPlaces(protect []string) []string {
+	home, _ := os.UserHomeDir()
+	if real, err := filepath.EvalSymlinks(home); err == nil {
+		home = real
+	}
+
+	var out []string
+
+	add := func(dir string) {
+		if dir == "" {
+			return
+		}
+
+		real, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return
+		}
+
+		if real == "/" || (home != "" && (real == home || strings.HasPrefix(home, real+string(filepath.Separator)))) {
+			return
+		}
+
+		for _, p := range protect {
+			if p == "" {
+				continue
+			}
+
+			if rp, err := filepath.EvalSymlinks(p); err == nil {
+				p = rp
+			}
+
+			if real == p || strings.HasPrefix(p, real+string(filepath.Separator)) {
+				return
+			}
+		}
+
+		for _, have := range out {
+			if have == real {
+				return
+			}
+		}
+
+		out = append(out, real)
+	}
+
+	// The tools a test runner starts, wherever PATH finds them: the folder
+	// above their bin folder (a toolchain's own), or the bin folder alone
+	// when the one above is the home folder.
+	for _, tool := range []string{"go", "node", "npm", "npx", "python3", "python", "pytest", "cargo", "rustc", "php", "make", "sh", "bash"} {
+		found, err := exec.LookPath(tool)
+		if err != nil {
+			continue
+		}
+
+		if real, err := filepath.EvalSymlinks(found); err == nil {
+			found = real
+		}
+
+		bin := filepath.Dir(found)
+		top := filepath.Dir(bin)
+
+		if top == home || top == "/" {
+			add(bin)
+		} else {
+			add(top)
+		}
+	}
+
+	if home != "" {
+		for _, rel := range []string{"go/pkg/mod", ".cargo", ".rustup", ".nvm", ".volta", ".bun", ".deno", ".pyenv",
+			".local/bin", ".local/lib", ".composer", ".config/composer"} {
+			add(filepath.Join(home, rel))
+		}
+	}
+
+	if d := os.Getenv("GOMODCACHE"); d != "" {
+		add(d)
+	}
+
+	if d := os.Getenv("GOROOT"); d != "" {
+		add(d)
+	}
+
+	return out
+}

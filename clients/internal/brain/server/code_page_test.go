@@ -36,7 +36,7 @@ func TestTheCodeScreenHasEveryWordAndElement(t *testing.T) {
 	}
 
 	// The refusals the server names by key, and the step kinds it sends.
-	for _, k := range []string{"busy", "waiting", "untried", "model", "norun", "toobig", "moved"} {
+	for _, k := range []string{"busy", "waiting", "untried", "model", "norun", "toobig", "moved", "shown", "privacy"} {
 		keys["code.e."+k] = true
 	}
 
@@ -124,7 +124,7 @@ const run = (state) => ({ id: 'r1', folder: '/home/anna/Projects/reports', task:
              { kind: 'waits', state: 'waiting' } ],
     changes: [ { path: 'report.py', status: 'changed', added: 2, removed: 1, hunks: [ { lines: [ { op: ' ', text: 'def build_rows(invoices):' }, { op: '-', text: 'old' }, { op: '+', text: 'new' } ] } ] },
                { path: 'test_report.py', status: 'added', added: 3, removed: 0, hunks: [ { lines: [ { op: '+', text: 'def test_due_column():' } ] } ] } ],
-    fresh: false, no_tests: false, pending: state === 'asking' ? { id: 2, command: 'npm install' } : null });
+    fresh: false, no_tests: false, seen: 'f1', pending: state === 'asking' ? { id: 2, command: 'npm install' } : null });
 let state = { models: [ { id: 'ollama:qwen3:14b', name: 'qwen3:14b', label: 'qwen3:14b', local: true },
                         { id: 'api:anthropic', name: 'claude', label: 'claude', local: false, service: 'Anthropic' } ],
     chosen: 'ollama:qwen3:14b', recent: ['/home/anna/Projects/reports'], home: '/home/anna', kernel: true, agents: [],
@@ -274,7 +274,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 	}
 
 	want := []string{
-		`/api/code/accept {"anyway":true}`,
+		`/api/code/accept {"seen":"f1","anyway":true}`,
 		`/api/code/fix {"words":"Check the date too."}`,
 		`/api/code/answer {"id":2,"yes":true}`,
 		`/api/code/undo/k1 {}`,

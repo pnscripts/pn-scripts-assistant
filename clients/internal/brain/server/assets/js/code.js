@@ -133,6 +133,8 @@
         case 'wrote':
             return T(st.n === 1 ? 'code.s.wroteOne' : 'code.s.wrote', { n: st.n });
         case 'tests':
+            if (st.state === 'waiting') return T('code.s.testsAsk', { cmd: st.text });
+            if (st.state === 'refused') return T('code.s.testsRefused', { cmd: st.text });
             if (st.state === 'working') return T('code.s.testing', { cmd: st.text });
             if (!r) return T('code.s.testing', { cmd: st.text });
             if (r.error) return T('code.s.testsError', { error: r.error });
@@ -325,7 +327,12 @@
         }
 
         el('code-pending').hidden = !run.pending;
-        if (run.pending) el('code-command').textContent = run.pending.command;
+
+        if (run.pending) {
+            el('code-command').textContent = run.pending.command;
+            el('code-pending-lead').textContent = T(run.pending.tests ? 'code.testsAsk' : 'code.commandAsk');
+            el('code-pending-note').textContent = T(run.pending.tests ? 'code.testsEvery' : 'code.commandEvery');
+        }
 
         el('code-answer').hidden = !run.summary;
         el('code-answer-label').textContent = run.agent ? T('code.agentNamed', { agent: run.agent }) : T('code.agentSaid');
@@ -397,8 +404,13 @@
         accept.disabled = moved.length > 0;
 
         const note = el('code-untried');
+        let why = 'code.untriedNote';
+
+        if (run.runner_changed) why = 'code.runnerNote';
+        else if (run.none_ran) why = 'code.noneRanNote';
+
         note.hidden = !(untried || run.no_tests);
-        note.textContent = run.no_tests ? T('code.noTestsNote') : (choice.anyway ? T('code.anywayNote') : T('code.untriedNote'));
+        note.textContent = run.no_tests ? T('code.noTestsNote') : (choice.anyway ? T('code.anywayNote', { why: T(why) }) : T(why));
     }
 
     function drawSide(s) {
@@ -433,7 +445,7 @@
         const run = s.run;
         const model = run ? run.model : (s.models || []).find((m) => m.id === choice.model);
 
-        how.append(node('p', '', T(s.kernel ? 'code.how.kernel' : 'code.how.noKernel')));
+        how.append(node('p', '', T(!s.kernel ? 'code.how.noKernel' : (s.closed ? 'code.how.kernel' : 'code.how.kernelOpen'))));
         how.append(node('p', '', T('code.how.copy')));
         how.append(node('p', '', T('code.how.tests')));
 
@@ -445,11 +457,15 @@
         const ready = agents.filter((a) => a.ready);
         const box = el('code-agents');
 
-        el('code-others-lead').textContent = agents.length ? T('code.othersLead') : T('code.noOthers');
-        el('code-handoff').hidden = !ready.length;
+        // Another agent sends what it reads to its own service: only when
+        // privacy lets the folder leave this computer.
+        const open = s.privacy === 'open';
+
+        el('code-others-lead').textContent = !agents.length ? T('code.noOthers') : (open ? T('code.othersLead') : T('code.othersPrivacy'));
+        el('code-handoff').hidden = !ready.length || !open;
 
         box.replaceChildren();
-        box.hidden = !choice.agents || !ready.length;
+        box.hidden = !choice.agents || !ready.length || !open;
         el('code-handoff').setAttribute('aria-expanded', String(!box.hidden));
 
         if (!box.hidden) {
@@ -636,7 +652,7 @@
         choice.anyway = false;
 
         act(async () => {
-            const a = await post('/api/code/accept', { anyway });
+            const a = await post('/api/code/accept', { seen: run.seen || '', anyway });
             say(T('code.acceptedSaid', { files: (a.files || []).join(', '), folder: short(a.folder || '') }), 'ok');
         });
     });

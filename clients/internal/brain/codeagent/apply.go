@@ -53,6 +53,9 @@ type KeptFile struct {
 // change was accepted.
 var ErrMoved = errors.New("changed in the folder since")
 
+// ErrNotShown is a file of the copy that is not what was shown any more.
+var ErrNotShown = errors.New("the working copy changed after it was shown; look at the changes again")
+
 // MovedError names the files.
 type MovedError struct{ Paths []string }
 
@@ -133,9 +136,21 @@ func Accept(b Base, changes []FileChange, dir string, k Kept) (Kept, error) {
 
 			f.After = Hash(after)
 
-			if info, err := work.Lstat(rel); err == nil {
-				f.Mode = info.Mode().Perm()
+			// Only what was shown is written.
+			if f.After != c.Hash {
+				return k, fmt.Errorf("%w: %s", ErrNotShown, rel)
 			}
+
+			// A changed file keeps its own permissions; a new one takes
+			// the copy's, without anything beyond read, write and run for
+			// its owner and read and run for others.
+			if !existed {
+				if info, err := work.Lstat(rel); err == nil {
+					f.Mode = info.Mode().Perm() & 0o755
+				}
+			}
+		} else if _, err := work.Lstat(rel); err == nil {
+			return k, fmt.Errorf("%w: %s", ErrNotShown, rel)
 		}
 
 		plan = append(plan, planned{file: f, before: before, after: after})
@@ -194,14 +209,24 @@ func Accept(b Base, changes []FileChange, dir string, k Kept) (Kept, error) {
 		}
 
 		if err != nil {
-			// Back to how it was: the files written so far are put back.
+			// Back to how it was: the files written so far are put back,
+			// and any that could not be is named, its copy kept.
+			var stuck []string
+
 			for _, q := range plan[:i] {
-				restore(folder, q.file, q.before)
+				if restore(folder, q.file, q.before) != nil {
+					stuck = append(stuck, q.file.Path)
+				}
+			}
+
+			if len(stuck) > 0 {
+				return k, fmt.Errorf("writing %s: %w; these could not be put back as they were: %s (what they held is kept in %s)",
+					p.file.Path, err, strings.Join(stuck, ", "), dir)
 			}
 
 			os.RemoveAll(dir)
 
-			return k, fmt.Errorf("writing %s: %w (nothing else was changed)", p.file.Path, err)
+			return k, fmt.Errorf("writing %s: %w (the files written before it were put back)", p.file.Path, err)
 		}
 	}
 
@@ -356,9 +381,30 @@ func Undo(dir string) (Kept, error) {
 		return k, &MovedError{Paths: moved}
 	}
 
+	// What each holds now, to go back to if putting one back fails.
+	nows := make([][]byte, len(k.Files))
+	for i, f := range k.Files {
+		if f.After != "" {
+			nows[i], _ = regularIn(folder, f.Path)
+		}
+	}
+
 	for i, f := range k.Files {
 		if err := restore(folder, f, befores[i]); err != nil {
-			return k, fmt.Errorf("putting %s back: %w", f.Path, err)
+			var stuck []string
+
+			for j, g := range k.Files[:i] {
+				back := KeptFile{Path: g.Path, Before: g.After, Mode: g.Mode}
+				if restore(folder, back, nows[j]) != nil {
+					stuck = append(stuck, g.Path)
+				}
+			}
+
+			if len(stuck) > 0 {
+				return k, fmt.Errorf("putting %s back: %w; these are now half put back: %s", f.Path, err, strings.Join(stuck, ", "))
+			}
+
+			return k, fmt.Errorf("putting %s back: %w (the files before it were left as they were)", f.Path, err)
 		}
 	}
 

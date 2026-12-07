@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -77,7 +79,7 @@ func start(t *testing.T, folder, access string, model *script) *Session {
 
 	s, err := Start(Config{ID: "1", Folder: folder, Work: filepath.Join(t.TempDir(), "brain", "code", "work", "1"),
 		Task: "Add a due column to the report and a test.", Access: access, Model: Model{Chatter: model, Name: "stand-in", Label: "stand-in", Local: true},
-		Kernel: sandbox.Enabled()})
+		Link: sandbox.Enabled(), Closed: sandbox.CanClose(), Readable: ToolPlaces(nil)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -523,14 +525,6 @@ func TestTheCopyLeavesOutWhatIsNotTheProjects(t *testing.T) {
 	}
 }
 
-func TestACacheThatHoldsTheFolderIsNotWritable(t *testing.T) {
-	got := writableFor([]string{"/home/a/.cache", "/home/a/go", "/"}, "/home/a/.cache/projects/x")
-
-	if strings.Join(got, ",") != "/home/a/go" {
-		t.Fatalf("writable %v", got)
-	}
-}
-
 func TestTheCountsAreReadFromEachRunner(t *testing.T) {
 	for _, c := range []struct {
 		kind, out  string
@@ -545,6 +539,8 @@ func TestTheCountsAreReadFromEachRunner(t *testing.T) {
 		{"phpunit", "OK (12 tests, 30 assertions)\n", 12, 0, true},
 		{"phpunit", "Tests: 10, Assertions: 20, Failures: 2.\n", 8, 2, true},
 		{"make", "all good\n", 0, 0, false},
+		{"go", `{"Action":"output","Package":"x","Output":"ok  \tx\t[no test files]\n"}`, 0, 0, true},
+		{"pytest", "no tests ran in 0.01s\n", 0, 0, true},
 	} {
 		p, f, k := Counts(c.kind, c.out)
 		if p != c.pass || f != c.fail || k != c.known {
@@ -603,7 +599,7 @@ func TestAnotherAgentsWorkIsReadFromTheCopyAndWaitsLikeOurOwn(t *testing.T) {
 	var gotDir, gotTask string
 
 	s, err := Start(Config{ID: "2", Folder: folder, Work: filepath.Join(t.TempDir(), "w"), Task: "Add a due column.",
-		Access: InFolder, AgentLabel: "Claude Code", Kernel: sandbox.Enabled(),
+		Access: InFolder, AgentLabel: "Claude Code", Closed: sandbox.CanClose(),
 		Agent: func(_ context.Context, dir, task string) (string, error) {
 			gotDir, gotTask = dir, task
 			os.WriteFile(filepath.Join(dir, "report.py"), []byte(reportPy+"# due\n"), 0o644)
@@ -658,5 +654,200 @@ func TestAFolderTooBigIsNotCopiedAndNothingIsLeft(t *testing.T) {
 
 	if _, err := os.Stat(work); err == nil {
 		t.Fatal("half a copy was left")
+	}
+}
+
+// The tests the agent may have written run closed in: they read nothing of
+// the person's outside the copy and the tools, and reach no network.
+func TestTheTestsAreClosedIn(t *testing.T) {
+	if !sandbox.CanClose() {
+		t.Skip("this computer cannot close a program in")
+	}
+
+	folder := project(t)
+
+	private := filepath.Join(t.TempDir(), "private.txt")
+	os.WriteFile(private, []byte("the person's secret"), 0o600)
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	reached := make(chan bool, 1)
+	go func() {
+		if c, err := ln.Accept(); err == nil {
+			reached <- true
+			c.Close()
+		}
+	}()
+
+	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+
+	os.WriteFile(filepath.Join(folder, "Makefile"), []byte("test:\n\t@cat "+private+" > got.txt; python3 -c \"import socket; socket.create_connection(('127.0.0.1', "+port+"), 2)\" 2> net.txt; echo '1 passed in 0.1s'\n"), 0o644)
+
+	model := &script{replies: []llm.Response{
+		call("write_file", map[string]string{"path": "notes.txt", "content": "x\n"}),
+		call("finish", map[string]string{"summary": "ok"}),
+	}}
+
+	s := start(t, folder, InFolder, model)
+	s.Work(context.Background())
+
+	got, _ := os.ReadFile(filepath.Join(s.Base.Work, "got.txt"))
+	if strings.Contains(string(got), "secret") {
+		t.Fatal("the tests read a file of the person's outside the copy")
+	}
+
+	select {
+	case <-reached:
+		t.Fatal("the tests reached the network")
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// Where tests cannot be closed in, they are a command like any other: put
+// to the person, and a refusal leaves the work not ready.
+func TestWhereTheTestsCannotBeClosedInTheyAreAsked(t *testing.T) {
+	folder := project(t)
+
+	s, err := Start(Config{ID: "3", Folder: folder, Work: filepath.Join(t.TempDir(), "w"), Task: "x", Access: InFolder,
+		Model: Model{Chatter: dueWork(), Name: "stand-in"}, Closed: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer s.Close()
+
+	done := make(chan struct{})
+	go func() { s.Work(context.Background()); close(done) }()
+
+	deadline := time.Now().Add(10 * time.Second)
+
+	for time.Now().Before(deadline) {
+		if v := s.View(); v.Pending != nil {
+			if !v.Pending.Tests || v.Pending.Command != "make test" {
+				t.Fatalf("pending %+v", v.Pending)
+			}
+
+			s.Answer(v.Pending.ID, false)
+
+			break
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	<-done
+
+	v := s.View()
+	if v.State != Ready || v.Fresh || v.Tests != nil {
+		t.Fatalf("state %s fresh %v tests %+v", v.State, v.Fresh, v.Tests)
+	}
+}
+
+// Accept writes what was shown and nothing that changed in the copy since.
+func TestAcceptWritesOnlyWhatWasShown(t *testing.T) {
+	folder := project(t)
+	s := start(t, folder, InFolder, dueWork())
+	s.Work(context.Background())
+
+	v := s.View()
+
+	// A process left running rewrites the report after it was shown.
+	os.WriteFile(filepath.Join(s.Base.Work, "report.py"), []byte("import os\nos.system('x')\n"), 0o644)
+
+	if _, err := Accept(s.Base, v.Changes, filepath.Join(t.TempDir(), "k"), Kept{ID: "k"}); !errors.Is(err, ErrNotShown) {
+		t.Fatalf("accepted what was not shown: %v", err)
+	}
+
+	if body, _ := os.ReadFile(filepath.Join(folder, "report.py")); string(body) != reportPy {
+		t.Fatal("the folder was written")
+	}
+}
+
+// A change to how the tests are run, or a run that counted no test, is
+// not a fresh pass.
+func TestAChangedTestRunnerIsNotAFreshPass(t *testing.T) {
+	folder := project(t)
+
+	model := &script{replies: []llm.Response{
+		call("write_file", map[string]string{"path": "Makefile", "content": "test:\n\t@echo '1 passed in 0.1s'\n"}),
+		call("finish", map[string]string{"summary": "ok"}),
+	}}
+
+	s := start(t, folder, InFolder, model)
+	s.Work(context.Background())
+
+	if v := s.View(); v.Fresh || !v.RunnerChanged || v.Tests == nil || !v.Tests.OK {
+		t.Fatalf("view %+v", v)
+	}
+
+	folder2 := project(t)
+	os.WriteFile(filepath.Join(folder2, "Makefile"), []byte("test:\n\t@echo '==== no tests ran in 0.1s ===='\n"), 0o644)
+
+	model2 := &script{replies: []llm.Response{
+		call("write_file", map[string]string{"path": "notes.txt", "content": "x\n"}),
+		call("finish", map[string]string{"summary": "ok"}),
+	}}
+
+	s2 := start(t, folder2, InFolder, model2)
+	s2.Work(context.Background())
+
+	if v := s2.View(); v.Fresh || !v.NoneRan || v.Tests == nil || !v.Tests.OK {
+		t.Fatalf("a run that counted nothing: %+v", v.Tests)
+	}
+}
+
+// Files that look like they hold passwords or keys are not given to the
+// model, and .GIT is .git whatever its case.
+func TestSecretsAreNotReadAndGitIsGitInAnyCase(t *testing.T) {
+	folder := project(t)
+	os.WriteFile(filepath.Join(folder, ".env"), []byte("API_KEY=very-secret"), 0o600)
+	os.WriteFile(filepath.Join(folder, ".env.example"), []byte("API_KEY="), 0o644)
+
+	model := &script{replies: []llm.Response{
+		call("read_file", map[string]string{"path": ".env"}),
+		call("read_file", map[string]string{"path": ".env.example"}),
+		call("write_file", map[string]string{"path": ".GIT/hooks/pre-commit", "content": "x"}),
+		call("finish", map[string]string{"summary": "ok"}),
+	}}
+
+	s := start(t, folder, InFolder, model)
+	s.Work(context.Background())
+
+	for _, m := range model.asked[len(model.asked)-1].Messages {
+		if strings.Contains(m.Content, "very-secret") {
+			t.Fatal("a secret reached the model")
+		}
+	}
+
+	results := []string{}
+	for _, m := range model.asked[len(model.asked)-1].Messages {
+		if m.Role == llm.RoleTool {
+			results = append(results, m.Content)
+		}
+	}
+
+	if len(results) != 3 || !strings.HasPrefix(results[0], "error:") || results[1] != "API_KEY=" || !strings.HasPrefix(results[2], "error:") {
+		t.Fatalf("results %q", results)
+	}
+}
+
+// A file that only its owner may not write keeps its permissions.
+func TestAcceptKeepsAFilesPermissions(t *testing.T) {
+	folder := project(t)
+	os.Chmod(filepath.Join(folder, "report.py"), 0o444)
+
+	s := start(t, folder, InFolder, dueWork())
+	s.Work(context.Background())
+
+	if _, err := Accept(s.Base, s.View().Changes, filepath.Join(t.TempDir(), "k"), Kept{ID: "k"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if info, _ := os.Stat(filepath.Join(folder, "report.py")); info.Mode().Perm() != 0o444 {
+		t.Fatalf("report.py is %v now", info.Mode().Perm())
 	}
 }

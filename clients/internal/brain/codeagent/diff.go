@@ -47,6 +47,10 @@ type FileChange struct {
 	// Moved is a file changed in the person's folder since the copy was
 	// made: accepting would write over that, so it is refused.
 	Moved bool `json:"moved,omitempty"`
+
+	// Hash is what the copy's file held when the change was read (empty
+	// for a removed file): Accept writes it only while it still does.
+	Hash string `json:"hash,omitempty"`
 }
 
 // MostShown is how many lines of one file's difference are shown.
@@ -86,6 +90,10 @@ func Changes(b Base, touched []string) []FileChange {
 		}
 
 		c := FileChange{Path: rel}
+
+		if nowErr == nil {
+			c.Hash = Hash(now)
+		}
 
 		before, beforeErr := readRegular(filepath.Join(b.Folder, filepath.FromSlash(rel)))
 

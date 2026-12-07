@@ -72,8 +72,12 @@ It never works in the folder itself. It works in a copy, and every command
 started there, the tests included, can write only in the copy: on Linux the
 system's kernel holds it to that (Landlock). The program runs the project's
 tests (make test, go test, npm test, cargo test, pytest or phpunit, found by
-the project's own files) after the agent's last change, and the work is
-ready only when that run passed.
+the project's own files) after the agent's last change, without the network
+and without your other files, since the agent may have written them; where
+the computer cannot hold them to that, it asks you before every run. The
+work is ready only when that run passed, counted at least one test, and the
+agent did not change how the tests are run. Files that look like they hold
+passwords or keys (.env, private keys) are not given to the agent.
 
 What it changed is shown file by file, line by line. Nothing reaches your
 folder until you press **Accept the changes**; **Ask for a fix** sends your
@@ -84,5 +88,7 @@ the list with **Undo**, which puts the files back as they were, unless one
 was changed again since.
 
 **Give to another agent** hands the same task to Claude Code, Codex or
-Cursor's agent: it also works in a copy, gets at most "changes the folder",
-and what it changed waits for you in the same way.
+Cursor's agent when your privacy setting lets the folder leave this computer
+(it sends what it reads to its own service): it also works in a copy, gets
+at most "changes the folder", and what it changed waits for you in the same
+way.

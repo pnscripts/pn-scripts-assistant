@@ -16,14 +16,18 @@ whenever something visible changed.
   privacy setting allows) and how far it may reach (*Only reads*, *Changes
   the folder*, *Full, asks every time*), then write the task. It works in a
   copy of the folder: every command started there, the tests included, can
-  write only in the copy, which the kernel enforces on Linux. Every command
-  it wants to run is asked, every time. The program runs the project's own
-  tests after the last change; the steps, the test result and every changed
+  write only in the copy, which the kernel enforces on Linux, and the tests
+  run without the network and without your other files (asked before every
+  run where that cannot be done). Every command it wants to run is asked,
+  every time. Files that look like passwords or keys are not given to it.
+  The program runs the project's own tests after the last change; the
+  steps, the test result and every changed
   file line by line wait on the screen with *Accept the changes*, *Ask for
   a fix* and *Cancel*. Nothing reaches the folder before *Accept*, a file
   you changed there meanwhile is never written over, and every accepted
   change can be taken back with *Undo*. The same task can go to Claude Code,
-  Codex or Cursor's agent, which also work in a copy and wait for you. The
+  Codex or Cursor's agent when privacy lets the folder leave the computer;
+  they also work in a copy and wait for you. The
   previous Code entry (other programs) is under *More sections*.
 
 - **The Mail screen.** New mail sorted under *Waiting for a reply*,

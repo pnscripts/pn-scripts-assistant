@@ -2,6 +2,7 @@ package brain
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/codeagent"
+	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/orchestrator"
 	"pn-scripts-assistant/internal/brain/tools"
 )
@@ -44,6 +46,17 @@ func TestATaskForAnotherAgentWorksInTheCopyAndWaits(t *testing.T) {
 
 	b := agentBrain(t, fakeAgent{jobs: &jobs})
 
+	// Another agent sends what it reads to its own service: refused while
+	// privacy keeps the folder here, taken when it may leave.
+	b.Router = llm.NewRouter(llm.ModePrivate, llm.Local)
+
+	if err := b.StartCode(context.Background(), CodeTask{Folder: t.TempDir(), Task: "x", Access: codeagent.InFolder,
+		Agent: "claude-code"}); !errors.Is(err, ErrCodePrivacy) {
+		t.Fatalf("handed over under private: %v", err)
+	}
+
+	b.Router = llm.NewRouter(llm.ModeOpen, llm.Local)
+
 	folder := filepath.Join(t.TempDir(), "project")
 	os.MkdirAll(folder, 0o755)
 	os.WriteFile(filepath.Join(folder, "readme.md"), []byte("x\n"), 0o644)
@@ -67,7 +80,11 @@ func TestATaskForAnotherAgentWorksInTheCopyAndWaits(t *testing.T) {
 		t.Fatalf("view %+v", v)
 	}
 
-	if _, err := b.AcceptCode(false); err != nil {
+	if _, err := b.AcceptCode("stale", false); !errors.Is(err, ErrCodeShown) {
+		t.Fatalf("accepted without having seen the changes: %v", err)
+	}
+
+	if _, err := b.AcceptCode(v.Seen, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -78,18 +95,6 @@ func TestATaskForAnotherAgentWorksInTheCopyAndWaits(t *testing.T) {
 	accepted := b.CodeScreenNow(context.Background()).Accepted
 	if len(accepted) != 1 || accepted[0].Model != "Claude Code" {
 		t.Fatalf("accepted %+v", accepted)
-	}
-}
-
-// A command may write where the tools a project uses keep their caches,
-// never in a folder that holds the assistant's own data.
-func TestACommandMayNotWriteWhereTheAssistantKeepsItsData(t *testing.T) {
-	root := t.TempDir()
-
-	got := notHolding([]string{filepath.Dir(root), "/dev", filepath.Join(root, "x")}, root)
-
-	if strings.Join(got, ",") != "/dev,"+filepath.Join(root, "x") {
-		t.Fatalf("writable %v", got)
 	}
 }
 
@@ -115,7 +120,7 @@ func TestTheCodeScreenRefusesWhatItShould(t *testing.T) {
 		t.Error("a model that is not here was taken")
 	}
 
-	if _, err := b.AcceptCode(false); err == nil {
+	if _, err := b.AcceptCode("", false); err == nil {
 		t.Error("nothing was accepted")
 	}
 }
@@ -127,6 +132,7 @@ func TestAFolderTooBigIsSaidOnTheScreen(t *testing.T) {
 	var jobs []orchestrator.Job
 
 	b := agentBrain(t, fakeAgent{jobs: &jobs})
+	b.Router = llm.NewRouter(llm.ModeOpen, llm.Local)
 
 	defer func(n int) { codeagent.MostFiles = n }(codeagent.MostFiles)
 

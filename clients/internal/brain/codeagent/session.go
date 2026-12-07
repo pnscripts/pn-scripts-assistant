@@ -83,10 +83,12 @@ const (
 	StepAgent   = "agent"
 )
 
-// Pending is a command waiting for its person.
+// Pending is a command waiting for its person; Tests marks the run of
+// the tests on a computer that cannot close them in.
 type Pending struct {
 	ID      int    `json:"id"`
 	Command string `json:"command"`
+	Tests   bool   `json:"tests,omitempty"`
 }
 
 // Config is what a session is made with.
@@ -102,12 +104,15 @@ type Config struct {
 	Access string
 	Model  Model
 
-	// Kernel is whether the kernel holds commands to the copy.
-	Kernel bool
+	// Link is whether dependency folders may be linked rather than
+	// copied (see Copy): the kernel holds commands to the copy here, and
+	// the work is the agent's own.
+	Link bool
 
-	// Writable is where commands may write besides the copy and its
-	// temporary folder (caches of the tools a project uses).
-	Writable []string
+	// Closed is whether this computer can close the tests in (no network,
+	// reading only Readable): when it cannot, they are asked about.
+	Closed   bool
+	Readable []string
 
 	// Rules is the person's rules, as a block for the instructions.
 	Rules string
@@ -139,6 +144,9 @@ type Session struct {
 	HasTests bool
 
 	Started time.Time
+
+	// working is a Work under way: Close waits for it.
+	working sync.WaitGroup
 
 	mu        sync.Mutex
 	state     string
@@ -187,13 +195,17 @@ func Start(cfg Config) (*Session, error) {
 		return nil, err
 	}
 
-	files, tmp := filepath.Join(cfg.Work, "files"), filepath.Join(cfg.Work, "tmp")
+	files, tmp, cache := filepath.Join(cfg.Work, "files"), filepath.Join(cfg.Work, "tmp"), filepath.Join(cfg.Work, "cache")
 
-	if err := os.Mkdir(tmp, 0o700); err != nil {
-		return nil, err
+	for _, d := range []string{tmp, cache} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			os.RemoveAll(cfg.Work)
+
+			return nil, err
+		}
 	}
 
-	base, err := Copy(cfg.Folder, files, cfg.Kernel)
+	base, err := Copy(cfg.Folder, files, cfg.Link)
 	if err != nil {
 		os.RemoveAll(cfg.Work)
 
@@ -202,7 +214,13 @@ func Start(cfg Config) (*Session, error) {
 
 	s := &Session{cfg: cfg, Base: base, Started: time.Now(), state: Working, touched: map[string]bool{}}
 
-	s.Commands = Commands{Writable: append([]string{files, tmp, "/dev"}, writableFor(cfg.Writable, cfg.Folder)...), Tmp: tmp}
+	// Writing: the copy, its temporary folder and caches, nothing else.
+	readable := append([]string{}, cfg.Readable...)
+	for _, l := range base.Linked {
+		readable = append(readable, filepath.Join(cfg.Folder, filepath.FromSlash(l)))
+	}
+
+	s.Commands = Commands{Writable: []string{files, tmp, cache, "/dev"}, Tmp: tmp, Cache: cache, Readable: readable, Closed: cfg.Closed}
 	s.Test, s.HasTests = DetectTests(files)
 
 	s.messages = []llm.Message{
@@ -211,27 +229,6 @@ func Start(cfg Config) (*Session, error) {
 	}
 
 	return s, nil
-}
-
-/*
- * writableFor is the caches a command may write in, without any that holds
- * the person's folder: a project kept in ~/.cache would otherwise be
- * writable through the cache, around the copy.
- */
-func writableFor(dirs []string, folder string) []string {
-	var out []string
-
-	for _, d := range dirs {
-		d = filepath.Clean(d)
-
-		if d == "" || folder == d || strings.HasPrefix(folder, d+string(filepath.Separator)) || d == string(filepath.Separator) {
-			continue
-		}
-
-		out = append(out, d)
-	}
-
-	return out
 }
 
 // instructions are what the model is told about the work.
@@ -307,6 +304,17 @@ func (s *Session) tools() []llm.ToolSpec {
 		Parameters: json.RawMessage(`{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"]}`)})
 }
 
+// Go starts Work in the background; Close waits for it to end.
+func (s *Session) Go(ctx context.Context) {
+	s.working.Add(1)
+
+	go func() {
+		defer s.working.Done()
+
+		s.Work(ctx)
+	}()
+}
+
 // Work lets the agent work until it finishes, fails or is stopped. It is
 // called once by whoever started the session, and again for each fix.
 func (s *Session) Work(parent context.Context) {
@@ -345,18 +353,15 @@ func (s *Session) Work(parent context.Context) {
 		return
 	}
 
-	changes := Changes(s.Base, s.touchedList())
-
-	s.mu.Lock()
-	s.changes = changes
-	fresh := s.tests != nil && s.testsSeq == s.changeSeq
-	s.mu.Unlock()
-
-	if len(changes) == 0 {
+	if len(Changes(s.Base, s.touchedList())) == 0 {
 		s.set(Answered)
 
 		return
 	}
+
+	s.mu.Lock()
+	fresh := s.tests != nil && s.testsSeq == s.changeSeq
+	s.mu.Unlock()
 
 	// The program's own run, on what the agent left, unless the last run
 	// was already after the last change.
@@ -370,10 +375,28 @@ func (s *Session) Work(parent context.Context) {
 		return
 	}
 
+	// What is shown is read after the tests: a runner that formats or
+	// rewrites a file has had its say, and Accept writes only what was
+	// shown (FileChange.Hash).
+	changes := Changes(s.Base, s.touchedList())
+
 	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.state == Stopped {
+		return
+	}
+
+	s.changes = changes
+
+	if len(changes) == 0 {
+		s.state = Answered
+
+		return
+	}
+
 	s.steps = append(s.steps, Step{Kind: StepWaits, State: "waiting"})
 	s.state = Ready
-	s.mu.Unlock()
 }
 
 // byAgent has the other agent do the work in the copy.
@@ -438,6 +461,7 @@ func (s *Session) loop(ctx context.Context) error {
 		}
 
 		s.mu.Lock()
+		s.trim()
 		messages := append([]llm.Message{}, s.messages...)
 		s.mu.Unlock()
 
@@ -496,6 +520,31 @@ func (s *Session) loop(ctx context.Context) error {
 	}
 
 	return fmt.Errorf("it took more than %d rounds without finishing", s.cfg.Most)
+}
+
+// mostSaid is how much the messages may hold before older tool results
+// are dropped: forty rounds of whole files would outgrow any model.
+const mostSaid = 1 << 20
+
+// trim drops the oldest tool results, keeping their place, while the
+// messages hold more than mostSaid. Called with s.mu held.
+func (s *Session) trim() {
+	total := 0
+	for _, m := range s.messages {
+		total += len(m.Content)
+	}
+
+	for i := range s.messages {
+		if total <= mostSaid {
+			return
+		}
+
+		if m := s.messages[i]; m.Role == llm.RoleTool && len(m.Content) > 200 {
+			total -= len(m.Content)
+			s.messages[i].Content = "[read earlier; dropped to save room. Read it again if you need it.]"
+			total += len(s.messages[i].Content)
+		}
+	}
 }
 
 func (s *Session) result(call llm.ToolCall, out string) {
@@ -560,6 +609,10 @@ func (s *Session) call(ctx context.Context, root *os.Root, call llm.ToolCall) (s
 
 		if !info.Mode().IsRegular() {
 			return "", fmt.Errorf("%s is not a file", rel)
+		}
+
+		if secret(rel) {
+			return "", fmt.Errorf("%s looks like it holds passwords or keys, so it is not given to you; work without it", rel)
 		}
 
 		body, err := root.ReadFile(rel)
@@ -776,13 +829,22 @@ func (s *Session) testsNow(ctx context.Context) *TestRun {
 		return nil
 	}
 
+	// Where they cannot be closed in, the tests are a command like any
+	// other: the agent may have written them, so they are asked about.
+	if !s.Commands.Closed {
+		yes, err := s.ask(ctx, s.Test.String(), true)
+		if err != nil || !yes {
+			return nil
+		}
+	}
+
 	s.mu.Lock()
 	seq := s.changeSeq
 	s.addStep(Step{Kind: StepTests, State: "working", Text: s.Test.String()})
 	at := len(s.steps) - 1
 	s.mu.Unlock()
 
-	r := s.Commands.RunTests(ctx, s.Base.Work, s.Test)
+	r := s.Commands.RunTests(ctx, s.Base.Work, s.Test, s.Commands.Closed)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -826,22 +888,22 @@ func testsSaid(r *TestRun) string {
 }
 
 /*
- * command asks its person about one command and runs it in the copy on a
- * yes, under the kernel's hold; whatever it changed in the copy is the
- * agent's work from then on.
+ * ask puts one command to its person and waits for the answer: a command
+ * the agent asked for, or the tests where they cannot be closed in. The
+ * question is a step that says how it was answered.
  */
-func (s *Session) command(ctx context.Context, command string) (string, error) {
-	if command == "" {
-		return "", errors.New("say which command")
+func (s *Session) ask(ctx context.Context, command string, tests bool) (bool, error) {
+	kind := StepCommand
+	if tests {
+		kind = StepTests
 	}
 
 	s.mu.Lock()
 	s.asks++
-	ask := &Pending{ID: s.asks, Command: command}
-	s.pending = ask
+	s.pending = &Pending{ID: s.asks, Command: command, Tests: tests}
 	s.answer = make(chan bool, 1)
 	answer := s.answer
-	s.addStep(Step{Kind: StepCommand, Text: command, State: "waiting"})
+	s.addStep(Step{Kind: kind, Text: command, State: "waiting"})
 	at := len(s.steps) - 1
 	s.state = Asking
 	s.mu.Unlock()
@@ -851,30 +913,65 @@ func (s *Session) command(ctx context.Context, command string) (string, error) {
 	select {
 	case yes = <-answer:
 	case <-ctx.Done():
-		return "", ctx.Err()
 	}
 
 	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	s.pending, s.answer = nil, nil
 
 	if s.state == Asking {
 		s.state = Working
 	}
 
+	if ctx.Err() != nil {
+		s.steps[at].State = "refused"
+
+		return false, ctx.Err()
+	}
+
 	if !yes {
 		s.steps[at].State = "refused"
-		s.mu.Unlock()
 
+		return false, nil
+	}
+
+	if tests {
+		// The run itself is the next line.
+		s.steps = append(s.steps[:at], s.steps[at+1:]...)
+	}
+
+	return true, nil
+}
+
+/*
+ * command asks its person about one command and runs it in the copy on a
+ * yes, writing only in the copy; whatever it changed there is the agent's
+ * work from then on.
+ */
+func (s *Session) command(ctx context.Context, command string) (string, error) {
+	if command == "" {
+		return "", errors.New("say which command")
+	}
+
+	yes, err := s.ask(ctx, command, false)
+	if err != nil {
+		return "", err
+	}
+
+	if !yes {
 		return "the user refused this command; do the work without it, or finish and say what is missing", nil
 	}
 
+	s.mu.Lock()
+	at := len(s.steps) - 1
 	s.steps[at].State = "working"
 	s.mu.Unlock()
 
 	before := snapshot(s.Base)
 	started := time.Now()
 
-	code, out, err := s.Commands.Run(ctx, s.Base.Work, 5*time.Minute, "sh", "-c", command)
+	code, out, err := s.Commands.Run(ctx, s.Base.Work, 5*time.Minute, false, "sh", "-c", command)
 
 	after := snapshot(s.Base)
 
@@ -1090,6 +1187,16 @@ type View struct {
 	// Moved is a file changed in the folder since the copy was made.
 	Moved bool `json:"moved"`
 
+	// RunnerChanged: the agent changed how the tests are run (a Makefile,
+	// package.json, conftest.py...); NoneRan: the run counted no test.
+	// Either way the pass is not taken as fresh.
+	RunnerChanged bool `json:"runner_changed"`
+	NoneRan       bool `json:"none_ran"`
+
+	// Seen is a fingerprint of the changes as shown: Accept is given it
+	// back and refuses when the changes are not those any more.
+	Seen string `json:"seen,omitempty"`
+
 	Linked  []string  `json:"linked,omitempty"`
 	Started time.Time `json:"started"`
 
@@ -1115,7 +1222,16 @@ func (s *Session) View() View {
 		v.Pending = &p
 	}
 
-	v.Fresh = s.tests != nil && s.tests.OK && s.testsSeq == s.changeSeq
+	for p := range s.touched {
+		if runnerFiles[strings.ToLower(filepath.Base(p))] {
+			v.RunnerChanged = true
+		}
+	}
+
+	v.NoneRan = s.tests != nil && s.tests.Known && s.tests.Passed+s.tests.Failed == 0
+
+	v.Fresh = s.tests != nil && s.tests.OK && s.testsSeq == s.changeSeq && !v.RunnerChanged && !v.NoneRan
+	v.Seen = Fingerprint(s.changes)
 
 	// Whether a file was changed in the folder since the copy is read now,
 	// not when the agent finished: the person may be editing it meanwhile.
@@ -1156,8 +1272,12 @@ func (s *Session) Summary() string {
 	return s.summary
 }
 
-// Close removes the copy.
-func (s *Session) Close() { os.RemoveAll(s.cfg.Work) }
+// Close stops the work, waits for it to end and removes the copy.
+func (s *Session) Close() {
+	s.Stop()
+	s.working.Wait()
+	os.RemoveAll(s.cfg.Work)
+}
 
 func orElse(s, fallback string) string {
 	if strings.TrimSpace(s) == "" {
@@ -1178,4 +1298,26 @@ func (b Base) movedNow(c FileChange) bool {
 	}
 
 	return err != nil || Hash(now) != was
+}
+
+// runnerFiles are the files that say how a project's tests are run.
+var runnerFiles = map[string]bool{
+	"makefile": true, "gnumakefile": true, "package.json": true, "go.mod": true, "cargo.toml": true,
+	"composer.json": true, "phpunit.xml": true, "phpunit.xml.dist": true, "pytest.ini": true,
+	"pyproject.toml": true, "setup.cfg": true, "tox.ini": true, "conftest.py": true,
+}
+
+// Fingerprint names a set of changes by their paths, kinds and contents.
+func Fingerprint(changes []FileChange) string {
+	var b strings.Builder
+
+	for _, c := range changes {
+		b.WriteString(c.Path + "\x00" + c.Status + "\x00" + c.Hash + "\n")
+	}
+
+	if b.Len() == 0 {
+		return ""
+	}
+
+	return Hash([]byte(b.String()))[:16]
 }

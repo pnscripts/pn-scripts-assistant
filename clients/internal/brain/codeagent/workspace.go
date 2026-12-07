@@ -91,11 +91,12 @@ func Hash(b []byte) string {
 }
 
 /*
- * Copy makes work a copy of folder. work must not exist yet; kernel says
- * whether the kernel holds commands to the copy (sandbox.Enabled), which
- * decides whether dependency folders are linked or copied.
+ * Copy makes work a copy of folder. work must not exist yet; link says
+ * whether dependency folders may be shown by a link to the folder's own:
+ * only when the kernel holds everything started in the copy to writing in
+ * it (sandbox.Enabled), and never for another agent, which is not held.
  */
-func Copy(folder, work string, kernel bool) (Base, error) {
+func Copy(folder, work string, link bool) (Base, error) {
 	b := Base{Folder: folder, Work: work, Files: map[string]string{}, Modes: map[string]fs.FileMode{}}
 
 	if strings.HasPrefix(work+string(filepath.Separator), folder+string(filepath.Separator)) {
@@ -147,7 +148,7 @@ func Copy(folder, work string, kernel bool) (Base, error) {
 				return fs.SkipDir
 			}
 
-			if linked[name] && kernel {
+			if linked[name] && link {
 				if err := os.Symlink(p, to); err != nil {
 					return err
 				}
@@ -273,17 +274,50 @@ func (b Base) Clean(name string) (string, error) {
 		return "", fmt.Errorf("%q leads out of the folder", name)
 	}
 
-	first, _, _ := strings.Cut(clean, "/")
+	// Every part of the path, whatever its case: on a disk that does not
+	// tell .GIT from .git, .GIT/hooks is the project's .git.
+	lower := strings.ToLower(clean)
 
-	if skipped[first] || skipped[path.Base(clean)] {
-		return "", fmt.Errorf("%q is not part of the working copy", name)
+	for _, part := range strings.Split(lower, "/") {
+		if skipped[part] {
+			return "", fmt.Errorf("%q is not part of the working copy", name)
+		}
 	}
 
 	for _, l := range append(append([]string{}, b.Linked...), b.Skipped...) {
-		if clean == l || strings.HasPrefix(clean, l+"/") {
+		l = strings.ToLower(l)
+
+		if lower == l || strings.HasPrefix(lower, l+"/") {
 			return "", fmt.Errorf("%q is not part of the working copy", name)
 		}
 	}
 
 	return clean, nil
+}
+
+/*
+ * secret is a file name that looks like it holds a password or a key: the
+ * agent is not given what it holds, whichever model it works with (an
+ * example file, .env.example, is).
+ */
+func secret(rel string) bool {
+	name := strings.ToLower(path.Base(rel))
+
+	switch {
+	case name == ".env" || (strings.HasPrefix(name, ".env.") && !strings.HasSuffix(name, ".example") &&
+		!strings.HasSuffix(name, ".sample") && !strings.HasSuffix(name, ".dist")):
+		return true
+	case name == ".netrc" || name == ".npmrc" || name == ".pypirc" || name == ".pgpass" || name == ".git-credentials":
+		return true
+	case strings.HasPrefix(name, "id_rsa") || strings.HasPrefix(name, "id_ed25519") || strings.HasPrefix(name, "id_ecdsa") || strings.HasPrefix(name, "id_dsa"):
+		return true
+	}
+
+	for _, ext := range []string{".pem", ".key", ".p12", ".pfx", ".jks", ".keystore"} {
+		if strings.HasSuffix(name, ext) {
+			return true
+		}
+	}
+
+	return strings.HasPrefix(name, "credentials") || strings.Contains(name, "secret")
 }

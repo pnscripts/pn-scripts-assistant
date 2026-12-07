@@ -44,8 +44,9 @@ type codeDesk struct {
 	recent  []string
 	cleaned bool
 
-	// starting is a task whose copy is being made, outside the lock.
-	starting bool
+	// starting is a task whose copy is being made, outside the lock;
+	// cancelled is that task turned down before its copy was made.
+	starting, cancelled bool
 
 	// problem is why the last task could not start (its copy), problemKey
 	// the word the page says it by.
@@ -93,8 +94,11 @@ type CodeScreen struct {
 
 	Accepted []CodeAccepted `json:"accepted"`
 
-	// Kernel is whether the kernel holds commands to the copy here.
+	// Kernel is whether the kernel holds commands to the copy here, and
+	// Closed whether the tests can also be kept from the network and the
+	// person's files (otherwise they are asked about).
 	Kernel bool `json:"kernel"`
+	Closed bool `json:"closed"`
 
 	// Agents are the other coding agents on this computer.
 	Agents []tools.CodingAgent `json:"agents"`
@@ -118,6 +122,8 @@ var (
 	ErrCodeNoRun   = errors.New("there is no task on the screen")
 	ErrCodeModel   = errors.New("that model cannot be used for the agent here")
 	ErrCodeUntried = errors.New("the tests have not passed since the last change")
+	ErrCodeShown   = errors.New("the changes are not the ones shown any more; look at them again")
+	ErrCodePrivacy = errors.New("privacy keeps the folder on this computer, and another agent sends what it reads to its own service")
 )
 
 func (b *Brain) codeDir(parts ...string) string {
@@ -166,7 +172,7 @@ func (b *Brain) CodeModels(ctx context.Context) []CodeModel {
 func (b *Brain) CodeScreenNow(ctx context.Context) CodeScreen {
 	b.codeTidy()
 
-	s := CodeScreen{Models: b.CodeModels(ctx), Kernel: sandbox.Enabled(), Agents: b.CodingAgents(),
+	s := CodeScreen{Models: b.CodeModels(ctx), Kernel: sandbox.Enabled(), Closed: sandbox.CanClose(), Agents: b.CodingAgents(),
 		Accepted: b.codeAccepted()}
 
 	s.KeysHeld = []string{}
@@ -311,12 +317,21 @@ func (b *Brain) StartCode(ctx context.Context, t CodeTask) error {
 
 	b.code.mu.Lock()
 
+	// Asked again: a fix may have started the last task meanwhile.
 	if b.code.run != nil {
-		b.code.run.Close()
+		switch b.code.run.State() {
+		case codeagent.Working, codeagent.Asking, codeagent.Ready:
+			b.code.starting = false
+			b.code.mu.Unlock()
+
+			return ErrCodeBusy
+		}
+
+		go b.code.run.Close()
 		b.code.run = nil
 	}
 
-	b.code.problem, b.code.problemKey = "", ""
+	b.code.problem, b.code.problemKey, b.code.cancelled = "", "", false
 
 	if chosen != "" {
 		b.code.chosen = chosen
@@ -350,9 +365,18 @@ func (b *Brain) StartCode(ctx context.Context, t CodeTask) error {
 			return
 		}
 
+		// Turned down while its copy was being made.
+		if b.code.cancelled {
+			b.code.cancelled = false
+
+			go run.Close()
+
+			return
+		}
+
 		b.code.run = run
 
-		go run.Work(context.Background())
+		run.Go(context.Background())
 	}()
 
 	return nil
@@ -366,8 +390,8 @@ func (b *Brain) codeConfig(ctx context.Context, t CodeTask, folder string) (code
 	id := strconv.FormatInt(time.Now().UnixNano(), 36)
 
 	cfg := codeagent.Config{ID: id, Folder: folder, Work: b.codeDir("work", id), Task: t.Task, Access: t.Access,
-		Kernel: sandbox.Enabled(), Writable: notHolding(sandbox.ForWork(), b.Root), Lang: t.Lang,
-		Rules: rules.Block(b.LiveRules(), RulesInPrompt)}
+		Link: sandbox.Enabled(), Closed: sandbox.CanClose(), Readable: codeagent.ToolPlaces([]string{b.Root}),
+		Lang: t.Lang, Rules: rules.Block(b.LiveRules(), RulesInPrompt)}
 
 	if strings.TrimSpace(t.Task) == "" {
 		return cfg, "", errors.New("say what the agent should do")
@@ -449,6 +473,12 @@ func (b *Brain) codeByAgent(cfg *codeagent.Config, id string) error {
 		return fmt.Errorf("%s cannot be asked now", orElse(agent.Title, id))
 	}
 
+	// What it reads goes to its own service: as for a key of the person's,
+	// only when privacy lets the folder leave this computer.
+	if b.Router == nil || b.Router.Mode() != llm.ModeOpen {
+		return ErrCodePrivacy
+	}
+
 	list, _ := b.Orchestrator().Resources(context.Background())
 
 	var resource orchestrator.Resource
@@ -467,6 +497,10 @@ func (b *Brain) codeByAgent(cfg *codeagent.Config, id string) error {
 	if cfg.Access == codeagent.Full {
 		cfg.Access = codeagent.InFolder
 	}
+
+	// Its dependency folders are copied, never linked: it is not held by
+	// the kernel, and a link would be a way into the person's folder.
+	cfg.Link = false
 
 	live := b.LiveRules()
 	reach, _ := reachOf(cfg.Access)
@@ -514,16 +548,19 @@ func (b *Brain) AnswerCode(id int, yes bool) error {
 
 // FixCode asks the agent to change its work, and lets it work again.
 func (b *Brain) FixCode(words string) (codeagent.View, error) {
-	run, err := b.codeRun()
-	if err != nil {
-		return codeagent.View{}, err
+	b.code.mu.Lock()
+	defer b.code.mu.Unlock()
+
+	run := b.code.run
+	if run == nil {
+		return codeagent.View{}, ErrCodeNoRun
 	}
 
 	if err := run.Fix(words); err != nil {
 		return codeagent.View{}, err
 	}
 
-	go run.Work(context.Background())
+	run.Go(context.Background())
 
 	return run.View(), nil
 }
@@ -535,6 +572,13 @@ func (b *Brain) CancelCode() error {
 	defer b.code.mu.Unlock()
 
 	if b.code.run == nil {
+		// A task whose copy is still being made is turned down too.
+		if b.code.starting {
+			b.code.cancelled = true
+
+			return nil
+		}
+
 		return ErrCodeNoRun
 	}
 
@@ -548,8 +592,10 @@ func (b *Brain) CancelCode() error {
 	}
 
 	run.Mark(codeagent.Rejected)
-	run.Close()
 	b.code.run = nil
+
+	// Waits for the work to end before the copy goes: not under the lock.
+	go run.Close()
 
 	return nil
 }
@@ -560,7 +606,7 @@ func (b *Brain) CancelCode() error {
  * Undo). Work whose tests have not passed since its last change is
  * accepted only when its person says so a second time (anyway).
  */
-func (b *Brain) AcceptCode(anyway bool) (CodeAccepted, error) {
+func (b *Brain) AcceptCode(seen string, anyway bool) (CodeAccepted, error) {
 	b.code.mu.Lock()
 	defer b.code.mu.Unlock()
 
@@ -575,6 +621,11 @@ func (b *Brain) AcceptCode(anyway bool) (CodeAccepted, error) {
 		return CodeAccepted{}, errors.New("there are no changes waiting to be accepted")
 	}
 
+	// What the person looked at is what is accepted.
+	if seen != v.Seen {
+		return CodeAccepted{}, ErrCodeShown
+	}
+
 	if !v.Fresh && !v.NoTests && !anyway {
 		return CodeAccepted{}, ErrCodeUntried
 	}
@@ -586,6 +637,10 @@ func (b *Brain) AcceptCode(anyway bool) (CodeAccepted, error) {
 
 	k, err := codeagent.Accept(run.Base, v.Changes, b.codeDir("accepted", v.ID),
 		codeagent.Kept{ID: v.ID, Task: v.Task, Summary: v.Summary, Model: label})
+	if errors.Is(err, codeagent.ErrNotShown) {
+		return CodeAccepted{}, fmt.Errorf("%w: %v", ErrCodeShown, err)
+	}
+
 	if err != nil {
 		return CodeAccepted{}, err
 	}
@@ -675,32 +730,4 @@ func (b *Brain) codeTidy() {
 	}
 
 	codeagent.Tidy(b.codeDir("accepted"), time.Now())
-}
-
-/*
- * notHolding is the folders a command may write in, without any that holds
- * the assistant's own data (where the kept changes and the copy are): the
- * copy itself is given to it by name.
- */
-func notHolding(dirs []string, root string) []string {
-	if real, err := filepath.EvalSymlinks(root); err == nil {
-		root = real
-	}
-
-	var out []string
-
-	for _, d := range dirs {
-		real := d
-		if r, err := filepath.EvalSymlinks(d); err == nil {
-			real = r
-		}
-
-		if real == root || strings.HasPrefix(root, strings.TrimSuffix(real, string(filepath.Separator))+string(filepath.Separator)) {
-			continue
-		}
-
-		out = append(out, d)
-	}
-
-	return out
 }

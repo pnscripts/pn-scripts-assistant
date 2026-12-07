@@ -41,6 +41,10 @@ func codeFailed(w http.ResponseWriter, err error) {
 		key, status = "waiting", http.StatusConflict
 	case errors.Is(err, brain.ErrCodeUntried):
 		key, status = "untried", http.StatusConflict
+	case errors.Is(err, brain.ErrCodeShown):
+		key, status = "shown", http.StatusConflict
+	case errors.Is(err, brain.ErrCodePrivacy):
+		key, status = "privacy", http.StatusForbidden
 	case errors.Is(err, brain.ErrCodeModel), errors.Is(err, brain.ErrNoModel):
 		key = "model"
 	case errors.Is(err, brain.ErrCodeNoRun):
@@ -120,14 +124,15 @@ func (s *Server) handleCodeCancel(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCodeAccept(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Anyway bool `json:"anyway"`
+		Seen   string `json:"seen"`
+		Anyway bool   `json:"anyway"`
 	}
 
 	if !decodeUpTo(w, r, &body, 4<<10) {
 		return
 	}
 
-	a, err := s.brain.AcceptCode(body.Anyway)
+	a, err := s.brain.AcceptCode(body.Seen, body.Anyway)
 	if err != nil {
 		codeFailed(w, err)
 
