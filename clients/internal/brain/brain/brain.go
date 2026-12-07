@@ -1110,9 +1110,11 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		SpeedFloor: b.speedFloor,
 		Provide:    b.provideModel,
 		GoalFolder: b.goalFolder,
-		Prepared:   b.prepared,
-		Used:       func(model string) { autonomy.LedgerAt(b.Root).Touch("model", model) },
-		Roster:     func() []team.Agent { return team.Roster(b.Root) },
+
+		PlannedInstalls: b.plannedInstalls,
+		Prepared:        b.prepared,
+		Used:            func(model string) { autonomy.LedgerAt(b.Root).Touch("model", model) },
+		Roster:          func() []team.Agent { return team.Roster(b.Root) },
 
 		/*
 		 * What the organisation looks like, what the jobs are, and what tools
@@ -3168,6 +3170,10 @@ func (t talkingTo) History(id int64) ([]tools.Message, error) {
  * captured the old mode and could go on using it.
  */
 func (b *Brain) UsePrivacy(mode string) (llm.Mode, error) {
+	return b.usePrivacy(mode, true)
+}
+
+func (b *Brain) usePrivacy(mode string, mayWiden bool) (llm.Mode, error) {
 	parsed := llm.ParseMode(mode)
 
 	/*
@@ -3198,6 +3204,10 @@ func (b *Brain) UsePrivacy(mode string) (llm.Mode, error) {
 	b.mu.Lock()
 
 	_, err := b.changeConfigLocked(func(cfg *config.Config) error {
+		if !mayWiden && parsed.LetsMoreLeave(llm.ParseMode(cfg.Privacy)) {
+			return ErrWidensFreedom
+		}
+
 		cfg.Privacy = string(parsed)
 
 		return nil

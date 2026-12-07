@@ -790,3 +790,32 @@ func (d *DB) SetStepModelWhy(id int64, why string) error {
 
 	return err
 }
+
+/*
+ * ArgumentsOfDone is the arguments of every card of one tool that was said
+ * yes to and carried out for this task, oldest first: what goal mode's
+ * question at its start allowed (tasks.InstallsAllowed).
+ */
+func (d *DB) ArgumentsOfDone(taskID int64, tool string) ([]string, error) {
+	rows, err := d.sql().Query(
+		`SELECT arguments FROM tool_invocations WHERE task_id = ? AND tool = ? AND status = ? ORDER BY id`,
+		taskID, tool, InvocationDone)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []string
+
+	for rows.Next() {
+		var args string
+
+		if err := rows.Scan(&args); err != nil {
+			return nil, err
+		}
+
+		out = append(out, args)
+	}
+
+	return out, rows.Err()
+}

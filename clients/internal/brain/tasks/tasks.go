@@ -142,6 +142,11 @@ type Conductor struct {
 	GoalFolder func(id int64, name string) (string, error)
 	Prepared   func(since time.Time) []string
 
+	// PlannedInstalls is what a plan's steps will install that is not
+	// here yet, for goal mode's one question at its start (goalinstalls.go).
+	// Nil asks nothing.
+	PlannedInstalls func(steps []string) []PlannedInstall
+
 	// Used is told of each model a step is thought with, so what goal mode
 	// downloaded counts as in use and is not removed as idle. Nil is nobody.
 	Used func(model string)
@@ -434,11 +439,15 @@ func (c *Conductor) TakeWith(ctx context.Context, conversationID int64, request,
 		return nil, false, err
 	}
 
+	project := how.Project
+
 	// Work that makes something new gets a folder of its own to make it in.
 	if how.Project == "" && c.GoalFolder != nil && makesSomething(request) {
 		if dir, err := c.GoalFolder(id, plan.Name); err == nil {
 			if err := c.DB.SetTaskProject(id, dir, ""); err != nil {
 				c.Log.Warn("could not give the work its folder", "task", id, "error", err)
+			} else {
+				project = dir
 			}
 		} else if !errors.Is(err, autonomy.ErrOff) {
 			c.Log.Warn("could not make the work's folder", "task", id, "error", err)
@@ -458,6 +467,13 @@ func (c *Conductor) TakeWith(ctx context.Context, conversationID int64, request,
 	 * step is — in that order, because who does a step is part of how
 	 * serious it is.
 	 */
+	// Goal mode on a brain that asks: what it will install is asked once,
+	// before any work, as the first step (goalinstalls.go).
+	installs := c.installsToAsk(project, plan.Steps)
+	if len(installs) > 0 {
+		plan.Steps = append([]store.TaskStep{installsStep(installs)}, plan.Steps...)
+	}
+
 	c.hireForPlan(&store.Task{ID: id}, plan.Steps)
 
 	if err := c.DB.RaiseRisk(id, 0, string(c.weighPlan(plan.Steps))); err != nil {
@@ -491,6 +507,10 @@ func (c *Conductor) TakeWith(ctx context.Context, conversationID int64, request,
 
 	c.happened(protocol.TaskStarted, task, nil, plan.Name,
 		map[string]any{"goal": request, "steps": len(plan.Steps), "project": how.Project})
+
+	if len(installs) > 0 {
+		return c.askForInstalls(task, installs)
+	}
 
 	job, err := c.Jobs.StartQueued(plan.Name, func(ctx context.Context) (string, error) {
 		return "", c.work(ctx, id)

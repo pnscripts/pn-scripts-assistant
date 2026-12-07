@@ -35,6 +35,11 @@
         });
         const data = await res.json().catch(() => ({}));
 
+        // Refused because this page is not the assistant's own window: said
+        // in the page's language (the morning summary is the window's own to
+        // switch on, ADR 0009).
+        if (window.pnDesk && window.pnDesk.refused(res.status, data)) throw new Error(T('desk.notHere'));
+
         if (!res.ok) throw new Error(data.error || `${res.status}`);
 
         return data.data !== undefined ? data.data : data;

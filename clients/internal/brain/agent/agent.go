@@ -590,6 +590,14 @@ type Brief struct {
 	Integrations *[]string
 
 	/*
+	 * Installs is the recipes its person allowed at the start of a goal
+	 * worked on alone (tasks/goalinstalls.go): an install of one of these
+	 * is let past Within, which refuses every install because none can say
+	 * where it writes. Nothing else is lifted; empty lifts nothing.
+	 */
+	Installs []string
+
+	/*
 	 * Risk is how serious the work this turn belongs to is.
 	 *
 	 * A floor under every call that changes something, never under a look:
@@ -631,6 +639,33 @@ func Confined(ctx context.Context, within Confine) context.Context {
 // action approved after the turn that asked for it had ended.
 func Outside(within Confine, tool tools.Tool, args json.RawMessage) string {
 	return outside(within, tool, args)
+}
+
+/*
+ * AllowedInstall is whether a call installs a recipe its person allowed at
+ * the start of a goal (Brief.Installs): install_requirement, with a recipe
+ * named exactly as on the card.
+ */
+func AllowedInstall(installs []string, tool tools.Tool, args json.RawMessage) bool {
+	if len(installs) == 0 || tool == nil || tool.Name() != "install_requirement" {
+		return false
+	}
+
+	var a struct {
+		Recipe string `json:"recipe"`
+	}
+
+	if json.Unmarshal(args, &a) != nil || a.Recipe == "" {
+		return false
+	}
+
+	for _, id := range installs {
+		if id == a.Recipe {
+			return true
+		}
+	}
+
+	return false
 }
 
 func outside(within Confine, tool tools.Tool, args json.RawMessage) string {
@@ -1154,7 +1189,8 @@ func (l *Loop) RunBrief(
 			 * to one. Refused rather than put to its owner: a turn working on
 			 * a game has no business asking to write in their home folder.
 			 */
-			if why := outside(brief.Within, tool, call.Arguments); why != "" && !free {
+			if why := outside(brief.Within, tool, call.Arguments); why != "" && !free &&
+				!AllowedInstall(brief.Installs, tool, call.Arguments) {
 				refused := "Refused: " + why + ". Work on this project stays in its own folders."
 
 				messages = append(messages, toolResult(call, refused))
@@ -3203,6 +3239,14 @@ func programName(r programs.Record) string {
 
 // alwaysAsked starts a card that is asked whatever the settings say.
 func alwaysAsked(why string) string { return "Always asked (" + why + "): " }
+
+// AlwaysAsked starts a card that is asked whatever was allowed, for a card
+// written outside the loop (goal mode's question at its start); the page
+// offers nothing lasting on such a card.
+func AlwaysAsked(why string) string { return alwaysAsked(why) }
+
+// AlwaysAskedBG is AlwaysAsked on a Bulgarian card.
+func AlwaysAskedBG(why string) string { return alwaysAskedBG(why) }
 
 // alwaysAskedBG is alwaysAsked on a Bulgarian card.
 func alwaysAskedBG(why string) string {

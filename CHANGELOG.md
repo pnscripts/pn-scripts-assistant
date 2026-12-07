@@ -11,6 +11,18 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Goal mode asks once for what it installs.** On an assistant that asks
+  (any setting but *Never, just record everything*), a goal worked on alone
+  stopped at its first install. Now it asks once at its start, on one card
+  listing the programs its plan will install, with their size and source;
+  after your yes it installs those and nothing else, and goes on to its
+  report. The files a goal writes in its own folder are no longer asked
+  about one by one. Switching goal mode on, letting more leave the
+  computer, changing the quiet hours, switching on the morning mail summary
+  and the resources policy can now be changed only in the assistant's own
+  window, not by another program on the computer; everything else in the
+  settings is as before.
+
 - **It asks before it acts.** A new assistant asks about anything you
   have not allowed, writing to an online calendar included, and sending
   mail, installing, removing and deleting wait for your yes every time

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
@@ -78,7 +79,26 @@ func (s *Server) handleMailMorning(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cfg, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.MailMorning = body.On })
+	// Switching it on reads the mailbox unasked once a day: the window's
+	// own (brain.Widens). Switching it off is anybody's.
+	window := s.mayWiden(r)
+
+	cfg, err := s.brain.ChangeConfigChecked(func(cfg *config.Config) error {
+		before := *cfg
+		cfg.MailMorning = body.On
+
+		if !window && len(brain.Widens(before, *cfg)) > 0 {
+			return brain.ErrWidensFreedom
+		}
+
+		return nil
+	})
+	if errors.Is(err, brain.ErrWidensFreedom) {
+		notTheWindow(w)
+
+		return
+	}
+
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "That could not be saved: "+err.Error())
 

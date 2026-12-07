@@ -455,7 +455,13 @@ against the code on 9 November 2026.
   publishing in your name, deleting outside the goal's folder, changing the
   whole system, and before opening a protected file (keys, passwords, the
   vault). While it is on, that applies to conversation turns too, not only to
-  goal work.
+  goal work. Unless the assistant is set never to ask, a goal asks once at
+  its start, on one card, for the programs its plan will install that are
+  not on the computer yet (found by the names the plan uses); it installs
+  only those, and anything else it tries to install for that goal is
+  refused. A goal told no goes on without them. Switching goal mode on,
+  opening privacy further, moving the quiet hours, the morning mail summary
+  and the resources policy are changed only in the assistant's own window.
 - **Everything allowed** ("never stop") means exactly that: nothing is asked,
   protected files included. Everything is still recorded under *What I did*.
 - **Web pages are fetched without a proxy** while the check that keeps them off

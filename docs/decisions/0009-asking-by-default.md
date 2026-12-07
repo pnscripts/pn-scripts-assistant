@@ -87,9 +87,64 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
    files are asked about) join `fromTheWindowOnly`: until now a program on
    this computer could post `{"level":"everything"}` and then ask through the
    door with nothing asked. Both were already refused to devices elsewhere
-   (`atTheDeskOnly`). **Open:** goal mode is switched in `/api/settings`,
-   which the guard tests keep open to programs on this computer on purpose;
-   whether goal mode should be the window's own is a separate decision.
+   (`atTheDeskOnly`). Goal mode and the other settings that widen it:
+   decision 7.
+7. **What widens it is the window's own, field by field** (decided 07.12,
+   branch feat/goal-mode-key). `/api/settings` stays open by its path to
+   programs on this computer, and the guard tests keep it open on purpose:
+   a program may still set the name, the wake word, the voice, the sound
+   and the rest, as before (their stub handler reads no body, so they test
+   the route only; the comment in `desk_test.go` says so). In its handler,
+   without the window's key (`Server.mayWiden`: the key, or a device
+   elsewhere, which reaches the settings only with every right), a post is
+   refused whole, before anything changes, when it would widen
+   (`brain.Widens`), and read again under the lock the change is made under:
+   - `goal_mode` switched on: the one consent to work on goals alone.
+   - `privacy` opened further (private, research, open): more leaves the
+     machine unasked (`Brain.UsePrivacyNoWider`, checked under the lock).
+   - `quiet_hours` changed at all: the window decides when held questions
+     answer themselves and held work starts by itself; with none, nothing
+     is held. Moved to now, or cleared, it lets run what waited.
+   - `mail_morning` switched on (`/api/settings/mail-morning`): the mailbox
+     read and its server reached daily, nobody asked.
+   Narrowing (goal mode off, privacy closed, the summary off) and the same
+   values sent back, as the page sends the whole form, stay open.
+   `/api/resources/policy` (what may be installed without asking, what may
+   be spent) joins `fromTheWindowOnly` by its path. Left as they were, with
+   why: the voice fields (`only_me`, `always_name`, `voice_match`,
+   `always_listen`) and the wake word let more people speak to it, which a
+   program here gains nothing from, since it can post to `/api/chat` itself
+   and is asked like anybody; `auto_model` picks a local model; the calendar
+   and mail servers are credentials, as `/api/mail` was before; rules,
+   specialists' tools and skills keep asking as their tools ask. The
+   window's refusal is said in the page's language (`desk.notHere`) on the
+   settings, the mail and the resources pages.
+8. **Goal mode asks once, at its start, for what it installs** (07.12).
+   Under any setting but `everything` the project limits of ADR 0004 hold a
+   goal's folder, and an install cannot say where it writes, so a goal
+   stopped at its first install. Now, when goal mode is on, the brain asks,
+   and the task has a project, the conductor reads the plan's steps for the
+   recipes this program can install that are named there (id or title as a
+   word of its own), are not here yet and need no administrator's password
+   (a change to the whole system is one of goal mode's four questions,
+   never allowed ahead) (`Brain.plannedInstalls`). If any,
+   one card (`allow_goal_installs`, „Винаги се пита (инсталиране на
+   софтуер)“, nothing lasting offered) lists each with its size and source,
+   as a first step that waits on it, before any work. A yes is kept on the
+   card and read into every turn of the goal and of the specialists it hands
+   steps to (`Brief.Installs`, `Conductor.InstallsAllowed`): an
+   `install_requirement` of exactly those recipes passes the project limit,
+   in goal mode only. Every refusal rule stays: another recipe is refused as
+   before, goal mode's four questions, the person's rules, protected files
+   and a hire's own tools still apply, and a no skips the step with the
+   person's words carried forward while the goal goes on without them.
+   Nothing is installed by the yes itself; each install still goes through
+   goal mode's checks when its step comes. Found on the way: a goal's folder
+   sits in the brain's folder (`goals/`), which the brain rule of
+   `protect` asks about, so every file a goal wrote was asked about on a
+   brain that asks, and reported as high risk work under `everything`. The
+   `goals/` folder is now the work, not the brain's secrets, like
+   `knowledge/`: key files and ways back out are still asked about.
 
 ## Consequences
 
@@ -104,10 +159,14 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
   Permissions puts it back, marked as his choice.
 - The Day screen's „Всяко записване чака вашето да“ is now true on a new
   brain, computed as before (`Brain.calendarAsks`).
-- **Open:** goal mode on any setting but `everything` meets the project
-  limits that come back with it: an install that cannot say where it writes
-  is refused on a project, so such a goal stops at its first install. The
-  end to end test of a goal sets `everything`, as it was written for.
+- Goal mode on any setting but `everything` meets the project limits that
+  come back with it, and asks once at its start for its installs
+  (decision 8). The end to end test of a goal runs under `everything` (no
+  card), under `granted`, `important` and `ask` (one card, yes) and told
+  no; its report no longer lists the goal's own files as high risk work
+  done unasked, on purpose.
+- An install a plan does not name is refused on a goal's project as
+  before; a planner that names its tools is what gets them asked for.
 - An online calendar entry, a command or a coding agent asked once can be
   allowed for good on the card or under Permissions, and then is not asked;
   sending, installing, removing and deleting are asked every time

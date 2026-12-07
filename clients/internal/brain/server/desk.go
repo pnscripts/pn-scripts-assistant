@@ -211,11 +211,16 @@ var fromTheWindowOnly = []string{
 	/*
 	 * And which files are protected (review of ADR 0009): a protected file
 	 * is asked about whatever else is set, so switching a rule off widens
-	 * what runs with nobody asked. (Goal mode, in /api/settings, is left
-	 * open to programs here on purpose, as the guard tests say; ADR 0009
-	 * names it as open.)
+	 * what runs with nobody asked. The fields of /api/settings that widen
+	 * it the same way (goal mode, privacy, the quiet hours, the morning
+	 * mail) are refused in its handler instead, field by field, because
+	 * the rest of that route stays open to programs here (mayWiden).
 	 */
 	"/api/protection",
+
+	// And how work is done: what may be installed without asking, and
+	// what may be spent (the resources policy).
+	"/api/resources/policy",
 
 	// And emptying the count of calls, which is what 2.0.0 is decided by:
 	// its owner's to empty, not a program's.
@@ -268,6 +273,20 @@ func windowOnly(r *http.Request) bool {
 	}
 
 	return false
+}
+
+/*
+ * mayWiden is whether a request may change a setting that lets the
+ * assistant do more without asking (brain.Widens): the window, by its key,
+ * or a device elsewhere, which the guard let through to the settings only
+ * with every right. A program on this computer without the key may not.
+ */
+func (s *Server) mayWiden(r *http.Request) bool {
+	if !s.whoIsAsking(r).Here {
+		return true
+	}
+
+	return s.desk.holds(r.Header.Get(DeskHeader))
 }
 
 // notTheWindow is the refusal, with a word the page can say in its own

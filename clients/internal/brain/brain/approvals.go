@@ -129,6 +129,19 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 		return b.seenMessage(*invocation)
 	}
 
+	// Goal mode's question at its start: kept, never carried out, and the
+	// goal carries on either way (goalinstalls.go).
+	if IsGoalInstalls(*invocation) {
+		decided, err := b.decideGoalInstalls(*invocation, approve, decidedOnOf(ctx))
+		if err != nil {
+			return decided, err
+		}
+
+		b.carryOn(ctx, decided)
+
+		return decided, nil
+	}
+
 	if !approve {
 		invocation.Status = store.InvocationDenied
 
@@ -227,7 +240,8 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	 * under the same confinement as if it had needed no approval at all.
 	 */
 	if within := b.projectOf(invocation.ID); within != nil && !b.Unbounded() {
-		if why := agent.Outside(within, tool, json.RawMessage(invocation.Arguments)); why != "" {
+		if why := agent.Outside(within, tool, json.RawMessage(invocation.Arguments)); why != "" &&
+			!agent.AllowedInstall(b.installsAllowedFor(invocation.ID), tool, json.RawMessage(invocation.Arguments)) {
 			b.DB.CompleteInvocation(id, store.InvocationFailed, "refused: "+why)
 			invocation.Status = store.InvocationFailed
 

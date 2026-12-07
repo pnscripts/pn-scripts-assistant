@@ -5305,6 +5305,7 @@
         customer_reply: ['Write a reply to a customer', 'Отговор на клиент'],
         decide_waiting: ['Decide what is waiting', 'Решение по чакащи действия'],
         permission_prompt: ['Permission question of another program', 'Въпрос за разрешение от друга програма'],
+        allow_goal_installs: ['What a goal will install', 'Какво ще инсталира целта'],
         remember_fact: ['Something another program told me to remember', 'Нещо, което друга програма ми каза да запомня'],
         add_reminder: ['Reminder set by another program', 'Напомняне, зададено от друга програма'],
         add_todo: ['To-do line from another program', 'Ред за списъка със задачи от друга програма'],

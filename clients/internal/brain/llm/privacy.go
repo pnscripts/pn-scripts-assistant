@@ -172,3 +172,12 @@ func lower(s string) string {
 
 	return string(out)
 }
+
+// openness is how much each mode lets leave this machine, least first.
+var openness = map[Mode]int{ModePrivate: 0, ModeResearch: 1, ModeOpen: 2}
+
+// LetsMoreLeave reports whether m lets more leave this machine than was
+// let leave under before: research after private, open after either.
+func (m Mode) LetsMoreLeave(before Mode) bool {
+	return openness[ParseMode(string(m))] > openness[ParseMode(string(before))]
+}

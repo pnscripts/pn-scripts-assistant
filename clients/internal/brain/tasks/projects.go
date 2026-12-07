@@ -68,6 +68,12 @@ func (c *Conductor) confine(task *store.Task, brief *agent.Brief) error {
 	allowed := append([]string{}, cfg.Integrations...)
 	brief.Integrations = &allowed
 
+	// What its person allowed it to install at the start, in goal mode
+	// only: with goal mode switched off since, an install asks again.
+	if c.Agent != nil && c.Agent.GoalMode != nil && c.Agent.GoalMode() {
+		brief.Installs = c.InstallsAllowed(task.ID)
+	}
+
 	return nil
 }
 

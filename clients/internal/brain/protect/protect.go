@@ -261,8 +261,12 @@ func OwnFolder(root string) {
 /*
  * insideOwnFolder is a path in the brain's own folder, except its knowledge
  * folder: that one holds documents its person put there for it to read (the
- * Documents screen keeps dropped files there), not its secrets. The other
- * rules still apply inside it (a key file is still a key file).
+ * Documents screen keeps dropped files there), not its secrets. And except
+ * its goals folder, where goal mode makes each goal's work (autonomy.
+ * GoalFolder): the work, not the brain, and written by the goal itself
+ * (1.6.0, ADR 0009: on a brain that asks, every file a goal wrote in its own
+ * folder was asked about). The other rules still apply inside both (a key
+ * file is still a key file).
  */
 func insideOwnFolder(path string) bool {
 	own.mu.RLock()
@@ -273,7 +277,7 @@ func insideOwnFolder(path string) bool {
 		return false
 	}
 
-	return !strings.HasPrefix(path, root+"/knowledge/")
+	return !strings.HasPrefix(path, root+"/knowledge/") && !strings.HasPrefix(path, root+"/goals/")
 }
 
 // chosen is what is in force, which every read goes through.

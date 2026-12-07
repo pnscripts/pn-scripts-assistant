@@ -30,6 +30,7 @@ import (
 	"pn-scripts-assistant/internal/brain/cite"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/desktop"
+	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/machine"
 	"pn-scripts-assistant/internal/brain/models"
 	"pn-scripts-assistant/internal/brain/otherprograms"
@@ -2375,36 +2376,120 @@ func (s *Server) handleSetAppearance(w http.ResponseWriter, r *http.Request) {
 //
 // Only the fields present in the request are touched, so a form that knows
 // about three settings cannot blank a fourth it has never heard of.
-func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name     *string `json:"name"`
-		Owner    *string `json:"owner"`
-		WakeWord *string `json:"wake_word"`
-		Privacy  *string `json:"privacy"`
+// settingsBody is a post to /api/settings: a field left out is left as it is.
+type settingsBody struct {
+	Name     *string `json:"name"`
+	Owner    *string `json:"owner"`
+	WakeWord *string `json:"wake_word"`
+	Privacy  *string `json:"privacy"`
 
-		// AlwaysName is whether the name is needed on every sentence.
-		AlwaysName *bool `json:"always_name"`
+	// AlwaysName is whether the name is needed on every sentence.
+	AlwaysName *bool `json:"always_name"`
 
-		// AutoModel is whether small talk may go to a quicker model.
-		AutoModel *bool `json:"auto_model"`
-		// GoalMode is the one consent to work on goals alone.
-		GoalMode     *bool `json:"goal_mode"`
-		AlwaysSpeak  *bool `json:"always_speak"`
-		AlwaysListen *bool `json:"always_listen"`
+	// AutoModel is whether small talk may go to a quicker model.
+	AutoModel *bool `json:"auto_model"`
+	// GoalMode is the one consent to work on goals alone.
+	GoalMode     *bool `json:"goal_mode"`
+	AlwaysSpeak  *bool `json:"always_speak"`
+	AlwaysListen *bool `json:"always_listen"`
 
-		// Whether to answer one voice and ignore the rest of the room, and
-		// how alike a voice has to be to count as that one.
-		OnlyMe     *bool    `json:"only_me"`
-		VoiceMatch *float64 `json:"voice_match"`
+	// Whether to answer one voice and ignore the rest of the room, and
+	// how alike a voice has to be to count as that one.
+	OnlyMe     *bool    `json:"only_me"`
+	VoiceMatch *float64 `json:"voice_match"`
 
-		// Whether the machine's own sound goes through the canceller.
-		CancelRoom *bool `json:"cancel_room"`
-		KeepQuiet  *bool `json:"keep_quiet"`
+	// Whether the machine's own sound goes through the canceller.
+	CancelRoom *bool `json:"cancel_room"`
+	KeepQuiet  *bool `json:"keep_quiet"`
 
-		// QuietHours is the window for heavy work, "22:00-07:00"; empty
-		// clears it.
-		QuietHours *string `json:"quiet_hours"`
+	// QuietHours is the window for heavy work, "22:00-07:00"; empty
+	// clears it.
+	QuietHours *string `json:"quiet_hours"`
+}
+
+// apply writes the fields of a post onto cfg, quiet being its quiet hours
+// already read.
+func (body settingsBody) apply(cfg *config.Config, quiet quiethours.Window) {
+	if body.Name != nil {
+		if name := strings.TrimSpace(*body.Name); name != "" {
+			/*
+			 * Naming it also gives it something to answer to.
+			 *
+			 * Only when nothing has been set, so this can never overwrite
+			 * a list somebody has tuned. The alternative is a brain that
+			 * has a name and does not respond to it, which on first run
+			 * reads as broken rather than as a setting left at its
+			 * default.
+			 */
+			untouched := strings.TrimSpace(cfg.WakeWord) == "" ||
+				strings.EqualFold(cfg.WakeWord, cfg.Name) ||
+				strings.EqualFold(cfg.WakeWord, config.DefaultWakeWord)
+
+			if untouched {
+				cfg.WakeWord = name
+			}
+
+			cfg.Name = name
+		}
 	}
+
+	if body.Owner != nil {
+		if owner := strings.TrimSpace(*body.Owner); owner != "" {
+			cfg.Owner = owner
+		}
+	}
+
+	if body.WakeWord != nil {
+		cfg.WakeWord = strings.TrimSpace(*body.WakeWord)
+	}
+
+	if body.AlwaysName != nil {
+		cfg.AlwaysName = *body.AlwaysName
+	}
+
+	if body.AutoModel != nil {
+		cfg.AutoModel = *body.AutoModel
+	}
+
+	if body.GoalMode != nil {
+		cfg.GoalMode = *body.GoalMode
+	}
+
+	if body.AlwaysSpeak != nil {
+		cfg.AlwaysSpeak = *body.AlwaysSpeak
+	}
+
+	if body.AlwaysListen != nil {
+		cfg.AlwaysListen = *body.AlwaysListen
+	}
+
+	if body.OnlyMe != nil {
+		cfg.OnlyMe = *body.OnlyMe
+	}
+
+	if body.VoiceMatch != nil && *body.VoiceMatch > -1 && *body.VoiceMatch < 1 {
+		cfg.VoiceMatch = *body.VoiceMatch
+	}
+
+	if body.QuietHours != nil {
+		cfg.QuietHours = quiet.String()
+	}
+
+	if body.KeepQuiet != nil {
+		cfg.KeepQuiet = *body.KeepQuiet
+	}
+
+	if body.CancelRoom != nil {
+		cfg.CancelRoom = *body.CancelRoom
+	}
+
+	// Saved as soon as it is set, and the file existing is what stops the
+	// interface asking to be introduced a second time.
+	cfg.New = false
+}
+
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	var body settingsBody
 
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<13)).Decode(&body); err != nil {
 		fail(w, http.StatusBadRequest, "Those are not settings.")
@@ -2425,6 +2510,36 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 
 		quiet = w2
+	}
+
+	/*
+	 * What would let the assistant do more without asking is the window's
+	 * own (ADR 0009 decision 7): goal mode on, privacy opened, the quiet
+	 * hours moved, the morning mail on (brain.Widens). Looked at before
+	 * anything is changed, so a post refused for one field changes none:
+	 * the sound below is rerouted at once, not at the save. Every other
+	 * field, and the same fields sent back as they are, stay open to
+	 * programs on this computer as before.
+	 */
+	window := s.mayWiden(r)
+
+	if !window {
+		current := s.brain.Settings()
+		proposed := current
+
+		body.apply(&proposed, quiet)
+
+		if body.Privacy != nil {
+			if mode := strings.TrimSpace(*body.Privacy); mode != "" {
+				proposed.Privacy = string(llm.ParseMode(mode))
+			}
+		}
+
+		if len(brain.Widens(current, proposed)) > 0 {
+			notTheWindow(w)
+
+			return
+		}
 	}
 
 	/*
@@ -2460,7 +2575,18 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		 * program is lying to them about it, and they are half right.
 		 */
 		if mode := strings.TrimSpace(*body.Privacy); mode != "" {
-			if _, err := s.brain.UsePrivacy(mode); err != nil {
+			use := s.brain.UsePrivacy
+			if !window {
+				use = s.brain.UsePrivacyNoWider
+			}
+
+			if _, err := use(mode); err != nil {
+				if errors.Is(err, brain.ErrWidensFreedom) {
+					notTheWindow(w)
+
+					return
+				}
+
 				fail(w, http.StatusBadRequest, err.Error())
 
 				return
@@ -2498,84 +2624,24 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	 * (1.6.0): copying the settings, changing them and saving the copy put
 	 * back a group of tools switched off by hand at the same moment.
 	 */
-	cfg, err := s.brain.ChangeConfig(func(cfg *config.Config) {
-		if body.Name != nil {
-			if name := strings.TrimSpace(*body.Name); name != "" {
-				/*
-				 * Naming it also gives it something to answer to.
-				 *
-				 * Only when nothing has been set, so this can never overwrite
-				 * a list somebody has tuned. The alternative is a brain that
-				 * has a name and does not respond to it, which on first run
-				 * reads as broken rather than as a setting left at its
-				 * default.
-				 */
-				untouched := strings.TrimSpace(cfg.WakeWord) == "" ||
-					strings.EqualFold(cfg.WakeWord, cfg.Name) ||
-					strings.EqualFold(cfg.WakeWord, config.DefaultWakeWord)
+	cfg, err := s.brain.ChangeConfigChecked(func(cfg *config.Config) error {
+		before := *cfg
 
-				if untouched {
-					cfg.WakeWord = name
-				}
+		body.apply(cfg, quiet)
 
-				cfg.Name = name
-			}
+		// Read again under the lock the change is made under: a field
+		// that was not widened when it was looked at above may be by now.
+		if !window && len(brain.Widens(before, *cfg)) > 0 {
+			return brain.ErrWidensFreedom
 		}
 
-		if body.Owner != nil {
-			if owner := strings.TrimSpace(*body.Owner); owner != "" {
-				cfg.Owner = owner
-			}
-		}
-
-		if body.WakeWord != nil {
-			cfg.WakeWord = strings.TrimSpace(*body.WakeWord)
-		}
-
-		if body.AlwaysName != nil {
-			cfg.AlwaysName = *body.AlwaysName
-		}
-
-		if body.AutoModel != nil {
-			cfg.AutoModel = *body.AutoModel
-		}
-
-		if body.GoalMode != nil {
-			cfg.GoalMode = *body.GoalMode
-		}
-
-		if body.AlwaysSpeak != nil {
-			cfg.AlwaysSpeak = *body.AlwaysSpeak
-		}
-
-		if body.AlwaysListen != nil {
-			cfg.AlwaysListen = *body.AlwaysListen
-		}
-
-		if body.OnlyMe != nil {
-			cfg.OnlyMe = *body.OnlyMe
-		}
-
-		if body.VoiceMatch != nil && *body.VoiceMatch > -1 && *body.VoiceMatch < 1 {
-			cfg.VoiceMatch = *body.VoiceMatch
-		}
-
-		if body.QuietHours != nil {
-			cfg.QuietHours = quiet.String()
-		}
-
-		if body.KeepQuiet != nil {
-			cfg.KeepQuiet = *body.KeepQuiet
-		}
-
-		if body.CancelRoom != nil {
-			cfg.CancelRoom = *body.CancelRoom
-		}
-
-		// Saved as soon as it is set, and the file existing is what stops the
-		// interface asking to be introduced a second time.
-		cfg.New = false
+		return nil
 	})
+	if errors.Is(err, brain.ErrWidensFreedom) {
+		notTheWindow(w)
+
+		return
+	}
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 
