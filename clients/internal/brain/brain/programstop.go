@@ -131,6 +131,12 @@ type ApprovalCard struct {
 	// shows a line in place of the buttons.
 	AtTheComputerOnly bool `json:"at_the_computer_only,omitempty"`
 
+	// ThisOnce: it is about a program and whoever reads the list is a
+	// device elsewhere, which answers it this once and gives no standing
+	// answer. Set by the server for that reader only; the page then offers
+	// Approve and Reject and no "Always" of either kind.
+	ThisOnce bool `json:"this_once,omitempty"`
+
 	// TakenBack is whether what it asks for can be taken back afterwards:
 	// "yes", "no" or empty when the program does not know (tools.TakenBack).
 	// The card says it in a word beside the question.
@@ -146,8 +152,9 @@ func AnsweredAtTheComputerOnly(inv store.Invocation) bool {
 
 /*
  * ForADeviceElsewhere makes the card what a device elsewhere is shown:
- * marked when it is answered at the computer only, and without the offer
- * of "Always for <program>". A standing yes for a program is given in the
+ * marked when it is answered at the computer only, and, when it is about
+ * a program, without the offer of "Always for <program>" and marked as
+ * answered this once. A standing yes for a program is given in the
  * assistant's own window (ADR 0009, decision 9); a device with every
  * right approves or rejects the assistant's own card this once. The
  * server's handleDecision refuses by the same two rules.
@@ -155,7 +162,19 @@ func AnsweredAtTheComputerOnly(inv store.Invocation) bool {
 func (c *ApprovalCard) ForADeviceElsewhere() {
 	c.AtTheComputerOnly = AnsweredAtTheComputerOnly(c.Invocation)
 
-	if c.Program != nil && c.Program.Always {
+	if c.Program == nil {
+		return
+	}
+
+	/*
+	 * A card about a program is answered this once from elsewhere. Said
+	 * to the page as its own word, so it does not put the wider "Always,
+	 * any program" forward in place of the narrower one it lost (found by
+	 * the review of this change).
+	 */
+	c.ThisOnce = true
+
+	if c.Program.Always {
 		// A copy: whoever made the card may show it to the window next.
 		program := *c.Program
 		program.Always = false

@@ -188,9 +188,10 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
      the program a standing yes from elsewhere; found by the review of
      this change). Refused there now with nothing decided
      (`alwaysAtTheComputer`, said by the page as `desk.alwaysHere`), and
-     the card a device reads does not offer it
-     (`ApprovalCard.ForADeviceElsewhere`). Approve and reject, this once,
-     stay the device's.
+     the card a device reads offers no standing answer, neither this one
+     nor the wider „Винаги, за всяка програма“ in its place
+     (`ApprovalCard.ForADeviceElsewhere`, `this_once`). Approve and
+     reject, this once, stay the device's.
    Left as it was, and open: the tool-wide „Винаги“ and how much it asks
    (`/api/permissions/`) need the window's key from this computer
    (decision 6), but `atTheDeskOnly` keeps them only from a device with

@@ -389,7 +389,11 @@
             };
         }
 
-        if (!alwaysAsked) {
+        // Read on a device elsewhere, a card about a program is answered
+        // this once (the server marks it for that reader): a standing yes
+        // for a program is given in the window, and the wider "Always, any
+        // program" is not put forward in its place.
+        if (!alwaysAsked && !(item && item.this_once)) {
             out.anyProgram = p
                 ? { label: T('prg.ap.any'), title: T('prg.ap.anyTitle', { tool: toolName }), secondary: true }
                 : { label: T('cc.always'), title: T('cc.alwaysTitle', { tool: toolName }), secondary: false };

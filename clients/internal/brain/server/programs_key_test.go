@@ -235,6 +235,25 @@ func TestAStandingYesOnACardIsNotGivenFromElsewhere(t *testing.T) {
 	_, token, _ := s.paired.Accept(offer, "tablet", "192.168.1.10")
 	tablet := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
 
+	// thisOnce is whether the card says only this once is answered here:
+	// then the page offers no standing answer at all, not the narrow one
+	// for the program and not the wider one for the tool either.
+	thisOnce := func(from string, set func(*http.Request)) bool {
+		t.Helper()
+
+		w := ask(s, "GET", "/api/approvals", from, set)
+
+		var cards []struct {
+			ThisOnce bool `json:"this_once"`
+		}
+
+		if err := json.Unmarshal(w.Body.Bytes(), &cards); err != nil || len(cards) != 1 {
+			t.Fatalf("the card as read from %s: %v %s", from, err, w.Body.String())
+		}
+
+		return cards[0].ThisOnce
+	}
+
 	offered := func(from string, set func(*http.Request)) bool {
 		t.Helper()
 
@@ -246,6 +265,11 @@ func TestAStandingYesOnACardIsNotGivenFromElsewhere(t *testing.T) {
 		}
 
 		return cards[0].Program.Always
+	}
+
+	if thisOnce(here, nil) || !thisOnce("192.168.1.10:4000", tablet) {
+		t.Errorf("only this once: the window %v, a device elsewhere %v; wanted false and true",
+			thisOnce(here, nil), thisOnce("192.168.1.10:4000", tablet))
 	}
 
 	if !offered(here, nil) {
@@ -434,7 +458,12 @@ eval(read('programs.js'));
 const P = window.pnPrograms;
 const notWindow = { error: 'x', desk: 'not the window' };
 const standing = { error: 'x', desk: 'always at the computer' };
+const about = { id: 3, tool: 'use_program', summary: 'Demo: Start demo', program: { kind: 'deb', id: 'demo', name: 'Demo', verb: 'start', version: '1.0', always: true } };
+const atTheWindow = P.approvalChoices(about, 'use_program');
+const onADevice = P.approvalChoices(Object.assign({}, about, { this_once: true, program: Object.assign({}, about.program, { always: false }) }), 'use_program');
 process.stdout.write(JSON.stringify({
+    windowOffers: String(atTheWindow.approve && atTheWindow.reject && Boolean(atTheWindow.forProgram) && Boolean(atTheWindow.anyProgram)),
+    deviceOffers: String(onADevice.approve && onADevice.reject && onADevice.forProgram === null && onADevice.anyProgram === null),
     standingKnown: String(window.pnDesk.alwaysAtTheComputer(403, standing) && !window.pnDesk.alwaysAtTheComputer(403, notWindow)
         && !window.pnDesk.alwaysAtTheComputer(200, standing) && !window.pnDesk.refused(403, standing) && !window.pnDesk.atTheComputer(403, standing)),
     standingSaid: window.pnT('desk.alwaysHere'),
@@ -454,12 +483,14 @@ process.stdout.write(JSON.stringify({
 			"permitFailed": "was not saved", "notFound": "was not saved",
 			"resumeWindow": "assistant’s own window", "resumePhone": "not from a phone",
 			"standingKnown": "true", "standingSaid": "approve it this once",
+			"windowOffers": "true", "deviceOffers": "true",
 		},
 		"bg-BG": {
 			"permitWindow": "собствения прозорец на асистента", "permitPhone": "не от телефон", "permitNoBody": "не от телефон",
 			"permitFailed": "не беше запазено", "notFound": "не беше запазено",
 			"resumeWindow": "собствения прозорец на асистента", "resumePhone": "не от телефон",
 			"standingKnown": "true", "standingSaid": "одобрите само този път",
+			"windowOffers": "true", "deviceOffers": "true",
 		},
 	} {
 		out, err := exec.Command("node", filepath.Join(dir, "run.js"), dir, language).CombinedOutput()

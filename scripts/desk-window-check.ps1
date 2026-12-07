@@ -187,10 +187,16 @@ if ($null -eq $box) {
 # Found again just before it is used: the page draws the switches anew when
 # it reads their state, and an element found before that is gone.
 Start-Sleep -Milliseconds 1500
-$again = Find-ById $window 'outside-programs'
-if ($null -ne $again) { $box = $again }
+$box = $null
+for ($i = 0; $i -lt 20 -and $null -eq $box; $i++) {
+    $box = Find-ById $window 'outside-programs'
+    if ($null -eq $box) { Start-Sleep -Milliseconds 500 }
+}
+if ($null -eq $box) { Fail 'the switch was shown and then went away' }
 
-$toggle = $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+$toggle = $null
+try { $toggle = $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern) } catch { }
+if ($null -eq $toggle) { Fail 'the switch cannot be ticked through UI Automation' }
 if ($toggle.Current.ToggleState -ne [System.Windows.Automation.ToggleState]::Off) { Fail 'the switch was already ticked' }
 
 # 4. The person ticks it; the assistant keeps it.
