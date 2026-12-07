@@ -855,7 +855,7 @@
             say('mail-said', T(box.checked ? 'mail.morningOn' : 'mail.morningOff'));
         } catch (err) {
             box.checked = !box.checked;
-            say('mail-said', T('mail.failed', { why: err.message }), 'bad');
+            say('mail-said', err.status === 403 ? T('mail.morningAtComputer') : T('mail.failed', { why: err.message }), 'bad');
         } finally {
             box.disabled = false;
         }

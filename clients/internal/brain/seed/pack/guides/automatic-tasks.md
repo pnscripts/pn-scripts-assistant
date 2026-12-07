@@ -57,6 +57,7 @@ done and why, or caught up. The last 30 runs of each task are kept.
   once its steps run, they run like any other task, and like any task it
   is listed with its words among the tasks, and what it says goes into
   your latest conversation.
-- A task that parks itself (the computer too busy, its time used up) keeps
+- A task that parks itself (the computer too busy, its time used up, the
+  assistant closed while it ran) keeps
   later runs of the same automatic task from starting until it is started
   again or stopped from its own view; each skipped run says so.

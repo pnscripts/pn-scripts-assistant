@@ -462,3 +462,63 @@ func TestARunWhoseTaskParkedItselfSaysWhy(t *testing.T) {
 		t.Fatalf("%+v", runs[0])
 	}
 }
+
+func TestASleepIsToldOnEverySystem(t *testing.T) {
+	// Times with no monotonic reading, as on Windows where the program's
+	// own clock counts on while the computer sleeps.
+	now := time.Unix(1_800_000_000, 0)
+	before := now.Add(-2 * time.Hour)
+
+	if !sleptSince(before, now.Add(-2*time.Hour), 10*time.Minute, now) {
+		t.Fatal("a ten-minute wait that lasted two hours was not a sleep")
+	}
+
+	if sleptSince(before, now.Add(-5*time.Minute), 10*time.Minute, now) {
+		t.Fatal("a wait woken early was taken for a sleep")
+	}
+
+	if sleptSince(before, now.Add(-2*time.Hour), 0, now) {
+		t.Fatal("a wait with no timer was taken for a sleep")
+	}
+
+	if sleptSince(time.Time{}, now.Add(-2*time.Hour), 10*time.Minute, now) {
+		t.Fatal("the first look was taken for a sleep")
+	}
+}
+
+func TestOnlyARunDueBeforeTheLookSaysTheComputerSlept(t *testing.T) {
+	now := time.Date(2026, 12, 7, 9, 25, 0, 0, time.Local)
+	b, _ := routineBrain(t, now)
+	b.routines.started = now.Add(-24 * time.Hour)
+
+	r := addRoutine(t, b, routines.Mail, routines.Schedule{Repeat: routines.Daily, At: "09:05"}, now.Add(-48*time.Hour))
+
+	// The computer woke at 09:00 and another run went on until 09:25.
+	b.runIfDue(context.Background(), r, true, time.Date(2026, 12, 7, 9, 0, 0, 0, time.Local))
+
+	runs, _ := b.DB.RoutineRuns(1)
+	if len(runs) != 1 || runs[0].Late != routines.LateBusy {
+		t.Fatalf("due after the computer woke: %+v", runs)
+	}
+}
+
+func TestTheDayShowsHeavyWorkHeldForTheQuietHoursWhenTheyOpen(t *testing.T) {
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.Local)
+	b, _ := routineBrain(t, now)
+
+	addRoutine(t, b, routines.Learn, routines.Schedule{Repeat: routines.Daily, At: "12:00"}, now.Add(-48*time.Hour))
+
+	if _, err := b.ChangeConfig(func(c *config.Config) { c.QuietHours = "22:00-06:00" }); err != nil {
+		t.Fatal(err)
+	}
+
+	v := b.Day(context.Background(), now, false)
+
+	for _, item := range v.Today {
+		if item.Kind == DayAutomatic && item.At.Hour() == 22 {
+			return
+		}
+	}
+
+	t.Fatalf("today 22:00 is not on the day: %+v", v.Today)
+}

@@ -138,7 +138,7 @@ func (s *Server) handleMailMorning(w http.ResponseWriter, r *http.Request) {
 	 * another mail routine is off. Switching it off is anybody's.
 	 */
 	if body.On && !s.whoIsAsking(r).Here {
-		atTheComputer(w)
+		failWith(w, http.StatusForbidden, "the morning summary is switched on at the computer", "onAtTheComputer")
 
 		return
 	}

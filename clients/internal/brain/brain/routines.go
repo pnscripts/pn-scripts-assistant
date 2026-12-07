@@ -65,10 +65,13 @@ type routineState struct {
 	running int64
 
 	// lastLook is when the engine last looked, by the real clock with its
-	// monotonic reading, so a late run can tell a computer that slept
-	// (the wall clock moved further than the program's own) from an
-	// assistant busy with other work.
-	lastLook time.Time
+	// monotonic reading, and waitBegan and planned the sleep it then began
+	// and how long it meant it to be (0: no timer), so a late run can tell
+	// a computer that slept from an assistant busy with other work (see
+	// sleptSince). Under mu.
+	lastLook  time.Time
+	waitBegan time.Time
+	planned   time.Duration
 
 	// now and work stand in for the clock and the work in tests.
 	now   func() time.Time
@@ -128,10 +131,17 @@ func (b *Brain) keepRoutines(ctx context.Context) {
 		var timer *time.Timer
 		var fire <-chan time.Time
 
+		planned := time.Duration(0)
+
 		if wait, any := b.untilNextRoutine(b.routineNow()); any {
 			timer = time.NewTimer(wait)
 			fire = timer.C
+			planned = wait
 		}
+
+		b.routines.mu.Lock()
+		b.routines.waitBegan, b.routines.planned = time.Now(), planned
+		b.routines.mu.Unlock()
 
 		select {
 		case <-ctx.Done():
@@ -248,9 +258,15 @@ func (b *Brain) runDueRoutines(ctx context.Context) {
 
 	b.settleRoutineRuns()
 
-	previous := b.routines.lastLook
-	b.routines.lastLook = time.Now()
-	slept := sleptSince(previous, b.routines.lastLook)
+	b.routines.mu.Lock()
+	look := time.Now()
+	slept := sleptSince(b.routines.lastLook, b.routines.waitBegan, b.routines.planned, look)
+	b.routines.lastLook = look
+	b.routines.mu.Unlock()
+
+	// A run due after the look began was late because of the runs before
+	// it in this look, not because the computer slept.
+	began := b.routineNow()
 
 	list, err := b.DB.Routines()
 	if err != nil {
@@ -265,26 +281,47 @@ func (b *Brain) runDueRoutines(ctx context.Context) {
 		}
 
 		if r.On {
-			b.runIfDue(ctx, r, slept)
+			b.runIfDue(ctx, r, slept, began)
 		}
 	}
 }
 
 /*
- * sleptSince is whether the computer slept between two looks: the wall
- * clock moved on further than the program's own clock, which stops while
- * the computer sleeps. Zero (no look before) is not sleeping.
+ * sleptSince is whether the computer slept between the look before and
+ * this one, told two ways because the program's own clock differs:
+ *
+ *   - on Linux and macOS it stops while the computer sleeps, so the wall
+ *     clock moved on further than it did;
+ *   - on Windows it goes on counting, so a sleep shows as a wait that
+ *     lasted longer by the wall clock than the one the engine planned
+ *     (planned 0, no timer, tells nothing).
+ *
+ * No look before is not sleeping. A clock set forward by more than Grace
+ * between two looks reads as sleeping too; rare, and said as such.
  */
-func sleptSince(before, now time.Time) bool {
+func sleptSince(before, waitBegan time.Time, planned time.Duration, now time.Time) bool {
 	if before.IsZero() {
 		return false
 	}
 
-	return now.Round(0).Sub(before.Round(0))-now.Sub(before) > routines.Grace
+	if now.Round(0).Sub(before.Round(0))-now.Sub(before) > routines.Grace {
+		return true
+	}
+
+	return planned > 0 && !waitBegan.IsZero() && now.Round(0).Sub(waitBegan.Round(0)) > planned+routines.Grace
 }
 
-func (b *Brain) runIfDue(ctx context.Context, r routines.Routine, slept bool) {
+func (b *Brain) runIfDue(ctx context.Context, r routines.Routine, slept bool, began time.Time) {
 	now := b.routineNow()
+
+	// Read again: it may have been changed, switched off or removed while
+	// the run before it went on.
+	fresh, err := b.DB.Routine(r.ID)
+	if err != nil || !fresh.On {
+		return
+	}
+
+	r = fresh
 
 	due, ok := routines.Due(r.Schedule, r.Made, r.Handled, now)
 	if !ok {
@@ -318,9 +355,8 @@ func (b *Brain) runIfDue(ctx context.Context, r routines.Routine, slept bool) {
 
 	now = b.routineNow()
 
-	// Read again: it may have been changed, switched off or removed while
-	// the run before it or the question went on.
-	fresh, err := b.DB.Routine(r.ID)
+	// And again after the question: it may have changed meanwhile.
+	fresh, err = b.DB.Routine(r.ID)
 	if err != nil || !fresh.On {
 		return
 	}
@@ -333,8 +369,9 @@ func (b *Brain) runIfDue(ctx context.Context, r routines.Routine, slept bool) {
 
 	late := routines.Late(due, now, bootTime(), b.routines.started)
 
-	// Running all along: asleep only when the computer was seen to sleep.
-	if late == routines.LateAsleep && !slept {
+	// Running all along: asleep only when the computer was seen to sleep
+	// and the run was due before this look began.
+	if late == routines.LateAsleep && !(slept && due.Before(began)) {
 		late = routines.LateBusy
 	}
 

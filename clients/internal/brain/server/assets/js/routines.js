@@ -334,16 +334,15 @@
     /* ---------- the runs ---------- */
 
     function decideAll(run) {
+        // A refusal stops at that card and is said (act); the ones before
+        // it stay answered.
         return act(async () => {
-            let failed = '';
-
             for (const card of run.waiting || []) {
-                const answer = await post(`/api/approvals/${card.id}/approve`);
-                if (answer && answer.error) failed = answer.error;
+                await post(`/api/approvals/${card.id}/approve`);
             }
 
             window.dispatchEvent(new Event('pn-decided'));
-            say(failed ? T('rt.notApproved', { why: failed }) : T('rt.approved'), failed ? 'bad' : 'ok');
+            say(T('rt.approved'), 'ok');
         });
     }
 
