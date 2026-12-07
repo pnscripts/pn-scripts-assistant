@@ -1277,7 +1277,7 @@
         'sys2.m.off': ['off', 'изключено'],
         'sys2.m.stopped': ['not running', 'не е пуснато'],
         'sys2.m.blocked': ['stopped by privacy', 'спряно от поверителността'],
-        'sys2.m.missing': ['nothing ready yet', 'още няма готов'],
+        'sys2.m.missing': ['no model ready', 'няма готов модел'],
         'sys2.m.atSettings': ['changed in Settings', 'сменя се в „Настройки“'],
         'sys2.m.atCode': ['changed on the Code screen', 'сменя се в „Код“'],
         'sys2.m.atSwitch': ['switched on under More skills', 'включва се от „Допълнителни умения“'],
