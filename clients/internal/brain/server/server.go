@@ -206,6 +206,11 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 
 	// The Day screen (day.go): the day, a new reminder, Done and Snooze.
 	s.mux.HandleFunc("GET /api/day", s.handleDay)
+	s.mux.HandleFunc("GET /api/routines", s.handleRoutines)
+	s.mux.HandleFunc("POST /api/routines/new", s.handleRoutineNew)
+	s.mux.HandleFunc("POST /api/routines/{id}/change", s.handleRoutineChange)
+	s.mux.HandleFunc("POST /api/routines/{id}/on", s.handleRoutineOn)
+	s.mux.HandleFunc("POST /api/routines/{id}/delete", s.handleRoutineDelete)
 
 	// The Code screen (interface 2.0 step 6): the own coding agent.
 	s.mux.HandleFunc("GET /api/code", s.handleCode)

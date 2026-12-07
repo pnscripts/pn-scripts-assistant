@@ -1464,6 +1464,42 @@ var migrations = []string{
 	);
 	CREATE INDEX IF NOT EXISTS idx_mail_draft_files ON mail_draft_files(draft_id, id);
 	`,
+
+	/*
+	 * 46: automatic tasks (interface 2.0 step 7, package routines). A
+	 * routine's name and its person's words are sealed; its schedule is
+	 * when, not what. handled is the run it last took care of, so a run
+	 * is never taken twice and one run catches up after the computer was
+	 * off. A run is claimed by its routine and its time together (UNIQUE),
+	 * so two looks at the same moment start it once.
+	 */
+	`
+	CREATE TABLE IF NOT EXISTS routines (
+		id          INTEGER PRIMARY KEY AUTOINCREMENT,
+		kind        TEXT NOT NULL,
+		template    TEXT NOT NULL DEFAULT '',
+		title       TEXT NOT NULL,
+		instruction TEXT NOT NULL DEFAULT '',
+		schedule    TEXT NOT NULL,
+		enabled     INTEGER NOT NULL DEFAULT 1,
+		made_at     TEXT NOT NULL,
+		handled     TEXT NOT NULL DEFAULT ''
+	);
+	CREATE TABLE IF NOT EXISTS routine_runs (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		routine_id INTEGER NOT NULL,
+		due_at     TEXT NOT NULL,
+		started_at TEXT NOT NULL,
+		ended_at   TEXT NOT NULL DEFAULT '',
+		state      TEXT NOT NULL,
+		late       TEXT NOT NULL DEFAULT '',
+		result     TEXT NOT NULL DEFAULT '',
+		result_bg  TEXT NOT NULL DEFAULT '',
+		task_id    INTEGER NOT NULL DEFAULT 0,
+		UNIQUE (routine_id, due_at)
+	);
+	CREATE INDEX IF NOT EXISTS idx_routine_runs_started ON routine_runs(started_at);
+	`,
 }
 
 /*

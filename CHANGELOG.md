@@ -11,6 +11,20 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Automatic tasks.** A new section for work that repeats by itself:
+  every day, on days of the week, on a day of the month or every few hours.
+  Write in your own words what it should do, or start from a ready template
+  (contract renewals reminder, a weekly copy of the memory, learning the
+  new documents in the folders, the morning mail summary). Anything that
+  sends, moves or changes something still waits for your approval: the run
+  says *waits for you* with *Approve* and *See*. A run the computer missed
+  is caught up once and says why it was late; a run never starts twice,
+  gives way to a question you are asking, and has a time limit. Reading
+  folders and work done by a model wait for your quiet hours when you set
+  them. *Latest runs* keeps what each run found. Tasks are set up in the
+  window on this computer; a paired phone sees them and approves what
+  waits. The morning mail summary switch on the Mail screen is now this
+  task, and the next run of each task is on the Day screen.
 - **The Code screen: the assistant's own coding agent.** Choose a folder,
   a model (one on this computer, or one reached with your own key, as your
   privacy setting allows) and how far it may reach (*Only reads*, *Changes

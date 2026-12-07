@@ -151,6 +151,11 @@ var fromTheWindowOnly = []string{
 	// The Day screen: a reminder set, done or snoozed (day.go).
 	"/api/day/",
 
+	// The Automatic tasks screen: a routine made, changed, switched or
+	// removed (routines.go). A routine is work that starts with nobody
+	// asking, so a program here may not set one up.
+	"/api/routines/",
+
 	/*
 	 * The Code screen: a task given to the coding agent, a command it
 	 * asked for allowed, its changes accepted into a folder or taken back
@@ -271,6 +276,10 @@ var readInTheWindowOnly = []string{
 
 	// The Day screen: a person's day, their calendars and reminders.
 	"/api/day",
+
+	// The Automatic tasks screen: what a person has the assistant do by
+	// itself, in their words, and what each run found.
+	"/api/routines",
 
 	// The Code screen: a project's files and what the agent changed in them.
 	"/api/code",

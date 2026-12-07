@@ -300,6 +300,25 @@ func (b *Brain) Day(ctx context.Context, now time.Time, refresh bool) DayView {
 		v.Missing = append(v.Missing, DayMissing{What: DayAutomatic, Why: err.Error()})
 	}
 
+	// And the automatic tasks set up on their own screen (routines.go): the
+	// next run of each that is on, when it falls in these days.
+	if list, err := b.DB.Routines(); err == nil {
+		for _, r := range list {
+			if !r.On {
+				continue
+			}
+
+			next := r.Schedule.Next(now)
+			if next.IsZero() || !next.Before(end) {
+				continue
+			}
+
+			items = append(items, DayItem{Kind: DayAutomatic, At: next, What: r.Title, ID: r.ID, StartsItself: true})
+		}
+	} else {
+		v.Missing = append(v.Missing, DayMissing{What: DayAutomatic, Why: err.Error()})
+	}
+
 	// In time order: whole-day things first within a day, then by the hour;
 	// what began before today is on today.
 	sort.SliceStable(items, func(i, j int) bool {

@@ -157,6 +157,7 @@ var changedAtTheDeskOnly = []string{
 	"/api/diary/import",    // the same, into the diary
 	"/api/glossary/import", // the same, into the glossary
 	"/api/goals",           // a goal, and unattended work towards it
+	"/api/routines/",       // an automatic task: unattended work, made and changed in the window
 	"/api/skills",          // what it is taught and may load
 	"/api/rules",           // what it must always or never do
 	"/api/machine/care",    // stopping a process left running
@@ -217,9 +218,26 @@ var onThisComputerOnly = []string{
 	"/api/profiles",
 }
 
+/*
+ * madeAtThisComputerOnly are prefixes nothing away from this computer may
+ * post under, whatever its rights: the automatic tasks are work that starts
+ * with nobody asking, so they are set up and changed where they run, in the
+ * window (routines.go). Reading them, and answering the cards a run waits
+ * on through /api/approvals, stays open to a paired device.
+ */
+var madeAtThisComputerOnly = []string{
+	"/api/routines/",
+}
+
 func hereOnly(path string) bool {
 	for _, p := range onThisComputerOnly {
 		if path == p {
+			return true
+		}
+	}
+
+	for _, p := range madeAtThisComputerOnly {
+		if strings.HasPrefix(path, p) {
 			return true
 		}
 	}

@@ -44,8 +44,11 @@
             title.textContent = titleOf(name);
         }
 
+        // Automatic tasks are a tab of the Day screen on a phone.
+        const tabbed = name === 'routines' ? 'day' : name;
+
         for (const tab of document.querySelectorAll('.tab-item')) {
-            if (tab.dataset.view === name) tab.setAttribute('aria-current', 'page');
+            if (tab.dataset.view === tabbed) tab.setAttribute('aria-current', 'page');
             else tab.removeAttribute('aria-current');
         }
 

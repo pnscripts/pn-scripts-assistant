@@ -110,6 +110,9 @@ func (b *Brain) wakeReading() {
  * while its person has paused the reading.
  */
 func (b *Brain) readingRound(ctx context.Context) bool {
+	b.readingMu.Lock()
+	defer b.readingMu.Unlock()
+
 	if b.Settings().PauseReading {
 		return false
 	}

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/brain"
-	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/maildesk"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
@@ -124,7 +123,8 @@ func (s *Server) handleDrafts(w http.ResponseWriter, r *http.Request) {
 // so at the desk only (guard.go, /api/settings).
 func (s *Server) handleMailMorning(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		On bool `json:"on"`
+		On   bool   `json:"on"`
+		Lang string `json:"lang"`
 	}
 
 	if !decodeUpTo(w, r, &body, 1<<10) {
@@ -133,31 +133,25 @@ func (s *Server) handleMailMorning(w http.ResponseWriter, r *http.Request) {
 
 	// Switching it on reads the mailbox unasked once a day: the window's
 	// own (brain.Widens). Switching it off is anybody's.
-	window := s.mayWiden(r)
+	before := s.brain.Settings()
+	after := before
+	after.MailMorning = body.On
 
-	cfg, err := s.brain.ChangeConfigChecked(func(cfg *config.Config) error {
-		before := *cfg
-		cfg.MailMorning = body.On
-
-		if !window && len(brain.Widens(before, *cfg)) > 0 {
-			return brain.ErrWidensFreedom
-		}
-
-		return nil
-	})
-	if errors.Is(err, brain.ErrWidensFreedom) {
+	if !s.mayWiden(r) && len(brain.Widens(before, after)) > 0 {
 		notTheWindow(w)
 
 		return
 	}
 
-	if err != nil {
+	// Since interface 2.0 step 7 the summary is an automatic task of its
+	// own (kind mail): this switches it, and the setting follows.
+	if err := s.brain.SetMailMorning(body.On, body.Lang); err != nil {
 		fail(w, http.StatusInternalServerError, "That could not be saved: "+err.Error())
 
 		return
 	}
 
-	ok(w, map[string]any{"morning": cfg.MailMorning})
+	ok(w, map[string]any{"morning": s.brain.Settings().MailMorning})
 }
 
 func (s *Server) handleDraftChange(w http.ResponseWriter, r *http.Request) {

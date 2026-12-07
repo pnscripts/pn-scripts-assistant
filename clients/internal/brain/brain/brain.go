@@ -75,6 +75,13 @@ type Brain struct {
 	// handover is what other programs hand over (handover.go).
 	handover handover
 
+	// routines is the engine of the automatic tasks (routines.go).
+	routines routineState
+
+	// readingMu holds one round of reading the places at a time: the
+	// background reading and an automatic task that reads (documents.go).
+	readingMu sync.Mutex
+
 	// putting holds one Put back from the Memory screen at a time, so two
 	// presses cannot both find the same change ready (memoryscreen.go).
 	putting sync.Mutex
@@ -1711,9 +1718,9 @@ func (b *Brain) start(ctx context.Context) {
 	// taken away again — only its own, never while work is under way.
 	go b.tidyDownloads(ctx)
 
-	// And, when its owner has asked for it, a summary of new mail once a
-	// morning. See mailmorning.go.
-	go b.mailMornings(ctx)
+	// And the automatic tasks its person set up (the morning mail summary
+	// among them), each when it is due. See routines.go.
+	go b.keepRoutines(ctx)
 
 	// A resident recogniser, started in the background because loading its
 	// model takes seconds and nothing should wait on it. Without one, every

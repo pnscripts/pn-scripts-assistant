@@ -358,32 +358,15 @@
             </svg>
             <span data-i18n="nav2.code">Code</span>
         </button>
-        <!--
-            Work that outlives the sentence that asked for it.
-
-            Its own entry rather than a tenth card on the command centre. The
-            grid there names its areas five times over, once per breakpoint,
-            and the last time cards outran those names the extra ones silently
-            vanished at narrow widths. A running task is also the one thing on
-            this page somebody may want to sit and read for ten minutes, which
-            is not what a card in a nine-card grid is for.
-        -->
-        <!--
-            Everything it is doing, and what all of it is for.
-
-            First in the list because it is the question somebody opening this
-            program actually has. The command centre answers "what is happening
-            this second"; this answers "what is it working on, is any of it
-            waiting for me, and has it been any good".
-        -->
-        <button type="button" class="nav-item" data-view="room">
+        <!-- What it does by itself, when (interface 2.0 step 7, routines.js).
+             The room (work under way and its goals) moved under More sections. -->
+        <button type="button" class="nav-item" data-view="routines" id="nav-routines">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/>
-                <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/>
-                <path d="M12 2v2M12 20v2M2 12h2M20 12h2" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                <path d="M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M12 8v4l3 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
             </svg>
             <span data-i18n="nav2.routines">Automatic tasks</span>
-            <span class="nav-count" id="nav-room" hidden>0</span>
         </button>
         <button type="button" class="nav-item" data-view="profiles">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
@@ -417,6 +400,15 @@
             </svg>
         </button>
         <div class="nav-more" id="nav-more" hidden>
+        <button type="button" class="nav-item" data-view="room">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M12 2v2M12 20v2M2 12h2M20 12h2" stroke="currentColor" stroke-width="1.6"/>
+            </svg>
+            <span data-i18n="nav.room">The room</span>
+            <span class="nav-count" id="nav-room" hidden>0</span>
+        </button>
         <button type="button" class="nav-item" data-view="programs" id="nav-programs">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                 <rect x="4" y="4" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -1794,7 +1786,7 @@
             <div class="day">
                 <div class="day-tabs" role="tablist" aria-label="Day" data-i18n-label="nav2.day1">
                     <button type="button" role="tab" aria-selected="true" data-i18n="nav2.day">Day and tasks</button>
-                    <button type="button" role="tab" aria-selected="false" tabindex="-1" data-view="room" data-i18n="nav2.routines">Automatic tasks</button>
+                    <button type="button" role="tab" aria-selected="false" tabindex="-1" data-view="routines" data-i18n="nav2.routines">Automatic tasks</button>
                 </div>
                 <section class="day-main" aria-labelledby="day-title">
                     <div class="day-head">
@@ -1875,6 +1867,104 @@
                         </form>
                         <p class="day-said" id="day-cal-said" role="status" aria-live="polite" hidden></p>
                     </div>
+                </aside>
+            </div>
+        </section>
+
+        <section class="view view-routines" data-view="routines" hidden>
+            <!--
+                Automatic tasks (interface 2.0, step 7; brain/routines.go,
+                package routines): each routine with when it comes round,
+                what it does in plain words, when it runs next and its
+                switch; a new one in a person's own words or from a ready
+                template; the latest runs, a run waiting for its person with
+                Approve and See, a caught up run with why it was late.
+                Drawn by routines.js with textContent: names and results are
+                a person's words and what was in their mail and documents.
+            -->
+            <div class="rt">
+                <div class="day-tabs rt-tabs" role="tablist" aria-label="Day" data-i18n-label="nav2.day1">
+                    <button type="button" role="tab" aria-selected="false" tabindex="-1" data-view="day" data-i18n="nav2.day">Day and tasks</button>
+                    <button type="button" role="tab" aria-selected="true" data-i18n="nav2.routines">Automatic tasks</button>
+                </div>
+                <section class="rt-main" aria-labelledby="rt-title">
+                    <div class="rt-head">
+                        <div class="rt-head-text">
+                            <h2 class="rt-title" id="rt-title" data-i18n="nav2.routines">Automatic tasks</h2>
+                            <p class="rt-lead" data-i18n="rt.lead">They repeat by themselves. Anything with consequences, such as sending or changing a file, still waits for your approval.</p>
+                        </div>
+                        <button type="button" class="day-btn day-btn-main" id="rt-new" aria-expanded="false" aria-controls="rt-form" data-i18n="rt.new">New task</button>
+                    </div>
+                    <p class="day-hint" id="rt-full" hidden data-i18n="rt.full">There are 20 automatic tasks, the most there may be. Remove one to add another.</p>
+                    <p class="day-hint" id="rt-away" hidden data-i18n="rt.away">Automatic tasks are set up and changed at the computer. Here you can see them and approve what waits.</p>
+                    <form class="day-form rt-form" id="rt-form" hidden aria-labelledby="rt-form-title">
+                        <h3 class="day-label rt-form-title" id="rt-form-title"></h3>
+                        <label class="day-field day-field-wide">
+                            <span data-i18n="rt.f.title">Name</span>
+                            <input type="text" id="rt-f-title" autocomplete="off" maxlength="80" required>
+                        </label>
+                        <p class="day-hint rt-about" id="rt-f-about" hidden></p>
+                        <label class="day-field day-field-wide" id="rt-f-words-box">
+                            <span data-i18n="rt.f.words">What should it do each time, in your own words</span>
+                            <textarea id="rt-f-words" rows="3" maxlength="1000"></textarea>
+                        </label>
+                        <label class="day-field">
+                            <span data-i18n="rt.f.repeat">Repeats</span>
+                            <select id="rt-f-repeat">
+                                <option value="daily" data-i18n="rt.f.daily">Every day</option>
+                                <option value="weekly" data-i18n="rt.f.weekly">On days of the week</option>
+                                <option value="monthly" data-i18n="rt.f.monthly">Every month</option>
+                                <option value="hours" data-i18n="rt.f.hours">Every few hours</option>
+                            </select>
+                        </label>
+                        <div class="day-field day-field-wide" id="rt-f-days-box" hidden>
+                            <span id="rt-f-days-label" data-i18n="rt.f.days">On</span>
+                            <div class="rt-days" id="rt-f-days" role="group" aria-labelledby="rt-f-days-label"></div>
+                        </div>
+                        <label class="day-field" id="rt-f-day-box" hidden>
+                            <span data-i18n="rt.f.day">Day of the month</span>
+                            <input type="number" id="rt-f-day" min="1" max="31" value="1">
+                        </label>
+                        <label class="day-field" id="rt-f-every-box" hidden>
+                            <span data-i18n="rt.f.every">Every</span>
+                            <select id="rt-f-every">
+                                <option value="1" data-i18n="rt.f.h1">1 hour</option>
+                                <option value="2" data-i18n="rt.f.h2">2 hours</option>
+                                <option value="3" data-i18n="rt.f.h3">3 hours</option>
+                                <option value="4" data-i18n="rt.f.h4">4 hours</option>
+                                <option value="6" data-i18n="rt.f.h6">6 hours</option>
+                                <option value="8" data-i18n="rt.f.h8">8 hours</option>
+                                <option value="12" data-i18n="rt.f.h12">12 hours</option>
+                            </select>
+                        </label>
+                        <label class="day-field">
+                            <span id="rt-f-at-label" data-i18n="rt.f.at">At</span>
+                            <input type="time" id="rt-f-at" required>
+                        </label>
+                        <p class="day-hint" id="rt-f-heavy" hidden></p>
+                        <p class="day-hint" data-i18n="rt.f.asks">Sending, moving or changing anything still waits for your approval. A run that finds the computer was off catches up once.</p>
+                        <p class="day-said" id="rt-f-said" role="status" aria-live="polite" hidden></p>
+                        <div class="day-form-btns">
+                            <button type="submit" class="day-btn day-btn-fill" data-i18n="rt.f.save">Save</button>
+                            <button type="button" class="day-btn day-btn-link" id="rt-f-cancel" data-i18n="day.cancel">Cancel</button>
+                            <button type="button" class="day-btn day-btn-danger" id="rt-f-delete" hidden data-i18n="rt.f.delete">Remove</button>
+                        </div>
+                    </form>
+                    <p class="day-said" id="rt-said" role="status" aria-live="polite" hidden></p>
+                    <p class="day-said" id="rt-problem" data-kind="bad" hidden></p>
+                    <ul class="rt-runs rt-waiting" id="rt-waiting" hidden></ul>
+                    <h3 class="day-label rt-count" id="rt-count" hidden></h3>
+                    <ul class="rt-list" id="rt-list"></ul>
+                    <p class="day-empty" id="rt-empty" hidden data-i18n="rt.empty">No automatic tasks yet. Start from a template below or press New task.</p>
+                    <div class="rt-templates-box" id="rt-templates-box">
+                        <h3 class="day-label" data-i18n="rt.templates">Ready templates</h3>
+                        <div class="rt-templates" id="rt-templates"></div>
+                    </div>
+                </section>
+                <aside class="rt-side" aria-labelledby="rt-runs-title">
+                    <h2 class="day-label rt-runs-title" id="rt-runs-title" data-i18n="rt.runs">Latest runs</h2>
+                    <ul class="rt-runs" id="rt-runs"></ul>
+                    <p class="day-empty" id="rt-runs-empty" hidden data-i18n="rt.runsEmpty">Nothing has run yet. Each run is written here with what came of it.</p>
                 </aside>
             </div>
         </section>
@@ -4473,6 +4563,7 @@
 <script src="/js/docs.js"></script>
 <script src="/js/memory.js"></script>
 <script src="/js/day.js"></script>
+<script src="/js/routines.js"></script>
 <script src="/js/code.js"></script>
 <script src="/js/journey.js"></script>
 <script src="/js/operations.js"></script>
