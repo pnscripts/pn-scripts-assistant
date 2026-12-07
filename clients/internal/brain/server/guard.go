@@ -184,6 +184,10 @@ var changedAtTheDeskOnly = []string{
  * although they sit under a desk-only prefix: each only takes something
  * away. "Stop using other programs" is most needed by somebody who is not
  * at the desk; starting again (/api/programs/resume) stays a decision.
+ *
+ * The same routes need no window's key from this computer (desk.go,
+ * takesAwayOnly), so nothing that can widen what the assistant may do
+ * belongs here.
  */
 var awayMayDo = []string{
 	"/api/programs/stop",
@@ -216,6 +220,17 @@ var onThisComputerOnly = []string{
 
 	// Which profiles are chosen (1.6.0): they switch the same groups on.
 	"/api/profiles",
+
+	/*
+	 * A standing answer for what another program may be made to do, and
+	 * using other programs again after a Stop: both are about the programs
+	 * of this computer and widen what is done with them, so they are
+	 * given in its window, never from a device elsewhere whatever its
+	 * rights (the same rule as the groups above). Stop
+	 * (/api/programs/stop) is not here: any paired device may press it.
+	 */
+	"/api/programs/permit",
+	"/api/programs/resume",
 }
 
 /*

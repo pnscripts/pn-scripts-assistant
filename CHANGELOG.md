@@ -31,6 +31,13 @@ whenever something visible changed.
   to one were open to any program on this computer, and a phone paired with
   every right could approve and start one. Now only the assistant's own
   window may do these (ADR 0009).
+- **Safety: what a program may be made to do is the window's own.** The
+  standing answer on a program's card (always, ask, never) and *Use other
+  programs again* were open to any program on this computer, and to a
+  device paired with every right: a program could allow itself and lift
+  your Stop. Now only the assistant's own window may do these. *Stop using
+  other programs* stays one press for anything here and for any paired
+  device (ADR 0009).
 - **Automatic tasks.** A new section for work that repeats by itself:
   every day, on days of the week, on a day of the month or every few hours.
   Write in your own words what it should do, or start from a ready template

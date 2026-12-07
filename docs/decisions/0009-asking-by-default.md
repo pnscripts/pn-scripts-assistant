@@ -160,6 +160,32 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
    (`.pn-assistant/evidence/`) is not. A folder dropped into `knowledge/`
    that carries its own `.pn-assistant/` is asked about there, the safe
    way round. A relative path is judged as written, as before.
+9. **What another program may be made to do is the window's own**
+   (decided 07.12, branch feat/programs-window-key; found by the review of
+   the System screen). The posts under `/api/programs/` were kept from a
+   device with fewer rights only (`changedAtTheDeskOnly`): a program on
+   this computer could post `/api/programs/permit` with `allow` and hand
+   the assistant a standing yes to start, type into or change any program
+   here, itself among them, and post `/api/programs/resume` straight after
+   its person pressed „Спри използването на други програми“; a device
+   paired with every right could do both from elsewhere. Now, route by
+   route:
+   - `permit`: the window's key from this computer, and never from a
+     device elsewhere, whatever the answer. `allow` widens; `ask` lifts a
+     `never`, which widens too; `never` narrows, but it overwrites a yes
+     given on the card, and whoever wants less done has Stop. One route,
+     one rule, no reading of the body.
+   - `resume`: the same. It undoes the person's own Stop.
+   - `stop`: open as before, to a program here without the key and to any
+     paired device (`awayMayDo`, `takesAwayOnly`): it only takes away.
+   - `GET /api/programs`: read as before by programs here (the door
+     serves it) and by paired devices.
+   The prefix `/api/programs/` is in `fromTheWindowOnly`, so a post added
+   under it later is the window's until decided; the two routes are named
+   in `onThisComputerOnly`; `TestEveryPostAboutProgramsIsDecided` reads
+   the routes from `server.go` and fails on one nobody decided. The page
+   says the window's refusal with `desk.notHere` and a device's with the
+   words it had.
 
 ## Consequences
 

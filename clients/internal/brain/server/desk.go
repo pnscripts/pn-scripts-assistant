@@ -258,6 +258,37 @@ var fromTheWindowOnly = []string{
 	// And emptying the count of calls, which is what 2.0.0 is decided by:
 	// its owner's to empty, not a program's.
 	"/api/upkeep/use/forget",
+
+	/*
+	 * And what another program may be made to do (ADR 0009; the owner's
+	 * rule of 07.12.2026: what widens the assistant's freedom needs the
+	 * window's key). Before this a program here could post
+	 * /api/programs/permit with "allow" and hand the assistant a standing
+	 * yes to start, type into or change any program on this computer,
+	 * itself among them, and post /api/programs/resume straight after its
+	 * person pressed "Stop using other programs".
+	 *
+	 * The whole prefix, so a post added under it later is the window's
+	 * until somebody decides otherwise. Route by route today:
+	 *
+	 *   permit  the window's, whatever the answer. "allow" widens; "ask"
+	 *           lifts a "never", which widens too; "never" narrows, but it
+	 *           overwrites a yes the person gave on the card, and a
+	 *           program that wants less done has Stop for that. One route,
+	 *           one rule: a standing answer about a person's programs is
+	 *           theirs, given on the card.
+	 *   resume  the window's: it undoes the person's own Stop.
+	 *   stop    open, without the key (takesAwayOnly, below): it only
+	 *           takes something away, and it is the one thing a program
+	 *           here, or a phone, should always be able to press.
+	 *
+	 * Reading the list (GET /api/programs) stays open: the door tells
+	 * other programs what is installed through it (mcpserve), and it
+	 * carries no secret, only names, versions and the standing answers.
+	 * The other way to a standing yes, "Always for this program" on a
+	 * waiting card, is under /api/approvals/ above.
+	 */
+	"/api/programs/",
 }
 
 /*
@@ -312,8 +343,30 @@ func windowOnly(r *http.Request) bool {
 		return false
 	}
 
+	if takesAwayOnly(r.URL.Path) {
+		return false
+	}
+
 	for _, prefix := range fromTheWindowOnly {
 		if strings.HasPrefix(r.URL.Path, prefix) {
+			return true
+		}
+	}
+
+	return false
+}
+
+/*
+ * takesAwayOnly is whether a post needs no key although it sits under one
+ * of the window's prefixes: the routes in awayMayDo (guard.go), by their
+ * exact path. Each only takes something away, which is why a device with
+ * fewer rights may post it too, and the same reason holds for a program
+ * on this computer. A route goes in that list only when nothing it does
+ * can widen what the assistant may do.
+ */
+func takesAwayOnly(path string) bool {
+	for _, p := range awayMayDo {
+		if path == p {
 			return true
 		}
 	}
