@@ -629,11 +629,29 @@ async function loadHeard() {
     }
 }
 
-document.querySelector('.nav-item[data-view="system"]')?.addEventListener('click', () => {
+/*
+ * These cards are under "Details: more settings" on the Settings screen
+ * since interface 2.0 step 9 (they were on System): read when the details
+ * are opened, and again while they stay open.
+ */
+function olderShown() {
+    const more = document.getElementById('prefs-more');
+    const view = more && more.closest('.view');
+
+    return Boolean(more && !more.hidden && view && !view.hidden);
+}
+
+function loadOlder() {
     load();
     loadHeard();
     loadMenu();
     loadMail();
+}
+
+window.addEventListener('pn-prefs-more', loadOlder);
+
+document.querySelector('.nav-item[data-view="models"]')?.addEventListener('click', () => {
+    if (olderShown()) loadOlder();
 });
 
 /*
@@ -646,9 +664,7 @@ document.querySelector('.nav-item[data-view="system"]')?.addEventListener('click
  * because there is nothing about it that looks stale.
  */
 setInterval(() => {
-    const view = document.querySelector('.view[data-view="system"]');
-
-    if (!view || view.hidden) return;
+    if (!olderShown()) return;
 
     loadHeard();
     load();
@@ -658,9 +674,7 @@ setInterval(() => {
 // The machine changes on the timescale of installing something, not of a
 // panel refresh: read from what is kept, every half minute.
 setInterval(() => {
-    const view = document.querySelector('.view[data-view="system"]');
-
-    if (!view || view.hidden) return;
+    if (!olderShown()) return;
 
     loadEnvironment();
 }, 30000);

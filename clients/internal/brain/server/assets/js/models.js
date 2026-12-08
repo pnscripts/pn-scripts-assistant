@@ -174,7 +174,18 @@ async function choose(name) {
     load();
 }
 
-document.querySelector('.nav-item[data-view="models"]')?.addEventListener('click', async () => {
+/*
+ * The lists are behind Details on the Settings screen since interface 2.0
+ * step 9: read when Details is opened, and again while it stays open.
+ */
+function listsShown() {
+    const more = document.getElementById('prefs-model-more');
+    const view = more && more.closest('.view');
+
+    return Boolean(more && !more.hidden && view && !view.hidden);
+}
+
+window.addEventListener('pn-prefs-models', async () => {
     await loadMeasurements();
     load();
 });
@@ -187,9 +198,7 @@ document.querySelector('.nav-item[data-view="models"]')?.addEventListener('click
  * A panel that is wrong and still is worse than one that is empty.
  */
 setInterval(async () => {
-    const view = document.querySelector('.view[data-view="models"]');
-
-    if (!view || view.hidden) return;
+    if (!listsShown()) return;
 
     await loadMeasurements();
     load();

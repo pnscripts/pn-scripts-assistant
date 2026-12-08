@@ -1676,6 +1676,9 @@ func (b *Brain) start(ctx context.Context) {
 		speech.SetLoudness(b.Cfg.VoiceLoudness)
 	}
 
+	// And how fast it speaks (the Settings screen).
+	speech.SetPace(b.Cfg.VoicePace)
+
 	// And anything left turned down goes back up: a stream a run that crashed
 	// mid-sentence never restored, or a level the old way of turning the room
 	// down left saved against a program. Logged, because a volume that changes

@@ -220,9 +220,8 @@
         }, 2200);
     }
 
-    for (const item of document.querySelectorAll('[data-view="models"]')) {
-        item.addEventListener('click', () => load());
-    }
+    // Behind Details on the Settings screen (interface 2.0 step 9).
+    window.addEventListener('pn-prefs-models', () => load());
 
     // Drawn again in the other language as soon as it changes.
     window.addEventListener('pn-language', () => load());

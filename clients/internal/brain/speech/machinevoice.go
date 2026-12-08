@@ -60,6 +60,6 @@ func machineArgs() []string {
 	return []string{
 		"--noise_scale", fmt.Sprintf("%.3f", MachineNoise),
 		"--noise_w", fmt.Sprintf("%.3f", MachineWidth),
-		"--length_scale", fmt.Sprintf("%.3f", MachinePace),
+		"--length_scale", lengthScale(MachinePace),
 	}
 }

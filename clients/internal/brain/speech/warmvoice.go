@@ -71,6 +71,8 @@ func startVoice(binary, voice string, machine bool) (*warmVoice, error) {
 
 	if machine {
 		args = append(args, machineArgs()...)
+	} else {
+		args = append(args, paceArgs()...)
 	}
 
 	cmd := exec.Command(binary, args...)
@@ -122,7 +124,13 @@ func startVoice(binary, voice string, machine bool) (*warmVoice, error) {
  */
 func key(voice string, machine bool) string {
 	if machine {
-		return voice + "|machine"
+		voice += "|machine"
+	}
+
+	// And its pace: a spare started before the pace was changed speaks at
+	// the old one (pace.go).
+	if paced() {
+		voice += "|pace=" + lengthScale(1)
 	}
 
 	return voice

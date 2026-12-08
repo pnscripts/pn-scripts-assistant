@@ -489,7 +489,118 @@
         'look.light': ['Light', 'Светла'],
         'look.dark': ['Dark', 'Тъмна'],
         'look.system': ['As the system', 'Като системата'],
-        'look.note': ['Kept on this device. Both themes have the same light effects.', 'Пази се на това устройство. Двете теми имат едни и същи светлинни ефекти.'],
+        'look.note': ['Kept on this device, not on the computer.', 'Пази се на това устройство, не на компютъра.'],
+        'look.titleDevice': ['How this device looks', 'Вид на това устройство'],
+        'look.language': ['Language', 'Език'],
+        'look.text': ['Text size', 'Размер на текста'],
+        'look.textNormal': ['Normal', 'Нормален'],
+        'look.textLarge': ['Large', 'Голям'],
+        'look.textLarger': ['Very large', 'Много голям'],
+        'prefs.lead': ['Everything runs on this computer. Changes apply at once.', 'Всичко работи на този компютър. Промените важат веднага.'],
+        'prefs.awayTitle': ['Changed at the computer', 'Сменят се на компютъра'],
+        'prefs.awayText': ['The assistant\'s own settings are changed in its window at the computer. Here you choose how this page looks and read what is set.', 'Настройките на асистента се сменят в неговия прозорец на компютъра. Тук избирате как изглежда тази страница и виждате какво е зададено.'],
+        'prefs.failed': ['The settings could not be read. Open this screen again in a moment.', 'Настройките не можаха да се прочетат. Отворете този екран отново след малко.'],
+        'prefs.atComputer': ['This is changed at the computer the assistant runs on, in its window.', 'Това се сменя на компютъра, на който работи асистентът, в неговия прозорец.'],
+        'prefs.details': ['Details', 'Подробности'],
+        'prefs.detailsHide': ['Hide the details', 'Скрий подробностите'],
+        'prefs.moreShow': ['Details: more settings', 'Подробности: още настройки'],
+        'prefs.change': ['Change', 'Промени'],
+        'prefs.save': ['Save', 'Запази'],
+        'prefs.cancel': ['Cancel', 'Откажи'],
+        'prefs.on': ['on', 'включен'],
+        'prefs.off': ['off', 'изключен'],
+        'prefs.allowed': ['allowed', 'разрешен'],
+        'prefs.notAllowed': ['not allowed', 'не е разрешен'],
+        'prefs.modelLabel': ['Model for conversation', 'Модел за разговор'],
+        'prefs.machine': ['This computer: {n} GB of memory, {card}', 'Този компютър: {n} GB памет, {card}'],
+        'prefs.machineNoCard': ['no graphics card in use', 'без видеокарта'],
+        'prefs.machineCard': ['{n} GB on the graphics card', '{n} GB на видеокартата'],
+        'prefs.m.recommended': ['Recommended', 'Препоръчан'],
+        'prefs.m.yours': ['Your choice', 'Вашият избор'],
+        'prefs.m.light': ['Another light model', 'Друг лек модел'],
+        'prefs.m.large': ['A large model', 'Голям модел'],
+        'prefs.m.fit.fits': ['Fits this computer', 'Пасва на този компютър'],
+        'prefs.m.fit.slow': ['Will be slow here', 'Ще е бавен тук'],
+        'prefs.m.fit.toobig': ['Too large for this computer', 'Твърде голям за този компютър'],
+        'prefs.m.inUse': ['● In use', '● В употреба'],
+        'prefs.m.use': ['Use', 'Използвай'],
+        'prefs.m.get': ['Download', 'Изтегли'],
+        'prefs.m.pulling': ['downloading', 'изтегля се'],
+        'prefs.m.pullSaid': ['The download has begun. It can take a while; when it is here, the card says Use.', 'Изтеглянето започна. Може да отнеме време; когато моделът е тук, на картата ще пише „Използвай“.'],
+        'prefs.m.speed': ['Speed: {speed}', 'Скорост: {speed}'],
+        'prefs.m.quick': ['quick', 'бърз'],
+        'prefs.m.steady': ['steady', 'умерен'],
+        'prefs.m.slow': ['slow', 'бавен'],
+        'prefs.m.disk': ['{n} GB on the disk', '{n} GB на диска'],
+        'prefs.m.needs': ['wants about {n} GB of memory', 'иска около {n} GB памет'],
+        'prefs.m.name': ['{title}: {name}', '{title}: {name}'],
+        'prefs.m.byService': ['Conversations are answered by {service} now, with your key. The models below are for when this computer answers.', 'Сега на разговорите отговаря {service}, с ваш ключ. Моделите по-долу са за случаите, когато отговаря този компютър.'],
+        'prefs.m.blocked': ['{service} is chosen to answer, and privacy keeps conversations here, so nothing answers until one of the two is changed.', 'За отговорите е избран {service}, а поверителността държи разговорите тук, затова няма кой да отговори, докато едното от двете не се смени.'],
+        'prefs.m.stopped': ['The program that runs models on this computer is not answering, so the models cannot be listed.', 'Програмата, която пуска моделите на този компютър, не отговаря и моделите не могат да се покажат.'],
+        'prefs.privacyLabel': ['Privacy', 'Поверителност'],
+        'prefs.private': ['Private mode', 'Частен режим'],
+        'prefs.privateOn': ['Your conversations, memory and files stay on this computer.', 'Разговорите, паметта и файловете ви остават на този компютър.'],
+        'prefs.privateOff': ['Off: it may read the web. The models stay on this computer.', 'Изключен: може да чете в интернет. Моделите остават на този компютър.'],
+        'prefs.privateOffCloud': ['Off: it may read the web and a company\'s model may answer.', 'Изключен: може да чете в интернет и може да отговаря модел на фирма.'],
+        'prefs.cloud': ['A company\'s model, if you wish', 'Облачен модел, по желание'],
+        'prefs.cloudNone': ['For hard tasks, with your own key. No service is connected yet: one is added under Details of the model.', 'За трудни задачи, с ваш ключ. Още няма свързана услуга: добавя се от „Подробности“ при модела.'],
+        'prefs.cloudOne': ['For hard tasks, with your own key. One service is connected.', 'За трудни задачи, с ваш ключ. Свързана е една услуга.'],
+        'prefs.cloudMany': ['For hard tasks, with your own key. {n} services are connected.', 'За трудни задачи, с ваш ключ. Свързани услуги: {n}.'],
+        'prefs.cloudAsk': ['With this on, a conversation may be sent to the company whose model you choose, and private mode goes off. Nothing is sent until such a model is chosen to answer.', 'Когато това е включено, разговорът може да се изпраща на фирмата, чийто модел изберете, а частният режим се изключва. Нищо не се изпраща, докато не изберете такъв модел да отговаря.'],
+        'prefs.cloudYes': ['Yes, allow it', 'Да, разреши'],
+        'prefs.asking': ['When to ask you', 'Кога да ви питам'],
+        'prefs.askAll': ['About everything', 'За всичко'],
+        'prefs.askNew': ['About what is new', 'За новото'],
+        'prefs.askImportant': ['Only what matters', 'Само за важното'],
+        'prefs.askNever': ['Now it does not ask and records everything. That was chosen under Permissions.', 'Сега не пита и записва всичко. Това е избрано в „Разрешения“.'],
+        'prefs.allPermissions': ['Everything about what it asks', 'Всичко за разрешенията'],
+        'prefs.voiceLabel': ['Voice', 'Глас'],
+        'prefs.wake': ['Wake word', 'Дума за събуждане'],
+        'prefs.wakeNone': ['none: it answers everything it hears', 'няма: отговаря на всичко, което чуе'],
+        'prefs.wakeField': ['What it answers to, several with commas', 'На какво се отзовава, няколко думи със запетаи'],
+        'prefs.kind': ['Voice', 'Глас'],
+        'prefs.woman': ['Woman', 'Женски'],
+        'prefs.man': ['Man', 'Мъжки'],
+        'prefs.robot': ['Robot', 'Робот'],
+        'prefs.langBg': ['Bulgarian', 'български'],
+        'prefs.langEn': ['English', 'английски'],
+        'prefs.noVoice': ['No voice is installed on this computer. One is installed under Details: more settings.', 'На този компютър няма инсталиран глас. Инсталира се от „Подробности: още настройки“.'],
+        'prefs.pace': ['Speed', 'Скорост'],
+        'prefs.paceTimes': ['{n}×', '{n}×'],
+        'prefs.try': ['Try the voice', 'Изпробвай гласа'],
+        'prefs.sample': ['Hello. This is how my voice sounds.', 'Здравейте. Така звучи гласът ми.'],
+        'prefs.speaking': ['Speaking.', 'Говори.'],
+        'prefs.phoneLabel': ['Phone', 'Телефон'],
+        'prefs.noDevices': ['No phone is connected yet.', 'Още няма свързан телефон.'],
+        'prefs.unnamed': ['A device without a name', 'Устройство без име'],
+        'prefs.devFull': ['connected · may also approve', 'свързан · може и да одобрява'],
+        'prefs.devLimited': ['connected · asks and reads only', 'свързан · само пита и чете'],
+        'prefs.seen': ['last here {when}', 'последно тук {when}'],
+        'prefs.notSeen': ['not seen yet', 'още не се е свързвал'],
+        'prefs.today': ['today, {time}', 'днес, {time}'],
+        'prefs.onDay': ['{day}, {time}', '{day}, {time}'],
+        'prefs.devOff': ['Disconnect', 'Изключи'],
+        'prefs.devYes': ['Yes, disconnect', 'Да, изключи'],
+        'prefs.connect': ['Connect a phone', 'Свържете телефон'],
+        'prefs.connectSub': ['With a short code shown here, typed on the phone.', 'С кратък код, който се показва тук и се въвежда на телефона.'],
+        'prefs.connectGo': ['Connect', 'Свържи'],
+        'prefs.reach': ['Reached from', 'Достъп до асистента'],
+        'prefs.reachHere': ['this computer only', 'само от този компютър'],
+        'prefs.reachNetwork': ['connected devices, in the home network only', 'от свързаните устройства, само в домашната мрежа'],
+        'prefs.reachOutside': ['connected devices, at home and away from home', 'от свързаните устройства, у дома и извън дома'],
+        'prefs.phoneApprove': ['Approval from a phone', 'Одобрение от телефона'],
+        'prefs.phoneApproveSub': ['This once only. A standing yes is given in this window.', 'Само за този път. Постоянно разрешение се дава в този прозорец.'],
+        'prefs.computerLabel': ['On the computer · read only', 'На компютъра · само за четене'],
+        'prefs.computerNote': ['Changed at the computer, under Settings.', 'Сменят се на компютъра, в „Настройки“.'],
+        'prefs.profiles': ['Profiles', 'Профили'],
+        'prefs.profilesAll': ['all', 'всички'],
+        'prefs.profilesNone': ['none chosen', 'няма избрани'],
+        'prefs.meLabel': ['This device', 'Това устройство'],
+        'prefs.meFull': ['Connected to the assistant. It may ask, read and approve this once.', 'Свързано с асистента. Може да пита, да чете и да одобрява само за този път.'],
+        'prefs.meLimited': ['Connected to the assistant. It may ask and read.', 'Свързано с асистента. Може да пита и да чете.'],
+        'prefs.meOff': ['Disconnect this device', 'Изключи това устройство'],
+        'prefs.meAsk': ['This device will no longer reach the assistant. It is connected again at the computer.', 'Това устройство вече няма да има достъп до асистента. Свързва се отново на компютъра.'],
+        'prefs.meYes': ['Yes, disconnect', 'Да, изключи'],
 
         // The Programs page (programs.js): what is installed, what came
         // and went, and each program's first-contact card.
@@ -1294,7 +1405,7 @@
         'sys2.m.detailService': ['{task}: {model} at {service}', '{task}: {model} при {service}'],
         'sys2.m.detailAuto': ['{task}: {model}; for questions that need care {careful}', '{task}: {model}; за въпросите, които искат внимание, {careful}'],
         'sys2.m.detailNone': ['{task}: {words}', '{task}: {words}'],
-        'sys2.moreShow': ['Details: activity, load and more settings', 'Подробности: дейност, натоварване и още настройки'],
+        'sys2.moreShow': ['Details: activity and load', 'Подробности: дейност и натоварване'],
         'sys2.moreHide': ['Hide the details', 'Скрий подробностите'],
         'sys2.claudeLabel': ['Connection with Claude', 'Връзка с Claude'],
         'sys2.claudeWhat': ['Claude Code, Claude Desktop and Cursor can ask the assistant.', 'Claude Code, Claude Desktop и Cursor могат да питат асистента.'],
@@ -5879,7 +5990,25 @@
         return said.startsWith('bg') ? 'bg' : 'en';
     }
 
-    let lang = guess();
+    /*
+     * The language of this page, chosen on this device (Settings,
+     * interface 2.0 step 9) and kept in its own storage like the theme: a
+     * phone and the computer's window may want different ones. With no
+     * choice the page follows the assistant's language, as before.
+     */
+    const KEY = 'pn-language';
+
+    function chosen() {
+        try {
+            const said = window.localStorage.getItem(KEY);
+
+            return said === 'bg' || said === 'en' ? said : '';
+        } catch {
+            return '';
+        }
+    }
+
+    let lang = chosen() || guess();
 
     function T(key, vars) {
         const pair = STRINGS[key];
@@ -5929,7 +6058,26 @@
         });
 
         document.documentElement.lang = lang;
+
+        scope.querySelectorAll('button[data-language-choice]').forEach((button) => {
+            button.setAttribute('aria-pressed', String(button.dataset.languageChoice === lang));
+        });
     }
+
+    // Every button that names a language, wherever it is.
+    if (typeof document.addEventListener === 'function') document.addEventListener('click', (e) => {
+        const button = e.target && e.target.closest ? e.target.closest('button[data-language-choice]') : null;
+
+        if (!button) return;
+
+        try {
+            window.localStorage.setItem(KEY, button.dataset.languageChoice);
+        } catch {
+            // Storage refused: the choice holds until the page is closed.
+        }
+
+        set(button.dataset.languageChoice);
+    });
 
     function set(next) {
         if (next !== 'bg' && next !== 'en') return;
@@ -5963,7 +6111,7 @@
         .then((body) => {
             const data = body && (body.data !== undefined ? body.data : body);
 
-            if (data && data.language) set(data.language);
+            if (data && data.language && !chosen()) set(data.language);
         })
         .catch(() => { /* the browser's language stands */ });
 })();

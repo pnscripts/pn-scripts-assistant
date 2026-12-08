@@ -86,5 +86,59 @@
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply);
 
-    window.pnTheme = { get: () => choice, applied, set };
+    /*
+     * How large everything is drawn, on this device (Settings, interface
+     * 2.0 step 9): normal, large or very large, kept like the theme. The
+     * whole page is enlarged, words and what is pressed alike (console.css,
+     * :root[data-text]): the page's sizes are in pixels, so the words alone
+     * cannot be.
+     */
+    const TEXT_KEY = 'pn-text';
+    const SIZES = ['normal', 'large', 'larger'];
+
+    let size = 'normal';
+
+    try {
+        const said = window.localStorage.getItem(TEXT_KEY);
+
+        if (SIZES.includes(said)) size = said;
+    } catch {
+        // Normal stands.
+    }
+
+    function applySize() {
+        root.dataset.text = size;
+
+        for (const button of document.querySelectorAll('[data-text-choice]')) {
+            button.setAttribute('aria-pressed', String(button.dataset.textChoice === size));
+        }
+    }
+
+    function setSize(next) {
+        if (!SIZES.includes(next)) return false;
+
+        size = next;
+
+        try {
+            window.localStorage.setItem(TEXT_KEY, next);
+        } catch {
+            // Holds until the page is closed.
+        }
+
+        applySize();
+
+        return true;
+    }
+
+    document.addEventListener('click', (e) => {
+        const button = e.target && e.target.closest ? e.target.closest('button[data-text-choice]') : null;
+
+        if (button) setSize(button.dataset.textChoice);
+    });
+
+    applySize();
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applySize);
+
+    window.pnTheme = { get: () => choice, applied, set, text: () => size, setText: setSize };
 })();

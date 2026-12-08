@@ -851,350 +851,240 @@
             </div>
         </section>
 
-        <section class="view" data-view="models" hidden>
-            <div class="view-inner">
-                <!-- How it looks, on this device (theme.js). -->
-                <div class="card" id="look-card">
-                    <h2 data-i18n="look.title">Appearance</h2>
-                    <span class="look-label" id="look-theme-label" data-i18n="look.theme">Theme</span>
-                    <div class="segmented" role="group" aria-labelledby="look-theme-label">
-                        <button type="button" data-theme-choice="light" aria-pressed="false" data-i18n="look.light">Light</button>
-                        <button type="button" data-theme-choice="dark" aria-pressed="false" data-i18n="look.dark">Dark</button>
-                        <button type="button" data-theme-choice="system" aria-pressed="false" data-i18n="look.system">As the system</button>
-                    </div>
-                    <p class="note" data-i18n="look.note">Kept on this device. Both themes have the same light effects.</p>
-                </div>
-                <div class="card">
-                    <h2 data-i18n="mdl.here">Models on this machine</h2>
-                    <p class="note" id="models-note"></p>
-                    <div id="models-list" class="rows"></div>
-                </div>
-
-                <!--
-                    Models you could install, judged against this machine.
-
-                    Nothing said what could be installed, so choosing a
-                    different model meant knowing ollama's catalogue by heart
-                    and typing a name into a box — a capability for whoever
-                    already knew the answer.
-
-                    The list is written down; the opinion is not. Which of
-                    these is a good idea is entirely a fact about the computer
-                    it is asked on, and this runs on machines with no graphics
-                    card and machines with two.
-                -->
-                <div class="card">
-                    <h2 data-i18n="mdl.installable">Models you can install</h2>
-                    <p class="insight-note" id="catalogue-machine"></p>
-                    <div id="catalogue-list"></div>
-                </div>
-
-                <!--
-                    Connecting to a model that is not on this machine.
-
-                    The keys have been in the settings file since the beginning
-                    and there has never been anywhere to type one — so using a
-                    hosted model meant finding the file and knowing its name,
-                    which is not a feature this program has, it is a feature its
-                    author has.
-
-                    A key is never sent back to this page. It is told whether
-                    one is set and its last four characters, which is enough to
-                    tell two keys apart and useless to somebody reading over a
-                    shoulder.
-                -->
-                <div class="card">
-                    <h2 data-i18n="mdl.elsewhere">Models somewhere else</h2>
-                    <p class="insight-note" id="providers-privacy" data-i18n="mdl.elsewhereNote">Anything but the first sends your conversation to another company's computers. Your privacy setting decides which are allowed at all.</p>
-                    <div id="providers-list"></div>
-                </div>
-            </div>
-        </section>
-
-        <!-- The programs on this computer (programs.js): what is installed,
-             what came and went, and each program's first-contact card. Read
-             only; the server keeps the inventory current by itself. -->
-        <section class="view" data-view="programs" hidden>
-            <div class="view-inner view-grid">
-                <div class="card card-wide">
-                    <h2 data-i18n="prg.title">Programs on this computer</h2>
-                    <p class="note" data-i18n="prg.lead">What is installed, kept current by itself: a program installed, updated or removed shows up here within seconds. Read only: nothing here starts or changes a program.</p>
-                    <p class="programs-summary" id="programs-summary" role="status" aria-live="polite" data-i18n="prg.looking">Looking…</p>
-                    <div class="programs-stop" id="programs-stop" data-stopped="false">
-                        <p class="programs-stop-said" id="programs-stop-said" role="status" aria-live="polite"></p>
-                        <button type="button" class="model-action danger" id="programs-stop-button" data-i18n="prg.stop.on">Stop using other programs</button>
-                        <p class="note programs-stop-note" id="programs-stop-note" role="status" aria-live="polite"></p>
-                    </div>
-                    <h3 data-i18n="prg.keepTitle">How it stays current</h3>
-                    <ul class="programs-keeping" id="programs-keeping"></ul>
-                </div>
-
-                <!-- What other programs may ask (programs.js, GET /api/outside):
-                     a program that speaks the Model Context Protocol asks
-                     through "pn-scripts-assistant mcp". Off until allowed
-                     here; every question is on the record with who asked. -->
-                <div class="card card-wide outside-card" id="outside-card" data-ready="false">
-                    <h2 data-i18n="out.title">What other programs may ask</h2>
-                    <p class="note" data-i18n="out.lead">Programs you connect to me, such as Claude Code, Claude Desktop or Cursor, can ask me questions and hand me things. What they may ask and hand over is decided here, at this computer, one switch for each kind. Every question, everything handed over and every change of a switch is written in “What I did”. At most 30 a minute are taken; the ones over that are refused and written as one line.</p>
-                    <ul class="outside-list">
-                        <li class="outside-row outside-fixed">
-                            <span class="outside-label" id="outside-fixed-label" data-i18n="out.status">Whether I am running, and which version I am</span>
-                            <span class="outside-state" id="outside-fixed-state" data-i18n="out.always">Always answered</span>
-                        </li>
-                    </ul>
-                    <ul class="outside-list" id="outside-switches"></ul>
-                    <p class="note outside-note" id="outside-note" role="status" aria-live="polite"></p>
-                    <h3 data-i18n="out.recentTitle">Last asked and handed over</h3>
-                    <div class="outside-recent" id="outside-recent"></div>
-                    <p class="note" id="outside-recent-note"></p>
-                </div>
-
-                <!-- The actions other programs may run (programs.js, GET
-                     /api/outside/actions): commands written here, in this
-                     window, and run by their name through the switch
-                     above. A program can never write one. -->
-                <div class="card card-wide actions-card" id="actions-card" data-ready="false">
-                    <h2 data-i18n="act.title">Actions other programs may run</h2>
-                    <p class="note" data-i18n="act.lead">An action is a name and a command of this computer, written here by you. With the switch “Run the actions you wrote below” on, a program you connected can ask me to run one by its name. I run the command exactly as it stands here: a program can add nothing to it, change none and write none. What it prints goes back to that program. Every run is written in “What I did” with who asked.</p>
-                    <ul class="actions-list" id="actions-list"></ul>
-                    <p class="note" id="actions-none"></p>
-                    <form class="action-form" id="action-form" autocomplete="off">
-                        <label class="field action-field">
-                            <span data-i18n="act.name">Name</span>
-                            <input type="text" id="action-name" maxlength="40" spellcheck="false" data-i18n-placeholder="act.namePlaceholder" placeholder="for example backup-photos">
-                        </label>
-                        <label class="field action-field action-field-wide">
-                            <span data-i18n="act.command">Command</span>
-                            <input type="text" id="action-command" maxlength="500" spellcheck="false" data-i18n-placeholder="act.commandPlaceholder" placeholder="for example rsync -a ~/Pictures /mnt/backup">
-                        </label>
-                        <button type="submit" class="model-action" id="action-add" data-i18n="act.add">Write this action</button>
-                    </form>
-                    <p class="note" id="actions-limits"></p>
-                    <p class="note outside-note" id="actions-note" role="status" aria-live="polite"></p>
-                </div>
-
-                <!-- Connecting a program to the assistant (programs.js, GET
-                     /api/outside/connect): the entry that starts
-                     "pn-scripts-assistant mcp", written into that program's
-                     own settings only after the file and the entry were
-                     shown here and the second button was pressed. -->
-                <div class="card card-wide connect-card" id="connect-card" data-ready="false">
-                    <h2 data-i18n="con.title">Connect a program to me</h2>
-                    <p class="note" data-i18n="con.lead">Claude Code and Claude Desktop find me through one entry in their own settings file. I can write it for you. First I show you the file and the entry, word for word; nothing is written until you press the button under them. The file as it was is copied beside it first, and everything else in it stays as it is. Connecting allows nothing by itself: what a connected program may ask or hand me is decided by the switches above.</p>
-                    <ul class="connect-list" id="connect-list"></ul>
-                    <p class="note connect-note" id="connect-note" role="status" aria-live="polite"></p>
-                </div>
-
-                <div class="card card-wide programs-card" id="programs-card" hidden>
-                    <div class="study-head">
-                        <h2 id="programs-card-name"></h2>
-                        <button type="button" class="model-action" id="programs-card-close" data-i18n="prg.close">Close</button>
-                    </div>
-                    <h3 data-i18n="prg.cardTitle">What I found</h3>
-                    <dl class="programs-found" id="programs-card-found"></dl>
-                    <h3 data-i18n="prg.cardCanTitle">What I do with it</h3>
-                    <p class="note" id="programs-card-can"></p>
-                    <h3 data-i18n="prg.cardMayTitle">What I may do without asking</h3>
-                    <div class="program-permits" id="programs-card-may"></div>
-                    <p class="note" id="programs-card-may-note" role="status" aria-live="polite"></p>
-                </div>
-
-                <div class="card">
-                    <h2 data-i18n="prg.changesTitle">What changed</h2>
-                    <div class="programs-rows" id="programs-changes"></div>
-                    <p class="note" id="programs-changes-note"></p>
-                </div>
-
-                <div class="card card-wide">
-                    <h2 data-i18n="prg.allTitle">Every program</h2>
-                    <div class="programs-filter">
-                        <label class="field">
-                            <span data-i18n="prg.choice">Which programs</span>
-                            <select id="programs-choice">
-                                <option value="app" data-i18n="prg.choice.app">In the menu</option>
-                                <option value="deb" data-i18n="prg.choice.deb">Packages</option>
-                                <option value="snap" data-i18n="prg.choice.snap">Snaps</option>
-                                <option value="flatpak" data-i18n="prg.choice.flatpak">Flatpaks</option>
-                                <option value="win" data-i18n="prg.choice.win">Installed programs</option>
-                                <option value="msix" data-i18n="prg.choice.msix">App packages</option>
-                                <option value="removed" data-i18n="prg.choice.removed">Removed</option>
-                            </select>
-                        </label>
-                        <label class="field">
-                            <span data-i18n="prg.search">Search by name</span>
-                            <input id="programs-search" type="text" autocomplete="off">
-                        </label>
-                    </div>
-                    <div class="programs-rows" id="programs-list"></div>
-                    <p class="note" id="programs-list-note"></p>
-                </div>
-            </div>
-        </section>
-
-        <section class="view view-system" data-view="system" hidden>
+        <section class="view view-prefs" data-view="models" hidden>
             <!--
-                System (interface 2.0, step 8; system.js, GET /api/system,
-                brain/systemscreen.go), "for advanced use": the groups of
-                tools that are off until switched on, with the profiles that
-                switch each on; the connections with other programs, each in
-                one plain state with the one thing to do about it; the
-                profiles; which model does which kind of work, in words, the
-                names behind Details; and what Claude Code, Claude Desktop
-                and Cursor may ask. Every switch is the window's own (ADR
-                0009): a device elsewhere sees what is on and switches
-                nothing. Everything else that was here (activity, the
-                machine's load, what it knows, the older settings) is under
-                Details at the bottom, as it was.
+                Settings (interface 2.0, step 9; prefs.js, GET
+                /api/preferences, brain/settingsscreen.go): the few settings
+                most people change, in plain words. The model that answers a
+                conversation as cards (does it fit this computer, how quick,
+                how large); how it looks on this device; privacy and how much
+                it asks; its voice; the phone. What lets the assistant do
+                more (privacy opened, asking less) is given in its window
+                only (ADR 0009): a page that is not the window reads what is
+                set on the computer and changes only how the page looks
+                there, and a paired device may take itself away. The
+                technical lists are behind Details, and every older settings
+                card that was under System is under Details at the bottom.
             -->
-            <div class="sys">
-                <section class="sys-main" aria-labelledby="sys-title">
-                    <div class="sys-head">
-                        <h2 class="sys-title" id="sys-title" data-i18n="nav.system">System</h2>
-                        <p class="sys-lead" data-i18n="sys2.lead">For advanced use. They are switched on here or by a profile; a conversation cannot switch them on by itself.</p>
-                    </div>
-                    <div class="sys-away" id="sys-away" hidden>
-                        <strong data-i18n="sys2.awayTitle">Switched on at the computer only</strong>
-                        <span data-i18n="sys2.awayText">Groups and connections are switched on in the assistant's window. Here you see what is on.</span>
-                    </div>
-                    <div class="sys-block sys-block-groups">
-                        <h3 class="sys-label" id="sys-groups-label" data-i18n="sys2.groupsLabel">More skills</h3>
-                        <ul class="sys-groups" id="sys-groups" aria-labelledby="sys-groups-label"></ul>
-                        <p class="sys-said" id="sys-said" role="status" aria-live="polite" hidden></p>
-                    </div>
-                    <div class="sys-block sys-block-conns">
-                        <h3 class="sys-label" id="sys-conns-label" data-i18n="sys2.connsLabel">Connections with other programs · every use is recorded</h3>
-                        <ul class="sys-conns" id="sys-conns" aria-labelledby="sys-conns-label"></ul>
-                        <p class="sys-empty" id="sys-conns-empty" hidden data-i18n="sys2.connsNone">No connections with other programs yet. When Claude Desktop, Claude Code, Cursor or VS Code has one, it shows here to bring in.</p>
-                        <p class="sys-said" id="sys-conns-said" role="status" aria-live="polite" hidden></p>
-                        <button type="button" class="day-btn day-btn-link sys-conns-all" id="sys-conns-all" data-i18n="sys2.connsAll">Everything about the connections</button>
-                    </div>
-                    <div class="sys-block sys-block-more">
-                        <button type="button" class="day-btn sys-more-toggle" id="sys-more-toggle" aria-expanded="false" aria-controls="sys-more" data-i18n="sys2.moreShow">Details: activity, load and more settings</button>
-                        <div class="sys-more view-grid" id="sys-more" hidden>
+            <div class="prefs" id="prefs">
+                <div class="prefs-head">
+                    <h2 class="sys-title" id="prefs-title" data-i18n="nav2.settings">Settings</h2>
+                    <p class="sys-lead" id="prefs-lead" data-i18n="prefs.lead">Everything runs on this computer. Changes apply at once.</p>
+                </div>
+                <div class="sys-away" id="prefs-away" hidden>
+                    <strong data-i18n="prefs.awayTitle">Changed at the computer</strong>
+                    <span data-i18n="prefs.awayText">The assistant's own settings are changed in its window at the computer. Here you choose how this page looks and read what is set.</span>
+                </div>
 
-                            <!-- From the command centre (interface 2.0): the conversation
-                                 screen keeps only the conversation. -->
-                            <div class="card" data-area="activity">
-                                <h2 data-i18n="cc.activity">Activity</h2>
-                                <!--
-                                    Two writers, one each.
-
-                                    This was a single empty div that both feed.js and
-                                    console.js drew into, and console.js began by clearing
-                                    it — so every three seconds it deleted the running
-                                    background job, and feed.js put it back a second and a
-                                    half later. That is the flicker, and it is also how a
-                                    job came to sit above the words "Nothing yet.": the
-                                    panel was empty as far as the half that wrote them was
-                                    concerned.
-
-                                    Now each owns a box, and the empty note belongs to
-                                    neither — it answers a question about both.
-                                -->
-                                <div id="activity" class="activity">
-                                    <div id="activity-jobs" class="jobs" hidden></div>
-                                    <div id="activity-items"></div>
-                                    <p class="activity-empty" id="activity-empty" data-i18n="cc.nothingYet">Nothing yet.</p>
-                                </div>
+                <section class="prefs-card prefs-model" id="prefs-model" aria-labelledby="prefs-model-label">
+                    <div class="prefs-card-head">
+                        <h3 class="sys-label" id="prefs-model-label" data-i18n="prefs.modelLabel">Model for conversation</h3>
+                        <span class="prefs-machine" id="prefs-machine"></span>
+                        <button type="button" class="day-btn" id="prefs-model-toggle" aria-expanded="false" aria-controls="prefs-model-more" data-i18n="prefs.details">Details</button>
+                    </div>
+                    <p class="sys-note" id="prefs-model-note" hidden></p>
+                    <ul class="prefs-models" id="prefs-models" aria-labelledby="prefs-model-label"></ul>
+                    <p class="sys-said" id="prefs-model-said" role="status" aria-live="polite" hidden></p>
+                    <div class="prefs-model-more" id="prefs-model-more" hidden>
+                        <ul class="prefs-names" id="prefs-model-names"></ul>
+                        <div class="view-grid prefs-old">
+                            <div class="card">
+                                <h2 data-i18n="mdl.here">Models on this machine</h2>
+                                <p class="note" id="models-note"></p>
+                                <div id="models-list" class="rows"></div>
                             </div>
 
-                            <!-- Row three: the measurements. -->
-                            <!-- Keeps its own colours: the gauges mean load, not status, and
-                                 tinting them by what the brain is doing would make a busy
-                                 processor look like a state of the conversation. -->
-                            <div class="card card-measured" data-area="monitor">
-                                <h2 data-i18n="cc.monitor">System monitor</h2>
-                                <div class="gauges">
-                                    <div class="gauge">
-                                        <svg viewBox="0 0 44 44" aria-hidden="true">
-                                            <circle class="gauge-track" cx="22" cy="22" r="18"/>
-                                            <circle class="gauge-fill" id="gauge-cpu" cx="22" cy="22" r="18"/>
-                                        </svg>
-                                        <span class="gauge-value" id="cpu-value">…</span>
-                                        <span class="gauge-label" data-i18n="cc.gauge.cpu">cpu</span>
-                                    </div>
-                                    <div class="gauge">
-                                        <svg viewBox="0 0 44 44" aria-hidden="true">
-                                            <circle class="gauge-track" cx="22" cy="22" r="18"/>
-                                            <circle class="gauge-fill" id="gauge-ram" cx="22" cy="22" r="18"/>
-                                        </svg>
-                                        <span class="gauge-value" id="ram-value">…</span>
-                                        <span class="gauge-label" data-i18n="cc.gauge.memory">memory</span>
-                                    </div>
-                                    <div class="gauge">
-                                        <svg viewBox="0 0 44 44" aria-hidden="true">
-                                            <circle class="gauge-track" cx="22" cy="22" r="18"/>
-                                            <circle class="gauge-fill" id="gauge-disk" cx="22" cy="22" r="18"/>
-                                        </svg>
-                                        <span class="gauge-value" id="disk-value">…</span>
-                                        <span class="gauge-label" data-i18n="cc.gauge.disk">disk</span>
-                                    </div>
-                                </div>
-                                <p class="note tiny" id="machine-note"></p>
-                                <!--
-                                    The way through to the detail, on the panel the question
-                                    starts at.
-
-                                    Three dials answer "is it busy". The next question is
-                                    always "with what" — which core, which card, which
-                                    process — and until now the only answer was a terminal.
-                                -->
-                                <button type="button" class="model-action card-corner" data-view="operations" data-i18n="cc.everything">
-                                    Everything it is doing
-                                </button>
+                            <!--
+                                Models you could install, judged against this
+                                machine. The list comes from the library; the
+                                opinion is a fact about the computer it is
+                                asked on.
+                            -->
+                            <div class="card">
+                                <h2 data-i18n="mdl.installable">Models you can install</h2>
+                                <p class="insight-note" id="catalogue-machine"></p>
+                                <div id="catalogue-list"></div>
                             </div>
 
-                            <div class="card" data-area="commands">
-                                <h2 data-i18n="cc.whatItKnows">What it knows</h2>
-                                <!--
-                                    Outside the grid below, not inside it.
-
-                                    .insight is two columns — bars, then figures — so a
-                                    third child took the first cell and pushed the bars into
-                                    the second column and the figures onto a row of their
-                                    own. The note belongs to the whole panel anyway, which
-                                    is where it now sits.
-
-                                    It is here because the bars say where memories came from
-                                    while the figures count different things entirely, and
-                                    both used the word "conversation" two inches apart: four
-                                    memories learned from conversations beside two
-                                    conversation threads, the same word meaning neither the
-                                    same thing nor the same number.
-                                -->
-                                <p class="insight-note" data-i18n="cc.byWhere">What it remembers, by where it learned it</p>
-                                <div class="insight">
-                                    <div class="bars" id="category-breakdown"></div>
-                                    <div class="insight-figures">
-                                        <div><span class="figure" id="fig-facts">…</span><span class="figure-label" data-i18n="cc.memories">memories</span></div>
-                                        <div><span class="figure" id="fig-convos">…</span><span class="figure-label" data-i18n="cc.threads">threads</span></div>
-                                        <!--
-                                            "Awaiting review" was here, and does not belong
-                                            in a panel called What it knows: the queue is
-                                            the exact opposite, the things it has not been
-                                            allowed to know. It was also the biggest number
-                                            on the panel, so the eye read 9197 as the size
-                                            of its memory.
-
-                                            It has two homes already — the badge on Waiting
-                                            for you, which is where the decision is made,
-                                            and the footer, which is where the standing
-                                            figures live.
-                                        -->
-                                    </div>
-                                </div>
-                                <!--
-                                    The way to the map of it. With the stage (the world the
-                                    panels stand in) there is no column of places, and the
-                                    memory map has no place on the ring of its own — it grows
-                                    inside this view — so it had no way in at all: the entry
-                                    was in the column the stage hides.
-                                -->
-                                <button type="button" class="model-action card-corner" data-view="memory-map" data-i18n="cc.seeMap">
-                                    See the memory map
-                                </button>
+                            <!--
+                                Connecting to a model that is not on this
+                                machine. A key is never sent back to this
+                                page: whether one is set and its last four
+                                characters, which tells two keys apart and is
+                                useless to somebody reading over a shoulder.
+                            -->
+                            <div class="card" id="prefs-providers">
+                                <h2 data-i18n="mdl.elsewhere">Models somewhere else</h2>
+                                <p class="insight-note" id="providers-privacy" data-i18n="mdl.elsewhereNote">Anything but the first sends your conversation to another company's computers. Your privacy setting decides which are allowed at all.</p>
+                                <div id="providers-list"></div>
                             </div>
+                        </div>
+                    </div>
+                </section>
 
+                <div class="prefs-grid">
+                    <!-- How it looks, on this device (theme.js, i18n.js). -->
+                    <section class="prefs-card" id="look-card" aria-labelledby="prefs-look-label">
+                        <h3 class="sys-label" id="prefs-look-label" data-i18n="look.title">Appearance</h3>
+                        <div class="prefs-row">
+                            <span class="prefs-name" id="look-theme-label" data-i18n="look.theme">Theme</span>
+                            <div class="segmented" role="group" aria-labelledby="look-theme-label">
+                                <button type="button" data-theme-choice="light" aria-pressed="false" data-i18n="look.light">Light</button>
+                                <button type="button" data-theme-choice="dark" aria-pressed="false" data-i18n="look.dark">Dark</button>
+                                <button type="button" data-theme-choice="system" aria-pressed="false" data-i18n="look.system">As the system</button>
+                            </div>
+                        </div>
+                        <div class="prefs-row">
+                            <span class="prefs-name" id="look-lang-label" data-i18n="look.language">Language</span>
+                            <div class="segmented" role="group" aria-labelledby="look-lang-label">
+                                <button type="button" data-language-choice="bg" aria-pressed="false" lang="bg">Български</button>
+                                <button type="button" data-language-choice="en" aria-pressed="false" lang="en">English</button>
+                            </div>
+                        </div>
+                        <div class="prefs-row">
+                            <span class="prefs-name" id="look-text-label" data-i18n="look.text">Text size</span>
+                            <div class="segmented" role="group" aria-labelledby="look-text-label">
+                                <button type="button" data-text-choice="normal" aria-pressed="false" data-i18n="look.textNormal">Normal</button>
+                                <button type="button" data-text-choice="large" aria-pressed="false" data-i18n="look.textLarge">Large</button>
+                                <button type="button" data-text-choice="larger" aria-pressed="false" data-i18n="look.textLarger">Very large</button>
+                            </div>
+                        </div>
+                        <p class="sys-note" data-i18n="look.note">Kept on this device, not on the computer.</p>
+                    </section>
+
+                    <section class="prefs-card" id="prefs-privacy" aria-labelledby="prefs-privacy-label">
+                        <h3 class="sys-label" id="prefs-privacy-label" data-i18n="prefs.privacyLabel">Privacy</h3>
+                        <div class="prefs-row">
+                            <span class="prefs-text">
+                                <span class="prefs-name prefs-lit" id="prefs-private-name" data-i18n="prefs.private">Private mode</span>
+                                <span class="prefs-sub" id="prefs-private-sub"></span>
+                            </span>
+                            <button type="button" class="day-switch" id="prefs-private" aria-pressed="false" aria-labelledby="prefs-private-name"><span></span></button>
+                        </div>
+                        <div class="prefs-row">
+                            <span class="prefs-text">
+                                <span class="prefs-name" id="prefs-cloud-name" data-i18n="prefs.cloud">A company's model, if you wish</span>
+                                <span class="prefs-sub" id="prefs-cloud-sub"></span>
+                            </span>
+                            <button type="button" class="day-switch" id="prefs-cloud" aria-pressed="false" aria-labelledby="prefs-cloud-name"><span></span></button>
+                        </div>
+                        <div class="prefs-ask" id="prefs-cloud-ask" hidden>
+                            <p class="sys-note" id="prefs-cloud-ask-text"></p>
+                            <div class="prefs-btns">
+                                <button type="button" class="day-btn day-btn-fill" id="prefs-cloud-yes"></button>
+                                <button type="button" class="day-btn day-btn-no" id="prefs-cloud-no" data-i18n="prefs.cancel">Cancel</button>
+                            </div>
+                        </div>
+                        <div class="prefs-row prefs-row-wrap">
+                            <span class="prefs-text">
+                                <span class="prefs-name" id="prefs-asking-label" data-i18n="prefs.asking">When to ask you</span>
+                                <span class="prefs-sub" id="prefs-asking-sub"></span>
+                            </span>
+                            <div class="segmented" role="group" aria-labelledby="prefs-asking-label" id="prefs-asking">
+                                <button type="button" data-asking="ask" aria-pressed="false" data-i18n="prefs.askAll">About everything</button>
+                                <button type="button" data-asking="granted" aria-pressed="false" data-i18n="prefs.askNew">About what is new</button>
+                                <button type="button" data-asking="important" aria-pressed="false" data-i18n="prefs.askImportant">Only what matters</button>
+                            </div>
+                        </div>
+                        <p class="sys-said" id="prefs-privacy-said" role="status" aria-live="polite" hidden></p>
+                        <button type="button" class="day-btn day-btn-link prefs-link" id="prefs-permissions" data-i18n="prefs.allPermissions">Everything about what it asks</button>
+                    </section>
+
+                    <section class="prefs-card" id="prefs-voice" aria-labelledby="prefs-voice-label">
+                        <h3 class="sys-label" id="prefs-voice-label" data-i18n="prefs.voiceLabel">Voice</h3>
+                        <div class="prefs-row">
+                            <span class="prefs-name" data-i18n="prefs.wake">Wake word</span>
+                            <span class="prefs-value">
+                                <span class="prefs-wake" id="prefs-wake"></span>
+                                <button type="button" class="day-btn" id="prefs-wake-change" aria-expanded="false" aria-controls="prefs-wake-form" data-i18n="prefs.change">Change</button>
+                            </span>
+                        </div>
+                        <form class="prefs-form" id="prefs-wake-form" hidden>
+                            <label class="prefs-field">
+                                <span data-i18n="prefs.wakeField">What it answers to, several with commas</span>
+                                <input type="text" id="prefs-wake-input" autocomplete="off" maxlength="200">
+                            </label>
+                            <div class="prefs-btns">
+                                <button type="submit" class="day-btn day-btn-fill" data-i18n="prefs.save">Save</button>
+                                <button type="button" class="day-btn day-btn-no" id="prefs-wake-cancel" data-i18n="prefs.cancel">Cancel</button>
+                            </div>
+                        </form>
+                        <div class="prefs-row prefs-row-wrap">
+                            <span class="prefs-text">
+                                <span class="prefs-name" id="prefs-kind-label" data-i18n="prefs.kind">Voice</span>
+                                <span class="prefs-sub" id="prefs-kind-sub"></span>
+                            </span>
+                            <div class="segmented" role="group" aria-labelledby="prefs-kind-label" id="prefs-kind">
+                                <button type="button" data-kind="woman" aria-pressed="false" data-i18n="prefs.woman">Woman</button>
+                                <button type="button" data-kind="man" aria-pressed="false" data-i18n="prefs.man">Man</button>
+                                <button type="button" data-kind="robot" aria-pressed="false" data-i18n="prefs.robot">Robot</button>
+                            </div>
+                        </div>
+                        <div class="prefs-row">
+                            <span class="prefs-name" id="prefs-pace-label" data-i18n="prefs.pace">Speed</span>
+                            <div class="segmented" role="group" aria-labelledby="prefs-pace-label" id="prefs-pace"></div>
+                        </div>
+                        <div class="prefs-try">
+                            <svg class="prefs-wave" id="prefs-wave" viewBox="0 0 192 48" preserveAspectRatio="none" aria-hidden="true"></svg>
+                            <button type="button" class="day-btn day-btn-main" id="prefs-try" data-i18n="prefs.try">Try the voice</button>
+                        </div>
+                        <p class="sys-said" id="prefs-voice-said" role="status" aria-live="polite" hidden></p>
+                    </section>
+
+                    <section class="prefs-card" id="prefs-phone" aria-labelledby="prefs-phone-label">
+                        <h3 class="sys-label" id="prefs-phone-label" data-i18n="prefs.phoneLabel">Phone</h3>
+                        <ul class="prefs-devices" id="prefs-devices"></ul>
+                        <p class="sys-empty" id="prefs-devices-none" hidden data-i18n="prefs.noDevices">No phone is connected yet.</p>
+                        <div class="prefs-row">
+                            <span class="prefs-text">
+                                <span class="prefs-name" data-i18n="prefs.connect">Connect a phone</span>
+                                <span class="prefs-sub" data-i18n="prefs.connectSub">With a short code shown here, typed on the phone.</span>
+                            </span>
+                            <button type="button" class="day-btn day-btn-main" id="prefs-connect" data-i18n="prefs.connectGo">Connect</button>
+                        </div>
+                        <div class="prefs-row">
+                            <span class="prefs-text">
+                                <span class="prefs-name" data-i18n="prefs.reach">Reached from</span>
+                                <span class="prefs-sub" id="prefs-reach"></span>
+                            </span>
+                            <button type="button" class="day-btn" id="prefs-reach-go" data-i18n="prefs.change">Change</button>
+                        </div>
+                        <div class="prefs-row">
+                            <span class="prefs-text">
+                                <span class="prefs-name" data-i18n="prefs.phoneApprove">Approval from a phone</span>
+                                <span class="prefs-sub" data-i18n="prefs.phoneApproveSub">This once only. A standing yes is given in this window.</span>
+                            </span>
+                        </div>
+                        <p class="sys-said" id="prefs-phone-said" role="status" aria-live="polite" hidden></p>
+                    </section>
+
+                    <!-- A page that is not the window: what is set on the computer, read only. -->
+                    <section class="prefs-card" id="prefs-computer" aria-labelledby="prefs-computer-label" hidden>
+                        <h3 class="sys-label" id="prefs-computer-label" data-i18n="prefs.computerLabel">On the computer · read only</h3>
+                        <dl class="prefs-read" id="prefs-read"></dl>
+                        <p class="sys-note" data-i18n="prefs.computerNote">Changed at the computer, under Settings.</p>
+                    </section>
+
+                    <!-- A paired device: itself, and taking itself away. -->
+                    <section class="prefs-card" id="prefs-me" aria-labelledby="prefs-me-label" hidden>
+                        <h3 class="sys-label" id="prefs-me-label" data-i18n="prefs.meLabel">This device</h3>
+                        <strong class="prefs-me-name" id="prefs-me-name"></strong>
+                        <span class="prefs-sub" id="prefs-me-sub"></span>
+                        <button type="button" class="day-btn day-btn-danger prefs-me-off" id="prefs-me-off" data-i18n="prefs.meOff">Disconnect this device</button>
+                        <div class="prefs-ask" id="prefs-me-ask" hidden>
+                            <p class="sys-note" data-i18n="prefs.meAsk">This device will no longer reach the assistant. It is connected again at the computer.</p>
+                            <div class="prefs-btns">
+                                <button type="button" class="day-btn day-btn-danger" id="prefs-me-yes" data-i18n="prefs.meYes">Yes, disconnect</button>
+                                <button type="button" class="day-btn day-btn-no" id="prefs-me-no" data-i18n="prefs.cancel">Cancel</button>
+                            </div>
+                        </div>
+                        <p class="sys-said" id="prefs-me-said" role="status" aria-live="polite" hidden></p>
+                    </section>
+                </div>
+
+                <div class="sys-block prefs-block-more">
+                    <button type="button" class="day-btn sys-more-toggle" id="prefs-more-toggle" aria-expanded="false" aria-controls="prefs-more" data-i18n="prefs.moreShow">Details: more settings</button>
+                    <div class="sys-more view-grid" id="prefs-more" hidden>
                             <div class="card">
                                 <h2 data-i18n="sys.settings">Settings</h2>
                                 <form id="settings-form">
@@ -1555,6 +1445,295 @@
                                 <h2 data-i18n="sys.machine">Machine</h2>
                                 <div id="machine-detail" class="kv"></div>
                             </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- The programs on this computer (programs.js): what is installed,
+             what came and went, and each program's first-contact card. Read
+             only; the server keeps the inventory current by itself. -->
+        <section class="view" data-view="programs" hidden>
+            <div class="view-inner view-grid">
+                <div class="card card-wide">
+                    <h2 data-i18n="prg.title">Programs on this computer</h2>
+                    <p class="note" data-i18n="prg.lead">What is installed, kept current by itself: a program installed, updated or removed shows up here within seconds. Read only: nothing here starts or changes a program.</p>
+                    <p class="programs-summary" id="programs-summary" role="status" aria-live="polite" data-i18n="prg.looking">Looking…</p>
+                    <div class="programs-stop" id="programs-stop" data-stopped="false">
+                        <p class="programs-stop-said" id="programs-stop-said" role="status" aria-live="polite"></p>
+                        <button type="button" class="model-action danger" id="programs-stop-button" data-i18n="prg.stop.on">Stop using other programs</button>
+                        <p class="note programs-stop-note" id="programs-stop-note" role="status" aria-live="polite"></p>
+                    </div>
+                    <h3 data-i18n="prg.keepTitle">How it stays current</h3>
+                    <ul class="programs-keeping" id="programs-keeping"></ul>
+                </div>
+
+                <!-- What other programs may ask (programs.js, GET /api/outside):
+                     a program that speaks the Model Context Protocol asks
+                     through "pn-scripts-assistant mcp". Off until allowed
+                     here; every question is on the record with who asked. -->
+                <div class="card card-wide outside-card" id="outside-card" data-ready="false">
+                    <h2 data-i18n="out.title">What other programs may ask</h2>
+                    <p class="note" data-i18n="out.lead">Programs you connect to me, such as Claude Code, Claude Desktop or Cursor, can ask me questions and hand me things. What they may ask and hand over is decided here, at this computer, one switch for each kind. Every question, everything handed over and every change of a switch is written in “What I did”. At most 30 a minute are taken; the ones over that are refused and written as one line.</p>
+                    <ul class="outside-list">
+                        <li class="outside-row outside-fixed">
+                            <span class="outside-label" id="outside-fixed-label" data-i18n="out.status">Whether I am running, and which version I am</span>
+                            <span class="outside-state" id="outside-fixed-state" data-i18n="out.always">Always answered</span>
+                        </li>
+                    </ul>
+                    <ul class="outside-list" id="outside-switches"></ul>
+                    <p class="note outside-note" id="outside-note" role="status" aria-live="polite"></p>
+                    <h3 data-i18n="out.recentTitle">Last asked and handed over</h3>
+                    <div class="outside-recent" id="outside-recent"></div>
+                    <p class="note" id="outside-recent-note"></p>
+                </div>
+
+                <!-- The actions other programs may run (programs.js, GET
+                     /api/outside/actions): commands written here, in this
+                     window, and run by their name through the switch
+                     above. A program can never write one. -->
+                <div class="card card-wide actions-card" id="actions-card" data-ready="false">
+                    <h2 data-i18n="act.title">Actions other programs may run</h2>
+                    <p class="note" data-i18n="act.lead">An action is a name and a command of this computer, written here by you. With the switch “Run the actions you wrote below” on, a program you connected can ask me to run one by its name. I run the command exactly as it stands here: a program can add nothing to it, change none and write none. What it prints goes back to that program. Every run is written in “What I did” with who asked.</p>
+                    <ul class="actions-list" id="actions-list"></ul>
+                    <p class="note" id="actions-none"></p>
+                    <form class="action-form" id="action-form" autocomplete="off">
+                        <label class="field action-field">
+                            <span data-i18n="act.name">Name</span>
+                            <input type="text" id="action-name" maxlength="40" spellcheck="false" data-i18n-placeholder="act.namePlaceholder" placeholder="for example backup-photos">
+                        </label>
+                        <label class="field action-field action-field-wide">
+                            <span data-i18n="act.command">Command</span>
+                            <input type="text" id="action-command" maxlength="500" spellcheck="false" data-i18n-placeholder="act.commandPlaceholder" placeholder="for example rsync -a ~/Pictures /mnt/backup">
+                        </label>
+                        <button type="submit" class="model-action" id="action-add" data-i18n="act.add">Write this action</button>
+                    </form>
+                    <p class="note" id="actions-limits"></p>
+                    <p class="note outside-note" id="actions-note" role="status" aria-live="polite"></p>
+                </div>
+
+                <!-- Connecting a program to the assistant (programs.js, GET
+                     /api/outside/connect): the entry that starts
+                     "pn-scripts-assistant mcp", written into that program's
+                     own settings only after the file and the entry were
+                     shown here and the second button was pressed. -->
+                <div class="card card-wide connect-card" id="connect-card" data-ready="false">
+                    <h2 data-i18n="con.title">Connect a program to me</h2>
+                    <p class="note" data-i18n="con.lead">Claude Code and Claude Desktop find me through one entry in their own settings file. I can write it for you. First I show you the file and the entry, word for word; nothing is written until you press the button under them. The file as it was is copied beside it first, and everything else in it stays as it is. Connecting allows nothing by itself: what a connected program may ask or hand me is decided by the switches above.</p>
+                    <ul class="connect-list" id="connect-list"></ul>
+                    <p class="note connect-note" id="connect-note" role="status" aria-live="polite"></p>
+                </div>
+
+                <div class="card card-wide programs-card" id="programs-card" hidden>
+                    <div class="study-head">
+                        <h2 id="programs-card-name"></h2>
+                        <button type="button" class="model-action" id="programs-card-close" data-i18n="prg.close">Close</button>
+                    </div>
+                    <h3 data-i18n="prg.cardTitle">What I found</h3>
+                    <dl class="programs-found" id="programs-card-found"></dl>
+                    <h3 data-i18n="prg.cardCanTitle">What I do with it</h3>
+                    <p class="note" id="programs-card-can"></p>
+                    <h3 data-i18n="prg.cardMayTitle">What I may do without asking</h3>
+                    <div class="program-permits" id="programs-card-may"></div>
+                    <p class="note" id="programs-card-may-note" role="status" aria-live="polite"></p>
+                </div>
+
+                <div class="card">
+                    <h2 data-i18n="prg.changesTitle">What changed</h2>
+                    <div class="programs-rows" id="programs-changes"></div>
+                    <p class="note" id="programs-changes-note"></p>
+                </div>
+
+                <div class="card card-wide">
+                    <h2 data-i18n="prg.allTitle">Every program</h2>
+                    <div class="programs-filter">
+                        <label class="field">
+                            <span data-i18n="prg.choice">Which programs</span>
+                            <select id="programs-choice">
+                                <option value="app" data-i18n="prg.choice.app">In the menu</option>
+                                <option value="deb" data-i18n="prg.choice.deb">Packages</option>
+                                <option value="snap" data-i18n="prg.choice.snap">Snaps</option>
+                                <option value="flatpak" data-i18n="prg.choice.flatpak">Flatpaks</option>
+                                <option value="win" data-i18n="prg.choice.win">Installed programs</option>
+                                <option value="msix" data-i18n="prg.choice.msix">App packages</option>
+                                <option value="removed" data-i18n="prg.choice.removed">Removed</option>
+                            </select>
+                        </label>
+                        <label class="field">
+                            <span data-i18n="prg.search">Search by name</span>
+                            <input id="programs-search" type="text" autocomplete="off">
+                        </label>
+                    </div>
+                    <div class="programs-rows" id="programs-list"></div>
+                    <p class="note" id="programs-list-note"></p>
+                </div>
+            </div>
+        </section>
+
+        <section class="view view-system" data-view="system" hidden>
+            <!--
+                System (interface 2.0, step 8; system.js, GET /api/system,
+                brain/systemscreen.go), "for advanced use": the groups of
+                tools that are off until switched on, with the profiles that
+                switch each on; the connections with other programs, each in
+                one plain state with the one thing to do about it; the
+                profiles; which model does which kind of work, in words, the
+                names behind Details; and what Claude Code, Claude Desktop
+                and Cursor may ask. Every switch is the window's own (ADR
+                0009): a device elsewhere sees what is on and switches
+                nothing. The activity, the machine's load and what it
+                knows are under Details at the bottom; the older settings
+                cards moved to Settings (step 9).
+            -->
+            <div class="sys">
+                <section class="sys-main" aria-labelledby="sys-title">
+                    <div class="sys-head">
+                        <h2 class="sys-title" id="sys-title" data-i18n="nav.system">System</h2>
+                        <p class="sys-lead" data-i18n="sys2.lead">For advanced use. They are switched on here or by a profile; a conversation cannot switch them on by itself.</p>
+                    </div>
+                    <div class="sys-away" id="sys-away" hidden>
+                        <strong data-i18n="sys2.awayTitle">Switched on at the computer only</strong>
+                        <span data-i18n="sys2.awayText">Groups and connections are switched on in the assistant's window. Here you see what is on.</span>
+                    </div>
+                    <div class="sys-block sys-block-groups">
+                        <h3 class="sys-label" id="sys-groups-label" data-i18n="sys2.groupsLabel">More skills</h3>
+                        <ul class="sys-groups" id="sys-groups" aria-labelledby="sys-groups-label"></ul>
+                        <p class="sys-said" id="sys-said" role="status" aria-live="polite" hidden></p>
+                    </div>
+                    <div class="sys-block sys-block-conns">
+                        <h3 class="sys-label" id="sys-conns-label" data-i18n="sys2.connsLabel">Connections with other programs · every use is recorded</h3>
+                        <ul class="sys-conns" id="sys-conns" aria-labelledby="sys-conns-label"></ul>
+                        <p class="sys-empty" id="sys-conns-empty" hidden data-i18n="sys2.connsNone">No connections with other programs yet. When Claude Desktop, Claude Code, Cursor or VS Code has one, it shows here to bring in.</p>
+                        <p class="sys-said" id="sys-conns-said" role="status" aria-live="polite" hidden></p>
+                        <button type="button" class="day-btn day-btn-link sys-conns-all" id="sys-conns-all" data-i18n="sys2.connsAll">Everything about the connections</button>
+                    </div>
+                    <div class="sys-block sys-block-more">
+                        <button type="button" class="day-btn sys-more-toggle" id="sys-more-toggle" aria-expanded="false" aria-controls="sys-more" data-i18n="sys2.moreShow">Details: activity and load</button>
+                        <div class="sys-more view-grid" id="sys-more" hidden>
+
+                            <!-- From the command centre (interface 2.0): the conversation
+                                 screen keeps only the conversation. -->
+                            <div class="card" data-area="activity">
+                                <h2 data-i18n="cc.activity">Activity</h2>
+                                <!--
+                                    Two writers, one each.
+
+                                    This was a single empty div that both feed.js and
+                                    console.js drew into, and console.js began by clearing
+                                    it — so every three seconds it deleted the running
+                                    background job, and feed.js put it back a second and a
+                                    half later. That is the flicker, and it is also how a
+                                    job came to sit above the words "Nothing yet.": the
+                                    panel was empty as far as the half that wrote them was
+                                    concerned.
+
+                                    Now each owns a box, and the empty note belongs to
+                                    neither — it answers a question about both.
+                                -->
+                                <div id="activity" class="activity">
+                                    <div id="activity-jobs" class="jobs" hidden></div>
+                                    <div id="activity-items"></div>
+                                    <p class="activity-empty" id="activity-empty" data-i18n="cc.nothingYet">Nothing yet.</p>
+                                </div>
+                            </div>
+
+                            <!-- Row three: the measurements. -->
+                            <!-- Keeps its own colours: the gauges mean load, not status, and
+                                 tinting them by what the brain is doing would make a busy
+                                 processor look like a state of the conversation. -->
+                            <div class="card card-measured" data-area="monitor">
+                                <h2 data-i18n="cc.monitor">System monitor</h2>
+                                <div class="gauges">
+                                    <div class="gauge">
+                                        <svg viewBox="0 0 44 44" aria-hidden="true">
+                                            <circle class="gauge-track" cx="22" cy="22" r="18"/>
+                                            <circle class="gauge-fill" id="gauge-cpu" cx="22" cy="22" r="18"/>
+                                        </svg>
+                                        <span class="gauge-value" id="cpu-value">…</span>
+                                        <span class="gauge-label" data-i18n="cc.gauge.cpu">cpu</span>
+                                    </div>
+                                    <div class="gauge">
+                                        <svg viewBox="0 0 44 44" aria-hidden="true">
+                                            <circle class="gauge-track" cx="22" cy="22" r="18"/>
+                                            <circle class="gauge-fill" id="gauge-ram" cx="22" cy="22" r="18"/>
+                                        </svg>
+                                        <span class="gauge-value" id="ram-value">…</span>
+                                        <span class="gauge-label" data-i18n="cc.gauge.memory">memory</span>
+                                    </div>
+                                    <div class="gauge">
+                                        <svg viewBox="0 0 44 44" aria-hidden="true">
+                                            <circle class="gauge-track" cx="22" cy="22" r="18"/>
+                                            <circle class="gauge-fill" id="gauge-disk" cx="22" cy="22" r="18"/>
+                                        </svg>
+                                        <span class="gauge-value" id="disk-value">…</span>
+                                        <span class="gauge-label" data-i18n="cc.gauge.disk">disk</span>
+                                    </div>
+                                </div>
+                                <p class="note tiny" id="machine-note"></p>
+                                <!--
+                                    The way through to the detail, on the panel the question
+                                    starts at.
+
+                                    Three dials answer "is it busy". The next question is
+                                    always "with what" — which core, which card, which
+                                    process — and until now the only answer was a terminal.
+                                -->
+                                <button type="button" class="model-action card-corner" data-view="operations" data-i18n="cc.everything">
+                                    Everything it is doing
+                                </button>
+                            </div>
+
+                            <div class="card" data-area="commands">
+                                <h2 data-i18n="cc.whatItKnows">What it knows</h2>
+                                <!--
+                                    Outside the grid below, not inside it.
+
+                                    .insight is two columns — bars, then figures — so a
+                                    third child took the first cell and pushed the bars into
+                                    the second column and the figures onto a row of their
+                                    own. The note belongs to the whole panel anyway, which
+                                    is where it now sits.
+
+                                    It is here because the bars say where memories came from
+                                    while the figures count different things entirely, and
+                                    both used the word "conversation" two inches apart: four
+                                    memories learned from conversations beside two
+                                    conversation threads, the same word meaning neither the
+                                    same thing nor the same number.
+                                -->
+                                <p class="insight-note" data-i18n="cc.byWhere">What it remembers, by where it learned it</p>
+                                <div class="insight">
+                                    <div class="bars" id="category-breakdown"></div>
+                                    <div class="insight-figures">
+                                        <div><span class="figure" id="fig-facts">…</span><span class="figure-label" data-i18n="cc.memories">memories</span></div>
+                                        <div><span class="figure" id="fig-convos">…</span><span class="figure-label" data-i18n="cc.threads">threads</span></div>
+                                        <!--
+                                            "Awaiting review" was here, and does not belong
+                                            in a panel called What it knows: the queue is
+                                            the exact opposite, the things it has not been
+                                            allowed to know. It was also the biggest number
+                                            on the panel, so the eye read 9197 as the size
+                                            of its memory.
+
+                                            It has two homes already — the badge on Waiting
+                                            for you, which is where the decision is made,
+                                            and the footer, which is where the standing
+                                            figures live.
+                                        -->
+                                    </div>
+                                </div>
+                                <!--
+                                    The way to the map of it. With the stage (the world the
+                                    panels stand in) there is no column of places, and the
+                                    memory map has no place on the ring of its own — it grows
+                                    inside this view — so it had no way in at all: the entry
+                                    was in the column the stage hides.
+                                -->
+                                <button type="button" class="model-action card-corner" data-view="memory-map" data-i18n="cc.seeMap">
+                                    See the memory map
+                                </button>
+                            </div>
+
                         </div>
                     </div>
                 </section>
@@ -4621,6 +4800,7 @@
 <script src="/js/day.js"></script>
 <script src="/js/routines.js"></script>
 <script src="/js/system.js"></script>
+<script src="/js/prefs.js"></script>
 <script src="/js/code.js"></script>
 <script src="/js/journey.js"></script>
 <script src="/js/operations.js"></script>

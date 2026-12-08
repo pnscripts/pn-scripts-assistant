@@ -352,7 +352,7 @@ func speakingAs(engine *Engine, text string) []string {
 
 		return []string{
 			"-v", espeakLanguage(text) + "+" + style.Variant,
-			"-s", strconv.Itoa(style.Words),
+			"-s", strconv.Itoa(wordsAMinute(style.Words)),
 			"-p", strconv.Itoa(style.Pitch),
 		}
 

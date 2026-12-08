@@ -11,6 +11,27 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **The Settings screen, in plain words.** *Model for conversation* shows
+  cards instead of a list of names: the recommended model for this
+  computer, the one in use, another light one and a larger one, each with
+  whether it fits this computer, how quick it will be and how large it is,
+  and one thing to press (Use, Download). The names and the older lists of
+  models are behind Details. *Appearance* chooses the theme, the language
+  of the page and the size of everything on it, each kept on the device it
+  is chosen on. *Privacy* is two switches (private mode; a company's model,
+  asked about once more before it is allowed) and *When to ask you*.
+  *Voice* has what it answers to, a woman's, a man's or a robot's voice,
+  how fast it speaks (0.9, 1.0 or 1.2 times its own pace, new) and *Try
+  the voice*. *Phone* lists the paired devices with *Disconnect*, and
+  leads to connecting one. The older settings cards that were under System
+  are under *Details: more settings* at the bottom. On a paired phone the
+  screen shows how the page looks there, what is set on the computer (read
+  only) and *Disconnect this device*.
+- **A paired device can take itself away.** A phone that only asks and
+  reads could not disconnect itself; now any paired device may, itself
+  only. What lets the assistant do more on this screen (private mode off,
+  a company's model allowed, asking less) is taken from its own window
+  only, as before (ADR 0009, decision 12).
 - **The System screen, for advanced use.** *More skills* lists the groups
   of tools that are off until switched on, each with how many tools it
   holds, the profiles that switch it on, why it is on or off now and how
@@ -23,8 +44,8 @@ whenever something visible changed.
   plain words (Quick or Careful, on this computer or your key; the names
   behind Details) and *Connection with Claude* (what Claude Code, Claude
   Desktop and Cursor may ask, and connecting Claude Code after showing the
-  line it writes). Activity, the computer's load, what it knows and the
-  older settings are under Details at the bottom. A paired phone sees what
+  line it writes). Activity, the computer's load and what it knows are
+  under Details at the bottom (the older settings moved to Settings). A paired phone sees what
   is on and switches nothing.
 - **Safety: connections are the window's own.** Approving, starting,
   stopping or bringing in an integration, giving it a secret and signing in

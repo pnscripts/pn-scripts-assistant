@@ -539,6 +539,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	// Profiles (1.6.0): several at once, each switching groups on. See profiles.go.
 	s.mux.HandleFunc("GET /api/profiles", s.handleProfiles)
 	s.mux.HandleFunc("GET /api/system", s.handleSystem)
+	s.mux.HandleFunc("GET /api/preferences", s.handlePreferences)
 	s.mux.HandleFunc("POST /api/profiles", s.handleProfilesSet)
 	s.mux.HandleFunc("GET /api/upkeep/use", s.handleToolUse)
 	s.mux.HandleFunc("POST /api/upkeep/use/forget", s.handleToolUseForget)
@@ -2464,6 +2465,11 @@ type settingsBody struct {
 	// QuietHours is the window for heavy work, "22:00-07:00"; empty
 	// clears it.
 	QuietHours *string `json:"quiet_hours"`
+
+	// VoicePace is how fast its own voice speaks, 1 being the voice's own
+	// pace (the Settings screen). It lets nobody do more, so it is open
+	// like the other voice fields.
+	VoicePace *float64 `json:"voice_pace"`
 }
 
 // apply writes the fields of a post onto cfg, quiet being its quiet hours
@@ -2522,6 +2528,10 @@ func (body settingsBody) apply(cfg *config.Config, quiet quiethours.Window) {
 		cfg.AlwaysListen = *body.AlwaysListen
 	}
 
+	if body.VoicePace != nil {
+		cfg.VoicePace = *body.VoicePace
+	}
+
 	if body.OnlyMe != nil {
 		cfg.OnlyMe = *body.OnlyMe
 	}
@@ -2569,6 +2579,13 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 
 		quiet = w2
+	}
+
+	// A pace nobody would understand is refused, not quietly bent.
+	if body.VoicePace != nil && (*body.VoicePace < speech.SlowestPace || *body.VoicePace > speech.FastestPace) {
+		fail(w, http.StatusBadRequest, "That is not a pace it can speak at.")
+
+		return
 	}
 
 	/*
@@ -2712,7 +2729,13 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Heard on the next sentence, not at the next start.
+	if body.VoicePace != nil {
+		speech.SetPace(cfg.VoicePace)
+	}
+
 	ok(w, map[string]any{
+		"voice_pace":    speech.Pace(),
 		"name":          cfg.Name,
 		"owner":         cfg.Owner,
 		"wake_word":     cfg.WakeWord,
