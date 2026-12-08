@@ -550,3 +550,112 @@ const shown = (id) => !byId[id].hidden;
 	expect("the device takes itself away and the page is read again", out.Left == "DELETE /api/paired/me  reloaded 1", out.Left)
 	expect("a browser here that is not the window has no device card", out.Browser, out.Browser)
 }
+
+/*
+ * At the start of the program the Settings screen asks for nothing: it is
+ * read when it is opened. Reading it asks the program that runs models,
+ * which can take seconds to answer or to refuse, and the Windows window
+ * check of 08.12.2026 met a first-run question that stayed while the page's
+ * first requests waited. With an observer (the real page) the screen is
+ * read whenever it stops being hidden; without one, on a press of its way
+ * in.
+ */
+func TestTheSettingsScreenAsksNothingUntilItIsOpened(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+
+	dir := t.TempDir()
+
+	src, _ := assets.ReadFile("assets/js/prefs.js")
+	os.WriteFile(filepath.Join(dir, "prefs.js"), src, 0o644)
+
+	page, _ := assets.ReadFile("assets/index.html")
+	start := strings.Index(string(page), `<section class="view view-prefs"`)
+	end := strings.Index(string(page)[start:], `id="prefs-more"`) + start
+
+	list := []string{"prefs-more"}
+	for _, m := range regexp.MustCompile(`id="([a-z0-9-]+)"`).FindAllStringSubmatch(string(page)[start:end], -1) {
+		list = append(list, m[1])
+	}
+
+	idsJSON, _ := json.Marshal(list)
+
+	os.WriteFile(filepath.Join(dir, "run.js"), []byte(fakeDOM+`
+const fs = require('fs');
+const path = require('path');
+const code = fs.readFileSync(path.join(process.argv[2], 'prefs.js'), 'utf8');
+const byId = {};
+const prefs = h('div', { class: 'prefs', id: 'prefs' });
+byId.prefs = prefs;
+const section = h('section', { class: 'view', 'data-view': 'models', hidden: '' }, prefs);
+for (const id of `+string(idsJSON)+`) { if (id === 'prefs') continue; const e = h('div', { id }); byId[id] = e; prefs.appendChild(e); }
+Object.defineProperty(El.prototype, 'className', { get() { return this.attrs.class || ''; }, set(v) { this.attrs.class = String(v); } });
+El.prototype.replaceChildren = function (...kids) { this.children = []; this.text = ''; for (const k of kids) this.appendChild(k); };
+El.prototype.click = function () { fire(this, 'click', { target: this }); };
+const nav = h('button', { class: 'nav-item', 'data-view': 'models' });
+const body = h('body', {}, section, nav);
+const document = { body, documentElement: h('html'), readyState: 'complete', getElementById: (id) => byId[id] || null,
+    querySelector: (s) => body.querySelector(s), querySelectorAll: (s) => body.querySelectorAll(s), createElement: (t) => h(t) };
+let asked = 0;
+const fetch = async (url) => { if (url === '/api/preferences') asked += 1; return { ok: true, status: 200, json: async () => ({ machine: {}, talk: {}, models: [], privacy: {}, asking: 'ask', voice: {}, phone: { devices: [] } }) }; };
+const window = { pnT: (k) => k, pnLang: () => 'en', pnDesk: { here: () => true }, addEventListener() {}, dispatchEvent() {} };
+global.CustomEvent = class { constructor(type) { this.type = type; } };
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const settle = async () => { for (let i = 0; i < 10; i++) await tick(); };
+(async () => {
+    const out = {};
+    // Without an observer: read on a press of the way in.
+    new Function('window', 'document', 'fetch', 'localStorage', 'setTimeout', 'MutationObserver', code)(window, document, fetch, localStorage, () => 0, undefined);
+    await settle();
+    out.atStart = asked;
+    section.hidden = false;
+    nav.click();
+    await settle();
+    out.afterOpening = asked;
+
+    // With one, as in the real page: read when it stops being hidden.
+    asked = 0;
+    section.hidden = true;
+    let seen = null;
+    class Observer { constructor(fn) { seen = fn; } observe(target, what) { out.observes = target === section && what.attributeFilter.join() === 'hidden'; } }
+    new Function('window', 'document', 'fetch', 'localStorage', 'setTimeout', 'MutationObserver', code)(window, document, fetch, localStorage, () => 0, Observer);
+    await settle();
+    out.atStartObserved = asked;
+    seen();
+    await settle();
+    out.hiddenChangeWhileHidden = asked;
+    section.hidden = false;
+    seen();
+    await settle();
+    out.afterShown = asked;
+    console.log(JSON.stringify(out));
+})().catch((e) => { console.error(e); process.exit(1); });
+`), 0o644)
+
+	run, err := exec.Command("node", filepath.Join(dir, "run.js"), dir).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, run)
+	}
+
+	var out struct {
+		AtStart, AfterOpening, AtStartObserved, HiddenChangeWhileHidden, AfterShown int
+		Observes                                                                    bool
+	}
+
+	if err := json.Unmarshal(run, &out); err != nil {
+		t.Fatalf("%v\n%s", err, run)
+	}
+
+	if out.AtStart != 0 || out.AtStartObserved != 0 {
+		t.Errorf("the screen was read %d and %d times before it was opened", out.AtStart, out.AtStartObserved)
+	}
+
+	if out.AfterOpening != 1 {
+		t.Errorf("read %d times on a press of its way in", out.AfterOpening)
+	}
+
+	if !out.Observes || out.HiddenChangeWhileHidden != 0 || out.AfterShown != 1 {
+		t.Errorf("with an observer: observes %v, read %d times while hidden and %d once shown", out.Observes, out.HiddenChangeWhileHidden, out.AfterShown)
+	}
+}

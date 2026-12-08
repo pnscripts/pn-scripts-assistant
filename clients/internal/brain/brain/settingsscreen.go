@@ -98,6 +98,8 @@ func MostSeen(before, now models.Power) models.Power {
 // powerSeen is this computer as it is now, with the most its graphics card
 // was seen to hold since the assistant started.
 func (b *Brain) powerSeen(ctx context.Context, client *models.Client) models.Power {
+	// Asked before the lock is taken: nobody waits behind a program that
+	// is slow to answer, or to refuse.
 	now := models.WhatItCanRun(ctx, client)
 
 	b.seen.mu.Lock()

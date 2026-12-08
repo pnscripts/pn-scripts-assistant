@@ -576,8 +576,22 @@
     function wire() {
         if (!el('prefs')) return;
 
-        for (const item of document.querySelectorAll('[data-view="models"]')) {
-            if (item.tagName === 'BUTTON') item.addEventListener('click', () => { open.off = ''; open.cloud = false; open.me = false; load(); });
+        /*
+         * Read when the screen is opened, however it is opened, and not
+         * before: at the start of the program nothing here is asked for
+         * (reading it asks the program that runs models, which can be
+         * slow to answer or to refuse, and the first things on screen must
+         * not wait behind that).
+         */
+        const view = el('prefs').closest('section.view');
+        const opened = () => { open.off = ''; open.cloud = false; open.me = false; load(); };
+
+        if (view && typeof MutationObserver === 'function') {
+            new MutationObserver(() => { if (!view.hidden) opened(); }).observe(view, { attributes: true, attributeFilter: ['hidden'] });
+        } else {
+            for (const item of document.querySelectorAll('[data-view="models"]')) {
+                if (item.tagName === 'BUTTON') item.addEventListener('click', opened);
+            }
         }
 
         el('prefs-model-toggle').addEventListener('click', () => {
@@ -642,14 +656,12 @@
         el('prefs-me-yes').addEventListener('click', leave);
 
         window.addEventListener('pn-language', draw);
-        window.addEventListener('pn-profiles', () => { if (data) load(); });
+        window.addEventListener('pn-profiles', () => { if (data && view && !view.hidden) load(); });
 
         // Shown again after being hidden or minimised: read again, which
         // also takes up watching a download.
         if (typeof document.addEventListener === 'function') {
             document.addEventListener('visibilitychange', () => {
-                const view = el('prefs').closest('section.view');
-
                 if (!document.hidden && view && !view.hidden) load();
             });
         }
@@ -657,7 +669,9 @@
         // The older form under Details saved: what it changed is read again.
         window.addEventListener('pn-settings-saved', () => load());
 
-        load();
+        // Already showing when the script starts (never so in the program's
+        // own page, where every screen but the conversation starts hidden).
+        if (view && !view.hidden) load();
     }
 
     // For the page test (prefs_page_test.go).
