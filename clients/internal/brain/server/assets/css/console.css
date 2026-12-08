@@ -4189,6 +4189,10 @@ html[lang="bg"] .permit-name:not(.as-typed):not(.human)::first-letter { text-tra
 
 .permit-note { font-size: 11px; color: var(--text-faint); font-style: italic; }
 
+/* A press refused because it is the window's to make: read where it was
+   pressed, so it is plain text, not a faint aside. */
+.permit-note.permit-refused { font-size: 12px; color: var(--text); font-style: normal; }
+
 /* Reading never asks, and saying so once per row is what stops somebody
    wondering why two thirds of the list has no control on it. */
 .permit-reading { font-size: 11px; color: var(--text-faint); flex: none; }

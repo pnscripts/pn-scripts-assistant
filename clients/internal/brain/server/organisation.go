@@ -442,9 +442,15 @@ func (s *Server) handleHire(w http.ResponseWriter, r *http.Request) {
 
 	name := strings.ToLower(strings.TrimSpace(body.Name))
 
+	s.switching.Lock()
+	defer s.switching.Unlock()
+
+	team.Forget()
+
 	roster := team.Roster(s.brain.Root)
 
 	agent, existing := team.Find(roster, name)
+	before := agent
 
 	// A copy is always somebody new. Copying onto a name already taken would
 	// quietly rewrite whoever has it.
@@ -565,6 +571,14 @@ func (s *Server) handleHire(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// What somebody already here may use is widened in the window only;
+	// the whole post is refused, so nothing of it is half written.
+	if widensAgent(before, agent) && !s.mayWiden(r) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
 	if err := team.Save(s.brain.Root, agent); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 
@@ -574,6 +588,31 @@ func (s *Server) handleHire(w http.ResponseWriter, r *http.Request) {
 	team.Forget()
 
 	ok(w, map[string]any{"hired": agent.Name, "was_already_here": existing})
+}
+
+/*
+ * widensAgent is whether a change to somebody already on the organisation
+ * lets them do more than before (ADR 0009, decision 11): put back to work
+ * from suspended or retired; a tool named that their list did not hold (a
+ * list is a narrowing: without one every tool is theirs, so naming a list
+ * for the first time only narrows); something taken out of what is never
+ * theirs to do; a capability more. Names are compared letter for letter,
+ * as tools.Listed matches them when the lists are used: a never written in
+ * other letters matches no tool, so it is a never taken out, and a tool in
+ * other letters is a name the list did not hold. The title, the brief, the
+ * job, the model and the manner change what they are told, not what they
+ * may use.
+ */
+func widensAgent(before, after team.Agent) bool {
+	if !before.Working() && after.Working() {
+		return true
+	}
+
+	if len(before.Tools) > 0 && (len(after.Tools) == 0 || adds(before.Tools, after.Tools)) {
+		return true
+	}
+
+	return adds(after.Never, before.Never) || adds(before.Can, after.Can)
 }
 
 // describeJob is a job's own description, used as an agent's when nobody wrote
@@ -619,6 +658,11 @@ func (s *Server) handleAgentState(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
+
+	s.switching.Lock()
+	defer s.switching.Unlock()
+
+	team.Forget()
 
 	agent, found := team.Find(team.Roster(s.brain.Root), name)
 	if !found {
@@ -675,6 +719,9 @@ func (s *Server) handleMemories(w http.ResponseWriter, r *http.Request) {
 // had: the answer to "what is the developer now" is one of two things.
 func (s *Server) handleRetire(w http.ResponseWriter, r *http.Request) {
 	name := strings.ToLower(strings.TrimSpace(r.PathValue("name")))
+
+	s.switching.Lock()
+	defer s.switching.Unlock()
 
 	if s.resetWakes(name) && !s.mayWiden(r) {
 		s.windowWidens(w, r)

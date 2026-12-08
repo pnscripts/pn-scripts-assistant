@@ -577,3 +577,128 @@ process.stdout.write(JSON.stringify({
 		}
 	}
 }
+
+/*
+ * What a specialist may use is widened in the window only. A tool list is
+ * a narrowing (an empty one means every tool), and Never is what is not
+ * this one's to do: before this, a program here, or a device with every
+ * right, posted the list with one more tool in it, or Never with one
+ * fewer, and it was written straight away.
+ */
+func TestWhatASpecialistMayUseIsWidenedInTheWindowOnly(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	s.Handler()
+
+	const name = "writer"
+
+	if _, shipped := team.Find(team.BuiltIn(), name); !shipped {
+		t.Skip("no writer ships")
+	}
+
+	now := func() team.Agent {
+		team.Forget()
+
+		a, _ := team.Find(team.Roster(s.brain.Root), name)
+
+		return a
+	}
+
+	set := func(c who, fields string) (int, []byte) {
+		w := askWith(s, "POST", "/api/organisation/agents", c.from, `{"name":"`+name+`",`+fields+`}`, c.set)
+
+		return w.Code, w.Body.Bytes()
+	}
+
+	window := who{"the window", here, windowKey}
+	start := `"tools":["read_file","write_file"],"never":["send_email"],"state":"active"`
+
+	for _, c := range narrowers(t, s) {
+		if code, body := set(window, start); code != http.StatusOK {
+			t.Fatalf("the window could not set what the writer uses: %d %s", code, body)
+		}
+
+		before := now()
+
+		for what, fields := range map[string]string{
+			"a tool more":               `"tools":["read_file","write_file","run_command"]`,
+			"a tool in other letters":   `"tools":["read_file","write_file"," Run_Command "]`,
+			"never in other letters":    `"never":["Send_Email"]`,
+			"never emptied":             `"never":[]`,
+			"never with another":        `"never":["delete_file"]`,
+			"one narrowed, one widened": `"tools":["read_file"],"never":[]`,
+		} {
+			code, body := set(c, fields)
+
+			if got := now(); !refusedAsWidening(code, body) || !reflect.DeepEqual(got.Tools, before.Tools) || !reflect.DeepEqual(got.Never, before.Never) {
+				t.Errorf("%s, %s: %d %s (tools %v, never %v)", c.name, what, code, body, got.Tools, got.Never)
+			}
+		}
+
+		// The same lists sent back, as the page sends its form: nothing to refuse.
+		if code, body := set(c, `"tools":["read_file","write_file"],"never":["send_email"],"title":"Writer"`); code != http.StatusOK {
+			t.Errorf("%s, the same lists sent back: %d %s", c.name, code, body)
+		}
+
+		// Narrowing: a tool fewer, a never more, suspended.
+		if code, body := set(c, `"tools":["read_file"],"never":["send_email","delete_file"],"state":"suspended"`); code != http.StatusOK {
+			t.Fatalf("%s could not narrow what the writer uses: %d %s", c.name, code, body)
+		}
+
+		if got := now(); len(got.Tools) != 1 || len(got.Never) != 2 || got.Working() {
+			t.Errorf("%s, narrowing was not kept: tools %v, never %v, state %q", c.name, got.Tools, got.Never, got.State)
+		}
+
+		// And back to work through this route is the window's too.
+		if code, body := set(c, `"state":"active"`); !refusedAsWidening(code, body) || now().Working() {
+			t.Errorf("%s put the writer back to work by hiring over it: %d %s", c.name, code, body)
+		}
+	}
+}
+
+// Confirming a hire is a yes that gives the organisation somebody new with
+// tools of their own: pressed in the window. Declining stays anybody's.
+func TestAHireIsConfirmedInTheWindowOnly(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	s.Handler()
+
+	offer := func(name string) int64 {
+		t.Helper()
+
+		o, err := s.brain.ProposeNewAgent(name, team.Agent{Name: name, Job: "software.game_developer", Uses: team.UsesWork, State: team.Active})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return o.ID
+	}
+
+	hired := func(name string) bool {
+		team.Forget()
+
+		_, found := team.Find(team.Roster(s.brain.Root), name)
+
+		return found
+	}
+
+	for i, c := range narrowers(t, s) {
+		name := "clerk" + strconv.Itoa(i)
+		id := strconv.FormatInt(offer(name), 10)
+
+		w := askWith(s, "POST", "/api/organisation/hire/"+id+"/confirm", c.from, `{"permanence":"permanent"}`, c.set)
+		if !refusedAsWidening(w.Code, w.Body.Bytes()) || hired(name) {
+			t.Errorf("%s confirmed a hire: %d %s", c.name, w.Code, w.Body.String())
+		}
+
+		// The window confirms the same proposal: it was not spent by the refusal.
+		if w := askWith(s, "POST", "/api/organisation/hire/"+id+"/confirm", here, `{"permanence":"permanent"}`, windowKey); w.Code != http.StatusOK || !hired(name) {
+			t.Errorf("the window could not confirm the hire: %d %s", w.Code, w.Body.String())
+		}
+
+		// Declining takes nothing on: open as before.
+		other := strconv.FormatInt(offer("other"+strconv.Itoa(i)), 10)
+
+		if w := askWith(s, "POST", "/api/organisation/hire/"+other+"/decline", c.from, `{}`, c.set); w.Code != http.StatusOK {
+			t.Errorf("%s could not decline a hire: %d %s", c.name, w.Code, w.Body.String())
+		}
+	}
+}

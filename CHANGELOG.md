@@ -53,8 +53,10 @@ whenever something visible changed.
   the machine under *What is on this machine*, the daily look for a new
   version, a suspended specialist, a skill that is off, and switching
   off, changing or removing a rule that stops an action or asks first.
-  Switching these off, and writing a new rule, stay open to a paired
-  device as before. A paired device may still tighten which files are
+  The same for what a specialist may use (a tool more, something taken
+  out of what is never theirs to do) and for confirming a hire.
+  Switching these off, narrowing them, and writing a new rule, stay open
+  to a paired device as before. A paired device may still tighten which files are
   asked about, and can no longer put back an exception you took away at
   the same moment. When something is refused on a paired device the page
   now says so in its own words, in English and Bulgarian: not from this

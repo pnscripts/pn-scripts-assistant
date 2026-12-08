@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/mail"
@@ -80,10 +81,18 @@ func TestTheMailScreenOnAStandInServer(t *testing.T) {
 	t.Cleanup(fake.Close)
 
 	fake.AddFolder("Junk", `\Junk`)
+	/*
+	 * Dated from now, not on a fixed day: the digest looks a day back (a
+	 * span over 31 days, as asked below, is read as 24 hours), so with the
+	 * dates written as 6 and 7 December 2026 this test passed until the
+	 * evening of the 7th and failed for good on the 8th.
+	 */
+	sent := func(ago time.Duration) string { return time.Now().Add(-ago).Format(time.RFC1123Z) }
+
 	fake.Add("INBOX", map[string]string{"From": "Office Supply <office@supply.example>", "Subject": "Invoice for December",
-		"Date": "Mon, 7 Dec 2026 09:12:00 +0200", "Message-ID": "<inv@supply.example>"}, "x")
+		"Date": sent(2 * time.Hour), "Message-ID": "<inv@supply.example>"}, "x")
 	fake.Add("INBOX", map[string]string{"From": "\"Bank\" <verify@bank-secure.example>", "Subject": "Confirm your account",
-		"Date": "Sun, 6 Dec 2026 22:41:00 +0200"}, "x")
+		"Date": sent(9 * time.Hour)}, "x")
 
 	account := mail.Account{Host: "127.0.0.1", Port: fakemail.Port(fake.IMAPAddr), User: "me@example.com", Password: "x",
 		SMTPHost: "127.0.0.1", SMTPPort: fakemail.Port(fake.SMTPAddr), Roots: fake.Roots}

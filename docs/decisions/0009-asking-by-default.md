@@ -284,6 +284,22 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
      softer in a person's words) and removing it are refused. A new rule,
      a proposal kept or declined, a rule switched on, and every change to
      an „винаги“ rule, a proposal or a rule that is off, as before.
+   - `POST /api/organisation/agents` for somebody already here (it is
+     written straight away): refused whole when it lets them do more
+     (`widensAgent`): back to work from suspended or retired, a tool their
+     list did not hold, something taken out of what is never theirs to do,
+     a capability more. Names are compared letter for letter, as
+     `tools.Listed` matches them, so a never rewritten in other letters is
+     a never taken out. The same lists sent back, a tool fewer, a never
+     more, suspending, and the title, brief, job and model, as before.
+     Somebody new is a proposal as before; anybody may make and decline
+     one.
+   - `POST /api/organisation/hire/{id}/confirm`: the yes that takes
+     somebody new on, with tools of their own, is refused; the proposal is
+     not spent by the refusal and the window confirms it.
+   The switches kept outside the settings file (a skill, a specialist, a
+   rule) are looked at and written under one lock (`Server.switching`),
+   for the reason the protection has one, below.
    Three things of decision 10, put right by the same review:
    - **The lock on the protection.** `/api/protection` read what was in
      force, judged the post and saved it in three steps. A device that
@@ -311,16 +327,19 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
      Permissions, protection, the habit suggestions, the settings, rules,
      skills, updates, the organisation and the team pages. The
      Permissions page also disables a tool's switch that is off on a
-     device.
+     device, and says a refusal beside the capability that was pressed,
+     kept by its name because any click on that screen draws the list
+     again.
    Looked at by the same review and left as they were, with why. None of
    them is a switch back on or a limit lowered; each does something or
    sets something up, and what the assistant then does is still asked as
    its tools ask. They are listed so the next decision has the list:
    - open to a program here without the key and to a device with every
      right: a new skill and the skill folders (`/api/skills`,
-     `/api/settings/skill-folders`), hiring a specialist and the units
-     (`/api/organisation/agents`, `/hire`, `/units`, `/import`), a
-     specialist's model (`/api/team/{name}`), goals and work on one,
+     `/api/settings/skill-folders`), proposing a hire, the units and
+     bringing in a classification (`/api/organisation/hire`, `/units`,
+     `/import`), a specialist's model (`/api/team/{name}`), goals and
+     work on one,
      tasks and resuming a parked one, the places it learns from, where
      copies go, model keys and which model answers, installing a part or
      software, starting a project, the mailbox and calendar servers, the

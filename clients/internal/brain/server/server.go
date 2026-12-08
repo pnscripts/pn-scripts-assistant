@@ -60,6 +60,16 @@ type Server struct {
 	// on this computer (desk.go).
 	desk *desk
 
+	/*
+	 * switching is held from the look at a switch to the write of it, for
+	 * the switches kept outside the settings file (a skill, a specialist,
+	 * a rule): whether a post widens is judged by what is in force, and a
+	 * post judged against one look and written after the window's own
+	 * write would put back on what the window had just switched off
+	 * (ADR 0009, decision 11; the same fault protect.Change closes).
+	 */
+	switching sync.Mutex
+
 	// answersKey seals the answers to whoever asks for a seal on this
 	// computer (Vouch, package vouch). Nil until the program gives it.
 	answersKey []byte

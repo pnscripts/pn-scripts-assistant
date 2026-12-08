@@ -101,6 +101,9 @@ func (s *Server) handleResetAgent(w http.ResponseWriter, r *http.Request) {
 
 	// A suspended one put back to what it shipped as works again: the
 	// window's own (resetWakes).
+	s.switching.Lock()
+	defer s.switching.Unlock()
+
 	if s.resetWakes(name) && !s.mayWiden(r) {
 		s.windowWidens(w, r)
 

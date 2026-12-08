@@ -51,11 +51,30 @@
         if (note) note.textContent = (err && err.refused) || '';
     }
 
-    // The same beside one capability, where the press was made.
-    function saidRefusedOn(item, err) {
+    /*
+     * The same beside one capability, where the press was made. Kept by
+     * the capability's name, because the list is drawn again by any click
+     * on this screen: said once and wiped by the same press, the switch
+     * would look as if nothing happened.
+     */
+    const refusedOn = new Map();
+
+    function saidRefusedOn(item, err, name) {
+        if (err && err.refused) refusedOn.set(name, err.refused);
+        else refusedOn.delete(name);
+
+        showRefusedOn(item, name);
+
+        // The press itself has the list drawn again (any click on this
+        // screen does), so by the time the answer is here the row that was
+        // pressed may be gone from the page: said on the one drawn since.
+        if (!item.isConnected && last) draw(last);
+    }
+
+    function showRefusedOn(item, name) {
         let note = item.querySelector('.permit-refused');
 
-        if (!(err && err.refused)) {
+        if (!refusedOn.has(name)) {
             if (note) note.remove();
 
             return;
@@ -65,10 +84,12 @@
             note = document.createElement('span');
             note.className = 'permit-note permit-refused';
             note.setAttribute('role', 'status');
-            item.appendChild(note);
+
+            // Under the capability's own words, not as one more column.
+            (item.querySelector('.permit-text') || item).appendChild(note);
         }
 
-        note.textContent = err.refused;
+        note.textContent = refusedOn.get(name);
     }
 
     /*
@@ -255,7 +276,12 @@
             (b.changes_something ? 1 : 0) - (a.changes_something ? 1 : 0)
             || a.name.localeCompare(b.name));
 
-        for (const c of order) host.appendChild(row(c));
+        for (const c of order) {
+            const item = row(c);
+
+            host.appendChild(item);
+            showRefusedOn(item, c.name);
+        }
 
         const summary = el('control-summary');
 
@@ -396,11 +422,11 @@
                 });
 
                 item.dataset.decision = choice.value;
-                saidRefusedOn(item, null);
+                saidRefusedOn(item, null, c.name);
             } catch (err) {
                 // Put it back rather than showing a decision that was not made.
                 choice.value = c.decision;
-                saidRefusedOn(item, err);
+                saidRefusedOn(item, err, c.name);
             }
         };
 
@@ -445,11 +471,12 @@
                 await post('/api/environment/off', { id: 'tool:' + c.name, off });
 
                 c.off = off;
+                refusedOn.delete(c.name);
                 load();
             } catch (err) {
                 box.checked = !off;
                 word.textContent = T('control.failed');
-                saidRefusedOn(item, err);
+                saidRefusedOn(item, err, c.name);
             } finally {
                 // On a device elsewhere what is off stays off: back on is
                 // the window's (narrow_only).

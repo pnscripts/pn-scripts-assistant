@@ -103,6 +103,9 @@ func (s *Server) handleSkillEnabled(w http.ResponseWriter, r *http.Request) {
 	 * loaded into the assistant's turns, and its person switched this one
 	 * off.
 	 */
+	s.switching.Lock()
+	defer s.switching.Unlock()
+
 	if body.On && !s.mayWiden(r) && s.skillIsOff(r.PathValue("name")) {
 		s.windowWidens(w, r)
 
