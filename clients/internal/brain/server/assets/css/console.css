@@ -10494,6 +10494,7 @@ html[data-theme],
 .prefs-mcard-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; min-height: 44px; }
 .prefs-mcard-name { font-weight: 600; font-size: 16px; }
 .prefs-mcard-line { font-size: 14px; color: var(--text-dim); }
+.prefs-mcard-line.is-bad { color: var(--danger); }
 .prefs-fit { font-size: 14px; font-weight: 600; }
 .prefs-fit.is-fits { color: var(--ok); }
 .prefs-fit.is-slow { color: var(--warn); }
@@ -10579,15 +10580,25 @@ html[data-theme],
 }
 
 /* How large everything is drawn, on this device (theme.js): the whole page
-   is enlarged, and what is sized by the window is divided back so that it
-   still fits the window. */
+   is enlarged. Only where the browser can enlarge it (zoom), so one that
+   cannot is left as it is. What is sized by the window itself is divided
+   back so that it still fits the window; the frame is fixed to the
+   window's edges and needs it on a phone's conversation screen only. Breakpoints are the window's own width, so
+   a window a little wider than a phone keeps the wide layout in less
+   room. */
 :root { --z: 1; }
-:root[data-text="large"] { --z: 1.1; zoom: 1.1; }
-:root[data-text="larger"] { --z: 1.2; zoom: 1.2; }
-:root[data-text="large"] .shell, :root[data-text="larger"] .shell { height: calc(100vh / var(--z)); }
 
-@supports (height: 100dvh) {
+@supports (zoom: 1) {
+    :root[data-text="large"] { --z: 1.1; zoom: 1.1; }
+    :root[data-text="larger"] { --z: 1.2; zoom: 1.2; }
+    :root[data-text] .pairing, :root[data-text] .agreement { min-height: calc(100vh / var(--z)); }
+    :root[data-text] .agreement-card { max-height: calc(100vh / var(--z) - 130px); }
+    :root[data-text] .naming-card { width: min(440px, calc(90vw / var(--z))); }
+    :root[data-text] .stage-hint { max-width: min(760px, calc(100vw / var(--z) - 32px)); }
+    :root[data-text] .stage { width: calc(100vw / var(--z)); height: calc(100vh / var(--z)); }
+
+    /* A phone's conversation screen is as tall as the window by itself. */
     @media (max-width: 760px) {
-        :root[data-text="large"] .shell, :root[data-text="larger"] .shell { height: calc(100dvh / var(--z)); }
+        :root[data-text] .shell.on-conversation { height: calc(100vh / var(--z)); height: calc(100dvh / var(--z)); }
     }
 }

@@ -2,6 +2,7 @@ package speech
 
 import (
 	"fmt"
+	"strconv"
 	"sync/atomic"
 )
 
@@ -69,4 +70,35 @@ func paceArgs() []string {
 // wordsAMinute is a system voice's words a minute at the pace asked for.
 func wordsAMinute(own int) int {
 	return int(float64(own)*Pace() + 0.5)
+}
+
+// espeakOwnWords is espeak's own pace, in words a minute.
+const espeakOwnWords = 175
+
+/*
+ * spdRate is speech-dispatcher's rate for the pace asked for, none at the
+ * voice's own. Its scale runs from -100 to 100 around the voice's own pace
+ * and is not a multiple; a hundred is taken as about twice as fast and
+ * minus a hundred as half, which is how its espeak module reads it, so the
+ * screen's three paces land near what they say.
+ */
+func spdRate() []string {
+	if !paced() {
+		return nil
+	}
+
+	rate := int((Pace() - 1) * 100)
+	if Pace() < 1 {
+		rate = int((Pace() - 1) * 200)
+	}
+
+	if rate > 100 {
+		rate = 100
+	}
+
+	if rate < -100 {
+		rate = -100
+	}
+
+	return []string{"-r", strconv.Itoa(rate)}
 }

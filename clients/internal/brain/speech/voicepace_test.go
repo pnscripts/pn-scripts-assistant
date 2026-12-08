@@ -68,3 +68,32 @@ func TestThePaceStaysWithinWhatIsUnderstood(t *testing.T) {
 		}
 	}
 }
+
+// Review of step 9: the pace did nothing for a system voice with no style
+// of its own and for speech-dispatcher, though the screen showed it chosen.
+func TestThePaceReachesTheSystemVoicesToo(t *testing.T) {
+	defer SetPace(1)
+
+	SetPace(1)
+
+	if got := spdRate(); got != nil {
+		t.Errorf("speech-dispatcher at the voice's own pace is told %v", got)
+	}
+
+	for pace, want := range map[float64]string{1.2: "-r 19", 0.9: "-r -19", 1.5: "-r 50", 0.7: "-r -60"} {
+		SetPace(pace)
+
+		got := strings.Join(spdRate(), " ")
+
+		// One either way: the arithmetic is in floating point.
+		if got != want && got != strings.Replace(want, "19", "20", 1) {
+			t.Errorf("speech-dispatcher at %v is told %q, want about %q", pace, got, want)
+		}
+	}
+
+	SetPace(1.2)
+
+	if got := wordsAMinute(espeakOwnWords); got != 210 {
+		t.Errorf("espeak's own voice, quicker, speaks %d words a minute", got)
+	}
+}

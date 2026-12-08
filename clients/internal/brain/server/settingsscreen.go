@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"sync"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/brain"
@@ -55,6 +56,14 @@ func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
 
 	screen.Phone = &phone
 
+	for i := range screen.Models {
+		c := &screen.Models[i]
+
+		if !c.Installed {
+			c.Pulling, c.PullFailed = s.pulls.state(c.Name)
+		}
+	}
+
 	if who.Known {
 		screen.Me = &brain.ThisDevice{ID: who.Device.ID, Name: who.Device.Name, Full: who.Device.Can == pair.Full}
 	}
@@ -69,4 +78,53 @@ func stamp(t time.Time) string {
 	}
 
 	return t.UTC().Format(time.RFC3339)
+}
+
+/*
+ * pulls are the model downloads this server started: which are under way
+ * and which did not finish. Before this a download that failed was only
+ * written to the log, and a screen that had shown it as coming had no way
+ * to learn otherwise (review of step 9).
+ */
+type pulls struct {
+	mu     sync.Mutex
+	coming map[string]bool
+	failed map[string]bool
+}
+
+// begin marks a download as under way; false when it already is.
+func (p *pulls) begin(name string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.coming[name] {
+		return false
+	}
+
+	if p.coming == nil {
+		p.coming, p.failed = map[string]bool{}, map[string]bool{}
+	}
+
+	p.coming[name] = true
+	delete(p.failed, name)
+
+	return true
+}
+
+func (p *pulls) end(name string, failed bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	delete(p.coming, name)
+
+	if failed {
+		p.failed[name] = true
+	}
+}
+
+func (p *pulls) state(name string) (coming, failed bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	return p.coming[name], p.failed[name]
 }

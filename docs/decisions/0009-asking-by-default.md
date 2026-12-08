@@ -402,7 +402,11 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
    (08.12.2026, interface 2.0 step 9, branch feat/ui-2-0-settings). The
    screen is read from `GET /api/preferences` (the window, a program here
    and any paired device, which is told which device it is and not given
-   the others; the pairing code is never there). Every control posts to a
+   the others; the pairing code is never there). A device that only asks
+   and reads now reads there how much is asked, the privacy mode and the
+   chosen profiles, which the pages of their own refuse it: they are what
+   its screen shows as set on the computer, and reading them changes
+   nothing. Every control posts to a
    route that was already decided, and a table in
    `server/settingsscreen_test.go` holds them one by one:
    - private mode off (`privacy` to research) and a company's model

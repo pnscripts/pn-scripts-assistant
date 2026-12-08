@@ -119,6 +119,27 @@ func TestTheSettingsScreenHasEveryWordAndElement(t *testing.T) {
 		}
 	}
 
+	/*
+	 * Review of step 9. The older form under Details holds privacy and the
+	 * wake word too and sends every field with each Save; it kept what it
+	 * showed once somebody had touched it. So a Save there, later, put back
+	 * what the switches above had changed since, private mode switched on
+	 * among it. Each side tells the other of a change (the walk presses
+	 * through it).
+	 */
+	older, _ := assets.ReadFile("assets/js/settings.js")
+
+	told := regexp.MustCompile(`window\.addEventListener\('pn-prefs-changed', \(\) => \{\s*touched = false;\s*load\(\);\s*\}\);`)
+	if !told.Match(older) {
+		t.Error("the older settings form is not refilled when the Settings screen changes a setting")
+	}
+
+	if !strings.Contains(string(older), `window.dispatchEvent(new CustomEvent('pn-settings-saved'))`) ||
+		!strings.Contains(string(script), `window.addEventListener('pn-settings-saved', () => load())`) ||
+		!strings.Contains(string(script), `window.dispatchEvent(new CustomEvent('pn-prefs-changed'))`) {
+		t.Error("the Settings screen and the older form do not tell each other of a change")
+	}
+
 	names := strings.Index(string(page)[start:end], `id="prefs-model-more"`)
 	for _, id := range []string{`id="models-list"`, `id="catalogue-list"`, `id="providers-list"`} {
 		at := strings.Index(string(page)[start:end], id)
@@ -159,8 +180,6 @@ const prefs = h('div', { class: 'prefs', id: 'prefs' });
 byId.prefs = prefs;
 const section = h('section', { class: 'view', 'data-view': 'models' }, prefs);
 for (const id of `+string(idsJSON)+`) { if (id === 'prefs') continue; const e = h(/^prefs-(models|devices|model-names)$/.test(id) ? 'ul' : (id === 'prefs-wake-form' ? 'form' : 'div'), { id }); byId[id] = e; prefs.appendChild(e); }
-byId['prefs-away'].appendChild(h('strong'));
-byId['prefs-away'].appendChild(h('span'));
 for (const level of ['ask', 'granted', 'important']) byId['prefs-asking'].appendChild(h('button', { 'data-asking': level }));
 for (const kind of ['woman', 'man', 'robot']) byId['prefs-kind'].appendChild(h('button', { 'data-kind': kind }));
 Object.defineProperty(El.prototype, 'className', { get() { return this.attrs.class || ''; }, set(v) { this.attrs.class = String(v); } });
@@ -176,6 +195,7 @@ const document = { body, documentElement: h('html'), readyState: 'complete', get
     querySelector: (s) => body.querySelector(s), querySelectorAll: (s) => body.querySelectorAll(s), createElement: (t) => h(t) };
 let here = true;
 let refuse = '';
+let down = false;
 const state = { privacy: 'private', asking: 'granted', pace: 1, kind: 'woman', wake: 'Асистент', inUse: 'llama3.2:3b',
     devices: [{ id: 'AB12', name: 'Pixel 8', full: true, paired: '2026-12-01T08:00:00Z', seen: '2026-12-01T08:41:00Z' }, { id: 'CD34', name: '', full: false }], me: null };
 const screen = () => ({
@@ -184,7 +204,7 @@ const screen = () => ({
     models: [
         { name: 'llama3.2:3b', kind: 'inuse', recommended: true, in_use: state.inUse === 'llama3.2:3b', installed: true, fit: 'fits', speed: 'quick', disk_gb: 2, needs_gb: 3 },
         { name: 'qwen2.5:3b', kind: 'light', in_use: state.inUse === 'qwen2.5:3b', installed: true, fit: 'fits', speed: 'quick', disk_gb: 1.9, needs_gb: 3 },
-        { name: 'qwen3:14b', kind: 'large', installed: false, fit: 'slow', speed: 'slow', needs_gb: 9.6 } ],
+        { name: 'qwen3:14b', kind: 'large', installed: false, fit: 'slow', speed: 'slow', needs_gb: 9.6, pulling: state.pull === 'coming', pull_failed: state.pull === 'failed' } ],
     privacy: { mode: state.privacy, private: state.privacy === 'private', cloud: state.privacy === 'open', services: 0 },
     asking: state.asking,
     voice: { wake_word: state.wake, kind: state.kind, language: 'bg', pace: state.pace, installed: true },
@@ -203,11 +223,12 @@ const fetch = async (url, init) => {
         if (url === '/api/settings') { if (b.privacy) state.privacy = b.privacy; if (b.voice_pace) state.pace = b.voice_pace; if (b.wake_word !== undefined) state.wake = b.wake_word; }
         if (url === '/api/permissions/freedom') state.asking = b.level;
         if (url === '/api/models/use') state.inUse = b.name;
+        if (url === '/api/models/pull') state.pull = 'coming';
         if (url === '/api/voice/sex') state.kind = b.sex;
         if (method === 'DELETE') state.devices = state.devices.filter((d) => '/api/paired/' + d.id !== url);
         return reply(200, {});
     }
-    if (url === '/api/preferences') return reply(200, screen());
+    if (url === '/api/preferences') { if (down) throw new Error('unreachable'); return reply(200, screen()); }
     return reply(404, {});
 };
 const bgWords = JSON.parse(fs.readFileSync(path.join(process.argv[2], 'words.json'), 'utf8'));
@@ -252,6 +273,25 @@ const shown = (id) => !byId[id].hidden;
     rows('prefs-models')[2].querySelector('button').click();
     await settle();
     out.pulling = rows('prefs-models')[2].textContent + ' / ' + byId['prefs-model-said'].textContent;
+    out.pullingButtons = rows('prefs-models')[2].querySelectorAll('button').length;
+    out.note = byId['prefs-model-note'].textContent;
+
+    // The download did not finish: said on the card, with the way to try again.
+    state.pull = 'failed';
+    await window.pnPrefs.load();
+    await settle();
+    out.pullFailed = rows('prefs-models')[2].textContent;
+    state.pull = '';
+
+    // The server does not answer: said, over what was read; and read again when it does.
+    down = true;
+    await window.pnPrefs.load();
+    await settle();
+    out.downSaid = shown('prefs-failed') && rows('prefs-models').length === 3;
+    down = false;
+    await window.pnPrefs.load();
+    await settle();
+    out.upAgain = !shown('prefs-failed');
 
     // Details: the names, and the older lists are told to load.
     byId['prefs-model-toggle'].click();
@@ -369,6 +409,9 @@ const shown = (id) => !byId[id].hidden;
 
 	var out struct {
 		Machine, Private, Cloud, Asking, AskingSub, Wake, Kind, Paces, Reach, Pulling, Names string
+		Note, PullFailed                                                                     string
+		PullingButtons                                                                       int
+		DownSaid, UpAgain                                                                    bool
 		CloudAsked, AfterCloud, PacesAfter, WakeForm, WakeAfter, OffAsks, Refused            string
 		AwayLook, Me, Left                                                                   string
 		Cards, CardButtons, Devices, CardsAfterUse, DevicesAfter, Went, Events, Posted       []string
@@ -388,7 +431,8 @@ const shown = (id) => !byId[id].hidden;
 		}
 	}
 
-	expect("the machine in words", out.Machine == "Този компютър: 16 GB памет, без видеокарта", out.Machine)
+	expect("the machine in words, with no card claimed absent", out.Machine == "Този компютър: 16 GB памет, не е засечена видеокарта в употреба", out.Machine)
+	expect("why a larger model is said slow", strings.HasPrefix(out.Note, "Видеокарта се вижда тук едва след като модел е отговорил на нея."), out.Note)
 	expect("the card in use", len(out.Cards) == 3 && out.Cards[0] == "ПрепоръчанПасва на този компютър● В употребаСкорост: бърз · 2,0 GB на диска", out.Cards)
 	expect("another light model", len(out.Cards) == 3 && out.Cards[1] == "Друг лек моделПасва на този компютърИзползвайСкорост: бърз · 1,9 GB на диска", out.Cards)
 	expect("a large model to download", len(out.Cards) == 3 && out.Cards[2] == "Голям моделЩе е бавен тукИзтеглиСкорост: бавен · иска около 9,6 GB памет", out.Cards)
@@ -400,21 +444,26 @@ const shown = (id) => !byId[id].hidden;
 	expect("the wake word", out.Wake == "„Асистент“", out.Wake)
 	expect("the voice", out.Kind == "woman=true man=false robot=false български", out.Kind)
 	expect("the paces", out.Paces == "0,9×=false 1,0×=true 1,2×=false", out.Paces)
-	expect("the devices", len(out.Devices) == 2 && strings.HasPrefix(out.Devices[0], "Pixel 8свързан · може и да одобрява · последно тук ") && strings.HasSuffix(out.Devices[0], "Изключи") &&
+	expect("the devices", len(out.Devices) == 2 && strings.HasPrefix(out.Devices[0], "Pixel 8свързан · може и да решава · последно тук ") && strings.HasSuffix(out.Devices[0], "Изключи") &&
 		out.Devices[1] == "Устройство без имесвързан · само пита и чете · още не се е свързвалИзключи", out.Devices)
 	expect("how far it is reached", out.Reach == "от свързаните устройства, само в домашната мрежа", out.Reach)
 	expect("the window sees its four cards", out.WindowShows, out.WindowShows)
 	expect("the other model is in use after Use", len(out.CardsAfterUse) == 3 && strings.Contains(out.CardsAfterUse[1], "● В употреба") && strings.Contains(out.CardsAfterUse[0], "Използвай"), out.CardsAfterUse)
-	expect("a download said", strings.Contains(out.Pulling, "изтегля се") && strings.Contains(out.Pulling, "Изтеглянето започна"), out.Pulling)
+	expect("a download said, and nothing more to press on its card", strings.Contains(out.Pulling, "изтегля се") && strings.Contains(out.Pulling, "Изтеглянето започна") && out.PullingButtons == 0,
+		[]any{out.Pulling, out.PullingButtons})
+	expect("a download that did not finish", strings.Contains(out.PullFailed, "Изтеглянето не завърши. Опитайте отново.") && strings.Contains(out.PullFailed, "Изтегли") && !strings.Contains(out.PullFailed, "изтегля се"), out.PullFailed)
+	expect("a server that does not answer is said, and read again", out.DownSaid && out.UpAgain, []bool{out.DownSaid, out.UpAgain})
 	expect("the names behind Details", out.NamesShown && strings.Contains(out.Names, "Препоръчан: llama3.2:3b") && strings.Contains(out.Names, "Голям модел: qwen3:14b"), out.Names)
-	expect("a company's model asked about before anything is posted", strings.HasPrefix(out.CloudAsked, "Когато това е включено, разговорът може да се изпраща"), out.CloudAsked)
+	expect("a company's model asked about before anything is posted", strings.HasPrefix(out.CloudAsked, "Когато това е включено, това, което питате, може да се изпраща на фирмата"), out.CloudAsked)
 	expect("after the yes", out.AfterCloud == "false true false", out.AfterCloud)
 	expect("the pace chosen", out.PacesAfter == "false false true", out.PacesAfter)
 	expect("the wake word's form", out.WakeForm == "true Асистент" && out.WakeAfter == "„Ада, Ada“ false", []string{out.WakeForm, out.WakeAfter})
 	expect("a device is asked about first", out.OffAsks == "true Да, изключи", out.OffAsks)
 	expect("the device taken away", len(out.DevicesAfter) == 1 && strings.HasPrefix(out.DevicesAfter[0], "Устройство без име"), out.DevicesAfter)
 	expect("the ways on", out.MoreShown && len(out.Went) == 2 && out.Went[0] == "reach" && out.Went[1] == "permissions", out.Went)
-	expect("the older cards are told to load", strings.Join(out.Events, " ") == "pn-prefs-models pn-prefs-more", out.Events)
+	events := strings.Join(out.Events, " ")
+	expect("the older cards are told to load, and of every change", strings.Contains(events, "pn-prefs-models") && strings.HasSuffix(events, "pn-prefs-more") &&
+		strings.Count(events, "pn-prefs-changed") == 10, out.Events)
 
 	wantPosts := []string{
 		`POST /api/models/use {"name":"qwen2.5:3b"}`,

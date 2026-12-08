@@ -347,6 +347,11 @@ func speakingAs(engine *Engine, text string) []string {
 		style := chosenStyle()
 
 		if style.Variant == "" {
+			// The engine's own voice, at the pace asked for (voicepace.go).
+			if paced() {
+				return []string{"-s", strconv.Itoa(wordsAMinute(espeakOwnWords))}
+			}
+
 			return nil
 		}
 
@@ -369,14 +374,14 @@ func speakingAs(engine *Engine, text string) []string {
 		 * while producing nothing at all.
 		 */
 		if named := spdVoice(espeakLanguage(text), preferredStyles()); named != "" {
-			return []string{"-y", named}
+			return append(spdRate(), "-y", named)
 		}
 
 		// Nothing matched. A voice type is coarser — female rather than a
 		// particular machine — and it is closer than the default. Of the kind
 		// chosen, though: "female1" whatever had been asked for was how a
 		// man's voice came out as a woman's here.
-		return []string{"-t", spdType(CurrentVoice().Sex)}
+		return append(spdRate(), "-t", spdType(CurrentVoice().Sex))
 	}
 
 	return nil

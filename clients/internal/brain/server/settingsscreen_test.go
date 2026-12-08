@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/config"
@@ -331,6 +333,8 @@ func TestAPairedDeviceTakesItselfAway(t *testing.T) {
 	s := plain(t, config.ReachNetwork)
 	s.Handler()
 
+	standInModels(t, s, "llama3.2:3b")
+
 	phone, asPhone := limitedDevice(t, s, "Pixel", "192.168.1.9")
 	other, asOther := limitedDevice(t, s, "Tablet", "192.168.1.11")
 
@@ -396,5 +400,201 @@ func TestNothingADeviceMayDoAwayWidens(t *testing.T) {
 		if !want[p] {
 			t.Errorf("%s is open to a device away and is not known to only take away", p)
 		}
+	}
+}
+
+/*
+ * Review of step 9. A graphics card is known only by what the program that
+ * runs models has on it at the moment it is asked, and it empties the card
+ * after a while with nothing asked. The screen then said "no graphics
+ * card", called the larger model in use slow and recommended a small one,
+ * until the next conversation loaded a model again. What was seen once in
+ * this run is kept.
+ */
+func TestAGraphicsCardSeenOnceIsNotForgotten(t *testing.T) {
+	s := plain(t, config.ReachHere)
+	s.Handler()
+
+	var loaded atomic.Bool
+
+	ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			w.Write([]byte(`{"models":[{"name":"qwen3:14b","size":9000000000},{"name":"llama3.2:3b","size":2000000000}]}`))
+		case "/api/ps":
+			if loaded.Load() {
+				w.Write([]byte(`{"models":[{"size_vram":12884901888}]}`))
+			} else {
+				w.Write([]byte(`{"models":[]}`))
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(ollama.Close)
+
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.OllamaURL = ollama.URL }); err != nil {
+		t.Fatal(err)
+	}
+
+	read := func() brain.SettingsScreen {
+		return screenOf(t, askWith(s, "GET", "/api/preferences", here, "", windowKey).Body.Bytes())
+	}
+
+	big := func(got brain.SettingsScreen) brain.ModelCard {
+		for _, c := range got.Models {
+			if c.Name == "qwen3:14b" {
+				return c
+			}
+		}
+
+		t.Fatalf("no card for the larger model: %+v", got.Models)
+
+		return brain.ModelCard{}
+	}
+
+	// Nothing loaded yet: no card is known, and that is all that is said.
+	if got := read(); got.Machine.Accelerated || got.Machine.CardGB != 0 || big(got).Fit != brain.FitsSlow {
+		t.Fatalf("before anything was loaded: %+v, %+v", got.Machine, big(got))
+	}
+
+	loaded.Store(true)
+
+	if got := read(); !got.Machine.Accelerated || got.Machine.CardGB != 12 || big(got).Fit != brain.FitsWell || !big(got).Recommended {
+		t.Fatalf("with a model on the card: %+v, %+v", got.Machine, big(got))
+	}
+
+	// The card is emptied again: what was seen is still known.
+	loaded.Store(false)
+
+	if got := read(); !got.Machine.Accelerated || got.Machine.CardGB != 12 || big(got).Fit != brain.FitsWell || !big(got).Recommended {
+		t.Errorf("after the card was emptied the screen forgot it: %+v, %+v", got.Machine, big(got))
+	}
+}
+
+/*
+ * Review of step 9. A download that failed was only written to the log,
+ * so a screen that showed it as coming showed that for good. The server
+ * says which downloads are under way and which did not finish, and a
+ * second press while one comes starts no second download.
+ */
+func TestADownloadIsSaidAsComingAndAsFailed(t *testing.T) {
+	s := plain(t, config.ReachHere)
+	s.Handler()
+
+	var asked atomic.Int32
+
+	release := make(chan struct{})
+
+	ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			w.Write([]byte(`{"models":[{"name":"llama3.2:3b","size":2000000000}]}`))
+		case "/api/ps":
+			w.Write([]byte(`{"models":[]}`))
+		case "/api/pull":
+			asked.Add(1)
+			<-release
+			w.Write([]byte(`{"error":"the connection was lost"}` + "\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(ollama.Close)
+
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.OllamaURL = ollama.URL }); err != nil {
+		t.Fatal(err)
+	}
+
+	offered := func() brain.ModelCard {
+		got := screenOf(t, askWith(s, "GET", "/api/preferences", here, "", windowKey).Body.Bytes())
+
+		for _, c := range got.Models {
+			if !c.Installed {
+				return c
+			}
+		}
+
+		t.Fatalf("nothing is offered to download: %+v", got.Models)
+
+		return brain.ModelCard{}
+	}
+
+	card := offered()
+	if card.Pulling || card.PullFailed {
+		t.Fatalf("before any download: %+v", card)
+	}
+
+	for i := 0; i < 2; i++ {
+		if w := askWith(s, "POST", "/api/models/pull", here, `{"name":"`+card.Name+`"}`, windowKey); w.Code != http.StatusOK {
+			t.Fatalf("pull: %d %s", w.Code, w.Body.String())
+		}
+	}
+
+	until := func(what string, ok func() bool) {
+		t.Helper()
+
+		for stop := time.Now().Add(5 * time.Second); time.Now().Before(stop); time.Sleep(10 * time.Millisecond) {
+			if ok() {
+				return
+			}
+		}
+
+		t.Fatalf("never: %s", what)
+	}
+
+	until("the download asked for", func() bool { return asked.Load() >= 1 })
+
+	if c := offered(); !c.Pulling || c.PullFailed {
+		t.Errorf("while it comes: %+v", c)
+	}
+
+	close(release)
+
+	until("the failure said", func() bool { c := offered(); return !c.Pulling && c.PullFailed })
+
+	if n := asked.Load(); n != 1 {
+		t.Errorf("two presses started %d downloads", n)
+	}
+
+	// Trying again is a new download, and the failure is no longer said while it comes.
+	release = make(chan struct{})
+	defer close(release)
+
+	askWith(s, "POST", "/api/models/pull", here, `{"name":"`+card.Name+`"}`, windowKey)
+
+	until("the second try under way", func() bool { c := offered(); return c.Pulling && !c.PullFailed })
+}
+
+// Review of step 9: a program that runs models and never answers must not
+// keep the Settings screen waiting.
+func TestTheSettingsScreenDoesNotWaitForAProgramThatHangs(t *testing.T) {
+	s := plain(t, config.ReachHere)
+	s.Handler()
+
+	hang := make(chan struct{})
+
+	ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-hang }))
+	t.Cleanup(func() { close(hang); ollama.Close() })
+
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.OllamaURL = ollama.URL }); err != nil {
+		t.Fatal(err)
+	}
+
+	// The first look of a run also asks once which models there are to
+	// choose its own (five seconds at most, at the start of the real
+	// program); every look after it waits no longer than the screen's own
+	// limit.
+	askWith(s, "GET", "/api/preferences", here, "", windowKey)
+
+	began := time.Now()
+	got := screenOf(t, askWith(s, "GET", "/api/preferences", here, "", windowKey).Body.Bytes())
+
+	if took := time.Since(began); took > brain.HowLongTheModelsAreAskedFor+2*time.Second {
+		t.Errorf("the screen waited %s", took)
+	}
+
+	if !got.ModelsStopped || got.Phone == nil {
+		t.Errorf("with a program that hangs: stopped %v, phone %+v", got.ModelsStopped, got.Phone)
 	}
 }

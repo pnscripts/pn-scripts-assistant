@@ -15,8 +15,10 @@ whenever something visible changed.
   cards instead of a list of names: the recommended model for this
   computer, the one in use, another light one and a larger one, each with
   whether it fits this computer, how quick it will be and how large it is,
-  and one thing to press (Use, Download). The names and the older lists of
-  models are behind Details. *Appearance* chooses the theme, the language
+  and one thing to press (Use, Download). A graphics card is known only
+  once a model has answered on it, and the screen says so until then. A
+  download that does not finish is said on its card. The names and the
+  older lists of models are behind Details. *Appearance* chooses the theme, the language
   of the page and the size of everything on it, each kept on the device it
   is chosen on. *Privacy* is two switches (private mode; a company's model,
   asked about once more before it is allowed) and *When to ask you*.

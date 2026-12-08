@@ -4,6 +4,8 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/catalogue"
 	"pn-scripts-assistant/internal/brain/config"
@@ -63,12 +65,52 @@ type SettingsScreen struct {
 	Me    *ThisDevice `json:"me,omitempty"`
 }
 
-// MachineWords is this computer as the model cards judge it.
+/*
+ * MachineWords is this computer as the model cards judge it.
+ *
+ * A graphics card is known only by what the program that runs models was
+ * seen to put on it (models.WhatItCanRun): with nothing loaded, nothing is
+ * measured. So the most it was seen to hold since the assistant started is
+ * what the cards are judged by (Brain.powerSeen), and while none was seen
+ * the screen says so instead of saying there is none.
+ */
 type MachineWords struct {
 	MemoryGB    int  `json:"memory_gb"`
 	CardGB      int  `json:"card_gb"`
 	Accelerated bool `json:"accelerated"`
 }
+
+// seenPower is the most a graphics card was seen to hold in this run.
+type seenPower struct {
+	mu   sync.Mutex
+	most models.Power
+}
+
+// MostSeen is now, or what was seen before when that held more on the card.
+func MostSeen(before, now models.Power) models.Power {
+	if before.VRAMBytes > now.VRAMBytes {
+		now.VRAMBytes, now.Accelerated = before.VRAMBytes, before.Accelerated
+	}
+
+	return now
+}
+
+// powerSeen is this computer as it is now, with the most its graphics card
+// was seen to hold since the assistant started.
+func (b *Brain) powerSeen(ctx context.Context, client *models.Client) models.Power {
+	now := models.WhatItCanRun(ctx, client)
+
+	b.seen.mu.Lock()
+	defer b.seen.mu.Unlock()
+
+	b.seen.most = MostSeen(b.seen.most, now)
+
+	return b.seen.most
+}
+
+// HowLongTheModelsAreAskedFor is how long the Settings screen waits for the
+// program that runs models: one that hangs must not hang the screen.
+const HowLongTheModelsAreAskedFor = 4 * time.Second
 
 // What a model card is, one word each.
 const (
@@ -76,6 +118,7 @@ const (
 	CardRecommended = "recommended" // the one this computer is best served by
 	CardLight       = "light"       // another that fits comfortably
 	CardLarge       = "large"       // a larger one, slower here
+	CardOther       = "other"       // one whose size is not known: nothing is said of it
 )
 
 // Whether a model fits this computer.
@@ -106,6 +149,11 @@ type ModelCard struct {
 	// estimate of the memory it wants while it answers.
 	DiskGB  float64 `json:"disk_gb,omitempty"`
 	NeedsGB float64 `json:"needs_gb,omitempty"`
+
+	// Pulling: it is being downloaded now. PullFailed: the last download
+	// of it did not finish (the server's, it starts them).
+	Pulling    bool `json:"pulling,omitempty"`
+	PullFailed bool `json:"pull_failed,omitempty"`
 }
 
 // PrivacyWords is the privacy mode as the screen's two switches.
@@ -173,11 +221,15 @@ var VoicePaces = []float64{0.9, 1, 1.2}
 func (b *Brain) SettingsNow(ctx context.Context) SettingsScreen {
 	cfg := b.Settings()
 	client := models.New(cfg.OllamaURL)
-	power := models.WhatItCanRun(ctx, client)
+
+	asked, cancel := context.WithTimeout(ctx, HowLongTheModelsAreAskedFor)
+	defer cancel()
+
+	power := b.powerSeen(asked, client)
 
 	s := SettingsScreen{
 		Machine: machineWords(power),
-		Talk:    b.modelsPerTask(ctx, false)[0],
+		Talk:    b.modelsPerTask(asked, false)[0],
 		Privacy: privacyWords(cfg),
 		Asking:  string(b.Freedom()),
 		Voice:   voiceWords(cfg),
@@ -194,7 +246,7 @@ func (b *Brain) SettingsNow(ctx context.Context) SettingsScreen {
 		s.Profiles = []ProfileName{{Key: profiles.All}}
 	}
 
-	installed, err := client.List(ctx)
+	installed, err := client.List(asked)
 	if err != nil {
 		s.ModelsStopped = true
 
@@ -358,7 +410,11 @@ func ModelCards(installed []models.Model, inUse string, order []string, power mo
 		if !shown[name] {
 			c := card(name, CardLight)
 
-			if c.Fit != FitsWell {
+			switch c.Fit {
+			case FitsWell:
+			case "":
+				c.Kind = CardOther
+			default:
 				c.Kind = CardLarge
 			}
 
@@ -369,6 +425,10 @@ func ModelCards(installed []models.Model, inUse string, order []string, power mo
 	sort.SliceStable(rest, func(i, j int) bool {
 		if (rest[i].Kind == CardLight) != (rest[j].Kind == CardLight) {
 			return rest[i].Kind == CardLight
+		}
+
+		if (rest[i].Kind == CardOther) != (rest[j].Kind == CardOther) {
+			return rest[j].Kind == CardOther
 		}
 
 		return rest[i].NeedsGB < rest[j].NeedsGB

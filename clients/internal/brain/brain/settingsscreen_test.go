@@ -162,3 +162,45 @@ func TestPrivacyAsTwoSwitches(t *testing.T) {
 		t.Errorf("two keys, %d services", n)
 	}
 }
+
+// Review of step 9: an installed model of unknown size was titled "a large
+// model", which claims what nobody knows.
+func TestAnotherModelOfUnknownSizeIsNotCalledLarge(t *testing.T) {
+	power := models.Power{Cores: 8, RAMBytes: 16 * gib}
+
+	cards := ModelCards([]models.Model{{Name: "llama3.2:3b", Bytes: 2_000_000_000}, {Name: "mystery:latest"}}, "llama3.2:3b", nil, power)
+
+	c, shown := cardNamed(cards, "mystery:latest")
+	if !shown || c.Kind != CardOther || c.Fit != "" {
+		t.Errorf("another model of unknown size: %+v (shown %v)", c, shown)
+	}
+}
+
+// What a graphics card was seen to hold is kept when it is emptied, and
+// replaced when it is seen to hold more.
+func TestTheMostAGraphicsCardWasSeenToHold(t *testing.T) {
+	none := models.Power{Cores: 8, RAMBytes: 32 * gib}
+	some := models.Power{Cores: 8, RAMBytes: 32 * gib, Accelerated: true, VRAMBytes: 6 * gib}
+	more := models.Power{Cores: 8, RAMBytes: 32 * gib, Accelerated: true, VRAMBytes: 12 * gib}
+
+	if got := MostSeen(none, none); got.Accelerated || got.VRAMBytes != 0 {
+		t.Errorf("never seen: %+v", got)
+	}
+
+	if got := MostSeen(some, none); !got.Accelerated || got.VRAMBytes != 6*gib {
+		t.Errorf("emptied: %+v", got)
+	}
+
+	if got := MostSeen(some, more); got.VRAMBytes != 12*gib {
+		t.Errorf("seen to hold more: %+v", got)
+	}
+
+	if got := MostSeen(more, some); got.VRAMBytes != 12*gib {
+		t.Errorf("holding less now: %+v", got)
+	}
+
+	// The memory is as it is now, not as it was.
+	if got := MostSeen(models.Power{RAMBytes: 8 * gib, Accelerated: true, VRAMBytes: gib}, none); got.RAMBytes != 32*gib {
+		t.Errorf("memory: %+v", got)
+	}
+}

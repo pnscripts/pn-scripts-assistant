@@ -30,11 +30,9 @@
     let data = null;
     let failed = false;
     let pullTimer = null;
-    let pullLooks = 0;
 
     // What is open on the page, kept while it is drawn again.
     const open = { names: false, more: false, wake: false, cloud: false, me: false, off: '' };
-    const pulling = {};
 
     // The line it says to be heard, in the voice's own language.
     const SAMPLE = { bg: 'Здравейте. Така звучи гласът ми.', en: window.pnEnglish ? window.pnEnglish('prefs.sample') : '' };
@@ -94,7 +92,11 @@
 
         if (!res.ok) {
             const refusal = window.pnDesk && window.pnDesk.refusedSaying ? window.pnDesk.refusedSaying(res.status, out) : '';
-            const err = new Error(refusal || (res.status === 403 ? T('prefs.atComputer') : ((out && out.error) || String(res.status))));
+
+            // The server's own sentence is English: said as it is on an
+            // English page, and as "not done" in the page's words otherwise.
+            const own = !bg() && out && out.error ? out.error : T('prefs.notDone');
+            const err = new Error(refusal || (res.status === 403 ? T('prefs.atComputer') : own));
 
             err.status = res.status;
 
@@ -113,6 +115,10 @@
 
             await load();
 
+            // The older form under Details holds some of the same settings:
+            // it is told, so it does not save back what it showed before.
+            window.dispatchEvent(new CustomEvent('pn-prefs-changed'));
+
             return out;
         } catch (err) {
             await load();
@@ -125,15 +131,15 @@
     /* ---------- the model ---------- */
 
     function machineWords(m) {
-        const card = m.accelerated && m.card_gb > 0 ? T('prefs.machineCard', { n: m.card_gb }) : T('prefs.machineNoCard');
+        if (m.accelerated && m.card_gb > 0) return T('prefs.machine', { n: m.memory_gb, card: T('prefs.machineCard', { n: m.card_gb }) });
 
-        return T('prefs.machine', { n: m.memory_gb, card });
+        return T('prefs.machineNoCard', { n: m.memory_gb });
     }
 
     function cardTitle(c) {
         if (c.recommended) return T('prefs.m.recommended');
 
-        return T({ inuse: 'prefs.m.yours', light: 'prefs.m.light', large: 'prefs.m.large' }[c.kind] || 'prefs.m.light');
+        return T({ inuse: 'prefs.m.current', light: 'prefs.m.light', large: 'prefs.m.large' }[c.kind] || 'prefs.m.other');
     }
 
     function cardLine(c) {
@@ -160,6 +166,9 @@
         else if (talk.where === 'blocked') note = T('prefs.m.blocked', { service: talk.service || '' });
         if (data.models_stopped) note = T('prefs.m.stopped');
 
+        // A graphics card is known only once a model was seen on it.
+        if (!note && !(data.machine || {}).accelerated && (data.models || []).some((c) => c.fit === 'slow')) note = T('prefs.m.cardNote');
+
         const noteAt = el('prefs-model-note');
 
         noteAt.textContent = note;
@@ -177,18 +186,21 @@
 
             if (c.in_use) {
                 top.appendChild(node('span', 'prefs-inuse', T('prefs.m.inUse')));
-            } else if (window_ && pulling[c.name] && !c.installed) {
+            } else if (c.pulling) {
                 top.appendChild(node('span', 'prefs-pulling', T('prefs.m.pulling')));
             } else if (window_ && c.installed) {
                 top.appendChild(button(T('prefs.m.use'), '', () => change('prefs-model-said', '/api/models/use', { name: c.name })));
             } else if (window_ && c.fit !== 'toobig') {
-                top.appendChild(button(T('prefs.m.get'), 'day-btn-main', () => pull(c)));
+                const get = button(T('prefs.m.get'), 'day-btn-main', () => { get.disabled = true; pull(c); });
+
+                top.appendChild(get);
             }
 
             li.appendChild(top);
 
             const line = cardLine(c);
             if (line) li.appendChild(node('span', 'prefs-mcard-line', line));
+            if (c.pull_failed && !c.pulling) li.appendChild(node('span', 'prefs-mcard-line is-bad', T('prefs.m.pullFailed')));
 
             list.appendChild(li);
         }
@@ -207,7 +219,8 @@
         el('prefs-model-toggle').textContent = T(open.names ? 'prefs.detailsHide' : 'prefs.details');
     }
 
-    // A download is long: it is looked for again while this screen is open.
+    // A download is long: it is looked for again while this screen is open,
+    // and the server says when it is here or did not finish.
     async function pull(c) {
         say('prefs-model-said', '');
 
@@ -215,35 +228,33 @@
             await send('/api/models/pull', { name: c.name });
         } catch (err) {
             say('prefs-model-said', err.message, true);
+            draw();
 
             return;
         }
 
-        pulling[c.name] = true;
-        pullLooks = 0;
-        draw();
+        await load();
         say('prefs-model-said', T('prefs.m.pullSaid'));
-        watchPull();
+    }
+
+    function coming() {
+        return ((data && data.models) || []).some((c) => c.pulling);
     }
 
     function watchPull() {
-        if (pullTimer) return;
+        if (pullTimer || !coming()) return;
 
         pullTimer = setTimeout(async () => {
             pullTimer = null;
-            pullLooks += 1;
 
             const view = el('prefs') && el('prefs').closest('section.view');
 
-            if (view && !view.hidden && !document.hidden) await load();
+            // Not looked for while nobody looks: opening the screen reads it.
+            if (!view || view.hidden || document.hidden) return;
 
-            for (const c of (data && data.models) || []) {
-                if (c.installed) delete pulling[c.name];
-            }
+            await load();
 
-            // Half an hour of looking, then it is found when the screen is opened.
-            if (Object.keys(pulling).length && pullLooks < 360) watchPull();
-            else if (!Object.keys(pulling).length) { say('prefs-model-said', ''); draw(); }
+            if (!coming()) say('prefs-model-said', '');
         }, 5000);
     }
 
@@ -474,16 +485,10 @@
         el('prefs-computer').hidden = window_ || !data;
         el('prefs-me').hidden = true;
 
-        if (!data) {
-            if (failed) {
-                el('prefs-away').hidden = false;
-                el('prefs-away').querySelector('span').textContent = T('prefs.failed');
-            }
+        // What could not be read is said, also over what was read before.
+        el('prefs-failed').hidden = !failed;
 
-            return;
-        }
-
-        if (!window_) el('prefs-away').querySelector('span').textContent = T('prefs.awayText');
+        if (!data) return;
 
         drawModels();
 
@@ -509,9 +514,13 @@
             return loading;
         }
 
-        loading = look();
-        await loading;
-        loading = null;
+        // Whatever a look meets, the next one is not kept waiting on it.
+        try {
+            loading = look();
+            await loading;
+        } finally {
+            loading = null;
+        }
 
         if (again) {
             again = false;
@@ -520,8 +529,12 @@
     }
 
     async function look() {
+        // A server that does not answer is given up on, not waited for.
+        const stop = typeof AbortController === 'function' ? new AbortController() : null;
+        const giveUp = stop ? setTimeout(() => stop.abort(), 15000) : null;
+
         try {
-            const res = await fetch('/api/preferences', { headers: { Accept: 'application/json' } });
+            const res = await fetch('/api/preferences', { headers: { Accept: 'application/json' }, signal: stop ? stop.signal : undefined });
 
             if (!res.ok) throw new Error(String(res.status));
 
@@ -531,9 +544,17 @@
             failed = false;
         } catch (err) {
             failed = true;
+        } finally {
+            if (giveUp) clearTimeout(giveUp);
         }
 
-        draw();
+        try {
+            draw();
+        } catch (err) {
+            failed = true;
+        }
+
+        watchPull();
     }
 
     function setPrivacy(mode) {
@@ -546,7 +567,7 @@
         if (!el('prefs')) return;
 
         for (const item of document.querySelectorAll('[data-view="models"]')) {
-            if (item.tagName === 'BUTTON') item.addEventListener('click', () => load());
+            if (item.tagName === 'BUTTON') item.addEventListener('click', () => { open.off = ''; open.cloud = false; open.me = false; load(); });
         }
 
         el('prefs-model-toggle').addEventListener('click', () => {
@@ -561,11 +582,13 @@
             if (open.more) window.dispatchEvent(new CustomEvent('pn-prefs-more'));
         });
 
-        el('prefs-private').addEventListener('click', () => setPrivacy(data && data.privacy.private ? 'research' : 'private'));
+        el('prefs-private').addEventListener('click', () => { if (data) setPrivacy((data.privacy || {}).private ? 'research' : 'private'); });
 
         // A company's model: asked once more before the conversation may leave.
         el('prefs-cloud').addEventListener('click', () => {
-            if (data && data.privacy.cloud) {
+            if (!data) return;
+
+            if ((data.privacy || {}).cloud) {
                 setPrivacy('research');
 
                 return;
@@ -585,7 +608,7 @@
 
         el('prefs-wake-change').addEventListener('click', () => {
             open.wake = !open.wake;
-            el('prefs-wake-input').value = (data && data.voice.wake_word) || '';
+            el('prefs-wake-input').value = (data && (data.voice || {}).wake_word) || '';
             draw();
             if (open.wake && el('prefs-wake-input').focus) el('prefs-wake-input').focus();
         });
@@ -610,6 +633,9 @@
 
         window.addEventListener('pn-language', draw);
         window.addEventListener('pn-profiles', () => { if (data) load(); });
+
+        // The older form under Details saved: what it changed is read again.
+        window.addEventListener('pn-settings-saved', () => load());
 
         load();
     }

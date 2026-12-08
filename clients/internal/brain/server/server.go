@@ -48,6 +48,10 @@ import (
 
 // Server serves the interface and the API.
 type Server struct {
+	// pulls are the model downloads started here: under way, or failed
+	// (settingsscreen.go).
+	pulls pulls
+
 	// outsidePace counts the questions other programs asked this minute
 	// (outside.go).
 	outsidePace otherprograms.Pace
@@ -2322,16 +2326,29 @@ func (s *Server) handleModelPull(w http.ResponseWriter, r *http.Request) {
 
 	// Detached from the request: a download of several gigabytes outlives any
 	// sensible HTTP timeout, and the page follows it on the progress line.
+	// One download of a model at a time: a second press while it comes
+	// is answered as begun, and starts nothing.
+	if !s.pulls.begin(body.Name) {
+		ok(w, map[string]any{"started": body.Name})
+
+		return
+	}
+
 	go func() {
 		defer progress.Done()
 
-		client := models.New(s.brain.Cfg.OllamaURL)
+		client := models.New(s.brain.Settings().OllamaURL)
 
-		if err := client.Pull(context.Background(), body.Name, func(note string) {
+		err := client.Pull(context.Background(), body.Name, func(note string) {
 			progress.Set("model", note)
-		}); err != nil {
+		})
+		if err != nil {
 			s.log.Warn("could not pull a model", "model", body.Name, "error", err)
 		}
+
+		// Kept, so the Settings screen can say a download did not finish
+		// instead of showing it as coming for good.
+		s.pulls.end(body.Name, err != nil)
 	}()
 
 	ok(w, map[string]any{"started": body.Name})
