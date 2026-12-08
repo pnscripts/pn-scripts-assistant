@@ -45,7 +45,11 @@ func TestAChangeWaitsForTheOneBeforeItAndSeesWhatItLeft(t *testing.T) {
 	}
 
 	// The second sends the exceptions back as it believes they stand.
+	secondDone := make(chan struct{})
+
 	go func() {
+		defer close(secondDone)
+
 		Change(root, func(now Choices) (Choices, error) {
 			second <- now.Allowed
 
@@ -71,6 +75,15 @@ func TestAChangeWaitsForTheOneBeforeItAndSeesWhatItLeft(t *testing.T) {
 	}
 
 	<-first
+
+	// And the second has saved: it was only waited for until it looked,
+	// so its save could land in the test after this one and put what is
+	// in force there back to nothing (seen once in CI, 08.12.2026).
+	select {
+	case <-secondDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the second change never ended")
+	}
 
 	if now := InForce().Allowed; len(now) != 0 {
 		t.Errorf("in force after both: %v", now)
