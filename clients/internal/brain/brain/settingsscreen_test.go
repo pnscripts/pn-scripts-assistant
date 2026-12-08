@@ -204,3 +204,55 @@ func TestTheMostAGraphicsCardWasSeenToHold(t *testing.T) {
 		t.Errorf("memory: %+v", got)
 	}
 }
+
+/*
+ * Review of step 9, second pass. What a graphics card was seen to hold is
+ * a lower bound on the card: a model larger than that is not known to be
+ * slow, so nothing is said about its speed; and what is recommended is
+ * never something said not to fit or to be slow.
+ */
+func TestALargerModelThanTheCardWasSeenToHoldIsNotCalledSlow(t *testing.T) {
+	// A 3b model was seen on the card (3 GB); the card itself may be 24 GB.
+	power := models.Power{Cores: 8, RAMBytes: 32 * gib, Accelerated: true, VRAMBytes: 3 * gib}
+	order, _, _ := llm.ForMachine(string(power.Tier()))
+
+	cards := ModelCards([]models.Model{{Name: "qwen3:14b", Bytes: 9_000_000_000}, {Name: "llama3.2:3b", Bytes: 2_000_000_000}}, "qwen3:14b", order, power)
+
+	big, _ := cardNamed(cards, "qwen3:14b")
+	if big.Fit != "" || big.Speed != "" || !big.Unsure || !big.InUse {
+		t.Errorf("the model in use, larger than what the card was seen to hold: %+v", big)
+	}
+
+	// It is what the program itself chose here, and nothing says it is slow.
+	if !big.Recommended {
+		t.Errorf("the program's own choice is not the recommended one: %+v", cards)
+	}
+
+	small, _ := cardNamed(cards, "llama3.2:3b")
+	if small.Fit != FitsWell || small.Unsure {
+		t.Errorf("the small model: %+v", small)
+	}
+}
+
+func TestNothingIsRecommendedThatIsSaidNotToFitOrToBeSlow(t *testing.T) {
+	for name, power := range map[string]models.Power{
+		"a large card seen full, little memory": {Cores: 8, RAMBytes: 16 * gib, Accelerated: true, VRAMBytes: 16 * gib},
+		"a small card":                          {Cores: 8, RAMBytes: 16 * gib, Accelerated: true, VRAMBytes: 2 * gib},
+		"no card, little memory":                {Cores: 4, RAMBytes: 4 * gib},
+		"no card":                               {Cores: 8, RAMBytes: 16 * gib},
+	} {
+		order, _, _ := llm.ForMachine(string(power.Tier()))
+
+		for _, installed := range [][]models.Model{nil, {{Name: "qwen3:32b", Bytes: 20_000_000_000}}, {{Name: "llama3.2:3b", Bytes: 2_000_000_000}}} {
+			for _, c := range ModelCards(installed, "", order, power) {
+				if c.Recommended && (c.Fit == FitsNot || c.Fit == FitsSlow) {
+					t.Errorf("%s, %d installed: recommended and %s: %+v", name, len(installed), c.Fit, c)
+				}
+
+				if c.Recommended && !c.Installed && c.Fit != FitsWell {
+					t.Errorf("%s: recommended to download without being known to fit: %+v", name, c)
+				}
+			}
+		}
+	}
+}

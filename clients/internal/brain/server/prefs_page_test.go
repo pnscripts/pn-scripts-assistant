@@ -49,7 +49,7 @@ func TestTheSettingsScreenHasEveryWordAndElement(t *testing.T) {
 	}
 
 	// Keys the script puts together.
-	for _, k := range []string{"prefs.m.quick", "prefs.m.steady", "prefs.m.slow", "prefs.m.fit.fits", "prefs.m.fit.slow", "prefs.m.fit.toobig",
+	for _, k := range []string{"prefs.m.unsure", "prefs.m.cardSeen", "prefs.noKind", "prefs.m.quick", "prefs.m.steady", "prefs.m.slow", "prefs.m.fit.fits", "prefs.m.fit.slow", "prefs.m.fit.toobig",
 		"means.ask", "means.granted", "means.important", "freedom.ask", "freedom.granted", "freedom.important", "freedom.everything"} {
 		keys[k] = true
 	}
@@ -140,6 +140,23 @@ func TestTheSettingsScreenHasEveryWordAndElement(t *testing.T) {
 		t.Error("the Settings screen and the older form do not tell each other of a change")
 	}
 
+	/*
+	 * Review of step 9, second pass. The size of everything: what is sized
+	 * by the window is divided back only at a larger size. Written for
+	 * every size, the rule for the terms' card outranked the phone's own
+	 * (no height of its own there) and capped it for everybody.
+	 */
+	css, _ := assets.ReadFile("assets/css/console.css")
+
+	if regexp.MustCompile(`:root\[data-text\] `).Match(css) {
+		t.Error("a rule holds at every text size: it must name the larger sizes")
+	}
+
+	if !strings.Contains(string(css), "@supports (zoom: 1)") ||
+		!regexp.MustCompile(`(?s)@media \(max-width: 560px\) \{\s*:root:is\(\[data-text="large"\], \[data-text="larger"\]\) \.agreement-card \{ max-height: none; \}`).Match(css) {
+		t.Error("the terms on a phone get a height of their own at a larger size, or the size is set where it cannot be drawn")
+	}
+
 	names := strings.Index(string(page)[start:end], `id="prefs-model-more"`)
 	for _, id := range []string{`id="models-list"`, `id="catalogue-list"`, `id="providers-list"`} {
 		at := strings.Index(string(page)[start:end], id)
@@ -196,6 +213,8 @@ const document = { body, documentElement: h('html'), readyState: 'complete', get
 let here = true;
 let refuse = '';
 let down = false;
+let failAtOnce = false;
+let unsure = false;
 const state = { privacy: 'private', asking: 'granted', pace: 1, kind: 'woman', wake: 'Асистент', inUse: 'llama3.2:3b',
     devices: [{ id: 'AB12', name: 'Pixel 8', full: true, paired: '2026-12-01T08:00:00Z', seen: '2026-12-01T08:41:00Z' }, { id: 'CD34', name: '', full: false }], me: null };
 const screen = () => ({
@@ -223,12 +242,17 @@ const fetch = async (url, init) => {
         if (url === '/api/settings') { if (b.privacy) state.privacy = b.privacy; if (b.voice_pace) state.pace = b.voice_pace; if (b.wake_word !== undefined) state.wake = b.wake_word; }
         if (url === '/api/permissions/freedom') state.asking = b.level;
         if (url === '/api/models/use') state.inUse = b.name;
-        if (url === '/api/models/pull') state.pull = 'coming';
+        if (url === '/api/models/pull') state.pull = failAtOnce ? 'failed' : 'coming';
         if (url === '/api/voice/sex') state.kind = b.sex;
         if (method === 'DELETE') state.devices = state.devices.filter((d) => '/api/paired/' + d.id !== url);
         return reply(200, {});
     }
-    if (url === '/api/preferences') { if (down) throw new Error('unreachable'); return reply(200, screen()); }
+    if (url === '/api/preferences') {
+        if (down) throw new Error('unreachable');
+        const v = screen();
+        if (unsure) { v.machine = { memory_gb: 32, card_gb: 3, accelerated: true }; v.models[2] = { name: 'qwen3:14b', kind: 'large', installed: false, unsure: true, needs_gb: 9.6 }; }
+        return reply(200, v);
+    }
     return reply(404, {});
 };
 const bgWords = JSON.parse(fs.readFileSync(path.join(process.argv[2], 'words.json'), 'utf8'));
@@ -282,6 +306,24 @@ const shown = (id) => !byId[id].hidden;
     await settle();
     out.pullFailed = rows('prefs-models')[2].textContent;
     state.pull = '';
+
+    // A download that fails at once is not also said to have begun.
+    byId['prefs-model-said'].textContent = '';
+    failAtOnce = true;
+    rows('prefs-models')[2].querySelector('button').click();
+    await settle();
+    out.failedAtOnce = rows('prefs-models')[2].textContent + ' / ' + byId['prefs-model-said'].textContent;
+    failAtOnce = false;
+    state.pull = '';
+
+    // A model larger than the card was seen to hold: nothing said of its speed.
+    unsure = true;
+    await window.pnPrefs.load();
+    await settle();
+    out.unsure = rows('prefs-models')[2].textContent + ' / ' + byId['prefs-model-note'].textContent;
+    unsure = false;
+    await window.pnPrefs.load();
+    await settle();
 
     // The server does not answer: said, over what was read; and read again when it does.
     down = true;
@@ -409,7 +451,7 @@ const shown = (id) => !byId[id].hidden;
 
 	var out struct {
 		Machine, Private, Cloud, Asking, AskingSub, Wake, Kind, Paces, Reach, Pulling, Names string
-		Note, PullFailed                                                                     string
+		Note, PullFailed, FailedAtOnce, Unsure                                               string
 		PullingButtons                                                                       int
 		DownSaid, UpAgain                                                                    bool
 		CloudAsked, AfterCloud, PacesAfter, WakeForm, WakeAfter, OffAsks, Refused            string
@@ -452,6 +494,9 @@ const shown = (id) => !byId[id].hidden;
 	expect("a download said, and nothing more to press on its card", strings.Contains(out.Pulling, "изтегля се") && strings.Contains(out.Pulling, "Изтеглянето започна") && out.PullingButtons == 0,
 		[]any{out.Pulling, out.PullingButtons})
 	expect("a download that did not finish", strings.Contains(out.PullFailed, "Изтеглянето не завърши. Опитайте отново.") && strings.Contains(out.PullFailed, "Изтегли") && !strings.Contains(out.PullFailed, "изтегля се"), out.PullFailed)
+	expect("a download that failed at once is not said to have begun", strings.Contains(out.FailedAtOnce, "Изтеглянето не завърши") && !strings.Contains(out.FailedAtOnce, "Изтеглянето започна"), out.FailedAtOnce)
+	expect("larger than the card was seen to hold: not called slow", strings.Contains(out.Unsure, "Още не се знае дали ще е бърз тук") && !strings.Contains(out.Unsure, "бавен") &&
+		strings.Contains(out.Unsure, "Досега на видеокартата са засечени 3 GB"), out.Unsure)
 	expect("a server that does not answer is said, and read again", out.DownSaid && out.UpAgain, []bool{out.DownSaid, out.UpAgain})
 	expect("the names behind Details", out.NamesShown && strings.Contains(out.Names, "Препоръчан: llama3.2:3b") && strings.Contains(out.Names, "Голям модел: qwen3:14b"), out.Names)
 	expect("a company's model asked about before anything is posted", strings.HasPrefix(out.CloudAsked, "Когато това е включено, това, което питате, може да се изпраща на фирмата"), out.CloudAsked)
@@ -462,11 +507,14 @@ const shown = (id) => !byId[id].hidden;
 	expect("the device taken away", len(out.DevicesAfter) == 1 && strings.HasPrefix(out.DevicesAfter[0], "Устройство без име"), out.DevicesAfter)
 	expect("the ways on", out.MoreShown && len(out.Went) == 2 && out.Went[0] == "reach" && out.Went[1] == "permissions", out.Went)
 	events := strings.Join(out.Events, " ")
-	expect("the older cards are told to load, and of every change", strings.Contains(events, "pn-prefs-models") && strings.HasSuffix(events, "pn-prefs-more") &&
-		strings.Count(events, "pn-prefs-changed") == 10, out.Events)
+	// Privacy four times and the wake word once; not the pace, the voice,
+	// the model or a device, which the older form does not hold.
+	expect("the older cards are told to load, and of a change to what they hold too", strings.Contains(events, "pn-prefs-models") && strings.HasSuffix(events, "pn-prefs-more") &&
+		strings.Count(events, "pn-prefs-changed") == 5, out.Events)
 
 	wantPosts := []string{
 		`POST /api/models/use {"name":"qwen2.5:3b"}`,
+		`POST /api/models/pull {"name":"qwen3:14b"}`,
 		`POST /api/models/pull {"name":"qwen3:14b"}`,
 		`POST /api/settings {"privacy":"open"}`,
 		`POST /api/settings {"privacy":"research"}`,

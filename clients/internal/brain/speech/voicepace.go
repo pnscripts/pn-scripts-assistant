@@ -2,6 +2,7 @@ package speech
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"sync/atomic"
 )
@@ -78,18 +79,24 @@ const espeakOwnWords = 175
 /*
  * spdRate is speech-dispatcher's rate for the pace asked for, none at the
  * voice's own. Its scale runs from -100 to 100 around the voice's own pace
- * and is not a multiple; a hundred is taken as about twice as fast and
- * minus a hundred as half, which is how its espeak module reads it, so the
- * screen's three paces land near what they say.
+ * and is not a multiple: its espeak module reads minus a hundred as 80
+ * words a minute, nought as espeak's own 175 and a hundred as 449, each
+ * side in a straight line. Worked out from that, not listened to: another
+ * module behind speech-dispatcher may read the scale differently, and then
+ * the three paces are slower and quicker by another measure.
  */
 func spdRate() []string {
 	if !paced() {
 		return nil
 	}
 
-	rate := int((Pace() - 1) * 100)
-	if Pace() < 1 {
-		rate = int((Pace() - 1) * 200)
+	const slowest, quickest = 80.0, 449.0
+
+	words := espeakOwnWords * Pace()
+	rate := (words - espeakOwnWords) / (quickest - espeakOwnWords) * 100
+
+	if words < espeakOwnWords {
+		rate = (words - espeakOwnWords) / (espeakOwnWords - slowest) * 100
 	}
 
 	if rate > 100 {
@@ -100,5 +107,5 @@ func spdRate() []string {
 		rate = -100
 	}
 
-	return []string{"-r", strconv.Itoa(rate)}
+	return []string{"-r", strconv.Itoa(int(math.Round(rate)))}
 }

@@ -141,9 +141,12 @@ type ModelCard struct {
 	Installed   bool `json:"installed"`
 
 	// Fit and Speed (quick, steady, slow) are empty when the model's size
-	// is not known: nothing is claimed about it.
-	Fit   string `json:"fit,omitempty"`
-	Speed string `json:"speed,omitempty"`
+	// is not known: nothing is claimed about it. Unsure: its size is
+	// known, and it is larger than what the graphics card was seen to
+	// hold so far, which says nothing about the card's own size.
+	Fit    string `json:"fit,omitempty"`
+	Speed  string `json:"speed,omitempty"`
+	Unsure bool   `json:"unsure,omitempty"`
 
 	// DiskGB is what it takes on the disk (an installed one); NeedsGB an
 	// estimate of the memory it wants while it answers.
@@ -361,6 +364,10 @@ func ModelCards(installed []models.Model, inUse string, order []string, power mo
 			switch {
 			case !fits:
 				c.Fit = FitsNot
+			case key == "notCard":
+				// More than the card was seen to hold, less than the
+				// memory: the card may well be larger than what was seen.
+				c.Unsure = true
 			case !comfortable:
 				c.Fit, c.Speed = FitsSlow, "slow"
 			case key == "usable":
@@ -373,18 +380,31 @@ func ModelCards(installed []models.Model, inUse string, order []string, power mo
 		return c
 	}
 
-	// The first of the order that is here and fits comfortably, else the
-	// first of the order: what the program would choose on this computer.
+	/*
+	 * Recommended is the first of the order that is here and not known to
+	 * be slow or too large (what the program itself chooses at its start);
+	 * with none here, the first of the order known to fit comfortably,
+	 * to download. None of either: nothing is recommended, rather than a
+	 * card that says "recommended" and "too large" at once (review of
+	 * step 9).
+	 */
 	for _, want := range order {
-		if here := llm.PickFor([]string{want}, names); here != "" && card(here, "").Fit == FitsWell {
+		here := llm.PickFor([]string{want}, names)
+		if here == "" {
+			continue
+		}
+
+		if c := card(here, ""); c.Fit == FitsWell || c.Unsure {
 			recommended = here
 
 			break
 		}
 	}
 
-	if recommended == "" && len(order) > 0 {
-		recommended = order[0]
+	for _, want := range order {
+		if recommended == "" && card(want, "").Fit == FitsWell {
+			recommended = want
+		}
 	}
 
 	var out []ModelCard
@@ -410,9 +430,11 @@ func ModelCards(installed []models.Model, inUse string, order []string, power mo
 		if !shown[name] {
 			c := card(name, CardLight)
 
-			switch c.Fit {
-			case FitsWell:
-			case "":
+			switch {
+			case c.Fit == FitsWell:
+			case c.Unsure:
+				c.Kind = CardLarge
+			case c.Fit == "":
 				c.Kind = CardOther
 			default:
 				c.Kind = CardLarge
@@ -441,14 +463,14 @@ func ModelCards(installed []models.Model, inUse string, order []string, power mo
 	// Something larger to grow into, when nothing here is.
 	large := false
 	for _, c := range out {
-		large = large || c.Fit == FitsSlow || c.Kind == CardLarge
+		large = large || c.Fit == FitsSlow || c.Unsure || c.Kind == CardLarge
 	}
 
 	if !large {
 		for _, name := range append(append([]string{}, llm.CapableWork...), llm.GenerousWork...) {
 			c := card(name, CardLarge)
 
-			if !shown[name] && !c.Installed && c.Fit == FitsSlow {
+			if !shown[name] && !c.Installed && (c.Fit == FitsSlow || c.Unsure) {
 				add(c)
 
 				break

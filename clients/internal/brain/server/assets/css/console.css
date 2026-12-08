@@ -10499,6 +10499,7 @@ html[data-theme],
 .prefs-fit.is-fits { color: var(--ok); }
 .prefs-fit.is-slow { color: var(--warn); }
 .prefs-fit.is-toobig { color: var(--danger); }
+.prefs-fit.is-unsure { color: var(--text-dim); font-weight: 400; }
 .prefs-inuse { flex: none; font-size: 14px; font-weight: 600; color: var(--accent); white-space: nowrap; }
 .prefs-pulling { flex: none; font-size: 14px; color: var(--text-dim); white-space: nowrap; }
 .prefs-names { margin: 0; padding: 0 0 0 18px; font: 400 13px var(--mono); color: var(--text-dim); overflow-wrap: anywhere; }
@@ -10591,14 +10592,23 @@ html[data-theme],
 @supports (zoom: 1) {
     :root[data-text="large"] { --z: 1.1; zoom: 1.1; }
     :root[data-text="larger"] { --z: 1.2; zoom: 1.2; }
-    :root[data-text] .pairing, :root[data-text] .agreement { min-height: calc(100vh / var(--z)); }
-    :root[data-text] .agreement-card { max-height: calc(100vh / var(--z) - 130px); }
-    :root[data-text] .naming-card { width: min(440px, calc(90vw / var(--z))); }
-    :root[data-text] .stage-hint { max-width: min(760px, calc(100vw / var(--z) - 32px)); }
-    :root[data-text] .stage { width: calc(100vw / var(--z)); height: calc(100vh / var(--z)); }
+
+    /* Only at a larger size: at the normal one every rule is as it was. */
+    :root:is([data-text="large"], [data-text="larger"]) .pairing,
+    :root:is([data-text="large"], [data-text="larger"]) .agreement { min-height: calc(100vh / var(--z)); }
+    :root:is([data-text="large"], [data-text="larger"]) .agreement-card { max-height: calc(100vh / var(--z) - 130px); }
+    :root:is([data-text="large"], [data-text="larger"]) .naming-card { width: min(440px, calc(90vw / var(--z))); }
+    :root:is([data-text="large"], [data-text="larger"]) .stage-hint { max-width: min(760px, calc(100vw / var(--z) - 32px)); }
+    :root:is([data-text="large"], [data-text="larger"]) .stage { width: calc(100vw / var(--z)); height: calc(100vh / var(--z)); }
+
+    /* On a phone the terms have no height of their own (they scroll with
+       the page), at any size. */
+    @media (max-width: 560px) {
+        :root:is([data-text="large"], [data-text="larger"]) .agreement-card { max-height: none; }
+    }
 
     /* A phone's conversation screen is as tall as the window by itself. */
     @media (max-width: 760px) {
-        :root[data-text] .shell.on-conversation { height: calc(100vh / var(--z)); height: calc(100dvh / var(--z)); }
+        :root:is([data-text="large"], [data-text="larger"]) .shell.on-conversation { height: calc(100vh / var(--z)); height: calc(100dvh / var(--z)); }
     }
 }

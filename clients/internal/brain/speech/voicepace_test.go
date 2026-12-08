@@ -80,14 +80,12 @@ func TestThePaceReachesTheSystemVoicesToo(t *testing.T) {
 		t.Errorf("speech-dispatcher at the voice's own pace is told %v", got)
 	}
 
-	for pace, want := range map[float64]string{1.2: "-r 19", 0.9: "-r -19", 1.5: "-r 50", 0.7: "-r -60"} {
+	// 210, 157.5, 262.5 and 122.5 words a minute on its scale of 80, 175, 449.
+	for pace, want := range map[float64]string{1.2: "-r 13", 0.9: "-r -18", 1.5: "-r 32", 0.7: "-r -55"} {
 		SetPace(pace)
 
-		got := strings.Join(spdRate(), " ")
-
-		// One either way: the arithmetic is in floating point.
-		if got != want && got != strings.Replace(want, "19", "20", 1) {
-			t.Errorf("speech-dispatcher at %v is told %q, want about %q", pace, got, want)
+		if got := strings.Join(spdRate(), " "); got != want {
+			t.Errorf("speech-dispatcher at %v is told %q, want %q", pace, got, want)
 		}
 	}
 

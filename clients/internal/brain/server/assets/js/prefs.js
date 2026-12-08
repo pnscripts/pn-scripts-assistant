@@ -94,8 +94,11 @@
             const refusal = window.pnDesk && window.pnDesk.refusedSaying ? window.pnDesk.refusedSaying(res.status, out) : '';
 
             // The server's own sentence is English: said as it is on an
-            // English page, and as "not done" in the page's words otherwise.
-            const own = !bg() && out && out.error ? out.error : T('prefs.notDone');
+            // English page, and in the page's words otherwise (a voice of a
+            // kind that is not installed has its own; the rest "not done").
+            let own = !bg() && out && out.error ? out.error : T('prefs.notDone');
+
+            if (res.status === 404 && path === '/api/voice/sex') own = T('prefs.noKind');
             const err = new Error(refusal || (res.status === 403 ? T('prefs.atComputer') : own));
 
             err.status = res.status;
@@ -107,7 +110,8 @@
     }
 
     // One change: said while it is made, the screen read again after it.
-    async function change(saidAt, path, body, method) {
+    // shared: the older form under Details holds the same setting.
+    async function change(saidAt, path, body, method, shared) {
         say(saidAt, '');
 
         try {
@@ -115,9 +119,11 @@
 
             await load();
 
-            // The older form under Details holds some of the same settings:
-            // it is told, so it does not save back what it showed before.
-            window.dispatchEvent(new CustomEvent('pn-prefs-changed'));
+            // The older form under Details holds privacy and the wake word
+            // too: it is told of those, so it does not save back what it
+            // showed before. Told of nothing else, so that what somebody
+            // began to type there is not taken away by a press up here.
+            if (shared) window.dispatchEvent(new CustomEvent('pn-prefs-changed'));
 
             return out;
         } catch (err) {
@@ -166,8 +172,9 @@
         else if (talk.where === 'blocked') note = T('prefs.m.blocked', { service: talk.service || '' });
         if (data.models_stopped) note = T('prefs.m.stopped');
 
-        // A graphics card is known only once a model was seen on it.
+        // A graphics card is known only by what was seen on it so far.
         if (!note && !(data.machine || {}).accelerated && (data.models || []).some((c) => c.fit === 'slow')) note = T('prefs.m.cardNote');
+        if (!note && (data.models || []).some((c) => c.unsure)) note = T('prefs.m.cardSeen', { n: (data.machine || {}).card_gb || 0 });
 
         const noteAt = el('prefs-model-note');
 
@@ -182,6 +189,7 @@
 
             words.appendChild(node('span', 'prefs-mcard-name', cardTitle(c)));
             if (c.fit) words.appendChild(node('span', 'prefs-fit is-' + c.fit, T('prefs.m.fit.' + c.fit)));
+            else if (c.unsure) words.appendChild(node('span', 'prefs-fit is-unsure', T('prefs.m.unsure')));
             top.appendChild(words);
 
             if (c.in_use) {
@@ -234,7 +242,9 @@
         }
 
         await load();
-        say('prefs-model-said', T('prefs.m.pullSaid'));
+
+        // Said only while it comes: one that failed at once says so on its card.
+        if (coming()) say('prefs-model-said', T('prefs.m.pullSaid'));
     }
 
     function coming() {
@@ -560,7 +570,7 @@
     function setPrivacy(mode) {
         open.cloud = false;
 
-        return change('prefs-privacy-said', '/api/settings', { privacy: mode });
+        return change('prefs-privacy-said', '/api/settings', { privacy: mode }, 'POST', true);
     }
 
     function wire() {
@@ -616,7 +626,7 @@
         el('prefs-wake-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             open.wake = false;
-            await change('prefs-voice-said', '/api/settings', { wake_word: el('prefs-wake-input').value.trim() });
+            await change('prefs-voice-said', '/api/settings', { wake_word: el('prefs-wake-input').value.trim() }, 'POST', true);
         });
 
         for (const b of el('prefs-kind').querySelectorAll('button')) {
@@ -633,6 +643,16 @@
 
         window.addEventListener('pn-language', draw);
         window.addEventListener('pn-profiles', () => { if (data) load(); });
+
+        // Shown again after being hidden or minimised: read again, which
+        // also takes up watching a download.
+        if (typeof document.addEventListener === 'function') {
+            document.addEventListener('visibilitychange', () => {
+                const view = el('prefs').closest('section.view');
+
+                if (!document.hidden && view && !view.hidden) load();
+            });
+        }
 
         // The older form under Details saved: what it changed is read again.
         window.addEventListener('pn-settings-saved', () => load());
