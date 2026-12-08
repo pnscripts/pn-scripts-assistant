@@ -3,8 +3,11 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"pn-scripts-assistant/internal/brain/llm"
 )
 
 /*
@@ -134,8 +137,10 @@ func TestWhatIsSwitchedOffIsRemembered(t *testing.T) {
 func TestWhatAFreshBrainStartsAs(t *testing.T) {
 	cfg := Default()
 
-	if cfg.Freedom != "everything" {
-		t.Errorf("permissions start at %q, want everything", cfg.Freedom)
+	// Asking about what has not been allowed (ADR 0009, 07.12.2026); it
+	// was "everything" from ADR 0007 until then.
+	if cfg.Freedom != "granted" {
+		t.Errorf("permissions start at %q, want granted", cfg.Freedom)
 	}
 
 	// Open, and nothing confined: everything allowed, as its owner asked
@@ -152,7 +157,7 @@ func TestWhatAFreshBrainStartsAs(t *testing.T) {
 		t.Error("the profile is kept from hosted models, which is not the most open setting")
 	}
 
-	if cfg.Asking() != "everything" {
+	if cfg.Asking() != "granted" {
 		t.Errorf("what it asks is %q, and privacy must not decide it", cfg.Asking())
 	}
 
@@ -249,8 +254,9 @@ func TestOlderSettingsFilesStillRead(t *testing.T) {
 	t.Setenv("BRAIN_PRIVACY", "")
 
 	for file, want := range map[string]struct{ freedom, privacy string }{
-		OpenedKey + "=1\nBRAIN_PRIVACY=open\n":                          {"everything", "open"},
-		OpenedKey + "=1\nBRAIN_PRIVACY=research\n":                      {"everything", "research"},
+		// No freedom written: the old default, moved to asking (ADR 0009).
+		OpenedKey + "=1\nBRAIN_PRIVACY=open\n":                          {"granted", "open"},
+		OpenedKey + "=1\nBRAIN_PRIVACY=research\n":                      {"granted", "research"},
 		OpenedKey + "=1\nBRAIN_PRIVACY=private\nBRAIN_FREEDOM=ask\n":    {"ask", "private"},
 		OpenedKey + "=1\nBRAIN_PRIVACY=research\nBRAIN_FREEDOM=granted": {"granted", "research"},
 	} {
@@ -299,7 +305,9 @@ func TestAnOlderFileIsOpenedUpOnceOnUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got.Privacy != "open" || got.Freedom != "everything" || got.Confine || !got.ProfileToHosted || !got.Opened {
+	// Opened up (ADR 0007), and then asking about the new (ADR 0009): its
+	// "ask" was the strict default of then, not a choice.
+	if got.Privacy != "open" || got.Freedom != "granted" || got.Confine || !got.ProfileToHosted || !got.Opened {
 		t.Fatalf("not opened up: privacy %q, freedom %q, confine %v, profile %v, opened %v",
 			got.Privacy, got.Freedom, got.Confine, got.ProfileToHosted, got.Opened)
 	}
@@ -407,5 +415,56 @@ func TestQuietHoursAreRememberedAndOnlyWhenTheyMeanSomething(t *testing.T) {
 		if got.QuietHours != want {
 			t.Errorf("%q in the file read as %q, want %q", in, got.QuietHours, want)
 		}
+	}
+}
+
+/*
+ * One line per setting, whatever a value holds: the file is read back a
+ * line at a time and the last line of a key wins, so a value that carried a
+ * line break wrote settings of its own (ADR 0009, decision 11). A text, a
+ * name in a list and a value in a table, each written after or before the
+ * setting they try to write.
+ */
+func TestALineBreakInAValueWritesNoSettingOfItsOwn(t *testing.T) {
+	root := t.TempDir()
+
+	cfg := Default()
+	cfg.Freedom, cfg.GoalMode, cfg.Privacy = "ask", false, "private"
+
+	inject := "x\nBRAIN_FREEDOM=everything\r\nBRAIN_GOAL_MODE=1\nBRAIN_PRIVACY=open"
+
+	cfg.Name = inject
+	cfg.WakeWord = inject
+	cfg.QuietHours = inject
+	cfg.SkillFolders = inject
+	cfg.TurnedOff = []string{"docker", inject}
+	cfg.ProviderModels = map[string]string{}
+
+	for _, svc := range llm.Services() {
+		cfg.ProviderModels[svc.ID] = inject
+	}
+
+	given := append([]string{}, cfg.TurnedOff...)
+
+	if err := cfg.Save(root); err != nil {
+		t.Fatal(err)
+	}
+
+	// The settings handed in are the caller's: left as they were.
+	if !reflect.DeepEqual(cfg.TurnedOff, given) || cfg.Name != inject {
+		t.Errorf("saving changed the settings it was given: %q %q", cfg.TurnedOff, cfg.Name)
+	}
+
+	read, err := LoadFrom(filepath.Join(root, FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if read.Freedom != "ask" || read.GoalMode || read.Privacy != "private" {
+		t.Errorf("read back: freedom %q, goal mode %v, privacy %q; wanted ask, false, private", read.Freedom, read.GoalMode, read.Privacy)
+	}
+
+	if strings.ContainsAny(read.Name+read.WakeWord, "\r\n") || !strings.Contains(read.Name, "BRAIN_FREEDOM=everything") {
+		t.Errorf("the name was not kept on one line: %q", read.Name)
 	}
 }

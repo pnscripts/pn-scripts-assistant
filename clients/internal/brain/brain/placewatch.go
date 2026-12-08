@@ -67,6 +67,7 @@ func (b *Brain) keepPlaces(ctx context.Context) {
 	case <-ctx.Done():
 		return
 	case <-time.After(SettleBeforeLooking):
+	case <-b.readingWake():
 	}
 
 	/*
@@ -88,7 +89,8 @@ func (b *Brain) keepPlaces(ctx context.Context) {
 			}
 		}
 
-		did := b.lookAtOnePlace(ctx)
+		// Nothing while its person has paused the reading (documents.go).
+		did := b.readingRound(ctx)
 
 		wait := BetweenRounds
 		if did {
@@ -103,6 +105,7 @@ func (b *Brain) keepPlaces(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-time.After(wait):
+		case <-b.readingWake():
 		}
 	}
 }

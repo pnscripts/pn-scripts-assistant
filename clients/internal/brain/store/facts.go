@@ -528,7 +528,7 @@ func (d *DB) Supersede(oldID, newID int64, why string) error {
 	_, err := d.sql().Exec(`
 		UPDATE knowledge_facts
 		SET superseded_by = ?, retired_at = ?, why_retired = ?, updated_at = ?
-		WHERE id = ? AND superseded_by IS NULL`,
+		WHERE id = ? AND superseded_by IS NULL AND retired_at IS NULL`,
 		newID, time.Now().UTC().Format(time.RFC3339), why,
 		time.Now().UTC().Format(time.RFC3339), oldID)
 
@@ -537,11 +537,15 @@ func (d *DB) Supersede(oldID, newID int64, why string) error {
 
 // Retire stops a fact being recalled without anything replacing it: its source
 // is gone, or somebody said it was wrong.
+//
+// Only a fact still believed: one already retired keeps why it was (a
+// person's correction or forgetting is what a reading must not undo).
 func (d *DB) Retire(id int64, why string) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 
 	_, err := d.sql().Exec(
-		`UPDATE knowledge_facts SET retired_at = ?, why_retired = ?, updated_at = ? WHERE id = ?`,
+		`UPDATE knowledge_facts SET retired_at = ?, why_retired = ?, updated_at = ?
+		 WHERE id = ? AND retired_at IS NULL AND superseded_by IS NULL`,
 		now, why, now, id)
 
 	return err
@@ -560,12 +564,13 @@ func (d *DB) Restore(id int64) error {
 }
 
 // FactsFromSource is everything still believed that came from one place, so a
-// place that has changed can have its old readings retired.
+// place that has changed can have its old readings retired: its person's
+// corrections of them too (CorrectedFrom), which were about that reading.
 func (d *DB) FactsFromSource(source string) ([]Fact, error) {
 	rows, err := d.sql().Query(`
 		SELECT id, COALESCE(category,'unknown'), content, COALESCE(source,''), used_count
 		FROM knowledge_facts
-		WHERE source = ? AND superseded_by IS NULL AND retired_at IS NULL`, source)
+		WHERE (source = ? OR source = ?) AND superseded_by IS NULL AND retired_at IS NULL`, source, CorrectedFrom+source)
 	if err != nil {
 		return nil, err
 	}

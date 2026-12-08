@@ -212,3 +212,15 @@ func yielding[T any](ctx context.Context, call func(context.Context) (T, error))
 		}
 	}
 }
+
+/*
+ * Yielding runs call as background work gives way: before it, it waits for
+ * any question to be answered; a question that starts during it cancels it,
+ * and it is run again once the question is answered, at most MostRestarts
+ * times. Work somebody is waiting on (ctx without InBackground) runs as it is.
+ * For other packages' background work, such as embedding passages for the
+ * document index.
+ */
+func Yielding[T any](ctx context.Context, call func(context.Context) (T, error)) (T, error) {
+	return yielding(ctx, call)
+}

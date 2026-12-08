@@ -9,6 +9,262 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## Unreleased
+
+- **The System screen, for advanced use.** *More skills* lists the groups
+  of tools that are off until switched on, each with how many tools it
+  holds, the profiles that switch it on, why it is on or off now and how
+  often it was used. *Connections with other programs* says each
+  integration in one plain state with the one thing to do: *works* (stop
+  it), *waits for you* (Approve shows what it runs before the yes; one
+  changed in the program it came from asks again), *not signed in* (Sign
+  in), *stopped* (start it), *found* in another program (Bring in), with how
+  often each was used. On the right: the profiles, *Model for each task* in
+  plain words (Quick or Careful, on this computer or your key; the names
+  behind Details) and *Connection with Claude* (what Claude Code, Claude
+  Desktop and Cursor may ask, and connecting Claude Code after showing the
+  line it writes). Activity, the computer's load, what it knows and the
+  older settings are under Details at the bottom. A paired phone sees what
+  is on and switches nothing.
+- **Safety: connections are the window's own.** Approving, starting,
+  stopping or bringing in an integration, giving it a secret and signing in
+  to one were open to any program on this computer, and a phone paired with
+  every right could approve and start one. Now only the assistant's own
+  window may do these (ADR 0009).
+- **Safety: what a program may be made to do is the window's own.** The
+  standing answer on a program's card (always, ask, never) and *Use other
+  programs again* were open to any program on this computer, and to a
+  device paired with every right: a program could allow itself and lift
+  your Stop. Now only the assistant's own window may do these, and *Always
+  for this program* on a waiting card is the window's too: a paired device
+  approves or rejects this once. *Stop using other programs* stays one
+  press for anything here and for any paired device (ADR 0009).
+- **Safety: only the window lets it do more.** A phone or tablet paired
+  with every right could give a tool a standing yes, set the assistant to
+  act without asking, switch a protection rule off, switch goal mode on or
+  open privacy. Now these are given in the assistant's own window only. A
+  paired device still narrows: a never, a yes taken back, asking more, a
+  protection rule switched on, Stop, and approve or reject of a waiting
+  card, this once. Its pages no longer offer the choices that would be
+  refused (ADR 0009).
+- **Safety: switching back on is the window's too.** What you switched
+  off, a paired device or another program on this computer could switch
+  back on. Now only the assistant's own window may: a tool or a part of
+  the machine under *What is on this machine*, the daily look for a new
+  version, a suspended specialist, a skill that is off, and switching
+  off, changing or removing a rule that stops an action or asks first.
+  The same for what a specialist may use (a tool more, something taken
+  out of what is never theirs to do, a change of seat that does either,
+  putting one you narrowed back to what it shipped as), for confirming a
+  hire by its button or on a card (a project that needs a new specialist
+  still takes that one on when it is started), for the seats of the
+  organisation, and
+  for choosing which copy of the memory is opened next. Switching these
+  off, narrowing them, and writing a new rule, stay open to a paired
+  device as before. A paired device may still tighten which files are
+  asked about, and can no longer put back an exception you took away at
+  the same moment. When something is refused on a paired device the page
+  now says so in its own words, in English and Bulgarian: not from this
+  device, given in the window at the computer, and what you can still do
+  from there (ADR 0009).
+- **Safety: a line break in a setting no longer writes a setting.** The
+  settings file and a specialist's file are read a line at a time, and a
+  value that carried a line break wrote lines of its own: a program on
+  this computer, or a paired device, could set the assistant to act
+  without asking at its next start by switching off a thing with such a
+  name, or put a suspended specialist back to work through its
+  description. Every value is written on one line now (ADR 0009).
+- **Fix: asking more from a paired device.** With the setting written by
+  hand in other letters in the settings file (`Everything`), a paired
+  device was refused when it chose to be asked more.
+- **Automatic tasks.** A new section for work that repeats by itself:
+  every day, on days of the week, on a day of the month or every few hours.
+  Write in your own words what it should do, or start from a ready template
+  (contract renewals reminder, a weekly copy of the memory, learning the
+  new documents in the folders, the morning mail summary). As everywhere
+  else, anything that sends, moves or changes something waits for your
+  approval unless you allowed it without asking: the run says *waits for
+  you* with *Approve* and *See*. A run the computer missed
+  is caught up once and says why it was late; a run never starts twice,
+  gives way to a question you are asking, and has a time limit. Reading
+  folders and work done by a model wait for your quiet hours when you set
+  them. *Latest runs* keeps what each run found. Tasks are set up in the
+  window on this computer; a paired phone sees them and approves what
+  waits. The morning mail summary switch on the Mail screen is now this
+  task, and the next run of each task is on the Day screen.
+- **The Code screen: the assistant's own coding agent.** Choose a folder,
+  a model (one on this computer, or one reached with your own key, as your
+  privacy setting allows) and how far it may reach (*Only reads*, *Changes
+  the folder*, *Full, asks every time*), then write the task. It works in a
+  copy of the folder: every command started there, the tests included, can
+  write only in the copy, which the kernel enforces on Linux, and the tests
+  run without the network and without your other files (asked before every
+  run where that cannot be done). Every command it wants to run is asked,
+  every time. Files that look like passwords or keys are not given to it.
+  The program runs the project's own tests after the last change; the
+  steps, the test result and every changed
+  file line by line wait on the screen with *Accept the changes*, *Ask for
+  a fix* and *Cancel*. Nothing reaches the folder before *Accept*, a file
+  you changed there meanwhile is never written over, and every accepted
+  change can be taken back with *Undo*. The same task can go to Claude Code,
+  Codex or Cursor's agent when privacy lets the folder leave the computer;
+  they also work in a copy and wait for you. The
+  previous Code entry (other programs) is under *More sections*.
+
+- **The Mail screen.** New mail sorted under *Waiting for a reply*,
+  *People*, *Newsletters* and *Suspicious*, with their counts, a summary of
+  the period and when it was checked; "draft ready" beside every message
+  that has a reply waiting. The draft is beside the list with the last
+  check before sending; when it speaks of an attachment it does not have,
+  *Attach a file* comes first and *Send without a file* second. Files can
+  now be attached to a draft and go with it. A suspicious message shows
+  what the check found (in Bulgarian too), its headers on request, and
+  *Move to spam*, which moves exactly that message to the spam folder on
+  the server and writes it in What I did. Only the assistant's own window
+  can now send a draft, change one or read the mail list: before this,
+  another program on the computer could press Send on a waiting draft.
+
+- **Goal mode asks once for what it installs.** On an assistant that asks
+  (any setting but *Never, just record everything*), a goal worked on alone
+  stopped at its first install. Now it asks once at its start, on one card
+  listing the programs its plan will install, with their size and source;
+  after your yes it installs those and nothing else, and goes on to its
+  report. The files a goal writes in its own folder are no longer asked
+  about one by one. Switching goal mode on, letting more leave the
+  computer, changing the quiet hours, switching on the morning mail summary
+  and the resources policy can now be changed only in the assistant's own
+  window, not by another program on the computer; everything else in the
+  settings is as before.
+
+- **It asks before it acts.** A new assistant asks about anything you
+  have not allowed, writing to an online calendar included, and sending
+  mail, installing, removing and deleting wait for your yes every time
+  (Permissions, „Кога да ви питам“: *About anything new*). The choices are now the ones of the
+  new Settings: *About everything*, *About anything new*, *Only about what
+  matters* (new: files it writes are kept for undo and written without
+  asking, except its own settings and files that start programs; everything
+  else asks as before) and *Never, just record everything*. An
+  assistant updated from an earlier version keeps what you chose; one that
+  was only ever on the old default (acting without asking) now asks about
+  the new and says so once, with the way to choose. How much it asks and
+  which files are protected can now be changed only in the assistant's own
+  window, not by another program on the computer.
+
+- **Interface 2.0, fourth part: Day and tasks.** Today in time order:
+  appointments in its diary and in your online calendar, reminders, to-dos
+  due today or overdue, and automatic tasks that come round; then the next
+  seven days. A reminder has Done (it is not said) and Snooze 1 hour; New
+  reminder sets one by day and hour. A calendar entry waiting for your yes
+  is at the top with Save and Refuse, and the screen says plainly whether
+  calendar entries wait for a yes or are written without asking (as chosen
+  under Permissions). Beside it, the to-dos with a field for a new one, and
+  the calendars with when each was last read (the online one at most every
+  five minutes, or on Refresh) and why one could not be read; a switch
+  hides a calendar on this device. Fixed on the way: a reminder moved while
+  it was being said could be marked said and never come back.
+- **Interface 2.0, third part: Memory.** What it knows, each fact with
+  where it came from (a conversation, a document by name, or you), when it
+  was learned and how often it was used; search it, or show only what came
+  from conversations or documents. Correct a fact (the old wording is kept
+  behind the new), Forget it with Undo, approve what waits one by one or all
+  at once, and write the whole memory out to a file in your Documents
+  folder. Beside it, what it did: each action says whether it can be put
+  back, and a file it wrote or edited has Put back, which says what it will
+  do first and is itself kept; a file changed again since, and a protected
+  file, are not put back from here. An answer given on a paired phone is
+  marked as approved from the phone. Beside the conversation, the facts the
+  last answer used and what this conversation can put back.
+- **Interface 2.0, second part: Documents.** Every document it learns from,
+  with its state in plain words: ready, being read (and how far), a picture
+  with no text, needs a password, did not open. Drop files on the screen (or
+  press to choose them) and they are kept in its knowledge folder and read
+  at once; add a folder by its path. Pause holds all the reading, also over
+  a restart, until Continue; Read again tries again what did not open. A
+  document opens beside the list, with the places an answer cited lit and
+  its page named; ask about it right there, and the question and the answer
+  are kept in the conversation too. A scanned PDF can have its text
+  recognised on this computer with one press, and is then searched like any
+  other. A file with a password is said to have one; opening it with the
+  password is not there yet. The program's own guides are not listed among
+  your documents. Asking about a document in the knowledge folder no longer
+  asks for permission as if it were the brain's own secrets.
+- **Interface 2.0, first part: light and dark, a column of sections, the
+  conversation with its sources.** Light, dark or as the system says, chosen
+  in Settings and kept on each device; both have the same lit look. A column
+  of sections (Conversation, Memory, Documents, Day and tasks, Mail, Code,
+  Automatic tasks, Profiles, System, Settings) with every other page one
+  press away under More sections, your conversations with a search, and
+  whether it works without the internet. The conversation shows the steps
+  of an answer while it works with Stop beside them, numbers that lead to
+  each source, and the sources of the last answer beside it. A question
+  waiting for you says whether what it asks can be undone. Attach a file by
+  its full path from the message box. Technical details (the model, the
+  words it read) are under Details. On a phone: a menu screen, and
+  Conversation, Day, Documents and Memory at the foot of the screen. The
+  world of panels is no longer started; the old command centre's measures
+  are on System.
+- **Profiles: say what you use it for, several at once.** Thirty profiles in
+  five groups (work, tech, learning, creative, home and personal), or
+  everything. Chosen at the first start, on the new Profiles page (with a
+  search) or in the Profiles block on System. A profile offers its skills
+  first when a request fits them, and switches on the groups of More tools
+  its work needs: Small business and Accounting switch on invoices and VAT,
+  Developer and Games switch on projects, hiring and games, Teacher and
+  Pupil switch on lessons and quizzes. A change works from the next message,
+  without a restart. Your own switch on System still wins both ways, and no
+  profile switches on a browser signed in as you or administrator rights.
+  Only the assistant's own window, at this computer, can choose a profile.
+- **Fourteen new built-in skills, English and Bulgarian**, so every profile
+  has at least five: assessment rubrics, messages to parents, school essays,
+  a sales pipeline and follow-ups, performance reviews, backups and tidy
+  files, making a decision, exporting images for web and print, a video
+  script and storyboard, 3D models ready to print, planning a big purchase,
+  travel delays and claims, a garden calendar by season, and the first steps
+  after a car accident. 152 skills in the pack.
+- **A setting saved at the same moment as a switch no longer undoes it.**
+  About twenty places (the settings form, mail, calendar, voice, model,
+  privacy, permissions, quiet hours, skill folders and the spoken settings)
+  wrote back a copy of every setting taken a moment before. A group of
+  tools switched off on System at that moment came back on at the next
+  start, and two saves at once could fail outright. Every setting is now
+  changed and saved in one place, one at a time. The model chosen for
+  memories is now written down when the memories are re-indexed.
+- **Ask a document a question and get the passages that answer it, with
+  their page.** Reading a document can now take a question: the whole
+  document is cut into passages of about a thousand characters, every one
+  is matched against the question, and only the best five go to the model,
+  each with its page (PDF) or its number. A clause on page forty of a long
+  contract is found, where reading it whole stopped at 200 KB, and the
+  answer is shorter to read, so it comes sooner on a computer without a
+  graphics card. Each passage is its own source: the list under the answer
+  says the file, the page and the sentence that matched.
+- **Bulgarian words are matched in all their forms.** "предизвестие",
+  "предизвестието" and "предизвестия" are one word to the search (a light
+  stemmer after Jacques Savoy, with four changes for the words contracts
+  and invoices are full of). On a check of thirty questions over four
+  Bulgarian documents, the passage that answers is first for 26 and among
+  the first three for all 30; without the stemmer, 21 and 24.
+- **Everything it learns from is searched for passages, with their file and
+  page.** The documents in the places it reads are cut into passages and
+  kept in its sealed memory, read again only when a file changes and let go
+  when a file is gone. Asked a question about "my documents" without naming
+  one, it searches all of them; a question also gets up to two passages
+  that come close (one when spoken), each with its file and page, listed as
+  sources under the answer, by the same rule as memory: to a model on this
+  computer, or to a hosted one only with privacy set to open. Protected
+  files are never read into it, and a file protected later is no longer
+  found. The passages are embedded with the model bge-m3 when it is
+  installed in Ollama (nothing is downloaded for it), only while nobody is
+  waiting: a question stops the work and it carries on afterwards. Without
+  that model the search goes by words, and says so.
+- **Questions in your own words find the passage.** On a second check of
+  106 questions over 147 passages of 12 Bulgarian documents (contracts,
+  invoices, manuals, rules, letters, notes), 65 of them asked with not one
+  word of the passage that answers: meaning and words taken in turn put the
+  right passage first for 64 and among the first three for 85; words alone
+  34 and 40. Mixing the two scores (reciprocal rank fusion) did worse, 36
+  and 46, so it is not used.
+
 ## 1.5.0 (2026-12-05)
 
 A slimmer assistant. Nothing is removed in this version: parts are switched

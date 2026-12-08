@@ -4,6 +4,19 @@ Open **Plan** in the menu, or ask: "what is next?", "what is my week like?",
 "put milk on the shopping list", "tick off the tax", "put the parents'
 evening in my calendar on Tuesday at six".
 
+## Day and tasks
+**Day and tasks** in the menu (**Day** on a phone) shows today in time order:
+appointments in the diary and in your online calendar, reminders, to-dos due
+today or overdue, and automatic tasks that come round. Under it, the next
+seven days; beside it, the to-do items with a field for a new one, and the
+calendars with when each was last read. A reminder of today has **Done** (it
+is not said) and **Snooze 1 hour** (from its time, or from now when that has
+passed). **New reminder** sets one by day and hour. A calendar entry waiting
+for your yes is shown at the top with **Save** and **Refuse**; the screen
+says whether calendar entries wait for your yes or are written without
+asking, as chosen under Permissions. The switch beside a calendar hides it
+on this device only.
+
 ## What is next
 One list, in time order, of everything coming up: appointments in the diary
 and in your online calendar, reminders, and to-dos that are due. Overdue
@@ -29,7 +42,7 @@ server is asked before anything is kept, so a wrong address or password is
 said at once.
 
 From then on its appointments appear under What is next, and you can ask me
-to put a new one in it; I show it to you first. I never change or delete
+to put a new one in it; it waits for your yes unless Permissions say otherwise. I never change or delete
 anything in your online calendar. The address must start with https://, so
 the password never travels readable; the password goes only to that address.
 **Remove** forgets the address and the password.

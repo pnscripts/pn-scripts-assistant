@@ -341,10 +341,13 @@ func (s *Server) saveFreedom(level string) (permits.Freedom, error) {
 	f := permits.Freedom(strings.ToLower(strings.TrimSpace(level)))
 
 	if !permits.Known(f) {
-		return "", fmt.Errorf("%q is not a choice here: it is ask, granted or everything", level)
+		return "", fmt.Errorf("%q is not a choice here: it is ask, granted, important or everything", level)
 	}
 
-	err := s.writeSettings(0o600, [2]string{"BRAIN_FREEDOM", string(f)})
+	// A choice, written as one (ADR 0009): no later change of default moves
+	// it, and no notice of an upgrade is owed about it.
+	err := s.writeSettings(0o600, [2]string{"BRAIN_FREEDOM", string(f)},
+		[2]string{config.FreedomChosenKey, "1"}, [2]string{config.AskingChangedKey, "0"})
 
 	return f, err
 }

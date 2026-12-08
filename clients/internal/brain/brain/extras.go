@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/profiles"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
 )
@@ -20,21 +22,51 @@ type ExtraState struct {
 	On      bool     `json:"on"`
 	Tools   []string `json:"tools"`
 	Leaving bool     `json:"leaving"`
+
+	// ByHand is the person's own switch: "on", "off", or empty when the
+	// group follows the profiles (1.6.0).
+	ByHand string `json:"by_hand,omitempty"`
+
+	// From are the chosen profiles that would switch it on.
+	From []string `json:"from,omitempty"`
 }
 
 // ExtrasNow is every group and whether it is on.
 func (b *Brain) ExtrasNow() []ExtraState {
 	b.mu.Lock()
-	on := append([]string(nil), b.Cfg.Extras...)
+	cfg := b.Cfg
 	b.mu.Unlock()
 
+	on := extrasOn(cfg)
 	out := []ExtraState{}
 
 	for _, e := range tools.Extras() {
-		out = append(out, ExtraState{ID: e.ID, On: tools.Listed(on, e.ID), Tools: e.Tools, Leaving: e.Leaving})
+		state := ExtraState{ID: e.ID, On: tools.Listed(on, e.ID), Tools: e.Tools, Leaving: e.Leaving,
+			From: profiles.GrantedBy(cfg.Profiles, e.ID)}
+
+		// Off first: profiles.On lets off win where a file names both.
+		switch {
+		case tools.Listed(cfg.ExtrasOff, e.ID):
+			state.ByHand = "off"
+		case tools.Listed(cfg.Extras, e.ID):
+			state.ByHand = "on"
+		}
+
+		out = append(out, state)
 	}
 
 	return out
+}
+
+/*
+ * extrasOn is which groups of tools are on for a configuration: what its
+ * profiles switch on and what was switched on by hand, less what was
+ * switched off by hand (see profiles.On). The one place this is decided;
+ * the registry is told the result, and every path to a tool asks the
+ * registry, so a group that is off is refused exactly as in 1.5.0.
+ */
+func extrasOn(cfg config.Config) []string {
+	return profiles.On(cfg.Profiles, cfg.Extras, cfg.ExtrasOff)
 }
 
 /*
@@ -54,38 +86,47 @@ func (b *Brain) SetExtra(id string, on bool) error {
 
 	b.mu.Lock()
 
-	kept := make([]string, 0, len(b.Cfg.Extras)+1)
+	/*
+	 * Written down as the person's own decision (1.6.0): on in Extras, off
+	 * in ExtrasOff, never both. Both win over the profiles. Off is always
+	 * written down, so a group switched off here stays off whatever profile
+	 * is chosen later, "everything" included. On is written down only when
+	 * no chosen profile gives the group: switching on what the profiles
+	 * already give is the way back to following them.
+	 */
+	kept := without(b.Cfg.Extras, id)
+	off := without(b.Cfg.ExtrasOff, id)
+	given := tools.Listed(profiles.Extras(b.Cfg.Profiles), id)
 
-	for _, each := range b.Cfg.Extras {
-		if each != id && tools.IsExtra(each) {
-			kept = append(kept, each)
-		}
-	}
-
-	if on {
+	switch {
+	case !on:
+		off = append(off, id)
+	case !given:
 		kept = append(kept, id)
 	}
 
 	sort.Strings(kept)
+	sort.Strings(off)
 
-	before := b.Cfg.Extras
-	b.Cfg.Extras = kept
-	err := b.Cfg.Save(b.Root)
+	_, err := b.changeConfigLocked(func(cfg *config.Config) error {
+		cfg.Extras, cfg.ExtrasOff = kept, off
 
-	if err != nil {
-		b.Cfg.Extras = before
+		return nil
+	})
+
+	/*
+	 * Applied before the lock is let go: two switches pressed at once
+	 * must leave the registry as the settings say, not as whichever
+	 * finished last (a note of the review of 1.6.0).
+	 */
+	if err == nil && b.Agent != nil && b.Agent.Registry != nil {
+		b.Agent.Registry.ApplyExtras(extrasOn(b.Cfg))
 	}
-
-	now := append([]string(nil), b.Cfg.Extras...)
 
 	b.mu.Unlock()
 
 	if err != nil {
 		return fmt.Errorf("that could not be saved: %w", err)
-	}
-
-	if b.Agent != nil && b.Agent.Registry != nil {
-		b.Agent.Registry.ApplyExtras(now)
 	}
 
 	return nil
@@ -137,7 +178,7 @@ func (b *Brain) keepTheGroupsAlreadyUsed() {
 			used = used || ran[name]
 		}
 
-		if !used || tools.Listed(b.Cfg.Extras, e.ID) {
+		if !used || tools.Listed(b.Cfg.Extras, e.ID) || tools.Listed(b.Cfg.ExtrasOff, e.ID) {
 			continue
 		}
 
@@ -169,4 +210,18 @@ func (b *Brain) ToolUse() ([]store.ToolUsed, error) {
 	}
 
 	return b.DB.ToolUse()
+}
+
+// without is a list of groups less one, and less anything that is not a
+// group (a file edited by hand).
+func without(list []string, id string) []string {
+	out := make([]string, 0, len(list)+1)
+
+	for _, each := range list {
+		if each != id && tools.IsExtra(each) {
+			out = append(out, each)
+		}
+	}
+
+	return out
 }

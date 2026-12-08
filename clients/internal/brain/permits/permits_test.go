@@ -1,6 +1,7 @@
 package permits
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -344,4 +345,102 @@ func bookIn(t *testing.T) *Book {
 	}
 
 	return b
+}
+
+// Narrow is what a device elsewhere may do with a standing decision: say
+// never, or take a yes back. It gives no yes and lifts no never.
+func TestNarrowGivesNoYesAndLiftsNoNever(t *testing.T) {
+	b, err := Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	standing := func() Answer {
+		for _, g := range b.List() {
+			if g.Tool == "write_file" {
+				return g.Answer
+			}
+		}
+
+		return Ask
+	}
+
+	if err := b.Narrow("write_file", Allow, ""); !errors.Is(err, ErrWidens) || standing() != Ask {
+		t.Fatalf("a yes was given: %v, now %s", err, standing())
+	}
+
+	if err := b.Narrow("write_file", Ask, ""); err != nil || standing() != Ask {
+		t.Fatalf("asking about what is asked: %v, now %s", err, standing())
+	}
+
+	b.Remember("write_file", Allow, "")
+
+	if err := b.Narrow("write_file", Allow, ""); err != nil || standing() != Allow {
+		t.Fatalf("the yes it has, sent back: %v, now %s", err, standing())
+	}
+
+	if err := b.Narrow("write_file", Ask, ""); err != nil || standing() != Ask {
+		t.Fatalf("a yes taken back: %v, now %s", err, standing())
+	}
+
+	b.Remember("write_file", Allow, "")
+
+	if err := b.Narrow("write_file", Refuse, "no"); err != nil || standing() != Refuse {
+		t.Fatalf("a never over a yes: %v, now %s", err, standing())
+	}
+
+	for _, lifts := range []Answer{Ask, Allow} {
+		if err := b.Narrow("write_file", lifts, ""); !errors.Is(err, ErrWidens) || standing() != Refuse {
+			t.Fatalf("%q lifted a never: %v, now %s", lifts, err, standing())
+		}
+	}
+
+	if err := b.Narrow("write_file", "sometimes", ""); err == nil || errors.Is(err, ErrWidens) {
+		t.Fatalf("an unknown answer: %v", err)
+	}
+
+	// Written down: another reading of the same folder sees the never.
+	again, err := Load(b.root)
+	if err != nil || len(again.List()) != 1 || again.List()[0].Answer != Refuse {
+		t.Fatalf("not written down: %v %+v", err, again.List())
+	}
+}
+
+func TestAsksLessFollowsTheOrderOfTheSettings(t *testing.T) {
+	order := []Freedom{AskEveryTime, WhatIveAllowed, OnlyWhatMatters, Everything}
+
+	for i, before := range order {
+		for j, after := range order {
+			if AsksLess(after, before) != (j > i) {
+				t.Errorf("AsksLess(%q, %q) = %v", after, before, AsksLess(after, before))
+			}
+		}
+	}
+
+	// An unknown word reads as asking every time, so it never asks less.
+	if AsksLess("whatever", AskEveryTime) || !AsksLess(WhatIveAllowed, "whatever") {
+		t.Error("an unknown word is not read as ask")
+	}
+}
+
+// A setting is ranked as the brain reads it: written by hand in other
+// letters, or with spaces, it is still that setting. Before, "Everything"
+// ranked as ask, so stepping down from it looked like asking less.
+func TestAsksLessReadsASettingInAnyLetters(t *testing.T) {
+	for _, c := range []struct {
+		after, before Freedom
+		less          bool
+	}{
+		{OnlyWhatMatters, "Everything", false},
+		{OnlyWhatMatters, " EVERYTHING ", false},
+		{WhatIveAllowed, "GRANTED", false},
+		{AskEveryTime, " Important", false},
+		{Everything, "Important ", true},
+		{"EVERYTHING", WhatIveAllowed, true},
+		{" granted ", "ASK", true},
+	} {
+		if got := AsksLess(c.after, c.before); got != c.less {
+			t.Errorf("AsksLess(%q, %q) = %v, wanted %v", c.after, c.before, got, c.less)
+		}
+	}
 }

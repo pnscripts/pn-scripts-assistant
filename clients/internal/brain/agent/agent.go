@@ -172,6 +172,23 @@ type Loop struct {
 	Unbounded func() bool
 
 	/*
+	 * PutBackUnasked is its person's „Само за важното“ (permits.
+	 * OnlyWhatMatters, ADR 0009), asked of one call: true when the setting
+	 * is that and this call is one the program can put back and lets run
+	 * without asking (tools.PutBackFreely: a file it writes or edits, whose
+	 * previous version is kept, and not where a file acts later or on the
+	 * assistant itself). Then a question of the book is answered yes for
+	 * work no more than medium. Everything else is asked as before: high or
+	 * critical work, a protected file, what cannot be taken back, what the
+	 * program does not know it can take back, consent, rules, goal mode,
+	 * another program's request.
+	 *
+	 * Here and not in the book because only the call says whether it can
+	 * be put back. Nil, or false, asks as the book says.
+	 */
+	PutBackUnasked func(tool tools.Tool, args json.RawMessage) bool
+
+	/*
 	 * Model chooses which model answers a turn, or is nil to leave it alone.
 	 *
 	 * Set by the brain, which knows what is installed. It is asked once per
@@ -231,6 +248,12 @@ type Loop struct {
 	 * worse than one that tries and explains itself.
 	 */
 	Have func(id string) bool
+
+	/*
+	 * Prefer says a skill is one of the chosen profiles' (1.6.0): among the
+	 * skills that match a message it is offered first. Nil is none.
+	 */
+	Prefer func(tool string) bool
 
 	/*
 	 * Rules is its user's live rules, asked for at the moment of acting so a
@@ -567,6 +590,14 @@ type Brief struct {
 	Integrations *[]string
 
 	/*
+	 * Installs is the recipes its person allowed at the start of a goal
+	 * worked on alone (tasks/goalinstalls.go): an install of one of these
+	 * is let past Within, which refuses every install because none can say
+	 * where it writes. Nothing else is lifted; empty lifts nothing.
+	 */
+	Installs []string
+
+	/*
 	 * Risk is how serious the work this turn belongs to is.
 	 *
 	 * A floor under every call that changes something, never under a look:
@@ -608,6 +639,33 @@ func Confined(ctx context.Context, within Confine) context.Context {
 // action approved after the turn that asked for it had ended.
 func Outside(within Confine, tool tools.Tool, args json.RawMessage) string {
 	return outside(within, tool, args)
+}
+
+/*
+ * AllowedInstall is whether a call installs a recipe its person allowed at
+ * the start of a goal (Brief.Installs): install_requirement, with a recipe
+ * named exactly as on the card.
+ */
+func AllowedInstall(installs []string, tool tools.Tool, args json.RawMessage) bool {
+	if len(installs) == 0 || tool == nil || tool.Name() != "install_requirement" {
+		return false
+	}
+
+	var a struct {
+		Recipe string `json:"recipe"`
+	}
+
+	if json.Unmarshal(args, &a) != nil || a.Recipe == "" {
+		return false
+	}
+
+	for _, id := range installs {
+		if id == a.Recipe {
+			return true
+		}
+	}
+
+	return false
 }
 
 func outside(within Confine, tool tools.Tool, args json.RawMessage) string {
@@ -744,6 +802,8 @@ func (l *Loop) RunBrief(
 			Cued:  l.cuesFor,
 			Skill: l.isSkill,
 			Names: l.namesFor,
+
+			Preferred: l.Prefer,
 		}.choose(
 			l.offerable(brief),
 			lastUserMessage(messages),
@@ -1129,7 +1189,8 @@ func (l *Loop) RunBrief(
 			 * to one. Refused rather than put to its owner: a turn working on
 			 * a game has no business asking to write in their home folder.
 			 */
-			if why := outside(brief.Within, tool, call.Arguments); why != "" && !free {
+			if why := outside(brief.Within, tool, call.Arguments); why != "" && !free &&
+				!AllowedInstall(brief.Installs, tool, call.Arguments) {
 				refused := "Refused: " + why + ". Work on this project stays in its own folders."
 
 				messages = append(messages, toolResult(call, refused))
@@ -1283,6 +1344,17 @@ func (l *Loop) RunBrief(
 			if l.MayI != nil {
 				answer = l.MayI(brief.As, tool.Name(), changes, level)
 			} else if !changes {
+				answer = permits.Allow
+			}
+
+			/*
+			 * „Само за важното“: what can be put back is not asked about.
+			 * Only a question of the book is answered here, never a refusal,
+			 * and never high or critical work; everything below that asks (a
+			 * protected file, consent, rules, another program) still does.
+			 */
+			if answer == permits.Ask && changes && !level.AtLeast(risk.High) &&
+				l.PutBackUnasked != nil && l.PutBackUnasked(tool, call.Arguments) {
 				answer = permits.Allow
 			}
 
@@ -3167,6 +3239,14 @@ func programName(r programs.Record) string {
 
 // alwaysAsked starts a card that is asked whatever the settings say.
 func alwaysAsked(why string) string { return "Always asked (" + why + "): " }
+
+// AlwaysAsked starts a card that is asked whatever was allowed, for a card
+// written outside the loop (goal mode's question at its start); the page
+// offers nothing lasting on such a card.
+func AlwaysAsked(why string) string { return alwaysAsked(why) }
+
+// AlwaysAskedBG is AlwaysAsked on a Bulgarian card.
+func AlwaysAskedBG(why string) string { return alwaysAskedBG(why) }
 
 // alwaysAskedBG is alwaysAsked on a Bulgarian card.
 func alwaysAskedBG(why string) string {

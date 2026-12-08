@@ -21,6 +21,22 @@ If nothing on the computer can read scans, I say what to install: Tesseract
 (on Linux the packages tesseract-ocr and tesseract-ocr-bul) or a model that
 can see. With your permission I can install them myself.
 
+## The Documents screen
+Every document I learn from is listed there with its state in plain words:
+ready, being read, a picture with no text, needs a password, or did not open.
+- Drop files on the screen, or press there to choose them: they are kept in
+  my knowledge folder on this computer and read at once. Add a whole folder
+  with Add a folder and its full path.
+- Pause holds all the reading, also after a restart, until you press
+  Continue. Read again tries once more the files that did not open.
+- Open a document to read it there and ask about it: the places my answer
+  cites are lit, with their page, and the question and the answer are kept
+  in the conversation too.
+- A scanned PDF has a Recognise button: its text is recognised on this
+  computer and it is then searched like any other document.
+- A file protected with a password cannot be opened yet: save a copy without
+  the password in the same folder and I read that one.
+
 ## What I write
 - PDF, Word (.docx), plain text and Markdown.
 - **Spreadsheets (.xlsx)** from a table: the first row becomes a bold header

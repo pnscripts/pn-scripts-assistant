@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"pn-scripts-assistant/internal/brain/exe"
+	"pn-scripts-assistant/internal/brain/passages"
 )
 
 /*
@@ -30,11 +31,19 @@ import (
  * returning something that looks like a failure of comprehension.
  */
 
+// MostPassages is how many passages answer a question about a document.
+const MostPassages = 5
+
 // ReadDocument extracts the text of a document, or of a scan or a photo.
 type ReadDocument struct {
 	// OllamaURL is where a local model that can see is served, for scans
 	// Tesseract cannot read or a machine without it. Empty: Tesseract only.
 	OllamaURL string
+
+	// Learned searches every document the assistant has learned from (the
+	// passage index, package docindex) for a question, when no path is
+	// given. Nil: there is no index to search.
+	Learned func(ctx context.Context, question string) (string, error)
 }
 
 func (ReadDocument) Name() string { return "read_document" }
@@ -43,16 +52,20 @@ func (ReadDocument) Description() string {
 	return "Read the text of a PDF, Word document (.docx), OpenDocument file (.odt, .ods, .odp), " +
 		"spreadsheet (.xlsx, read as rows with tabs between cells) or presentation, and the text in " +
 		"a scan or a photo (.png, .jpg, .tif and scanned PDFs, read on this machine). Use this rather " +
-		"than read_file for anything that is not plain text."
+		"than read_file for anything that is not plain text. To find what a document says about " +
+		"something, give a question: you get only the passages that answer it, best first, each with " +
+		"its page, from the whole document however long. To find something in all the documents you have " +
+		"learned from, give the question and no path: you get the passages that answer it with their file " +
+		"and page. Cite each passage you use by its source number."
 }
 
 func (ReadDocument) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"path": {"type": "string", "description": "Absolute path to the document"}
-		},
-		"required": ["path"]
+			"path": {"type": "string", "description": "Absolute path to the document. Leave out, with a question, to search every learned document."},
+			"question": {"type": "string", "description": "What to find in it, in the words of the question. Leave out to read the whole document."}
+		}
 	}`)
 }
 
@@ -62,21 +75,45 @@ func (x ReadDocument) Summarize(raw json.RawMessage) string { return x.Summarize
 
 func (ReadDocument) SummarizeIn(raw json.RawMessage, lang string) string {
 	var a struct {
-		Path string `json:"path"`
+		Path     string `json:"path"`
+		Question string `json:"question"`
 	}
 
 	_ = json.Unmarshal(raw, &a)
+
+	if q := strings.TrimSpace(a.Question); q != "" && strings.TrimSpace(a.Path) == "" {
+		return Say(lang, "Search the learned documents for: ", "Търсене в научените документи: ") + q
+	}
+
+	if q := strings.TrimSpace(a.Question); q != "" {
+		return Say(lang, "Search the document ", "Търсене в документа ") + a.Path +
+			Say(lang, " for: ", ": ") + q
+	}
 
 	return Say(lang, "Read the document ", "Прочитане на документа ") + a.Path
 }
 
 func (t ReadDocument) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
 	var a struct {
-		Path string `json:"path"`
+		Path     string `json:"path"`
+		Question string `json:"question"`
 	}
 
 	if err := argsOf(raw, &a); err != nil {
 		return "", err
+	}
+
+	if strings.TrimSpace(a.Path) == "" {
+		question := strings.TrimSpace(a.Question)
+
+		switch {
+		case question == "":
+			return "", fmt.Errorf("give the path of a document, or a question to search the learned documents")
+		case t.Learned == nil:
+			return "", fmt.Errorf("there are no learned documents to search; give the path of a document")
+		}
+
+		return t.Learned(ctx, question)
 	}
 
 	if err := GuardSensitive(ctx, a.Path); err != nil {
@@ -87,63 +124,157 @@ func (t ReadDocument) Execute(ctx context.Context, raw json.RawMessage) (string,
 		return "", fmt.Errorf("give an absolute path, not %q", a.Path)
 	}
 
+	doc, err := t.textOf(ctx, a.Path)
+	if err != nil {
+		return "", err
+	}
+
+	if question := strings.TrimSpace(a.Question); question != "" {
+		return passagesFor(filepath.Base(a.Path), doc, question), nil
+	}
+
+	return cut(doc.whole()), nil
+}
+
+// document is what a document says, as it was read.
+type document struct {
+	// note is said before the text: a scan's warning that recognised text
+	// can be wrong.
+	note string
+
+	// text is what was read, as the reader gave it: a PDF's pages each end
+	// with a form feed, blank lines and all, so pages and lines can be
+	// counted as they are in the file.
+	text string
+
+	// pages are a scanned PDF's pages, each read from its picture.
+	pages []string
+
+	scan bool
+}
+
+// whole is the document as it is read out whole.
+func (d document) whole() string {
+	if !d.scan {
+		return strings.TrimSpace(collapse(d.text))
+	}
+
+	if d.pages == nil {
+		return d.note + d.text
+	}
+
+	var b strings.Builder
+
+	b.WriteString(d.note)
+
+	for i, page := range d.pages {
+		fmt.Fprintf(&b, "--- page %d ---\n%s\n", i+1, page)
+	}
+
+	return b.String()
+}
+
+// paged is the document as it is searched: a page of a PDF, scanned or not,
+// ends with a form feed, so every passage can say its page.
+func (d document) paged() string {
+	if d.pages != nil {
+		return strings.Join(d.pages, "\f") + "\f"
+	}
+
+	return d.text
+}
+
+/*
+ * passagesFor is a document's passages that answer a question, as the model
+ * reads them: what was searched, how much of it, then each passage with its
+ * place.
+ *
+ * The whole text is searched, never the part cut for reading out: a clause on
+ * page forty is exactly what somebody asking a question is after.
+ *
+ * The file's name is written quoted: a name is the one part of this that
+ * somebody else chose, and quoted, no line of it can stand as a passage.
+ */
+func passagesFor(name string, doc document, question string) string {
+	var b strings.Builder
+
+	b.WriteString(doc.note)
+
+	if len(passages.Terms(question)) == 0 {
+		fmt.Fprintf(&b, "The question has no words to search for in %q, only words every sentence has. "+
+			"Ask with the words the document would use, or read it without a question.", name)
+
+		return b.String()
+	}
+
+	all := passages.Split(doc.paged())
+	hits := passages.Best(all, question, MostPassages)
+
+	if len(hits) == 0 {
+		fmt.Fprintf(&b, "No passage of %q (%d passages) holds the words of the question. "+
+			"Ask again with the words the document would use, or read it without a question.", name, len(all))
+
+		return b.String()
+	}
+
+	fmt.Fprintf(&b, "Passages of %q that best match the question, best first (%d of its %d passages).\n\n",
+		name, len(hits), len(all))
+
+	for _, h := range hits {
+		b.WriteString(passages.Block(h.Passage))
+		b.WriteString("\n")
+	}
+
+	return b.String()
+}
+
+// textOf is everything a document says, however long.
+func (t ReadDocument) textOf(ctx context.Context, path string) (document, error) {
 	var (
 		text string
 		err  error
 	)
 
-	ext := strings.ToLower(filepath.Ext(a.Path))
+	ext := strings.ToLower(filepath.Ext(path))
 
 	if pictureKinds[ext] {
-		text, err := t.scanned(ctx, a.Path)
-		if err != nil {
-			return "", err
-		}
-
-		return cut(text), nil
+		return t.scanned(ctx, path)
 	}
 
 	switch ext {
 	case ".pdf":
-		text, err = pdfText(ctx, a.Path)
+		text, err = pdfText(ctx, path)
 
 		// A PDF with no text layer is pictures of pages: a scan.
 		if err == nil && letters(text) < 20 {
-			scan, scanErr := t.scannedPDF(ctx, a.Path)
-			if scanErr != nil {
-				return "", scanErr
-			}
-
-			return cut(scan), nil
+			return t.scannedPDF(ctx, path)
 		}
 	case ".docx":
-		text, err = officeText(a.Path, "word/document.xml")
+		text, err = officeText(path, "word/document.xml")
 	case ".xlsx":
-		text, err = spreadsheetText(a.Path)
+		text, err = spreadsheetText(path)
 	case ".pptx":
-		text, err = officeText(a.Path, "ppt/slides/")
+		text, err = officeText(path, "ppt/slides/")
 	case ".odt", ".ods", ".odp":
-		text, err = officeText(a.Path, "content.xml")
+		text, err = officeText(path, "content.xml")
 	case ".doc", ".xls", ".ppt", ".rtf":
-		text, err = convertedText(ctx, a.Path)
+		text, err = convertedText(ctx, path)
 	default:
-		return "", fmt.Errorf(
+		return document{}, fmt.Errorf(
 			"%s is not a document format this reads; for plain text use read_file",
-			filepath.Ext(a.Path))
+			filepath.Ext(path))
 	}
 
 	if err != nil {
-		return "", err
+		return document{}, err
 	}
 
-	text = strings.TrimSpace(collapse(text))
-
-	if text == "" {
-		return "", fmt.Errorf("%s has no text in it that could be read; it may be "+
-			"scanned pictures rather than text", a.Path)
+	if strings.TrimSpace(collapse(text)) == "" {
+		return document{}, fmt.Errorf("%s has no text in it that could be read; it may be "+
+			"scanned pictures rather than text", path)
 	}
 
-	return cut(text), nil
+	return document{text: text}, nil
 }
 
 // cut keeps a document's text to what the model is given, at a character

@@ -292,3 +292,63 @@ func TestSkillsAreOfferedOnlyOnARealMatchAndOnlyAFew(t *testing.T) {
 		t.Errorf("more than %d skills: %v", MostSkills, got)
 	}
 }
+
+/*
+ * A chosen profile's skills go first among the skills that match (1.6.0),
+ * and a profile never makes a skill match that did not, nor offers more.
+ */
+func TestAProfilesSkillsGoFirstAndOnlyWhenTheyMatch(t *testing.T) {
+	cues := map[string][]string{
+		"meal_planning":  {"meal planning", "meal_planning", "plan", "week", "dinners", "shopping"},
+		"focus_blocks":   {"focus blocks", "focus_blocks", "plan", "week", "focus", "calendar"},
+		"trip_itinerary": {"trip itinerary", "trip_itinerary", "plan", "week", "trip", "route"},
+		"study_plan":     {"study plan", "study_plan", "plan", "week", "exam", "revision"},
+		"garden_plan":    {"garden plan", "garden_plan", "beds", "seedlings", "compost"},
+	}
+
+	var specs []llm.ToolSpec
+	for name := range cues {
+		specs = append(specs, llm.ToolSpec{Name: name, Description: "x"})
+	}
+
+	offered := func(prefer map[string]bool, msg string) map[string]bool {
+		c := Choosing{
+			Cued:      func(tool string) []string { return cues[tool] },
+			Skill:     func(tool string) bool { _, ok := cues[tool]; return ok },
+			Preferred: func(tool string) bool { return prefer[tool] },
+		}
+
+		out := map[string]bool{}
+
+		for _, s := range c.choose(specs, msg, nil) {
+			out[s.Name] = true
+		}
+
+		return out
+	}
+
+	// Four skills match "plan" and "week" equally; three places.
+	msg := "help me plan my week"
+
+	for _, want := range []string{"meal_planning", "focus_blocks", "trip_itinerary", "study_plan"} {
+		got := offered(map[string]bool{want: true}, msg)
+
+		if !got[want] {
+			t.Errorf("the profile's %s lost its place to the others: %v", want, got)
+		}
+
+		if len(got) != MostSkills {
+			t.Errorf("a profile changed how many skills a turn is offered: %v", got)
+		}
+	}
+
+	// A profile's skill that does not match is not offered for being preferred.
+	if got := offered(map[string]bool{"garden_plan": true}, msg); got["garden_plan"] {
+		t.Errorf("a preferred skill that matched nothing was offered: %v", got)
+	}
+
+	// One shared word is still not a match, preferred or not.
+	if got := offered(map[string]bool{"study_plan": true}, "what is the plan"); len(got) != 0 {
+		t.Errorf("one shared word offered %v", got)
+	}
+}

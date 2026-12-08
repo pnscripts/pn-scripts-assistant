@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode"
 
+	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/wording"
 )
 
@@ -165,35 +166,40 @@ func (b *Brain) learnFromFirstMeeting(message string) Learned {
 
 	heard := LearnFromWords(message)
 
-	b.mu.Lock()
+	if heard.empty() {
+		return Learned{}
+	}
 
 	var took Learned
 
-	if heard.Owner != "" && strings.TrimSpace(b.Cfg.Owner) == "" {
-		b.Cfg.Owner, took.Owner = heard.Owner, heard.Owner
-	}
+	/*
+	 * Read and written under one lock (1.6.0), so a switch pressed at the
+	 * same moment is not written back as it was. Kept for this run even
+	 * when it cannot be saved, as before: the name was heard.
+	 */
+	_, err := b.ChangeConfigForThisRun(func(cfg *config.Config) {
+		if heard.Owner != "" && strings.TrimSpace(cfg.Owner) == "" {
+			cfg.Owner, took.Owner = heard.Owner, heard.Owner
+		}
 
-	if heard.Name != "" {
-		b.Cfg.Name, took.Name = heard.Name, heard.Name
-	}
+		if heard.Name != "" {
+			cfg.Name, took.Name = heard.Name, heard.Name
+		}
 
-	if heard.Language != "" && strings.TrimSpace(b.Cfg.Language) == "" {
-		b.Cfg.Language, took.Language = heard.Language, heard.Language
-	}
+		if heard.Language != "" && strings.TrimSpace(cfg.Language) == "" {
+			cfg.Language, took.Language = heard.Language, heard.Language
+		}
 
-	if took.empty() {
-		b.mu.Unlock()
+		if !took.empty() {
+			cfg.New = false
+		}
+	})
 
-		return took
-	}
-
-	b.Cfg.New = false
-	cfg := b.Cfg
-	b.mu.Unlock()
-
-	if err := cfg.Save(b.Root); err != nil {
+	switch {
+	case took.empty():
+	case err != nil:
 		b.Log.Warn("what the first conversation settled could not be saved", "error", err)
-	} else {
+	default:
 		b.Log.Info("learned from the first conversation",
 			"owner", took.Owner != "", "name", took.Name, "language", took.Language)
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/places"
+	"pn-scripts-assistant/internal/brain/store"
 )
 
 /*
@@ -80,6 +81,11 @@ func (b *Brain) forgetWhatIsGone() {
 			continue
 		}
 
+		// Nothing left there to read again either (store.ReadAgainDone).
+		if err := b.DB.ReadAgainDone(source); err != nil {
+			b.Log.Warn("could not take a gone document off the list to read again", "error", err)
+		}
+
 		for _, fact := range facts {
 			if err := b.DB.Retire(fact.ID, "it came from "+path+", which is no longer there"); err != nil {
 				b.Log.Warn("could not retire a memory", "fact", fact.ID, "error", err)
@@ -99,7 +105,12 @@ func (b *Brain) forgetWhatIsGone() {
 // pathOf is the file or folder a source refers to, or false when it refers to
 // no file at all.
 func pathOf(source string) (string, bool) {
-	for _, prefix := range []string{"document:", "project:"} {
+	// A correction its person made is about the place the fact came from.
+	source = strings.TrimPrefix(source, store.CorrectedFrom)
+
+	// "reading:" is what a document says: it goes with the document. It
+	// was left out, so every line read from a deleted file stayed believed.
+	for _, prefix := range []string{"document:", "reading:", "project:"} {
 		if rest, found := strings.CutPrefix(source, prefix); found {
 			return learning.Resolve(rest), rest != ""
 		}

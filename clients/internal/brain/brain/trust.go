@@ -50,6 +50,10 @@ func (b *Brain) recordDeed(d agent.Deed) {
 			if d.Outcome == agent.DeedDone || d.Outcome == agent.DeedFailed {
 				deed.Leaves = tools.Reaches(t, d.Args)
 			}
+
+			if d.Outcome == agent.DeedDone {
+				deed.Touched = keptFile(t, d.Args)
+			}
 		}
 	}
 
@@ -60,24 +64,46 @@ func (b *Brain) recordDeed(d agent.Deed) {
 
 // recordApproved is an action its owner said yes to, carried out after the
 // turn that asked had ended.
-func (b *Brain) recordApproved(inv store.Invocation, tool tools.Tool, done bool) {
+func (b *Brain) recordApproved(inv store.Invocation, tool tools.Tool, done bool, on string) {
 	outcome := agent.DeedDone
-	if !done {
+	touched := ""
+
+	if done {
+		touched = keptFile(tool, []byte(inv.Arguments))
+	} else {
 		outcome = agent.DeedFailed
 	}
 
-	b.recordInvocation(inv, outcome, tools.Reaches(tool, []byte(inv.Arguments)), tool.Risk() == tools.Mutating)
+	b.recordInvocation(inv, outcome, tools.Reaches(tool, []byte(inv.Arguments)), tool.Risk() == tools.Mutating, on, touched)
 }
 
 // recordDenied is an action its owner said no to.
-func (b *Brain) recordDenied(inv store.Invocation) {
-	b.recordInvocation(inv, agent.DeedRefused, "", true)
+func (b *Brain) recordDenied(inv store.Invocation, on string) {
+	b.recordInvocation(inv, agent.DeedRefused, "", true, on, "")
+}
+
+/*
+ * keptFile is the file a call that ran changed, when the program kept its
+ * previous version first (tools.TakenBack says so, from the list held to
+ * the code by a test): the Memory screen offers to put it back. Empty for
+ * everything else.
+ */
+func keptFile(t tools.Tool, args []byte) string {
+	if tools.TakenBack(t, args) != tools.Undone {
+		return ""
+	}
+
+	return tools.KeptFile(t, args)
 }
 
 // decidedBy is who said yes, in the words the record keeps: its owner, or
 // nobody, for a question held for the quiet hours alone that answered
 // itself when they opened.
-func decidedBy(inv store.Invocation) string {
+func decidedBy(inv store.Invocation, on string) string {
+	if on == store.DecidedOnDevice {
+		return "you answered it on a paired device"
+	}
+
 	if inv.AnsweredItself {
 		return "started by itself when your quiet hours opened"
 	}
@@ -85,7 +111,7 @@ func decidedBy(inv store.Invocation) string {
 	return "you approved it"
 }
 
-func (b *Brain) recordInvocation(inv store.Invocation, outcome, leaves string, changes bool) {
+func (b *Brain) recordInvocation(inv store.Invocation, outcome, leaves string, changes bool, on, touched string) {
 	if b.DB == nil {
 		return
 	}
@@ -96,12 +122,14 @@ func (b *Brain) recordInvocation(inv store.Invocation, outcome, leaves string, c
 		Summary:        inv.Summary,
 		SummaryBG:      inv.SummaryBG,
 		Asked:          inv.Arguments,
-		Request:        decidedBy(inv),
+		Request:        decidedBy(inv, on),
 		Result:         inv.Result,
 		Outcome:        outcome,
 		Changes:        changes,
 		Leaves:         leaves,
 		AskedBy:        inv.AskedBy,
+		DecidedOn:      on,
+		Touched:        touched,
 	})
 	if err != nil {
 		b.Log.Warn("could not record a decided action", "tool", inv.Tool, "error", err)

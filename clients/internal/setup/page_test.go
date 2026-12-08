@@ -55,7 +55,7 @@ func TestSetupAsksOneQuestionPerScreenWithTheRecommendedFirst(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		`RECOMMENDED = {freedom: "everything", privacy: "open"}`,
+		`RECOMMENDED = {freedom: "granted", privacy: "open"}`, // ADR 0009
 		`recommendedFirst(FREEDOM, "level", RECOMMENDED.freedom)`,
 		`recommendedFirst(state.privacies, "mode", RECOMMENDED.privacy)`,
 	} {

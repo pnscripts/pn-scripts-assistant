@@ -96,6 +96,9 @@ var atTheDeskOnly = []string{
 	"/api/pair",        // pairing another device, or unpairing this one
 	"/api/reach",       // whether it is reachable at all
 	"/api/places",      // what it is allowed to learn from
+	"/api/documents",   // the documents it learns from, their words, and adding to them
+	"/api/memory/",     // what it knows (to correct, forget, write out) and putting files back
+	"/api/code",        // a project's files, a task for the coding agent, its changes accepted or taken back
 	"/api/home",        // where its memory lives
 	"/api/parts",       // installing and removing pieces of the machine
 
@@ -154,6 +157,7 @@ var changedAtTheDeskOnly = []string{
 	"/api/diary/import",    // the same, into the diary
 	"/api/glossary/import", // the same, into the glossary
 	"/api/goals",           // a goal, and unattended work towards it
+	"/api/routines/",       // an automatic task: unattended work, made and changed in the window
 	"/api/skills",          // what it is taught and may load
 	"/api/rules",           // what it must always or never do
 	"/api/machine/care",    // stopping a process left running
@@ -180,6 +184,10 @@ var changedAtTheDeskOnly = []string{
  * although they sit under a desk-only prefix: each only takes something
  * away. "Stop using other programs" is most needed by somebody who is not
  * at the desk; starting again (/api/programs/resume) stays a decision.
+ *
+ * The same routes need no window's key from this computer (desk.go,
+ * takesAwayOnly), so nothing that can widen what the assistant may do
+ * belongs here.
  */
 var awayMayDo = []string{
 	"/api/programs/stop",
@@ -209,11 +217,52 @@ var onThisComputerOnly = []string{
 	// The groups of tools that are off until switched on: decided at the
 	// computer they would act on, never from a device elsewhere.
 	"/api/extras",
+
+	// Which profiles are chosen (1.6.0): they switch the same groups on.
+	"/api/profiles",
+
+	/*
+	 * A standing answer for what another program may be made to do, and
+	 * using other programs again after a Stop: both are about the programs
+	 * of this computer and widen what is done with them, so they are
+	 * given in its window, never from a device elsewhere whatever its
+	 * rights (the same rule as the groups above). Stop
+	 * (/api/programs/stop) is not here: any paired device may press it.
+	 */
+	"/api/programs/permit",
+	"/api/programs/resume",
+}
+
+/*
+ * madeAtThisComputerOnly are prefixes nothing away from this computer may
+ * post under, whatever its rights: the automatic tasks are work that starts
+ * with nobody asking, so they are set up and changed where they run, in the
+ * window (routines.go). Reading them, and answering the cards a run waits
+ * on through /api/approvals, stays open to a paired device.
+ */
+var madeAtThisComputerOnly = []string{
+	"/api/routines/",
+
+	/*
+	 * And the connections with other programs and signing in to them
+	 * (interface 2.0, step 8; the owner's rule of 07.12.2026: groups and
+	 * integrations are switched in the window only). A device with every
+	 * right could approve and start one before; it reads them on the
+	 * System screen (GET /api/system) and switches nothing.
+	 */
+	"/api/integrations/",
+	"/api/signin/",
 }
 
 func hereOnly(path string) bool {
 	for _, p := range onThisComputerOnly {
 		if path == p {
+			return true
+		}
+	}
+
+	for _, p := range madeAtThisComputerOnly {
+		if strings.HasPrefix(path, p) {
 			return true
 		}
 	}
@@ -343,7 +392,7 @@ func (s *Server) Guard(next http.Handler) http.Handler {
 		 * second of two locks rather than the first. Belt and braces on the
 		 * one thing in this program where being wrong is unrecoverable.
 		 */
-		if !s.brain.Cfg.OpenToNetwork() {
+		if !s.brain.Settings().OpenToNetwork() {
 			http.Error(w, "this assistant only answers on the computer it runs on", http.StatusForbidden)
 
 			return

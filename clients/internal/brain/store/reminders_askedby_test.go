@@ -52,7 +52,7 @@ func TestWhoSetAReminderIsKeptWithItAndSealed(t *testing.T) {
 			}
 
 			// Said is no longer waiting.
-			d.MarkReminderSaid(theirs.ID, time.Now())
+			d.MarkReminderSaid(theirs.ID, theirs.At, time.Now())
 
 			if got, _ := d.RemindersOfPrograms(); len(got) != 0 {
 				t.Errorf("a reminder said is still counted as waiting: %+v", got)
@@ -89,7 +89,7 @@ func TestNamingTheRemindersOfAnOlderVersionRunsOnce(t *testing.T) {
 	theirs, _ := d.AddReminder("theirs", at)
 	mine, _ := d.AddReminder("mine", at)
 	said, _ := d.AddReminder("theirs, said", at)
-	d.MarkReminderSaid(said.ID, time.Now())
+	d.MarkReminderSaid(said.ID, said.At, time.Now())
 
 	asked := 0
 

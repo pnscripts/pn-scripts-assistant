@@ -2,9 +2,12 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"pn-scripts-assistant/internal/brain/config"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/permits"
 	"pn-scripts-assistant/internal/brain/tools"
 )
@@ -136,6 +139,14 @@ func (s *Server) handlePermissions(w http.ResponseWriter, r *http.Request) {
 		// Whether answers say where they came from, by number.
 		"cite_sources": s.brain.Cfg.CiteSources,
 		"confine":      s.brain.Cfg.Confine,
+
+		// An upgrade moved this brain from acting freely to asking, and
+		// the window has yet to say so (ADR 0009).
+		"asking_changed": s.brain.AskingChanged(),
+
+		// Read on a device elsewhere, which only narrows (decision 10):
+		// the page then offers no yes and no setting that asks less.
+		"narrow_only": !s.whoIsAsking(r).Here,
 	})
 }
 
@@ -169,6 +180,30 @@ func (s *Server) handleDecide(w http.ResponseWriter, r *http.Request) {
 
 	if tool == "" {
 		fail(w, http.StatusBadRequest, "Which capability?")
+
+		return
+	}
+
+	/*
+	 * From a device elsewhere, whatever its rights, only what narrows
+	 * (ADR 0009, decision 10; the owner's „Само от прозореца“ of
+	 * 07.12.2026): a never, or a yes taken back to asking. A standing yes,
+	 * and asking again about what is refused, are given in the window. A
+	 * program on this computer without the key never got this far (guard).
+	 */
+	if !s.whoIsAsking(r).Here {
+		err := s.brain.Permits.Narrow(tool, permits.Answer(strings.TrimSpace(body.Answer)), body.Why)
+
+		switch {
+		case errors.Is(err, permits.ErrWidens):
+			s.windowWidens(w, r)
+		case err != nil:
+			fail(w, http.StatusBadRequest, err.Error())
+		default:
+			s.brain.Log.Info("permission narrowed from a device", "tool", tool, "answer", body.Answer)
+
+			ok(w, map[string]any{"tool": tool, "answer": body.Answer})
+		}
 
 		return
 	}
@@ -227,16 +262,30 @@ func (s *Server) handleLookOnline(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cfg := s.brain.Cfg
-	cfg.LookOnline = body.On
+	// Switching it on lets the program ask public servers unasked: from
+	// the window only. Off, or on while it is on, is a device's too.
+	window := s.whoIsAsking(r).Here
 
-	if err := cfg.Save(s.brain.Root); err != nil {
-		fail(w, http.StatusInternalServerError, "I could not write it down: "+err.Error())
+	_, err := s.brain.ChangeConfigChecked(func(cfg *config.Config) error {
+		if !window && body.On && !cfg.LookOnline {
+			return brain.ErrWidensFreedom
+		}
+
+		cfg.LookOnline = body.On
+
+		return nil
+	})
+	if errors.Is(err, brain.ErrWidensFreedom) {
+		s.windowWidens(w, r)
 
 		return
 	}
 
-	s.brain.Cfg = cfg
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "I could not write it down: "+err.Error())
+
+		return
+	}
 
 	s.brain.Log.Info("looking things up online changed", "on", body.On)
 
@@ -255,7 +304,19 @@ func (s *Server) handleFreedom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	level, err := s.brain.UseFreedom(body.Level)
+	// A device elsewhere makes it ask more, never less (decision 10).
+	use := s.brain.UseFreedom
+	if !s.whoIsAsking(r).Here {
+		use = s.brain.UseFreedomNoWider
+	}
+
+	level, err := use(body.Level)
+	if errors.Is(err, brain.ErrWidensFreedom) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
 	if err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 
@@ -263,6 +324,21 @@ func (s *Server) handleFreedom(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ok(w, map[string]any{"freedom": string(level), "means": permits.Means(level)})
+}
+
+/*
+ * handleAskingNotice ends the one-time notice that an upgrade made this
+ * brain ask (ADR 0009). It changes nothing else: going back to acting
+ * freely is the freedom select, chosen on purpose.
+ */
+func (s *Server) handleAskingNotice(w http.ResponseWriter, r *http.Request) {
+	if err := s.brain.AskingNoticeSeen(); err != nil {
+		fail(w, http.StatusInternalServerError, "That could not be written down: "+err.Error())
+
+		return
+	}
+
+	ok(w, map[string]any{"asking_changed": false})
 }
 
 // switchedOff is whether its owner switched this one tool off by name.

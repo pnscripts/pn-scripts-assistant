@@ -287,12 +287,20 @@ func (b *Brain) howItAsks() string {
 			"is how this one is set; everything it does is written down, and a file " +
 			"it changed can be put back"
 
+	case permits.OnlyWhatMatters:
+		return "a file it writes is usually written straight away, and kept so it can be put " +
+			"back; anything else that changes something stops and asks first unless you have " +
+			"allowed it, and sending, installing and deleting are asked every time; everything " +
+			"it does is written down"
+
 	case permits.WhatIveAllowed:
 		return "anything that changes something is done straight away where you have " +
-			"already allowed it, and stops to ask where you have not"
+			"already allowed it, and stops to ask where you have not; sending, installing " +
+			"and deleting are asked every time, and everything it does is written down"
 
 	default:
 		return "anything that changes something (a file, a setting, a whole drive) " +
-			"stops and asks first, and says exactly what it is about to do"
+			"stops and asks first, and says exactly what it is about to do; everything " +
+			"it does is written down"
 	}
 }

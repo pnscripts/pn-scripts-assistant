@@ -93,7 +93,8 @@ func (s *Server) handleProgramsStop(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"stopped_since": stoppedSince(s.brain)})
 }
 
-// handleProgramsResume is "Use other programs again", at the desk only.
+// handleProgramsResume is "Use other programs again": in the assistant's
+// own window only (guard: the window's key, and never a device elsewhere).
 func (s *Server) handleProgramsResume(w http.ResponseWriter, r *http.Request) {
 	if err := s.brain.UseProgramsAgain(); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
@@ -133,7 +134,8 @@ func cardPermits(records []programs.Record, decided map[int64][]programs.Permit)
 
 /*
  * handleProgramPermit is a decision from a program's card: {kind, id,
- * verb, answer} with answer ask, allow or never. At the desk only (guard):
+ * verb, answer} with answer ask, allow or never. In the assistant's own
+ * window only (guard: the window's key, and never a device elsewhere):
  * what another program may be made to do is its owner's decision.
  */
 func (s *Server) handleProgramPermit(w http.ResponseWriter, r *http.Request) {

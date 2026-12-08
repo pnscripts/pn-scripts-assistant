@@ -229,7 +229,7 @@ func (f *fakeLibrary) chat(w http.ResponseWriter, r *http.Request) {
 
 // goalBrain is a brain in a folder of its own, its home and settings in
 // another, with goal mode agreed to and privacy keeping everything here.
-func goalBrain(t *testing.T, ollamaURL string, log io.Writer) *Brain {
+func goalBrain(t *testing.T, ollamaURL, freedom string, log io.Writer) *Brain {
 	t.Helper()
 
 	scratch := t.TempDir()
@@ -258,10 +258,52 @@ func goalBrain(t *testing.T, ollamaURL string, log io.Writer) *Brain {
 	cfg.Privacy = "private"
 	cfg.GoalMode = true
 
+	/*
+	 * How much it asks: "everything", as this goal was first written for
+	 * (ADR 0007), or a setting that asks (ADR 0009), under which the goal
+	 * asks once at its start for what it installs.
+	 */
+	cfg.Freedom = freedom
+
 	return New(db, cfg, root, filepath.Join(root, "brain.sqlite"), slog.New(slog.NewTextHandler(log, nil)))
 }
 
 func TestAGoalGoesFromPlanToReportOnItsOwn(t *testing.T) {
+	spaceGoal(t, "everything", nil)
+}
+
+var yes, no = true, false
+
+/*
+ * On a brain that asks (ADR 0009) the project limits of ADR 0004 are in
+ * force, and an install cannot say where it writes, so a goal stopped at
+ * its first install. It asks once at its start instead: one card listing
+ * what it will install, and after the yes it goes on to its report with
+ * nobody asked anything more.
+ */
+func TestAGoalAsksOnceAtItsStartForWhatItWillInstall(t *testing.T) {
+	for _, freedom := range []string{"granted", "important", "ask"} {
+		t.Run(freedom, func(t *testing.T) {
+			spaceGoal(t, freedom, &yes)
+		})
+	}
+}
+
+/*
+ * Told no, the goal goes on without what it would have installed: nothing
+ * is installed, the install its plan named is refused as before, the
+ * person's no is carried into the later steps, and nothing else is asked.
+ */
+func TestAGoalToldNoToItsInstallsGoesOnWithoutThem(t *testing.T) {
+	spaceGoal(t, "granted", &no)
+}
+
+/*
+ * spaceGoal is the whole goal on a brain set to freedom. With answer nil it
+ * must ask nothing at all; otherwise it must ask exactly once, at its
+ * start, for the installs it will need, and answer is the reply.
+ */
+func spaceGoal(t *testing.T, freedom string, answer *bool) {
 	library := &fakeLibrary{installed: map[string]string{}}
 
 	ollama := httptest.NewServer(http.HandlerFunc(library.serve))
@@ -277,7 +319,7 @@ func TestAGoalGoesFromPlanToReportOnItsOwn(t *testing.T) {
 
 	var log bytes.Buffer
 
-	b := goalBrain(t, ollama.URL, &log)
+	b := goalBrain(t, ollama.URL, freedom, &log)
 
 	bin := filepath.Join(b.Root, "..", "home", ".local", "bin", "spacekit")
 
@@ -329,6 +371,16 @@ func TestAGoalGoesFromPlanToReportOnItsOwn(t *testing.T) {
 
 	done := waitForTask(t, b.DB, task.ID, 90*time.Second)
 
+	if answer != nil {
+		card := installsCard(t, b, done, &log)
+
+		if _, err := b.Decide(context.Background(), card.ID, *answer); err != nil {
+			t.Fatal(err)
+		}
+
+		done = waitForTask(t, b.DB, task.ID, 90*time.Second)
+	}
+
 	steps, _ := b.DB.Steps(task.ID)
 
 	describe := func() string {
@@ -354,6 +406,39 @@ func TestAGoalGoesFromPlanToReportOnItsOwn(t *testing.T) {
 		}
 
 		return s.String()
+	}
+
+	if answer != nil && !*answer {
+		if waiting, _ := b.DB.PendingInvocations(); len(waiting) > 0 {
+			t.Errorf("told no, it asked again: %+v", waiting)
+		}
+
+		if done.State != store.TaskDone && done.State != store.TaskBlocked {
+			t.Errorf("told no, the goal did not go on to an end:\n%s", describe())
+		}
+
+		if autonomy.LedgerAt(b.Root).Mine("tool", "Spacekit") {
+			t.Errorf("told no, Spacekit was installed anyway:\n%s", describe())
+		}
+
+		if _, err := os.Stat(bin); err == nil {
+			t.Error("told no, the toolkit is on the machine")
+		}
+
+		if len(steps) == 0 || steps[0].State != store.StepSkipped || !strings.Contains(steps[0].Why, "you said no to") {
+			t.Errorf("the card's step does not say the no:\n%s", describe())
+		}
+
+		refused := false
+		for _, r := range library.results {
+			refused = refused || strings.Contains(r, "cannot say where it would write")
+		}
+
+		if !refused {
+			t.Errorf("the install its plan named was not refused:\n%s", describe())
+		}
+
+		return
 	}
 
 	if done.State != store.TaskDone {
@@ -413,11 +498,20 @@ func TestAGoalGoesFromPlanToReportOnItsOwn(t *testing.T) {
 	}
 
 	// One report: the checks, and what was put on the computer.
-	for _, want := range []string{tasks.OriginalitySection, "Prepared for this job:", "Spacekit", library.pulled[0],
-		"as agreed for goals worked on alone"} {
+	for _, want := range []string{tasks.OriginalitySection, "Prepared for this job:", "Spacekit", library.pulled[0]} {
 		if !strings.Contains(done.Report, want) {
 			t.Errorf("the report does not say %q:\n%s", want, done.Report)
 		}
+	}
+
+	/*
+	 * Changed on purpose (1.6.0, ADR 0009): the files a goal writes in its
+	 * own folder are its work, no longer the brain's protected folder, so
+	 * they are not high risk and the report does not list them as done
+	 * without asking. Before, every one was ("High risk: Create …").
+	 */
+	if strings.Contains(done.Report, "DESIGN.md") && strings.Contains(done.Report, "Done without asking") {
+		t.Errorf("the goal's own files are reported as high risk work done unasked:\n%s", done.Report)
 	}
 
 	// And nobody was asked anything.
@@ -432,6 +526,52 @@ func TestAGoalGoesFromPlanToReportOnItsOwn(t *testing.T) {
 
 	// The whole run, for anybody reading the test with -v.
 	t.Logf("%s", describe())
+}
+
+/*
+ * installsCard is the one card a goal on a brain that asks puts up at its
+ * start: waiting before any work, alone, naming what it will install, its
+ * first step waiting on it, and offering nothing lasting.
+ */
+func installsCard(t *testing.T, b *Brain, task *store.Task, log *bytes.Buffer) store.Invocation {
+	t.Helper()
+
+	waiting, _ := b.DB.PendingInvocations()
+
+	if task.State != store.TaskWaiting || len(waiting) != 1 || waiting[0].Tool != tasks.GoalInstallsTool {
+		t.Fatalf("the goal did not ask once for its installs: state %s, waiting %+v\n%s",
+			task.State, waiting, lastLogLines(log.String(), 30))
+	}
+
+	card := waiting[0]
+
+	for _, want := range []string{"Always asked", "Spacekit", "spacekit.example"} {
+		if !strings.Contains(card.Summary, want) {
+			t.Errorf("the card does not say %q: %s", want, card.Summary)
+		}
+	}
+
+	if !strings.Contains(card.SummaryBG, "Spacekit") || !strings.Contains(card.SummaryBG, "Винаги се пита") {
+		t.Errorf("the Bulgarian card: %s", card.SummaryBG)
+	}
+
+	steps, _ := b.DB.Steps(task.ID)
+
+	if len(steps) == 0 || steps[0].State != store.StepNeedsYou {
+		t.Fatalf("the first step does not wait on the card: %+v", steps)
+	}
+
+	if step, _ := b.DB.StepWaitingOn(card.ID); step == nil || step.ID != steps[0].ID {
+		t.Errorf("the card is not the first step's: %+v", step)
+	}
+
+	for _, st := range steps[1:] {
+		if st.State != store.StepWaiting {
+			t.Errorf("work began before the yes: %+v", st)
+		}
+	}
+
+	return card
 }
 
 // waitForTask waits for a task to settle, finished or not.

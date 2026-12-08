@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"pn-scripts-assistant/internal/brain/config"
 	"sync/atomic"
 
 	"pn-scripts-assistant/internal/brain/progress"
@@ -252,12 +253,7 @@ func (s *Server) handleForgetVoice(w http.ResponseWriter, r *http.Request) {
 	 * either ignoring everybody or ignoring nobody, and which of those it did
 	 * would depend on a detail nobody can see.
 	 */
-	cfg := s.brain.Cfg
-	cfg.OnlyMe = false
-
-	if err := cfg.Save(s.brain.Root); err == nil {
-		s.brain.Cfg = cfg
-	}
+	_, _ = s.brain.ChangeConfig(func(cfg *config.Config) { cfg.OnlyMe = false })
 
 	ok(w, map[string]any{"forgotten": true})
 }

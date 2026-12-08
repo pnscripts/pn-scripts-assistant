@@ -2,9 +2,13 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
+
+// ErrNoReminder is a reminder that is not there (any more).
+var ErrNoReminder = errors.New("there is no such reminder")
 
 // Reminder is something the brain has to say at a particular time.
 type Reminder struct {
@@ -161,12 +165,95 @@ func (d *DB) DueReminders(now time.Time) ([]Reminder, error) {
 	return scanReminders(rows)
 }
 
-// MarkReminderSaid records that somebody has been told.
-func (d *DB) MarkReminderSaid(id int64, when time.Time) error {
-	_, err := d.sql().Exec(`UPDATE reminders SET said_at = ? WHERE id = ?`,
-		when.UTC().Format(time.RFC3339), id)
+/*
+ * MarkReminderSaid records that somebody has been told: the reminder as it
+ * was read when due (its time), and only while it is still owed at that
+ * time. Moved by Snooze while it was being said, it stays owed at its new
+ * time; marked done meanwhile, it keeps the moment of the press.
+ */
+func (d *DB) MarkReminderSaid(id int64, at, when time.Time) error {
+	_, err := d.sql().Exec(`UPDATE reminders SET said_at = ? WHERE id = ? AND at = ? AND said_at IS NULL`,
+		when.UTC().Format(time.RFC3339), id, at.UTC().Format(time.RFC3339))
 
 	return err
+}
+
+/*
+ * RemindersForDay is what the Day screen shows, soonest first: every
+ * reminder still owed before until, and the ones of the day that begins at
+ * day (until the next day) said or marked done since it began. Only these:
+ * a history of said reminders never pushes today's out of a limit.
+ */
+func (d *DB) RemindersForDay(day, next, until time.Time) ([]Reminder, error) {
+	f := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+	rows, err := d.sql().Query(`SELECT id, what, at, said_at, created_at, asked_by FROM reminders
+		WHERE (said_at IS NULL AND at < ?) OR (said_at IS NOT NULL AND at >= ? AND at < ? AND said_at >= ?)
+		ORDER BY at`, f(until), f(day), f(next), f(day))
+	if err != nil {
+		return nil, err
+	}
+
+	defer rows.Close()
+
+	return scanReminders(rows)
+}
+
+// Reminder is one reminder, said or not.
+func (d *DB) Reminder(id int64) (Reminder, error) {
+	rows, err := d.sql().Query(`SELECT id, what, at, said_at, created_at, asked_by FROM reminders WHERE id = ?`, id)
+	if err != nil {
+		return Reminder{}, err
+	}
+
+	defer rows.Close()
+
+	found, err := scanReminders(rows)
+	if err != nil {
+		return Reminder{}, err
+	}
+
+	if len(found) == 0 {
+		return Reminder{}, ErrNoReminder
+	}
+
+	return found[0], nil
+}
+
+/*
+ * ReminderDone is its person saying "done" (the Day screen): it is not
+ * said any more. Kept as said at the moment of the press, so the screen
+ * can tell one done before its time from one that was said; pressed again
+ * it keeps the first moment.
+ */
+func (d *DB) ReminderDone(id int64, when time.Time) (Reminder, error) {
+	if _, err := d.sql().Exec(`UPDATE reminders SET said_at = ? WHERE id = ? AND said_at IS NULL`,
+		when.UTC().Format(time.RFC3339), id); err != nil {
+		return Reminder{}, err
+	}
+
+	return d.Reminder(id)
+}
+
+/*
+ * SnoozeReminder moves a reminder to a new time and makes it owed again,
+ * whether it was said, done or still waiting (the Day screen's Snooze).
+ * One statement: the watcher marks a reminder said only at the time it
+ * read (MarkReminderSaid), so a snooze pressed while it was being said
+ * is kept.
+ */
+func (d *DB) SnoozeReminder(id int64, until time.Time) (Reminder, error) {
+	res, err := d.sql().Exec(`UPDATE reminders SET at = ?, said_at = NULL WHERE id = ?`,
+		until.UTC().Format(time.RFC3339), id)
+	if err != nil {
+		return Reminder{}, err
+	}
+
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Reminder{}, ErrNoReminder
+	}
+
+	return d.Reminder(id)
 }
 
 // ForgetReminder removes one.

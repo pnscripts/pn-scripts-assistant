@@ -33,6 +33,32 @@ func (b *Brain) Decide(ctx context.Context, id int64, approve bool) (store.Invoc
 	return b.decide(ctx, id, approve, false)
 }
 
+type decidedOnKey struct{}
+
+/*
+ * OnADevice marks a decision carried in ctx as given on a paired device
+ * (the server knows: the answer did not come from this computer). The same
+ * checks run and the same rules hold, and every way a card is decided from
+ * there ends in Decide with this ctx ("Always for <program>" too); the
+ * record says where it was answered ("approved from the phone" on the
+ * Memory screen), written with the row. Which cards a device may answer at
+ * all is the server's (handleDecision, the guard's rights).
+ */
+func OnADevice(ctx context.Context) context.Context {
+	return withDecidedOn(ctx, store.DecidedOnDevice)
+}
+
+func withDecidedOn(ctx context.Context, where string) context.Context {
+	return context.WithValue(ctx, decidedOnKey{}, where)
+}
+
+// decidedOnOf is where the answer being carried out was given, or "".
+func decidedOnOf(ctx context.Context) string {
+	where, _ := ctx.Value(decidedOnKey{}).(string)
+
+	return where
+}
+
 /*
  * decide is Decide, or, with itself, the yes a question held for the quiet
  * hours alone gives itself when they open (see AnswerHeldQuestions). That
@@ -103,10 +129,25 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 		return b.seenMessage(*invocation)
 	}
 
+	// Goal mode's question at its start: kept, never carried out, and the
+	// goal carries on either way (goalinstalls.go).
+	if IsGoalInstalls(*invocation) {
+		decided, err := b.decideGoalInstalls(*invocation, approve, decidedOnOf(ctx))
+
+		// Whatever became of it, the goal goes on: a card that could not
+		// be kept as allowed fails its step, and the goal works without
+		// the installs (review pass 2: it waited for ever before). Only a
+		// database that cannot read the step at all leaves it waiting,
+		// until the database answers again and it is picked up.
+		b.carryOn(ctx, decided)
+
+		return decided, err
+	}
+
 	if !approve {
 		invocation.Status = store.InvocationDenied
 
-		b.recordDenied(*invocation)
+		b.recordDenied(*invocation, decidedOnOf(ctx))
 
 		b.carryOn(ctx, *invocation)
 
@@ -201,7 +242,8 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	 * under the same confinement as if it had needed no approval at all.
 	 */
 	if within := b.projectOf(invocation.ID); within != nil && !b.Unbounded() {
-		if why := agent.Outside(within, tool, json.RawMessage(invocation.Arguments)); why != "" {
+		if why := agent.Outside(within, tool, json.RawMessage(invocation.Arguments)); why != "" &&
+			!agent.AllowedInstall(b.installsAllowedFor(invocation.ID), tool, json.RawMessage(invocation.Arguments)) {
 			b.DB.CompleteInvocation(id, store.InvocationFailed, "refused: "+why)
 			invocation.Status = store.InvocationFailed
 
@@ -263,7 +305,7 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	invocation.Status = status
 	invocation.Result = result
 
-	b.recordApproved(*invocation, tool, status == store.InvocationDone)
+	b.recordApproved(*invocation, tool, status == store.InvocationDone, decidedOnOf(ctx))
 
 	b.Log.Info("carried out an approved action", "id", id, "tool", invocation.Tool, "status", status)
 

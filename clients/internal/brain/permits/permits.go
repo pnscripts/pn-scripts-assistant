@@ -21,6 +21,7 @@ package permits
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -63,15 +64,29 @@ const (
 type Freedom string
 
 const (
-	// AskEveryTime stops before anything that changes something. It is not
-	// the default: a new brain starts on Everything (see config.Default), and
-	// this is what somebody who wants to be asked sets it back to. It is also
-	// how an unknown value is read, because that is the careful reading.
+	// AskEveryTime stops before anything that changes something („За
+	// всичко“). It is also how an unknown value is read, because that is the
+	// careful reading.
 	AskEveryTime Freedom = "ask"
 
-	// WhatIveAllowed runs what has been granted and asks about the rest. The
-	// setting somebody arrives at after a week of using it.
+	// WhatIveAllowed runs what has been granted and asks about the rest („За
+	// новото“). The default of a new brain since 1.6.0 (ADR 0009; it was
+	// Everything from ADR 0007 until then).
 	WhatIveAllowed Freedom = "granted"
+
+	/*
+	 * OnlyWhatMatters asks only about what cannot be put back („Само за
+	 * важното“): a file this program writes or edits, whose previous version
+	 * is kept for undo, is written without asking; everything else that
+	 * changes something is asked as under WhatIveAllowed.
+	 *
+	 * Decided in this book exactly like WhatIveAllowed, because the book
+	 * sees a tool's name and not its call. The one thing it lets through on
+	 * top is decided by the agent loop, which sees the call (agent.Loop.
+	 * AsksOnlyWhatMatters, tools.TakenBack); any other path that asks this
+	 * book reads it as the stricter setting, which can only ask more.
+	 */
+	OnlyWhatMatters Freedom = "important"
 
 	// Everything runs without asking. Still recorded, always — a permission to
 	// act is not a permission to act unaccountably, and the record is the only
@@ -82,7 +97,7 @@ const (
 // Known reports whether a freedom is one this program has; anything else is
 // treated as the careful one.
 func Known(f Freedom) bool {
-	return f == AskEveryTime || f == WhatIveAllowed || f == Everything
+	return f == AskEveryTime || f == WhatIveAllowed || f == OnlyWhatMatters || f == Everything
 }
 
 // Grant is one standing decision about one capability.
@@ -238,7 +253,7 @@ func (b *Book) DecideAt(who, tool string, changesSomething bool, freedom Freedom
 		return Allow
 	}
 
-	if freedom == WhatIveAllowed {
+	if freedom == WhatIveAllowed || freedom == OnlyWhatMatters {
 		if b.allows(key("", tool)) || b.allows(key(who, tool)) {
 			return Allow
 		}
@@ -304,6 +319,92 @@ func (b *Book) RememberFor(who, tool string, answer Answer, why string) error {
 	b.mu.Unlock()
 
 	return b.save()
+}
+
+// ErrWidens is a standing decision refused because it would let more be
+// done without asking than the one in force.
+var ErrWidens = errors.New("that decision lets more be done without asking")
+
+/*
+ * Narrow records a standing decision only when it does not widen what runs
+ * without asking: a never, or a yes taken back to asking. A yes, and asking
+ * again about what is refused (which lifts the never), return ErrWidens
+ * with nothing changed. Read and written under one lock, so a decision the
+ * window gives meanwhile is not undone by a look taken before it.
+ */
+func (b *Book) Narrow(tool string, answer Answer, why string) error {
+	if tool == "" {
+		return fmt.Errorf("which capability?")
+	}
+
+	b.mu.Lock()
+
+	at := key("", tool)
+	now, decided := b.standing[at]
+
+	switch answer {
+	case Refuse:
+		b.standing[at] = Grant{Tool: tool, Answer: Refuse, Given: time.Now().UTC(), Why: strings.TrimSpace(why)}
+
+	case Ask:
+		if decided && now.Answer == Refuse {
+			b.mu.Unlock()
+
+			return ErrWidens
+		}
+
+		delete(b.standing, at)
+		delete(b.session, at)
+
+	case Allow:
+		// The yes it has already is left as it is; any other is a new one.
+		if !decided || now.Answer != Allow {
+			b.mu.Unlock()
+
+			return ErrWidens
+		}
+
+		b.mu.Unlock()
+
+		return nil
+
+	default:
+		b.mu.Unlock()
+
+		return fmt.Errorf("a standing decision is allow, refuse or ask, not %q", answer)
+	}
+
+	b.mu.Unlock()
+
+	return b.save()
+}
+
+/*
+ * AsksLess is whether one setting lets more run without asking than
+ * another: ask, granted, important, everything, in that order. A word this
+ * program does not know reads as ask, the careful reading, as everywhere.
+ */
+func AsksLess(after, before Freedom) bool {
+	return rank(after) > rank(before)
+}
+
+/*
+ * rank reads a setting as the brain reads it (Brain.Freedom): letters of
+ * either case, spaces around it. Compared as written, a settings file that
+ * says "Everything" ranked as ask, and then every level a device chose
+ * looked like asking less and was refused, asking more among them.
+ */
+func rank(f Freedom) int {
+	switch Freedom(strings.ToLower(strings.TrimSpace(string(f)))) {
+	case WhatIveAllowed:
+		return 1
+	case OnlyWhatMatters:
+		return 2
+	case Everything:
+		return 3
+	default:
+		return 0
+	}
 }
 
 // ForThisRun allows a capability until the program stops. Never written down.
@@ -412,8 +513,15 @@ func Means(f Freedom) string {
 	 */
 	switch f {
 	case WhatIveAllowed:
-		return "It does what you have already allowed and asks about the rest. " +
+		return "It does what you have already allowed and asks about the rest, so nothing new " +
+			"happens without your yes. Sending, installing and deleting are asked every time. " +
 			"Every action is recorded."
+
+	case OnlyWhatMatters:
+		return "Files it writes or edits are written without asking, and their earlier version is " +
+			"kept so it can be put back. Everything else that changes something asks unless you " +
+			"have allowed it, and sending, installing and deleting are asked every time. Every " +
+			"action is recorded."
 
 	case Everything:
 		return "It does anything it can without asking (installing, sending, hiring and " +

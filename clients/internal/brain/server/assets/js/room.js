@@ -417,7 +417,12 @@
 
             if (!res.ok) {
                 const body = await res.json().catch(() => ({}));
-                say('habits-said', body.error ? T('room.notSavedWhy', { why: body.error }) : T('room.notSaved'));
+
+                // The window's refusal, in the page's language: this page is
+                // not the window, or this is a device elsewhere (desk.js).
+                const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, body) : '';
+
+                say('habits-said', refused || (body.error ? T('room.notSavedWhy', { why: body.error }) : T('room.notSaved')));
                 return;
             }
 

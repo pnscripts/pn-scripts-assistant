@@ -275,21 +275,12 @@ func TestTheTopBarsNameIsSaidAgainWhenTheLanguageChanges(t *testing.T) {
 		t.Error("the stage does not hand back a way to say where it is again (retitle)")
 	}
 
+	// Since interface 2.0 (06.12.2026) the page does not start the stage:
+	// the column of sections is the way round. What starts it must say its
+	// name again (above, in stage.js); the page must not start it at all.
 	scenes := readAsset(t, filepath.Join("js", "scenes.js"))
 
-	if !strings.Contains(scenes, "const stage = startStage({") {
-		t.Fatal("scenes.js no longer keeps the stage it starts")
-	}
-
-	at := strings.Index(scenes, "window.addEventListener('pn-language'")
-	if at < 0 || !strings.Contains(scenes[at:at+120], "stage.retitle()") {
-		t.Error("scenes.js does not ask the stage to say where it is again when the language changes")
-	}
-
-	// And after the page's words are first filled in, which happens after
-	// this script has run (seen in the real window: English until a turn).
-	ready := strings.Index(scenes, "document.addEventListener('DOMContentLoaded'")
-	if ready < 0 || !strings.Contains(scenes[ready:ready+120], "stage.retitle()") {
-		t.Error("scenes.js does not say the name again once the page's words are filled in")
+	if strings.Contains(scenes, "startStage") {
+		t.Error("scenes.js starts the stage again; the column of sections is the way round (interface 2.0)")
 	}
 }

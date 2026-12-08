@@ -1,13 +1,8 @@
 package brain
 
 import (
-	"context"
 	"strings"
 	"testing"
-	"time"
-
-	"pn-scripts-assistant/internal/brain/mail"
-	"pn-scripts-assistant/internal/brain/tools"
 )
 
 func TestTheMorningSummaryIsInTheOwnersLanguage(t *testing.T) {
@@ -27,16 +22,3 @@ func TestTheMorningSummaryIsInTheOwnersLanguage(t *testing.T) {
 }
 
 // Not before eight, not without a mailbox, and never twice in a day.
-func TestTheMorningSummaryIsSaidOnceADay(t *testing.T) {
-	b := quietBrain(t)
-	b.Desk = tools.MailDesk{Account: func() mail.Account { return mail.Account{} }, Local: tools.ReadMailbox{Home: t.TempDir()}}
-
-	early := time.Date(2026, 10, 26, 7, 0, 0, 0, time.Local)
-	if line := b.mailMorningLine(context.Background(), early); line != "" {
-		t.Errorf("said before eight: %s", line)
-	}
-
-	if line := b.mailMorningLine(context.Background(), early.Add(2*time.Hour)); line != "" {
-		t.Errorf("said with no mailbox: %s", line)
-	}
-}

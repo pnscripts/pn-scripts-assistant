@@ -112,3 +112,24 @@ func TestRegistrable(t *testing.T) {
 		}
 	}
 }
+
+// Every flag is said in Bulgarian too, one for one (the Mail screen shows
+// them on a Bulgarian page).
+func TestEveryFlagHasItsBulgarian(t *testing.T) {
+	v := Check(Message{
+		From:    "PayPal Support <help@paypa1-secure.example>",
+		ReplyTo: "refunds@elsewhere.example",
+		Subject: "URGENT: verify your account and update your billing",
+		Body:    "Go to http://192.168.0.1/login and https://user@evil.example/x and https://bit.ly/abc, telegram me",
+	}, nil)
+
+	if len(v.Flags) < 5 || len(v.FlagsBG) != len(v.Flags) {
+		t.Fatalf("%d flags, %d in Bulgarian: %v %v", len(v.Flags), len(v.FlagsBG), v.Flags, v.FlagsBG)
+	}
+
+	for i, bg := range v.FlagsBG {
+		if bg == "" || bg == v.Flags[i] {
+			t.Errorf("flag %q has no Bulgarian", v.Flags[i])
+		}
+	}
+}

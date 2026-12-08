@@ -50,11 +50,16 @@ async function why(res, path) {
 
         // Refused because this page is not the assistant's own window
         // (desk.js): said in the page's language.
-        if (window.pnDesk && window.pnDesk.refused(res.status, data)) said = words('desk.notHere');
+        // On a device elsewhere, that this is given at the computer.
+        if (window.pnDesk && window.pnDesk.refused(res.status, data)) said = window.pnDesk.refusedSaying(res.status, data) || words('desk.notHere');
 
         // A card another program asked for, pressed on a device elsewhere
         // (a page drawn before the card was marked): where it is answered.
         if (window.pnDesk && window.pnDesk.atTheComputer && window.pnDesk.atTheComputer(res.status, data)) said = words('desk.atTheComputer');
+
+        // "Always for <program>" pressed on a device elsewhere (a page
+        // drawn before the offer was taken off): given in the window.
+        if (window.pnDesk && window.pnDesk.alwaysAtTheComputer && window.pnDesk.alwaysAtTheComputer(res.status, data)) said = words('desk.alwaysHere');
     } catch {
         said = '';
     }
@@ -174,6 +179,15 @@ function renderSources(sources) {
         title.title = s.where || '';
         text.appendChild(title);
 
+        // Where in a document: its page, or the passage's number when the
+        // document has no pages.
+        if (s.page || s.passage) {
+            const place = document.createElement('span');
+            place.className = 'source-place';
+            place.textContent = s.page ? T('sources.page', { n: s.page }) : T('sources.passage', { n: s.passage });
+            text.appendChild(place);
+        }
+
         if (s.excerpt && s.excerpt !== s.title) {
             const ex = document.createElement('span');
             ex.className = 'source-excerpt';
@@ -211,6 +225,61 @@ function renderSources(sources) {
 }
 
 /*
+ * "[2]" in an answer that cites, as a mark: pressing it opens the list of
+ * sources under the answer and shows that one (and the one beside the
+ * conversation lights up). Only numbers that are sources become marks; the
+ * rest of the text stays exactly as written.
+ */
+function citeMarks(body, sources) {
+    const known = new Set(sources.map((s) => String(s.n)));
+    const text = body.textContent;
+    const parts = text.split(/\[(\d{1,3})\]/);
+
+    if (parts.length < 3) return;
+
+    body.textContent = '';
+
+    parts.forEach((part, i) => {
+        if (i % 2 === 0) {
+            if (part) body.appendChild(document.createTextNode(part));
+
+            return;
+        }
+
+        if (!known.has(part)) {
+            body.appendChild(document.createTextNode(`[${part}]`));
+
+            return;
+        }
+
+        const mark = document.createElement('button');
+        mark.type = 'button';
+        mark.className = 'cite-mark';
+        mark.textContent = part.padStart(2, '0');
+        mark.setAttribute('aria-label', words('sources.mark', { n: part }));
+        mark.addEventListener('click', () => {
+            const msg = body.parentNode;
+            const box = msg && msg.querySelector('details.sources');
+
+            // An earlier answer's number means that answer's own source: its
+            // list is shown where it is, never the latest answer's beside.
+            if (msg && !msg.classList.contains('sources-beside')) msg.classList.add('sources-elsewhere');
+
+            if (box) {
+                box.open = true;
+
+                const item = [...box.querySelectorAll('.source')].find((li) => li.querySelector('.source-n')?.textContent === `[${part}]`);
+
+                if (item) item.scrollIntoView({ block: 'nearest' });
+            }
+
+            if (window.pnShell && msg && msg.classList.contains('sources-beside')) window.pnShell.lightSource(part);
+        });
+        body.appendChild(mark);
+    });
+}
+
+/*
  * Opening a source: on this machine the program hands it to the system's own
  * browser or file manager (the window cannot follow a link itself); from
  * another device an address opens in that device's browser, and a file — which
@@ -231,6 +300,22 @@ function openSource(where, web, button) {
     });
 }
 
+// The sources beside the conversation open the same way (shell.js).
+window.pnOpenSource = openSource;
+
+// The conversation on screen, for what it changed that can be put back
+// (memory.js, the right column).
+window.pnConversationId = () => state.conversationId;
+
+/*
+ * A question asked from another screen (the Documents screen, docs.js):
+ * sent in the conversation like any, so it is kept there with its steps,
+ * approvals and sources, and its answer handed back (null when it was not
+ * sent, because the assistant is busy, or failed).
+ */
+window.pnAsk = (text) => send(text);
+window.pnBusy = () => state.busy;
+
 function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps = [], answers = true, sources = [] } = {}) {
     clearBoot();
 
@@ -249,6 +334,10 @@ function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps =
     // script running in this console.
     body.textContent = text;
     wrap.appendChild(body);
+
+    // The numbers an answer cites, as marks that lead to their source
+    // (interface 2.0): still text nodes and spans, never markup.
+    if (sources && sources.length && cssClass.includes('brain')) citeMarks(body, sources);
 
     /*
      * Steps when there are any, chips otherwise.
@@ -281,6 +370,14 @@ function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps =
     if (sources && sources.length) {
         sourcesBox = renderSources(sources);
         wrap.appendChild(sourcesBox);
+
+        // And beside the conversation, the last answer's (shell.js): that
+        // answer's own list makes way for it on a wide window.
+        if (window.pnShell) {
+            document.querySelectorAll('#transcript .msg.sources-beside').forEach((m) => m.classList.remove('sources-beside'));
+            wrap.classList.add('sources-beside');
+            window.pnShell.sources(sources);
+        }
     }
 
     /*
@@ -422,8 +519,11 @@ function whenSaid(iso) {
 
 /* ---------- sending ---------- */
 
-async function send(text) {
-    if (state.busy || !text.trim()) return;
+async function send(text, { withAttached = false } = {}) {
+    if (state.busy || !text.trim()) return null;
+
+    // Accepted: the files attached to it went with it (shell.js).
+    if (withAttached && window.pnShell) window.pnShell.sent();
 
     state.busy = true;
     el('send').disabled = true;
@@ -475,6 +575,9 @@ async function send(text) {
         state.conversationId = data.conversation_id;
         placeholder.remove();
 
+        // What this turn changed that can be put back (memory.js).
+        window.dispatchEvent(new Event('pn-answered'));
+
         addMessage(state.brainName, data.reply, {
             cssClass: 'brain',
             meta: `${data.provider} · ${data.model}`,
@@ -503,6 +606,8 @@ async function send(text) {
         if (data.pending_approvals?.length) refreshApprovals();
         refreshStatus();
         refreshActivity();
+
+        return data;
     } catch (err) {
         placeholder.remove();
 
@@ -519,6 +624,8 @@ async function send(text) {
         } else {
             addMessage('error', String(err.message || err), { cssClass: 'error' });
         }
+
+        return null;
     } finally {
         state.inFlight = null;
         state.busy = false;
@@ -787,6 +894,8 @@ window.brainCommands = {
 
         if (transcript) transcript.innerHTML = '';
 
+        if (window.pnShell) window.pnShell.sources([]);
+
         addMessage(state.brainName, words('cc.newConversationSaid'),
             { cssClass: 'brain' });
     },
@@ -1003,6 +1112,7 @@ async function talkLoop() {
             }
 
             state.conversationId = reply.conversation_id;
+            window.dispatchEvent(new Event('pn-answered'));
 
             // The draft goes as the real thing arrives, or the answer appears
             // twice — once as it was written and once finished.
@@ -1471,7 +1581,7 @@ async function refreshApprovals() {
         const offer = window.pnPrograms && window.pnPrograms.approvalChoices
             ? window.pnPrograms.approvalChoices(item, toolName)
             : { approve: true, forProgram: null, note: '',
-                anyProgram: /^Always asked/.test(item.summary || '') ? null
+                anyProgram: /^Always asked/.test(item.summary || '') || item.this_once ? null
                     : { label: words('cc.always'), title: words('cc.alwaysTitle', { tool: toolName }) } };
 
         const buttons = [];
@@ -1575,6 +1685,13 @@ async function refreshApprovals() {
             else summary.prepend(by);
         }
 
+        /*
+         * The card's head (interface 2.0): that it waits for you, and in a
+         * word whether what it asks for can be taken back. Said only when
+         * the server knows (tools.TakenBack); otherwise nothing is claimed.
+         */
+        card.prepend(approvalHead(item.taken_back));
+
         card.append(summary);
         if (stoppedNote) card.append(stoppedNote);
         card.append(actions);
@@ -1582,6 +1699,27 @@ async function refreshApprovals() {
     });
 
     syncWaitingEmpty();
+}
+
+// The head line of an approval card: "waiting for you" and, when known,
+// whether it can be taken back ("yes" / "no" from the server).
+function approvalHead(takenBack) {
+    const head = document.createElement('div');
+    head.className = 'approval-head';
+
+    const waits = document.createElement('span');
+    waits.className = 'approval-waits';
+    waits.textContent = words('cc.approvalWaits');
+    head.appendChild(waits);
+
+    if (takenBack === 'yes' || takenBack === 'no') {
+        const back = document.createElement('span');
+        back.className = 'approval-back ' + (takenBack === 'yes' ? 'can' : 'cannot');
+        back.textContent = words(takenBack === 'yes' ? 'cc.canUndo' : 'cc.cannotUndo');
+        head.appendChild(back);
+    }
+
+    return head;
 }
 
 /*
@@ -1600,6 +1738,9 @@ async function decide(id, decision, programName) {
 
     try {
         const answer = await api.post(`/api/approvals/${id}/${decision}`);
+
+        // A file written on a yes can be put back from the right column.
+        window.dispatchEvent(new Event('pn-decided'));
 
         /*
          * What the action actually did, from where the server actually puts it.
@@ -1630,7 +1771,8 @@ async function decide(id, decision, programName) {
         // Refused because this page is not the assistant's own window:
         // that reason, whichever button was pressed.
         const notHere = String(err.message || '') === words('desk.notHere')
-            || String(err.message || '') === words('desk.atTheComputer');
+            || String(err.message || '') === words('desk.atTheComputer')
+            || String(err.message || '') === words('desk.alwaysHere');
 
         const why = decision === 'always-program' && !notHere
             ? words('prg.ap.failed', { name: programName || '' })
@@ -1819,6 +1961,9 @@ async function restoreConversation() {
  * continues that one instead of quietly starting another.
  */
 window.brainOpenConversation = async function (id) {
+    // Opened from the column (or the phone's menu): shown, in front.
+    if (window.pnShow) window.pnShow('console');
+
     let convo;
 
     try {
@@ -1832,6 +1977,8 @@ window.brainOpenConversation = async function (id) {
     const transcript = el('transcript');
 
     if (transcript) transcript.innerHTML = '';
+
+    if (window.pnShell) window.pnShell.sources([]);
 
     state.conversationId = convo.id;
 
@@ -1868,7 +2015,9 @@ window.brainOpenConversation = async function (id) {
 el('composer').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = el('input');
-    const text = input.value;
+    // With any files attached (shell.js): their full paths go first. They
+    // stay attached unless send() takes the message.
+    const text = window.pnShell ? window.pnShell.attachedLines(input.value) : input.value;
     input.value = '';
     input.style.height = 'auto';
 
@@ -1891,7 +2040,7 @@ el('composer').addEventListener('submit', (e) => {
         stopTalking();
     }
 
-    send(text);
+    send(text, { withAttached: true });
 });
 
 // Enter sends, Shift+Enter breaks the line — the convention everywhere else.

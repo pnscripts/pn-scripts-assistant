@@ -130,6 +130,17 @@ type ApprovalCard struct {
 	// handleDecision). Set by the server for that reader only; the page
 	// shows a line in place of the buttons.
 	AtTheComputerOnly bool `json:"at_the_computer_only,omitempty"`
+
+	// ThisOnce: whoever reads the list is a device elsewhere, which
+	// answers a card this once and gives no standing answer. Set by the
+	// server for that reader only; the page then offers Approve and Reject
+	// and no "Always" of either kind.
+	ThisOnce bool `json:"this_once,omitempty"`
+
+	// TakenBack is whether what it asks for can be taken back afterwards:
+	// "yes", "no" or empty when the program does not know (tools.TakenBack).
+	// The card says it in a word beside the question.
+	TakenBack string `json:"taken_back,omitempty"`
 }
 
 // AnsweredAtTheComputerOnly is whether a card belongs to the assistant's own
@@ -137,6 +148,30 @@ type ApprovalCard struct {
 // permission question. A device elsewhere neither answers nor is offered it.
 func AnsweredAtTheComputerOnly(inv store.Invocation) bool {
 	return inv.AskedBy != "" || IsPermitQuestion(inv)
+}
+
+/*
+ * ForADeviceElsewhere makes the card what a device elsewhere is shown:
+ * marked when it is answered at the computer only, marked as answered this
+ * once, and without the offer of "Always for <program>". A standing yes,
+ * for a program or for a tool, is given in the assistant's own window
+ * (ADR 0009, decisions 9 and 10); a device with every right approves or
+ * rejects the assistant's own card this once. The server's handleDecision
+ * and handleDecide refuse by the same rules.
+ */
+func (c *ApprovalCard) ForADeviceElsewhere() {
+	c.AtTheComputerOnly = AnsweredAtTheComputerOnly(c.Invocation)
+
+	// Every card: the page then offers Approve and Reject and no "Always"
+	// of either kind, whether or not the program it is about is still here.
+	c.ThisOnce = true
+
+	if c.Program != nil && c.Program.Always {
+		// A copy: whoever made the card may show it to the window next.
+		program := *c.Program
+		program.Always = false
+		c.Program = &program
+	}
 }
 
 // ApprovalCards is every waiting question, with the program each is about.
@@ -169,10 +204,12 @@ func (b *Brain) ApprovalCards() ([]ApprovalCard, error) {
 			}
 		}
 
-		if stopped {
-			if tool, ok := b.Agent.Registry.Get(inv.Tool); ok && tools.UsesOtherPrograms(tool) {
+		if tool, ok := b.Agent.Registry.Get(inv.Tool); ok {
+			if stopped && tools.UsesOtherPrograms(tool) {
 				card.Stopped = true
 			}
+
+			card.TakenBack = tools.TakenBack(tool, json.RawMessage(inv.Arguments))
 		}
 
 		cards = append(cards, card)

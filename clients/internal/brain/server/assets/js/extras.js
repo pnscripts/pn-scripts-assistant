@@ -30,9 +30,43 @@
         el('use-said').classList.toggle('is-bad', !!bad);
     }
 
+    // A profile's name in the page's language, from what profiles.js was told.
+    let profileNames = {};
+
+    function profileName(key) {
+        const p = profileNames[key];
+        return p ? (bg() ? p.bg : p.en) : '';
+    }
+
+    // Every profile that switches a group on, chosen or not, as named.
+    function profilesGiving(id) {
+        return Object.values(profileNames)
+            .filter((p) => (p.extras || []).includes(id))
+            .map((p) => T('extras.quoted', { name: bg() ? p.bg : p.en }));
+    }
+
+    // A profile chosen switches groups on: draw what the server said.
+    window.addEventListener('pn-profiles', (e) => {
+        const out = e.detail || {};
+        if (out.catalogue) {
+            profileNames = {};
+            for (const g of out.catalogue.groups) for (const p of g.profiles) profileNames[p.key] = p;
+        }
+        if (out.groups) groups = out.groups;
+        if (typeof out.offered === 'number') offered = out.offered;
+        drawExtras();
+    });
+
     function drawExtras() {
         const card = el('extras-card');
-        if (!card) return;
+
+        // The groups are drawn on the System screen by system.js (interface
+        // 2.0, step 8); the Organisation page's note still follows them.
+        if (!card) {
+            orgNote();
+
+            return;
+        }
 
         // A device elsewhere is not shown switches it cannot press.
         card.hidden = groupsFailed;
@@ -52,21 +86,26 @@
             what.className = 'extras-what';
             what.textContent = T(`extras.g.${g.id}.what`);
 
+            /*
+             * How many tools, and which profiles switch the group on (1.6.0,
+             * the System design of 06.12.2026): what a person decides by.
+             * The tools by name are read out by a screen reader and shown on
+             * the page What it runs on.
+             */
             const tools = document.createElement('small');
             tools.className = 'extras-tools';
-            tools.textContent = T('extras.tools', {
-                n: g.tools.length,
-                names: g.tools.map(toolName).join(', '),
-            });
+            const givers = profilesGiving(g.id);
+            tools.textContent = givers.length
+                ? T('extras.countFrom', { n: g.tools.length, names: givers.join(', ') })
+                : T('extras.count', { n: g.tools.length });
+
+            // The tools by name, for a screen reader.
+            const names = document.createElement('span');
+            names.className = 'sr-only';
+            names.textContent = `: ${g.tools.map(toolName).join(', ')}`;
+            tools.append(names);
 
             text.append(name, what, tools);
-
-            if (g.leaving) {
-                const leaving = document.createElement('small');
-                leaving.className = 'extras-leaving';
-                leaving.textContent = T('extras.leaving');
-                text.append(leaving);
-            }
 
             const label = document.createElement('label');
             label.className = 'switch';
@@ -82,6 +121,22 @@
             state.textContent = T(g.on ? 'extras.on' : 'extras.off');
 
             label.append(box, state);
+
+            // Why it is on or off (1.6.0): a profile, or the person's own switch.
+            const from = (g.from || []).map(profileName).filter(Boolean).join(', ');
+            let why = '';
+
+            if (g.by_hand === 'on') why = T('extras.byYouOn');
+            else if (g.by_hand === 'off') why = from ? T('extras.byYouOffFrom', { names: from }) : T('extras.byYouOff');
+            else if (g.on && from) why = T('extras.byProfile', { names: from });
+
+            if (why) {
+                const source = document.createElement('small');
+                source.className = 'extras-source';
+                source.textContent = why;
+                text.append(source);
+            }
+
             li.append(text, label);
 
             return li;
@@ -121,6 +176,7 @@
             groups = out.groups;
             offered = out.offered;
             drawExtras();
+            window.dispatchEvent(new CustomEvent('pn-extras'));
             sayExtras(T(box.checked ? 'extras.switchedOn' : 'extras.switchedOff', { name: T(`extras.g.${id}.name`) }));
             loadUse();
         } catch (err) {

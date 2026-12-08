@@ -50,7 +50,7 @@ func (s *Server) handlePaired(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{
 		"devices": s.paired.List(),
 		"reach":   s.brain.Cfg.Reach,
-		"open":    s.brain.Cfg.OpenToNetwork(),
+		"open":    s.brain.Settings().OpenToNetwork(),
 
 		// The code being offered right now, so the screen can keep showing it
 		// and stop when it runs out.
@@ -317,16 +317,11 @@ func (s *Server) handleReach(w http.ResponseWriter, r *http.Request) {
 		wanted = config.ReachNetwork
 	}
 
-	cfg := s.brain.Cfg
-	cfg.Reach = wanted
-
-	if err := cfg.Save(s.brain.Root); err != nil {
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.Reach = wanted }); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 
 		return
 	}
-
-	s.brain.Cfg = cfg
 
 	s.log.Info("how far the assistant answers was changed", "reach", wanted)
 

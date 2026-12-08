@@ -199,6 +199,13 @@ func (p Policy) rank(t Tier) int {
 	return len(p.Order) + int(t)
 }
 
+/*
+ * Refuses is whether the owner's policy keeps work away from a resource
+ * elsewhere: blocked by name, outside an allow list, or everything kept on
+ * this machine (local only).
+ */
+func (p Policy) Refuses(id string) bool { return p.blocks(id) || p.Privacy == LocalOnly }
+
 func (p Policy) blocks(id string) bool {
 	if listed(p.Blocked, id) {
 		return true

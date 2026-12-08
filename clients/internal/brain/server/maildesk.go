@@ -4,7 +4,10 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
+	"pn-scripts-assistant/internal/brain/brain"
+	"pn-scripts-assistant/internal/brain/maildesk"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
 )
@@ -39,7 +42,34 @@ func (s *Server) handleMailDigest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ok(w, map[string]any{"digest": d, "source": source, "hours": hours})
+	ok(w, map[string]any{"digest": d, "source": source, "hours": hours,
+		"checked_at": time.Now().UTC().Format(time.RFC3339), "drafted": s.draftedFor()})
+}
+
+/*
+ * draftedFor is, for each message a draft answers (by its key), the newest
+ * such draft's number and state: what the list says beside a message
+ * ("draft ready", "sent"). Discarded drafts say nothing.
+ */
+func (s *Server) draftedFor() map[string]map[string]any {
+	out := map[string]map[string]any{}
+
+	all, err := s.brain.DB.Drafts("", 200)
+	if err != nil {
+		return out
+	}
+
+	for _, d := range all { // newest first
+		if d.AnswersKey == "" || d.Status == store.DraftDiscarded {
+			continue
+		}
+
+		if _, seen := out[d.AnswersKey]; !seen {
+			out[d.AnswersKey] = map[string]any{"id": d.ID, "status": d.Status}
+		}
+	}
+
+	return out
 }
 
 func (s *Server) handleDrafts(w http.ResponseWriter, r *http.Request) {
@@ -63,29 +93,75 @@ func (s *Server) handleDrafts(w http.ResponseWriter, r *http.Request) {
 
 	canSend := s.brain.Desk.Account != nil && s.brain.Desk.Account().Configured()
 
-	ok(w, map[string]any{"waiting": waiting, "done": done, "can_send": canSend, "morning": s.brain.Cfg.MailMorning})
+	// Each waiting draft with its files and the last look before Send.
+	type shown struct {
+		store.Draft
+		Files []store.DraftFile `json:"files"`
+		Check maildesk.Check    `json:"check"`
+	}
+
+	owner := ""
+	if s.brain.Desk.Owner != nil {
+		owner = s.brain.Desk.Owner()
+	}
+
+	list := make([]shown, 0, len(waiting))
+
+	for _, d := range waiting {
+		files, err := s.brain.DB.DraftFiles(d.ID, false)
+		if err != nil {
+			files = []store.DraftFile{}
+		}
+
+		list = append(list, shown{Draft: d, Files: files, Check: maildesk.CheckDraft(d.Body, d.Subject, owner, fileNames(files), time.Now())})
+	}
+
+	ok(w, map[string]any{"waiting": list, "done": done, "can_send": canSend, "morning": s.brain.Settings().MailMorning})
 }
 
 // handleMailMorning switches the morning mail summary on or off. A setting,
 // so at the desk only (guard.go, /api/settings).
 func (s *Server) handleMailMorning(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		On bool `json:"on"`
+		On   bool   `json:"on"`
+		Lang string `json:"lang"`
 	}
 
 	if !decodeUpTo(w, r, &body, 1<<10) {
 		return
 	}
 
-	s.brain.Cfg.MailMorning = body.On
+	/*
+	 * Switching it on reads the mailbox unasked once a day, and makes or
+	 * switches on an automatic task: the window's own, at this computer
+	 * (as /api/routines/), even when the setting already says on and
+	 * another mail routine is off. Switching it off is anybody's.
+	 */
+	if body.On && !s.whoIsAsking(r).Here {
+		failWith(w, http.StatusForbidden, "the morning summary is switched on at the computer", "onAtTheComputer")
 
-	if err := s.brain.Cfg.Save(s.brain.Root); err != nil {
+		return
+	}
+
+	before := s.brain.Settings()
+	after := before
+	after.MailMorning = body.On
+
+	if body.On && !s.mayWiden(r) && (len(brain.Widens(before, after)) > 0 || !s.brain.MailRoutinesAllOn()) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
+	// Since interface 2.0 step 7 the summary is an automatic task of its
+	// own (kind mail): this switches it, and the setting follows.
+	if err := s.brain.SetMailMorning(body.On, body.Lang); err != nil {
 		fail(w, http.StatusInternalServerError, "That could not be saved: "+err.Error())
 
 		return
 	}
 
-	ok(w, map[string]any{"morning": s.brain.Cfg.MailMorning})
+	ok(w, map[string]any{"morning": s.brain.Settings().MailMorning})
 }
 
 func (s *Server) handleDraftChange(w http.ResponseWriter, r *http.Request) {

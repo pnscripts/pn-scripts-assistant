@@ -157,17 +157,17 @@ func tesseractLanguages(ctx context.Context, tool string) string {
 }
 
 // scanned reads a picture file, with a line saying how.
-func (t ReadDocument) scanned(ctx context.Context, path string) (string, error) {
+func (t ReadDocument) scanned(ctx context.Context, path string) (document, error) {
 	text, by, err := t.recognise(ctx, path)
 	if err != nil {
-		return "", err
+		return document{}, err
 	}
 
 	if strings.TrimSpace(text) == "" {
-		return "", fmt.Errorf("no text could be found in %s", filepath.Base(path))
+		return document{}, fmt.Errorf("no text could be found in %s", filepath.Base(path))
 	}
 
-	return scanNote(by, 1) + text, nil
+	return document{note: scanNote(by, 1), text: text, scan: true}, nil
 }
 
 func scanNote(by string, pages int) string {
@@ -189,56 +189,56 @@ func scanNote(by string, pages int) string {
  * scannedPDF reads a PDF with no text layer by turning its pages into
  * pictures and reading each one.
  */
-func (t ReadDocument) scannedPDF(ctx context.Context, path string) (string, error) {
+func (t ReadDocument) scannedPDF(ctx context.Context, path string) (document, error) {
 	tool, found := exe.Look("pdftoppm")
 	if !found {
-		return "", fmt.Errorf("%s has no text in it, only pictures of pages; reading those needs "+
+		return document{}, fmt.Errorf("%s has no text in it, only pictures of pages; reading those needs "+
 			"pdftoppm (on Linux the package poppler-utils) as well as a text reader", filepath.Base(path))
 	}
 
 	dir, err := tempDir("pn-scripts-assistant-scan")
 	if err != nil {
-		return "", err
+		return document{}, err
 	}
 
 	defer removeAll(dir)
 
 	cmd := exec.CommandContext(ctx, tool, "-r", "200", "-png", "-l", fmt.Sprint(MaxScanPages), path, filepath.Join(dir, "page"))
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("could not turn the pages of %s into pictures: %v %s", filepath.Base(path), err, strings.TrimSpace(string(out)))
+		return document{}, fmt.Errorf("could not turn the pages of %s into pictures: %v %s", filepath.Base(path), err, strings.TrimSpace(string(out)))
 	}
 
 	pages, _ := filepath.Glob(filepath.Join(dir, "page*.png"))
 	sort.Strings(pages)
 
 	if len(pages) == 0 {
-		return "", fmt.Errorf("%s has no pages that could be turned into pictures", filepath.Base(path))
+		return document{}, fmt.Errorf("%s has no pages that could be turned into pictures", filepath.Base(path))
 	}
 
 	var (
-		b        strings.Builder
+		read     []string
 		by       string
 		readSome bool
 	)
 
-	for i, page := range pages {
+	for _, page := range pages {
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return document{}, err
 		}
 
 		text, engine, err := t.recognise(ctx, page)
 		if err != nil {
-			return "", err
+			return document{}, err
 		}
 
 		by = engine
 		readSome = readSome || hasLetterOrDigit(text)
 
-		fmt.Fprintf(&b, "--- page %d ---\n%s\n", i+1, strings.TrimSpace(text))
+		read = append(read, strings.TrimSpace(text))
 	}
 
 	if !readSome {
-		return "", fmt.Errorf("no text could be found on the pages of %s", filepath.Base(path))
+		return document{}, fmt.Errorf("no text could be found on the pages of %s", filepath.Base(path))
 	}
 
 	n := len(pages)
@@ -246,7 +246,7 @@ func (t ReadDocument) scannedPDF(ctx context.Context, path string) (string, erro
 		n = 0 // one scanned page, not a picture
 	}
 
-	return scanNote(by, n) + b.String(), nil
+	return document{note: scanNote(by, n), pages: read, scan: true}, nil
 }
 
 func hasLetterOrDigit(s string) bool {
@@ -270,4 +270,22 @@ func letters(s string) int {
 	}
 
 	return n
+}
+
+/*
+ * RecognisePages reads the text of a scanned PDF page by page, as read_
+ * document does, for the Documents screen's "Recognise": the pages are kept
+ * in the passage index. ErrNoReader when nothing here reads pictures.
+ */
+func (t ReadDocument) RecognisePages(ctx context.Context, path string) ([]string, error) {
+	if strings.ToLower(filepath.Ext(path)) != ".pdf" {
+		return nil, fmt.Errorf("%s is not a scanned PDF", filepath.Base(path))
+	}
+
+	doc, err := t.scannedPDF(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+
+	return doc.pages, nil
 }

@@ -99,6 +99,15 @@ type Choosing struct {
 	// Names are words that name a tool and nothing else, besides its own
 	// name (an MCP server's own name for its tool). Nil is none.
 	Names func(tool string) []string
+
+	/*
+	 * Preferred says a skill belongs to a profile its owner chose (1.6.0,
+	 * package profiles). Among skills that match a message it goes first:
+	 * its match counts one more. It never makes a skill match that did not,
+	 * so a profile changes which skills win the few places, not how many
+	 * there are or what a turn costs. Nil is none.
+	 */
+	Preferred func(tool string) bool
 }
 
 // MostSkills is how many skills one turn is offered, the best matches first.
@@ -239,6 +248,10 @@ func (c Choosing) choose(specs []llm.ToolSpec, message string, already map[strin
 		case c.Skill != nil && c.Skill(spec.Name) && c.cuedFor(spec.Name) != nil:
 			// A skill competes with the other skills for a few places.
 			if score := skillScore(text, c.cuedFor(spec.Name)); score >= 2 {
+				if c.Preferred != nil && c.Preferred(spec.Name) {
+					score++
+				}
+
 				skillsHere = append(skillsHere, scored{spec, score})
 			}
 

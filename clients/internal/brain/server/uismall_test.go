@@ -59,9 +59,11 @@ func TestTheStageSaysItsHintInThePagesLanguage(t *testing.T) {
 		t.Fatalf("stage.hint: %q / %q", en, bg)
 	}
 
-	scenes := readAsset(t, filepath.Join("js", "scenes.js"))
-	if !regexp.MustCompile(`hint:\s*\(\)\s*=>[^\n]*'stage\.hint'`).MatchString(scenes) {
-		t.Error("scenes.js does not hand the stage its hint in the page's language")
+	// The page no longer starts the stage (interface 2.0, 06.12.2026), so
+	// it hands it nothing; whoever starts it hands it the hint, and stage.js
+	// says it again on every retitle (below).
+	if strings.Contains(readAsset(t, filepath.Join("js", "scenes.js")), "startStage") {
+		t.Error("scenes.js starts the stage again; the column of sections is the way round (interface 2.0)")
 	}
 
 	raw, err := os.ReadFile(filepath.Join("..", "..", "stage", "stage.js"))

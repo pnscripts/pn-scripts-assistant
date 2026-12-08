@@ -15,8 +15,10 @@
   the web view answers for its page: no debugging port, nothing changed in
   the program. First, as a program on this computer: the switch "which
   programs are installed", posted without the key, is refused for the key.
-  Then, as a person: the next arrow is pressed until the Programs view shows
-  the switch, the switch is ticked, and the assistant must keep it.
+  Then, as a person: the first-run profiles question is answered "later"
+  when it is asked, "More sections" is opened and "Programs" pressed until
+  the Programs view shows the switch, the switch is ticked, and the
+  assistant must keep it.
 
   Exit 0 and the line "desk window check OK" when all of it held.
 #>
@@ -82,22 +84,119 @@ for ($i = 0; $i -lt 60 -and $null -eq $window; $i++) {
 if ($null -eq $window) { Fail 'the program has no window' }
 Write-Output "window: $($window.Current.Name)"
 
-# 3. A person goes to Programs with the next arrow, as the page offers it.
+# 3. A person goes to Programs: under "More sections" in the column of
+#    sections since interface 2.0 gave "Code" to the coding agent (step 6,
+#    07.12.2026). The list is closed at first and what is not shown is not
+#    in the tree, so the person opens it, then presses "Programs".
+#    A fresh brain first asks which profiles to use (1.6.0) and the page
+#    behind that question is inert, so nothing of it is in the tree: the
+#    person answers "I will choose later" first, as on any first start.
+function Press($element) {
+    try {
+        $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+# Whether a button that opens a list says it is open (aria-expanded):
+# $true, $false, or $null when it does not say.
+function Is-Open($element) {
+    try {
+        $p = $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+        return $p.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Collapsed
+    } catch {
+        return $null
+    }
+}
+
+# Opens such a list. A button that keeps a state (aria-expanded) is not
+# "invokable" for the web view: it answers Expand, and Invoke is not there
+# (the first run of this step pressed 117 times and nothing opened). Says
+# how it was opened, or '' when neither way was there.
+function Open-List($element) {
+    try {
+        $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+        return 'expand'
+    } catch { }
+    if (Press $element) { return 'invoke' }
+    return ''
+}
+
 $box = $null
-$next = $null
-for ($i = 0; $i -lt 90 -and $null -eq $box; $i++) {
+$answered = 0
+$opened = 0
+$sinceOpened = 0
+$seen = @{}
+for ($i = 0; $i -lt 120 -and $null -eq $box; $i++) {
     $box = Find-ById $window 'outside-programs'
     if ($null -ne $box) { break }
 
-    if ($null -eq $next) { $next = Find-ById $window 'stage-next' }
-    if ($null -ne $next -and ($i % 2) -eq 0) {
-        try { $next.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { $next = $null }
+    $later = Find-ById $window 'fp-later'
+    if ($null -ne $later) {
+        $seen['fp-later'] = $true
+        # Pressed a few times at most: a question that will not go away is
+        # its own failure, said with what the dialog says.
+        if ($answered -ge 5) {
+            $said = Find-ById $window 'fp-said'
+            $text = if ($said) { $said.Current.Name } else { '' }
+            Fail "the first-run profiles question stayed after ""I will choose later""; it says: $text"
+        }
+        if (-not (Press $later)) { $seen['fp-later would not be pressed'] = $true }
+        $answered++
+        Start-Sleep -Milliseconds 1500
+        continue
+    }
+
+    $programs = Find-ById $window 'nav-programs'
+    if ($null -ne $programs) {
+        $seen['nav-programs'] = $true
+        if (-not (Press $programs)) { $seen['nav-programs would not be pressed'] = $true }
+        Start-Sleep -Milliseconds 1000
+        continue
+    }
+
+    # "Programs" is not shown: open "More sections". Never pressed while
+    # it says it is open, and not again within a few seconds when it does
+    # not say, so a slow page is not opened and closed in turns.
+    $more = Find-ById $window 'nav-more-toggle'
+    if ($null -ne $more) {
+        $seen['nav-more-toggle'] = $true
+        $open = Is-Open $more
+        if ($open -eq $false -or ($null -eq $open -and ($opened -eq 0 -or $sinceOpened -ge 6))) {
+            $how = Open-List $more
+            $seen["More sections opened by: $(if ($how) { $how } else { 'nothing' })"] = $true
+            $opened++
+            $sinceOpened = 0
+        } else {
+            $sinceOpened++
+        }
     }
     Start-Sleep -Milliseconds 700
 }
-if ($null -eq $box) { Fail 'the switch did not appear: the Programs view was not reached' }
+if ($null -eq $box) {
+    # What was in the tree at all, so a red run says where the person got stuck.
+    foreach ($id in 'first-profiles', 'fp-later', 'nav-more-toggle', 'nav-programs', 'nav-code', 'view-title') {
+        if ($null -ne (Find-ById $window $id)) { $seen["$id (at the end)"] = $true }
+    }
+    $met = (@($seen.Keys) | Sort-Object) -join ', '
+    Fail "the switch did not appear: the Programs view was not reached (met: $met; answered later $answered times, opened More sections $opened times)"
+}
 
-$toggle = $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+# Found again just before it is used: the page draws the switches anew when
+# it reads their state, and an element found before that is gone.
+Start-Sleep -Milliseconds 1500
+$box = $null
+for ($i = 0; $i -lt 20 -and $null -eq $box; $i++) {
+    $box = Find-ById $window 'outside-programs'
+    if ($null -eq $box) { Start-Sleep -Milliseconds 500 }
+}
+if ($null -eq $box) { Fail 'the switch was shown and then went away' }
+
+$toggle = $null
+try { $toggle = $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern) } catch { }
+if ($null -eq $toggle) { Fail 'the switch cannot be ticked through UI Automation' }
 if ($toggle.Current.ToggleState -ne [System.Windows.Automation.ToggleState]::Off) { Fail 'the switch was already ticked' }
 
 # 4. The person ticks it; the assistant keeps it.

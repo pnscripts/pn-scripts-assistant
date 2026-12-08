@@ -13,6 +13,9 @@ func (b *Brain) planner() tools.Planner {
 		Reminders: diaryOf{b},
 		Todos:     b.DB,
 		Online:    b.OnlineCalendar,
+
+		// The Day screen's reading of it is old once something went in.
+		AfterWrite: b.ForgetOnlineReading,
 	}
 }
 

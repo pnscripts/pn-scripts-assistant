@@ -151,15 +151,23 @@ func (d *DB) PromoteLesson(lessonID int64, category, content string, embedding [
 	 * where it came from can never be retired when that place is gone. Which
 	 * is most of how memory stops being wrong.
 	 */
-	var source string
+	var (
+		source  string
+		reading any
+	)
 
-	d.sql().QueryRow(`SELECT COALESCE(source,'') FROM lessons WHERE id = ?`, lessonID).Scan(&source)
+	// And the reading it was said in: see readings.go.
+	var r int64
+	if err := d.sql().QueryRow(`SELECT COALESCE(source,''), COALESCE(reading, id) FROM lessons WHERE id = ?`,
+		lessonID).Scan(&source, &r); err == nil {
+		reading = r
+	}
 
 	res, err := d.sql().Exec(
 		`INSERT INTO knowledge_facts
-		 (promoted_from_lesson_id, category, content, embedding, dimensions, source, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		lessonID, category, d.seal(content), d.sealBlob(EncodeVector(embedding)), len(embedding), source, now, now,
+		 (promoted_from_lesson_id, category, content, embedding, dimensions, source, created_at, updated_at, reading)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		lessonID, category, d.seal(content), d.sealBlob(EncodeVector(embedding)), len(embedding), source, now, now, reading,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("promoting lesson %d: %w", lessonID, err)
@@ -254,7 +262,22 @@ func (d *DB) SourcesSeenAt(under string) (map[string]time.Time, error) {
 		seen[source] = atTime(at)
 	}
 
-	return seen, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	// A place an earlier version lost facts of is not seen yet: see
+	// ReadAgainDone.
+	again, err := readAgainSet(d)
+	if err != nil {
+		return nil, err
+	}
+
+	for source := range again {
+		delete(seen, source)
+	}
+
+	return seen, nil
 }
 
 func (d *DB) KnownSources(under string) (map[string]bool, error) {

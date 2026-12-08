@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/skills"
 )
 
@@ -200,9 +201,9 @@ func (b *Brain) SetSkillFolders(folders []string) (int, error) {
 		}
 	}
 
-	b.Cfg.SkillFolders = strings.Join(kept, string(filepath.ListSeparator))
-
-	if err := b.Cfg.Save(b.Root); err != nil {
+	if _, err := b.ChangeConfig(func(cfg *config.Config) {
+		cfg.SkillFolders = strings.Join(kept, string(filepath.ListSeparator))
+	}); err != nil {
 		return 0, err
 	}
 

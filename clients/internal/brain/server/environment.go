@@ -3,10 +3,14 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
+	"unicode"
 
+	"pn-scripts-assistant/internal/brain/brain"
+	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/environs"
 )
 
@@ -124,21 +128,56 @@ func (s *Server) handleEnvironmentOff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	kept := make([]string, 0, len(s.brain.Cfg.TurnedOff)+1)
+	// A name, not a list and not lines: the settings file keeps these on
+	// one line with commas between them.
+	// And short: they all share one line of that file, and a line too long
+	// to read back would keep the program from starting.
+	if len(id) > 128 || strings.ContainsFunc(id, func(r rune) bool { return r == ',' || unicode.IsControl(r) }) {
+		fail(w, http.StatusBadRequest, "that is not the name of one thing")
 
-	for _, each := range s.brain.Cfg.TurnedOff {
-		if !strings.EqualFold(strings.TrimSpace(each), id) {
-			kept = append(kept, each)
+		return
+	}
+
+	/*
+	 * Off is anybody's who reaches this: it only takes away. Back on is
+	 * the window's own (ADR 0009, decision 11): what a person switched off
+	 * here is a tool the assistant no longer has, or a part of the machine
+	 * it no longer uses, and before this any program on this computer, and
+	 * a device paired with every right, put it back with one post. Looked
+	 * at under the lock the change is made under, by the name as the list
+	 * is read (letters of either case, spaces around it), so no other
+	 * spelling of a name that is off passes as "nothing to switch on".
+	 */
+	window := s.mayWiden(r)
+
+	// A new list, made under the brain's lock (1.6.0): the old one is the
+	// settings in use until the save succeeds.
+	cfg, err := s.brain.ChangeConfigChecked(func(cfg *config.Config) error {
+		kept := make([]string, 0, len(cfg.TurnedOff)+1)
+
+		for _, each := range cfg.TurnedOff {
+			if !strings.EqualFold(strings.TrimSpace(each), id) {
+				kept = append(kept, each)
+			}
 		}
+
+		if body.Off {
+			kept = append(kept, id)
+		} else if !window && len(kept) != len(cfg.TurnedOff) {
+			return brain.ErrWidensFreedom
+		}
+
+		cfg.TurnedOff = kept
+
+		return nil
+	})
+	if errors.Is(err, brain.ErrWidensFreedom) {
+		s.windowWidens(w, r)
+
+		return
 	}
 
-	if body.Off {
-		kept = append(kept, id)
-	}
-
-	s.brain.Cfg.TurnedOff = kept
-
-	if err := s.brain.Cfg.Save(s.brain.Root); err != nil {
+	if err != nil {
 		fail(w, http.StatusInternalServerError, "that could not be saved: "+err.Error())
 
 		return
@@ -151,7 +190,7 @@ func (s *Server) handleEnvironmentOff(w http.ResponseWriter, r *http.Request) {
 
 	s.brain.World().Again(ctx)
 
-	ok(w, map[string]any{"off": s.brain.Cfg.TurnedOff})
+	ok(w, map[string]any{"off": cfg.TurnedOff})
 }
 
 func known(things []environs.Thing, id string) bool {

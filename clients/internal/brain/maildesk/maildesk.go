@@ -12,6 +12,8 @@
 package maildesk
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/mail"
 	"regexp"
 	"sort"
@@ -43,6 +45,15 @@ type Item struct {
 	// Scam is the check's verdict, when it warned.
 	Scam string `json:"scam,omitempty"`
 
+	// Flags are what the scam check found, in English and Bulgarian.
+	Flags   []string `json:"flags,omitempty"`
+	FlagsBG []string `json:"flags_bg,omitempty"`
+
+	// MessageID is the message's own name, when it has one; Key is how a
+	// draft that answers it finds it again (see Key).
+	MessageID string `json:"-"`
+	Key       string `json:"key"`
+
 	verdict scam.Verdict
 }
 
@@ -55,6 +66,22 @@ type Digest struct {
 	Reply      []Item    `json:"needs_reply"`
 	People     []Item    `json:"from_people"`
 	Bulk       []Item    `json:"bulk"`
+}
+
+/*
+ * Key names a message without saying anything about it: the hash of its own
+ * name (Message-ID) when it has one, else of who, what and when. Its number
+ * in the folder is not used: that moves when a message before it goes.
+ */
+func Key(from, subject, date, messageID string) string {
+	basis := "id\x00" + strings.ToLower(strings.TrimSpace(messageID))
+	if strings.TrimSpace(messageID) == "" {
+		basis = "h\x00" + strings.TrimSpace(from) + "\x00" + strings.TrimSpace(subject) + "\x00" + strings.TrimSpace(date)
+	}
+
+	sum := sha256.Sum256([]byte(basis))
+
+	return hex.EncodeToString(sum[:16])
 }
 
 // When reads a message's Date header; the zero time when it cannot.
@@ -102,6 +129,7 @@ func Sort(items []Item, since time.Time, look scam.Lookup) Digest {
 		}
 
 		d.Total++
+		it.Key = Key(it.From, it.Subject, it.Date, it.MessageID)
 
 		if !it.Seen {
 			d.Unseen++
@@ -114,6 +142,7 @@ func Sort(items []Item, since time.Time, look scam.Lookup) Digest {
 		switch {
 		case it.verdict.Warns():
 			it.Scam = it.verdict.String()
+			it.Flags, it.FlagsBG = it.verdict.Flags, it.verdict.FlagsBG
 			level := "подозрително"
 			if it.verdict.Level == scam.LikelyScam {
 				level = "вероятна измама"

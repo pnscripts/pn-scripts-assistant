@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"pn-scripts-assistant/internal/brain/config"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/llm"
@@ -38,7 +39,7 @@ func tail(key string) string {
 
 // handleProviders describes every model provider and how to reach it.
 func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
-	cfg := s.brain.Cfg
+	cfg := s.brain.Settings()
 
 	reach := map[string]llm.Availability{}
 
@@ -152,8 +153,6 @@ func (s *Server) handleConnectProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cfg := s.brain.Cfg
-
 	set := func(field *string, value *string) {
 		if value != nil {
 			*field = strings.TrimSpace(*value)
@@ -169,11 +168,23 @@ func (s *Server) handleConnectProvider(w http.ResponseWriter, r *http.Request) {
 	provider := strings.TrimSpace(strings.ToLower(body.Provider))
 
 	switch provider {
-	case "ollama":
-		set(&cfg.OllamaURL, body.URL)
-		set(&cfg.OllamaModel, body.Model)
+	case "ollama", "anthropic", "openai", "openrouter":
+	default:
+		fail(w, http.StatusBadRequest, "I do not know a provider by that name.")
 
-	case "anthropic", "openai", "openrouter":
+		return
+	}
+
+	// Changed under the brain's lock (brain.ChangeConfig), so a choice of
+	// profiles made at the same moment is not written back over.
+	_, err := s.brain.ChangeConfig(func(cfg *config.Config) {
+		if provider == "ollama" {
+			set(&cfg.OllamaURL, body.URL)
+			set(&cfg.OllamaModel, body.Model)
+
+			return
+		}
+
 		if body.Key != nil {
 			cfg.TypeSecret(llm.KeySetting(provider), strings.TrimSpace(*body.Key))
 		}
@@ -185,20 +196,12 @@ func (s *Server) handleConnectProvider(w http.ResponseWriter, r *http.Request) {
 		if body.Forget {
 			cfg.TypeSecret(llm.KeySetting(provider), "")
 		}
-
-	default:
-		fail(w, http.StatusBadRequest, "I do not know a provider by that name.")
-
-		return
-	}
-
-	if err := cfg.Save(s.brain.Root); err != nil {
+	})
+	if err != nil {
 		fail(w, http.StatusInternalServerError, "I could not write it down: "+err.Error())
 
 		return
 	}
-
-	s.brain.Cfg = cfg
 
 	/*
 	 * Rebuilt, not merely recorded.

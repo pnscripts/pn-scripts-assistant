@@ -97,7 +97,7 @@ func (b *Brain) watchReminders(ctx context.Context) {
 				continue
 			}
 
-			if err := b.DB.MarkReminderSaid(r.ID, time.Now()); err != nil {
+			if err := b.DB.MarkReminderSaid(r.ID, r.At, time.Now()); err != nil {
 				b.Log.Warn("said a reminder but could not record it", "id", r.ID, "error", err)
 			}
 		}

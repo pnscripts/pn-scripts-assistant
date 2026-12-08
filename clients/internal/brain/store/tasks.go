@@ -505,6 +505,13 @@ func nullText(s string) any {
 
 // SetTaskJob records the background handle, so Stop in the interface reaches
 // the goroutine actually doing the work.
+// SetTaskDeadline moves when a task's time is up.
+func (d *DB) SetTaskDeadline(id int64, deadline time.Time) error {
+	_, err := d.sql().Exec(`UPDATE tasks SET deadline = ? WHERE id = ?`, asText(deadline), id)
+
+	return err
+}
+
 func (d *DB) SetTaskJob(id, jobID int64) error {
 	_, err := d.sql().Exec(`UPDATE tasks SET job_id = ? WHERE id = ?`, jobID, id)
 
@@ -789,4 +796,35 @@ func (d *DB) SetStepModelWhy(id int64, why string) error {
 	_, err := d.sql().Exec(`UPDATE task_steps SET model_why = ? WHERE id = ?`, why, id)
 
 	return err
+}
+
+/*
+ * ArgumentsOfDone is the arguments of every card of one tool that was said
+ * yes to and carried out for this task, oldest first: what goal mode's
+ * question at its start allowed (tasks.InstallsAllowed).
+ */
+func (d *DB) ArgumentsOfDone(taskID int64, tool string) ([]string, error) {
+	rows, err := d.sql().Query(
+		`SELECT arguments FROM tool_invocations
+		 WHERE task_id = ? AND tool = ? AND status = ? AND COALESCE(asked_by, '') = ''
+		 ORDER BY id`,
+		taskID, tool, InvocationDone)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []string
+
+	for rows.Next() {
+		var args string
+
+		if err := rows.Scan(&args); err != nil {
+			return nil, err
+		}
+
+		out = append(out, args)
+	}
+
+	return out, rows.Err()
 }

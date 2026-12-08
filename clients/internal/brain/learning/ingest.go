@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"pn-scripts-assistant/internal/brain/store"
 )
 
 // IngestReport says what a scan actually changed.
@@ -57,15 +59,58 @@ func (w *Worker) Ingest(ctx context.Context, observations Observations, progress
 		}
 	}
 
-	for i, o := range observations {
+	/*
+	 * Everything one place says in a row is one reading of it: its lines
+	 * keep each other (see Curator.Promote), and what it said before that
+	 * is not said again is what goes.
+	 *
+	 * All of a reading is recorded, in one transaction, before any of it is
+	 * promoted: a line is promoted against everything its reading says, and
+	 * a person deciding a card from an earlier reading meanwhile sees the
+	 * newer one whole or not at all.
+	 */
+	for start := 0; start < len(observations); {
+		end := start + 1
+		for end < len(observations) && observations[end].Source == observations[start].Source {
+			end++
+		}
+
 		if err := ctx.Err(); err != nil {
 			// Seen says how far it got, so a caller can tell what was taken
 			// in from what was never reached. See places.Look.
-			rep.Seen = i
+			rep.Seen = start
 
 			return rep, err
 		}
 
+		if err := w.ingestReading(ctx, observations[start:end], &rep, report); err != nil {
+			rep.Seen = start
+
+			return rep, err
+		}
+
+		start = end
+	}
+
+	return rep, nil
+}
+
+// ingestReading records one reading of one place and promotes what of it
+// needs no person.
+func (w *Worker) ingestReading(ctx context.Context, observations Observations, rep *IngestReport, report func()) error {
+	source := observations[0].Source
+
+	var (
+		lines    []store.NewLesson
+		statuses []string
+
+		// What the place said before, for a document outside the
+		// knowledge folder: read once per reading, not per line.
+		before, waiting, declined []string
+		known                     bool
+	)
+
+	for _, o := range observations {
 		/*
 		 * An observation with nothing in it is a mark, not a fact.
 		 *
@@ -92,22 +137,85 @@ func (w *Worker) Ingest(ctx context.Context, observations Observations, progress
 			continue
 		}
 
-		id, err := w.DB.AddLesson(0, o.Content, status, "high", o.Source)
-		if err != nil {
-			return rep, fmt.Errorf("recording an observation: %w", err)
+		/*
+		 * Read again, a document outside the knowledge folder asks only
+		 * about what changed. A line its person already said yes to from
+		 * this same file goes in: the file saying it is what was agreed
+		 * to. A line still on a card from an earlier reading, or one its
+		 * person said no to from this file, is recorded as said by this
+		 * reading and not asked again.
+		 */
+		asked := false
+
+		if status == StatusProposed && strings.HasPrefix(o.Source, "reading:") {
+			if !known {
+				before, _ = w.DB.ReadBefore(o.Source)
+				waiting, _ = w.DB.WaitingFrom(o.Source)
+				declined, _ = w.DB.Declined(o.Source)
+				known = true
+			}
+
+			switch {
+			case saidIn(before, o.Content):
+				status = StatusValidated
+			case saidIn(waiting, o.Content), saidIn(declined, o.Content):
+				status, asked = StatusRejected, true
+			}
 		}
 
-		rep.Recorded++
+		lines = append(lines, store.NewLesson{Content: o.Content, Status: status, Confidence: "high"})
 
-		if status != StatusValidated {
+		if asked {
+			status = ""
+		}
+
+		statuses = append(statuses, status)
+	}
+
+	if len(lines) == 0 {
+		return nil
+	}
+
+	ids, err := w.DB.AddReading(source, lines)
+	if err != nil {
+		return fmt.Errorf("recording an observation: %w", err)
+	}
+
+	for _, status := range statuses {
+		switch status {
+		case "":
+			rep.Rejected++
+		case StatusValidated:
+			rep.Recorded++
+
+			continue
+		default:
 			// Recorded but not promoted: it is waiting for a person. Counted
 			// separately, because a report saying "learned 0, known 0" when 33
 			// things went into a review queue is a report that lies by omission.
+			rep.Recorded++
 			rep.Waiting++
+		}
 
-			report()
+		report()
+	}
 
+	for i, id := range ids {
+		if statuses[i] != StatusValidated {
 			continue
+		}
+
+		/*
+		 * Stopped in the middle of a reading: what it said is on record,
+		 * and a place on record counts as read, but not all of it went into
+		 * memory. It is read whole again on the next pass.
+		 */
+		if err := ctx.Err(); err != nil {
+			if err := w.DB.ReadAgain(source); err != nil {
+				w.Log.Warn("could not ask for a document to be read again", "error", err)
+			}
+
+			return err
 		}
 
 		lesson, err := w.DB.Lesson(id)
@@ -125,6 +233,15 @@ func (w *Worker) Ingest(ctx context.Context, observations Observations, progress
 			return w.Curator.Promote(ctx, *lesson)
 		})
 		if err != nil {
+			// Stopped during this line, the last one too: the same.
+			if ctx.Err() != nil {
+				if err := w.DB.ReadAgain(source); err != nil {
+					w.Log.Warn("could not ask for a document to be read again", "error", err)
+				}
+
+				return ctx.Err()
+			}
+
 			// One unembeddable observation must not end a scan of thousands.
 			w.Log.Warn("could not promote an observation", "lesson", id, "error", err)
 			rep.Failed++
@@ -147,7 +264,7 @@ func (w *Worker) Ingest(ctx context.Context, observations Observations, progress
 		report()
 	}
 
-	return rep, nil
+	return nil
 }
 
 // PageChunk is how much text goes to the extractor at once.
@@ -176,6 +293,9 @@ func (w *Worker) LearnFromText(ctx context.Context, text, source string, note fu
 
 	chunks := splitForExtraction(text)
 
+	// One reading of the page: what its passages say keep each other.
+	var reading int64
+
 	for i, chunk := range chunks {
 		if err := ctx.Err(); err != nil {
 			return rep, err
@@ -201,10 +321,15 @@ func (w *Worker) LearnFromText(ctx context.Context, text, source string, note fu
 
 		status := w.Validator.StatusFor(source)
 
-		if _, err := w.DB.AddLesson(0, proposal.Lesson, status, proposal.Confidence, source); err != nil {
+		id, err := w.DB.AddLessonOfReading(0, proposal.Lesson, status, proposal.Confidence, source, reading)
+		if err != nil {
 			rep.Failed++
 
 			continue
+		}
+
+		if reading == 0 {
+			reading = id
 		}
 
 		rep.Recorded++

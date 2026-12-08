@@ -2085,12 +2085,18 @@ function placeAtFirstUnfinished(state){
  * one switch.
  */
 const FREEDOM = [
-  {level: "ask", name: "Ask me every time",
+  {level: "ask", name: "About everything",
    means: "It asks before anything that changes something. Every action is recorded."},
-  {level: "granted", name: "Do what I have allowed, ask about the rest",
-   means: "It does what you have already allowed and asks about the rest. "
+  {level: "granted", name: "About anything new",
+   means: "It does what you have already allowed and asks about the rest, so nothing new "
+     + "happens without your yes. Sending, installing and deleting are asked every time. "
      + "Every action is recorded."},
-  {level: "everything", name: "Act freely, and record everything",
+  {level: "important", name: "Only about what matters",
+   means: "Files it writes or edits are written without asking, and their earlier version is "
+     + "kept so it can be put back. Everything else that changes something asks unless you "
+     + "have allowed it, and sending, installing and deleting are asked every time. Every "
+     + "action is recorded."},
+  {level: "everything", name: "Never, just record everything",
    means: "It does anything it can without asking. Every action is recorded, "
      + "and files it overwrites are kept so they can be put back."},
 ];
@@ -2104,7 +2110,7 @@ let freedomSaving = "";
  * in the program: the recommended answer first, marked. RECOMMENDED is the
  * program's own default for each, so pressing Next without reading keeps it.
  */
-const RECOMMENDED = {freedom: "everything", privacy: "open"};
+const RECOMMENDED = {freedom: "granted", privacy: "open"};
 
 function recommendedFirst(list, key, value){
   return list.slice().sort((a, b) => (b[key] === value) - (a[key] === value));

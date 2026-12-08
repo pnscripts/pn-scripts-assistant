@@ -30,9 +30,66 @@
         });
         const body = await res.json().catch(() => ({}));
 
-        if (!res.ok) throw new Error(body.error || `that did not work (${res.status})`);
+        if (!res.ok) {
+            // The window's refusal in the page's language (desk.js): this
+            // page is not the window, or this is a device elsewhere.
+            const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, body) : '';
+            const err = new Error(refused || body.error || `that did not work (${res.status})`);
+
+            err.refused = refused;
+
+            throw err;
+        }
 
         return body.data !== undefined ? body.data : body;
+    }
+
+    // Says the window's refusal under the settings, or clears it.
+    function saidRefused(err) {
+        const note = el('permissions-said');
+
+        if (note) note.textContent = (err && err.refused) || '';
+    }
+
+    /*
+     * The same beside one capability, where the press was made. Kept by
+     * the capability's name, because the list is drawn again by any click
+     * on this screen: said once and wiped by the same press, the switch
+     * would look as if nothing happened.
+     */
+    const refusedOn = new Map();
+
+    function saidRefusedOn(item, err, name) {
+        if (err && err.refused) refusedOn.set(name, err.refused);
+        else refusedOn.delete(name);
+
+        showRefusedOn(item, name);
+
+        // The press itself has the list drawn again (any click on this
+        // screen does), so by the time the answer is here the row that was
+        // pressed may be gone from the page: said on the one drawn since.
+        if (!item.isConnected && last) draw(last);
+    }
+
+    function showRefusedOn(item, name) {
+        let note = item.querySelector('.permit-refused');
+
+        if (!refusedOn.has(name)) {
+            if (note) note.remove();
+
+            return;
+        }
+
+        if (!note) {
+            note = document.createElement('span');
+            note.className = 'permit-note permit-refused';
+            note.setAttribute('role', 'status');
+
+            // Under the capability's own words, not as one more column.
+            (item.querySelector('.permit-text') || item).appendChild(note);
+        }
+
+        note.textContent = refusedOn.get(name);
     }
 
     /*
@@ -45,10 +102,58 @@
      */
     const T = (key, vars) => (window.pnT ? window.pnT(key, vars) : key);
 
+    // Whether this page is read on a device elsewhere, which only narrows.
+    let narrowOnly = false;
+
     // What each setting means, in the page's language. Kept in step with
     // permits.Means, which the server sends after a change in English.
-    const means = (level) => T('means.' + (['ask', 'granted', 'everything'].includes(level) ? level : 'ask'));
-    const leavesOf = (level) => T('leaves.' + (['ask', 'granted', 'everything'].includes(level) ? level : 'ask'));
+    const LEVELS = ['ask', 'granted', 'important', 'everything'];
+    const means = (level) => T('means.' + (LEVELS.includes(level) ? level : 'ask'));
+    const leavesOf = (level) => T('leaves.' + (LEVELS.includes(level) ? level : 'ask'));
+
+    /*
+     * The notice an upgrade owes (1.6.0, ADR 0009): said once, in plain
+     * words, until its person presses OK or goes to choose. Either ends it
+     * on the server; neither changes how much it asks.
+     */
+    function askingNotice(owed) {
+        const box = el('asking-banner');
+
+        if (!box) return;
+
+        box.hidden = !owed;
+
+        if (!owed) return;
+
+        const text = el('asking-banner-text');
+
+        if (text) text.textContent = T('asking.banner');
+
+        const done = async () => {
+            box.hidden = true;
+
+            try {
+                await post('/api/permissions/asking-notice', {});
+            } catch (err) {
+                // Said again at the next start; nothing else depends on it.
+            }
+        };
+
+        const ok = el('asking-banner-ok');
+
+        if (ok) ok.onclick = done;
+
+        const see = el('asking-banner-see');
+
+        if (see) {
+            see.onclick = async () => {
+                await done();
+
+                if (window.pnShow) window.pnShow('permissions');
+                load();
+            };
+        }
+    }
 
     let last = null;
 
@@ -69,9 +174,11 @@
         online.onchange = async () => {
             try {
                 await post('/api/permissions/look-online', { on: online.checked });
+                saidRefused(null);
             } catch (err) {
                 // Put it back rather than showing a switch that was not thrown.
                 online.checked = !online.checked;
+                saidRefused(err);
             }
         };
     }
@@ -89,6 +196,23 @@
             freedom.value = data.freedom || 'ask';
         }
 
+        /*
+         * On a device elsewhere only what narrows is offered (the server
+         * says so, and refuses the rest): the settings that ask less than
+         * the one in use cannot be chosen, and looking things up online
+         * cannot be switched on. They are given in the assistant's own
+         * window.
+         */
+        narrowOnly = data.narrow_only === true;
+
+        if (freedom) {
+            const now = LEVELS.indexOf(data.freedom || 'ask');
+
+            for (const option of freedom.options) {
+                option.disabled = narrowOnly && LEVELS.indexOf(option.value) > now;
+            }
+        }
+
         const summary = el('freedom-summary');
 
         if (summary) summary.textContent = means(data.freedom);
@@ -96,6 +220,8 @@
         const leaves = el('freedom-means');
 
         if (leaves) leaves.textContent = leavesOf(data.freedom);
+
+        askingNotice(data.asking_changed === true);
 
         /*
          * Privacy named on this page, and only as a pointer.
@@ -108,6 +234,8 @@
         if (lookingUp && document.activeElement !== lookingUp) {
             lookingUp.checked = data.look_online !== false;
         }
+
+        if (lookingUp) lookingUp.disabled = narrowOnly && data.look_online === false;
 
         const note = el('permissions-privacy-note');
 
@@ -148,7 +276,12 @@
             (b.changes_something ? 1 : 0) - (a.changes_something ? 1 : 0)
             || a.name.localeCompare(b.name));
 
-        for (const c of order) host.appendChild(row(c));
+        for (const c of order) {
+            const item = row(c);
+
+            host.appendChild(item);
+            showRefusedOn(item, c.name);
+        }
 
         const summary = el('control-summary');
 
@@ -271,6 +404,15 @@
 
         choice.value = c.decision;
 
+        // On a device elsewhere: no standing yes, and a never stays (the
+        // window gives the first and lifts the second).
+        if (narrowOnly) {
+            for (const option of choice.options) {
+                option.disabled = (option.value === 'allow' && c.decision !== 'allow')
+                    || (option.value === 'ask' && c.decision === 'refuse');
+            }
+        }
+
         choice.onchange = async () => {
             try {
                 await post('/api/permissions/decide', {
@@ -280,9 +422,11 @@
                 });
 
                 item.dataset.decision = choice.value;
+                saidRefusedOn(item, null, c.name);
             } catch (err) {
                 // Put it back rather than showing a decision that was not made.
                 choice.value = c.decision;
+                saidRefusedOn(item, err, c.name);
             }
         };
 
@@ -306,6 +450,7 @@
         const box = document.createElement('input');
         box.type = 'checkbox';
         box.checked = !c.off;
+        box.disabled = narrowOnly && c.off === true;
         box.setAttribute('role', 'switch');
         box.setAttribute('aria-label', T('control.switch', {
             name: window.pnToolName ? window.pnToolName(c.name) : c.name,
@@ -326,12 +471,16 @@
                 await post('/api/environment/off', { id: 'tool:' + c.name, off });
 
                 c.off = off;
+                refusedOn.delete(c.name);
                 load();
             } catch (err) {
                 box.checked = !off;
                 word.textContent = T('control.failed');
+                saidRefusedOn(item, err, c.name);
             } finally {
-                box.disabled = false;
+                // On a device elsewhere what is off stays off: back on is
+                // the window's (narrow_only).
+                box.disabled = narrowOnly && c.off === true;
             }
         };
 
@@ -347,6 +496,9 @@
             try {
                 const answer = await post('/api/permissions/freedom', { level: freedom.value });
 
+                // Choosing ends the notice of the upgrade (Brain.UseFreedom).
+                askingNotice(false);
+
                 const summary = el('freedom-summary');
 
                 if (summary) summary.textContent = means(answer.freedom);
@@ -354,7 +506,10 @@
                 const leaves = el('freedom-means');
 
                 if (leaves) leaves.textContent = leavesOf(answer.freedom);
+
+                saidRefused(null);
             } catch (err) {
+                saidRefused(err);
                 load();
             }
         };

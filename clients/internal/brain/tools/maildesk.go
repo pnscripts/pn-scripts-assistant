@@ -33,6 +33,8 @@ import (
 // DraftBook is the drafts list, as much of the store as these need.
 type DraftBook interface {
 	AddDraft(to, subject, body, answers, warning string) (store.Draft, error)
+	AddDraftAnswering(to, subject, body, answers, key, warning string) (store.Draft, error)
+	DraftFiles(id int64, withData bool) ([]store.DraftFile, error)
 	Drafts(status string, limit int) ([]store.Draft, error)
 	Draft(id int64) (store.Draft, error)
 	ClaimDraft(id int64) (store.Draft, error)
@@ -89,7 +91,7 @@ func (m MailDesk) Collect(ctx context.Context, count int) ([]maildesk.Item, stri
 			for _, msg := range list {
 				out = append(out, maildesk.Item{
 					Ref: "imap:INBOX:" + strconv.Itoa(msg.Number), From: msg.From, ReplyTo: msg.ReplyTo,
-					Subject: msg.Subject, Date: msg.Date, Seen: msg.Seen, Bulk: msg.Bulk,
+					Subject: msg.Subject, Date: msg.Date, Seen: msg.Seen, Bulk: msg.Bulk, MessageID: msg.MessageID,
 				})
 			}
 
@@ -183,7 +185,7 @@ func (r ReadMailbox) inbox(ctx context.Context, count int) ([]maildesk.Item, err
 			out = append(out, maildesk.Item{
 				Ref: "local:" + folder + ":" + strconv.Itoa(i+1), From: decodeHeader(h.Get("From")),
 				ReplyTo: decodeHeader(h.Get("Reply-To")), Subject: decodeHeader(h.Get("Subject")),
-				Date: h.Get("Date"), Seen: status&0x1 != 0, Bulk: bulk,
+				Date: h.Get("Date"), Seen: status&0x1 != 0, Bulk: bulk, MessageID: h.Get("Message-Id"),
 			})
 			taken++
 		}
@@ -218,7 +220,8 @@ func (m MailDesk) original(_ context.Context, ref string) (maildesk.Item, error)
 			return maildesk.Item{}, err
 		}
 
-		return maildesk.Item{Ref: ref, From: msg.From, ReplyTo: msg.ReplyTo, Subject: msg.Subject, Date: msg.Date}, nil
+		return maildesk.Item{Ref: ref, From: msg.From, ReplyTo: msg.ReplyTo, Subject: msg.Subject, Date: msg.Date,
+			MessageID: msg.MessageID}, nil
 	case "local":
 		profiles := m.Local.profiles()
 
@@ -238,7 +241,7 @@ func (m MailDesk) original(_ context.Context, ref string) (maildesk.Item, error)
 		}
 
 		return maildesk.Item{Ref: ref, From: decodeHeader(h.Get("From")), ReplyTo: decodeHeader(h.Get("Reply-To")),
-			Subject: decodeHeader(h.Get("Subject")), Date: h.Get("Date")}, nil
+			Subject: decodeHeader(h.Get("Subject")), Date: h.Get("Date"), MessageID: h.Get("Message-Id")}, nil
 	}
 
 	return maildesk.Item{}, fmt.Errorf("%q is not a message reference like imap:INBOX:12", ref)
@@ -450,7 +453,7 @@ func (m MailDesk) Keep(ctx context.Context, answers, to, subject, body string) (
 		return store.Draft{}, "", fmt.Errorf("drafts cannot be kept here")
 	}
 
-	var about, warning string
+	var about, warning, key string
 
 	if answers != "" {
 		orig, err := m.original(ctx, answers)
@@ -475,6 +478,7 @@ func (m MailDesk) Keep(ctx context.Context, answers, to, subject, body string) (
 		}
 
 		about = fmt.Sprintf("%s: %s, %s", orig.From, orig.Subject, orig.Date)
+		key = maildesk.Key(orig.From, orig.Subject, orig.Date, orig.MessageID)
 
 		if verdict.Warns() {
 			warning = verdict.String()
@@ -485,7 +489,7 @@ func (m MailDesk) Keep(ctx context.Context, answers, to, subject, body string) (
 		return store.Draft{}, "", fmt.Errorf("say who the message is for, or which message it answers")
 	}
 
-	dr, err := m.Drafts.AddDraft(to, subject, body, about, warning)
+	dr, err := m.Drafts.AddDraftAnswering(to, subject, body, about, key, warning)
 
 	return dr, warning, err
 }
@@ -552,6 +556,15 @@ func (t SendDraft) SummarizeIn(raw json.RawMessage, lang string) string {
 
 	head := fmt.Sprintf(Say(lang, "Send to %s\nSubject: %s\n\n%s", "Изпращане до %s\nТема: %s\n\n%s"), dr.To, dr.Subject, body)
 
+	if files, err := t.Desk.Drafts.DraftFiles(a.ID, false); err == nil && len(files) > 0 {
+		names := make([]string, len(files))
+		for i, f := range files {
+			names[i] = f.Name
+		}
+
+		head += "\n\n" + Say(lang, "Attached: ", "Прикачени: ") + strings.Join(names, ", ")
+	}
+
 	if dr.Warning != "" {
 		head = Say(lang, "WARNING about the message this answers: ", "ПРЕДУПРЕЖДЕНИЕ за съобщението, на което се отговаря: ") +
 			dr.Warning + "\n\n" + head
@@ -581,7 +594,7 @@ func (t SendDraft) Pin(raw json.RawMessage) json.RawMessage {
 		return raw
 	}
 
-	pin := map[string]any{"id": a.ID, "seen": fingerprint(dr)}
+	pin := map[string]any{"id": a.ID, "seen": fingerprintWith(t.Desk, dr)}
 	if a.Polished != "" {
 		pin["polished"] = a.Polished
 	}
@@ -596,6 +609,30 @@ func (t SendDraft) Pin(raw json.RawMessage) json.RawMessage {
 
 func fingerprint(dr store.Draft) string {
 	sum := sha256.Sum256([]byte(dr.To + "\x00" + dr.Subject + "\x00" + dr.Body))
+
+	return hex.EncodeToString(sum[:16])
+}
+
+/*
+ * fingerprintWith is fingerprint with the draft's files: a file added or
+ * taken off after the question was shown is a change like any other. A
+ * draft without files keeps the fingerprint it always had.
+ */
+func fingerprintWith(desk MailDesk, dr store.Draft) string {
+	files, err := desk.Drafts.DraftFiles(dr.ID, false)
+	if err != nil || len(files) == 0 {
+		return fingerprint(dr)
+	}
+
+	var b strings.Builder
+
+	b.WriteString(dr.To + "\x00" + dr.Subject + "\x00" + dr.Body)
+
+	for _, f := range files {
+		fmt.Fprintf(&b, "\x00%d\x00%s\x00%d", f.ID, f.Name, f.Size)
+	}
+
+	sum := sha256.Sum256([]byte(b.String()))
 
 	return hex.EncodeToString(sum[:16])
 }
@@ -634,7 +671,7 @@ func sendDraft(desk MailDesk, id int64, seen, polished string) (string, error) {
 	 */
 	if waiting, err := desk.Drafts.Draft(id); err == nil && care.HasGaps(waiting.Body) {
 		return "", fmt.Errorf("draft %d still has a question for you marked [[…]]; fill it in on the Mail page first", id)
-	} else if err == nil && seen != "" && fingerprint(waiting) != seen {
+	} else if err == nil && seen != "" && fingerprintWith(desk, waiting) != seen {
 		return "", fmt.Errorf("draft %d was not sent: %w", id, errDraftChanged)
 	}
 
@@ -660,7 +697,7 @@ func sendDraft(desk MailDesk, id int64, seen, polished string) (string, error) {
 		}
 
 		if seen != "" {
-			seen = fingerprint(changed)
+			seen = fingerprintWith(desk, changed)
 		}
 	}
 
@@ -670,7 +707,7 @@ func sendDraft(desk MailDesk, id int64, seen, polished string) (string, error) {
 	}
 
 	// Checked again on what was claimed: an edit can land between the two.
-	if seen != "" && fingerprint(dr) != seen {
+	if seen != "" && fingerprintWith(desk, dr) != seen {
 		_ = desk.Drafts.FailedDraft(id, errDraftChanged.Error())
 
 		return "", fmt.Errorf("draft %d was not sent: %w", id, errDraftChanged)
@@ -691,7 +728,23 @@ func sendDraft(desk MailDesk, id int64, seen, polished string) (string, error) {
 		return "", fmt.Errorf("draft %d was not sent: %s", id, blockingWords(r))
 	}
 
-	said, err := mail.Send(desk.Account(), to, dr.Subject, dr.Body)
+	/*
+	 * The files are read after the claim: from then on none can be added or
+	 * taken off, so what goes is what was there when Send was pressed.
+	 */
+	stored, err := desk.Drafts.DraftFiles(id, true)
+	if err != nil {
+		_ = desk.Drafts.FailedDraft(id, err.Error())
+
+		return "", fmt.Errorf("draft %d was not sent: its files could not be read: %w", id, err)
+	}
+
+	files := make([]mail.Attachment, len(stored))
+	for i, f := range stored {
+		files[i] = mail.Attachment{Name: f.Name, Type: f.Kind, Data: f.Data}
+	}
+
+	said, err := mail.SendWith(desk.Account(), to, dr.Subject, dr.Body, files)
 	if err != nil {
 		_ = desk.Drafts.FailedDraft(id, err.Error())
 

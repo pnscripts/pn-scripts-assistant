@@ -275,6 +275,12 @@ func TestTheGuardAsksTheWindowsKeyOnlyWhereItMatters(t *testing.T) {
 
 	// Reading is not a decision, and the rest of the program is as it was:
 	// the door other programs ask through, a conversation, the settings.
+	// The settings stay open by their path on purpose: their name, voice
+	// and sound are a program's to set as before. The fields that widen
+	// what runs unasked (goal mode, privacy, the quiet hours, the morning
+	// mail) are refused in the handler without the key, field by field
+	// (settingskey_test.go, ADR 0009 decision 7); this stub handler reads
+	// no body, so it sees the route only.
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/api/approvals"}, {"GET", "/api/outside"},
 		{"POST", "/api/outside/ask"}, {"POST", "/api/chat"}, {"POST", "/api/settings"},

@@ -389,7 +389,10 @@
             };
         }
 
-        if (!alwaysAsked) {
+        // Read on a device elsewhere, a card is answered this once (the
+        // server marks it for that reader): a standing yes, for a program
+        // or for a tool, is given in the window.
+        if (!alwaysAsked && !(item && item.this_once)) {
             out.anyProgram = p
                 ? { label: T('prg.ap.any'), title: T('prg.ap.anyTitle', { tool: toolName }), secondary: true }
                 : { label: T('cc.always'), title: T('cc.alwaysTitle', { tool: toolName }), secondary: false };
@@ -810,7 +813,34 @@
         return d && d.tool === 'other_programs_switch' ? T('out.atDesk') : '';
     }
 
+    /*
+     * What a refused press says. Two refusals share the number 403: this
+     * page is not the assistant's own window (desk.js; a browser somebody
+     * pointed at the address), or it is a device elsewhere, where these
+     * are not decided at all. `elsewhere` and `failed` are the keys of the
+     * sentences for the second case and for anything else.
+     */
+    function refusedSaying(status, body, elsewhere, failed) {
+        if (window.pnDesk && window.pnDesk.refused(status, body)) return T('desk.notHere');
+
+        return T(status === 403 ? elsewhere : failed);
+    }
+
+    // The same from an answer: its body is read once, and may not be JSON.
+    async function refusedBy(res, elsewhere, failed) {
+        let body = null;
+
+        try {
+            body = await res.json();
+        } catch (err) {
+            body = null;
+        }
+
+        return refusedSaying(res.status, body, elsewhere, failed);
+    }
+
     window.pnPrograms = { summary, choices, keeping, changes, list, found, canDo, may, why, stopping, approvalChoices,
+        refusedSaying,
         outside, askedBy, outsideResult, outsideAsked, turnedWhere, permitDecided,
         actions, actionNotKept, connecting, connectNotWritten, connectDone,
         reasons: Object.keys(WHY), answers: ANSWERS };
@@ -962,8 +992,8 @@
 
             if (!res.ok) {
                 // The server's reason is English; the page says it in
-                // its own words, with the code for a phone (403).
-                saying = T(res.status === 403 ? 'prg.mayDesk' : 'prg.mayFailed');
+                // its own words: not the window, or a device elsewhere.
+                saying = await refusedBy(res, 'prg.mayDesk', 'prg.mayFailed');
                 drawCard();
                 return;
             }
@@ -1008,7 +1038,7 @@
             });
 
             if (!res.ok) {
-                stopSaying = T(res.status === 403 ? 'prg.stop.desk' : 'prg.stop.failed');
+                stopSaying = await refusedBy(res, 'prg.stop.desk', 'prg.stop.failed');
                 drawStop();
                 return;
             }

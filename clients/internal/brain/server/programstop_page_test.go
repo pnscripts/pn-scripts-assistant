@@ -131,7 +131,7 @@ func TestTheStopSwitchAndTheApprovalAnswersInBothLanguages(t *testing.T) {
 
 	// No program: the Always it always had.
 	plain := en.Offers["plain"]
-	if plain.ForProgram != nil || plain.AnyProgram == nil || plain.AnyProgram.Label != "Always allow" || plain.AnyProgram.Secondary {
+	if plain.ForProgram != nil || plain.AnyProgram == nil || plain.AnyProgram.Label != "Always, without asking" || plain.AnyProgram.Secondary {
 		t.Errorf("a question about no program offers %+v %+v", plain.ForProgram, plain.AnyProgram)
 	}
 

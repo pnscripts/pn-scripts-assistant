@@ -30,6 +30,7 @@ import (
 	"pn-scripts-assistant/internal/brain/cite"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/desktop"
+	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/machine"
 	"pn-scripts-assistant/internal/brain/models"
 	"pn-scripts-assistant/internal/brain/otherprograms"
@@ -58,6 +59,16 @@ type Server struct {
 	// desk is what tells the assistant's own window from another program
 	// on this computer (desk.go).
 	desk *desk
+
+	/*
+	 * switching is held from the look at a switch to the write of it, for
+	 * the switches kept outside the settings file (a skill, a specialist,
+	 * a rule): whether a post widens is judged by what is in force, and a
+	 * post judged against one look and written after the window's own
+	 * write would put back on what the window had just switched off
+	 * (ADR 0009, decision 11; the same fault protect.Change closes).
+	 */
+	switching sync.Mutex
 
 	// answersKey seals the answers to whoever asks for a seal on this
 	// computer (Vouch, package vouch). Nil until the program gives it.
@@ -187,6 +198,12 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/mail/drafts/{id}", s.handleDraftChange)
 	s.mux.HandleFunc("POST /api/mail/drafts/{id}/discard", s.handleDraftDiscard)
 	s.mux.HandleFunc("POST /api/mail/send/{id}", s.handleDraftSend)
+	// The Mail screen (interface 2.0 step 5). See mailscreen.go.
+	s.mux.HandleFunc("POST /api/mail/check", s.handleMailCheck)
+	s.mux.HandleFunc("POST /api/mail/drafts/{id}/files", s.handleDraftFileAdd)
+	s.mux.HandleFunc("POST /api/mail/drafts/{id}/files/{file}/remove", s.handleDraftFileRemove)
+	s.mux.HandleFunc("GET /api/mail/headers", s.handleMailHeaders)
+	s.mux.HandleFunc("POST /api/mail/junk", s.handleMailJunk)
 	s.mux.HandleFunc("POST /api/settings/mail-morning", s.handleMailMorning)
 
 	// Plan: what is next, the to-do lists, the online calendar. See plan.go.
@@ -196,6 +213,26 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/todos/{id}/tick", s.handleTodoTick)
 	s.mux.HandleFunc("POST /api/todos/{id}/remove", s.handleTodoRemove)
 	s.mux.HandleFunc("POST /api/settings/calendar", s.handleCalendarSettings)
+
+	// The Day screen (day.go): the day, a new reminder, Done and Snooze.
+	s.mux.HandleFunc("GET /api/day", s.handleDay)
+	s.mux.HandleFunc("GET /api/routines", s.handleRoutines)
+	s.mux.HandleFunc("POST /api/routines/new", s.handleRoutineNew)
+	s.mux.HandleFunc("POST /api/routines/{id}/change", s.handleRoutineChange)
+	s.mux.HandleFunc("POST /api/routines/{id}/on", s.handleRoutineOn)
+	s.mux.HandleFunc("POST /api/routines/{id}/delete", s.handleRoutineDelete)
+
+	// The Code screen (interface 2.0 step 6): the own coding agent.
+	s.mux.HandleFunc("GET /api/code", s.handleCode)
+	s.mux.HandleFunc("POST /api/code/start", s.handleCodeStart)
+	s.mux.HandleFunc("POST /api/code/answer", s.handleCodeAnswer)
+	s.mux.HandleFunc("POST /api/code/fix", s.handleCodeFix)
+	s.mux.HandleFunc("POST /api/code/cancel", s.handleCodeCancel)
+	s.mux.HandleFunc("POST /api/code/accept", s.handleCodeAccept)
+	s.mux.HandleFunc("POST /api/code/undo/{id}", s.handleCodeUndo)
+	s.mux.HandleFunc("POST /api/day/reminders", s.handleDayReminder)
+	s.mux.HandleFunc("POST /api/day/reminders/{id}/done", s.handleDayReminderDone)
+	s.mux.HandleFunc("POST /api/day/reminders/{id}/snooze", s.handleDaySnooze)
 
 	// Learning: lessons, practice questions, review. See study.go.
 	s.mux.HandleFunc("GET /api/study", s.handleStudy)
@@ -292,6 +329,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/vault/recovery/kept", s.handleRecoveryKept)
 	s.mux.HandleFunc("POST /api/permissions/decide", s.handleDecide)
 	s.mux.HandleFunc("POST /api/permissions/freedom", s.handleFreedom)
+	s.mux.HandleFunc("POST /api/permissions/asking-notice", s.handleAskingNotice)
 	s.mux.HandleFunc("POST /api/permissions/look-online", s.handleLookOnline)
 
 	s.mux.HandleFunc("GET /api/lessons", s.handleLessons)
@@ -307,6 +345,24 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/places/forget", s.handleForgetPlace)
 	s.mux.HandleFunc("POST /api/places/rename", s.handleRenamePlace)
 	s.mux.HandleFunc("POST /api/places/look", s.handleLookNow)
+
+	// The Documents screen (documents.go): the window's only.
+	s.mux.HandleFunc("GET /api/documents", s.handleDocuments)
+	s.mux.HandleFunc("GET /api/documents/text", s.handleDocumentText)
+	s.mux.HandleFunc("GET /api/documents/search", s.handleDocumentSearch)
+	s.mux.HandleFunc("POST /api/documents/pause", s.handleDocumentsPause)
+	s.mux.HandleFunc("POST /api/documents/again", s.handleDocumentsAgain)
+	s.mux.HandleFunc("POST /api/documents/add", s.handleDocumentsAdd)
+	s.mux.HandleFunc("POST /api/documents/recognise", s.handleDocumentsRecognise)
+	// The Memory screen (memoryscreen.go): the window's only.
+	s.mux.HandleFunc("GET /api/memory/facts", s.handleMemoryFacts)
+	s.mux.HandleFunc("POST /api/memory/facts/{id}/forget", s.handleForgetFact)
+	s.mux.HandleFunc("POST /api/memory/facts/{id}/back", s.handleBringBackFact)
+	s.mux.HandleFunc("POST /api/memory/facts/{id}/correct", s.handleCorrectFact)
+	s.mux.HandleFunc("POST /api/memory/export", s.handleExportMemory)
+	s.mux.HandleFunc("GET /api/memory/actions", s.handleMemoryActions)
+	s.mux.HandleFunc("GET /api/memory/putback", s.handlePutBackPreview)
+	s.mux.HandleFunc("POST /api/memory/putback", s.handlePutBack)
 	s.mux.HandleFunc("GET /api/voiceprint", s.handleVoiceprint)
 	s.mux.HandleFunc("POST /api/voiceprint/teach", s.handleTeachVoice)
 	s.mux.HandleFunc("POST /api/voiceprint/forget", s.handleForgetVoice)
@@ -479,6 +535,11 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	// count of calls by tool. See extras.go.
 	s.mux.HandleFunc("GET /api/extras", s.handleExtras)
 	s.mux.HandleFunc("POST /api/extras", s.handleExtraSet)
+
+	// Profiles (1.6.0): several at once, each switching groups on. See profiles.go.
+	s.mux.HandleFunc("GET /api/profiles", s.handleProfiles)
+	s.mux.HandleFunc("GET /api/system", s.handleSystem)
+	s.mux.HandleFunc("POST /api/profiles", s.handleProfilesSet)
 	s.mux.HandleFunc("GET /api/upkeep/use", s.handleToolUse)
 	s.mux.HandleFunc("POST /api/upkeep/use/forget", s.handleToolUseForget)
 	s.mux.HandleFunc("POST /api/upkeep/self", s.handleSelfUpdate)
@@ -895,11 +956,12 @@ func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request) {
 	/*
 	 * A device elsewhere is told which cards it cannot answer, so its page
 	 * shows a line where the buttons would be instead of buttons that can
-	 * only be refused (review of the window's key, 20.11.2026, note 2).
+	 * only be refused (review of the window's key, 20.11.2026, note 2),
+	 * and is not offered "Always for <program>", which is the window's.
 	 */
 	if !s.whoIsAsking(r).Here {
 		for i := range pending {
-			pending[i].AtTheComputerOnly = brain.AnsweredAtTheComputerOnly(pending[i].Invocation)
+			pending[i].ForADeviceElsewhere()
 		}
 	}
 
@@ -947,6 +1009,19 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 
 			return
 		}
+
+		/*
+		 * A hire on a card is the same yes as the button that confirms
+		 * one (handleConfirmHire): it takes somebody new on for good,
+		 * with tools of their own, so it is approved in the window (ADR
+		 * 0009, decision 11). Rejecting it takes nobody on, and stays a
+		 * device's.
+		 */
+		if waiting != nil && waiting.Tool == "confirm_hire" && decision != "deny" && decision != "reject" {
+			s.windowWidens(w, r)
+
+			return
+		}
 	}
 
 	/*
@@ -967,8 +1042,29 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 	 * use and version, then the call is approved. Refused with nothing
 	 * written when it would not stand for what was asked.
 	 */
+	// Answered on a paired device (the guard let only one with every right
+	// through): the record says where it was given, however it was given.
+	ctx := r.Context()
+	if !s.whoIsAsking(r).Here {
+		ctx = brain.OnADevice(ctx)
+	}
+
 	if decision == "always-program" {
-		invocation, err := s.brain.AlwaysForProgram(r.Context(), id)
+		/*
+		 * A standing yes for a program is the window's own, like the same
+		 * answer on the program's card (/api/programs/permit; ADR 0009,
+		 * decision 9). From this computer the guard asked for the key
+		 * already; a device elsewhere, which answers the assistant's own
+		 * cards with every right, approves this once and no more. Nothing
+		 * is decided: the card still waits.
+		 */
+		if !s.whoIsAsking(r).Here {
+			alwaysAtTheComputer(w)
+
+			return
+		}
+
+		invocation, err := s.brain.AlwaysForProgram(ctx, id)
 
 		switch {
 		case errors.Is(err, brain.ErrNoSuchQuestion):
@@ -991,7 +1087,7 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	invocation, execErr := s.brain.Decide(r.Context(), id, decision == "approve")
+	invocation, execErr := s.brain.Decide(ctx, id, decision == "approve")
 
 	// An action that ran and failed is still a completed decision, so the
 	// outcome is reported rather than turned into an HTTP error — the person
@@ -1364,12 +1460,7 @@ func (s *Server) handleSetLanguage(w http.ResponseWriter, r *http.Request) {
 
 	speech.SetLanguage(body.Code)
 
-	cfg := s.brain.Cfg
-	cfg.Language = body.Code
-
-	if err := cfg.Save(s.brain.Root); err == nil {
-		s.brain.Cfg = cfg
-	}
+	_, _ = s.brain.ChangeConfig(func(cfg *config.Config) { cfg.Language = body.Code })
 
 	ok(w, map[string]any{"language": body.Code})
 }
@@ -1716,7 +1807,7 @@ func (s *Server) handleDesktop(w http.ResponseWriter, r *http.Request) {
  * its own screen.
  */
 func (s *Server) handleMailStatus(w http.ResponseWriter, r *http.Request) {
-	cfg := s.brain.Cfg
+	cfg := s.brain.Settings()
 
 	ok(w, map[string]any{
 		"user":         cfg.MailUser,
@@ -1753,26 +1844,37 @@ func (s *Server) handleMail(w http.ResponseWriter, r *http.Request) {
 	 * whichever server was typed in, and nobody would have typed it for that
 	 * server.
 	 */
-	cfg := s.brain.Cfg
-	if body.Password == "" && cfg.MailPassword != "" &&
-		(user != cfg.MailUser || host != cfg.MailHost || smtp != cfg.SMTPHost) {
+	errOtherAccount := errors.New("the saved password is for another account or server")
+
+	// Checked and written under one lock (1.6.0), so the password is judged
+	// against the account it is saved beside.
+	_, err := s.brain.ChangeConfigChecked(func(cfg *config.Config) error {
+		if body.Password == "" && cfg.MailPassword != "" &&
+			(user != cfg.MailUser || host != cfg.MailHost || smtp != cfg.SMTPHost) {
+			return errOtherAccount
+		}
+
+		cfg.MailUser = user
+		cfg.MailHost = host
+		cfg.SMTPHost = smtp
+
+		// Blank means keep what is saved, not clear it: the form never shows
+		// the password, so submitting the form must not wipe it.
+		if body.Password != "" {
+			cfg.TypeSecret("MAIL_PASSWORD", body.Password)
+		}
+
+		return nil
+	})
+
+	switch {
+	case errors.Is(err, errOtherAccount):
 		fail(w, http.StatusBadRequest,
 			"Type the password again: the saved one was for another account or server.")
 
 		return
-	}
 
-	s.brain.Cfg.MailUser = user
-	s.brain.Cfg.MailHost = host
-	s.brain.Cfg.SMTPHost = smtp
-
-	// Blank means keep what is saved, not clear it: the form never shows the
-	// password, so submitting the form must not wipe it.
-	if body.Password != "" {
-		s.brain.Cfg.TypeSecret("MAIL_PASSWORD", body.Password)
-	}
-
-	if err := s.brain.Cfg.Save(s.brain.Root); err != nil {
+	case err != nil:
 		fail(w, http.StatusInternalServerError, err.Error())
 
 		return
@@ -1967,9 +2069,7 @@ func (s *Server) handleVoiceSex(w http.ResponseWriter, r *http.Request) {
 
 	speech.SetVoice(id)
 
-	s.brain.Cfg.Voice = id
-
-	if err := s.brain.Cfg.Save(s.brain.Root); err != nil {
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.Voice = id }); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 
 		return
@@ -2014,10 +2114,7 @@ func (s *Server) handleSetVoice(w http.ResponseWriter, r *http.Request) {
 
 	speech.SetVoice(body.ID)
 
-	cfg := s.brain.Cfg
-	cfg.Voice = body.ID
-
-	if err := cfg.Save(s.brain.Root); err != nil {
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.Voice = body.ID }); err != nil {
 		// The voice is in use either way; only remembering it failed.
 		ok(w, map[string]any{
 			"current": speech.CurrentVoice().ID,
@@ -2026,8 +2123,6 @@ func (s *Server) handleSetVoice(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-
-	s.brain.Cfg = cfg
 
 	ok(w, map[string]any{"current": speech.CurrentVoice().ID})
 }
@@ -2340,36 +2435,120 @@ func (s *Server) handleSetAppearance(w http.ResponseWriter, r *http.Request) {
 //
 // Only the fields present in the request are touched, so a form that knows
 // about three settings cannot blank a fourth it has never heard of.
-func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name     *string `json:"name"`
-		Owner    *string `json:"owner"`
-		WakeWord *string `json:"wake_word"`
-		Privacy  *string `json:"privacy"`
+// settingsBody is a post to /api/settings: a field left out is left as it is.
+type settingsBody struct {
+	Name     *string `json:"name"`
+	Owner    *string `json:"owner"`
+	WakeWord *string `json:"wake_word"`
+	Privacy  *string `json:"privacy"`
 
-		// AlwaysName is whether the name is needed on every sentence.
-		AlwaysName *bool `json:"always_name"`
+	// AlwaysName is whether the name is needed on every sentence.
+	AlwaysName *bool `json:"always_name"`
 
-		// AutoModel is whether small talk may go to a quicker model.
-		AutoModel *bool `json:"auto_model"`
-		// GoalMode is the one consent to work on goals alone.
-		GoalMode     *bool `json:"goal_mode"`
-		AlwaysSpeak  *bool `json:"always_speak"`
-		AlwaysListen *bool `json:"always_listen"`
+	// AutoModel is whether small talk may go to a quicker model.
+	AutoModel *bool `json:"auto_model"`
+	// GoalMode is the one consent to work on goals alone.
+	GoalMode     *bool `json:"goal_mode"`
+	AlwaysSpeak  *bool `json:"always_speak"`
+	AlwaysListen *bool `json:"always_listen"`
 
-		// Whether to answer one voice and ignore the rest of the room, and
-		// how alike a voice has to be to count as that one.
-		OnlyMe     *bool    `json:"only_me"`
-		VoiceMatch *float64 `json:"voice_match"`
+	// Whether to answer one voice and ignore the rest of the room, and
+	// how alike a voice has to be to count as that one.
+	OnlyMe     *bool    `json:"only_me"`
+	VoiceMatch *float64 `json:"voice_match"`
 
-		// Whether the machine's own sound goes through the canceller.
-		CancelRoom *bool `json:"cancel_room"`
-		KeepQuiet  *bool `json:"keep_quiet"`
+	// Whether the machine's own sound goes through the canceller.
+	CancelRoom *bool `json:"cancel_room"`
+	KeepQuiet  *bool `json:"keep_quiet"`
 
-		// QuietHours is the window for heavy work, "22:00-07:00"; empty
-		// clears it.
-		QuietHours *string `json:"quiet_hours"`
+	// QuietHours is the window for heavy work, "22:00-07:00"; empty
+	// clears it.
+	QuietHours *string `json:"quiet_hours"`
+}
+
+// apply writes the fields of a post onto cfg, quiet being its quiet hours
+// already read.
+func (body settingsBody) apply(cfg *config.Config, quiet quiethours.Window) {
+	if body.Name != nil {
+		if name := strings.TrimSpace(*body.Name); name != "" {
+			/*
+			 * Naming it also gives it something to answer to.
+			 *
+			 * Only when nothing has been set, so this can never overwrite
+			 * a list somebody has tuned. The alternative is a brain that
+			 * has a name and does not respond to it, which on first run
+			 * reads as broken rather than as a setting left at its
+			 * default.
+			 */
+			untouched := strings.TrimSpace(cfg.WakeWord) == "" ||
+				strings.EqualFold(cfg.WakeWord, cfg.Name) ||
+				strings.EqualFold(cfg.WakeWord, config.DefaultWakeWord)
+
+			if untouched {
+				cfg.WakeWord = name
+			}
+
+			cfg.Name = name
+		}
 	}
+
+	if body.Owner != nil {
+		if owner := strings.TrimSpace(*body.Owner); owner != "" {
+			cfg.Owner = owner
+		}
+	}
+
+	if body.WakeWord != nil {
+		cfg.WakeWord = strings.TrimSpace(*body.WakeWord)
+	}
+
+	if body.AlwaysName != nil {
+		cfg.AlwaysName = *body.AlwaysName
+	}
+
+	if body.AutoModel != nil {
+		cfg.AutoModel = *body.AutoModel
+	}
+
+	if body.GoalMode != nil {
+		cfg.GoalMode = *body.GoalMode
+	}
+
+	if body.AlwaysSpeak != nil {
+		cfg.AlwaysSpeak = *body.AlwaysSpeak
+	}
+
+	if body.AlwaysListen != nil {
+		cfg.AlwaysListen = *body.AlwaysListen
+	}
+
+	if body.OnlyMe != nil {
+		cfg.OnlyMe = *body.OnlyMe
+	}
+
+	if body.VoiceMatch != nil && *body.VoiceMatch > -1 && *body.VoiceMatch < 1 {
+		cfg.VoiceMatch = *body.VoiceMatch
+	}
+
+	if body.QuietHours != nil {
+		cfg.QuietHours = quiet.String()
+	}
+
+	if body.KeepQuiet != nil {
+		cfg.KeepQuiet = *body.KeepQuiet
+	}
+
+	if body.CancelRoom != nil {
+		cfg.CancelRoom = *body.CancelRoom
+	}
+
+	// Saved as soon as it is set, and the file existing is what stops the
+	// interface asking to be introduced a second time.
+	cfg.New = false
+}
+
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	var body settingsBody
 
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<13)).Decode(&body); err != nil {
 		fail(w, http.StatusBadRequest, "Those are not settings.")
@@ -2392,36 +2571,59 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		quiet = w2
 	}
 
-	if body.Name != nil {
-		if name := strings.TrimSpace(*body.Name); name != "" {
-			/*
-			 * Naming it also gives it something to answer to.
-			 *
-			 * Only when nothing has been set, so this can never overwrite a
-			 * list somebody has tuned. The alternative is a brain that has a
-			 * name and does not respond to it, which on first run reads as
-			 * broken rather than as a setting left at its default.
-			 */
-			untouched := strings.TrimSpace(s.brain.Cfg.WakeWord) == "" ||
-				strings.EqualFold(s.brain.Cfg.WakeWord, s.brain.Cfg.Name) ||
-				strings.EqualFold(s.brain.Cfg.WakeWord, config.DefaultWakeWord)
+	/*
+	 * What would let the assistant do more without asking is the window's
+	 * own (ADR 0009 decision 7): goal mode on, privacy opened, the quiet
+	 * hours moved, the morning mail on (brain.Widens). Looked at before
+	 * anything is changed, so a post refused for one field changes none:
+	 * the sound below is rerouted at once, not at the save. Every other
+	 * field, and the same fields sent back as they are, stay open to
+	 * programs on this computer as before. Only when the settings change
+	 * underneath it between this look and the save does the locked check
+	 * below refuse after privacy (kept or closed only) and the sound were
+	 * already applied: never anything that widens.
+	 */
+	window := s.mayWiden(r)
 
-			if untouched {
-				s.brain.Cfg.WakeWord = name
+	if !window {
+		current := s.brain.Settings()
+		proposed := current
+
+		body.apply(&proposed, quiet)
+
+		if body.Privacy != nil {
+			if mode := strings.TrimSpace(*body.Privacy); mode != "" {
+				proposed.Privacy = string(llm.ParseMode(mode))
 			}
+		}
 
-			s.brain.Cfg.Name = name
+		if len(brain.Widens(current, proposed)) > 0 {
+			s.windowWidens(w, r)
+
+			return
 		}
 	}
 
-	if body.Owner != nil {
-		if owner := strings.TrimSpace(*body.Owner); owner != "" {
-			s.brain.Cfg.Owner = owner
-		}
-	}
+	/*
+	 * Answering one voice needs a voice to have been taught.
+	 *
+	 * Switched on without one, this would either ignore everybody or ignore
+	 * nobody, and which of the two it did would depend on a detail nobody can
+	 * see. Refused with a reason instead, before anything is changed.
+	 */
+	if body.OnlyMe != nil && *body.OnlyMe {
+		if !voiceprint.Offered() {
+			fail(w, http.StatusBadRequest, withdrawnSentence)
 
-	if body.WakeWord != nil {
-		s.brain.Cfg.WakeWord = strings.TrimSpace(*body.WakeWord)
+			return
+		}
+
+		if !voiceprint.Enrolled(s.brain.Root) {
+			fail(w, http.StatusBadRequest,
+				"Teach it your voice first: there is nothing to compare against yet.")
+
+			return
+		}
 	}
 
 	if body.Privacy != nil {
@@ -2435,60 +2637,23 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		 * program is lying to them about it, and they are half right.
 		 */
 		if mode := strings.TrimSpace(*body.Privacy); mode != "" {
-			if _, err := s.brain.UsePrivacy(mode); err != nil {
+			use := s.brain.UsePrivacy
+			if !window {
+				use = s.brain.UsePrivacyNoWider
+			}
+
+			if _, err := use(mode); err != nil {
+				if errors.Is(err, brain.ErrWidensFreedom) {
+					s.windowWidens(w, r)
+
+					return
+				}
+
 				fail(w, http.StatusBadRequest, err.Error())
 
 				return
 			}
 		}
-	}
-
-	if body.AlwaysName != nil {
-		s.brain.Cfg.AlwaysName = *body.AlwaysName
-	}
-
-	if body.AutoModel != nil {
-		s.brain.Cfg.AutoModel = *body.AutoModel
-	}
-
-	if body.GoalMode != nil {
-		s.brain.Cfg.GoalMode = *body.GoalMode
-	}
-
-	if body.AlwaysSpeak != nil {
-		s.brain.Cfg.AlwaysSpeak = *body.AlwaysSpeak
-	}
-
-	if body.AlwaysListen != nil {
-		s.brain.Cfg.AlwaysListen = *body.AlwaysListen
-	}
-
-	/*
-	 * Answering one voice needs a voice to have been taught.
-	 *
-	 * Switched on without one, this would either ignore everybody or ignore
-	 * nobody, and which of the two it did would depend on a detail nobody can
-	 * see. Refused with a reason instead.
-	 */
-	if body.OnlyMe != nil {
-		if *body.OnlyMe && !voiceprint.Offered() {
-			fail(w, http.StatusBadRequest, withdrawnSentence)
-
-			return
-		}
-
-		if *body.OnlyMe && !voiceprint.Enrolled(s.brain.Root) {
-			fail(w, http.StatusBadRequest,
-				"Teach it your voice first: there is nothing to compare against yet.")
-
-			return
-		}
-
-		s.brain.Cfg.OnlyMe = *body.OnlyMe
-	}
-
-	if body.VoiceMatch != nil && *body.VoiceMatch > -1 && *body.VoiceMatch < 1 {
-		s.brain.Cfg.VoiceMatch = *body.VoiceMatch
 	}
 
 	/*
@@ -2498,21 +2663,13 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	 * Somebody switches this on because music is confusing the brain now, and
 	 * an answer of "restart and it will be better" is not one.
 	 */
-	if body.QuietHours != nil {
-		s.brain.SetQuietHours(quiet.String())
-	}
-
 	if body.KeepQuiet != nil {
-		s.brain.Cfg.KeepQuiet = *body.KeepQuiet
-
 		// Immediately, and putting back anything currently turned down: a
 		// setting about the sound in the room has to take effect in the room.
 		speech.DuckOthersWhileTalking(*body.KeepQuiet)
 	}
 
 	if body.CancelRoom != nil {
-		s.brain.Cfg.CancelRoom = *body.CancelRoom
-
 		if *body.CancelRoom {
 			if err := speech.CancelWhatThisMachinePlays(r.Context()); err != nil {
 				fail(w, http.StatusBadRequest, err.Error())
@@ -2524,27 +2681,48 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Saved as soon as it is set, and the file existing is what stops the
-	// interface asking to be introduced a second time.
-	s.brain.Cfg.New = false
+	/*
+	 * Every field in one change, read and written under the brain's lock
+	 * (1.6.0): copying the settings, changing them and saving the copy put
+	 * back a group of tools switched off by hand at the same moment.
+	 */
+	cfg, err := s.brain.ChangeConfigChecked(func(cfg *config.Config) error {
+		before := *cfg
 
-	if err := s.brain.Cfg.Save(s.brain.Root); err != nil {
+		body.apply(cfg, quiet)
+
+		// Read again under the lock the change is made under: a field
+		// that was not widened when it was looked at above may be by now.
+		// Privacy is not among them here: it was set above, and only
+		// through UsePrivacyNoWider when this is not the window.
+		if !window && len(brain.Widens(before, *cfg)) > 0 {
+			return brain.ErrWidensFreedom
+		}
+
+		return nil
+	})
+	if errors.Is(err, brain.ErrWidensFreedom) {
+		s.windowWidens(w, r)
+
+		return
+	}
+	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 
 		return
 	}
 
 	ok(w, map[string]any{
-		"name":          s.brain.Cfg.Name,
-		"owner":         s.brain.Cfg.Owner,
-		"wake_word":     s.brain.Cfg.WakeWord,
-		"privacy":       s.brain.Cfg.Privacy,
-		"always_name":   s.brain.Cfg.AlwaysName,
-		"auto_model":    s.brain.Cfg.AutoModel,
-		"goal_mode":     s.brain.Cfg.GoalMode,
-		"quiet_hours":   s.brain.QuietHours(),
-		"always_speak":  s.brain.Cfg.AlwaysSpeak,
-		"always_listen": s.brain.Cfg.AlwaysListen,
+		"name":          cfg.Name,
+		"owner":         cfg.Owner,
+		"wake_word":     cfg.WakeWord,
+		"privacy":       cfg.Privacy,
+		"always_name":   cfg.AlwaysName,
+		"auto_model":    cfg.AutoModel,
+		"goal_mode":     cfg.GoalMode,
+		"quiet_hours":   cfg.QuietHours,
+		"always_speak":  cfg.AlwaysSpeak,
+		"always_listen": cfg.AlwaysListen,
 	})
 }
 

@@ -34,6 +34,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -195,6 +196,35 @@ func Save(root string, c Choices) error {
 	return nil
 }
 
+// changing is held from the look at what is in force to the save of what
+// replaces it (Change).
+var changing sync.Mutex
+
+/*
+ * Change replaces the choices with what change makes of those in force,
+ * looked at and written under one lock. A change judged against one look
+ * and saved after another writer's save would put back what that writer
+ * took away: a device elsewhere sent the exceptions as they stood, the
+ * window took one back meanwhile, and the device's save told the file to
+ * be fine again (ADR 0009, decision 11). When change returns an error
+ * nothing is written and the error is given back.
+ */
+func Change(root string, change func(now Choices) (Choices, error)) (Choices, error) {
+	changing.Lock()
+	defer changing.Unlock()
+
+	next, err := change(InForce())
+	if err != nil {
+		return InForce(), err
+	}
+
+	if err := Save(root, next); err != nil {
+		return InForce(), err
+	}
+
+	return InForce(), nil
+}
+
 // tidy drops blanks, duplicates and anything naming a rule that does not
 // exist, so a hand-edited file cannot leave the list in a state the interface
 // cannot describe.
@@ -246,21 +276,126 @@ func keep(in []string, wanted func(string) bool) []string {
 var own struct {
 	mu   sync.RWMutex
 	root string
+
+	// real is the same folder with its links followed, when that is
+	// another path: a file reached through a link is compared by where it
+	// really is (review of ADR 0009 decision 8).
+	real string
 }
 
 // OwnFolder tells the list where the brain keeps itself.
 func OwnFolder(root string) {
+	root = strings.TrimSpace(root)
+
+	real := ""
+	if root != "" {
+		real = strings.TrimRight(normalise(realPath(root)), "/")
+	}
+
 	own.mu.Lock()
-	own.root = strings.ToLower(strings.TrimSpace(root))
+	// Written as paths are compared: lower case, forward slashes (a
+	// Windows folder named with backslashes was never matched).
+	own.root = strings.TrimRight(normalise(root), "/")
+	own.real = real
 	own.mu.Unlock()
 }
 
+/*
+ * realPath is where an absolute path really is, its links followed as far
+ * as the path exists (the rest of it, not made yet, joined on). A relative
+ * path, or one that cannot be read, is given back as it is.
+ */
+func realPath(p string) string {
+	if !filepath.IsAbs(p) {
+		return p
+	}
+
+	rest := ""
+	at := filepath.Clean(p)
+
+	for {
+		if resolved, err := filepath.EvalSymlinks(at); err == nil {
+			return filepath.Join(resolved, rest)
+		}
+
+		parent := filepath.Dir(at)
+		if parent == at {
+			return p
+		}
+
+		rest = filepath.Join(filepath.Base(at), rest)
+		at = parent
+	}
+}
+
+/*
+ * insideOwnFolder is a path in the brain's own folder, except its knowledge
+ * folder: that one holds documents its person put there for it to read (the
+ * Documents screen keeps dropped files there), not its secrets. And except
+ * its goals folder, where goal mode makes each goal's work (autonomy.
+ * GoalFolder): the work, not the brain, and written by the goal itself
+ * (1.6.0, ADR 0009: on a brain that asks, every file a goal wrote in its own
+ * folder was asked about). The other rules still apply inside both (a key
+ * file is still a key file).
+ */
 func insideOwnFolder(path string) bool {
 	own.mu.RLock()
-	root := own.root
+	roots := []string{own.root, own.real}
 	own.mu.RUnlock()
 
-	return root != "" && strings.HasPrefix(path, root)
+	for _, root := range roots {
+		if root == "" || (path != root && !strings.HasPrefix(path, root+"/")) {
+			continue
+		}
+
+		return !exemptInOwnFolder(strings.TrimPrefix(path, root))
+	}
+
+	return false
+}
+
+/*
+ * exemptInOwnFolder is whether a path inside the brain's folder (given from
+ * just after the folder) is in its knowledge or goals folder, and not in a
+ * project's own settings there (.pn-assistant: which folders and
+ * integrations a goal may use, and what its turns load; review of ADR 0009
+ * decision 8).
+ */
+func exemptInOwnFolder(rest string) bool {
+	if !strings.HasPrefix(rest, "/knowledge/") && !strings.HasPrefix(rest, "/goals/") {
+		return false
+	}
+
+	// What a project's checks write as evidence (screenshots) is the work;
+	// its settings and skills are not (workspace.Protected keeps the same
+	// line, but asks about skills here too: they are loaded into later
+	// turns).
+	at := strings.Index(rest+"/", "/.pn-assistant/")
+	if at < 0 {
+		return true
+	}
+
+	after := (rest + "/")[at+len("/.pn-assistant/"):]
+
+	return strings.HasPrefix(after, "evidence/") && !strings.Contains(after, "/.pn-assistant/")
+}
+
+/*
+ * linksIntoOwnFolder is whether an absolute path, its links followed, is in
+ * the brain's own folder and not exempt there: a link a goal made in its
+ * folder to the brain's settings opens those settings.
+ */
+func linksIntoOwnFolder(path string) bool {
+	if !filepath.IsAbs(path) {
+		return false
+	}
+
+	real := realPath(path)
+	if real == filepath.Clean(path) {
+		return false
+	}
+
+	return insideOwnFolder(normalise(real))
 }
 
 // chosen is what is in force, which every read goes through.
@@ -304,9 +439,14 @@ func On(id string) bool {
  * be stepped around by typing a capital letter is not being asked.
  */
 func Ask(path string) (Rule, bool) {
-	normalised := strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
+	normalised := normalise(path)
 	name := filepath.Base(normalised)
 	ext := strings.TrimPrefix(filepath.Ext(normalised), ".")
+
+	// The rules look at the path as written as well as cleaned: cleaning
+	// takes the slash off the front of a relative "./.ssh/config", which is
+	// the slash a folder rule looks for (review pass 2, 06.12.2026).
+	written := strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
 
 	// Already answered for this file. The point of remembering is not being
 	// asked again.
@@ -321,16 +461,79 @@ func Ask(path string) (Rule, bool) {
 			continue
 		}
 
-		if matches(r, normalised, name, ext) {
+		if matches(r, normalised, name, ext) || matches(r, written, name, ext) || matches(r, rooted(normalised), name, ext) {
 			return r, true
 		}
 
-		// The brain's own folder, wherever its owner put it.
-		if r.ID == "brain" && insideOwnFolder(normalised) {
+		// The brain's own folder, wherever its owner put it, as the path
+		// really goes (cleaned).
+		if r.ID == "brain" && (insideOwnFolder(normalised) || linksIntoOwnFolder(path)) {
 			return r, true
 		}
 	}
 
+	if rule, ask := ownRule(written, name); ask {
+		return rule, true
+	}
+
+	return ownRule(normalised, name)
+}
+
+// rooted puts a slash in front of a relative cleaned path, so a rule
+// naming "/.ssh/" sees ".ssh/config" too.
+func rooted(p string) string {
+	if p == "" || strings.HasPrefix(p, "/") || (len(p) > 1 && p[1] == ':') {
+		return p
+	}
+
+	return "/" + p
+}
+
+/*
+ * AskOwn is Ask for the rules its owner added himself only, for a place
+ * exempt from the built-in rule that matched first (the brain's own
+ * knowledge folder is inside the brain's folder): his own rules still hold
+ * there. A file he allowed is not asked about.
+ */
+func AskOwn(path string) (Rule, bool) {
+	normalised := normalise(path)
+	written := strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
+
+	for _, allowed := range InForce().Allowed {
+		if strings.EqualFold(strings.TrimSpace(allowed), strings.TrimSpace(path)) {
+			return Rule{}, false
+		}
+	}
+
+	if rule, ask := ownRule(written, filepath.Base(normalised)); ask {
+		return rule, true
+	}
+
+	return ownRule(normalised, filepath.Base(normalised))
+}
+
+/*
+ * normalise is a path as the rules compare it: lower case, forward slashes,
+ * and cleaned, so "knowledge/../vault.json" is the vault it opens rather
+ * than something inside the knowledge folder (review, 06.12.2026).
+ */
+func normalise(p string) string {
+	n := strings.ToLower(strings.ReplaceAll(p, `\`, "/"))
+	if n == "" {
+		return n
+	}
+
+	clean := path.Clean(n)
+
+	// A folder written with its slash keeps it: the rules name folders so.
+	if strings.HasSuffix(n, "/") && clean != "/" {
+		clean += "/"
+	}
+
+	return clean
+}
+
+func ownRule(normalised, name string) (Rule, bool) {
 	for _, extra := range InForce().Extra {
 		if own := strings.ToLower(strings.TrimSpace(extra)); own != "" &&
 			(strings.Contains(normalised, own) || name == own) {
@@ -368,34 +571,39 @@ func Learn(root, path string) {
 		return
 	}
 
-	c := InForce()
-
-	for _, allowed := range c.Allowed {
-		if strings.EqualFold(allowed, path) {
-			return
+	Change(root, func(c Choices) (Choices, error) {
+		for _, allowed := range c.Allowed {
+			if strings.EqualFold(allowed, path) {
+				return c, nil
+			}
 		}
-	}
 
-	c.Allowed = append(c.Allowed, path)
+		// A new list: the one in force is read by others meanwhile.
+		c.Allowed = append(append([]string{}, c.Allowed...), path)
 
-	Save(root, c)
+		return c, nil
+	})
 }
 
 // Forget takes back something it learned, which is what makes remembering safe
 // to do automatically.
 func Forget(root, path string) error {
-	c := InForce()
-	kept := c.Allowed[:0]
+	_, err := Change(root, func(c Choices) (Choices, error) {
+		// A new list: the one in force is read by others meanwhile.
+		kept := make([]string, 0, len(c.Allowed))
 
-	for _, allowed := range c.Allowed {
-		if !strings.EqualFold(allowed, path) {
-			kept = append(kept, allowed)
+		for _, allowed := range c.Allowed {
+			if !strings.EqualFold(allowed, path) {
+				kept = append(kept, allowed)
+			}
 		}
-	}
 
-	c.Allowed = kept
+		c.Allowed = kept
 
-	return Save(root, c)
+		return c, nil
+	})
+
+	return err
 }
 
 func matches(r Rule, path, name, ext string) bool {

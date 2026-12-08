@@ -151,6 +151,14 @@ func (s *Server) handleConfirmHire(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The yes that takes somebody new on, with tools of their own: given
+	// in the window (ADR 0009, decision 11). Declining stays anybody's.
+	if !s.mayWiden(r) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
 	said, err := s.brain.ConfirmHire(r.Context(), id, body.Permanence, body.Goal)
 	if err != nil {
 		fail(w, http.StatusBadRequest, err.Error())

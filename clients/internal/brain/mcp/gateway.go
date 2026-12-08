@@ -259,7 +259,7 @@ func (g *Gateway) Import(s Server, secrets map[string]string) error {
 	}
 
 	s.Approved, s.ApprovedAt, s.Active, s.FromCatalogue = false, "", false, false
-	s.From.GoneSince, s.From.WasActive = "", false
+	s.From.GoneSince, s.From.WasActive, s.From.Changed = "", false, false
 
 	if err := g.Book.Put(s); err != nil {
 		return err
@@ -293,6 +293,7 @@ func (g *Gateway) Approve(id string, agents []string) (Server, error) {
 		s.Approved = true
 		s.ApprovedAt = time.Now().UTC().Format(time.RFC3339)
 		s.Agents = agents
+		s.From = settled(s.From)
 	})
 	if err != nil {
 		return Server{}, err
@@ -301,6 +302,19 @@ func (g *Gateway) Approve(id string, agents []string) (Server, error) {
 	g.note(id, "approved", "", "for "+strings.Join(agents, ", ")+"; "+s.Where())
 
 	return s, nil
+}
+
+// settled is an origin with its "changed" mark taken off by a new yes: a
+// copy, so a server read from the book before is not changed under it.
+func settled(o *Origin) *Origin {
+	if o == nil || !o.Changed {
+		return o
+	}
+
+	c := *o
+	c.Changed = false
+
+	return &c
 }
 
 // ErrChangedSinceShown is an approval for a card that no longer shows
@@ -335,6 +349,7 @@ func (g *Gateway) ApproveShown(id string, agents []string, shown string) (Server
 		s.Approved = true
 		s.ApprovedAt = time.Now().UTC().Format(time.RFC3339)
 		s.Agents = agents
+		s.From = settled(s.From)
 	})
 	if err != nil {
 		return Server{}, err
@@ -710,6 +725,9 @@ func (g *Gateway) EntryChanged(next Server, secrets map[string]string) error {
 	next.Approved, next.ApprovedAt, next.Active, next.FromCatalogue = false, "", false, false
 	next.Agents, next.ReadOnly, next.Hidden = s.Agents, nil, s.Hidden
 	next.From.GoneSince, next.From.WasActive = "", false
+
+	// Asked about "again" only when there was a yes before.
+	next.From.Changed = s.Approved || s.From.Changed
 
 	if err := g.Book.Put(next); err != nil {
 		return err

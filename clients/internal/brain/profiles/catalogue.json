@@ -1,0 +1,529 @@
+{
+ "popular": [
+  "office",
+  "smallbiz",
+  "developer",
+  "student",
+  "writing",
+  "home",
+  "computer"
+ ],
+ "groups": [
+  {
+   "key": "work",
+   "en": "Work",
+   "bg": "Работа",
+   "profiles": [
+    {
+     "key": "office",
+     "en": "Office and documents",
+     "bg": "Офис и документи",
+     "what_en": "Contracts, spreadsheets, mail, calendar",
+     "what_bg": "Договори, таблици, поща, календар",
+     "skills": [
+      "document-summary",
+      "compare-documents",
+      "inbox-triage",
+      "professional-email-drafting",
+      "meeting-notes-and-follow-ups",
+      "meeting-transcript-summary",
+      "executive-brief",
+      "weekly-planning-review"
+     ],
+     "extras": []
+    },
+    {
+     "key": "smallbiz",
+     "en": "Small business",
+     "bg": "Малък бизнес",
+     "what_en": "Invoices and VAT, quotes, customers",
+     "what_bg": "Фактури и ДДС, оферти, клиенти",
+     "skills": [
+      "bg-invoice-basics",
+      "bg-vat-basics",
+      "pricing-and-promotions",
+      "customer-support-replies",
+      "cash-flow-forecast"
+     ],
+     "extras": [
+      "books"
+     ]
+    },
+    {
+     "key": "accounting",
+     "en": "Accounting and tax",
+     "bg": "Счетоводство и данъци",
+     "what_en": "Invoices, VAT, deadlines, cash flow",
+     "what_bg": "Фактури, ДДС, срокове, паричен поток",
+     "skills": [
+      "bg-invoice-basics",
+      "bg-vat-basics",
+      "bg-tax-deadlines-calendar",
+      "bookkeeping-basics",
+      "cash-flow-forecast"
+     ],
+     "extras": [
+      "books"
+     ]
+    },
+    {
+     "key": "sales",
+     "en": "Sales and customers",
+     "bg": "Продажби и клиенти",
+     "what_en": "Letters to customers, objections, support, follow-ups",
+     "what_bg": "Писма до клиенти, възражения, поддръжка, проследяване",
+     "skills": [
+      "sales-outreach",
+      "objection-handling",
+      "customer-support-replies",
+      "faq-and-knowledge-base",
+      "sales-pipeline-follow-up"
+     ],
+     "extras": []
+    },
+    {
+     "key": "marketing",
+     "en": "Marketing and social media",
+     "bg": "Маркетинг и социални мрежи",
+     "what_en": "Posts, SEO, newsletters, analysis",
+     "what_bg": "Публикации, SEO, бюлетини, анализ",
+     "skills": [
+      "marketing-copywriting",
+      "social-post-writing",
+      "content-calendar",
+      "seo-on-page-audit",
+      "keyword-research",
+      "email-newsletter-campaigns",
+      "community-management",
+      "social-analytics-review"
+     ],
+     "extras": []
+    },
+    {
+     "key": "shop",
+     "en": "Online shop",
+     "bg": "Онлайн магазин",
+     "what_en": "Products, photos, prices, returns",
+     "what_bg": "Продукти, снимки, цени, връщания",
+     "skills": [
+      "online-store-launch-checklist",
+      "product-listing-writing",
+      "product-photography",
+      "pricing-and-promotions",
+      "returns-and-refunds-policy"
+     ],
+     "extras": []
+    },
+    {
+     "key": "legal",
+     "en": "Contracts and privacy",
+     "bg": "Договори и поверителност",
+     "what_en": "Contracts, NDAs, GDPR, terms of use",
+     "what_bg": "Договори, NDA, GDPR, общи условия",
+     "skills": [
+      "contract-review-checklist",
+      "nda-basics",
+      "gdpr-basics",
+      "terms-of-service-review",
+      "privacy-policy-review"
+     ],
+     "extras": []
+    },
+    {
+     "key": "hr",
+     "en": "People and hiring",
+     "bg": "Хора и наемане",
+     "what_en": "Job ads, interviews, onboarding, reviews",
+     "what_bg": "Обяви, интервюта, въвеждане, оценки",
+     "skills": [
+      "job-description-writing",
+      "candidate-evaluation",
+      "interview-planning",
+      "employee-onboarding",
+      "performance-review-and-feedback"
+     ],
+     "extras": []
+    },
+    {
+     "key": "projects",
+     "en": "Project management",
+     "bg": "Управление на проекти",
+     "what_en": "Plans, deadlines, risks, reports",
+     "what_bg": "Планове, срокове, рискове, отчети",
+     "skills": [
+      "project-planning",
+      "work-breakdown-and-estimates",
+      "risk-and-issue-log",
+      "status-reporting",
+      "prioritisation"
+     ],
+     "extras": []
+    }
+   ]
+  },
+  {
+   "key": "tech",
+   "en": "Tech",
+   "bg": "Техника",
+   "profiles": [
+    {
+     "key": "developer",
+     "en": "Developer",
+     "bg": "Програмист",
+     "what_en": "Code, tests, Git and a coding agent",
+     "what_bg": "Код, тестове, Git и агент за код",
+     "skills": [
+      "code-review",
+      "systematic-debugging",
+      "software-testing",
+      "git-workflow",
+      "devops-basics"
+     ],
+     "extras": [
+      "development"
+     ]
+    },
+    {
+     "key": "webapps",
+     "en": "Web and mobile apps",
+     "bg": "Уеб и мобилни приложения",
+     "what_en": "Websites, apps, interfaces",
+     "what_bg": "Сайтове, приложения, интерфейси",
+     "skills": [
+      "web-development-basics",
+      "mobile-app-development",
+      "ui-layout-review",
+      "ux-flows-and-wireframes",
+      "accessibility-check"
+     ],
+     "extras": []
+    },
+    {
+     "key": "data",
+     "en": "Data and spreadsheets",
+     "bg": "Данни и таблици",
+     "what_en": "Cleaning, analysis, charts, SQL",
+     "what_bg": "Почистване, анализ, графики, SQL",
+     "skills": [
+      "data-cleaning",
+      "exploratory-data-analysis",
+      "charts-and-dashboards",
+      "spreadsheet-formulas",
+      "database-design-and-sql"
+     ],
+     "extras": []
+    },
+    {
+     "key": "computer",
+     "en": "Computer and security",
+     "bg": "Компютър и сигурност",
+     "what_en": "Files, programs, backups, passwords, scams",
+     "what_bg": "Файлове, програми, архиви, пароли, измами",
+     "skills": [
+      "device-security-basics",
+      "password-and-2fa-hygiene",
+      "phishing-and-scam-check",
+      "privacy-settings-review",
+      "backup-and-file-organisation"
+     ],
+     "extras": [
+      "computer"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "learning",
+   "en": "Learning",
+   "bg": "Учене",
+   "profiles": [
+    {
+     "key": "student",
+     "en": "Pupil and student",
+     "bg": "Ученик и студент",
+     "what_en": "Study plan, tests, explanations, essays",
+     "what_bg": "Учебен план, тестове, обяснения, есета",
+     "skills": [
+      "study-plan",
+      "quizzes-and-flashcards",
+      "explain-a-concept",
+      "school-year-checklist",
+      "school-essay-writing"
+     ],
+     "extras": [
+      "study"
+     ]
+    },
+    {
+     "key": "teacher",
+     "en": "Teacher",
+     "bg": "Учител",
+     "what_en": "Lessons, tests, rubrics, parents",
+     "what_bg": "Уроци, тестове, критерии, родители",
+     "skills": [
+      "lesson-planning",
+      "quizzes-and-flashcards",
+      "explain-a-concept",
+      "assessment-rubrics",
+      "parent-teacher-communication"
+     ],
+     "extras": [
+      "study"
+     ]
+    },
+    {
+     "key": "languages",
+     "en": "Languages and translation",
+     "bg": "Езици и превод",
+     "what_en": "Translation, vocabulary, conversation, grammar",
+     "what_bg": "Превод, речник, разговори, граматика",
+     "skills": [
+      "language-learning-plan",
+      "vocabulary-builder",
+      "conversation-practice",
+      "grammar-explainer",
+      "translate-bg-to-en",
+      "translate-en-to-bg",
+      "terminology-glossary",
+      "localisation-review"
+     ],
+     "extras": []
+    },
+    {
+     "key": "research",
+     "en": "Research and facts",
+     "bg": "Проучване и факти",
+     "what_en": "Sources, fact checks, citations",
+     "what_bg": "Източници, проверка на факти, цитати",
+     "skills": [
+      "research-brief",
+      "source-evaluation",
+      "fact-check-claims",
+      "citation-and-attribution",
+      "link-verification"
+     ],
+     "extras": []
+    }
+   ]
+  },
+  {
+   "key": "creative",
+   "en": "Creative",
+   "bg": "Творчество",
+   "profiles": [
+    {
+     "key": "writing",
+     "en": "Writing",
+     "bg": "Писане",
+     "what_en": "Long texts, editing, plain language",
+     "what_bg": "Дълги текстове, редакция, ясен език",
+     "skills": [
+      "long-form-structure",
+      "proofreading-and-copyediting",
+      "clarity-and-tone-rewrite",
+      "plain-language-writing",
+      "originality-check"
+     ],
+     "extras": [
+      "originality"
+     ]
+    },
+    {
+     "key": "photo",
+     "en": "Photos and design",
+     "bg": "Снимки и дизайн",
+     "what_en": "Composition, editing, colour, export",
+     "what_bg": "Композиция, обработка, цветове, експорт",
+     "skills": [
+      "photo-composition",
+      "photo-editing-workflow",
+      "colour-and-typography",
+      "camera-exposure-basics",
+      "image-export-for-web-and-print"
+     ],
+     "extras": [
+      "pictures"
+     ]
+    },
+    {
+     "key": "video",
+     "en": "Video and podcasts",
+     "bg": "Видео и подкаст",
+     "what_en": "Scripts, editing, sound, subtitles",
+     "what_bg": "Сценарий, монтаж, звук, субтитри",
+     "skills": [
+      "video-editing-workflow",
+      "video-encoding-and-export",
+      "podcast-production",
+      "audio-recording-cleanup",
+      "video-script-and-storyboard"
+     ],
+     "extras": [
+      "subtitles"
+     ]
+    },
+    {
+     "key": "3d",
+     "en": "3D and Blender",
+     "bg": "3D и Blender",
+     "what_en": "Models, materials, rendering, 3D printing",
+     "what_bg": "Модели, материали, рендер, 3D печат",
+     "skills": [
+      "blender-modeling-basics",
+      "blender-materials-and-lighting",
+      "blender-rendering",
+      "3d-export-for-games",
+      "print-ready-3d-models"
+     ],
+     "extras": []
+    },
+    {
+     "key": "games",
+     "en": "Games",
+     "bg": "Игри",
+     "what_en": "Concept, levels, balance, playtests",
+     "what_bg": "Идея, нива, баланс, тестове с играчи",
+     "skills": [
+      "game-concept-document",
+      "level-design",
+      "game-balance",
+      "core-loop-and-progression",
+      "playtesting-plan"
+     ],
+     "extras": [
+      "development",
+      "originality"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "personal",
+   "en": "Home and personal",
+   "bg": "Дом и лично",
+   "profiles": [
+    {
+     "key": "home",
+     "en": "Home and family",
+     "bg": "Дом и семейство",
+     "what_en": "Chores, family calendar, activities",
+     "what_bg": "Задачи, семеен календар, занимания",
+     "skills": [
+      "chores-and-routines",
+      "family-calendar-organisation",
+      "kids-activity-ideas",
+      "home-cleaning-routine",
+      "home-maintenance-checklist"
+     ],
+     "extras": []
+    },
+    {
+     "key": "money",
+     "en": "Personal finance",
+     "bg": "Лични финанси",
+     "what_en": "Budget, debts, savings, bills, big purchases",
+     "what_bg": "Бюджет, дългове, спестявания, сметки, големи покупки",
+     "skills": [
+      "household-budget",
+      "debt-payoff-plan",
+      "emergency-fund-and-savings",
+      "subscriptions-and-bills-review",
+      "big-purchase-planning"
+     ],
+     "extras": []
+    },
+    {
+     "key": "career",
+     "en": "Career",
+     "bg": "Кариера",
+     "what_en": "CV, cover letter, interview, salary",
+     "what_bg": "CV, мотивационно писмо, интервю, заплата",
+     "skills": [
+      "cv-writing",
+      "cover-letter",
+      "job-interview-preparation",
+      "salary-negotiation",
+      "professional-profile"
+     ],
+     "extras": []
+    },
+    {
+     "key": "travel",
+     "en": "Travel",
+     "bg": "Пътувания",
+     "what_en": "Route, budget, packing, documents, delays",
+     "what_bg": "Маршрут, бюджет, багаж, документи, закъснения",
+     "skills": [
+      "trip-itinerary",
+      "travel-budget",
+      "packing-list",
+      "travel-documents-checklist",
+      "travel-disruptions-and-claims"
+     ],
+     "extras": []
+    },
+    {
+     "key": "kitchen",
+     "en": "Kitchen and health",
+     "bg": "Кухня и здраве",
+     "what_en": "Menus, recipes, nutrition, exercise, sleep",
+     "what_bg": "Меню, рецепти, хранене, тренировки, сън",
+     "skills": [
+      "weekly-meal-plan",
+      "recipe-scaling-and-substitution",
+      "nutrition-basics",
+      "workout-plan-general",
+      "sleep-and-wellbeing",
+      "understanding-health-information"
+     ],
+     "extras": []
+    },
+    {
+     "key": "garden",
+     "en": "Garden and plants",
+     "bg": "Градина и растения",
+     "what_en": "Vegetables, houseplants, compost, seasons",
+     "what_bg": "Зеленчуци, стайни растения, компост, сезони",
+     "skills": [
+      "vegetable-garden-plan",
+      "houseplant-care",
+      "composting-basics",
+      "plant-problem-troubleshooting",
+      "seasonal-garden-calendar"
+     ],
+     "extras": []
+    },
+    {
+     "key": "car",
+     "en": "Car",
+     "bg": "Автомобил",
+     "what_en": "Upkeep, warning lights, buying a car, accidents",
+     "what_bg": "Поддръжка, лампички, покупка на кола, катастрофа",
+     "skills": [
+      "car-maintenance-schedule",
+      "dashboard-warning-lights",
+      "used-car-inspection",
+      "seasonal-car-prep",
+      "car-accident-first-steps"
+     ],
+     "extras": []
+    },
+    {
+     "key": "notes",
+     "en": "Personal organisation",
+     "bg": "Лична организация",
+     "what_en": "Notes, focus, weekly review, decisions",
+     "what_bg": "Бележки, фокус, седмичен преглед, решения",
+     "skills": [
+      "personal-notes-system",
+      "focus-blocks",
+      "weekly-planning-review",
+      "difficult-conversation-messages",
+      "making-a-decision"
+     ],
+     "extras": []
+    }
+   ]
+  }
+ ]
+}

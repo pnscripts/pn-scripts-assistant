@@ -355,3 +355,22 @@ func worthReading(observations learning.Observations, seenAt map[string]time.Tim
 
 	return fresh
 }
+
+/*
+ * DocumentsIn is the documents of a place, as a pass reads them: none for a
+ * place kept for its projects only, and never the skills in the brain's own
+ * knowledge folder. For the passage index, which reads the same documents
+ * whole.
+ */
+func DocumentsIn(p Place) ([]learning.Document, error) {
+	if p.Kind == Projects {
+		return nil, nil
+	}
+
+	found, err := learning.ScanDocuments(p.Path)
+	if err != nil {
+		return nil, fmt.Errorf("reading the documents in %s: %w", p.Path, err)
+	}
+
+	return withoutTheBuiltInSkills(p, found), nil
+}

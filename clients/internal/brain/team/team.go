@@ -29,6 +29,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/store"
@@ -814,6 +815,23 @@ func Save(root string, agent Agent) error {
 		return fmt.Errorf("an agent with no description cannot be chosen for anything")
 	}
 
+	/*
+	 * The file is read back a line at a time, and its header ends at the
+	 * first line of dashes (parse). So every value is written on one line
+	 * (flat), and a name in a list is one word: a persona that carried a
+	 * line break wrote "state: active" or "tools: ..." as lines of their
+	 * own, and a title with a line of dashes cut the header short, tools,
+	 * nevers and state lost with it (review of ADR 0009, decision 11).
+	 * What is read back is what was given.
+	 */
+	for _, list := range [][]string{agent.Can, agent.Prefers, agent.Tools, agent.Never, agent.Also, agent.Packages} {
+		for _, name := range list {
+			if name == "" || strings.ContainsFunc(name, func(r rune) bool { return r == ',' || unicode.IsSpace(r) || unicode.IsControl(r) }) {
+				return fmt.Errorf("a name in a list is one word, with no space, comma or line break in it: %q", name)
+			}
+		}
+	}
+
 	if err := os.MkdirAll(Folder(root), 0o700); err != nil {
 		return fmt.Errorf("making the agents folder: %w", err)
 	}
@@ -821,12 +839,12 @@ func Save(root string, agent Agent) error {
 	var b strings.Builder
 
 	b.WriteString("name: " + agent.Name + "\n")
-	b.WriteString("title: " + agent.Title + "\n")
-	b.WriteString("for: " + strings.TrimSpace(agent.For) + "\n")
+	b.WriteString("title: " + flat(agent.Title) + "\n")
+	b.WriteString("for: " + flat(strings.TrimSpace(agent.For)) + "\n")
 	b.WriteString("uses: " + orWork(agent.Uses) + "\n")
 
 	if agent.Provider != "" {
-		b.WriteString("provider: " + agent.Provider + "\n")
+		b.WriteString("provider: " + flat(agent.Provider) + "\n")
 	}
 
 	for _, line := range [][2]string{
@@ -844,8 +862,8 @@ func Save(root string, agent Agent) error {
 		{"hired_for", hiredFor(agent.HiredFor)},
 		{"packages", strings.Join(agent.Packages, ", ")},
 	} {
-		if line[1] != "" {
-			b.WriteString(line[0] + ": " + line[1] + "\n")
+		if value := strings.TrimSpace(flat(line[1])); value != "" {
+			b.WriteString(line[0] + ": " + value + "\n")
 		}
 	}
 

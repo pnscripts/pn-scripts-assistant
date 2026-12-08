@@ -250,11 +250,20 @@ if (settingsForm) {
 
 async function save(values, note) {
     try {
-        const saved = await fetch('/api/settings', {
+        const res = await fetch('/api/settings', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(values),
-        }).then((r) => r.json());
+        });
+        const saved = await res.json();
+
+        // Goal mode, privacy opened and the quiet hours are the window's own
+        // (ADR 0009): said in the page's language when this is not it.
+        if (window.pnDesk && window.pnDesk.refused(res.status, saved)) {
+            if (note) note.textContent = window.pnDesk.refusedSaying(res.status, saved) || T('desk.notHere');
+
+            return false;
+        }
 
         if (saved.error) {
             if (note) note.textContent = saved.error;

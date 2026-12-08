@@ -187,8 +187,8 @@ func TestADeedIsRecordedInBothLanguages(t *testing.T) {
 	asked := store.Invocation{Tool: "write_file", Arguments: `{"path":"notes.txt"}`,
 		Summary: "Create notes.txt", SummaryBG: "Създаване на notes.txt"}
 
-	b.recordDenied(asked)
-	b.recordInvocation(asked, agent.DeedDone, "", true)
+	b.recordDenied(asked, "")
+	b.recordInvocation(asked, agent.DeedDone, "", true, "", "")
 
 	deeds, err := b.DB.Deeds(store.DeedFilter{})
 	if err != nil || len(deeds) != 3 {

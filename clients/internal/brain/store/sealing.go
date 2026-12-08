@@ -53,8 +53,9 @@ var sealedColumns = []struct {
 	{"evidence", []string{"subject", "detail"}, nil},
 	{"activity", []string{"said", "data"}, nil},
 	{"message_sources", []string{"sources"}, nil},
-	{"deeds", []string{"summary", "asked", "request", "result", "leaves", "summary_bg", "asked_by"}, nil},
+	{"deeds", []string{"summary", "asked", "request", "result", "leaves", "summary_bg", "asked_by", "touched"}, nil},
 	{"mail_drafts", []string{"to_addr", "subject", "body", "answers", "warning", "note"}, nil},
+	{"mail_draft_files", []string{"name"}, []string{"data"}},
 	{"todos", []string{"list", "text"}, nil},
 	{"outside_actions", []string{"name", "command"}, nil},
 	{"study_topics", []string{"topic", "lesson"}, nil},
@@ -67,6 +68,10 @@ var sealedColumns = []struct {
 	{"rules", []string{"text", "words", "source"}, nil},
 	{"programs", []string{"ident", "name", "version", "path", "exec", "previous_version"}, nil},
 	{"program_permits", []string{"version"}, nil},
+	{"doc_index", []string{"path"}, nil},
+	{"doc_passages", []string{"text"}, []string{"embedding"}},
+	{"routines", []string{"title", "instruction"}, nil},
+	{"routine_runs", []string{"result", "result_bg"}, nil},
 }
 
 // SealBatch is how many rows one transaction seals.

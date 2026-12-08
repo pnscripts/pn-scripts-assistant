@@ -7,6 +7,7 @@
 package brain
 
 import (
+	"encoding/json"
 	"pn-scripts-assistant/internal/brain/redact"
 
 	"context"
@@ -17,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/activity"
@@ -58,6 +60,10 @@ import (
 
 // Brain is a running assistant.
 type Brain struct {
+	// dayOnline is the last reading of the online calendar for the Day
+	// screen (day.go).
+	dayOnline onlineDay
+
 	// outside is the question from another program being answered, or the
 	// last one answered (outside.go).
 	outside outsideAnswers
@@ -68,6 +74,17 @@ type Brain struct {
 
 	// handover is what other programs hand over (handover.go).
 	handover handover
+
+	// routines is the engine of the automatic tasks (routines.go).
+	routines routineState
+
+	// readingMu holds one round of reading the places at a time: the
+	// background reading and an automatic task that reads (documents.go).
+	readingMu sync.Mutex
+
+	// putting holds one Put back from the Memory screen at a time, so two
+	// presses cannot both find the same change ready (memoryscreen.go).
+	putting sync.Mutex
 
 	// leftPermits closes, once, what an earlier run left of them.
 	leftPermits sync.Once
@@ -99,6 +116,9 @@ type Brain struct {
 	// mcpImports is the other programs' MCP settings. See mcpimport.go.
 	mcpImports mcpKeeping
 
+	// code is the Code screen's own agent at work. See codescreen.go.
+	code codeDesk
+
 	DB     *store.DB
 	Router *llm.Router
 	Cfg    config.Config
@@ -126,8 +146,13 @@ type Brain struct {
 	// having seen how the alternatives behave on their own machine, and
 	// restarting to try one is enough friction to stop them trying.
 	ollama *llm.Ollama
-	Mode   llm.Mode
-	Log    *slog.Logger
+
+	// passageIdx is the passage index of learned documents; see
+	// passageindex.go.
+	passageIdx passageIndex
+
+	Mode llm.Mode
+	Log  *slog.Logger
 
 	// Root is the data root, and DBPath the file inside it. Held so the
 	// interface can report free space on the disk that actually matters —
@@ -233,6 +258,9 @@ type Brain struct {
 	// remove the ones whose files have gone.
 	taught taught
 
+	// preferred are the skill names the chosen profiles offer first (1.6.0).
+	preferred atomic.Pointer[map[string]bool]
+
 	// What this program knows how to install, and the capability packages in
 	// use, read when first asked for. See organise.go.
 	recipes     *provision.Book
@@ -307,7 +335,9 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		tools.SearchFiles{},
 		// Scans and photos are read by Tesseract, or by a local model that
 		// can see when Tesseract is missing. See tools/ocr.go.
-		tools.ReadDocument{OllamaURL: cfg.OllamaURL},
+		// With a question and no path it searches every learned document
+		// (the passage index, see passageindex.go).
+		tools.ReadDocument{OllamaURL: cfg.OllamaURL, Learned: b.SearchLearnedDocuments},
 		// PDF forms: read their fields, fill them into a new file, read every
 		// value back. See tools/pdfforms.go.
 		tools.PDFFormFields{},
@@ -412,7 +442,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 	 * server, like sending anything.
 	 */
 	desk := tools.MailDesk{
-		Account: func() mail.Account { return mailAccount(b.Cfg) },
+		Account: func() mail.Account { return mailAccount(b.Settings()) },
 		Local:   tools.ReadMailbox{Lookup: b.scamLookup},
 		Drafts:  db,
 		Lookup:  b.scamLookup,
@@ -422,7 +452,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 	available = append(available, tools.MailDigest{Desk: desk}, tools.DraftReply{Desk: desk})
 
 	if account := mailAccount(cfg); account.Configured() {
-		read := func() mail.Account { return mailAccount(b.Cfg) }
+		read := func() mail.Account { return mailAccount(b.Settings()) }
 
 		available = append(available,
 			tools.ReadEmail{Account: read, Lookup: b.scamLookup},
@@ -656,18 +686,13 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 			Reroute: func(ctx context.Context, on bool) error {
 				if !on {
 					speech.PutTheSoundBack(ctx)
-					b.Cfg.CancelRoom = false
-
-					return b.Cfg.Save(b.Root)
-				}
-
-				if err := speech.CancelWhatThisMachinePlays(ctx); err != nil {
+				} else if err := speech.CancelWhatThisMachinePlays(ctx); err != nil {
 					return err
 				}
 
-				b.Cfg.CancelRoom = true
+				_, err := b.ChangeConfig(func(cfg *config.Config) { cfg.CancelRoom = on })
 
-				return b.Cfg.Save(b.Root)
+				return err
 			},
 			Rerouting: speech.Rerouting,
 		},
@@ -861,6 +886,11 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		NothingAsks: func() bool { return b.Freedom() == permits.Everything },
 		Unbounded:   b.Unbounded,
 
+		// „Само за важното“: what can be put back is not asked (ADR 0009).
+		PutBackUnasked: func(tool tools.Tool, args json.RawMessage) bool {
+			return b.Freedom() == permits.OnlyWhatMatters && tools.PutBackFreely(tool, args, b.Root)
+		},
+
 		// What its person decided on each program's card, at the moment
 		// of acting. See programs.go.
 		Programs:        b.ProgramRuling,
@@ -977,7 +1007,9 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 	 * most people never need stay off until switched on. See tools/extras.go.
 	 */
 	b.Agent.Registry.Arrange()
-	b.Agent.Registry.ApplyExtras(b.Cfg.Extras)
+	b.Agent.Registry.ApplyExtras(extrasOn(b.Cfg))
+	b.Agent.Prefer = b.preferredSkill
+	b.preferProfileSkills(b.Cfg.Profiles)
 
 	/*
 	 * The same registry, the same gate, the same privacy rule — and quiet.
@@ -1000,11 +1032,13 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		Programs:    b.Agent.Programs,
 		NothingAsks: b.Agent.NothingAsks,
 		Unbounded:   b.Agent.Unbounded,
-		GoalMode:    b.Agent.GoalMode,
-		OffLimits:   b.Agent.OffLimits,
-		Rules:       b.Agent.Rules,
-		Did:         b.recordDeed,
-		Quietly:     true,
+
+		PutBackUnasked: b.Agent.PutBackUnasked,
+		GoalMode:       b.Agent.GoalMode,
+		OffLimits:      b.Agent.OffLimits,
+		Rules:          b.Agent.Rules,
+		Did:            b.recordDeed,
+		Quietly:        true,
 
 		// "Stop using other programs" stops a task's steps too.
 		ProgramsStopped: b.Agent.ProgramsStopped,
@@ -1086,9 +1120,11 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		SpeedFloor: b.speedFloor,
 		Provide:    b.provideModel,
 		GoalFolder: b.goalFolder,
-		Prepared:   b.prepared,
-		Used:       func(model string) { autonomy.LedgerAt(b.Root).Touch("model", model) },
-		Roster:     func() []team.Agent { return team.Roster(b.Root) },
+
+		PlannedInstalls: b.plannedInstalls,
+		Prepared:        b.prepared,
+		Used:            func(model string) { autonomy.LedgerAt(b.Root).Touch("model", model) },
+		Roster:          func() []team.Agent { return team.Roster(b.Root) },
 
 		/*
 		 * What the organisation looks like, what the jobs are, and what tools
@@ -1162,9 +1198,8 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		logger.Info("the voice chosen before is no longer offered; using the default", "was", cfg.Voice, "now", now)
 
 		cfg.Voice = now
-		b.Cfg.Voice = now
 
-		if err := b.Cfg.Save(root); err != nil {
+		if _, err := b.ChangeConfig(func(c *config.Config) { c.Voice = now }); err != nil {
 			logger.Warn("could not save the voice setting", "error", err)
 		}
 	}
@@ -1180,9 +1215,8 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		logger.Info("answer only me is not offered in this version; switched off")
 
 		cfg.OnlyMe = false
-		b.Cfg.OnlyMe = false
 
-		if err := b.Cfg.Save(root); err != nil {
+		if _, err := b.ChangeConfig(func(c *config.Config) { c.OnlyMe = false }); err != nil {
 			logger.Warn("could not save the answer only me setting", "error", err)
 		}
 	}
@@ -1430,13 +1464,12 @@ func (b *Brain) WakeWord() string { return b.Cfg.WakeWord }
 // Empty turns it off. Saved immediately, because a setting that lasts until the
 // next restart and then reverts is worse than one never offered.
 func (b *Brain) SetWakeWord(word string) error {
-	b.Cfg.WakeWord = strings.TrimSpace(word)
-
-	if err := b.Cfg.Save(b.Root); err != nil {
+	cfg, err := b.ChangeConfig(func(cfg *config.Config) { cfg.WakeWord = strings.TrimSpace(word) })
+	if err != nil {
 		return err
 	}
 
-	b.Log.Info("wake word changed", "word", b.Cfg.WakeWord)
+	b.Log.Info("wake word changed", "word", cfg.WakeWord)
 
 	return nil
 }
@@ -1462,10 +1495,10 @@ func (b *Brain) SetWakeWord(word string) error {
  * was built for and what most turns should use.
  */
 func (b *Brain) ChooseAutomatically() error {
-	b.Cfg.AutoModel = true
-	b.Cfg.ModelChosen = false
-
-	if err := b.Cfg.Save(b.Root); err != nil {
+	if _, err := b.ChangeConfig(func(cfg *config.Config) {
+		cfg.AutoModel = true
+		cfg.ModelChosen = false
+	}); err != nil {
 		return fmt.Errorf("could not save the choice: %w", err)
 	}
 
@@ -1480,18 +1513,20 @@ func (b *Brain) UseModel(name string) error {
 	}
 
 	b.ollama.ChatModel = name
-	b.Cfg.OllamaModel = name
-	b.Cfg.ModelChosen = true
-
-	// Pinned by hand means pinned: leaving auto on would let the brain move off
-	// the model somebody just asked for, which reads as the setting not working.
-	b.Cfg.AutoModel = false
 
 	// Written down, or the choice lasts until the next restart and then quietly
 	// reverts. That is exactly what happened: a model was chosen in the panel,
 	// used for the rest of the session, and the brain came back on the old one
 	// with nothing saying it had changed back.
-	if err := b.Cfg.Save(b.Root); err != nil {
+	if _, err := b.ChangeConfigForThisRun(func(cfg *config.Config) {
+		cfg.OllamaModel = name
+		cfg.ModelChosen = true
+
+		// Pinned by hand means pinned: leaving auto on would let the brain move
+		// off the model somebody just asked for, which reads as the setting not
+		// working.
+		cfg.AutoModel = false
+	}); err != nil {
 		b.Log.Warn("the model was changed but could not be saved", "error", err)
 	}
 
@@ -1683,9 +1718,9 @@ func (b *Brain) start(ctx context.Context) {
 	// taken away again — only its own, never while work is under way.
 	go b.tidyDownloads(ctx)
 
-	// And, when its owner has asked for it, a summary of new mail once a
-	// morning. See mailmorning.go.
-	go b.mailMornings(ctx)
+	// And the automatic tasks its person set up (the morning mail summary
+	// among them), each when it is due. See routines.go.
+	go b.keepRoutines(ctx)
 
 	// A resident recogniser, started in the background because loading its
 	// model takes seconds and nothing should wait on it. Without one, every
@@ -1976,6 +2011,15 @@ func (b *Brain) howItActs(owner string) string {
 			"asked each time, so do the thing rather than describing what you would do.\n" +
 			"Everything you do is written down and a file you changed can be put back.\n" +
 			"Never say you did something you did not do."
+
+	case permits.OnlyWhatMatters:
+		return "A file you write or edit is usually written when you do it: " + owner + " has\n" +
+			"said you need not ask about what can be put back, and its previous version is\n" +
+			"kept. Anything else that changes something (running a command, sending, writing\n" +
+			"to an online calendar, installing, deleting) pauses for their approval unless\n" +
+			"they have allowed it. Both are normal. Say plainly what you intend to do and\n" +
+			"why; don't pretend an action already succeeded, and don't ask for permission in\n" +
+			"prose when calling the tool will ask properly."
 
 	case permits.WhatIveAllowed:
 		return "Anything that changes something — writing a file, running a command —\n" +
@@ -2567,10 +2611,18 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	// assembled from this machine's disk — project paths, client names,
 	// documents — and the user never composed it, so it is not ours to forward
 	// to a third party. What they type is their choice; this is not.
-	var recalled []store.Scored
+	var (
+		recalled []store.Scored
+		offered  []cite.Offered
+	)
 
 	if llm.AllowsMemoryFor(provider.Name(), b.Router.Mode()) {
 		recalled = b.recall(ctx, req.Message)
+
+		// And the passages of learned documents that come close, with
+		// their place (passageindex.go), under the same rule as memory:
+		// a local model, or a hosted one only in open mode.
+		offered = b.offerPassages(ctx, req.Message, req.Spoken)
 
 		if req.Spoken && len(recalled) > SpokenRecallLimit {
 			recalled = recalled[:SpokenRecallLimit]
@@ -2645,6 +2697,21 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	preamble := formatRecallLimited(recalled, factLimit)
 	if !ledger.Quiet {
 		preamble = cite.Preamble(recalled, numbers, factLimit, trimForPrompt)
+	}
+
+	if len(offered) > 0 {
+		var offeredNumbers []int
+		if !ledger.Quiet {
+			offeredNumbers = ledger.Offer(offered, req.Message)
+		} else {
+			ledger.Offer(offered, req.Message)
+		}
+
+		if preamble != "" {
+			preamble += "\n\n"
+		}
+
+		preamble += cite.OfferedPreamble(offered, offeredNumbers, req.Message)
 	}
 
 	ctx = cite.With(ctx, ledger)
@@ -3005,7 +3072,15 @@ func (b *Brain) ReEmbed(ctx context.Context, model string, note func(done, total
 		}
 	}
 
-	b.Cfg.EmbedModel = model
+	/*
+	 * Written down as well (1.6.0): before, only the next save of some other
+	 * setting wrote it, so a restart before one came back on the old model
+	 * with every memory embedded by the new one.
+	 */
+	if _, err := b.ChangeConfigForThisRun(func(cfg *config.Config) { cfg.EmbedModel = model }); err != nil {
+		b.Log.Warn("memories re-indexed and in use, but the model could not be written down", "model", model, "error", err)
+	}
+
 	b.Log.Info("memories re-indexed", "model", model, "facts", len(facts))
 
 	return len(facts), nil
@@ -3105,6 +3180,10 @@ func (t talkingTo) History(id int64) ([]tools.Message, error) {
  * captured the old mode and could go on using it.
  */
 func (b *Brain) UsePrivacy(mode string) (llm.Mode, error) {
+	return b.usePrivacy(mode, true)
+}
+
+func (b *Brain) usePrivacy(mode string, mayWiden bool) (llm.Mode, error) {
 	parsed := llm.ParseMode(mode)
 
 	/*
@@ -3133,17 +3212,33 @@ func (b *Brain) UsePrivacy(mode string) (llm.Mode, error) {
 	 * two: the brain answers questions about it and the router enforces it.
 	 */
 	b.mu.Lock()
-	b.Cfg.Privacy = string(parsed)
-	b.Mode = parsed
-	cfg := b.Cfg
-	b.mu.Unlock()
 
-	if b.Router != nil {
-		b.Router.UseMode(parsed)
+	_, err := b.changeConfigLocked(func(cfg *config.Config) error {
+		if !mayWiden && parsed.LetsMoreLeave(llm.ParseMode(cfg.Privacy)) {
+			return ErrWidensFreedom
+		}
+
+		cfg.Privacy = string(parsed)
+
+		return nil
+	})
+	if err == nil {
+		b.Mode = parsed
+
+		// Under the same lock, so two changes at once leave the router
+		// with the mode the brain and the file have.
+		if b.Router != nil {
+			b.Router.UseMode(parsed)
+		}
 	}
 
-	if err := cfg.Save(b.Root); err != nil {
-		return parsed, fmt.Errorf("privacy changed but could not be saved: %w", err)
+	now := b.Mode
+	b.mu.Unlock()
+
+	// Nothing changes when it cannot be written down (1.6.0): before, the
+	// mode moved for this run and the file kept the old one.
+	if err != nil {
+		return now, fmt.Errorf("privacy could not be saved, so it is unchanged: %w", err)
 	}
 
 	b.Log.Info("privacy changed", "what may leave this machine", parsed,
@@ -3198,11 +3293,26 @@ func (b *Brain) Unbounded() bool {
  * it, including a web page it was told to read, can ask.
  */
 func (b *Brain) UseFreedom(level string) (permits.Freedom, error) {
+	return b.useFreedom(level, true)
+}
+
+/*
+ * UseFreedomNoWider is UseFreedom for a caller that may only make it ask
+ * more (a device elsewhere; ADR 0009, decision 10): a level that asks less
+ * than the one in use, read under the lock the change is made under, is
+ * refused with ErrWidensFreedom and nothing is changed. The same level
+ * sent back changes nothing and is not refused.
+ */
+func (b *Brain) UseFreedomNoWider(level string) (permits.Freedom, error) {
+	return b.useFreedom(level, false)
+}
+
+func (b *Brain) useFreedom(level string, mayWiden bool) (permits.Freedom, error) {
 	f := permits.Freedom(strings.TrimSpace(strings.ToLower(level)))
 
 	if !permits.Known(f) {
 		return b.Freedom(), fmt.Errorf(
-			"%q is not something I understand. It is ask, granted, or everything", level)
+			"%q is not something I understand. It is ask, granted, important, or everything", level)
 	}
 
 	/*
@@ -3214,12 +3324,27 @@ func (b *Brain) UseFreedom(level string) (permits.Freedom, error) {
 	 * Privacy is changed in the privacy panel, by somebody who meant to
 	 * change privacy.
 	 */
-	b.mu.Lock()
-	b.Cfg.Freedom = string(f)
-	cfg := b.Cfg
-	b.mu.Unlock()
+	/*
+	 * Written as its person's choice, so no later change of default moves
+	 * it (ADR 0009), and the notice of the upgrade is over: they have seen
+	 * the setting it was about.
+	 */
+	cfg, err := b.ChangeConfigChecked(func(cfg *config.Config) error {
+		if !mayWiden && permits.AsksLess(f, permits.Freedom(cfg.Freedom)) {
+			return ErrWidensFreedom
+		}
 
-	if err := cfg.Save(b.Root); err != nil {
+		cfg.Freedom = string(f)
+		cfg.FreedomChosen = true
+		cfg.AskingChanged = false
+
+		return nil
+	})
+	if errors.Is(err, ErrWidensFreedom) {
+		return b.Freedom(), err
+	}
+
+	if err != nil {
 		return b.Freedom(), fmt.Errorf("could not write it down: %w", err)
 	}
 
@@ -3230,9 +3355,29 @@ func (b *Brain) UseFreedom(level string) (permits.Freedom, error) {
 	 * question, and this one did not ask it.
 	 */
 	b.Log.Info("freedom changed", "level", f,
-		"what may leave this machine", b.Cfg.Privacy, "unchanged by this", true)
+		"what may leave this machine", cfg.Privacy, "unchanged by this", true)
 
 	return f, nil
+}
+
+/*
+ * AskingNoticeSeen ends the one-time notice that an upgrade moved this brain
+ * from acting freely to asking (ADR 0009). Nothing else changes: the
+ * setting stays as it is, and is still not counted as chosen.
+ */
+func (b *Brain) AskingNoticeSeen() error {
+	_, err := b.ChangeConfig(func(cfg *config.Config) { cfg.AskingChanged = false })
+
+	return err
+}
+
+/*
+ * AskingChanged is whether that notice is said now: owed, and how much it
+ * asks not decided by BRAIN_FREEDOM in the environment, under which nothing
+ * changed for this run. Still owed (and saved so) for a run without it.
+ */
+func (b *Brain) AskingChanged() bool {
+	return b.Settings().AskingChanged && os.Getenv("BRAIN_FREEDOM") == ""
 }
 
 /*

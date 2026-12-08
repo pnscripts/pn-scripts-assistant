@@ -49,6 +49,17 @@ type Planner struct {
 
 	// Now is the clock, replaceable in tests.
 	Now func() time.Time
+
+	// AfterWrite is told when an appointment went into the online
+	// calendar, so a reading kept for the Day screen is not shown stale.
+	AfterWrite func()
+}
+
+// Wrote tells whoever keeps a reading of the online calendar that it changed.
+func (p Planner) Wrote() {
+	if p.AfterWrite != nil {
+		p.AfterWrite()
+	}
 }
 
 func (p Planner) now() time.Time {
@@ -757,6 +768,8 @@ func (t WriteCalendar) Execute(ctx context.Context, raw json.RawMessage) (string
 	if _, err := cal.Add(ctx, event); err != nil {
 		return "", err
 	}
+
+	t.Plan.Wrote()
 
 	return "In the online calendar: " + strings.TrimPrefix(line(event), "[0] "), nil
 }

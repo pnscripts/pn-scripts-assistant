@@ -76,6 +76,14 @@ func (s *Server) handleSaveAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The whole agent is written back, so it is looked at afresh and
+	// under the lock a specialist is switched under: written from an older
+	// look, a suspended one came back as it was before the window's change.
+	s.switching.Lock()
+	defer s.switching.Unlock()
+
+	team.Forget()
+
 	agent, found := team.Find(team.Roster(s.brain.Root), name)
 	if !found {
 		fail(w, http.StatusNotFound, "there is nobody on the team called that")
@@ -98,6 +106,17 @@ func (s *Server) handleSaveAgent(w http.ResponseWriter, r *http.Request) {
 // handleResetAgent puts one back to what it shipped as.
 func (s *Server) handleResetAgent(w http.ResponseWriter, r *http.Request) {
 	name := strings.ToLower(strings.TrimSpace(r.PathValue("name")))
+
+	// One put back to what it shipped as may work again, or have tools
+	// back that the window took away: the window's own (resetWidens).
+	s.switching.Lock()
+	defer s.switching.Unlock()
+
+	if s.resetWidens(name) && !s.mayWiden(r) {
+		s.windowWidens(w, r)
+
+		return
+	}
 
 	if err := team.Reset(s.brain.Root, name); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())

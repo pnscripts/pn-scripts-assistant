@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/pace"
 	"pn-scripts-assistant/internal/brain/speech"
@@ -293,9 +294,7 @@ func (b *Brain) changeLoudness(_ context.Context, step string) (string, error) {
 
 	speech.SetLoudness(now)
 
-	b.Cfg.VoiceLoudness = speech.Loudness()
-
-	if err := b.Cfg.Save(b.Root); err != nil {
+	if _, err := b.ChangeConfig(func(cfg *config.Config) { cfg.VoiceLoudness = speech.Loudness() }); err != nil {
 		return "", err
 	}
 
@@ -315,28 +314,30 @@ func (b *Brain) changeLoudness(_ context.Context, step string) (string, error) {
 		at), nil
 }
 
-// changeSetting applies one switch and says what it now means.
+// changeSetting applies one switch and says what it now means. Each is
+// written through ChangeConfig (1.6.0), never by saving b.Cfg itself.
 func (b *Brain) changeSetting(ctx context.Context, what string, on bool) (string, error) {
+	set := func(change func(*config.Config)) (config.Config, error) { return b.ChangeConfig(change) }
+
 	switch what {
 	case "speak_aloud":
-		b.Cfg.AlwaysSpeak = on
+		_, err := set(func(cfg *config.Config) { cfg.AlwaysSpeak = on })
 
 		if on {
-			return "I will read my answers aloud.", b.Cfg.Save(b.Root)
+			return "I will read my answers aloud.", err
 		}
 
-		return "I will answer in writing and stay quiet.", b.Cfg.Save(b.Root)
+		return "I will answer in writing and stay quiet.", err
 
 	case "name_every":
-		b.Cfg.AlwaysName = on
+		cfg, err := set(func(cfg *config.Config) { cfg.AlwaysName = on })
 
 		if on {
-			return fmt.Sprintf("I will only answer when I hear %q.", b.Cfg.WakeWord),
-				b.Cfg.Save(b.Root)
+			return fmt.Sprintf("I will only answer when I hear %q.", cfg.WakeWord), err
 		}
 
 		return "You need my name to start, and then I stay in the conversation " +
-			"for a while without it.", b.Cfg.Save(b.Root)
+			"for a while without it.", err
 
 	case "only_me":
 		// Not offered since 1.0.1: nothing can tell voices apart.
@@ -346,55 +347,49 @@ func (b *Brain) changeSetting(ctx context.Context, what string, on bool) (string
 				"only, so it was withdrawn. I answer any voice that addresses me.", nil
 		}
 
-		b.Cfg.OnlyMe = on
-
 		if on && !voiceprint.Enrolled(b.Root) {
-			b.Cfg.OnlyMe = false
-
 			return "I have not been taught your voice yet, so answering only you " +
 				"would mean answering nobody. Teach me in Privacy (three " +
 				"sentences) and ask me again.", nil
 		}
 
+		_, err := set(func(cfg *config.Config) { cfg.OnlyMe = on })
+
 		if on {
-			return "I will answer your voice and ignore the rest of the room.",
-				b.Cfg.Save(b.Root)
+			return "I will answer your voice and ignore the rest of the room.", err
 		}
 
-		return "I will answer any voice that addresses me.", b.Cfg.Save(b.Root)
+		return "I will answer any voice that addresses me.", err
 
 	case "keep_quiet":
-		b.Cfg.KeepQuiet = on
-
 		speech.DuckOthersWhileTalking(on)
 
+		_, err := set(func(cfg *config.Config) { cfg.KeepQuiet = on })
+
 		if on {
-			return "Music and videos will drop while I speak and come back after.",
-				b.Cfg.Save(b.Root)
+			return "Music and videos will drop while I speak and come back after.", err
 		}
 
-		return "I will speak over whatever is playing.", b.Cfg.Save(b.Root)
+		return "I will speak over whatever is playing.", err
 
 	case "cancel_room":
 		if !on {
 			speech.PutTheSoundBack(ctx)
 
-			b.Cfg.CancelRoom = false
+			_, err := set(func(cfg *config.Config) { cfg.CancelRoom = false })
 
 			return "This machine's sound goes straight to the speakers again, so I " +
-					"hear it through the microphone along with everything else.",
-				b.Cfg.Save(b.Root)
+				"hear it through the microphone along with everything else.", err
 		}
 
 		if err := speech.CancelWhatThisMachinePlays(ctx); err != nil {
 			return "", err
 		}
 
-		b.Cfg.CancelRoom = true
+		_, err := set(func(cfg *config.Config) { cfg.CancelRoom = true })
 
 		return "Everything this machine plays now goes through the canceller, so I " +
-				"no longer hear it. Sound from somewhere else in the room still reaches me.",
-			b.Cfg.Save(b.Root)
+			"no longer hear it. Sound from somewhere else in the room still reaches me.", err
 	}
 
 	return "", fmt.Errorf("there is no setting called %q", what)
@@ -416,9 +411,7 @@ func (b *Brain) changeVoice(ctx context.Context, which string) (string, error) {
 
 	speech.SetVoice(id)
 
-	b.Cfg.Voice = id
-
-	if err := b.Cfg.Save(b.Root); err != nil {
+	if _, err := b.ChangeConfig(func(cfg *config.Config) { cfg.Voice = id }); err != nil {
 		return "", err
 	}
 

@@ -1751,8 +1751,8 @@ func TestPermissionsAreSeparateFromPrivacy(t *testing.T) {
 	getJSON(t, ts.URL+"/api/permissions", &page)
 
 	/*
-	 * A new brain does what it is asked without stopping, and privacy is
-	 * still private.
+	 * A new brain asks about what it has not been allowed, and privacy is
+	 * still its own setting.
 	 *
 	 * Its owner chose this default. The two are separate settings and this
 	 * test is the one that would have noticed if they were not: raising what
@@ -1760,8 +1760,9 @@ func TestPermissionsAreSeparateFromPrivacy(t *testing.T) {
 	 * so a brain allowed to write a file was also allowed to send the
 	 * conversation to somebody else's computer.
 	 */
-	if page.Freedom != "everything" {
-		t.Errorf("a new brain starts at %q, want everything", page.Freedom)
+	// Asking about the new since 1.6.0 (ADR 0009).
+	if page.Freedom != "granted" {
+		t.Errorf("a new brain starts at %q, want granted", page.Freedom)
 	}
 
 	// Open as well, as its owner asked (ADR 0007) — still its own setting.

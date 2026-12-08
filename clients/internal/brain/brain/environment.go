@@ -133,7 +133,7 @@ func (b *Brain) thinkingWith(ctx context.Context) []environs.Thing {
 func (b *Brain) abilitiesWaiting(ctx context.Context) []environs.Thing {
 	var out []environs.Thing
 
-	if !mailAccount(b.Cfg).Configured() {
+	if !mailAccount(b.Settings()).Configured() {
 		out = append(out, environs.Thing{
 			ID: "ability:mail", Kind: environs.Ability, Title: "Reading and sending your mail",
 			State: environs.WantsSetting, Local: true,

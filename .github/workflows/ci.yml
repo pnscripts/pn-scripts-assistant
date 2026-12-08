@@ -640,8 +640,8 @@ jobs:
       # guard; this proves the real WebView2 window does it. A portable copy
       # of its own is opened as people open it, and
       # scripts/desk-window-check.ps1 checks that a program without the key
-      # is refused for the key, then reaches Programs with the window's next
-      # arrow and ticks "which programs are installed" through UI Automation
+      # is refused for the key, then reaches Programs under "More sections"
+      # and ticks "which programs are installed" through UI Automation
       # (as assistive technology does; no debugging port: WebView2 157 did
       # not open one for WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS nor for its
       # registry place), and the assistant must keep it.

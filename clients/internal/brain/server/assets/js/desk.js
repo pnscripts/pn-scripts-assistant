@@ -91,8 +91,28 @@
         here: () => key !== '',
         // Whether an answer is the server saying "not from the window".
         refused: (status, body) => status === 403 && Boolean(body) && body.desk === 'not the window',
+        // Whether that refusal was given to a device elsewhere: it may stop,
+        // take back and lower, and what lets the assistant do more is
+        // given in the window (the owner's rule „Само от прозореца“).
+        elsewhere: (status, body) => status === 403 && Boolean(body) && body.desk === 'not the window' && body.from === 'elsewhere',
+        /*
+         * The window's refusal in the page's language, or '' when the
+         * answer is not that refusal: on a device elsewhere, that this is
+         * given at the computer and what is still the device's to do; on
+         * this computer, that this page is not the assistant's own window.
+         */
+        refusedSaying: (status, body) => {
+            if (!(status === 403 && Boolean(body) && body.desk === 'not the window')) return '';
+
+            const key = body.from === 'elsewhere' ? 'desk.fromAway' : 'desk.notHere';
+
+            return window.pnT ? window.pnT(key) : (body.error || key);
+        },
         // Whether an answer is the server saying a card another program
         // asked for is answered at the computer, not on this device.
         atTheComputer: (status, body) => status === 403 && Boolean(body) && body.desk === 'at the computer',
+        // Whether an answer is the server saying that a standing yes for a
+        // program ("Always for <program>") is not given from a device.
+        alwaysAtTheComputer: (status, body) => status === 403 && Boolean(body) && body.desk === 'always at the computer',
     };
 })();

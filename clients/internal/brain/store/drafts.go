@@ -40,6 +40,9 @@ type Draft struct {
 	// that verdict warned.
 	Warning string `json:"warning,omitempty"`
 
+	// AnswersKey names the message it answers (maildesk.Key), when known.
+	AnswersKey string `json:"answers_key,omitempty"`
+
 	Status    string     `json:"status"`
 	Note      string     `json:"note,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
@@ -52,6 +55,12 @@ var ErrNoDraft = errors.New("there is no such draft waiting")
 
 // AddDraft keeps a new draft, waiting.
 func (d *DB) AddDraft(to, subject, body, answers, warning string) (Draft, error) {
+	return d.AddDraftAnswering(to, subject, body, answers, "", warning)
+}
+
+// AddDraftAnswering keeps a new draft that answers the message key names,
+// in one statement with the draft.
+func (d *DB) AddDraftAnswering(to, subject, body, answers, key, warning string) (Draft, error) {
 	to = strings.TrimSpace(to)
 	if to == "" {
 		return Draft{}, errors.New("a draft needs somebody to send it to")
@@ -61,9 +70,9 @@ func (d *DB) AddDraft(to, subject, body, answers, warning string) (Draft, error)
 	stamp := now.Format(time.RFC3339Nano)
 
 	res, err := d.sql().Exec(`
-		INSERT INTO mail_drafts (to_addr, subject, body, answers, warning, status, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		d.seal(to), d.seal(subject), d.seal(body), d.seal(answers), d.seal(warning), DraftWaiting, stamp, stamp)
+		INSERT INTO mail_drafts (to_addr, subject, body, answers, warning, status, created_at, updated_at, answers_key)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		d.seal(to), d.seal(subject), d.seal(body), d.seal(answers), d.seal(warning), DraftWaiting, stamp, stamp, key)
 	if err != nil {
 		return Draft{}, fmt.Errorf("keeping the draft: %w", err)
 	}
@@ -72,11 +81,11 @@ func (d *DB) AddDraft(to, subject, body, answers, warning string) (Draft, error)
 
 	d.forgetOldDrafts(now)
 
-	return Draft{ID: id, To: to, Subject: subject, Body: body, Answers: answers, Warning: warning,
+	return Draft{ID: id, To: to, Subject: subject, Body: body, Answers: answers, Warning: warning, AnswersKey: key,
 		Status: DraftWaiting, CreatedAt: now, UpdatedAt: now}, nil
 }
 
-const draftColumns = `id, to_addr, subject, body, answers, warning, status, note, created_at, updated_at, sent_at`
+const draftColumns = `id, to_addr, subject, body, answers, warning, status, note, created_at, updated_at, sent_at, answers_key`
 
 func scanDraft(row interface{ Scan(...any) error }) (Draft, error) {
 	var (
@@ -86,7 +95,7 @@ func scanDraft(row interface{ Scan(...any) error }) (Draft, error) {
 	)
 
 	if err := row.Scan(&dr.ID, &dr.To, &dr.Subject, &dr.Body, &dr.Answers, &dr.Warning, &dr.Status, &dr.Note,
-		&created, &updated, &sent); err != nil {
+		&created, &updated, &sent, &dr.AnswersKey); err != nil {
 		return Draft{}, err
 	}
 
@@ -198,6 +207,10 @@ func (d *DB) SetDraftStatus(id int64, status, note string) error {
 		return ErrNoDraft
 	}
 
+	if status == DraftSent || status == DraftDiscarded {
+		d.forgetDraftFiles(id)
+	}
+
 	return nil
 }
 
@@ -240,11 +253,18 @@ func (d *DB) finishDraft(id int64, status, note string) error {
 	_, err := d.sql().Exec(`UPDATE mail_drafts SET status = ?, note = ?, updated_at = ?, sent_at = ?
 		WHERE id = ? AND status = 'sending'`, status, d.seal(note), now, sent, id)
 
+	if err == nil && status == DraftSent {
+		d.forgetDraftFiles(id)
+	}
+
 	return err
 }
 
-// forgetOldDrafts lets sent and discarded drafts go after a month.
+// forgetOldDrafts lets sent and discarded drafts go after a month, and the
+// files of a draft that is sent or let go at once.
 func (d *DB) forgetOldDrafts(now time.Time) {
 	_, _ = d.sql().Exec(`DELETE FROM mail_drafts WHERE status IN (?, ?) AND updated_at < ?`,
 		DraftSent, DraftDiscarded, now.AddDate(0, -1, 0).Format(time.RFC3339Nano))
+	_, _ = d.sql().Exec(`DELETE FROM mail_draft_files WHERE draft_id NOT IN
+		(SELECT id FROM mail_drafts WHERE status IN (?, ?, 'sending'))`, DraftWaiting, DraftFailed)
 }

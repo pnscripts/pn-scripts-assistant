@@ -15,8 +15,10 @@ import (
 	"os"
 	"path/filepath"
 	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/profiles"
 	"pn-scripts-assistant/internal/brain/quiethours"
 	"pn-scripts-assistant/internal/brain/vault"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -41,9 +43,26 @@ type Config struct {
 	 * more was to let more leave, which is a trade nobody would choose if it
 	 * were written down that plainly.
 	 *
-	 * "ask" | "granted" | "everything" — see the permits package.
+	 * "ask" | "granted" | "important" | "everything", see the permits
+	 * package. A new brain starts on "granted" (ADR 0009).
 	 */
 	Freedom string
+
+	/*
+	 * FreedomChosen is whether its person chose Freedom themselves, in setup
+	 * or under Permissions, rather than having the default it shipped with.
+	 *
+	 * Written so that a later change of default can tell the two apart: a
+	 * choice is never moved, a default may be (ADR 0009).
+	 */
+	FreedomChosen bool
+
+	/*
+	 * AskingChanged is a notice still owed: an upgrade moved this brain from
+	 * the old default ("everything", nothing asked) to asking, and its person
+	 * has not yet been told in the window. Cleared when they have.
+	 */
+	AskingChanged bool
 
 	/*
 	 * Confine is whether the limits that narrow an "everything" freedom are
@@ -135,6 +154,25 @@ type Config struct {
 	 * first start, so an upgrade takes nothing away.
 	 */
 	Extras []string
+
+	/*
+	 * ExtrasOff are the groups of tools switched off by hand (1.6.0).
+	 *
+	 * Needed once profiles switch groups on: a person who switched a group
+	 * off says it stays off, whatever a profile they chose would give. Never
+	 * holds a group that is in Extras (brain.SetExtra keeps them apart).
+	 */
+	ExtrasOff []string
+
+	/*
+	 * Profiles are what the assistant is used for, by key (see package
+	 * profiles), several at once; "all" is every one. Each offers its skills
+	 * first and switches on its groups of tools, as a switch by hand would.
+	 * ProfilesChosen is whether the person has answered the question at
+	 * all, "later" included: the first-run choice is shown until then.
+	 */
+	Profiles       []string
+	ProfilesChosen bool
 
 	/*
 	 * ProfileToHosted is whether what you have written about yourself may go
@@ -342,6 +380,13 @@ type Config struct {
 	 * started at once with a yes. See the quiethours package.
 	 */
 	QuietHours string
+
+	/*
+	 * PauseReading holds the reading of documents (the learning from the
+	 * places and the passage index) until it is lifted: "Pause" on the
+	 * Documents screen. Kept over a restart, so a pause asked for stays.
+	 */
+	PauseReading bool
 
 	/*
 	 * CiteSources numbers what an answer was built from and asks the model
@@ -569,6 +614,65 @@ func intText(n int) string {
  */
 func (c Config) Asking() string { return c.Freedom }
 
+/*
+ * oneLine is the settings with every line break in a value made a space.
+ *
+ * The file is a key and a value a line, and the last line of a key is the
+ * one that is read. A value that carried a line break therefore wrote
+ * settings of its own: the name of a thing switched off, sent as
+ * "x\nBRAIN_FREEDOM=everything", set the assistant to act freely at its
+ * next start, through a post that only switched something off (review of
+ * ADR 0009, decision 11). Every text value, and every one in a list or a
+ * table, by its kind, so a setting added later is covered without anybody
+ * remembering.
+ */
+func (c Config) oneLine() Config {
+	flat := strings.NewReplacer("\r", " ", "\n", " ")
+
+	v := reflect.ValueOf(&c).Elem()
+
+	for i := 0; i < v.NumField(); i++ {
+		field := v.Field(i)
+
+		if !field.CanSet() {
+			continue
+		}
+
+		switch field.Kind() {
+		case reflect.String:
+			field.SetString(flat.Replace(field.String()))
+
+		case reflect.Slice:
+			if field.Type().Elem().Kind() != reflect.String || field.IsNil() {
+				continue
+			}
+
+			// A new list: the one given is somebody else's too.
+			out := reflect.MakeSlice(field.Type(), field.Len(), field.Len())
+			for j := 0; j < field.Len(); j++ {
+				out.Index(j).SetString(flat.Replace(field.Index(j).String()))
+			}
+
+			field.Set(out)
+
+		case reflect.Map:
+			if field.Type().Key().Kind() != reflect.String || field.Type().Elem().Kind() != reflect.String || field.IsNil() {
+				continue
+			}
+
+			out := reflect.MakeMapWithSize(field.Type(), field.Len())
+			for _, key := range field.MapKeys() {
+				out.SetMapIndex(reflect.ValueOf(flat.Replace(key.String())).Convert(field.Type().Key()),
+					reflect.ValueOf(flat.Replace(field.MapIndex(key).String())).Convert(field.Type().Elem()))
+			}
+
+			field.Set(out)
+		}
+	}
+
+	return c
+}
+
 // boolText writes a setting the way the file reads it back.
 func boolText(on bool) string {
 	if on {
@@ -627,8 +731,15 @@ func Default() Config {
 		 *
 		 * Somebody who wants to be asked sets this back to "ask" in the
 		 * System tab, and one grant at a time is still the middle setting.
+		 *
+		 * Changed on 07.12.2026 (ADR 0009): every action with consequences
+		 * waits for its person's yes unless they have allowed it, and
+		 * sending, installing and deleting are asked every time. The
+		 * record and the undo above are unchanged; "everything" is one
+		 * choice away under Permissions, and a brain whose person chose it
+		 * keeps it.
 		 */
-		Freedom: "everything",
+		Freedom: "granted",
 
 		// Looking up its own updates and the list of models sends nothing
 		// about anybody, so it is on. See LookOnline.
@@ -765,6 +876,35 @@ func LoadFrom(path string) (Config, error) {
 		}
 	}
 
+	/*
+	 * And a file written before asking became the default is moved to it
+	 * once (ADR 0009), after the step above so a file from before ADR 0007
+	 * is judged as what that made of it.
+	 *
+	 * Only the file's own value is weighed, never the environment's. A
+	 * freedom of "ask" or "granted" was chosen by somebody, because nothing
+	 * ever wrote either by default since ADR 0007: it is kept and marked as
+	 * chosen. "everything", or nothing at all, is what every brain got
+	 * whether or not anybody chose it, and there is no record that tells
+	 * the two apart; it is moved to asking, and the window says so once,
+	 * with the way back.
+	 */
+	if !cfg.New {
+		if _, marked := values[FreedomChosenKey]; !marked {
+			change := askingValues(values["BRAIN_FREEDOM"])
+
+			if err := rewriteLines(path, change, "# Asking by default since 1.6.0 (ADR 0009)."); err == nil {
+				if again, err := readOpened(path); err == nil {
+					values = again
+				}
+			} else {
+				for k, v := range change {
+					values[k] = v
+				}
+			}
+		}
+	}
+
 	// Environment wins over the file, so a one-off run can override without
 	// editing anything.
 	get := func(key string) string {
@@ -773,6 +913,18 @@ func LoadFrom(path string) (Config, error) {
 		}
 
 		return values[key]
+	}
+
+	// lookup is get, telling an empty value written in the file ("none")
+	// from a value never written.
+	lookup := func(key string) (string, bool) {
+		if v := os.Getenv(key); v != "" {
+			return v, true
+		}
+
+		v, set := values[key]
+
+		return v, set
 	}
 
 	assign := func(dst *string, key string) {
@@ -791,6 +943,11 @@ func LoadFrom(path string) (Config, error) {
 	}
 
 	cfg.Opened = cfg.New || values[OpenedKey] != ""
+	cfg.FreedomChosen = values[FreedomChosenKey] == "1"
+
+	// As the file says, so a save keeps it; whether it is said this run is
+	// the brain's question (Brain.AskingChanged).
+	cfg.AskingChanged = values[AskingChangedKey] == "1"
 
 	if v := get("BRAIN_LOOK_ONLINE"); v != "" {
 		cfg.LookOnline = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
@@ -856,6 +1013,33 @@ func LoadFrom(path string) (Config, error) {
 		}
 	}
 
+	if v, set := lookup("BRAIN_EXTRAS_OFF"); set {
+		cfg.ExtrasOff = nil
+
+		for _, id := range strings.Split(v, ",") {
+			if id = strings.ToLower(strings.TrimSpace(id)); id != "" {
+				cfg.ExtrasOff = append(cfg.ExtrasOff, id)
+			}
+		}
+	}
+
+	/*
+	 * Profiles (1.6.0). A settings file written by hand, or before the list,
+	 * may name one profile under BRAIN_PROFILE or use an older word for it
+	 * ("everything", "programmer"): profiles.Normalise reads each as what it
+	 * means now. The list wins where a file has both.
+	 */
+	if v, set := lookup("BRAIN_PROFILES"); set {
+		cfg.Profiles = profiles.Normalise(strings.Split(v, ","))
+	} else if v := get("BRAIN_PROFILE"); v != "" {
+		cfg.Profiles = profiles.Normalise(strings.Split(v, ","))
+		cfg.ProfilesChosen = len(cfg.Profiles) > 0
+	}
+
+	if v := get("BRAIN_PROFILES_CHOSEN"); v != "" {
+		cfg.ProfilesChosen = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
+	}
+
 	if v := get("BRAIN_ALWAYS_LISTEN"); v != "" {
 		cfg.AlwaysListen = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
 	}
@@ -868,6 +1052,10 @@ func LoadFrom(path string) (Config, error) {
 	// work at a time nobody chose.
 	if w, err := quiethours.Parse(get("BRAIN_QUIET_HOURS")); err == nil {
 		cfg.QuietHours = w.String()
+	}
+
+	if v := get("BRAIN_PAUSE_READING"); v != "" {
+		cfg.PauseReading = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
 	}
 
 	if v := get("BRAIN_MAIL_MORNING"); v != "" {
@@ -997,6 +1185,9 @@ func LoadFrom(path string) (Config, error) {
 func (c Config) Save(root string) error {
 	path := filepath.Join(root, FileName)
 
+	// One line per setting, whatever a value holds (oneLine).
+	c = c.oneLine()
+
 	var b strings.Builder
 
 	b.WriteString("# " + Product + " settings. Environment variables override these.\n\n")
@@ -1013,11 +1204,19 @@ func (c Config) Save(root string) error {
 	b.WriteString("# How much it asks before doing something on this machine.\n")
 	b.WriteString("# ask:        asks before anything that changes something\n")
 	b.WriteString("# granted:    does what has been allowed, asks about the rest\n")
+	b.WriteString("#              (the default)\n")
+	b.WriteString("# important:  asks only about what cannot be put back; files it\n")
+	b.WriteString("#              writes are kept for undo and written without asking\n")
 	b.WriteString("# everything: acts without asking; overwritten files are kept\n")
 	b.WriteString("#              for undo\n")
 	b.WriteString("# Every action is recorded whatever this says. It decides nothing\n")
 	b.WriteString("# about what leaves the machine; BRAIN_PRIVACY above does that.\n")
 	b.WriteString("BRAIN_FREEDOM=" + c.Freedom + "\n")
+	b.WriteString("# 1 when BRAIN_FREEDOM was chosen by you rather than left as it came\n")
+	b.WriteString("# (an upgrade never moves a choice); leave it as it is.\n")
+	b.WriteString(FreedomChosenKey + "=" + boolText(c.FreedomChosen) + "\n")
+	b.WriteString("# 1 while the window still has to say that an upgrade made it ask.\n")
+	b.WriteString(AskingChangedKey + "=" + boolText(c.AskingChanged) + "\n")
 	b.WriteString("# Whether \"everything\" is still kept inside the old limits: project\n")
 	b.WriteString("# folders, hires' tool lists, integration grants, credential files,\n")
 	b.WriteString("# the always-asked approvals and the coding agents' sandboxes.\n")
@@ -1073,6 +1272,8 @@ func (c Config) Save(root string) error {
 	b.WriteString("# Hours set aside for heavy work, like 22:00-07:00. Outside them, work on a\n")
 	b.WriteString("# paid allowance spent faster than it renews waits, and a yes starts it anyway.\n")
 	b.WriteString("BRAIN_QUIET_HOURS=" + c.QuietHours + "\n")
+	b.WriteString("# Reading documents paused from the Documents screen.\n")
+	b.WriteString("BRAIN_PAUSE_READING=" + boolText(c.PauseReading) + "\n")
 	b.WriteString("# Say which sentence of an answer came from which source, by number.\n")
 	b.WriteString("BRAIN_CITE_SOURCES=" + boolText(c.CiteSources) + "\n")
 	b.WriteString("# A summary of new mail in the conversation once a morning.\n")
@@ -1082,6 +1283,11 @@ func (c Config) Save(root string) error {
 	b.WriteString("BRAIN_TURNED_OFF=" + strings.Join(c.TurnedOff, ",") + "\n")
 	b.WriteString("# Groups of tools switched on on the System page, under More tools. Empty: none.\n")
 	b.WriteString("BRAIN_EXTRAS=" + strings.Join(c.Extras, ",") + "\n")
+	b.WriteString("# Groups switched off by hand: they stay off whatever a profile gives.\n")
+	b.WriteString("BRAIN_EXTRAS_OFF=" + strings.Join(c.ExtrasOff, ",") + "\n")
+	b.WriteString("# What it is used for, several at once (see the Profiles page); all = everything.\n")
+	b.WriteString("BRAIN_PROFILES=" + strings.Join(c.Profiles, ",") + "\n")
+	b.WriteString("BRAIN_PROFILES_CHOSEN=" + boolText(c.ProfilesChosen) + "\n")
 	b.WriteString("OLLAMA_FAST_MODEL=" + c.FastModel + "\n\n")
 
 	b.WriteString("MAIL_HOST=" + c.MailHost + "\n")
@@ -1479,6 +1685,50 @@ var openedValues = map[string]string{
  * stays exactly where it was. A key the file never had is added at the end.
  */
 func openUp(path string) error {
+	return rewriteLines(path, openedValues,
+		"# Opened up on upgrade: everything is allowed and still recorded (ADR 0007).")
+}
+
+// FreedomChosenKey says whether BRAIN_FREEDOM was its person's choice.
+const FreedomChosenKey = "BRAIN_FREEDOM_CHOSEN"
+
+// AskingChangedKey is the notice owed after an upgrade moved a brain to asking.
+const AskingChangedKey = "BRAIN_ASKING_CHANGED"
+
+/*
+ * askingValues is what a settings file written before ADR 0009 becomes,
+ * given the freedom it says: a choice is kept and marked as one, the old
+ * default is moved to asking with a notice owed.
+ */
+func askingValues(freedom string) map[string]string {
+	switch strings.ToLower(strings.TrimSpace(freedom)) {
+	case "everything", "":
+		// The old default, or nothing: asking about the new, below.
+	default:
+		/*
+		 * "ask" or "granted", chosen by somebody; or a word this program
+		 * does not know, which already reads as "ask", the careful one, and
+		 * moving it to "granted" would ask less (review of ADR 0009).
+		 * Kept as it is.
+		 */
+		return map[string]string{FreedomChosenKey: "1"}
+	}
+
+	return map[string]string{
+		"BRAIN_FREEDOM":  "granted",
+		FreedomChosenKey: "0",
+		AskingChangedKey: "1",
+	}
+}
+
+/*
+ * rewriteLines sets some keys of a settings file, line by line.
+ *
+ * Only those lines change; every other line, comment and secret in the file
+ * stays exactly where it was, and so does its mode. A key the file never had
+ * is added at the end under the comment.
+ */
+func rewriteLines(path string, values map[string]string, comment string) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -1500,7 +1750,7 @@ func openUp(path string) error {
 
 		key = strings.TrimSpace(key)
 
-		if v, ok := openedValues[key]; ok {
+		if v, ok := values[key]; ok {
 			lines[i] = key + "=" + v
 			done[key] = true
 		}
@@ -1510,7 +1760,7 @@ func openUp(path string) error {
 
 	var added []string
 
-	for key := range openedValues {
+	for key := range values {
 		if !done[key] {
 			added = append(added, key)
 		}
@@ -1519,10 +1769,10 @@ func openUp(path string) error {
 	if len(added) > 0 {
 		sort.Strings(added)
 
-		out += "\n# Opened up on upgrade: everything is allowed and still recorded (ADR 0007).\n"
+		out += "\n" + comment + "\n"
 
 		for _, key := range added {
-			out += key + "=" + openedValues[key] + "\n"
+			out += key + "=" + values[key] + "\n"
 		}
 	}
 

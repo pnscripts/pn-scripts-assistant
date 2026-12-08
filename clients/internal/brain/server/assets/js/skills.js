@@ -29,7 +29,11 @@
         });
         const out = await res.json().catch(() => ({}));
 
-        if (!res.ok) throw new Error(out.error || `${res.status}`);
+        // A skill switched off is switched back on in the window only:
+        // said in the page's language (desk.js).
+        const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, out) : '';
+
+        if (!res.ok) throw new Error(refused || out.error || `${res.status}`);
 
         return out.data !== undefined ? out.data : out;
     }

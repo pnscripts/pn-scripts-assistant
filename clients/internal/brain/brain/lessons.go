@@ -14,7 +14,10 @@ type LessonDecision struct {
 	Status    string `json:"status"`
 	FactID    int64  `json:"fact_id,omitempty"`
 	Duplicate bool   `json:"duplicate,omitempty"`
-	Message   string `json:"message"`
+
+	// NotKept is why a yes kept nothing: learning.NotKept*.
+	NotKept string `json:"not_kept,omitempty"`
+	Message string `json:"message"`
 }
 
 // DecideLesson accepts or rejects something the brain proposed to remember.
@@ -64,7 +67,9 @@ func (b *Brain) decideLesson(ctx context.Context, id int64, accept, inTheWindow 
 	}
 
 	if !accept {
-		if err := b.DB.SetLessonStatus(id, learning.StatusRejected); err != nil {
+		// Marked as its person's no, so a reading of the same document
+		// does not ask it again.
+		if err := b.DB.DeclineLesson(id); err != nil {
 			return LessonDecision{}, err
 		}
 
@@ -72,16 +77,24 @@ func (b *Brain) decideLesson(ctx context.Context, id int64, accept, inTheWindow 
 			Message: "Rejected. The brain will not remember it."}, nil
 	}
 
-	factID, err := b.Learner.Curator.Promote(ctx, *lesson)
+	kept, err := b.Learner.Curator.PromoteFor(ctx, *lesson)
 	if err != nil {
 		return LessonDecision{}, fmt.Errorf("could not store that: %w", err)
 	}
 
-	if factID == 0 {
-		return LessonDecision{ID: id, Status: learning.StatusRejected, Duplicate: true,
+	switch kept.NotKept {
+	case "":
+	case learning.NotKeptNoLongerSaid:
+		return LessonDecision{ID: id, Status: learning.StatusRejected, NotKept: kept.NotKept,
+			Message: "The document no longer says that, so it was not stored."}, nil
+	case learning.NotKeptCorrected:
+		return LessonDecision{ID: id, Status: learning.StatusRejected, NotKept: kept.NotKept,
+			Message: "You corrected or forgot that wording before, so it was not stored."}, nil
+	default:
+		return LessonDecision{ID: id, Status: learning.StatusRejected, Duplicate: true, NotKept: kept.NotKept,
 			Message: "The brain already knew that, so it was not stored twice."}, nil
 	}
 
-	return LessonDecision{ID: id, Status: learning.StatusPromoted, FactID: factID,
+	return LessonDecision{ID: id, Status: learning.StatusPromoted, FactID: kept.ID,
 		Message: "Remembered."}, nil
 }

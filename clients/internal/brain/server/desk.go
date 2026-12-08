@@ -140,6 +140,40 @@ var fromTheWindowOnly = []string{
 	"/api/approvals/",
 	"/api/outside/allow",
 
+	// The Documents screen: pausing the reading, adding files, and the
+	// processor-heavy recognising of a scan (documents.go).
+	"/api/documents/",
+
+	// The Memory screen: forgetting and correcting what it knows, writing
+	// it out to a file, and putting a file back (memoryscreen.go).
+	"/api/memory/",
+
+	// The Day screen: a reminder set, done or snoozed (day.go).
+	"/api/day/",
+
+	// The Automatic tasks screen: a routine made, changed, switched or
+	// removed (routines.go). A routine is work that starts with nobody
+	// asking, so a program here may not set one up.
+	"/api/routines/",
+
+	/*
+	 * The Code screen: a task given to the coding agent, a command it
+	 * asked for allowed, its changes accepted into a folder or taken back
+	 * (codescreen.go). Accepting writes into the person's folder, and
+	 * allowing a command runs it: a program here may do neither.
+	 */
+	"/api/code/",
+
+	/*
+	 * The Mail screen: a draft changed, discarded or SENT, a file attached
+	 * to it, a message moved to spam (maildesk.go, mailscreen.go). Pressing
+	 * Send is the yes for that message (ADR 0009: sending always asks), so
+	 * a program here may not press it: before this, one could post
+	 * /api/mail/send/{id} and send a waiting draft. Saving the mailbox's own
+	 * settings (/api/mail, no slash) stays as ADR 0009 left it.
+	 */
+	"/api/mail/",
+
 	/*
 	 * What other programs may run, and what is written into another
 	 * program's settings: an action is a command its person wrote, and a
@@ -186,9 +220,76 @@ var fromTheWindowOnly = []string{
 	 */
 	"/api/extras",
 
+	// And which profiles are chosen (1.6.0): each switches groups on.
+	"/api/profiles",
+
+	/*
+	 * And the connections with other programs (integrations; interface
+	 * 2.0, step 8): approving one, starting or stopping it, bringing one
+	 * in from another program's settings, giving it a secret, writing one
+	 * by hand. Each lets a server run commands or reach a service in the
+	 * person's name; before this a program here could read a card's
+	 * fingerprint from GET /api/integrations, approve it and start it.
+	 */
+	"/api/integrations/",
+
+	/*
+	 * And how much it asks, a standing yes or never, and the notice of
+	 * the upgrade that made it ask (1.6.0, ADR 0009). A program here that
+	 * could post these would set the assistant to act freely, or allow
+	 * itself a tool for good, and then ask through the door.
+	 */
+	"/api/permissions/",
+
+	/*
+	 * And which files are protected (review of ADR 0009): a protected file
+	 * is asked about whatever else is set, so switching a rule off widens
+	 * what runs with nobody asked. The fields of /api/settings that widen
+	 * it the same way (goal mode, privacy, the quiet hours, the morning
+	 * mail) are refused in its handler instead, field by field, because
+	 * the rest of that route stays open to programs here (mayWiden).
+	 */
+	"/api/protection",
+
+	// And how work is done: what may be installed without asking, and
+	// what may be spent (the resources policy).
+	"/api/resources/policy",
+
 	// And emptying the count of calls, which is what 2.0.0 is decided by:
 	// its owner's to empty, not a program's.
 	"/api/upkeep/use/forget",
+
+	/*
+	 * And what another program may be made to do (ADR 0009; the owner's
+	 * rule of 07.12.2026: what widens the assistant's freedom needs the
+	 * window's key). Before this a program here could post
+	 * /api/programs/permit with "allow" and hand the assistant a standing
+	 * yes to start, type into or change any program on this computer,
+	 * itself among them, and post /api/programs/resume straight after its
+	 * person pressed "Stop using other programs".
+	 *
+	 * The whole prefix, so a post added under it later is the window's
+	 * until somebody decides otherwise. Route by route today:
+	 *
+	 *   permit  the window's, whatever the answer. "allow" widens; "ask"
+	 *           lifts a "never", which widens too; "never" narrows, but it
+	 *           overwrites a yes the person gave on the card, and a
+	 *           program that wants less done has Stop for that. One route,
+	 *           one rule: a standing answer about a person's programs is
+	 *           theirs, given on the card.
+	 *   resume  the window's: it undoes the person's own Stop.
+	 *   stop    open, without the key (takesAwayOnly, below): it only
+	 *           takes something away, and it is the one thing a program
+	 *           here, or a phone, should always be able to press.
+	 *
+	 * Reading the list (GET /api/programs) stays open: the door tells
+	 * other programs what is installed through it (mcpserve), and it
+	 * carries no secret, only names, versions and the standing answers.
+	 * The other way to a standing yes, "Always for this program" on a
+	 * waiting card, is under /api/approvals/ above, and is refused to a
+	 * device elsewhere in handleDecision.
+	 */
+	"/api/programs/",
 }
 
 /*
@@ -203,6 +304,33 @@ var fromTheWindowOnly = []string{
 var readInTheWindowOnly = []string{
 	"/api/outside/actions",
 	"/api/outside/connect",
+
+	// The Documents screen: the names of a person's files and their words.
+	"/api/documents",
+	"/api/documents/text",
+	"/api/documents/search",
+
+	// The Memory screen: what it knows about its person, and what it did
+	// to their files.
+	"/api/memory/facts",
+	"/api/memory/actions",
+	"/api/memory/putback",
+
+	// The Day screen: a person's day, their calendars and reminders.
+	"/api/day",
+
+	// The Automatic tasks screen: what a person has the assistant do by
+	// itself, in their words, and what each run found.
+	"/api/routines",
+
+	// The Code screen: a project's files and what the agent changed in them.
+	"/api/code",
+
+	// The Mail screen: who wrote to its person, about what, the replies
+	// waiting in their name, and a message's headers.
+	"/api/mail/digest",
+	"/api/mail/drafts",
+	"/api/mail/headers",
 }
 
 func windowOnly(r *http.Request) bool {
@@ -216,6 +344,10 @@ func windowOnly(r *http.Request) bool {
 		return false
 	}
 
+	if takesAwayOnly(r.URL.Path) {
+		return false
+	}
+
 	for _, prefix := range fromTheWindowOnly {
 		if strings.HasPrefix(r.URL.Path, prefix) {
 			return true
@@ -223,6 +355,36 @@ func windowOnly(r *http.Request) bool {
 	}
 
 	return false
+}
+
+/*
+ * takesAwayOnly is whether a post needs no key although it sits under one
+ * of the window's prefixes: the routes in awayMayDo (guard.go), by their
+ * exact path. Each only takes something away, which is why a device with
+ * fewer rights may post it too, and the same reason holds for a program
+ * on this computer. A route goes in that list only when nothing it does
+ * can widen what the assistant may do.
+ */
+func takesAwayOnly(path string) bool {
+	for _, p := range awayMayDo {
+		if path == p {
+			return true
+		}
+	}
+
+	return false
+}
+
+/*
+ * mayWiden is whether a request may change a setting that lets the
+ * assistant do more without asking (brain.Widens): the window, by its key,
+ * and nobody else. A program on this computer without the key may not, and
+ * since the owner's decision of 07.12.2026 („Само от прозореца“; ADR 0009,
+ * decision 10) neither may a device elsewhere, whatever its rights: it
+ * narrows only.
+ */
+func (s *Server) mayWiden(r *http.Request) bool {
+	return s.whoIsAsking(r).Here && s.desk.holds(r.Header.Get(DeskHeader))
 }
 
 // notTheWindow is the refusal, with a word the page can say in its own
@@ -237,6 +399,32 @@ func notTheWindow(w http.ResponseWriter) {
 	})
 }
 
+/*
+ * windowWidens is the refusal for a change that lets the assistant do more
+ * (or puts back on what a person switched off), made by anybody but its
+ * window. A program on this computer gets the window's refusal as it is.
+ * A device elsewhere gets the same word, so every page that knows it says
+ * something true, and "from": "elsewhere" beside it, so a page can say the
+ * device's own sentence: not from here, and what is still its to do
+ * (desk.js, pnDesk.refusedSaying).
+ */
+func (s *Server) windowWidens(w http.ResponseWriter, r *http.Request) {
+	if s.whoIsAsking(r).Here {
+		notTheWindow(w)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusForbidden)
+	json.NewEncoder(w).Encode(map[string]string{
+		"error": "That lets the assistant do more, so it is given in its own window, at the computer. " +
+			"From this device you can stop it, take a yes back, and make it ask more.",
+		"desk": "not the window",
+		"from": "elsewhere",
+	})
+}
+
 // atTheComputer is the refusal a device elsewhere gets for a card another
 // program asked for, with a word the page says in its own language beside
 // the English (desk.js pnDesk.atTheComputer).
@@ -246,6 +434,19 @@ func atTheComputer(w http.ResponseWriter) {
 	json.NewEncoder(w).Encode(map[string]string{
 		"error": "What another program asked for is answered at the computer it runs on, in the assistant's own window.",
 		"desk":  "at the computer",
+	})
+}
+
+// alwaysAtTheComputer is the refusal a device elsewhere gets for "Always
+// for <program>" on a card: a standing yes for a program is given in the
+// window. The page says it in its own language (console.js, desk.alwaysHere).
+func alwaysAtTheComputer(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusForbidden)
+	json.NewEncoder(w).Encode(map[string]string{
+		"error": "A standing yes for a program is given at the computer it is on, in the assistant's own window. " +
+			"From here it can be approved this once.",
+		"desk": "always at the computer",
 	})
 }
 

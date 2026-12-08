@@ -1318,6 +1318,188 @@ var migrations = []string{
 		PRIMARY KEY (name, through, day)
 	);
 	`,
+
+	/*
+	 * 41: the passage index of the documents it learns from (1.6). Each
+	 * document by its path (sealed) with the size and modification time it
+	 * was read at, so a changed one is read again and an unchanged one never;
+	 * its passages with their place, their words and, once embedded while
+	 * nobody was waiting, their vector (sealed) and the name of the model
+	 * that made it (not sealed: it is compared in SQL, and it is a model's
+	 * name). doc_index_state holds two numbers raised by triggers: one when
+	 * a document or a passage comes or goes, one when a passage changes
+	 * (embedded, set aside), so a copy in memory knows when it is stale
+	 * without counting rows. See passages.go.
+	 */
+	`
+	CREATE TABLE IF NOT EXISTS doc_index (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		path       TEXT NOT NULL,
+		size       INTEGER NOT NULL,
+		modified   TEXT NOT NULL,
+		indexed_at TEXT NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS doc_passages (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		doc_id     INTEGER NOT NULL REFERENCES doc_index(id) ON DELETE CASCADE,
+		n          INTEGER NOT NULL,
+		page       INTEGER NOT NULL DEFAULT 0,
+		first_line INTEGER NOT NULL DEFAULT 0,
+		last_line  INTEGER NOT NULL DEFAULT 0,
+		text       TEXT NOT NULL,
+		model      TEXT NOT NULL DEFAULT '',
+		embedding  BLOB
+	);
+	CREATE INDEX IF NOT EXISTS doc_passages_doc ON doc_passages(doc_id);
+	CREATE TABLE IF NOT EXISTS doc_index_state (
+		id         INTEGER PRIMARY KEY CHECK (id = 1),
+		generation INTEGER NOT NULL,
+		vectors    INTEGER NOT NULL
+	);
+	INSERT OR IGNORE INTO doc_index_state (id, generation, vectors) VALUES (1, 0, 0);
+	CREATE TRIGGER IF NOT EXISTS doc_index_changed_insert AFTER INSERT ON doc_index
+		BEGIN UPDATE doc_index_state SET generation = generation + 1 WHERE id = 1; END;
+	CREATE TRIGGER IF NOT EXISTS doc_index_changed_update AFTER UPDATE ON doc_index
+		BEGIN UPDATE doc_index_state SET generation = generation + 1 WHERE id = 1; END;
+	CREATE TRIGGER IF NOT EXISTS doc_index_changed_delete AFTER DELETE ON doc_index
+		BEGIN UPDATE doc_index_state SET generation = generation + 1 WHERE id = 1; END;
+	CREATE TRIGGER IF NOT EXISTS doc_passages_changed_insert AFTER INSERT ON doc_passages
+		BEGIN UPDATE doc_index_state SET generation = generation + 1 WHERE id = 1; END;
+	CREATE TRIGGER IF NOT EXISTS doc_passages_changed_update AFTER UPDATE ON doc_passages
+		BEGIN UPDATE doc_index_state SET vectors = vectors + 1 WHERE id = 1; END;
+	CREATE TRIGGER IF NOT EXISTS doc_passages_changed_delete AFTER DELETE ON doc_passages
+		BEGIN UPDATE doc_index_state SET generation = generation + 1 WHERE id = 1; END;
+	`,
+
+	/*
+	 * 42: why a document in the passage index holds nothing (1.6, the
+	 * Documents screen): no text in it (a scan), a password, or a file that
+	 * would not open; empty for one read fine, and "recognised" for a scan
+	 * whose text was recognised on request. A fixed word, not sealed: it
+	 * says nothing of what the document is. See passages.go.
+	 */
+	`
+	ALTER TABLE doc_index ADD COLUMN reason TEXT NOT NULL DEFAULT '';
+	`,
+
+	/*
+	 * 43: two things the Memory screen says of what was done (1.6, interface
+	 * 2.0 step 3). decided_on: where a question was answered when that was
+	 * not at this computer ("device", a paired device), a fixed word written
+	 * with the row. touched: the file a call changed after the program kept
+	 * its previous version (package undo), sealed, so the row can offer to
+	 * put it back. See deeds.go.
+	 */
+	`
+	ALTER TABLE deeds ADD COLUMN decided_on TEXT NOT NULL DEFAULT '';
+	ALTER TABLE deeds ADD COLUMN touched TEXT NOT NULL DEFAULT '';
+	`,
+
+	/*
+	 * 44: which lessons were one reading of a place (1.6, review of interface
+	 * 2.0 step 3). Every fact of a reading used to retire the others of that
+	 * same reading, so a document was remembered as its last line. See
+	 * readings.go.
+	 *
+	 * lessons.reading: the first lesson of the reading, NULL for that first
+	 * one. knowledge_facts.reading: the reading that last said the fact, NULL
+	 * (older than any) for every fact from before.
+	 *
+	 * Every lesson of a document from before is numbered the same way,
+	 * whatever became of it, a new reading starting after a minute without a
+	 * line of it (a reading records its lines within moments, two readings
+	 * are passes apart). declined: its person said no; from before, every
+	 * rejected line of a document counts as that (the others were already
+	 * known, which a reading finds again anyway).
+	 *
+	 * read_again: every document that had a fact replaced by another of the
+	 * same place, which is how the lost ones look. Each is read once more on
+	 * the next pass and its lines come back (SourcesSeenAt, ReadAgainDone).
+	 */
+	`
+	ALTER TABLE lessons ADD COLUMN reading INTEGER;
+	ALTER TABLE lessons ADD COLUMN declined INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE knowledge_facts ADD COLUMN reading INTEGER;
+	CREATE INDEX IF NOT EXISTS idx_lessons_source ON lessons(source);
+	CREATE INDEX IF NOT EXISTS idx_facts_superseded_by ON knowledge_facts(superseded_by);
+	WITH ordered AS (
+		SELECT id, source, created_at,
+		       LAG(created_at) OVER (PARTITION BY source ORDER BY id) AS prev_at
+		FROM lessons WHERE source LIKE 'reading:%'
+	), starts AS (
+		SELECT id, source FROM ordered
+		WHERE prev_at IS NULL OR (julianday(created_at) - julianday(prev_at)) * 86400 > 60
+	)
+	UPDATE lessons SET reading = (
+		SELECT MAX(s.id) FROM starts s WHERE s.source = lessons.source AND s.id <= lessons.id)
+	WHERE source LIKE 'reading:%';
+	UPDATE lessons SET declined = 1 WHERE status = 'rejected' AND source LIKE 'reading:%';
+	CREATE TABLE IF NOT EXISTS read_again (source TEXT PRIMARY KEY);
+	INSERT OR IGNORE INTO read_again (source)
+		SELECT DISTINCT o.source FROM knowledge_facts o
+		JOIN knowledge_facts n ON n.id = o.superseded_by
+		WHERE o.why_retired LIKE 'read again from %' AND n.source = o.source
+		  AND o.source LIKE 'reading:%';
+	`,
+
+	/*
+	 * 45: the Mail screen (interface 2.0 step 5). answers_key names the
+	 * message a draft answers (maildesk.Key: a hash, nothing readable), so
+	 * the list can say which messages have a reply waiting. mail_draft_files
+	 * are the files attached to a draft, kept sealed in the database (name
+	 * and bytes) until the draft is sent or let go; nothing is written to a
+	 * folder.
+	 */
+	`
+	ALTER TABLE mail_drafts ADD COLUMN answers_key TEXT NOT NULL DEFAULT '';
+	CREATE INDEX IF NOT EXISTS idx_mail_drafts_answers ON mail_drafts(answers_key);
+	CREATE TABLE IF NOT EXISTS mail_draft_files (
+		id       INTEGER PRIMARY KEY AUTOINCREMENT,
+		draft_id INTEGER NOT NULL,
+		name     TEXT NOT NULL,
+		kind     TEXT NOT NULL DEFAULT '',
+		size     INTEGER NOT NULL,
+		data     BLOB NOT NULL,
+		added_at TEXT NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS idx_mail_draft_files ON mail_draft_files(draft_id, id);
+	`,
+
+	/*
+	 * 46: automatic tasks (interface 2.0 step 7, package routines). A
+	 * routine's name and its person's words are sealed; its schedule is
+	 * when, not what. handled is the run it last took care of, so a run
+	 * is never taken twice and one run catches up after the computer was
+	 * off. A run is claimed by its routine and its time together (UNIQUE),
+	 * so two looks at the same moment start it once.
+	 */
+	`
+	CREATE TABLE IF NOT EXISTS routines (
+		id          INTEGER PRIMARY KEY AUTOINCREMENT,
+		kind        TEXT NOT NULL,
+		template    TEXT NOT NULL DEFAULT '',
+		title       TEXT NOT NULL,
+		instruction TEXT NOT NULL DEFAULT '',
+		schedule    TEXT NOT NULL,
+		enabled     INTEGER NOT NULL DEFAULT 1,
+		made_at     TEXT NOT NULL,
+		handled     TEXT NOT NULL DEFAULT ''
+	);
+	CREATE TABLE IF NOT EXISTS routine_runs (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		routine_id INTEGER NOT NULL,
+		due_at     TEXT NOT NULL,
+		started_at TEXT NOT NULL,
+		ended_at   TEXT NOT NULL DEFAULT '',
+		state      TEXT NOT NULL,
+		late       TEXT NOT NULL DEFAULT '',
+		result     TEXT NOT NULL DEFAULT '',
+		result_bg  TEXT NOT NULL DEFAULT '',
+		task_id    INTEGER NOT NULL DEFAULT 0,
+		UNIQUE (routine_id, due_at)
+	);
+	CREATE INDEX IF NOT EXISTS idx_routine_runs_started ON routine_runs(started_at);
+	`,
 }
 
 /*

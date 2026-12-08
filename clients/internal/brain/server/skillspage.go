@@ -97,6 +97,21 @@ func (s *Server) handleSkillEnabled(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	/*
+	 * Off is anybody's who reaches this. Back on, for a skill that is off,
+	 * is the window's own (ADR 0009, decision 11): a skill is instructions
+	 * loaded into the assistant's turns, and its person switched this one
+	 * off.
+	 */
+	s.switching.Lock()
+	defer s.switching.Unlock()
+
+	if body.On && !s.mayWiden(r) && s.skillIsOff(r.PathValue("name")) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
 	if err := s.brain.SetSkillEnabled(r.PathValue("name"), body.On); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 
@@ -104,6 +119,12 @@ func (s *Server) handleSkillEnabled(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ok(w, map[string]any{"name": r.PathValue("name"), "on": body.On})
+}
+
+// skillIsOff is whether a skill is among those switched off, by the name
+// the list keeps.
+func (s *Server) skillIsOff(name string) bool {
+	return skills.Disabled(s.brain.Root)[name]
 }
 
 func (s *Server) handleSkillFolders(w http.ResponseWriter, r *http.Request) {

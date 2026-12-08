@@ -168,7 +168,12 @@
 
             if (!res.ok) {
                 const body = await res.json().catch(() => ({}));
-                say(body.error ? T('task.failedWhy', { why: body.error }) : T('task.failed'));
+
+                // A suspended one put back works again: the window's own,
+                // said in the page's language (desk.js).
+                const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, body) : '';
+
+                say(refused || (body.error ? T('task.failedWhy', { why: body.error }) : T('task.failed')));
                 return;
             }
 

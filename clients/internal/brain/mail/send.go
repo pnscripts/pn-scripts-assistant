@@ -3,6 +3,8 @@ package mail
 import (
 	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"mime"
@@ -27,6 +29,24 @@ import (
 
 // Send delivers one message and returns what was sent.
 func Send(a Account, to []string, subject, body string) (string, error) {
+	return SendWith(a, to, subject, body, nil)
+}
+
+// Attachment is a file that goes with a message.
+type Attachment struct {
+	Name string
+	// Type is its media type ("application/pdf"); empty is plain bytes.
+	Type string
+	Data []byte
+}
+
+// MostAttached is the most all the files of one message may weigh together:
+// many mail servers refuse a message of more than 20 MB, and base64 makes
+// every file a third larger on the way.
+const MostAttached = 14 << 20
+
+// SendWith delivers one message with its files, and returns what was sent.
+func SendWith(a Account, to []string, subject, body string, files []Attachment) (string, error) {
 	if !a.Configured() {
 		return "", errNotSetUp
 	}
@@ -58,13 +78,34 @@ func Send(a Account, to []string, subject, body string) (string, error) {
 		port = 587
 	}
 
-	message := compose(from, to, subject, body)
+	total := 0
+	for _, f := range files {
+		total += len(f.Data)
+	}
 
-	if err := deliver(host, port, a.User, a.Password, from, to, []byte(message)); err != nil {
+	if total > MostAttached {
+		return "", fmt.Errorf("the attached files weigh %d MB together, more than the %d MB a message can carry",
+			(total+(1<<20)-1)>>20, MostAttached>>20)
+	}
+
+	message := composeWith(from, to, subject, body, files)
+
+	if err := deliver(host, port, a.User, a.Password, from, to, []byte(message), a.Roots); err != nil {
 		return "", err
 	}
 
-	return fmt.Sprintf("Sent to %s: %s", strings.Join(to, ", "), subject), nil
+	said := fmt.Sprintf("Sent to %s: %s", strings.Join(to, ", "), subject)
+
+	if len(files) > 0 {
+		names := make([]string, len(files))
+		for i, f := range files {
+			names[i] = f.Name
+		}
+
+		said += " (attached: " + strings.Join(names, ", ") + ")"
+	}
+
+	return said, nil
 }
 
 /*
@@ -98,6 +139,13 @@ func sendingHost(a Account) (string, error) {
 // owner of this brain writes in Bulgarian, so that is the ordinary case here
 // rather than the exception.
 func compose(from string, to []string, subject, body string) string {
+	return composeWith(from, to, subject, body, nil)
+}
+
+// composeWith is compose with files: multipart/mixed, the text first and
+// each file after it in base64, its name said the way RFC 2231 says names
+// in any alphabet.
+func composeWith(from string, to []string, subject, body string, files []Attachment) string {
 	var b strings.Builder
 
 	b.WriteString("From: " + from + "\r\n")
@@ -106,7 +154,16 @@ func compose(from string, to []string, subject, body string) string {
 	b.WriteString("Date: " + time.Now().Format(time.RFC1123Z) + "\r\n")
 	b.WriteString("Message-ID: " + messageID(from) + "\r\n")
 	b.WriteString("MIME-Version: 1.0\r\n")
-	b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
+
+	boundary := ""
+	if len(files) > 0 {
+		random := make([]byte, 12)
+		_, _ = rand.Read(random)
+		boundary = "pn-" + hex.EncodeToString(random)
+		b.WriteString(`Content-Type: multipart/mixed; boundary="` + boundary + `"` + "\r\n")
+	} else {
+		b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
+	}
 
 	/*
 	 * Marked as written with an AI, in the headers rather than the words.
@@ -120,7 +177,53 @@ func compose(from string, to []string, subject, body string) string {
 	b.WriteString("\r\n")
 
 	// Lone newlines are not legal line endings in a message.
-	b.WriteString(strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n"))
+	text := strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n")
+
+	if boundary == "" {
+		b.WriteString(text)
+
+		return b.String()
+	}
+
+	b.WriteString("--" + boundary + "\r\n")
+	b.WriteString("Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n")
+	b.WriteString(text + "\r\n")
+
+	for _, f := range files {
+		kind := f.Type
+		// message/* and multipart/* may not travel in base64 (RFC 2046):
+		// such a file goes as plain bytes.
+		if base, _, err := mime.ParseMediaType(kind); err != nil || kind == "" || strings.ContainsAny(kind, "\r\n") ||
+			strings.HasPrefix(base, "message/") || strings.HasPrefix(base, "multipart/") {
+			kind = "application/octet-stream"
+		}
+
+		name := strings.Map(func(r rune) rune {
+			if r < 0x20 || r == 0x7f || r == '/' || r == '\\' {
+				return -1
+			}
+
+			return r
+		}, f.Name)
+		if name == "" {
+			name = "file"
+		}
+
+		b.WriteString("--" + boundary + "\r\n")
+		b.WriteString("Content-Type: " + mime.FormatMediaType(kind, map[string]string{"name": name}) + "\r\n")
+		b.WriteString("Content-Disposition: " + mime.FormatMediaType("attachment", map[string]string{"filename": name}) + "\r\n")
+		b.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
+
+		encoded := base64.StdEncoding.EncodeToString(f.Data)
+		for len(encoded) > 76 {
+			b.WriteString(encoded[:76] + "\r\n")
+			encoded = encoded[76:]
+		}
+
+		b.WriteString(encoded + "\r\n")
+	}
+
+	b.WriteString("--" + boundary + "--\r\n")
 
 	return b.String()
 }
@@ -170,7 +273,7 @@ var (
  * network in plain text, and no message is worth that. On 465, which is TLS
  * from the first byte, it connects encrypted to begin with.
  */
-func deliver(host string, port int, user, password, from string, to []string, message []byte) error {
+func deliver(host string, port int, user, password, from string, to []string, message []byte, roots *x509.CertPool) error {
 	address := net.JoinHostPort(host, strconv.Itoa(port))
 	auth := smtp.PlainAuth("", user, password, host)
 
@@ -188,7 +291,7 @@ func deliver(host string, port int, user, password, from string, to []string, me
 	}
 
 	if port == 465 {
-		conn = tls.Client(conn, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})
+		conn = tls.Client(conn, tlsFor(host, roots))
 	}
 
 	client, err := smtp.NewClient(conn, host)
@@ -207,9 +310,7 @@ func deliver(host string, port int, user, password, from string, to []string, me
 				"and the message would cross the network in the clear", address)
 		}
 
-		if err := client.StartTLS(&tls.Config{
-			ServerName: host, MinVersion: tls.VersionTLS12,
-		}); err != nil {
+		if err := client.StartTLS(tlsFor(host, roots)); err != nil {
 			return fmt.Errorf("encrypting the connection to %s: %w", address, err)
 		}
 	}

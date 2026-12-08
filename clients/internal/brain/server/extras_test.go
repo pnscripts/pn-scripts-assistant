@@ -175,7 +175,7 @@ func TestNoToolSwitchesAGroupOn(t *testing.T) {
 	for _, tool := range b.Agent.Registry.Callable() {
 		text := strings.ToLower(tool.Name() + " " + tool.Description() + " " + string(tool.Parameters()))
 
-		for _, word := range []string{"more tools", "brain_extras", "group of tools", "/api/extras"} {
+		for _, word := range []string{"more tools", "brain_extras", "group of tools", "/api/extras", "brain_profiles", "/api/profiles"} {
 			if strings.Contains(text, word) {
 				t.Errorf("%s speaks of %q: switching groups is not the model's to do", tool.Name(), word)
 			}

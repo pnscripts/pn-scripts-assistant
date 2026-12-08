@@ -274,7 +274,11 @@
 
         const answer = await res.json().catch(() => ({}));
 
-        if (!res.ok) throw new Error(answer.error || T('org.failed'));
+        // A suspended specialist goes back to work in the window only:
+        // said in the page's language (desk.js).
+        const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, answer) : '';
+
+        if (!res.ok) throw new Error(refused || answer.error || T('org.failed'));
 
         return answer;
     }
@@ -817,7 +821,11 @@
             const body = await res.json();
 
             if (!res.ok) {
-                said.textContent = body.error || T('org.couldNotHire');
+                // A change that lets somebody already here do more is the
+                // window's own: said in the page's language (desk.js).
+                const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, body) : '';
+
+                said.textContent = refused || body.error || T('org.couldNotHire');
 
                 return;
             }

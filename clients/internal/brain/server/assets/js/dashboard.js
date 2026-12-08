@@ -123,19 +123,16 @@
     const navItems = Array.from(document.querySelectorAll('.nav-item'));
 
     /*
-     * The memory map is not a view of its own.
-     *
-     * It has a panel on the command centre, and asking for it enlarges that
-     * panel in place rather than moving to a different screen. Moving it would
-     * mean either a second canvas drawing the same graph twice, or picking the
-     * canvas up and putting it down somewhere else — and a canvas that has been
-     * re-parented has to be measured and redrawn from nothing. Growing the card
-     * it already lives in avoids both.
+     * Memory is its own screen (interface 2.0, step 3). The memory map card
+     * stays where it is on the command centre; asking for "memory" no
+     * longer grows it in place.
      */
     const dash = document.querySelector('.dash');
 
     function show(name) {
-        const focusMap = name === 'memory';
+        // "See the memory map" grows the map in place, as it always did;
+        // Memory itself is a screen of its own (memory.js).
+        const focusMap = name === 'memory-map';
         const view = focusMap ? 'console' : name;
 
         if (dash) {
@@ -150,7 +147,13 @@
 
         for (const item of navItems) {
             item.classList.toggle('is-active', item.dataset.view === name);
+
+            if (item.dataset.view === name) item.setAttribute('aria-current', 'page');
+            else item.removeAttribute('aria-current');
         }
+
+        // The phone's tabs, the title and the shell (shell.js).
+        if (window.pnShell) window.pnShell.shown(name, view);
 
         // A canvas in a hidden card has no size, and gets none back on its own
         // when the card returns. Measuring it again here is what stops the
@@ -205,8 +208,18 @@
      * in the rail down the side.
      */
     for (const button of document.querySelectorAll('button[data-view]:not(.nav-item)')) {
-        button.addEventListener('click', () => show(button.dataset.view));
+        button.addEventListener('click', () => {
+            // Through the place's own entry when it has one (the phone's
+            // tabs, the profiles chip): the scripts that load a view listen
+            // for a press on its entry.
+            const item = document.querySelector(`.nav-item[data-view="${button.dataset.view}"]`);
+
+            if (item) item.click();
+            else show(button.dataset.view);
+        });
     }
+
+    window.pnShow = show;
 
     const bell = el('bell');
 
@@ -641,6 +654,9 @@
     };
 
     function renderStatus(status) {
+        // The shell's own lines read the same answer (shell.js): no second poll.
+        window.dispatchEvent(new CustomEvent('pn-status', { detail: status }));
+
         const memory = status.memory || {};
         const storage = status.storage || {};
         const waiting = memory.pending_lessons ?? 0;
