@@ -254,6 +254,18 @@ func (s *Server) handleUseCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	/*
+	 * Which brain is opened next decides every setting, rule and standing
+	 * answer at once: an older copy, or a folder somebody prepared, would
+	 * bring back what was since switched off or taken back. The window's
+	 * whole (ADR 0009, decision 11).
+	 */
+	if !s.mayWiden(r) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
 	if err := copies.Use(body.Path); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 

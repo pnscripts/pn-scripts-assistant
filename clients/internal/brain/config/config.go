@@ -18,6 +18,7 @@ import (
 	"pn-scripts-assistant/internal/brain/profiles"
 	"pn-scripts-assistant/internal/brain/quiethours"
 	"pn-scripts-assistant/internal/brain/vault"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -613,6 +614,65 @@ func intText(n int) string {
  */
 func (c Config) Asking() string { return c.Freedom }
 
+/*
+ * oneLine is the settings with every line break in a value made a space.
+ *
+ * The file is a key and a value a line, and the last line of a key is the
+ * one that is read. A value that carried a line break therefore wrote
+ * settings of its own: the name of a thing switched off, sent as
+ * "x\nBRAIN_FREEDOM=everything", set the assistant to act freely at its
+ * next start, through a post that only switched something off (review of
+ * ADR 0009, decision 11). Every text value, and every one in a list or a
+ * table, by its kind, so a setting added later is covered without anybody
+ * remembering.
+ */
+func (c Config) oneLine() Config {
+	flat := strings.NewReplacer("\r", " ", "\n", " ")
+
+	v := reflect.ValueOf(&c).Elem()
+
+	for i := 0; i < v.NumField(); i++ {
+		field := v.Field(i)
+
+		if !field.CanSet() {
+			continue
+		}
+
+		switch field.Kind() {
+		case reflect.String:
+			field.SetString(flat.Replace(field.String()))
+
+		case reflect.Slice:
+			if field.Type().Elem().Kind() != reflect.String || field.IsNil() {
+				continue
+			}
+
+			// A new list: the one given is somebody else's too.
+			out := reflect.MakeSlice(field.Type(), field.Len(), field.Len())
+			for j := 0; j < field.Len(); j++ {
+				out.Index(j).SetString(flat.Replace(field.Index(j).String()))
+			}
+
+			field.Set(out)
+
+		case reflect.Map:
+			if field.Type().Key().Kind() != reflect.String || field.Type().Elem().Kind() != reflect.String || field.IsNil() {
+				continue
+			}
+
+			out := reflect.MakeMapWithSize(field.Type(), field.Len())
+			for _, key := range field.MapKeys() {
+				out.SetMapIndex(reflect.ValueOf(flat.Replace(key.String())).Convert(field.Type().Key()),
+					reflect.ValueOf(flat.Replace(field.MapIndex(key).String())).Convert(field.Type().Elem()))
+			}
+
+			field.Set(out)
+		}
+	}
+
+	return c
+}
+
 // boolText writes a setting the way the file reads it back.
 func boolText(on bool) string {
 	if on {
@@ -1124,6 +1184,9 @@ func LoadFrom(path string) (Config, error) {
 // credential sitting on a disk that is designed to be carried around.
 func (c Config) Save(root string) error {
 	path := filepath.Join(root, FileName)
+
+	// One line per setting, whatever a value holds (oneLine).
+	c = c.oneLine()
 
 	var b strings.Builder
 

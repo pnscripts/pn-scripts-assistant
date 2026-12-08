@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/config"
@@ -123,6 +124,14 @@ func (s *Server) handleEnvironmentOff(w http.ResponseWriter, r *http.Request) {
 
 	if id == "" {
 		fail(w, http.StatusBadRequest, "say which one")
+
+		return
+	}
+
+	// A name, not a list and not lines: the settings file keeps these on
+	// one line with commas between them.
+	if strings.ContainsFunc(id, func(r rune) bool { return r == ',' || unicode.IsControl(r) }) {
+		fail(w, http.StatusBadRequest, "that is not the name of one thing")
 
 		return
 	}

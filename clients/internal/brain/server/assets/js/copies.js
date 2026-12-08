@@ -79,7 +79,11 @@ async function send(where, body) {
 
     const data = await res.json().catch(() => ({}));
 
-    if (!res.ok) throw new Error(data.error || T('sys.failed', { status: res.status }));
+    // Which brain is opened next is chosen in the window only: said in
+    // the page's language (desk.js).
+    const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, data) : '';
+
+    if (!res.ok) throw new Error(refused || data.error || T('sys.failed', { status: res.status }));
 
     return data;
 }

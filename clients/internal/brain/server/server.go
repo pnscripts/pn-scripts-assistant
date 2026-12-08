@@ -1009,6 +1009,19 @@ func (s *Server) handleDecision(w http.ResponseWriter, r *http.Request) {
 
 			return
 		}
+
+		/*
+		 * A hire on a card is the same yes as the button that confirms
+		 * one (handleConfirmHire): it takes somebody new on for good,
+		 * with tools of their own, so it is approved in the window (ADR
+		 * 0009, decision 11). Rejecting it takes nobody on, and stays a
+		 * device's.
+		 */
+		if waiting != nil && waiting.Tool == "confirm_hire" && decision != "deny" && decision != "reject" {
+			s.windowWidens(w, r)
+
+			return
+		}
 	}
 
 	/*

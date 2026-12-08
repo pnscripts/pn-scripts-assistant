@@ -173,18 +173,19 @@ func (s *Server) ruleOf(w http.ResponseWriter, r *http.Request) (rules.Rule, boo
 }
 
 func (s *Server) handleRuleChange(w http.ResponseWriter, r *http.Request) {
-	// Looked at and written under one lock (Server.switching).
+	var body ruleBody
+
+	if !decodeUpTo(w, r, &body, 1<<14) {
+		return
+	}
+
+	// Looked at and written under one lock (Server.switching), taken
+	// after the body is read: a slow post holds nobody else's switch.
 	s.switching.Lock()
 	defer s.switching.Unlock()
 
 	rule, found := s.ruleOf(w, r)
 	if !found {
-		return
-	}
-
-	var body ruleBody
-
-	if !decodeUpTo(w, r, &body, 1<<14) {
 		return
 	}
 
@@ -220,21 +221,22 @@ func (s *Server) handleRuleChange(w http.ResponseWriter, r *http.Request) {
  * decision, so what is kept is exactly what they were looking at.
  */
 func (s *Server) handleRuleDecide(w http.ResponseWriter, r *http.Request) {
-	// Looked at and written under one lock (Server.switching).
-	s.switching.Lock()
-	defer s.switching.Unlock()
-
-	rule, found := s.ruleOf(w, r)
-	if !found {
-		return
-	}
-
 	var body struct {
 		Keep bool `json:"keep"`
 		ruleBody
 	}
 
 	if !decodeUpTo(w, r, &body, 1<<14) {
+		return
+	}
+
+	// Looked at and written under one lock (Server.switching), taken
+	// after the body is read: a slow post holds nobody else's switch.
+	s.switching.Lock()
+	defer s.switching.Unlock()
+
+	rule, found := s.ruleOf(w, r)
+	if !found {
 		return
 	}
 
@@ -285,20 +287,21 @@ func limits(rule rules.Rule) bool {
 }
 
 func (s *Server) handleRuleSwitch(w http.ResponseWriter, r *http.Request) {
-	// Looked at and written under one lock (Server.switching).
-	s.switching.Lock()
-	defer s.switching.Unlock()
-
-	rule, found := s.ruleOf(w, r)
-	if !found {
-		return
-	}
-
 	var body struct {
 		On bool `json:"on"`
 	}
 
 	if !decodeUpTo(w, r, &body, 1<<10) {
+		return
+	}
+
+	// Looked at and written under one lock (Server.switching), taken
+	// after the body is read: a slow post holds nobody else's switch.
+	s.switching.Lock()
+	defer s.switching.Unlock()
+
+	rule, found := s.ruleOf(w, r)
+	if !found {
 		return
 	}
 
@@ -321,7 +324,8 @@ func (s *Server) handleRuleSwitch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRuleRemove(w http.ResponseWriter, r *http.Request) {
-	// Looked at and written under one lock (Server.switching).
+	// Looked at and written under one lock (Server.switching), taken
+	// after the body is read: a slow post holds nobody else's switch.
 	s.switching.Lock()
 	defer s.switching.Unlock()
 

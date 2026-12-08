@@ -270,11 +270,8 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
      (the program then asks a public server once a day, nobody asked, as
      `look-online` does).
    - `/api/organisation/agents/{name}/state`: suspended and retired are
-     taken; `active` for one that is not working is refused. The two ways
-     round it are refused with it: `POST /api/team/{name}/reset` and
-     `DELETE /api/organisation/agents/{name}` for a specialist that
-     shipped with the program and is suspended or retired now (its file
-     is removed, and what shipped is active). Removing a hire stays open.
+     taken; `active` for one that is not working, or for a hire for one
+     task (it would outlive the task), is refused.
    - `/api/settings/skills/{name}`: off is taken; on, for a skill that is
      off, is refused.
    - `/api/rules/{id}`, `/switch` and `DELETE`: a rule that is kept,
@@ -286,20 +283,57 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
      an „винаги“ rule, a proposal or a rule that is off, as before.
    - `POST /api/organisation/agents` for somebody already here (it is
      written straight away): refused whole when it lets them do more
-     (`widensAgent`): back to work from suspended or retired, a tool their
-     list did not hold, something taken out of what is never theirs to do,
-     a capability more. Names are compared letter for letter, as
-     `tools.Listed` matches them, so a never rewritten in other letters is
-     a never taken out. The same lists sent back, a tool fewer, a never
-     more, suspending, and the title, brief, job and model, as before.
-     Somebody new is a proposal as before; anybody may make and decline
-     one.
+     (`Server.widensAgent`), judged as what they may use is worked out
+     when they are given work (`team.Settle`: their own lists and their
+     seat's), not by the fields the post names. Back to work from
+     suspended or retired; a hire for one task made permanent; a tool
+     more (no limit where there was one, or a tool the settled list did
+     not hold); something gone from what is never theirs to do, their own
+     or their seat's, so a seat or a job changed is read by what comes of
+     it. Names are compared letter for letter, as `tools.Listed` matches
+     them, so a never rewritten in other letters is a never taken out.
+     The same lists sent back, a tool fewer, no tools at all
+     (`["none"]`), a never more, suspending, and the title, brief and
+     model, as before. Somebody new is a proposal as before; anybody may
+     make and decline one.
+   - `POST /api/team/{name}/reset` and `DELETE
+     /api/organisation/agents/{name}` for a specialist that shipped: its
+     file is removed and what shipped takes its place, so they are
+     refused when what shipped may do more than what is there now
+     (`resetWidens`): a suspended one, or one whose tools the window
+     narrowed. Removing a hire stays open.
    - `POST /api/organisation/hire/{id}/confirm`: the yes that takes
      somebody new on, with tools of their own, is refused; the proposal is
-     not spent by the refusal and the window confirms it.
+     not spent by the refusal and the window confirms it. The same yes on
+     a card (`confirm_hire` under `/api/approvals/`) had the window's key
+     from this computer already; a device elsewhere rejects it and no
+     longer approves it (`handleDecision`). This is the one card a device
+     does not approve "this once": what it gives is not once.
+   - `POST /api/organisation/units` and `/units/{name}/reset`: refused
+     whole. A seat's tools and nevers hold for whoever sits in it, and a
+     unit is one document with no cheap reading of less and more; with the
+     resources policy this is the second place where narrowing from a
+     device is not possible.
+   - `POST /api/copies/use`: refused whole. Which brain is opened next
+     decides every setting, rule and standing answer at once.
    The switches kept outside the settings file (a skill, a specialist, a
-   rule) are looked at and written under one lock (`Server.switching`),
-   for the reason the protection has one, below.
+   rule) are looked at and written under one lock (`Server.switching`,
+   taken after the body is read), for the reason the protection has one,
+   below.
+   One thing under all of this, found by the review of this decision.
+   The settings file and a specialist's file are read back a line at a
+   time, and both were written with whatever a value held. A line break
+   in a text field therefore wrote lines of its own: the name of a thing
+   switched off, sent as `x\nBRAIN_FREEDOM=everything`, set the assistant
+   to act freely at its next start through a post that only switched
+   something off; a persona that ended in `\nstate: active` put a
+   suspended specialist back to work; a title with a line of dashes cut
+   the header short, tools and nevers lost with it. Both writers now put
+   every value on one line (`Config.oneLine`, by the kind of each field,
+   so a setting added later is covered; `team.Save` with `flat`), a name
+   in a specialist's list is one word, and `/api/environment/off` takes
+   the name of one thing (no comma, no control character). What is read
+   back is what was judged.
    Three things of decision 10, put right by the same review:
    - **The lock on the protection.** `/api/protection` read what was in
      force, judged the post and saved it in three steps. A device that
@@ -330,16 +364,17 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
      device, and says a refusal beside the capability that was pressed,
      kept by its name because any click on that screen draws the list
      again.
-   Looked at by the same review and left as they were, with why. None of
-   them is a switch back on or a limit lowered; each does something or
-   sets something up, and what the assistant then does is still asked as
-   its tools ask. They are listed so the next decision has the list:
+   Looked at by the same review and left as they were, with why. Each
+   does something or sets something up, and what the assistant then does
+   is still asked as its tools ask; none was found to switch back on or
+   lower a limit a person set, with one weak spot said plainly: a skill
+   that is off can be written again under another name (`/api/skills`).
+   They are listed so the next decision has the list:
    - open to a program here without the key and to a device with every
      right: a new skill and the skill folders (`/api/skills`,
-     `/api/settings/skill-folders`), proposing a hire, the units and
-     bringing in a classification (`/api/organisation/hire`, `/units`,
-     `/import`), a specialist's model (`/api/team/{name}`), goals and
-     work on one,
+     `/api/settings/skill-folders`), proposing a hire and bringing in a
+     classification (`/api/organisation/hire`, `/import`), a specialist's
+     model (`/api/team/{name}`), goals and work on one,
      tasks and resuming a parked one, the places it learns from, where
      copies go, model keys and which model answers, installing a part or
      software, starting a project, the mailbox and calendar servers, the

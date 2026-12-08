@@ -54,14 +54,24 @@ whenever something visible changed.
   version, a suspended specialist, a skill that is off, and switching
   off, changing or removing a rule that stops an action or asks first.
   The same for what a specialist may use (a tool more, something taken
-  out of what is never theirs to do) and for confirming a hire.
-  Switching these off, narrowing them, and writing a new rule, stay open
-  to a paired device as before. A paired device may still tighten which files are
+  out of what is never theirs to do, a change of seat that does either,
+  putting one you narrowed back to what it shipped as), for confirming a
+  hire by its button or on a card, for the seats of the organisation, and
+  for choosing which copy of the memory is opened next. Switching these
+  off, narrowing them, and writing a new rule, stay open to a paired
+  device as before. A paired device may still tighten which files are
   asked about, and can no longer put back an exception you took away at
   the same moment. When something is refused on a paired device the page
   now says so in its own words, in English and Bulgarian: not from this
   device, given in the window at the computer, and what you can still do
   from there (ADR 0009).
+- **Safety: a line break in a setting no longer writes a setting.** The
+  settings file and a specialist's file are read a line at a time, and a
+  value that carried a line break wrote lines of its own: a program on
+  this computer, or a paired device, could set the assistant to act
+  without asking at its next start by switching off a thing with such a
+  name, or put a suspended specialist back to work through its
+  description. Every value is written on one line now (ADR 0009).
 - **Fix: asking more from a paired device.** With the setting written by
   hand in other letters in the settings file (`Everything`), a paired
   device was refused when it chose to be asked more.

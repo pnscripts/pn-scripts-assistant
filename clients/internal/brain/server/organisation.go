@@ -573,7 +573,7 @@ func (s *Server) handleHire(w http.ResponseWriter, r *http.Request) {
 
 	// What somebody already here may use is widened in the window only;
 	// the whole post is refused, so nothing of it is half written.
-	if widensAgent(before, agent) && !s.mayWiden(r) {
+	if s.widensAgent(before, agent) && !s.mayWiden(r) {
 		s.windowWidens(w, r)
 
 		return
@@ -592,27 +592,49 @@ func (s *Server) handleHire(w http.ResponseWriter, r *http.Request) {
 
 /*
  * widensAgent is whether a change to somebody already on the organisation
- * lets them do more than before (ADR 0009, decision 11): put back to work
- * from suspended or retired; a tool named that their list did not hold (a
- * list is a narrowing: without one every tool is theirs, so naming a list
- * for the first time only narrows); something taken out of what is never
- * theirs to do; a capability more. Names are compared letter for letter,
- * as tools.Listed matches them when the lists are used: a never written in
- * other letters matches no tool, so it is a never taken out, and a tool in
- * other letters is a name the list did not hold. The title, the brief, the
- * job, the model and the manner change what they are told, not what they
- * may use.
+ * lets them do more than before (ADR 0009, decision 11), judged as what
+ * they may use is worked out when they are given work (team.Settle), not
+ * by the fields a post names: their own lists and their seat's count
+ * alike, so a seat changed, a job changed or a list named for the first
+ * time is read by what comes of it.
+ *
+ *   - back to work from suspended or retired, or a hire for one task made
+ *     permanent (it outlives the task it was taken on for);
+ *   - a tool more: no limit where there was one, or a tool the settled
+ *     list did not hold. No tools at all (team.NoTools) settles to an
+ *     empty list, the narrowest there is;
+ *   - something gone from what is never theirs to do, their own or their
+ *     seat's.
+ *
+ * Names are compared letter for letter, as tools.Listed matches them when
+ * the lists are used: a never rewritten in other letters matches no tool,
+ * so it is a never taken out. The title, the brief, the model and the
+ * manner change what they are told, not what they may use.
  */
-func widensAgent(before, after team.Agent) bool {
+func (s *Server) widensAgent(before, after team.Agent) bool {
 	if !before.Working() && after.Working() {
 		return true
 	}
 
-	if len(before.Tools) > 0 && (len(after.Tools) == 0 || adds(before.Tools, after.Tools)) {
+	if before.State == team.Temporary && after.State != team.Temporary && after.Working() {
 		return true
 	}
 
-	return adds(after.Never, before.Never) || adds(before.Can, after.Can)
+	chart := org.Chart(s.brain.Root)
+
+	var box team.Toolbox
+	if s.brain.Agent != nil && s.brain.Agent.Registry != nil {
+		box = s.brain.Agent.Registry
+	}
+
+	was := team.Settle(before, chart, s.brain.DB, box)
+	is := team.Settle(after, chart, s.brain.DB, box)
+
+	if was.Narrowed && (!is.Narrowed || adds(was.Tools, is.Tools)) {
+		return true
+	}
+
+	return adds(is.Never, was.Never)
 }
 
 // describeJob is a job's own description, used as an agent's when nobody wrote
@@ -671,16 +693,17 @@ func (s *Server) handleAgentState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Back to work is the window's own (decision 11); suspending and
-	// retiring only take away, and one state for another of the same
-	// kind changes nothing that matters here.
-	if state == team.Active && !agent.Working() && !s.mayWiden(r) {
+	// Back to work, and a hire for one task made permanent, are the
+	// window's own (widensAgent); suspending and retiring only take away.
+	before := agent
+
+	agent.State = state
+
+	if s.widensAgent(before, agent) && !s.mayWiden(r) {
 		s.windowWidens(w, r)
 
 		return
 	}
-
-	agent.State = state
 
 	// A hire for one task made permanent by being activated is no longer
 	// that task's to let go.
@@ -723,7 +746,7 @@ func (s *Server) handleRetire(w http.ResponseWriter, r *http.Request) {
 	s.switching.Lock()
 	defer s.switching.Unlock()
 
-	if s.resetWakes(name) && !s.mayWiden(r) {
+	if s.resetWidens(name) && !s.mayWiden(r) {
 		s.windowWidens(w, r)
 
 		return
@@ -741,29 +764,44 @@ func (s *Server) handleRetire(w http.ResponseWriter, r *http.Request) {
 }
 
 /*
- * resetWakes is whether putting an agent back to what it shipped as would
- * put it back to work: a built-in one that is suspended or retired now
- * (its file is removed, and what shipped is active). That is the window's
- * own, as activating it is (ADR 0009, decision 11). Removing a hire, and
- * resetting one that works, take nothing back on.
+ * resetWidens is whether putting an agent back to what it shipped as would
+ * let it do more than now (ADR 0009, decision 11): the file of one that
+ * shipped is removed and what shipped takes its place, working, with the
+ * tools it shipped with. So a suspended one is back at work, and one the
+ * window narrowed has its tools back and its nevers gone (widensAgent
+ * judges it). Removing a hire, and resetting one that is as it shipped or
+ * wider, take nothing back on.
  */
-func (s *Server) resetWakes(name string) bool {
+func (s *Server) resetWidens(name string) bool {
 	team.Forget()
 
 	agent, found := team.Find(team.Roster(s.brain.Root), name)
-	if !found || agent.Working() {
+	if !found {
 		return false
 	}
 
 	// One that shipped: the roster marks a changed one as not built in,
 	// so the name is looked up in what ships.
-	_, shipped := team.Find(team.BuiltIn(), name)
+	shipped, ships := team.Find(team.BuiltIn(), name)
 
-	return shipped
+	return ships && s.widensAgent(agent, shipped)
 }
 
 // handleSaveUnit writes one part of the organisation.
 func (s *Server) handleSaveUnit(w http.ResponseWriter, r *http.Request) {
+	/*
+	 * A seat's tools and what is never its holder's to do hold for whoever
+	 * sits in it (team.Settle), and a unit is one document of seats with no
+	 * cheap reading of less and more: the window's whole (ADR 0009,
+	 * decision 11), as the resources policy is. Reading the chart stays
+	 * open.
+	 */
+	if !s.mayWiden(r) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
 	var unit org.Unit
 
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<17)).Decode(&unit); err != nil {
@@ -785,6 +823,14 @@ func (s *Server) handleSaveUnit(w http.ResponseWriter, r *http.Request) {
 
 // handleResetUnit puts a built-in part of the organisation back.
 func (s *Server) handleResetUnit(w http.ResponseWriter, r *http.Request) {
+	// What shipped may hold fewer nevers than what its person wrote: the
+	// window's, as saving a unit is.
+	if !s.mayWiden(r) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
 	name := strings.ToLower(strings.TrimSpace(r.PathValue("name")))
 
 	if err := org.Reset(s.brain.Root, name); err != nil {
