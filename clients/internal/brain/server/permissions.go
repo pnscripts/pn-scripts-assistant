@@ -196,7 +196,7 @@ func (s *Server) handleDecide(w http.ResponseWriter, r *http.Request) {
 
 		switch {
 		case errors.Is(err, permits.ErrWidens):
-			notTheWindow(w)
+			s.windowWidens(w, r)
 		case err != nil:
 			fail(w, http.StatusBadRequest, err.Error())
 		default:
@@ -276,7 +276,7 @@ func (s *Server) handleLookOnline(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if errors.Is(err, brain.ErrWidensFreedom) {
-		notTheWindow(w)
+		s.windowWidens(w, r)
 
 		return
 	}
@@ -312,7 +312,7 @@ func (s *Server) handleFreedom(w http.ResponseWriter, r *http.Request) {
 
 	level, err := use(body.Level)
 	if errors.Is(err, brain.ErrWidensFreedom) {
-		notTheWindow(w)
+		s.windowWidens(w, r)
 
 		return
 	}

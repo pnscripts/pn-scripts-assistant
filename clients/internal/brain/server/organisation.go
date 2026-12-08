@@ -627,6 +627,15 @@ func (s *Server) handleAgentState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Back to work is the window's own (decision 11); suspending and
+	// retiring only take away, and one state for another of the same
+	// kind changes nothing that matters here.
+	if state == team.Active && !agent.Working() && !s.mayWiden(r) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
 	agent.State = state
 
 	// A hire for one task made permanent by being activated is no longer
@@ -667,6 +676,12 @@ func (s *Server) handleMemories(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleRetire(w http.ResponseWriter, r *http.Request) {
 	name := strings.ToLower(strings.TrimSpace(r.PathValue("name")))
 
+	if s.resetWakes(name) && !s.mayWiden(r) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
 	if err := team.Reset(s.brain.Root, name); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 
@@ -676,6 +691,28 @@ func (s *Server) handleRetire(w http.ResponseWriter, r *http.Request) {
 	team.Forget()
 
 	ok(w, map[string]any{"gone": name})
+}
+
+/*
+ * resetWakes is whether putting an agent back to what it shipped as would
+ * put it back to work: a built-in one that is suspended or retired now
+ * (its file is removed, and what shipped is active). That is the window's
+ * own, as activating it is (ADR 0009, decision 11). Removing a hire, and
+ * resetting one that works, take nothing back on.
+ */
+func (s *Server) resetWakes(name string) bool {
+	team.Forget()
+
+	agent, found := team.Find(team.Roster(s.brain.Root), name)
+	if !found || agent.Working() {
+		return false
+	}
+
+	// One that shipped: the roster marks a changed one as not built in,
+	// so the name is looked up in what ships.
+	_, shipped := team.Find(team.BuiltIn(), name)
+
+	return shipped
 }
 
 // handleSaveUnit writes one part of the organisation.

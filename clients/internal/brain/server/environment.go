@@ -3,10 +3,12 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/environs"
 )
@@ -125,9 +127,21 @@ func (s *Server) handleEnvironmentOff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	/*
+	 * Off is anybody's who reaches this: it only takes away. Back on is
+	 * the window's own (ADR 0009, decision 11): what a person switched off
+	 * here is a tool the assistant no longer has, or a part of the machine
+	 * it no longer uses, and before this any program on this computer, and
+	 * a device paired with every right, put it back with one post. Looked
+	 * at under the lock the change is made under, by the name as the list
+	 * is read (letters of either case, spaces around it), so no other
+	 * spelling of a name that is off passes as "nothing to switch on".
+	 */
+	window := s.mayWiden(r)
+
 	// A new list, made under the brain's lock (1.6.0): the old one is the
 	// settings in use until the save succeeds.
-	cfg, err := s.brain.ChangeConfig(func(cfg *config.Config) {
+	cfg, err := s.brain.ChangeConfigChecked(func(cfg *config.Config) error {
 		kept := make([]string, 0, len(cfg.TurnedOff)+1)
 
 		for _, each := range cfg.TurnedOff {
@@ -138,10 +152,20 @@ func (s *Server) handleEnvironmentOff(w http.ResponseWriter, r *http.Request) {
 
 		if body.Off {
 			kept = append(kept, id)
+		} else if !window && len(kept) != len(cfg.TurnedOff) {
+			return brain.ErrWidensFreedom
 		}
 
 		cfg.TurnedOff = kept
+
+		return nil
 	})
+	if errors.Is(err, brain.ErrWidensFreedom) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "that could not be saved: "+err.Error())
 

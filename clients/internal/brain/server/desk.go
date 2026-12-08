@@ -399,6 +399,32 @@ func notTheWindow(w http.ResponseWriter) {
 	})
 }
 
+/*
+ * windowWidens is the refusal for a change that lets the assistant do more
+ * (or puts back on what a person switched off), made by anybody but its
+ * window. A program on this computer gets the window's refusal as it is.
+ * A device elsewhere gets the same word, so every page that knows it says
+ * something true, and "from": "elsewhere" beside it, so a page can say the
+ * device's own sentence: not from here, and what is still its to do
+ * (desk.js, pnDesk.refusedSaying).
+ */
+func (s *Server) windowWidens(w http.ResponseWriter, r *http.Request) {
+	if s.whoIsAsking(r).Here {
+		notTheWindow(w)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusForbidden)
+	json.NewEncoder(w).Encode(map[string]string{
+		"error": "That lets the assistant do more, so it is given in its own window, at the computer. " +
+			"From this device you can stop it, take a yes back, and make it ask more.",
+		"desk": "not the window",
+		"from": "elsewhere",
+	})
+}
+
 // atTheComputer is the refusal a device elsewhere gets for a card another
 // program asked for, with a word the page says in its own language beside
 // the English (desk.js pnDesk.atTheComputer).

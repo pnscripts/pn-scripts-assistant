@@ -23,7 +23,11 @@
         });
         const out = await res.json().catch(() => ({}));
 
-        if (!res.ok) throw new Error(out.error || `${res.status}`);
+        // A rule that stops or asks is loosened in the window only: said
+        // in the page's language (desk.js).
+        const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, out) : '';
+
+        if (!res.ok) throw new Error(refused || out.error || `${res.status}`);
 
         return out;
     }

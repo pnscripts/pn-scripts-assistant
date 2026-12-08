@@ -99,6 +99,14 @@ func (s *Server) handleSaveAgent(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleResetAgent(w http.ResponseWriter, r *http.Request) {
 	name := strings.ToLower(strings.TrimSpace(r.PathValue("name")))
 
+	// A suspended one put back to what it shipped as works again: the
+	// window's own (resetWakes).
+	if s.resetWakes(name) && !s.mayWiden(r) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
 	if err := team.Reset(s.brain.Root, name); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 

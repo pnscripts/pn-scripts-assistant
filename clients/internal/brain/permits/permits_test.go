@@ -422,3 +422,25 @@ func TestAsksLessFollowsTheOrderOfTheSettings(t *testing.T) {
 		t.Error("an unknown word is not read as ask")
 	}
 }
+
+// A setting is ranked as the brain reads it: written by hand in other
+// letters, or with spaces, it is still that setting. Before, "Everything"
+// ranked as ask, so stepping down from it looked like asking less.
+func TestAsksLessReadsASettingInAnyLetters(t *testing.T) {
+	for _, c := range []struct {
+		after, before Freedom
+		less          bool
+	}{
+		{OnlyWhatMatters, "Everything", false},
+		{OnlyWhatMatters, " EVERYTHING ", false},
+		{WhatIveAllowed, "GRANTED", false},
+		{AskEveryTime, " Important", false},
+		{Everything, "Important ", true},
+		{"EVERYTHING", WhatIveAllowed, true},
+		{" granted ", "ASK", true},
+	} {
+		if got := AsksLess(c.after, c.before); got != c.less {
+			t.Errorf("AsksLess(%q, %q) = %v, wanted %v", c.after, c.before, got, c.less)
+		}
+	}
+}

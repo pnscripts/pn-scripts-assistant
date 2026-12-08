@@ -997,6 +997,10 @@
             'Not from this page. Answers on cards and these switches are given in the assistant’s own window: answer there. If this is that window, close PN Scripts Assistant and open it again.',
             'Не може от тази страница. Отговорите по картите и тези превключватели се дават в собствения прозорец на асистента: отговорете там. Ако това е този прозорец, затворете PN Scripts Assistant и го отворете отново.',
         ],
+        'desk.fromAway': [
+            'Not from this device. What lets the assistant do more, or switches back on what was switched off, is given in its own window, at the computer. From here you can stop it, switch things off, take a yes back and make it ask more.',
+            'Не може от това устройство. Това, което позволява на асистента да прави повече или включва отново нещо изключено, се дава в собствения му прозорец, на компютъра. Оттук можете да спрете работата му, да изключвате, да оттеглите дадено разрешение и да го накарате да пита повече.',
+        ],
         'desk.notHereDevices': [
             'Not from this page. Pairing a device and what may reach the assistant are changed in its own window: change them there. If this is that window, close PN Scripts Assistant and open it again.',
             'Не може от тази страница. Сдвояването на устройства и кое има достъп до асистента се променят в собствения му прозорец: променете ги там. Ако това е този прозорец, затворете PN Scripts Assistant и го отворете отново.',

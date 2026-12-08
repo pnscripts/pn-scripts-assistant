@@ -2575,7 +2575,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if len(brain.Widens(current, proposed)) > 0 {
-			notTheWindow(w)
+			s.windowWidens(w, r)
 
 			return
 		}
@@ -2621,7 +2621,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 
 			if _, err := use(mode); err != nil {
 				if errors.Is(err, brain.ErrWidensFreedom) {
-					notTheWindow(w)
+					s.windowWidens(w, r)
 
 					return
 				}
@@ -2679,7 +2679,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if errors.Is(err, brain.ErrWidensFreedom) {
-		notTheWindow(w)
+		s.windowWidens(w, r)
 
 		return
 	}

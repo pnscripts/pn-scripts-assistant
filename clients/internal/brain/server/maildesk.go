@@ -148,7 +148,7 @@ func (s *Server) handleMailMorning(w http.ResponseWriter, r *http.Request) {
 	after.MailMorning = body.On
 
 	if body.On && !s.mayWiden(r) && (len(brain.Widens(before, after)) > 0 || !s.brain.MailRoutinesAllOn()) {
-		notTheWindow(w)
+		s.windowWidens(w, r)
 
 		return
 	}

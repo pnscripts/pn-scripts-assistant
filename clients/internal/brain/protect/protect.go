@@ -196,6 +196,35 @@ func Save(root string, c Choices) error {
 	return nil
 }
 
+// changing is held from the look at what is in force to the save of what
+// replaces it (Change).
+var changing sync.Mutex
+
+/*
+ * Change replaces the choices with what change makes of those in force,
+ * looked at and written under one lock. A change judged against one look
+ * and saved after another writer's save would put back what that writer
+ * took away: a device elsewhere sent the exceptions as they stood, the
+ * window took one back meanwhile, and the device's save told the file to
+ * be fine again (ADR 0009, decision 11). When change returns an error
+ * nothing is written and the error is given back.
+ */
+func Change(root string, change func(now Choices) (Choices, error)) (Choices, error) {
+	changing.Lock()
+	defer changing.Unlock()
+
+	next, err := change(InForce())
+	if err != nil {
+		return InForce(), err
+	}
+
+	if err := Save(root, next); err != nil {
+		return InForce(), err
+	}
+
+	return InForce(), nil
+}
+
 // tidy drops blanks, duplicates and anything naming a rule that does not
 // exist, so a hand-edited file cannot leave the list in a state the interface
 // cannot describe.
@@ -542,34 +571,39 @@ func Learn(root, path string) {
 		return
 	}
 
-	c := InForce()
-
-	for _, allowed := range c.Allowed {
-		if strings.EqualFold(allowed, path) {
-			return
+	Change(root, func(c Choices) (Choices, error) {
+		for _, allowed := range c.Allowed {
+			if strings.EqualFold(allowed, path) {
+				return c, nil
+			}
 		}
-	}
 
-	c.Allowed = append(c.Allowed, path)
+		// A new list: the one in force is read by others meanwhile.
+		c.Allowed = append(append([]string{}, c.Allowed...), path)
 
-	Save(root, c)
+		return c, nil
+	})
 }
 
 // Forget takes back something it learned, which is what makes remembering safe
 // to do automatically.
 func Forget(root, path string) error {
-	c := InForce()
-	kept := c.Allowed[:0]
+	_, err := Change(root, func(c Choices) (Choices, error) {
+		// A new list: the one in force is read by others meanwhile.
+		kept := make([]string, 0, len(c.Allowed))
 
-	for _, allowed := range c.Allowed {
-		if !strings.EqualFold(allowed, path) {
-			kept = append(kept, allowed)
+		for _, allowed := range c.Allowed {
+			if !strings.EqualFold(allowed, path) {
+				kept = append(kept, allowed)
+			}
 		}
-	}
 
-	c.Allowed = kept
+		c.Allowed = kept
 
-	return Save(root, c)
+		return c, nil
+	})
+
+	return err
 }
 
 func matches(r Rule, path, name, ext string) bool {

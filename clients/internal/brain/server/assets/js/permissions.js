@@ -30,9 +30,45 @@
         });
         const body = await res.json().catch(() => ({}));
 
-        if (!res.ok) throw new Error(body.error || `that did not work (${res.status})`);
+        if (!res.ok) {
+            // The window's refusal in the page's language (desk.js): this
+            // page is not the window, or this is a device elsewhere.
+            const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, body) : '';
+            const err = new Error(refused || body.error || `that did not work (${res.status})`);
+
+            err.refused = refused;
+
+            throw err;
+        }
 
         return body.data !== undefined ? body.data : body;
+    }
+
+    // Says the window's refusal under the settings, or clears it.
+    function saidRefused(err) {
+        const note = el('permissions-said');
+
+        if (note) note.textContent = (err && err.refused) || '';
+    }
+
+    // The same beside one capability, where the press was made.
+    function saidRefusedOn(item, err) {
+        let note = item.querySelector('.permit-refused');
+
+        if (!(err && err.refused)) {
+            if (note) note.remove();
+
+            return;
+        }
+
+        if (!note) {
+            note = document.createElement('span');
+            note.className = 'permit-note permit-refused';
+            note.setAttribute('role', 'status');
+            item.appendChild(note);
+        }
+
+        note.textContent = err.refused;
     }
 
     /*
@@ -117,9 +153,11 @@
         online.onchange = async () => {
             try {
                 await post('/api/permissions/look-online', { on: online.checked });
+                saidRefused(null);
             } catch (err) {
                 // Put it back rather than showing a switch that was not thrown.
                 online.checked = !online.checked;
+                saidRefused(err);
             }
         };
     }
@@ -358,9 +396,11 @@
                 });
 
                 item.dataset.decision = choice.value;
+                saidRefusedOn(item, null);
             } catch (err) {
                 // Put it back rather than showing a decision that was not made.
                 choice.value = c.decision;
+                saidRefusedOn(item, err);
             }
         };
 
@@ -384,6 +424,7 @@
         const box = document.createElement('input');
         box.type = 'checkbox';
         box.checked = !c.off;
+        box.disabled = narrowOnly && c.off === true;
         box.setAttribute('role', 'switch');
         box.setAttribute('aria-label', T('control.switch', {
             name: window.pnToolName ? window.pnToolName(c.name) : c.name,
@@ -408,8 +449,11 @@
             } catch (err) {
                 box.checked = !off;
                 word.textContent = T('control.failed');
+                saidRefusedOn(item, err);
             } finally {
-                box.disabled = false;
+                // On a device elsewhere what is off stays off: back on is
+                // the window's (narrow_only).
+                box.disabled = narrowOnly && c.off === true;
             }
         };
 
@@ -435,7 +479,10 @@
                 const leaves = el('freedom-means');
 
                 if (leaves) leaves.textContent = leavesOf(answer.freedom);
+
+                saidRefused(null);
             } catch (err) {
+                saidRefused(err);
                 load();
             }
         };

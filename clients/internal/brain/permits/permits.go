@@ -388,8 +388,14 @@ func AsksLess(after, before Freedom) bool {
 	return rank(after) > rank(before)
 }
 
+/*
+ * rank reads a setting as the brain reads it (Brain.Freedom): letters of
+ * either case, spaces around it. Compared as written, a settings file that
+ * says "Everything" ranked as ask, and then every level a device chose
+ * looked like asking less and was refused, asking more among them.
+ */
 func rank(f Freedom) int {
-	switch f {
+	switch Freedom(strings.ToLower(strings.TrimSpace(string(f)))) {
 	case WhatIveAllowed:
 		return 1
 	case OnlyWhatMatters:

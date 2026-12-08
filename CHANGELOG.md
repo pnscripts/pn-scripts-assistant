@@ -47,6 +47,22 @@ whenever something visible changed.
   protection rule switched on, Stop, and approve or reject of a waiting
   card, this once. Its pages no longer offer the choices that would be
   refused (ADR 0009).
+- **Safety: switching back on is the window's too.** What you switched
+  off, a paired device or another program on this computer could switch
+  back on. Now only the assistant's own window may: a tool or a part of
+  the machine under *What is on this machine*, the daily look for a new
+  version, a suspended specialist, a skill that is off, and switching
+  off, changing or removing a rule that stops an action or asks first.
+  Switching these off, and writing a new rule, stay open to a paired
+  device as before. A paired device may still tighten which files are
+  asked about, and can no longer put back an exception you took away at
+  the same moment. When something is refused on a paired device the page
+  now says so in its own words, in English and Bulgarian: not from this
+  device, given in the window at the computer, and what you can still do
+  from there (ADR 0009).
+- **Fix: asking more from a paired device.** With the setting written by
+  hand in other letters in the settings file (`Everything`), a paired
+  device was refused when it chose to be asked more.
 - **Automatic tasks.** A new section for work that repeats by itself:
   every day, on days of the week, on a day of the month or every few hours.
   Write in your own words what it should do, or start from a ready template

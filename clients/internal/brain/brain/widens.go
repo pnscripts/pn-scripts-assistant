@@ -10,9 +10,9 @@ import (
 /*
  * Widens is which settings a change lets the assistant do more with nobody
  * asked, by their names in /api/settings (1.6.0, ADR 0009 decision 7). Only
- * the window, or a device paired with every right, makes such a change: a
- * program on this computer that could would switch them on for itself and
- * then ask through the door.
+ * the window makes such a change (decision 10): a program on this computer
+ * that could would switch them on for itself and then ask through the
+ * door, and a device elsewhere, whatever its rights, narrows only.
  *
  *   - goal_mode switched on: the one consent to work on goals alone, which
  *     settles every question but four (tools.GoalModeAsks).
@@ -25,7 +25,8 @@ import (
  *     a day, nobody asked.
  *
  * Narrowing (goal mode off, privacy closed, the morning summary off) and
- * every other field stay open to programs here, as before.
+ * every other field stay open to programs here and to a device paired
+ * with every right, as before.
  */
 func Widens(before, after config.Config) []string {
 	var out []string

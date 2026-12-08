@@ -184,6 +184,15 @@ func (s *Server) handleRuleChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A rule that stops or asks has no cheap reading of "stricter" and
+	// "softer" in its words, so while it is in force every change to it
+	// is the window's own (limits).
+	if limits(rule) && !s.mayWiden(r) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
 	rule, err := body.into(rule)
 	if err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
@@ -252,6 +261,21 @@ func (s *Server) handleRuleDecide(w http.ResponseWriter, r *http.Request) {
 	ok(w, viewOf(decided))
 }
 
+/*
+ * limits is whether a rule holds the assistant back now: kept, switched on,
+ * and a "never" or an "ask me first" (rules.Check stops an action for the
+ * one and asks for the other, however much else is allowed). Switching such
+ * a rule off, changing it or removing it lets more be done with nobody
+ * asked, so it is the window's own (ADR 0009, decision 11): a program on
+ * this computer, or a device elsewhere, could before this remove the rule
+ * that stopped it. An "always" rule stops nothing by itself, a proposal and
+ * a rule that is off are not in force: those stay as they were, and so do a
+ * new rule, a proposal kept and a rule switched on, which only add.
+ */
+func limits(rule rules.Rule) bool {
+	return rule.Live() && rule.Kind != rules.Always
+}
+
 func (s *Server) handleRuleSwitch(w http.ResponseWriter, r *http.Request) {
 	rule, found := s.ruleOf(w, r)
 	if !found {
@@ -263,6 +287,14 @@ func (s *Server) handleRuleSwitch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !decodeUpTo(w, r, &body, 1<<10) {
+		return
+	}
+
+	// Off, for a rule that stops or asks, is the window's own; on is
+	// anybody's who reaches this (limits).
+	if !body.On && limits(rule) && !s.mayWiden(r) {
+		s.windowWidens(w, r)
+
 		return
 	}
 
@@ -279,6 +311,12 @@ func (s *Server) handleRuleSwitch(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleRuleRemove(w http.ResponseWriter, r *http.Request) {
 	rule, found := s.ruleOf(w, r)
 	if !found {
+		return
+	}
+
+	if limits(rule) && !s.mayWiden(r) {
+		s.windowWidens(w, r)
+
 		return
 	}
 

@@ -41,7 +41,7 @@ func (s *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
 	 * it as before.
 	 */
 	if !s.whoIsAsking(r).Here {
-		notTheWindow(w)
+		s.windowWidens(w, r)
 
 		return
 	}

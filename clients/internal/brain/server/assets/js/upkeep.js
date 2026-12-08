@@ -35,7 +35,11 @@
 
         const body = await res.json().catch(() => ({}));
 
-        if (!res.ok) throw new Error(body.error || `that did not work (${res.status})`);
+        // The daily look is switched on in the window only: said in the
+        // page's language (desk.js).
+        const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, body) : '';
+
+        if (!res.ok) throw new Error(refused || body.error || `that did not work (${res.status})`);
 
         return body.data !== undefined ? body.data : body;
     }

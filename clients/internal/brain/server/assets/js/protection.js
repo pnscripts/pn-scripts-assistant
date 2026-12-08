@@ -74,7 +74,11 @@ async function send(body) {
 
     const data = await res.json().catch(() => ({}));
 
-    if (!res.ok) throw new Error(data.error || T('prv.failed', { status: res.status }));
+    // The window's refusal (a rule switched off, a path taken out, a file
+    // told to be fine: given in the window only) in the page's language.
+    const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, data) : '';
+
+    if (!res.ok) throw new Error(refused || data.error || T('prv.failed', { status: res.status }));
 
     return data;
 }

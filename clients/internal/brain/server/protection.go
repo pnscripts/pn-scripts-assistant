@@ -2,9 +2,11 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/protect"
 )
 
@@ -59,34 +61,47 @@ func (s *Server) handleSetProtection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	chosen := protect.InForce()
-
-	if body.Off != nil {
-		chosen.Off = *body.Off
-	}
-
-	if body.Yours != nil {
-		chosen.Extra = *body.Yours
-	}
-
-	if body.Learned != nil {
-		chosen.Allowed = *body.Learned
-	}
-
 	/*
 	 * From a device elsewhere only what tightens (ADR 0009, decision 10):
 	 * a rule switched back on, a path of its person's added, an exception
 	 * taken back. A rule switched off, a path taken out or a file told to
 	 * be fine lets more run with nobody asked, and is the window's. The
 	 * whole post is refused, so nothing of it is half saved.
+	 *
+	 * Looked at and written under one lock (protect.Change, decision 11):
+	 * judged against one look and saved after the window's own save, a
+	 * device's post put back the exception the window had just taken away.
 	 */
-	if !s.whoIsAsking(r).Here && loosens(protect.InForce(), chosen) {
-		notTheWindow(w)
+	window := s.mayWiden(r)
+
+	chosen, err := protect.Change(s.brain.Root, func(now protect.Choices) (protect.Choices, error) {
+		next := now
+
+		if body.Off != nil {
+			next.Off = *body.Off
+		}
+
+		if body.Yours != nil {
+			next.Extra = *body.Yours
+		}
+
+		if body.Learned != nil {
+			next.Allowed = *body.Learned
+		}
+
+		if !window && loosens(now, next) {
+			return now, brain.ErrWidensFreedom
+		}
+
+		return next, nil
+	})
+	if errors.Is(err, brain.ErrWidensFreedom) {
+		s.windowWidens(w, r)
 
 		return
 	}
 
-	if err := protect.Save(s.brain.Root, chosen); err != nil {
+	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 
 		return

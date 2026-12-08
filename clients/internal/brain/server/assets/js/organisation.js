@@ -274,7 +274,11 @@
 
         const answer = await res.json().catch(() => ({}));
 
-        if (!res.ok) throw new Error(answer.error || T('org.failed'));
+        // A suspended specialist goes back to work in the window only:
+        // said in the page's language (desk.js).
+        const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, answer) : '';
+
+        if (!res.ok) throw new Error(refused || answer.error || T('org.failed'));
 
         return answer;
     }

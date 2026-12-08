@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/godot"
 	"pn-scripts-assistant/internal/brain/latest"
@@ -379,7 +380,30 @@ func (s *Server) handleUpdateNotice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.UpdateNotice = body.On }); err != nil {
+	/*
+	 * On, while it is off, is the window's own (ADR 0009, decision 11):
+	 * it has the program ask a public server once a day with nobody
+	 * asked, as looking things up online does. Off, and on while it is on,
+	 * are anybody's who reaches this.
+	 */
+	window := s.mayWiden(r)
+
+	_, err := s.brain.ChangeConfigChecked(func(cfg *config.Config) error {
+		if !window && body.On && !cfg.UpdateNotice {
+			return brain.ErrWidensFreedom
+		}
+
+		cfg.UpdateNotice = body.On
+
+		return nil
+	})
+	if errors.Is(err, brain.ErrWidensFreedom) {
+		s.windowWidens(w, r)
+
+		return
+	}
+
+	if err != nil {
 		fail(w, http.StatusInternalServerError, "I could not write it down: "+err.Error())
 
 		return

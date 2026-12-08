@@ -95,8 +95,9 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
    a program may still set the name, the wake word, the voice, the sound
    and the rest, as before (their stub handler reads no body, so they test
    the route only; the comment in `desk_test.go` says so). In its handler,
-   without the window's key (`Server.mayWiden`: the key, or a device
-   elsewhere, which reaches the settings only with every right), a post is
+   without the window's key (`Server.mayWiden`: the key at this computer
+   and nothing else since decision 10; when this was decided a device
+   paired with every right passed too), a post is
    refused whole, before anything changes, when it would widen
    (`brain.Widens`), and read again under the lock the change is made under
    (if the settings changed between the two looks, privacy kept or closed
@@ -243,16 +244,93 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
      `/api/integrations/`, `/api/signin/`, `/api/routines/`,
      `/api/outside/allow`, the actions and connecting a program.
    The refusal is the one the pages already say (`desk: "not the window"`,
-   `desk.notHere`). `GET /api/permissions` says `narrow_only` to a device
+   `desk.notHere`); to a device it carries `from: "elsewhere"` beside it
+   since decision 11. `GET /api/permissions` says `narrow_only` to a device
    and the Permissions page then disables the choices that would be
    refused (a yes, lifting a never, a setting that asks less, looking
-   online switched on).
-   Not weighed here, and still a device's with every right, as before:
-   pairing another device and the reach (`/api/pair/offer`, `/api/reach`,
-   `/api/tunnel`), rules, skills, what a specialist may use, goals, the
-   mailbox and its servers, model keys and which model answers, the
-   places it learns from. Each can let more happen in some way; none sets
-   what is asked. They are listed so the next decision has the list.
+   online switched on, a tool switched back on).
+   Not weighed here: decision 11 takes the switches among them, and lists
+   what is still left as it was.
+11. **Switching back on is the window's too** (08.12.2026, same branch;
+   the fourth review of decision 10). The owner's rule is one sentence:
+   what lets the assistant do more is given in its own window; a paired
+   device, and any other program on this computer, only narrow (stop,
+   take back, lower, switch off). Decision 10 kept the settings that say
+   how much is asked. Beside them stood switches a person sets to "less",
+   which a program here without the key, and a device paired with every
+   right, could put back with one post. Each is judged in its handler by
+   `Server.mayWiden` (the window's key at this computer, nothing else),
+   answer by answer, and the narrowing half stays open to whoever reached
+   the route before:
+   - `/api/environment/off`: off is taken; back on, for a tool or a part
+     of the machine that is off, is refused. Looked at under the settings
+     lock, by the name as the list is read (either case, spaces around
+     it). On for what is on changes nothing and is not refused.
+   - `/api/upkeep/notice`: off is taken; on, while it is off, is refused
+     (the program then asks a public server once a day, nobody asked, as
+     `look-online` does).
+   - `/api/organisation/agents/{name}/state`: suspended and retired are
+     taken; `active` for one that is not working is refused. The two ways
+     round it are refused with it: `POST /api/team/{name}/reset` and
+     `DELETE /api/organisation/agents/{name}` for a specialist that
+     shipped with the program and is suspended or retired now (its file
+     is removed, and what shipped is active). Removing a hire stays open.
+   - `/api/settings/skills/{name}`: off is taken; on, for a skill that is
+     off, is refused.
+   - `/api/rules/{id}`, `/switch` and `DELETE`: a rule that is kept,
+     switched on and a „никога“ or an „питай ме първо“ stops an action or
+     asks about it however much else is allowed (`rules.Check`), so
+     switching it off, changing it (no cheap reading of stricter and
+     softer in a person's words) and removing it are refused. A new rule,
+     a proposal kept or declined, a rule switched on, and every change to
+     an „винаги“ rule, a proposal or a rule that is off, as before.
+   Three things of decision 10, put right by the same review:
+   - **The lock on the protection.** `/api/protection` read what was in
+     force, judged the post and saved it in three steps. A device that
+     sent the exceptions as they stood passed the look; when the window
+     took one back between the look and the save, the device's save told
+     that file to be fine again. Looked at and written under one lock now
+     (`protect.Change`; `Learn` and `Forget` go through it too).
+     Loosening (a rule off, a path of the person's out, a file told to be
+     fine) stays the window's; tightening stays open to a device.
+   - **How much it asks is compared as the brain reads it.**
+     `permits.AsksLess` compared the level in the settings file as
+     written, and `Brain.Freedom` reads it in either case with spaces
+     trimmed: with `Everything` written by hand the brain acted freely,
+     the comparison read it as `ask`, and every level a device chose,
+     asking more among them, was refused as asking less. It never let a
+     device widen; it kept it from narrowing. Both sides are read the
+     same way now.
+   - **Who was refused.** A device was told „Не може от тази страница…
+     затворете PN Scripts Assistant и го отворете отново“, the sentence
+     for a browser at this computer. The refusal now says
+     `from: "elsewhere"` to a device (`Server.windowWidens`) and the pages
+     say the device's own sentence (`desk.fromAway`: not from this
+     device, given in the window at the computer, and what is still done
+     from here) through `pnDesk.refusedSaying`, in English and Bulgarian:
+     Permissions, protection, the habit suggestions, the settings, rules,
+     skills, updates, the organisation and the team pages. The
+     Permissions page also disables a tool's switch that is off on a
+     device.
+   Looked at by the same review and left as they were, with why. None of
+   them is a switch back on or a limit lowered; each does something or
+   sets something up, and what the assistant then does is still asked as
+   its tools ask. They are listed so the next decision has the list:
+   - open to a program here without the key and to a device with every
+     right: a new skill and the skill folders (`/api/skills`,
+     `/api/settings/skill-folders`), hiring a specialist and the units
+     (`/api/organisation/agents`, `/hire`, `/units`, `/import`), a
+     specialist's model (`/api/team/{name}`), goals and work on one,
+     tasks and resuming a parked one, the places it learns from, where
+     copies go, model keys and which model answers, installing a part or
+     software, starting a project, the mailbox and calendar servers, the
+     voice fields of decision 7, moving the memory, the smart-home
+     devices;
+   - open to a device with every right only (a program here needs the
+     key): pairing another device, the reach and the tunnel
+     (`/api/pair/offer`, `/api/reach`, `/api/tunnel`). They decide who
+     reaches the assistant, not what it may do, and a device paired that
+     way narrows only.
 
 ## Consequences
 
