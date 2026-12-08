@@ -336,9 +336,10 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
    every value on one line (`Config.oneLine`, by the kind of each field,
    so a setting added later is covered; `team.Save` with `flat`), a name
    in a specialist's list is one word, and `/api/environment/off` takes
-   the name of one thing (no comma, no control character, 128 letters
+   the name of one thing (no comma, no control character, 128 bytes
    at most: they share one line, and a line too long to read back would
-   keep the program from starting). What is read back is what was judged.
+   keep the program from starting; the number of names is not capped,
+   so very many of them still can, which widens nothing). What is read back is what was judged.
    The first-run setup writes the same file with a writer of its own
    (`setup/server.go`); it was not changed here.
    Three things of decision 10, put right by the same review:

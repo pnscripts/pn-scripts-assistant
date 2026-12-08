@@ -56,7 +56,9 @@ whenever something visible changed.
   The same for what a specialist may use (a tool more, something taken
   out of what is never theirs to do, a change of seat that does either,
   putting one you narrowed back to what it shipped as), for confirming a
-  hire by its button or on a card, for the seats of the organisation, and
+  hire by its button or on a card (a project that needs a new specialist
+  still takes that one on when it is started), for the seats of the
+  organisation, and
   for choosing which copy of the memory is opened next. Switching these
   off, narrowing them, and writing a new rule, stay open to a paired
   device as before. A paired device may still tighten which files are
