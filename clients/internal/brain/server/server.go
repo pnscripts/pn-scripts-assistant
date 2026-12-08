@@ -48,6 +48,10 @@ import (
 
 // Server serves the interface and the API.
 type Server struct {
+	// pulls are the model downloads started here: under way, or failed
+	// (settingsscreen.go).
+	pulls pulls
+
 	// outsidePace counts the questions other programs asked this minute
 	// (outside.go).
 	outsidePace otherprograms.Pace
@@ -539,6 +543,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	// Profiles (1.6.0): several at once, each switching groups on. See profiles.go.
 	s.mux.HandleFunc("GET /api/profiles", s.handleProfiles)
 	s.mux.HandleFunc("GET /api/system", s.handleSystem)
+	s.mux.HandleFunc("GET /api/preferences", s.handlePreferences)
 	s.mux.HandleFunc("POST /api/profiles", s.handleProfilesSet)
 	s.mux.HandleFunc("GET /api/upkeep/use", s.handleToolUse)
 	s.mux.HandleFunc("POST /api/upkeep/use/forget", s.handleToolUseForget)
@@ -2321,16 +2326,29 @@ func (s *Server) handleModelPull(w http.ResponseWriter, r *http.Request) {
 
 	// Detached from the request: a download of several gigabytes outlives any
 	// sensible HTTP timeout, and the page follows it on the progress line.
+	// One download of a model at a time: a second press while it comes
+	// is answered as begun, and starts nothing.
+	if !s.pulls.begin(body.Name) {
+		ok(w, map[string]any{"started": body.Name})
+
+		return
+	}
+
 	go func() {
 		defer progress.Done()
 
-		client := models.New(s.brain.Cfg.OllamaURL)
+		client := models.New(s.brain.Settings().OllamaURL)
 
-		if err := client.Pull(context.Background(), body.Name, func(note string) {
+		err := client.Pull(context.Background(), body.Name, func(note string) {
 			progress.Set("model", note)
-		}); err != nil {
+		})
+		if err != nil {
 			s.log.Warn("could not pull a model", "model", body.Name, "error", err)
 		}
+
+		// Kept, so the Settings screen can say a download did not finish
+		// instead of showing it as coming for good.
+		s.pulls.end(body.Name, err != nil)
 	}()
 
 	ok(w, map[string]any{"started": body.Name})
@@ -2464,6 +2482,11 @@ type settingsBody struct {
 	// QuietHours is the window for heavy work, "22:00-07:00"; empty
 	// clears it.
 	QuietHours *string `json:"quiet_hours"`
+
+	// VoicePace is how fast its own voice speaks, 1 being the voice's own
+	// pace (the Settings screen). It lets nobody do more, so it is open
+	// like the other voice fields.
+	VoicePace *float64 `json:"voice_pace"`
 }
 
 // apply writes the fields of a post onto cfg, quiet being its quiet hours
@@ -2522,6 +2545,10 @@ func (body settingsBody) apply(cfg *config.Config, quiet quiethours.Window) {
 		cfg.AlwaysListen = *body.AlwaysListen
 	}
 
+	if body.VoicePace != nil {
+		cfg.VoicePace = *body.VoicePace
+	}
+
 	if body.OnlyMe != nil {
 		cfg.OnlyMe = *body.OnlyMe
 	}
@@ -2569,6 +2596,13 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		}
 
 		quiet = w2
+	}
+
+	// A pace nobody would understand is refused, not quietly bent.
+	if body.VoicePace != nil && (*body.VoicePace < speech.SlowestPace || *body.VoicePace > speech.FastestPace) {
+		fail(w, http.StatusBadRequest, "That is not a pace it can speak at.")
+
+		return
 	}
 
 	/*
@@ -2712,7 +2746,13 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Heard on the next sentence, not at the next start.
+	if body.VoicePace != nil {
+		speech.SetPace(cfg.VoicePace)
+	}
+
 	ok(w, map[string]any{
+		"voice_pace":    speech.Pace(),
 		"name":          cfg.Name,
 		"owner":         cfg.Owner,
 		"wake_word":     cfg.WakeWord,

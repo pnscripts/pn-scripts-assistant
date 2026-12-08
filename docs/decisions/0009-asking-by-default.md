@@ -398,6 +398,37 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
      reaches the assistant, not what it may do, and a device paired that
      way narrows only.
 
+12. **The Settings screen changes nothing about who may widen**
+   (08.12.2026, interface 2.0 step 9, branch feat/ui-2-0-settings). The
+   screen is read from `GET /api/preferences` (the window, a program here
+   and any paired device, which is told which device it is and not given
+   the others; the pairing code is never there). A device that only asks
+   and reads now reads there how much is asked, the privacy mode and the
+   chosen profiles, which the pages of their own refuse it: they are what
+   its screen shows as set on the computer, and reading them changes
+   nothing. Every control posts to a
+   route that was already decided, and a table in
+   `server/settingsscreen_test.go` holds them one by one:
+   - private mode off (`privacy` to research) and a company's model
+     allowed (`privacy` to open): the window only (decision 7). Private
+     mode on, and the company's model taken away: open, as narrowing is.
+   - *When to ask you*: asking less is the window's; asking more is taken
+     from a device elsewhere (decision 10). A program here without the key
+     is refused the whole of `/api/permissions/` as before.
+   - how fast it speaks (`voice_pace`, new) and what it answers to: they
+     let nobody do more and stay open like the other voice fields.
+   - `DELETE /api/paired/me` (new): a paired device takes itself away,
+     whatever its rights (`awayMayDo`). It ends that device's own way in
+     and nothing else; another device's stays a decision, and at this
+     computer there is no device to take away. A test holds the list of
+     what a device away may post to at these two routes.
+   Left as decision 11 left them, and reached from this screen: which
+   model answers and downloading one (`/api/models/`), a voice chosen,
+   pairing a device and how far it is reached (the screen leads to the
+   pairing screen and switches neither). On a page that is not the window
+   the screen shows what is set and no switch for it, so nothing there is
+   pressed only to be refused.
+
 ## Consequences
 
 - With freedom other than `everything`, `Brain.Unbounded` is false, so the

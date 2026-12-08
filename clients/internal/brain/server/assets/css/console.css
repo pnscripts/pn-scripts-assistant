@@ -10440,3 +10440,175 @@ html[data-theme],
     .sys-claude-connect { flex-direction: column; align-items: stretch; }
     .sys-more.view-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------- Settings (interface 2.0, step 9; prefs.js) ---------- */
+
+/* The model that answers a conversation as cards, then two columns: how it
+   looks and privacy, the voice and the phone. Under Details the older
+   settings cards, as they were. One column on a phone. A page that is not
+   the window: how it looks there, what is set on the computer (read only)
+   and, on a paired device, taking itself away. */
+[data-theme] .shell[data-view="models"] .talkbar { display: none; }
+
+.prefs {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px 32px 32px;
+    min-width: 0;
+}
+
+.prefs [hidden] { display: none !important; }
+.prefs-head { display: flex; flex-direction: column; gap: 4px; }
+
+.prefs-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 16px 18px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: var(--shadow);
+}
+
+.prefs-card-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.prefs-card-head .sys-label { margin-right: auto; }
+.prefs-machine { font-size: 14px; color: var(--text-dim); }
+.prefs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+
+.prefs-models { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+
+.prefs-mcard {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+
+.prefs-mcard.is-on { border-color: var(--accent); background: var(--accent-soft); }
+.prefs-mcard-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; min-height: 44px; }
+.prefs-mcard-name { font-weight: 600; font-size: 16px; }
+.prefs-mcard-line { font-size: 14px; color: var(--text-dim); }
+.prefs-mcard-line.is-bad { color: var(--danger); }
+.prefs-fit { font-size: 14px; font-weight: 600; }
+.prefs-fit.is-fits { color: var(--ok); }
+.prefs-fit.is-slow { color: var(--warn); }
+.prefs-fit.is-toobig { color: var(--danger); }
+.prefs-fit.is-unsure { color: var(--text-dim); font-weight: 400; }
+.prefs-inuse { flex: none; font-size: 14px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.prefs-pulling { flex: none; font-size: 14px; color: var(--text-dim); white-space: nowrap; }
+.prefs-names { margin: 0; padding: 0 0 0 18px; font: 400 13px var(--mono); color: var(--text-dim); overflow-wrap: anywhere; }
+.prefs-model-more { display: flex; flex-direction: column; gap: 12px; }
+.prefs-old.view-grid { max-width: none; padding: 0; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+
+.prefs-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 44px; }
+.prefs-row-wrap { flex-wrap: wrap; }
+.prefs-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 180px; }
+.prefs-name { color: var(--text); }
+#look-card .prefs-name { font-size: 14px; color: var(--text-dim); }
+.prefs-sub { font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; }
+.prefs-value { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
+.prefs-wake { font: 400 14px var(--mono); overflow-wrap: anywhere; text-align: right; }
+.prefs .segmented { flex: none; max-width: 100%; }
+.prefs .segmented button { white-space: nowrap; }
+
+.prefs-lit::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    border-radius: 4px;
+    background: var(--line-strong);
+    vertical-align: 1px;
+}
+
+.prefs-lit.is-on::before { background: var(--ok); box-shadow: 0 0 8px var(--ok-glow); }
+
+.prefs-ask { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 12px; }
+.prefs-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.prefs-link.day-btn { align-self: flex-start; padding: 0; }
+.prefs-form { display: flex; flex-direction: column; gap: 8px; }
+.prefs-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--text-dim); }
+
+.prefs-field input {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--bg-input);
+    color: var(--text);
+    font: 400 15px var(--font);
+}
+
+.prefs-try { display: flex; align-items: center; gap: 16px; }
+.prefs-wave { flex: 1; min-width: 0; height: 48px; fill: var(--accent); }
+.prefs-devices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.prefs-device { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.prefs-device .prefs-name { font-weight: 600; }
+
+.prefs-read { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.prefs-read-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 36px; }
+.prefs-read dt { margin: 0; }
+.prefs-read dd { margin: 0; font-size: 14px; color: var(--text-dim); text-align: right; overflow-wrap: anywhere; }
+.prefs-me-name { font-weight: 600; }
+.prefs-me-off.day-btn { align-self: flex-start; }
+
+@media (max-width: 1100px) {
+    .prefs-models { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 900px) {
+    .prefs-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 760px) {
+    .prefs { padding: 12px 16px 24px; }
+    .prefs-head { display: none; }
+    .prefs .sys-away { order: 0; }
+    .prefs-card { padding: 12px 14px; }
+    .prefs-row-wrap .segmented, #look-card .segmented { width: 100%; }
+    #look-card .prefs-row { flex-direction: column; align-items: stretch; gap: 4px; }
+    .prefs .segmented { display: flex; flex-wrap: nowrap; }
+    .prefs .segmented button { flex: 1 1 auto; padding: 0 8px; }
+    .prefs-old.view-grid, .prefs .sys-more.view-grid { grid-template-columns: minmax(0, 1fr); }
+    .prefs-card-head .day-btn { margin-left: auto; }
+}
+
+/* How large everything is drawn, on this device (theme.js): the whole page
+   is enlarged. Only where the browser can enlarge it (zoom), so one that
+   cannot is left as it is. What is sized by the window itself is divided
+   back so that it still fits the window; the frame is fixed to the
+   window's edges and needs it on a phone's conversation screen only. Breakpoints are the window's own width, so
+   a window a little wider than a phone keeps the wide layout in less
+   room. */
+:root { --z: 1; }
+
+@supports (zoom: 1) {
+    :root[data-text="large"] { --z: 1.1; zoom: 1.1; }
+    :root[data-text="larger"] { --z: 1.2; zoom: 1.2; }
+
+    /* Only at a larger size: at the normal one every rule is as it was. */
+    :root:is([data-text="large"], [data-text="larger"]) .pairing,
+    :root:is([data-text="large"], [data-text="larger"]) .agreement { min-height: calc(100vh / var(--z)); }
+    :root:is([data-text="large"], [data-text="larger"]) .agreement-card { max-height: calc(100vh / var(--z) - 130px); }
+    :root:is([data-text="large"], [data-text="larger"]) .naming-card { width: min(440px, calc(90vw / var(--z))); }
+    :root:is([data-text="large"], [data-text="larger"]) .stage-hint { max-width: min(760px, calc(100vw / var(--z) - 32px)); }
+    :root:is([data-text="large"], [data-text="larger"]) .stage { width: calc(100vw / var(--z)); height: calc(100vh / var(--z)); }
+
+    /* On a phone the terms have no height of their own (they scroll with
+       the page), at any size. */
+    @media (max-width: 560px) {
+        :root:is([data-text="large"], [data-text="larger"]) .agreement-card { max-height: none; }
+    }
+
+    /* A phone's conversation screen is as tall as the window by itself. */
+    @media (max-width: 760px) {
+        :root:is([data-text="large"], [data-text="larger"]) .shell.on-conversation { height: calc(100vh / var(--z)); height: calc(100dvh / var(--z)); }
+    }
+}

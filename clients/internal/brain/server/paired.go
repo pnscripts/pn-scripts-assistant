@@ -254,6 +254,24 @@ func ownAddress(host string) bool {
 func (s *Server) handleUnpair(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 
+	/*
+	 * "me" is the device that asks (the Settings screen on a phone,
+	 * interface 2.0 step 9): taking itself away gives nobody anything, so
+	 * any paired device may, whatever its rights (awayMayDo). At this
+	 * computer there is no device to take away.
+	 */
+	if id == ThisDeviceID {
+		who := s.whoIsAsking(r)
+
+		if !who.Known {
+			fail(w, http.StatusBadRequest, "This is the computer the assistant runs on, not a paired device.")
+
+			return
+		}
+
+		id = who.Device.ID
+	}
+
 	if err := s.paired.Revoke(id); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 

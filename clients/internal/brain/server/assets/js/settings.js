@@ -277,6 +277,9 @@ async function save(values, note) {
         // refilled from it.
         touched = false;
 
+        // The Settings screen above shows some of the same settings.
+        window.dispatchEvent(new CustomEvent('pn-settings-saved'));
+
         return true;
     } catch {
         if (note) note.textContent = T('sys.notSaved');
@@ -629,11 +632,42 @@ async function loadHeard() {
     }
 }
 
-document.querySelector('.nav-item[data-view="system"]')?.addEventListener('click', () => {
+/*
+ * These cards are under "Details: more settings" on the Settings screen
+ * since interface 2.0 step 9 (they were on System): read when the details
+ * are opened, and again while they stay open.
+ */
+function olderShown() {
+    const more = document.getElementById('prefs-more');
+    const view = more && more.closest('.view');
+
+    return Boolean(more && !more.hidden && view && !view.hidden);
+}
+
+function loadOlder() {
     load();
     loadHeard();
     loadMenu();
     loadMail();
+    loadEnvironment();
+}
+
+window.addEventListener('pn-prefs-more', loadOlder);
+
+/*
+ * A setting changed on the Settings screen above (privacy, the wake word):
+ * the form here holds the same ones and sends all of them with every Save,
+ * so it is refilled, also when somebody had begun to change it. Otherwise
+ * a Save later would put back what the form showed before, private mode
+ * switched on above among it (review of step 9).
+ */
+window.addEventListener('pn-prefs-changed', () => {
+    touched = false;
+    load();
+});
+
+document.querySelector('.nav-item[data-view="models"]')?.addEventListener('click', () => {
+    if (olderShown()) loadOlder();
 });
 
 /*
@@ -646,9 +680,7 @@ document.querySelector('.nav-item[data-view="system"]')?.addEventListener('click
  * because there is nothing about it that looks stale.
  */
 setInterval(() => {
-    const view = document.querySelector('.view[data-view="system"]');
-
-    if (!view || view.hidden) return;
+    if (!olderShown()) return;
 
     loadHeard();
     load();
@@ -658,9 +690,7 @@ setInterval(() => {
 // The machine changes on the timescale of installing something, not of a
 // panel refresh: read from what is kept, every half minute.
 setInterval(() => {
-    const view = document.querySelector('.view[data-view="system"]');
-
-    if (!view || view.hidden) return;
+    if (!olderShown()) return;
 
     loadEnvironment();
 }, 30000);

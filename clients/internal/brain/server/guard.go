@@ -191,7 +191,16 @@ var changedAtTheDeskOnly = []string{
  */
 var awayMayDo = []string{
 	"/api/programs/stop",
+
+	// A device taking itself away (DELETE, handleUnpair): it ends that
+	// device's own way in and nothing else.
+	"/api/paired/" + ThisDeviceID,
 }
+
+// ThisDeviceID is the word a paired device names itself by when it takes
+// itself away. No device has it as its id: ids are made of capitals and
+// digits (pair.pairAs).
+const ThisDeviceID = "me"
 
 /*
  * onThisComputerOnly are routes nothing away from this computer may use,

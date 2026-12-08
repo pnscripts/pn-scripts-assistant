@@ -60,6 +60,10 @@ import (
 
 // Brain is a running assistant.
 type Brain struct {
+	// seen is the most this computer's graphics card was seen to hold in
+	// this run (settingsscreen.go).
+	seen seenPower
+
 	// dayOnline is the last reading of the online calendar for the Day
 	// screen (day.go).
 	dayOnline onlineDay
@@ -1315,7 +1319,7 @@ func (b *Brain) modelRoles() llm.Sizes {
 		 * graphics card that reasoning inverts — a larger model costs memory
 		 * rather than minutes — and this program is meant to run on both.
 		 */
-		power := models.WhatItCanRun(ctx, client)
+		power := b.powerSeen(ctx, client)
 		workOrder, talkOrder, reasonOrder := llm.ForMachine(string(power.Tier()))
 
 		b.mu.Lock()
@@ -1675,6 +1679,9 @@ func (b *Brain) start(ctx context.Context) {
 	if b.Cfg.VoiceLoudness > 0 {
 		speech.SetLoudness(b.Cfg.VoiceLoudness)
 	}
+
+	// And how fast it speaks (the Settings screen).
+	speech.SetPace(b.Cfg.VoicePace)
 
 	// And anything left turned down goes back up: a stream a run that crashed
 	// mid-sentence never restored, or a level the old way of turning the room

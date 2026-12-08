@@ -324,6 +324,15 @@ type Config struct {
 	 */
 	VoiceMatch float64
 
+	/*
+	 * VoicePace is how fast its own voice speaks, beside the voice's own
+	 * pace: 1 is as the voice was made, 0.9 a little slower, 1.2 quicker
+	 * (the Settings screen, interface 2.0 step 9). Zero is "never set" and
+	 * means 1. Read by speech.SetPace, which keeps it within what is still
+	 * understood.
+	 */
+	VoicePace float64
+
 	// AlwaysName requires the name on every sentence, rather than staying in
 	// the conversation for a while after being addressed.
 	//
@@ -1096,6 +1105,12 @@ func LoadFrom(path string) (Config, error) {
 		}
 	}
 
+	if v := get("BRAIN_VOICE_PACE"); v != "" {
+		if n, err := strconv.ParseFloat(v, 64); err == nil && n >= 0.5 && n <= 2 {
+			cfg.VoicePace = n
+		}
+	}
+
 	if v := get("BRAIN_ALWAYS_NAME"); v != "" {
 		cfg.AlwaysName = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
 	}
@@ -1263,7 +1278,14 @@ func (c Config) Save(root string) error {
 	b.WriteString("# Send everything this machine plays through the echo canceller, so\n")
 	b.WriteString("# music and videos are subtracted from what the microphone hears.\n")
 	b.WriteString("BRAIN_CANCEL_ROOM=" + boolText(c.CancelRoom) + "\n")
-	b.WriteString("BRAIN_VOICE_MATCH=" + fmt.Sprintf("%.2f", c.VoiceMatch) + "\n\n")
+	b.WriteString("BRAIN_VOICE_MATCH=" + fmt.Sprintf("%.2f", c.VoiceMatch) + "\n")
+
+	if c.VoicePace > 0 {
+		b.WriteString("# How fast its own voice speaks: 1 is the voice's own pace.\n")
+		b.WriteString("BRAIN_VOICE_PACE=" + fmt.Sprintf("%.2f", c.VoicePace) + "\n")
+	}
+
+	b.WriteString("\n")
 
 	b.WriteString("BRAIN_AUTO_MODEL=" + boolText(c.AutoModel) + "\n")
 	b.WriteString("# Works on goals on its own; asks only before paying, sending or publishing\n")

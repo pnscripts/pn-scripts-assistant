@@ -71,7 +71,9 @@ func TestTheSystemScreenHasEveryWordAndElement(t *testing.T) {
 		}
 	}
 
-	// What was on the page before is still there, under Details.
+	// The activity, the machine's load and what it knows are still here,
+	// under Details. The older settings cards moved to the Settings screen
+	// in step 9 (prefs_page_test.go holds them there).
 	start := strings.Index(string(page), `id="sys-more"`)
 	end := strings.Index(string(page), `<aside class="sys-side"`)
 
@@ -79,9 +81,15 @@ func TestTheSystemScreenHasEveryWordAndElement(t *testing.T) {
 		t.Fatal("no Details on the System screen")
 	}
 
-	for _, id := range []string{`data-area="activity"`, `data-area="monitor"`, `data-area="commands"`, `id="settings-form"`, `id="provider-rows"`, `id="engine-meta"`} {
+	for _, id := range []string{`data-area="activity"`, `data-area="monitor"`, `data-area="commands"`} {
 		if !strings.Contains(string(page)[start:end], id) {
 			t.Errorf("%s is no longer under Details", id)
+		}
+	}
+
+	for _, id := range []string{`id="settings-form"`, `id="provider-rows"`, `id="engine-meta"`} {
+		if strings.Count(string(page), id) != 1 || strings.Contains(string(page)[start:end], id) {
+			t.Errorf("%s is on the page %d times, or still on the System screen", id, strings.Count(string(page), id))
 		}
 	}
 }
