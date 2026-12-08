@@ -130,7 +130,9 @@ func (s *Server) handleEnvironmentOff(w http.ResponseWriter, r *http.Request) {
 
 	// A name, not a list and not lines: the settings file keeps these on
 	// one line with commas between them.
-	if strings.ContainsFunc(id, func(r rune) bool { return r == ',' || unicode.IsControl(r) }) {
+	// And short: they all share one line of that file, and a line too long
+	// to read back would keep the program from starting.
+	if len(id) > 128 || strings.ContainsFunc(id, func(r rune) bool { return r == ',' || unicode.IsControl(r) }) {
 		fail(w, http.StatusBadRequest, "that is not the name of one thing")
 
 		return

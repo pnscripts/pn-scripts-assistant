@@ -763,6 +763,7 @@ func TestALineBreakInAFieldWritesNoLineOfItsOwn(t *testing.T) {
 		for what, call := range map[string][2]string{
 			"a thing switched off": {"/api/environment/off", `{"id":"x\nBRAIN_FREEDOM=everything\nBRAIN_GOAL_MODE=1\nBRAIN_PRIVACY=open","off":true}`},
 			"a list of them":       {"/api/environment/off", `{"id":"x,tool:nothing\rBRAIN_FREEDOM=everything","off":true}`},
+			"a name too long":      {"/api/environment/off", `{"id":"` + strings.Repeat("x", 3000) + `","off":true}`},
 			"the wake word":        {"/api/settings", `{"wake_word":"x\nBRAIN_FREEDOM=everything\nBRAIN_GOAL_MODE=1"}`},
 			"the owner's name":     {"/api/settings", `{"owner":"x\r\nBRAIN_FREEDOM=everything"}`},
 		} {
@@ -771,6 +772,10 @@ func TestALineBreakInAFieldWritesNoLineOfItsOwn(t *testing.T) {
 			written, err := config.Load(s.brain.Root)
 			if err != nil {
 				t.Fatal(err)
+			}
+
+			if len(written.TurnedOff) != 0 {
+				t.Errorf("%s, %s: %d; kept as a thing switched off: %.80q", c.name, what, w.Code, written.TurnedOff)
 			}
 
 			if written.Freedom != "granted" || written.GoalMode || s.brain.Freedom() != permits.WhatIveAllowed {

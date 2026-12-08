@@ -324,8 +324,7 @@ func (s *Server) handleRuleSwitch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRuleRemove(w http.ResponseWriter, r *http.Request) {
-	// Looked at and written under one lock (Server.switching), taken
-	// after the body is read: a slow post holds nobody else's switch.
+	// Looked at and written under one lock (Server.switching).
 	s.switching.Lock()
 	defer s.switching.Unlock()
 

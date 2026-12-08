@@ -40,6 +40,15 @@ func (b *Brain) PendingActions() ([]tools.QueueItem, error) {
 			continue
 		}
 
+		// Nor a hire: it takes somebody new on for good, and is approved
+		// on its card in the window (ADR 0009, decision 11). A device
+		// elsewhere does not approve that card, and any paired device, or
+		// any program here, can start a conversation and say "approve
+		// what is waiting".
+		if row.Tool == hireCard {
+			continue
+		}
+
 		// Nor is anything else another program asked for: a conversation
 		// can be started by any program on this computer, the asking one
 		// included, and only the card is the window's alone (server/desk.go).
@@ -62,6 +71,13 @@ func (b *Brain) PendingActions() ([]tools.QueueItem, error) {
 // answer goal mode's question at its start: a conversation can be started
 // by any program here, and a page read in it can ask for anything.
 var errInstallsOnTheCard = errors.New("what a goal will install is answered on its card in the assistant's window")
+
+// hireCard is the tool behind the card that asks to confirm a hire.
+const hireCard = "confirm_hire"
+
+// errHireOnTheCard is said to anything but the card that tries to approve
+// a hire.
+var errHireOnTheCard = errors.New("taking somebody new on is approved on its card in the assistant's window")
 
 // errAskedOnTheCard is said to anything but the card that tries to answer
 // what another program asked for.
@@ -99,6 +115,9 @@ func (b *Brain) DecideAction(ctx context.Context, id int64, approve bool) (strin
 		return "", errAskedOnTheCard
 	} else if err == nil && waiting != nil && IsGoalInstalls(*waiting) {
 		return "", errInstallsOnTheCard
+	} else if err == nil && waiting != nil && waiting.Tool == hireCard && approve {
+		// Rejecting it takes nobody on, and is said in words as before.
+		return "", errHireOnTheCard
 	}
 
 	invocation, err := b.Decide(ctx, id, approve)

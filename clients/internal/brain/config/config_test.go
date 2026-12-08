@@ -3,8 +3,11 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"pn-scripts-assistant/internal/brain/llm"
 )
 
 /*
@@ -412,5 +415,56 @@ func TestQuietHoursAreRememberedAndOnlyWhenTheyMeanSomething(t *testing.T) {
 		if got.QuietHours != want {
 			t.Errorf("%q in the file read as %q, want %q", in, got.QuietHours, want)
 		}
+	}
+}
+
+/*
+ * One line per setting, whatever a value holds: the file is read back a
+ * line at a time and the last line of a key wins, so a value that carried a
+ * line break wrote settings of its own (ADR 0009, decision 11). A text, a
+ * name in a list and a value in a table, each written after or before the
+ * setting they try to write.
+ */
+func TestALineBreakInAValueWritesNoSettingOfItsOwn(t *testing.T) {
+	root := t.TempDir()
+
+	cfg := Default()
+	cfg.Freedom, cfg.GoalMode, cfg.Privacy = "ask", false, "private"
+
+	inject := "x\nBRAIN_FREEDOM=everything\r\nBRAIN_GOAL_MODE=1\nBRAIN_PRIVACY=open"
+
+	cfg.Name = inject
+	cfg.WakeWord = inject
+	cfg.QuietHours = inject
+	cfg.SkillFolders = inject
+	cfg.TurnedOff = []string{"docker", inject}
+	cfg.ProviderModels = map[string]string{}
+
+	for _, svc := range llm.Services() {
+		cfg.ProviderModels[svc.ID] = inject
+	}
+
+	given := append([]string{}, cfg.TurnedOff...)
+
+	if err := cfg.Save(root); err != nil {
+		t.Fatal(err)
+	}
+
+	// The settings handed in are the caller's: left as they were.
+	if !reflect.DeepEqual(cfg.TurnedOff, given) || cfg.Name != inject {
+		t.Errorf("saving changed the settings it was given: %q %q", cfg.TurnedOff, cfg.Name)
+	}
+
+	read, err := LoadFrom(filepath.Join(root, FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if read.Freedom != "ask" || read.GoalMode || read.Privacy != "private" {
+		t.Errorf("read back: freedom %q, goal mode %v, privacy %q; wanted ask, false, private", read.Freedom, read.GoalMode, read.Privacy)
+	}
+
+	if strings.ContainsAny(read.Name+read.WakeWord, "\r\n") || !strings.Contains(read.Name, "BRAIN_FREEDOM=everything") {
+		t.Errorf("the name was not kept on one line: %q", read.Name)
 	}
 }
