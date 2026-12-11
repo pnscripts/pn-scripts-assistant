@@ -11,6 +11,8 @@ whenever something visible changed.
 
 ## Unreleased
 
+- Built with Go 1.26.12, which fixes GO-2026-7052 in `net/http` (found by
+  govulncheck on 2026-12-11).
 - **The Settings screen, in plain words.** *Model for conversation* shows
   cards instead of a list of names: the recommended model for this
   computer, the one in use, another light one and a larger one, each with
