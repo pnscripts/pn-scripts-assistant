@@ -723,6 +723,20 @@
             <button type="button" class="model-action quiet" id="update-banner-later" data-i18n="upd.later">Later</button>
         </div>
 
+        <!-- No connection (states.js, boards StatesPhoneLight/Dark): this page
+             cannot reach the program. Shown from the first failed read of the
+             status and gone with the next that answers. What is typed stays
+             in the box; nothing is sent on its own later. -->
+        <section class="offline-card" id="offline-card" role="alert" aria-labelledby="offline-title" hidden>
+            <h2 class="offline-title" id="offline-title" data-i18n="states.offlineTitle">No connection to the assistant</h2>
+            <p class="offline-text" data-i18n="states.offlineText">The program on the computer has stopped, or the computer is off or on another network.</p>
+            <p class="offline-last" id="offline-last"></p>
+            <p class="offline-wait" data-i18n="states.offlineWait">What you type stays in the box. Send it when the connection is back.</p>
+            <div class="offline-actions">
+                <button type="button" class="offline-btn" id="offline-retry" data-i18n="states.retry">Try again</button>
+            </div>
+        </section>
+
         <!-- Said once after the upgrade that made it ask (1.6.0, ADR 0009):
              a brain that acted without asking now waits for its person, and
              is told so in plain words, with the way to choose. -->
@@ -813,6 +827,8 @@
                 <div class="card card-chat" data-area="chat">
                     <h2 data-i18n="cc.conversation">Conversation</h2>
                     <div class="transcript" id="transcript">
+                        <!-- The empty conversation (states.js): a heading, a line
+                             and examples that go into the box. -->
                         <div class="boot" id="boot">
                             <p class="boot-sub" data-i18n="cc.askSomething">Ask something, or tell me to look at something.</p>
                         </div>
@@ -1990,6 +2006,12 @@
                     <p class="mem-count" id="mem-count" aria-live="polite"></p>
                     <ul class="mem-facts" id="mem-facts" aria-labelledby="mem-title"></ul>
                     <p class="mem-empty" id="mem-empty" hidden></p>
+                    <!-- Nothing remembered yet, no search or filter (states.js boards). -->
+                    <div class="mem-first" id="mem-first" hidden>
+                        <h3 class="mem-first-title" data-i18n="states.memTitle">I do not know anything about you yet</h3>
+                        <p class="mem-first-text" data-i18n="states.memText">Say “remember that…”, or add a folder of documents. What I learn shows here with where it came from.</p>
+                        <button type="button" class="mem-btn" id="mem-first-folder" data-view="documents" data-i18n="states.memFolder">Add a folder</button>
+                    </div>
                     <div class="mem-toast" id="mem-toast" role="status" aria-live="polite" hidden>
                         <span id="mem-toast-text"></span>
                         <button type="button" class="mem-btn mem-btn-main" id="mem-toast-undo" data-i18n="mem.undo">Undo</button>
@@ -2005,6 +2027,11 @@
                     </div>
                     <ul class="mem-actions" id="mem-actions" aria-labelledby="mem-did-title"></ul>
                     <p class="mem-empty" id="mem-actions-empty" hidden></p>
+                    <!-- Nothing done yet, no filter (states.js boards). -->
+                    <div class="mem-first" id="mem-actions-first" hidden>
+                        <h3 class="mem-first-title" data-i18n="states.didTitle">No actions yet</h3>
+                        <p class="mem-first-text" data-i18n="states.didText">Everything I do will show here, and which of it can be put back.</p>
+                    </div>
                 </section>
             </div>
         </section>
@@ -4757,6 +4784,7 @@
 <script src="/js/programs.js"></script>
 <script src="/js/transcript.js"></script>
 <script src="/js/connection.js"></script>
+<script src="/js/states.js"></script>
 <script src="/js/console.js"></script>
 <script src="/js/dashboard.js"></script>
 <script src="/js/working.js"></script>

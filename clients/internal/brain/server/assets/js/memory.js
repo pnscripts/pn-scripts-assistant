@@ -567,8 +567,13 @@
         const filtered = Boolean(q || from);
         const empty = el('mem-empty');
 
-        empty.hidden = (data.facts || []).length > 0;
-        empty.textContent = filtered ? T('mem.emptyFound') : T('mem.empty');
+        const none = (data.facts || []).length === 0;
+
+        // Nothing at all yet: the first-time card with the next step
+        // (states boards); nothing matching a search or a filter: one line.
+        empty.hidden = !none || !filtered;
+        empty.textContent = T('mem.emptyFound');
+        el('mem-first').hidden = !none || filtered;
     }
 
     function count(data, change) {
@@ -687,6 +692,7 @@
         try {
             data = await read('/api/memory/actions' + (kind ? '?kind=' + kind : ''));
         } catch (err) {
+            el('mem-actions-first').hidden = true;
             say(el('mem-actions-empty'), String(err.message || err), 'bad');
 
             return;
@@ -697,10 +703,12 @@
 
         for (const a of data.actions || []) list.appendChild(actionRow(a, { changed: () => { actions(); window.pnMemoryAside && window.pnMemoryAside(); } }));
 
+        const none = (data.actions || []).length === 0;
         const empty = el('mem-actions-empty');
-        empty.hidden = (data.actions || []).length > 0;
-        empty.textContent = T('mem.noActions');
+        empty.hidden = !none || !kind;
+        empty.textContent = T('mem.noActionsKind');
         empty.dataset.kind = '';
+        el('mem-actions-first').hidden = !none || Boolean(kind);
     }
 
     function refresh() {

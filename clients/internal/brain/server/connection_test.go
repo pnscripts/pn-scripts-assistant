@@ -102,8 +102,12 @@ func TestTheStatusPillFollowsTheModel(t *testing.T) {
 		t.Error("the status pill has no button to the Models view")
 	}
 
-	if !strings.Contains(string(page), `<script src="/js/connection.js"></script>
-<script src="/js/console.js"></script>`) {
+	// states.js (the empty places and errors) sits between them since
+	// 11.12.2026; what matters here is that console.js finds connection.js.
+	conn := strings.Index(string(page), `<script src="/js/connection.js"></script>`)
+	cons := strings.Index(string(page), `<script src="/js/console.js"></script>`)
+
+	if conn < 0 || cons < 0 || conn > cons {
 		t.Error("connection.js is not loaded before console.js")
 	}
 }
