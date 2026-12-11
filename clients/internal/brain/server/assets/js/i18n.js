@@ -187,7 +187,7 @@
         'states.details': ['Details', 'Подробности'],
         'states.offlineShort': ['no connection to the program', 'няма връзка с програмата'],
         'states.offlineTitle': ['No connection to the assistant', 'Няма връзка с асистента'],
-        'states.offlineText': ['The program on the computer has stopped, or the computer is off or on another network.', 'Програмата на компютъра е спряна или компютърът е изключен или в друга мрежа.'],
+        'states.offlineText': ['The program on the computer has stopped, or the computer is off or on another network.', 'Програмата на компютъра е спряна, компютърът е изключен или е в друга мрежа.'],
         'states.offlineLast': ['Last connected: {when}.', 'Последна връзка: {when}.'],
         'states.offlineWait': ['What you type stays in the box. Send it when the connection is back.', 'Написаното остава в полето. Изпратете го, щом връзката се върне.'],
         'states.today': ['today, {time}', 'днес, {time}'],

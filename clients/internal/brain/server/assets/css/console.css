@@ -10650,7 +10650,9 @@ html[data-theme],
 
 .empty-conv-example:hover { border-color: var(--accent); }
 
-.turn-failed {
+/* [data-theme] .msg takes the padding and border of every message away. */
+.turn-failed,
+[data-theme] .msg.turn-failed {
     display: flex;
     flex-direction: column;
     gap: 6px;
