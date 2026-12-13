@@ -5,16 +5,19 @@
  * the way to disconnect it.
  *
  * It polls nothing. A count is what a screen's own script last read, told
- * here with the event "pn-count" (dashboard.js for the lessons waiting, from
+ * here through window.pnCount (dashboard.js for the lessons waiting, from
  * the status it already reads; day.js, maildesk.js, code.js and routines.js
  * after each of their reads). On a narrow window those screens are read once
- * at the start, when the menu is opened, and after an answer or a decision,
- * so a count is not left as it was before something changed it.
+ * at the start, when the window becomes narrow, when the menu is opened, and
+ * after an answer or a decision, so a count is not left as it was before
+ * something changed it. Such a read is quiet: what it cannot read is not
+ * said on a screen nobody opened.
  *
  * The block is drawn from what the Settings screen reads (/api/preferences
- * says which device is asking); disconnecting is the same request as there,
- * after the same question. Runs in node on a small stand-in document
- * (conversation_page_test.go).
+ * says which device is asking); the assistant's own window is no device and
+ * asks nothing. Disconnecting is the same request as on the Settings
+ * screen, after the same question. Runs in node on a small stand-in
+ * document (conversation_page_test.go).
  */
 (function () {
     const el = (id) => document.getElementById(id);
@@ -28,10 +31,10 @@
     // What is counted where, and the words for one and for more.
     const WORDS = {
         day: ['phone.n.today', 'phone.n.today'],
-        memory: ['phone.n.waits', 'phone.n.wait'],
+        memory: ['phone.n.waitsOne', 'phone.n.waitsMany'],
         mail: ['phone.n.draft', 'phone.n.drafts'],
-        code: ['phone.n.waits', 'phone.n.wait'],
-        routines: ['phone.n.waits', 'phone.n.wait'],
+        code: ['phone.n.waitsOne', 'phone.n.waitsMany'],
+        routines: ['phone.n.waitsOne', 'phone.n.waitsMany'],
     };
 
     const counts = {};
@@ -48,7 +51,7 @@
             const n = counts[view] || 0;
 
             // Beside the section on the menu screen, in words.
-            const line = document.querySelector(`.nav-said[data-count="${view}"]`);
+            const line = document.querySelector(`.nav-count-said[data-count="${view}"]`);
 
             if (line) {
                 line.textContent = said;
@@ -74,16 +77,19 @@
         }
     }
 
-    window.addEventListener('pn-count', (e) => {
-        const d = e.detail || {};
+    // Told by the screen that read it: how many, for which section.
+    window.pnCount = (view, count) => {
+        if (!(view in WORDS)) return;
 
-        if (!(d.view in WORDS)) return;
+        const n = Number(count);
 
-        const n = Number(d.n);
-
-        counts[d.view] = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+        counts[view] = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
         drawCounts();
-    });
+    };
+
+    // The assistant's own window (desk.js), as against a device or a
+    // browser somebody pointed at the address.
+    const theWindow = () => Boolean(window.pnDesk && window.pnDesk.here && window.pnDesk.here());
 
     /*
      * Reading the screens that count, each by its own script. Only on a
@@ -106,9 +112,11 @@
 
         try {
             await Promise.allSettled([
-                window.pnDay && window.pnDay.load ? window.pnDay.load(false) : null,
-                window.pnRoutines && window.pnRoutines.load ? window.pnRoutines.load() : null,
-                window.pnCode && window.pnCode.load ? window.pnCode.load() : null,
+                window.pnDay && window.pnDay.load ? window.pnDay.load(false, true) : null,
+                window.pnRoutines && window.pnRoutines.load ? window.pnRoutines.load(true) : null,
+                // The Code screen is read in the window only (the program
+                // refuses it to anybody else): nobody else asks.
+                theWindow() && window.pnCode && window.pnCode.load ? window.pnCode.load(true) : null,
             ]);
         } finally {
             reading = false;
@@ -168,9 +176,23 @@
         el('menu-device-ask').hidden = !asking;
     }
 
+    /*
+     * Which device this is. The assistant's own window is none and asks
+     * nothing; a page the program once answered without naming a device is
+     * none for as long as it is open (who a page is does not change). A
+     * device reads again when its menu is opened, since where it works can
+     * be changed at the computer meanwhile. The read is given up after 15
+     * seconds: the program asks the one that runs models on the way.
+     */
+    let notADevice = false;
+
     async function readDevice() {
+        if (notADevice || theWindow()) return;
+
+        const giveUp = typeof AbortSignal === 'function' && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined;
+
         try {
-            const res = await fetch('/api/preferences', { headers: { Accept: 'application/json' } });
+            const res = await fetch('/api/preferences', { headers: { Accept: 'application/json' }, signal: giveUp });
 
             if (!res.ok) return;
 
@@ -178,6 +200,7 @@
 
             me = data.me || null;
             reach = data.phone || null;
+            notADevice = !me;
         } catch {
             // Not read: the block stays as it was.
         }
@@ -186,12 +209,21 @@
     }
 
     async function leave() {
+        // Only as the answer to the question shown.
+        if (!asking) return;
+
         say('');
+
+        let status = 0;
 
         try {
             const res = await fetch('/api/paired/me', { method: 'DELETE', headers: { Accept: 'application/json' } });
 
-            if (!res.ok) throw new Error(String(res.status));
+            status = res.status;
+
+            // 401: no longer connected (taken away at the computer
+            // meanwhile). The page is read again all the same.
+            if (!res.ok && status !== 401) throw new Error(String(status));
         } catch {
             say(T('phone.offFailed'));
 
@@ -243,6 +275,14 @@
 
     window.addEventListener('pn-answered', recount);
     window.addEventListener('pn-decided', recount);
+
+    // A window made narrow after the start has its tabs count too.
+    if (narrow) {
+        const became = () => { if (narrow.matches && started) recount(); };
+
+        if (narrow.addEventListener) narrow.addEventListener('change', became);
+        else if (narrow.addListener) narrow.addListener(became);
+    }
 
     window.addEventListener('pn-language', () => {
         drawCounts();

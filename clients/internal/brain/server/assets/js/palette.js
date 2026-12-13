@@ -86,8 +86,14 @@
 
                 if (!search) return;
 
-                // On a phone the search is on the menu screen.
-                if (search.offsetParent === null && window.pnShell) window.pnShell.openMenu();
+                // On a phone the search is on the menu screen, opened as
+                // its own button opens it (its counts are read then).
+                if (search.offsetParent === null) {
+                    const menu = el('menu-open');
+
+                    if (menu) menu.click();
+                    else if (window.pnShell) window.pnShell.openMenu();
+                }
 
                 search.focus();
             },
@@ -225,6 +231,11 @@
     // A dialog that must be answered first (the first run's question) or a
     // start that is not over: the commands wait.
     function mayOpen() {
+        // The page was replaced by another (the locked screen of a device
+        // not yet connected takes the body's place): there is nothing to
+        // command, and making what is shown unreachable would lock it.
+        if (box.isConnected === false) return false;
+
         if (document.body.classList.contains('first-profiles-open')) return false;
 
         const boot = el('boot-screen');
@@ -285,6 +296,19 @@
 
     el('palette-open')?.addEventListener('click', () => open());
 
+    // On a Mac the key is Cmd, and the button says so.
+    if (/Mac|iPhone|iPad/.test((window.navigator && window.navigator.platform) || '')) {
+        const opener = el('palette-open');
+        const keys = opener && opener.querySelector('kbd');
+
+        if (keys) keys.textContent = 'Cmd+K';
+
+        if (opener) {
+            opener.dataset.i18nLabel = 'cmdk.openMac';
+            opener.setAttribute('aria-label', T('cmdk.openMac'));
+        }
+    }
+
     input.addEventListener('input', () => { chosen = 0; draw(); });
 
     // A press beside the list closes it.
@@ -295,7 +319,9 @@
     document.addEventListener('keydown', (e) => {
         const k = (e.key || '').toLowerCase();
 
-        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && k === 'k') {
+        // The key by its place as well as its letter: on a Bulgarian
+        // keyboard the same key types a Cyrillic letter.
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (k === 'k' || e.code === 'KeyK')) {
             e.preventDefault();
 
             if (isOpen()) close(true);
@@ -317,6 +343,10 @@
             e.preventDefault();
             move(-1);
         } else if (k === 'enter') {
+            // Enter that ends a word being composed (an input method) is
+            // the word's, not a command.
+            if (e.isComposing) return;
+
             e.preventDefault();
 
             if (shownNow[chosen]) run(shownNow[chosen]);

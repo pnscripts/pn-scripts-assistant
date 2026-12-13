@@ -105,7 +105,16 @@ func TestTheConversationStepHasEveryWordAndElement(t *testing.T) {
 		t.Error("the commands are not under the warnings (z-index 8900 under 9000)")
 	}
 
-	for _, rule := range []string{"[data-theme] .palette[hidden] { display: none; }", "[data-theme] .answer-said[hidden] { display: none; }", "[data-theme] .tab-count[hidden] { display: none; }"} {
+	for _, rule := range []string{
+		"[data-theme] .palette[hidden] { display: none; }", "[data-theme] .answer-said[hidden] { display: none; }",
+		"[data-theme] .tab-count[hidden] { display: none; }", "[data-theme] .palette-none[hidden] { display: none; }",
+		"[data-theme] .shell.menu-open .nav .nav-item .nav-count-said[hidden] { display: none; }",
+		// Without these the question before disconnecting would stand
+		// open beside the button that asks it, and the block would show
+		// in the computer's own window.
+		"    [data-theme] .shell.menu-open .menu-device[hidden],\n    [data-theme] .shell.menu-open .menu-device-note[hidden],\n" +
+			"    [data-theme] .menu-device-off[hidden],\n    [data-theme] .menu-device-ask[hidden] { display: none; }",
+	} {
 		if !strings.Contains(css, rule) {
 			t.Errorf("console.css has no %q: what is hidden would still be drawn", rule)
 		}
@@ -119,11 +128,29 @@ func TestTheConversationStepHasEveryWordAndElement(t *testing.T) {
 	// nothing by the button, what is wrong may be cut short, and while it
 	// speaks on a window that is not very wide the word beside Ctrl+K and
 	// the line saying where it works make room; narrower, no button.
+	// The name's room is a wide window's rule only: on a phone the head is
+	// a grid whose middle is narrower than that, and the name wraps there.
+	// And the widths repeat for the two larger sizes of the text, where
+	// the same window holds fewer of the page's pixels.
 	for _, rule := range []string{
-		"[data-theme] .topbar .head-title { min-width: 136px; }",
+		"@media (min-width: 761px) {\n    [data-theme] .topbar .head-title { min-width: 136px; }\n",
+		"    [data-theme] .topbar .net-line { flex: 0 1 auto; min-width: 0; }\n    [data-theme] .topbar .net-line #net-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }\n}",
 		"[data-theme] .topbar .pill-status { flex: 0 1 auto; min-width: 0; }",
-		"@media (min-width: 761px) and (max-width: 1599px) {\n    [data-theme] .topbar:has(#conn-dot:not(.online)) .net-line,\n    [data-theme] .topbar:has(#conn-dot:not(.online)) .palette-open-word { display: none; }",
-		"@media (max-width: 1023px) {\n    [data-theme] .topbar .palette-open { display: none; }",
+		"@media (max-width: 1295px) { [data-theme] .topbar .palette-open { display: none; } }",
+		"@media (max-width: 1375px) { [data-theme] .topbar .palette-open-word { display: none; } }",
+		"@media (min-width: 761px) and (max-width: 1407px) {\n    [data-theme] .topbar:has(#conn-dot:not(.online)) .palette-open { display: none; }",
+		"@media (min-width: 761px) and (max-width: 1727px) {\n    [data-theme] .topbar:has(#conn-dot:not(.online)) .net-line,\n    [data-theme] .topbar:has(#conn-dot:not(.online)) .palette-open-word { display: none; }",
+		"@media (max-width: 1423px) { :root[data-text=\"large\"] .topbar .palette-open { display: none; } }",
+		"@media (max-width: 1507px) { :root[data-text=\"large\"] .topbar .palette-open-word { display: none; } }",
+		"@media (min-width: 761px) and (max-width: 1547px) {\n    :root[data-text=\"large\"] .topbar:has(#conn-dot:not(.online)) .palette-open { display: none; }",
+		"@media (min-width: 761px) and (max-width: 1895px) {\n    :root[data-text=\"large\"] .topbar:has(#conn-dot:not(.online)) .net-line,",
+		"@media (max-width: 1551px) { :root[data-text=\"larger\"] .topbar .palette-open { display: none; } }",
+		"@media (max-width: 1647px) { :root[data-text=\"larger\"] .topbar .palette-open-word { display: none; } }",
+		"@media (min-width: 761px) and (max-width: 1687px) {\n    :root[data-text=\"larger\"] .topbar:has(#conn-dot:not(.online)) .palette-open { display: none; }",
+		"@media (min-width: 761px) and (max-width: 2079px) {\n    :root[data-text=\"larger\"] .topbar:has(#conn-dot:not(.online)) .net-line,",
+		// The commands fit the window at the larger sizes of the text too.
+		"padding: calc(12vh / var(--z, 1)) 16px 16px;",
+		"max-height: min(560px, calc(76vh / var(--z, 1)));",
 	} {
 		if !strings.Contains(css, rule) {
 			t.Errorf("console.css has no %q", rule)
@@ -172,7 +199,7 @@ func TestTheConversationStepHasEveryWordAndElement(t *testing.T) {
 	// connected device, hidden until a device is known to be asking.
 	for _, view := range []string{"day", "memory", "mail", "code", "routines"} {
 		entry := regexp.MustCompile(`(?s)<button type="button" class="nav-item[^"]*" data-view="` + view + `"[^>]*>.*?</button>`).FindString(page)
-		if !strings.Contains(entry, `<span class="nav-said" data-count="`+view+`" hidden></span>`) {
+		if !strings.Contains(entry, `<span class="nav-count-said" data-count="`+view+`" hidden></span>`) {
 			t.Errorf("the menu's %s entry has no place for its count", view)
 		}
 	}
@@ -186,7 +213,7 @@ func TestTheConversationStepHasEveryWordAndElement(t *testing.T) {
 	}
 
 	// On a wide window none of the phone's pieces is drawn.
-	if !strings.Contains(css, "\n.nav-said, .menu-device, .menu-device-note { display: none; }") {
+	if !strings.Contains(css, "\n.nav-count-said, .menu-device, .menu-device-note { display: none; }") {
 		t.Error("the menu's counts in words and the device's block are drawn on a wide window too")
 	}
 }
@@ -427,7 +454,7 @@ func runStep(t *testing.T, script string) map[string]json.RawMessage {
 
 	dir := t.TempDir()
 
-	for _, name := range []string{"answer.js", "palette.js", "phone.js"} {
+	for _, name := range []string{"answer.js", "palette.js", "phone.js", "profiles.js"} {
 		src, err := assets.ReadFile("assets/js/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -628,11 +655,9 @@ func TestTheConversationPutsTheActionsUnderFinishedAnswers(t *testing.T) {
 	src := readAsset(t, filepath.Join("js", "console.js"))
 
 	for _, call := range []string{
-		"if (answered !== null && window.pnAnswer) wrap.appendChild(answerActions(text, answered));",
-		"            sources: data.sources || [],\n            answered: text,\n",
+		"        wrap.appendChild(answerActions(text, answered));",
+		"            answered: asChoice ? '' : text,\n",
 		"addMessage(state.brainName, reply.reply, { cssClass: 'brain', answered: said });",
-		"yours ? { cssClass: 'you' } : { cssClass: 'brain', sources: m.sources || [], answered: asked }",
-		"answered: i > 0 && all[i - 1].role === 'user' ? all[i - 1].content : '',",
 		"state.canSpeak = s.capabilities.includes('speech');",
 		"sources = [], answered = null } = {}) {",
 	} {
@@ -655,6 +680,7 @@ func TestTheConversationPutsTheActionsUnderFinishedAnswers(t *testing.T) {
 
 	os.WriteFile(filepath.Join(dir, "run.js"), []byte(`
 const state = { busy: false, canSpeak: undefined };
+const talking = { on: false };
 const sent = [];
 const send = (q) => { sent.push(q); };
 const posts = [];
@@ -673,6 +699,7 @@ out.canSpeak = [given.canSpeak() === undefined, (state.canSpeak = false, given.c
 out.here = [given.here(), (location = { hostname: '192.168.1.20' }, given.here()), (location = { hostname: 'localhost' }, given.here())];
 given.post('/api/speak', { text: 'x' });
 out.posts = posts;
+out.mayRead = [given.mayRead(), (talking.on = true, given.mayRead())];
 console.log(JSON.stringify(out));
 `), 0o644)
 
@@ -693,6 +720,7 @@ console.log(JSON.stringify(out));
 		"canSpeak": `[true,false,true]`,
 		"here":     `[true,false,true]`,
 		"posts":    `["/api/speak"]`,
+		"mayRead":  `["","ans.talkOn"]`,
 	})
 }
 
@@ -904,7 +932,7 @@ func TestTheCommandsAskTheProgramNothing(t *testing.T) {
 const phoneDOM = `
 const tabOf = (view, key, counted) => h('button', { class: 'tab-item', 'data-view': view }, h('span', { 'data-i18n': key }), ...(counted ? [h('span', { class: 'tab-count', hidden: '' })] : []));
 const tabs = h('nav', { class: 'tabbar' }, tabOf('console', 'nav2.console'), tabOf('day', 'nav2.day1', true), tabOf('memory', 'nav2.memory', true));
-const entry = (view) => h('button', { class: 'nav-item', 'data-view': view }, h('span', { class: 'nav-said', 'data-count': view, hidden: '' }));
+const entry = (view) => h('button', { class: 'nav-item', 'data-view': view }, h('span', { class: 'nav-count-said', 'data-count': view, hidden: '' }));
 const menu = h('nav', { id: 'nav' }, ...['day', 'memory', 'mail', 'code', 'routines'].map(entry),
     h('section', { id: 'menu-device', hidden: '' }, h('strong', { id: 'menu-device-name' }), h('span', { id: 'menu-device-where' }),
         h('button', { id: 'menu-device-off' }), h('div', { id: 'menu-device-ask', hidden: '' }, h('button', { id: 'menu-device-yes' }), h('button', { id: 'menu-device-no' })),
@@ -912,22 +940,27 @@ const menu = h('nav', { id: 'nav' }, ...['day', 'memory', 'mail', 'code', 'routi
     h('p', { id: 'menu-device-note', hidden: '' }));
 const opener = h('button', { id: 'menu-open' });
 for (const c of [opener, menu, tabs]) body.appendChild(c);
-const count = (view, n) => window.dispatchEvent(new CustomEvent('pn-count', { detail: { view, n } }));
-const saidOf = (view) => { const s = menu.querySelector('.nav-said[data-count="' + view + '"]'); return s.hidden ? '' : s.textContent; };
+const count = (view, n) => window.pnCount(view, n);
+const saidOf = (view) => { const s = menu.querySelector('.nav-count-said[data-count="' + view + '"]'); return s.hidden ? '' : s.textContent; };
 const badge = (view) => { const b = tabs.querySelector('.tab-item[data-view="' + view + '"]').querySelector('.tab-count'); return b.hidden ? '' : b.textContent; };
 const label = (view) => tabs.querySelector('.tab-item[data-view="' + view + '"]').getAttribute('aria-label');
 const reads = { day: 0, routines: 0, code: 0 };
 let dayDone = null;
-window.pnDay = { load: (refresh) => { reads.day++; out.dayRefresh = refresh; return new Promise((ok) => { dayDone = ok; }); } };
-window.pnRoutines = { load: async () => { reads.routines++; } };
-window.pnCode = { load: async () => { reads.code++; throw new Error('not the window'); } };
+const quiet = [];
+window.pnDay = { load: (refresh, q) => { reads.day++; out.dayRefresh = refresh; quiet.push(q); return new Promise((ok) => { dayDone = ok; }); } };
+window.pnRoutines = { load: async (q) => { reads.routines++; quiet.push(q); } };
+window.pnCode = { load: async (q) => { reads.code++; quiet.push(q); } };
 const asked = [];
 let prefs = { me: null, phone: { reach: 'network', outside: false } };
 let deleteStatus = 200;
 let reloads = 0;
 window.location = { reload: () => { reloads++; } };
+const signals = [];
+global.AbortSignal = function () {};
+global.AbortSignal.timeout = (ms) => 'limit:' + ms;
 fetch_ = async (url, init) => {
     asked.push(((init && init.method) || 'GET') + ' ' + url);
+    if (url === '/api/preferences') signals.push(init && init.signal);
     if (url === '/api/preferences') return { ok: true, json: async () => prefs };
     if (url === '/api/paired/me') return { ok: deleteStatus === 200, status: deleteStatus, json: async () => ({}) };
     throw new Error('unexpected ' + url);
@@ -966,6 +999,9 @@ out.beforeStatus = reads.day;
 window.dispatchEvent({ type: 'pn-status', detail: { name: 'Assistant' } });
 await settle();
 out.atStart = [reads.day, reads.routines, reads.code, out.dayRefresh];
+// Each such read is a quiet one: what it cannot read is not said on a
+// screen nobody opened.
+out.quiet = quiet.slice();
 window.dispatchEvent({ type: 'pn-status', detail: { name: 'Assistant' } });
 window.dispatchEvent({ type: 'pn-answered' });
 window.dispatchEvent({ type: 'pn-decided' });
@@ -982,24 +1018,29 @@ out.afterAnswer = reads.day;
 
 	want(t, got, map[string]string{
 		"nothingYet": `["","","",null]`,
-		"words": `["phone.n.today{\"n\":4}","phone.n.waits{\"n\":1}","phone.n.drafts{\"n\":3}","phone.n.waits{\"n\":1}",` +
-			`"phone.n.wait{\"n\":2}"]`,
+		"words": `["phone.n.today{\"n\":4}","phone.n.waitsOne{\"n\":1}","phone.n.drafts{\"n\":3}","phone.n.waitsOne{\"n\":1}",` +
+			`"phone.n.waitsMany{\"n\":2}"]`,
 		"badges":       `["4","1"]`,
-		"labels":       `["nav2.day1, phone.n.today{\"n\":4}","nav2.memory, phone.n.waits{\"n\":1}",null]`,
-		"oneAndMany":   `["phone.n.draft{\"n\":1}","phone.n.wait{\"n\":2}","2"]`,
+		"labels":       `["nav2.day1, phone.n.today{\"n\":4}","nav2.memory, phone.n.waitsOne{\"n\":1}",null]`,
+		"oneAndMany":   `["phone.n.draft{\"n\":1}","phone.n.waitsMany{\"n\":2}","2"]`,
 		"edges":        `["","",null,"99+","",""]`,
 		"kept":         `{"day":250,"memory":0,"mail":1,"code":0,"routines":0}`,
 		"again":        `["bg:phone.n.today{\"n\":250}","bg:nav2.day1, bg:phone.n.today{\"n\":250}"]`,
 		"beforeStatus": `0`,
-		"atStart":      `[1,1,1,false]`,
+		"atStart":      `[1,1,0,false]`,
+		"quiet":        `[true,true]`,
 		"whileReading": `1`,
 		"onceMore":     `2`,
-		"settled":      `[2,2,2]`,
+		"settled":      `[2,2,0]`,
 		"afterAnswer":  `3`,
 	})
 
-	// On a wide window nothing is read for the sake of a count.
-	wide := runStep(t, strings.Replace(phoneDOM, "const tabOf", "window.matchMedia = () => ({ matches: false });\nconst tabOf", 1)+`
+	// On a wide window nothing is read for the sake of a count; made
+	// narrow afterwards, the screens are read then, and in the assistant's
+	// own window the Code screen is among them.
+	wide := runStep(t, strings.Replace(phoneDOM, "const tabOf",
+		"let isNarrow = false;\nconst mm = { fns: [], get matches() { return isNarrow; }, addEventListener(t, f) { this.fns.push(f); } };\n"+
+			"window.matchMedia = () => mm;\nwindow.pnDesk = { here: () => true };\nconst tabOf", 1)+`
 load('phone.js');
 window.dispatchEvent({ type: 'pn-status', detail: { name: 'Assistant' } });
 window.dispatchEvent({ type: 'pn-answered' });
@@ -1008,9 +1049,23 @@ await settle();
 out.reads = [reads.day, reads.routines, reads.code];
 count('day', 3);
 out.stillCounted = saidOf('day');
+isNarrow = true;
+for (const f of mm.fns) f({ matches: true });
+await settle();
+out.madeNarrow = [reads.day, reads.routines, reads.code, quiet];
+isNarrow = false;
+dayDone(); await settle();
+for (const f of mm.fns) f({ matches: false });
+await settle();
+out.madeWide = reads.day;
+// The assistant's own window is no device: nothing is asked about one.
+out.askedAboutADevice = asked.length;
 `)
 
-	want(t, wide, map[string]string{"reads": `[0,0,0]`, "stillCounted": `"phone.n.today{\"n\":3}"`})
+	want(t, wide, map[string]string{
+		"reads": `[0,0,0]`, "stillCounted": `"phone.n.today{\"n\":3}"`, "madeNarrow": `[1,1,1,[true,true,true]]`, "madeWide": `1`,
+		"askedAboutADevice": `0`,
+	})
 }
 
 /*
@@ -1028,12 +1083,11 @@ const note = document.getElementById('menu-device-note');
 const text = (id) => document.getElementById(id).textContent;
 window.dispatchEvent({ type: 'pn-status', detail: { name: 'Work' } });
 dayDone && dayDone();
-// The computer's own window: the program names no device.
-opener.click(); await settle();
-out.window = [block.hidden, note.hidden, asked.filter((a) => a.includes('preferences')).length];
-
 // A connected device.
 prefs = { me: { id: 'AB12', name: 'Pixel 8', full: false }, phone: { reach: 'network', outside: false } };
+// Yes before any question was shown does nothing.
+document.getElementById('menu-device-yes').click(); await settle();
+out.unasked = asked.filter((a) => a.startsWith('DELETE')).length;
 opener.click(); await settle();
 out.device = [block.hidden, note.hidden, text('menu-device-name'), text('menu-device-where')];
 out.buttons = [document.getElementById('menu-device-off').hidden, document.getElementById('menu-device-ask').hidden];
@@ -1059,19 +1113,44 @@ deleteStatus = 200;
 document.getElementById('menu-device-yes').click(); await settle();
 out.left = [asked.filter((a) => a === 'DELETE /api/paired/me').length, reloads, said.hidden];
 
+// Taken away at the computer meanwhile (the program no longer knows the
+// device): the page is read again all the same, it is the locked one now.
+document.getElementById('menu-device-off').click();
+deleteStatus = 401;
+document.getElementById('menu-device-yes').click(); await settle();
+out.alreadyGone = [reloads, said.hidden];
+out.limit = signals.every((s) => s === 'limit:15000') && signals.length > 0;
+
 // The menu opened again starts without the question.
 document.getElementById('menu-device-off').click();
 opener.click(); await settle();
 out.reopened = [document.getElementById('menu-device-off').hidden, document.getElementById('menu-device-ask').hidden];
 
-// No longer a device (the program stopped naming it): the block goes.
+// No longer a device (the program stopped naming it): the block goes,
+// and the page does not ask again who it is.
 prefs = { me: null, phone: { reach: 'here' } };
 opener.click(); await settle();
 out.gone = [block.hidden, note.hidden];
+const before = asked.length;
+opener.click(); await settle(); opener.click(); await settle();
+out.notAskedAgain = asked.length - before;
 `)
 
+	// A browser at the computer, not the assistant's window: asked once who
+	// it is, the program names no device, and it is not asked again.
+	browser := runStep(t, phoneDOM+`
+load('phone.js');
+const block = document.getElementById('menu-device');
+window.dispatchEvent({ type: 'pn-status', detail: { name: 'Work' } });
+dayDone && dayDone();
+opener.click(); await settle(); opener.click(); await settle(); opener.click(); await settle();
+out.browser = [block.hidden, document.getElementById('menu-device-note').hidden, asked.filter((a) => a.includes('preferences')).length];
+`)
+
+	want(t, browser, map[string]string{"browser": `[true,true,1]`})
+
 	want(t, got, map[string]string{
-		"window":         `[true,true,1]`,
+		"unasked":        `0`,
 		"device":         `[false,false,"phone.with{\"device\":\"Pixel 8\",\"name\":\"Work\"}","phone.whereNetwork"]`,
 		"buttons":        `[false,true]`,
 		"outside":        `"phone.whereOutside"`,
@@ -1083,6 +1162,9 @@ out.gone = [block.hidden, note.hidden];
 		"left":           `[2,1,true]`,
 		"reopened":       `[false,true]`,
 		"gone":           `[true,true]`,
+		"alreadyGone":    `[2,true]`,
+		"limit":          `true`,
+		"notAskedAgain":  `0`,
 	})
 }
 
@@ -1093,11 +1175,11 @@ out.gone = [block.hidden, note.hidden];
  */
 func TestTheScreensTellThePhoneTheirCounts(t *testing.T) {
 	for name, line := range map[string]string{
-		"day.js":       "new CustomEvent('pn-count', { detail: { view: 'day', n: visible(last.today || []).length } })",
-		"routines.js":  "detail: { view: 'routines', n: (last.runs || []).filter((r) => r.state === 'waiting').length },",
-		"code.js":      "new CustomEvent('pn-count', { detail: { view: 'code', n: last.run && last.run.pending ? 1 : 0 } })",
-		"maildesk.js":  "new CustomEvent('pn-count', { detail: { view: 'mail', n } })",
-		"dashboard.js": "new CustomEvent('pn-count', { detail: { view: 'memory', n: lessonsWaiting } })",
+		"day.js":       "if (window.pnCount) window.pnCount('day', ahead(visible(last.today || []), at(last.now) || new Date()).length);",
+		"routines.js":  "if (window.pnCount) window.pnCount('routines', (last.runs || []).filter((r) => r.state === 'waiting').length);",
+		"code.js":      "if (window.pnCount) window.pnCount('code', last.run && last.run.pending ? 1 : 0);",
+		"maildesk.js":  "if (window.pnCount) window.pnCount('mail', n);",
+		"dashboard.js": "if (window.pnCount) window.pnCount('memory', lessonsWaiting);",
 	} {
 		if !strings.Contains(readAsset(t, filepath.Join("js", name)), line) {
 			t.Errorf("%s no longer tells the phone its count (%s)", name, line)

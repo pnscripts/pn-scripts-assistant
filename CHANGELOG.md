@@ -18,15 +18,25 @@ whenever something visible changed.
   answer; a second press stops it. When nothing will be heard, the line under
   the buttons says why: nothing that can speak is installed, the program was
   started with its sound off, or the voice is at the computer and you are on
-  another device. On a phone the three are icons.
+  another device. One answer is read at a time, the voice reads the
+  beginning of a long answer and the line says so, and in conversation mode,
+  where every answer is read as it comes, the button says that instead. The
+  answer to a choice you pressed has no *Repeat* (its number alone would be
+  read as a choice of a later question), and neither has the note the
+  program keeps where an answer never came; that note is now shown in the
+  page's language. On a phone the three are icons.
   *Ctrl+K* (Cmd+K on a Mac) opens *Commands* anywhere, and so does the button
   in the conversation's head on a wide window: type a few letters to go to
   any section, start a new conversation, search the conversations, change
   the theme or the language, or open Settings for private mode. The arrows
   choose, Enter does it, Esc closes. A command only does what a press
-  elsewhere on the page already does.
+  elsewhere on the page already does. The key works on a Bulgarian keyboard
+  too. The button is shown where the head has room for it: on a narrower
+  window, at a larger size of the text, or while the status has something to
+  say, it is only *Ctrl+K* or is left out, so nothing in the head is cut
+  short or pushed out because of it.
   On a phone the four tabs have an icon each, the Day tab shows how much is
-  on today and the Memory tab how many lessons wait for you. The menu screen
+  still ahead today and the Memory tab how many lessons wait for you. The menu screen
   says the same in words beside its sections (today, waiting, drafts), and
   on a connected device it has a block *This phone*: its name, what it is
   connected to, where it works, and *Disconnect this phone*, asked first.

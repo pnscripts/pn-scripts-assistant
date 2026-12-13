@@ -10828,18 +10828,61 @@ html[data-theme],
    on a window that is not very wide, the line saying where it works and
    the word beside Ctrl+K make room for it. Narrower still, the button is
    left out; the key works everywhere. */
-[data-theme] .topbar .head-title { min-width: 136px; }
 [data-theme] .topbar .pill-status { flex: 0 1 auto; min-width: 0; }
 [data-theme] .topbar .pill-status #conn-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-theme] .topbar .pill-status .pill-why { flex: none; }
 
-@media (min-width: 761px) and (max-width: 1599px) {
+@media (min-width: 761px) {
+    [data-theme] .topbar .head-title { min-width: 136px; }
+
+    /* Where it works gives way the same way when the head is tight (a
+       larger size of the text, long words): cut short, never pushing the
+       buttons at the end out of the head. */
+    [data-theme] .topbar .net-line { flex: 0 1 auto; min-width: 0; }
+    [data-theme] .topbar .net-line #net-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* How wide the window must be for Ctrl+K, for the whole button, and, while
+   the status has something to say, for the button and for both lines of
+   the status beside it. Measured on the page with the longest words
+   (Bulgarian), 13.12.2026: from these widths nothing in the head is cut
+   short that would be whole without the button. At the two larger sizes of
+   the text the page is drawn 1.1 and 1.2 times as large, so the same room
+   needs a wider window. */
+@media (max-width: 1295px) { [data-theme] .topbar .palette-open { display: none; } }
+@media (max-width: 1375px) { [data-theme] .topbar .palette-open-word { display: none; } }
+
+@media (min-width: 761px) and (max-width: 1407px) {
+    [data-theme] .topbar:has(#conn-dot:not(.online)) .palette-open { display: none; }
+}
+
+@media (min-width: 761px) and (max-width: 1727px) {
     [data-theme] .topbar:has(#conn-dot:not(.online)) .net-line,
     [data-theme] .topbar:has(#conn-dot:not(.online)) .palette-open-word { display: none; }
 }
 
-@media (max-width: 1023px) {
-    [data-theme] .topbar .palette-open { display: none; }
+@media (max-width: 1423px) { :root[data-text="large"] .topbar .palette-open { display: none; } }
+@media (max-width: 1507px) { :root[data-text="large"] .topbar .palette-open-word { display: none; } }
+
+@media (min-width: 761px) and (max-width: 1547px) {
+    :root[data-text="large"] .topbar:has(#conn-dot:not(.online)) .palette-open { display: none; }
+}
+
+@media (min-width: 761px) and (max-width: 1895px) {
+    :root[data-text="large"] .topbar:has(#conn-dot:not(.online)) .net-line,
+    :root[data-text="large"] .topbar:has(#conn-dot:not(.online)) .palette-open-word { display: none; }
+}
+
+@media (max-width: 1551px) { :root[data-text="larger"] .topbar .palette-open { display: none; } }
+@media (max-width: 1647px) { :root[data-text="larger"] .topbar .palette-open-word { display: none; } }
+
+@media (min-width: 761px) and (max-width: 1687px) {
+    :root[data-text="larger"] .topbar:has(#conn-dot:not(.online)) .palette-open { display: none; }
+}
+
+@media (min-width: 761px) and (max-width: 2079px) {
+    :root[data-text="larger"] .topbar:has(#conn-dot:not(.online)) .net-line,
+    :root[data-text="larger"] .topbar:has(#conn-dot:not(.online)) .palette-open-word { display: none; }
 }
 
 /* The commands: over everything but the program's own warnings (9000). */
@@ -10850,7 +10893,9 @@ html[data-theme],
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding: 12vh 16px 16px;
+    /* A share of the window as it is drawn: at the larger sizes of the text
+       the window holds fewer of the page's pixels (--z, theme.js). */
+    padding: calc(12vh / var(--z, 1)) 16px 16px;
     background: rgb(8 12 16 / 0.45);
 }
 
@@ -10861,7 +10906,7 @@ html[data-theme],
     flex-direction: column;
     gap: 8px;
     width: min(560px, 100%);
-    max-height: min(560px, 76vh);
+    max-height: min(560px, calc(76vh / var(--z, 1)));
     padding: 14px;
     border: 1px solid var(--line-strong, var(--line));
     border-radius: 14px;
@@ -10912,7 +10957,7 @@ html[data-theme],
 [data-theme] .palette-none[hidden] { display: none; }
 
 /* The counts in words and the device's block belong to the phone's menu. */
-.nav-said, .menu-device, .menu-device-note { display: none; }
+.nav-count-said, .menu-device, .menu-device-note { display: none; }
 .tab-icon { flex: none; }
 
 @media (max-width: 760px) {
@@ -10923,7 +10968,7 @@ html[data-theme],
 
     /* No keyboard, no Ctrl+K: the menu and the tabs lead everywhere. */
     [data-theme] .topbar .palette-open { display: none; }
-    .palette { padding-top: 8vh; }
+    .palette { padding-top: calc(8vh / var(--z, 1)); }
 
     /* The tabs: an icon over the name, a count at the icon's corner. */
     .tab-item {
@@ -10956,7 +11001,7 @@ html[data-theme],
 
     /* The menu screen: the count in words before the arrow, and the plain
        numbers of the wide column left out beside it. */
-    [data-theme] .shell.menu-open .nav .nav-item .nav-said {
+    [data-theme] .shell.menu-open .nav .nav-item .nav-count-said {
         display: inline;
         margin-left: auto;
         font: 500 13px var(--mono);
@@ -10964,9 +11009,9 @@ html[data-theme],
         white-space: nowrap;
     }
 
-    [data-theme] .shell.menu-open .nav .nav-item .nav-said[hidden] { display: none; }
+    [data-theme] .shell.menu-open .nav .nav-item .nav-count-said[hidden] { display: none; }
     [data-theme] .shell.menu-open .nav-primary .nav-item .nav-count { display: none; }
-    [data-theme] .shell.menu-open .nav .nav-item:has(.nav-said:not([hidden]))::after { margin-left: 10px; }
+    [data-theme] .shell.menu-open .nav .nav-item:has(.nav-count-said:not([hidden]))::after { margin-left: 10px; }
 
     [data-theme] .shell.menu-open .menu-device {
         display: flex;

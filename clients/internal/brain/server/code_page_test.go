@@ -138,10 +138,14 @@ const fetch = async (url, init) => {
         if (url === '/api/code/accept') return reply(200, { files: ['report.py'], folder: '/home/anna/Projects/reports' });
         return reply(200, {});
     }
+    if (url === '/api/code' && down) throw new Error('the program is not answering');
     if (url === '/api/code') return reply(200, state);
     return reply(404, {});
 };
+let down = false;
+const counted = [];
 const window = { pnT: (k, v) => k + (v ? JSON.stringify(v) : ''), pnLang: () => 'en', addEventListener() {},
+    pnCount: (view, n) => counted.push(view + ':' + n),
     matchMedia: () => ({ matches: false }) };
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
@@ -194,6 +198,15 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
     fire(byId['code-task'], 'submit');
     await settle();
     out.posted = posted;
+    // The phone's menu is told after each read whether a command waits; a
+    // read for that alone says nothing on the screen when it fails.
+    out.counted = [...new Set(counted)];
+    byId['code-said'].textContent = '';
+    down = true;
+    await window.pnCode.load(true);
+    out.quietSaid = byId['code-said'].textContent;
+    await window.pnCode.load();
+    out.loudSaid = byId['code-said'].textContent;
     process.stdout.write(JSON.stringify(out));
     process.exit(0);
 })().catch((e) => { process.stdout.write(JSON.stringify({ error: String(e.stack) })); });
@@ -222,6 +235,9 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 		PendingShown     bool     `json:"pendingShown"`
 		Command          string   `json:"command"`
 		Posted           []string `json:"posted"`
+		Counted          []string `json:"counted"`
+		QuietSaid        string   `json:"quietSaid"`
+		LoudSaid         string   `json:"loudSaid"`
 	}
 
 	if err := json.Unmarshal(out, &got); err != nil || got.Error != "" {
@@ -263,6 +279,14 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 
 	if !strings.Contains(got.How, "code.how.kernel") || !strings.Contains(got.How, "code.how.local") || got.Others != "code.noOthers" {
 		t.Errorf("how %q others %q", got.How, got.Others)
+	}
+
+	if strings.Join(got.Counted, ",") != "code:0,code:1" {
+		t.Errorf("the phone is told whether a command waits: %v", got.Counted)
+	}
+
+	if got.QuietSaid != "" || !strings.Contains(got.LoudSaid, "not answering") {
+		t.Errorf("a failed read: the quiet one said %q, the screen's own %q", got.QuietSaid, got.LoudSaid)
 	}
 
 	if got.Armed != "code.acceptAnyway" || got.PostedAfterFirst != 0 {

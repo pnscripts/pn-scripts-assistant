@@ -818,7 +818,7 @@
         count.textContent = String(n);
         count.hidden = n === 0;
         // The same count in words on the phone's menu (phone.js).
-        window.dispatchEvent(new CustomEvent('pn-count', { detail: { view: 'mail', n } }));
+        if (window.pnCount) window.pnCount('mail', n);
     }
 
     function draw() {

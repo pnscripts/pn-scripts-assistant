@@ -95,6 +95,9 @@
         return done;
     }
 
+    // One answer is read at a time: the row whose reading is under way.
+    let readingNow = null;
+
     // Every row on the page, so a change of language says its line again.
     let rows = [];
 
@@ -108,8 +111,12 @@
      *   canSpeak  true or false once the program said whether it has a
      *             voice, undefined before that
      *   here      whether this page is on the computer that will speak
+     *   mayRead   empty when an answer may be read aloud now, otherwise
+     *             the key of the line that says why not (conversation mode
+     *             reads every answer itself, and stopping a reading there
+     *             would cut the answer being given)
      */
-    function actions({ text, question = '', ask, post, canSpeak, here } = {}) {
+    function actions({ text, question = '', ask, post, canSpeak, here, mayRead } = {}) {
         const row = document.createElement('div');
 
         row.className = 'answer-actions';
@@ -169,7 +176,12 @@
         const copy = button('copy', 'ans.copy', 'copy');
 
         copy.addEventListener('click', async () => {
-            say((await copyText(String(text || ''))) ? 'ans.copied' : 'ans.copyFailed');
+            const done = await copyText(String(text || ''));
+
+            say(done ? 'ans.copied' : 'ans.copyFailed');
+
+            // The older way of copying takes the focus into its field.
+            if (document.activeElement !== copy) copy.focus();
         });
 
         if (question && ask) {
@@ -212,20 +224,47 @@
                 return;
             }
 
+            // Not now: the page says why (conversation mode).
+            const whyNot = mayRead ? mayRead() : '';
+
+            if (whyNot) {
+                say(whyNot);
+
+                return;
+            }
+
+            // Another answer is being read: one voice, one answer at a
+            // time. A second reading would wait behind the first, and its
+            // Stop would stop the wrong one.
+            if (readingNow) {
+                say('ans.oneAtATime');
+
+                return;
+            }
+
             const atTheComputer = !here || here();
 
+            readingNow = row;
             showReading(true);
             say(atTheComputer ? 'ans.reading' : 'ans.readingThere');
 
             try {
-                const answer = await post('/api/speak', { text: String(text || ''), wait: true });
+                const answer = (await post('/api/speak', { text: String(text || ''), wait: true })) || {};
 
-                // The program was started to make no sound (a preview, a
-                // check): it took the words and said nothing.
-                say(answer && answer.silent ? 'ans.silent' : '');
+                // Every way in which it was not heard to the end has its
+                // line: the program was started to make no sound (a
+                // preview, a check), there was nothing in it a voice can
+                // say, or it is longer than the voice reads at once.
+                // Stopped on purpose needs no line.
+                if (answer.silent) say('ans.silent');
+                else if (answer.nothing) say('ans.nothing');
+                else if (answer.stopped) say('');
+                else if (answer.cut) say('ans.readPart');
+                else say('');
             } catch (err) {
                 say('ans.readFailed', { why: (err && err.message) || String(err) });
             } finally {
+                readingNow = null;
                 showReading(false);
             }
         });
