@@ -511,6 +511,9 @@
 
         draw();
 
+        // A command waiting for a yes, for the phone's menu (phone.js).
+        window.dispatchEvent(new CustomEvent('pn-count', { detail: { view: 'code', n: last.run && last.run.pending ? 1 : 0 } }));
+
         // A task whose copy could not be made says why.
         if (last.problem) say(last.problem_key ? T('code.e.' + last.problem_key) : last.problem, 'bad');
 

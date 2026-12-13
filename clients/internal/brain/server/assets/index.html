@@ -164,6 +164,12 @@
 
         <div class="topbar-gap"></div>
 
+        <!-- The commands (interface 2.0 step 11, palette.js): every section
+             and the common things to do, by name. Ctrl+K opens it anywhere;
+             the button stands in the conversation's head on a wide window. -->
+        <button type="button" class="palette-open" id="palette-open" aria-haspopup="dialog" aria-expanded="false"
+                aria-controls="palette" aria-label="Commands, Ctrl+K" data-i18n-label="cmdk.open"><span class="palette-open-word" data-i18n="cmdk.openWord">Commands ·</span> <kbd>Ctrl+K</kbd></button>
+
         <!--
             Details (interface 2.0, 06.12.2026): what is technical stays one
             press away, not on the conversation screen by default.
@@ -325,6 +331,7 @@
                 <circle cx="12" cy="12" r="2.5" fill="currentColor"/>
             </svg>
             <span data-i18n="nav2.memory">Memory</span>
+            <span class="nav-said" data-count="memory" hidden></span>
         </button>
         <!-- Documents (interface 2.0, step 2): its own screen, docs.js. -->
         <button type="button" class="nav-item" data-view="documents">
@@ -339,6 +346,7 @@
                 <path d="M4 7h16M4 12h16M4 17h9" fill="none" stroke="currentColor" stroke-width="1.6"/>
             </svg>
             <span data-i18n="nav2.day">Day and tasks</span>
+            <span class="nav-said" data-count="day" hidden></span>
         </button>
         <button type="button" class="nav-item" data-view="mail">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
@@ -347,6 +355,7 @@
                       stroke-linejoin="round"/>
             </svg>
             <span data-i18n="nav.mail">Mail</span>
+            <span class="nav-said" data-count="mail" hidden></span>
             <span class="nav-count" id="nav-mail" hidden>0</span>
         </button>
         <!-- Code (interface 2.0, step 6): the own coding agent, code.js.
@@ -357,6 +366,7 @@
                       stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             <span data-i18n="nav2.code">Code</span>
+            <span class="nav-said" data-count="code" hidden></span>
         </button>
         <!-- What it does by itself, when (interface 2.0 step 7, routines.js).
              The room (work under way and its goals) moved under More sections. -->
@@ -367,6 +377,7 @@
                 <path d="M12 8v4l3 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
             </svg>
             <span data-i18n="nav2.routines">Automatic tasks</span>
+            <span class="nav-said" data-count="routines" hidden></span>
         </button>
         <button type="button" class="nav-item" data-view="profiles">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
@@ -707,6 +718,26 @@
             <span class="nav-system-line"><span class="nav-system-dot" id="nav-privacy-dot" aria-hidden="true"></span><span id="nav-privacy">…</span></span>
             <span class="nav-system-note" id="nav-privacy-note"></span>
         </div>
+
+        <!-- The phone's menu screen on a connected device (interface 2.0
+             step 11, phone.js): which device this is, where it reaches the
+             assistant, and the way to disconnect it, asked first. Never
+             shown in the computer's own window. -->
+        <section class="menu-device" id="menu-device" aria-labelledby="menu-device-label" hidden>
+            <h2 class="nav-label" id="menu-device-label" data-i18n="phone.label">This phone</h2>
+            <strong class="menu-device-name" id="menu-device-name"></strong>
+            <span class="menu-device-where" id="menu-device-where"></span>
+            <button type="button" class="day-btn day-btn-danger menu-device-off" id="menu-device-off" data-i18n="phone.off">Disconnect this phone</button>
+            <div class="menu-device-ask" id="menu-device-ask" hidden>
+                <p class="sys-note" data-i18n="phone.ask">This phone will no longer reach the assistant. It is connected again at the computer.</p>
+                <div class="prefs-btns">
+                    <button type="button" class="day-btn day-btn-danger" id="menu-device-yes" data-i18n="prefs.meYes">Yes, disconnect</button>
+                    <button type="button" class="day-btn day-btn-no" id="menu-device-no" data-i18n="prefs.cancel">Cancel</button>
+                </div>
+            </div>
+            <p class="sys-said" id="menu-device-said" role="status" aria-live="polite" hidden></p>
+        </section>
+        <p class="menu-device-note" id="menu-device-note" data-i18n="phone.note" hidden>Here: the theme, the language and the size of the text. At the computer: models, permissions and access away from home.</p>
     </nav>
 
     <main class="main">
@@ -4754,10 +4785,36 @@
 
     <!-- The phone's four places at the foot of the screen (interface 2.0). -->
     <nav class="tabbar phone-only" aria-label="Sections" data-i18n-label="nav2.sections">
-        <button type="button" class="tab-item" data-view="console" data-i18n="nav2.console">Conversation</button>
-        <button type="button" class="tab-item" data-view="day" data-i18n="nav2.day1">Day</button>
-        <button type="button" class="tab-item" data-view="documents" data-i18n="nav2.documents">Documents</button>
-        <button type="button" class="tab-item" data-view="memory" data-i18n="nav2.memory">Memory</button>
+        <!-- An icon over each name (step 11), drawn as the column's are;
+             a count where the program already counts (phone.js). -->
+        <button type="button" class="tab-item" data-view="console">
+            <svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d="M5 5h14v10H11l-4 4v-4H5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            </svg>
+            <span data-i18n="nav2.console">Conversation</span>
+        </button>
+        <button type="button" class="tab-item" data-view="day">
+            <svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <rect x="4" y="5.5" width="16" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span data-i18n="nav2.day1">Day</span>
+            <span class="tab-count" hidden></span>
+        </button>
+        <button type="button" class="tab-item" data-view="documents">
+            <svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d="M6 3h8l4 4v14H6z M14 3v4h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            </svg>
+            <span data-i18n="nav2.documents">Documents</span>
+        </button>
+        <button type="button" class="tab-item" data-view="memory">
+            <svg class="tab-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                <circle cx="12" cy="12" r="2.5" fill="currentColor"/>
+            </svg>
+            <span data-i18n="nav2.memory">Memory</span>
+            <span class="tab-count" hidden></span>
+        </button>
     </nav>
 
     <!--
@@ -4820,6 +4877,25 @@
 <!-- pace.js and desk.js are in the head (interface 2.0), still the first
      two scripts: see there. -->
 <!-- First, so brainBooted exists before anything can report finishing. -->
+<!--
+    The commands (palette.js, interface 2.0 step 11): a search box over the
+    sections and the common things to do. Straight under the body, under the
+    program's own warnings and above everything else, as the first run's
+    question is.
+-->
+<div class="palette" id="palette" role="dialog" aria-modal="true" aria-labelledby="palette-title" hidden>
+    <div class="palette-box">
+        <h2 class="palette-title" id="palette-title" data-i18n="cmdk.title">Commands</h2>
+        <label class="sr-only" for="palette-input" data-i18n="cmdk.searchLabel">Search the commands</label>
+        <input type="search" class="palette-input" id="palette-input" autocomplete="off" spellcheck="false"
+               role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list"
+               placeholder="Type a section or a command…" data-i18n-placeholder="cmdk.search">
+        <ul class="palette-list" id="palette-list" role="listbox" aria-labelledby="palette-title"></ul>
+        <p class="palette-none" id="palette-none" data-i18n="cmdk.none" hidden>Nothing by that name.</p>
+        <p class="palette-hint" data-i18n="cmdk.hint">The arrows choose, Enter does it, Esc closes.</p>
+    </div>
+</div>
+
 <script src="/js/i18n.js"></script>
 <script src="/js/boot.js"></script>
 <script src="/js/vault.js"></script>
@@ -4835,6 +4911,7 @@
 <script src="/js/transcript.js"></script>
 <script src="/js/connection.js"></script>
 <script src="/js/states.js"></script>
+<script src="/js/answer.js"></script>
 <script src="/js/console.js"></script>
 <script src="/js/dashboard.js"></script>
 <script src="/js/working.js"></script>
@@ -4872,6 +4949,8 @@
 <script src="/js/extras.js"></script>
 <script src="/js/profiles.js"></script>
 <script src="/js/shell.js"></script>
+<script src="/js/palette.js"></script>
+<script src="/js/phone.js"></script>
 <script src="/js/history.js"></script>
 <script src="/js/copies.js"></script>
 <script src="/js/places.js"></script>

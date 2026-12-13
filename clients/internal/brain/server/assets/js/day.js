@@ -547,6 +547,8 @@
         try {
             last = await read('/api/day' + (refresh ? '?refresh=1' : ''));
             draw();
+            // How much is on today, for the phone's tab and menu (phone.js).
+            window.dispatchEvent(new CustomEvent('pn-count', { detail: { view: 'day', n: visible(last.today || []).length } }));
         } catch (err) {
             say('day-said', err.message || String(err), 'bad');
         }

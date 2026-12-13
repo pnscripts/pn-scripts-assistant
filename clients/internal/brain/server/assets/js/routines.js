@@ -477,6 +477,10 @@
         try {
             last = await read('/api/routines');
             draw();
+            // The runs waiting for their person, for the phone's menu (phone.js).
+            window.dispatchEvent(new CustomEvent('pn-count', {
+                detail: { view: 'routines', n: (last.runs || []).filter((r) => r.state === 'waiting').length },
+            }));
         } catch (err) {
             say(err.message || String(err), 'bad');
         }

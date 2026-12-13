@@ -1427,7 +1427,10 @@ func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ok(w, map[string]any{"speaking": true})
+	// A program started to make no sound took the words and said nothing:
+	// the page is told, so a press on "Read aloud" can say why nothing is
+	// heard (answer.js).
+	ok(w, map[string]any{"speaking": true, "silent": speech.Silent()})
 }
 
 // handleListen records from the microphone and returns what was said.

@@ -589,6 +589,10 @@
     let lessonsWaiting = 0;
 
     function countWaiting() {
+        // The lessons waiting, for the phone's Memory tab and its menu
+        // (phone.js): the same number, from the same read of the status.
+        window.dispatchEvent(new CustomEvent('pn-count', { detail: { view: 'memory', n: lessonsWaiting } }));
+
         const waitingCount = el('waiting-count');
         const waitingEmpty = el('waiting-empty');
 

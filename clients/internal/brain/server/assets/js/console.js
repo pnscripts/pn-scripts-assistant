@@ -128,6 +128,9 @@ const state = {
     firstRun: false,
     busy: false,
 
+    // Whether the program has a voice: unknown until its status is read.
+    canSpeak: undefined,
+
     /*
      * The turn in flight, so it can be abandoned.
      *
@@ -337,7 +340,7 @@ window.pnConversationId = () => state.conversationId;
 window.pnAsk = (text) => send(text);
 window.pnBusy = () => state.busy;
 
-function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps = [], answers = true, sources = [] } = {}) {
+function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps = [], answers = true, sources = [], answered = null } = {}) {
     clearBoot();
 
     const wrap = document.createElement('div');
@@ -435,10 +438,38 @@ function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps =
         wrap.appendChild(m);
     }
 
+    // A finished answer: copy it, ask the same again, have it read aloud
+    // (answer.js). answered is the question it answers, empty when the
+    // question is not known.
+    if (answered !== null && window.pnAnswer) wrap.appendChild(answerActions(text, answered));
+
     const transcript = el('transcript');
     transcript.appendChild(wrap);
     transcript.scrollTop = transcript.scrollHeight;
     return wrap;
+}
+
+/*
+ * The row under a finished answer (answer.js). Asking again is the box's own
+ * send, refused while a turn runs, as the failed turn's Try again is;
+ * reading aloud goes to the program's voice, which is on the computer
+ * whatever device the page is on.
+ */
+function answerActions(text, question) {
+    return window.pnAnswer.actions({
+        text,
+        question,
+        ask: (again) => {
+            if (state.busy) return false;
+
+            send(again);
+
+            return true;
+        },
+        post: (path, body) => api.post(path, body),
+        canSpeak: () => state.canSpeak,
+        here: () => ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname),
+    });
 }
 
 /*
@@ -605,6 +636,7 @@ async function send(text, { withAttached = false } = {}) {
             actions: data.actions_taken || [],
             steps: data.steps || [],
             sources: data.sources || [],
+            answered: text,
         });
 
         // A standing instruction noticed in what was said: kept only with a
@@ -766,6 +798,7 @@ async function refreshStatus() {
         el('talk').hidden = !canTalk;
         el('microphone-field').hidden = !canTalk;
 
+        state.canSpeak = s.capabilities.includes('speech');
         el('voice-field').hidden = !s.capabilities.includes('speech');
         if (s.capabilities.includes('speech')) loadVoices();
 
@@ -1208,7 +1241,7 @@ async function talkLoop() {
             // twice — once as it was written and once finished.
             showDraft('');
             showActivity([]);
-            addMessage(state.brainName, reply.reply, { cssClass: 'brain' });
+            addMessage(state.brainName, reply.reply, { cssClass: 'brain', answered: said });
 
             if (window.brainMapRecall && reply.recalled) window.brainMapRecall(reply.recalled);
         if (window.brainMapGauges) {
@@ -2028,12 +2061,19 @@ async function restoreConversation() {
         // which is a smaller fault than showing an empty screen.
         if (convo.id) state.conversationId = convo.id;
 
+        // Each answer with the question before it, so it can be asked again.
+        let asked = '';
+
         said.forEach((m) => {
+            const yours = m.role === 'user';
+
             addMessage(
-                m.role === 'user' ? 'you' : state.brainName,
+                yours ? 'you' : state.brainName,
                 m.content,
-                { cssClass: m.role === 'user' ? 'you' : 'brain', sources: m.sources || [] }
+                yours ? { cssClass: 'you' } : { cssClass: 'brain', sources: m.sources || [], answered: asked }
             );
+
+            asked = yours ? m.content : '';
         });
 
         return true;
@@ -2091,10 +2131,12 @@ window.brainOpenConversation = async function (id) {
                 m.content,
                 // Only a question still waiting gets its answer buttons: the
                 // last message, and only when it is the assistant's.
-                {
-                    cssClass: m.role === 'user' ? 'you' : 'brain',
+                m.role === 'user' ? { cssClass: 'you' } : {
+                    cssClass: 'brain',
                     answers: i === all.length - 1,
                     sources: m.sources || [],
+                    // The question before it, so it can be asked again.
+                    answered: i > 0 && all[i - 1].role === 'user' ? all[i - 1].content : '',
                 }
             );
         });
