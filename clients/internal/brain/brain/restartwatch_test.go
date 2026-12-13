@@ -87,6 +87,11 @@ func TestTheRestartWatchSaysOnceWhenItIsSafe(t *testing.T) {
 		t.Fatalf("%+v", ended)
 	}
 
+	// The watch is marked ended before its words are written (the writing
+	// is done without the lock): wait for them, then make sure nothing
+	// more comes. A fixed pause here failed on a slow CI runner.
+	waitForTheWords(t, b, conv, "It is safe to restart now")
+
 	time.Sleep(50 * time.Millisecond)
 
 	if n := looks.Load(); n != 4 {
@@ -102,6 +107,27 @@ func TestTheRestartWatchSaysOnceWhenItIsSafe(t *testing.T) {
 	if len(msgs) == 0 || !strings.HasPrefix(msgs[len(msgs)-1].Content, "It is safe to restart now") {
 		t.Fatalf("not said in its conversation: %+v", msgs)
 	}
+}
+
+// waitForTheWords waits until the ended watch has said its words both as a
+// reminder and in its conversation.
+func waitForTheWords(t *testing.T, b *Brain, conv int64, prefix string) {
+	t.Helper()
+
+	deadline := time.Now().Add(5 * time.Second)
+
+	for time.Now().Before(deadline) {
+		said := remindersSaid(t, b)
+		msgs, _ := b.DB.History(conv)
+
+		if len(said) > 0 && len(msgs) > 0 && strings.HasPrefix(msgs[len(msgs)-1].Content, prefix) {
+			return
+		}
+
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	t.Fatalf("the ended watch said nothing: %q", remindersSaid(t, b))
 }
 
 // Fine already: said at once, and nothing goes on watching.
