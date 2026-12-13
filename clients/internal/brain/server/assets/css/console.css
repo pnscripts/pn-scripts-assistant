@@ -10615,6 +10615,7 @@ html[data-theme],
 
 /* PN Scripts Assistant Pro: the card under Settings (pro.js) and the
    templates of Pro on the Automatic tasks screen (routines.js). */
+.prefs-pro p.prefs-sub { margin: 0; }
 .prefs-pro .pro-state { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .prefs-pro .pro-state.is-on { color: var(--ok); }
 .prefs-pro .pro-buy { display: flex; flex-direction: column; gap: 8px; }
