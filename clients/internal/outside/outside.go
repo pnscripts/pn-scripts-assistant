@@ -112,6 +112,14 @@ var Places = []Place{
 	{Host: "branddb.wipo.int", For: "WIPO Global Brand Database link in an originality report", When: "never by the program; you open it"},
 	{Host: "lex.bg", For: "the Bulgarian VAT Act, the source of the Invoices & VAT rules", When: "never by the program; you open it"},
 	{Host: "taxsummaries.pwc.com", For: "a summary of Bulgarian VAT, a second source of the Invoices & VAT rules", When: "never by the program; you open it"},
+	// PN Scripts Assistant Pro (package pro, ADR 0010). The licence API is
+	// asked only about a key its owner typed, with that key and a hashed id
+	// of the computer; the checkout and account pages are only opened in
+	// the person's own browser.
+	{Host: "api.freemius.com", For: "activating, checking about once a day and removing a PN Scripts Assistant Pro licence key", When: "only after a Pro key is typed"},
+	{Host: "checkout.freemius.com", For: "the Pro checkout page", When: "never by the program; you open it with Get Pro"},
+	{Host: "users.freemius.com", For: "the Pro licence, its invoices and refunds", When: "never by the program; you open it"},
+
 	{Host: "lens.google.com", For: "search-by-image link in an originality report", When: "never by the program; you open it"},
 	{Host: "tineye.com", For: "search-by-image link in an originality report", When: "never by the program; you open it"},
 	{Host: "www.bing.com", For: "search-by-image link in an originality report", When: "never by the program; you open it"},

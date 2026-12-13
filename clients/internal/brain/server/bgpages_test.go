@@ -37,17 +37,20 @@ var bilingualViews = []string{
 
 // Text that reads the same in both languages: names, not words.
 var sameInBothLanguages = map[string]bool{
-	"{{ .Name }}": true, // the assistant's own name, filled in by the server
-	"English":     true, // a language is offered under its own name
-	"Deutsch":     true,
-	"Français":    true,
-	"Español":     true,
-	"Italiano":    true,
-	"Türkçe":      true,
-	"ESCO":        true, // the names of two classifications
-	"O*NET":       true,
-	"postgresql":  true, // a program's name, as a person would type it
-	"alex":        true, // a name
+	"{{ .Name }}":              true, // the assistant's own name, filled in by the server
+	"English":                  true, // a language is offered under its own name
+	"Deutsch":                  true,
+	"Français":                 true,
+	"Español":                  true,
+	"Italiano":                 true,
+	"Türkçe":                   true,
+	"ESCO":                     true, // the names of two classifications
+	"O*NET":                    true,
+	"postgresql":               true, // a program's name, as a person would type it
+	"alex":                     true, // a name
+	"PN Scripts Assistant Pro": true, // the product's name
+	"Pro":                      true, // the edition's name
+	"sk_...":                   true, // what a Freemius licence key begins with
 }
 
 // sameEverywhere says whether a text is a name, a path or an address rather
@@ -323,6 +326,7 @@ var bilingualScripts = []string{
 	"devices.js", "pairing.js",
 	"protection.js", "voiceprint.js",
 	"programs.js", "transcript.js",
+	"pro.js",
 }
 
 // Literals in those scripts that are code, not words a person reads.

@@ -261,6 +261,11 @@ var madeAtThisComputerOnly = []string{
 	 */
 	"/api/integrations/",
 	"/api/signin/",
+
+	// A Pro licence is given to the computer it is typed at, and the
+	// checkout opens in this computer's browser (pro.go): a device
+	// elsewhere reads the card and opens the links in its own browser.
+	"/api/pro/",
 }
 
 func hereOnly(path string) bool {

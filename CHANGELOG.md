@@ -17,6 +17,21 @@ whenever something visible changed.
   memory". As before, it is one fixed release checked against its SHA-256,
   and an Ollama you installed or updated yourself that is newer is kept.
 
+- **PN Scripts Assistant Pro, sold through Freemius.** Settings has a new
+  card, *PN Scripts Assistant Pro*: *Yearly*, *Monthly* and *Lifetime* open
+  the Freemius checkout in your browser, and the licence key from the mail
+  is pasted there and activated. Pro adds five ready automatic tasks for a
+  small business (weekly invoice summary, overdue invoices and polite
+  reminders, month end list for the accountant, subscriptions and bills due
+  next month, Friday review of the week), shown under *Ready with Pro* on
+  the Automatic tasks screen. The key is checked about once a day; Pro
+  keeps working 14 days without the internet and ends at the next check
+  after a refund or cancellation. *Remove from this computer* frees the
+  key's place for another computer. A licence copied from another
+  computer, edited by hand or read with the clock turned back does not
+  unlock Pro until a check confirms it. Nothing free was taken away, and a
+  routine made with Pro stays yours when Pro ends. The program holds no
+  secret key ([ADR 0010](docs/decisions/0010-pro-through-freemius.md)).
 - Built with Go 1.26.12, which fixes GO-2026-7052 in `net/http` (found by
   govulncheck on 2026-12-11).
 

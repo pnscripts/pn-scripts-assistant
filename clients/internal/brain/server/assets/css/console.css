@@ -10732,3 +10732,29 @@ html[data-theme],
     .offline-btn { width: 100%; min-height: 48px; }
     .turn-failed-btn { flex: 1 1 auto; }
 }
+
+/* PN Scripts Assistant Pro: the card under Settings (pro.js) and the
+   templates of Pro on the Automatic tasks screen (routines.js). */
+.prefs-pro p.prefs-sub { margin: 0; }
+.prefs-pro .pro-state { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.prefs-pro .pro-state.is-on { color: var(--ok); }
+.prefs-pro .pro-buy { display: flex; flex-direction: column; gap: 8px; }
+.prefs-pro .pro-buy[hidden],
+.prefs-pro .pro-badge[hidden],
+.rt-template-pro .rt-pro-badge[hidden],
+#rt-pro-box[hidden],
+#rt-pro-note[hidden] { display: none; }
+.prefs-pro #pro-key { font-family: var(--mono); }
+.pro-badge,
+.rt-pro-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    color: var(--accent);
+    font: 600 12px var(--font);
+    letter-spacing: 0.02em;
+}
+.rt-template-pro.day-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rt-template-pro .rt-pro-badge { flex: none; }
+

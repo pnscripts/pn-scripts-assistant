@@ -3,6 +3,7 @@ package brain
 import (
 	"time"
 
+	"pn-scripts-assistant/internal/brain/pro"
 	"pn-scripts-assistant/internal/brain/quiethours"
 	"pn-scripts-assistant/internal/brain/routines"
 	"pn-scripts-assistant/internal/brain/store"
@@ -49,6 +50,7 @@ type RoutinesView struct {
 	Routines  []RoutineRow        `json:"routines"`
 	Runs      []RoutineRunRow     `json:"runs"`
 	Templates []routines.Template `json:"templates"`
+	Pro       bool                `json:"pro"` // whether the templates of Pro may be set up
 	Most      int                 `json:"most"`
 	Quiet     string              `json:"quiet,omitempty"`
 	Problem   string              `json:"problem,omitempty"`
@@ -62,7 +64,7 @@ type RoutinesView struct {
 func (b *Brain) RoutinesScreen(now time.Time) RoutinesView {
 	b.settleRoutineRuns()
 
-	v := RoutinesView{Now: now, Routines: []RoutineRow{}, Runs: []RoutineRunRow{}, Templates: routines.Templates(),
+	v := RoutinesView{Now: now, Routines: []RoutineRow{}, Runs: []RoutineRunRow{}, Templates: routines.AllTemplates(), Pro: b.ProHas(pro.Templates),
 		Most: routines.MostRoutines, Quiet: b.QuietHours(),
 		Limits:  map[string]int{"title": routines.MostTitle, "instruction": routines.MostInstruction},
 		Repeats: []routines.Repeat{routines.Daily, routines.Weekly, routines.Monthly, routines.Hourly},

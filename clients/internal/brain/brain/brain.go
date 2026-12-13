@@ -42,10 +42,12 @@ import (
 	"pn-scripts-assistant/internal/brain/org"
 	"pn-scripts-assistant/internal/brain/permits"
 	"pn-scripts-assistant/internal/brain/places"
+	"pn-scripts-assistant/internal/brain/pro"
 	"pn-scripts-assistant/internal/brain/profile"
 	"pn-scripts-assistant/internal/brain/progress"
 	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/provision"
+	"pn-scripts-assistant/internal/brain/release"
 	"pn-scripts-assistant/internal/brain/risk"
 	"pn-scripts-assistant/internal/brain/smarthome"
 	"pn-scripts-assistant/internal/brain/speech"
@@ -163,6 +165,10 @@ type Brain struct {
 	// the one the brain grows on, not the one the binary happens to sit on.
 	Root   string
 	DBPath string
+
+	// Pro is the PN Scripts Assistant Pro licence on this computer (package
+	// pro, ADR 0010): what it unlocks now, and the key's checks.
+	Pro *pro.Keeper
 
 	// The small model used for small talk, looked up once. Empty means there
 	// is none installed and everything goes to the usual one.
@@ -327,6 +333,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		Log:    logger,
 		Root:   root,
 		DBPath: dbPath,
+		Pro:    pro.NewKeeper(root, release.Version),
 	}
 
 	available := []tools.Tool{
@@ -1728,6 +1735,10 @@ func (b *Brain) start(ctx context.Context) {
 	// And the automatic tasks its person set up (the morning mail summary
 	// among them), each when it is due. See routines.go.
 	go b.keepRoutines(ctx)
+
+	// And the Pro licence, checked about once a day when there is one; with
+	// none it asks nothing of anybody. See package pro.
+	go b.Pro.Keep(ctx, 5*time.Minute, b.Log.Info)
 
 	// A resident recogniser, started in the background because loading its
 	// model takes seconds and nothing should wait on it. Without one, every

@@ -141,6 +141,11 @@ type Template struct {
 	// Instruction is what an Ask routine is given to do, in each language.
 	Instruction   string `json:"instruction,omitempty"`
 	InstructionBG string `json:"instruction_bg,omitempty"`
+
+	// Pro marks a template that comes with PN Scripts Assistant Pro: one
+	// is set up only while Pro is active (brain.AddRoutine), and a routine
+	// made from one stays its person's when Pro ends.
+	Pro bool `json:"pro,omitempty"`
 }
 
 // Templates are the routines ready to be set up, in the order shown.
@@ -183,9 +188,12 @@ func Templates() []Template {
 	}
 }
 
-// TemplateByID is the template with that id.
+// AllTemplates are the free templates and then the Pro ones.
+func AllTemplates() []Template { return append(Templates(), ProTemplates()...) }
+
+// TemplateByID is the template with that id, free or Pro.
 func TemplateByID(id string) (Template, bool) {
-	for _, t := range Templates() {
+	for _, t := range AllTemplates() {
 		if t.ID == id {
 			return t, true
 		}
@@ -220,7 +228,7 @@ func WhatOf(r Routine, lang string) string {
 		return t.What
 	}
 
-	for _, t := range Templates() {
+	for _, t := range AllTemplates() {
 		if t.Kind == r.Kind && r.Kind != Ask {
 			if lang == "bg" {
 				return t.WhatBG
