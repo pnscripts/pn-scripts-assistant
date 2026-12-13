@@ -13,6 +13,20 @@ whenever something visible changed.
 
 - Built with Go 1.26.12, which fixes GO-2026-7052 in `net/http` (found by
   govulncheck on 2026-12-11).
+
+- **Empty places and errors say the next step.** An empty conversation
+  shows *Where shall we start?* with four examples; pressing one puts it in
+  the box to change or send, nothing is sent by itself. A question that
+  gets no answer shows a card where the answer would be: the conversation
+  so far is kept, *Try again* sends the same words once more, *Lighter
+  model* opens Settings, and the program's own reason is behind Details. A
+  page that cannot reach the program (stopped, the computer off or on
+  another network, a phone away from home) shows *No connection to the
+  assistant* with when it last could and *Try again*; what is typed stays
+  in the box. An empty memory says what will appear there with *Add a
+  folder*, and *What I did* says that every action will show there with
+  whether it can be put back.
+
 - **The Settings screen, in plain words.** *Model for conversation* shows
   cards instead of a list of names: the recommended model for this
   computer, the one in use, another light one and a larger one, each with

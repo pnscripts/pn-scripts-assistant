@@ -67,14 +67,35 @@ async function why(res, path) {
     return new Error(said || words('cc.failedAt', { path, status: res.status }));
 }
 
+/*
+ * fetch, with a failure to reach the program told apart from an answer.
+ *
+ * A request that never reached it (the program stopped, the computer off or
+ * on another network) is marked offline, so the page can say "no
+ * connection" instead of an error; an answer, even a refusal, means the
+ * program is there. Being stopped on purpose stays an AbortError.
+ */
+async function reach(path, init) {
+    try {
+        return await fetch(path, init);
+    } catch (err) {
+        if (err && err.name === 'AbortError') throw err;
+
+        const lost = new Error(words('states.offlineShort'));
+
+        lost.offline = true;
+        throw lost;
+    }
+}
+
 const api = {
     async get(path) {
-        const res = await fetch(path, { headers: { Accept: 'application/json' } });
+        const res = await reach(path, { headers: { Accept: 'application/json' } });
         if (!res.ok) throw await why(res, path);
         return res.json();
     },
     async post(path, body, signal) {
-        const res = await fetch(path, {
+        const res = await reach(path, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
@@ -529,7 +550,7 @@ async function send(text, { withAttached = false } = {}) {
     el('send').disabled = true;
     // Whatever was asked before has now been answered, one way or another.
     document.querySelectorAll('#transcript .answer').forEach((b) => { b.disabled = true; });
-    addMessage('you', text, { cssClass: 'you' });
+    const yours = addMessage('you', text, { cssClass: 'you' });
 
     const placeholder = showThinking();
 
@@ -622,7 +643,7 @@ async function send(text, { withAttached = false } = {}) {
         if (err.name === 'AbortError') {
             markThread(words('cc.stopped'));
         } else {
-            addMessage('error', String(err.message || err), { cssClass: 'error' });
+            failedTurn(text, yours, err);
         }
 
         return null;
@@ -636,11 +657,69 @@ async function send(text, { withAttached = false } = {}) {
     }
 }
 
+/*
+ * A turn that got no answer (states.js): said in a card where the answer
+ * would have been, with the program's own reason behind Details. Try again
+ * takes the message and the card away and sends the same words; a lighter
+ * model is chosen on the Settings screen.
+ */
+function failedTurn(text, yours, err) {
+    if (!window.pnStates) {
+        addMessage('error', String(err.message || err), { cssClass: 'error' });
+
+        return;
+    }
+
+    clearBoot();
+
+    const card = window.pnStates.failedTurn(err.message || String(err), {
+        retry: (shown) => {
+            if (state.busy) {
+                shown.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+
+                return;
+            }
+
+            shown.remove();
+            if (yours) yours.remove();
+            send(text);
+        },
+        lighter: () => {
+            const item = document.querySelector('.nav-item[data-view="models"]');
+
+            if (item) item.click();
+            else if (window.pnShow) window.pnShow('models');
+        },
+    });
+
+    el('transcript').appendChild(card);
+    el('transcript').scrollTop = el('transcript').scrollHeight;
+
+    if (err.offline && window.pnStates) window.pnStates.offline.reached(false);
+}
+
+/*
+ * The empty conversation (states.js): examples that go into the box, to be
+ * changed or sent; drawn at the start and for every new conversation.
+ */
+function drawEmptyConversation() {
+    if (!window.pnStates) return;
+
+    window.pnStates.emptyConversation(el('boot'), (example) => {
+        const input = el('input');
+
+        input.value = example;
+        input.dispatchEvent(new Event('input'));
+        input.focus();
+    });
+}
+
 /* ---------- panels ---------- */
 
 async function refreshStatus() {
     try {
         const s = await api.get('/api/status');
+        if (window.pnStates) window.pnStates.offline.reached(true);
         state.brainName = s.name || state.brainName;
 
         // The lessons waiting, for the count beside "Waiting for you"
@@ -720,7 +799,8 @@ async function refreshStatus() {
             }
         }
         document.title = s.name;
-    } catch {
+    } catch (err) {
+        if (err && err.offline && window.pnStates) window.pnStates.offline.reached(false);
         el('conn-dot').className = 'dot offline';
         el('conn-text').textContent = window.pnT ? window.pnT('conn.offline') : 'offline';
         el('conn-why').hidden = true;
@@ -896,8 +976,18 @@ window.brainCommands = {
 
         if (window.pnShell) window.pnShell.sources([]);
 
-        addMessage(state.brainName, words('cc.newConversationSaid'),
-            { cssClass: 'brain' });
+        // Not a line put in its mouth: the empty conversation, with examples.
+        if (transcript && window.pnStates) {
+            const boot = document.createElement('div');
+
+            boot.className = 'boot';
+            boot.id = 'boot';
+            transcript.appendChild(boot);
+            drawEmptyConversation();
+        } else {
+            addMessage(state.brainName, words('cc.newConversationSaid'),
+                { cssClass: 'brain' });
+        }
     },
 };
 
@@ -2140,6 +2230,8 @@ async function openWhereWeLeftOff(canSpeak) {
 }
 
 (async function start() {
+    drawEmptyConversation();
+    if (window.pnStates) window.pnStates.offline.wire(refreshStatus);
     await refreshStatus();
 
     let canSpeak = false;
@@ -2177,6 +2269,7 @@ async function openWhereWeLeftOff(canSpeak) {
     // The status pill is written in the page's language, so a change of
     // language redraws it rather than waiting for the next poll.
     window.addEventListener('pn-language', () => {
+        if (el('boot')) drawEmptyConversation();
         refreshStatus();
         refreshApprovals();
         refreshLessons();
