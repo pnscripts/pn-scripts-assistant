@@ -69,11 +69,14 @@ func (p Problem) Error() string { return p.What }
 
 func problem(key, what string) error { return Problem{Key: key, What: what} }
 
+// ErrNeedsPro is a template of Pro set up while Pro is not active.
+var ErrNeedsPro = Problem{Key: "pro", What: "this ready task comes with PN Scripts Assistant Pro"}
+
 // ProblemKeys are every key a Problem can carry, so a test can hold the
 // page's words to them.
 func ProblemKeys() []string {
 	return []string{"repeat", "at", "days", "day", "every", "title", "titleLong", "instruction",
-		"instructionLong", "kind", "tooMany", "template"}
+		"instructionLong", "kind", "tooMany", "template", "pro"}
 }
 
 // clock reads "HH:MM" into minutes after midnight.

@@ -14,6 +14,7 @@ import (
 	"pn-scripts-assistant/internal/brain/copies"
 	"pn-scripts-assistant/internal/brain/learning"
 	"pn-scripts-assistant/internal/brain/places"
+	"pn-scripts-assistant/internal/brain/pro"
 	"pn-scripts-assistant/internal/brain/quiethours"
 	"pn-scripts-assistant/internal/brain/routines"
 	"pn-scripts-assistant/internal/brain/store"
@@ -693,6 +694,12 @@ func (b *Brain) AddRoutine(r routines.Routine) (routines.Routine, error) {
 		return routines.Routine{}, err
 	}
 
+	// A template of Pro is set up only while Pro is active. Decided here,
+	// where every way of making a routine passes, not on the page.
+	if t, found := routines.TemplateByID(r.Template); found && t.Pro && !b.ProHas(pro.Templates) {
+		return routines.Routine{}, routines.ErrNeedsPro
+	}
+
 	r.Made = b.routineNow()
 
 	made, err := b.DB.AddRoutine(r)
@@ -842,3 +849,6 @@ func (b *Brain) SetMailMorning(on bool, lang string) error {
 
 	return nil
 }
+
+// ProHas is whether PN Scripts Assistant Pro unlocks f on this computer now.
+func (b *Brain) ProHas(f pro.Feature) bool { return b.Pro.Has(f) }

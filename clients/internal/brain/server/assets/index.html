@@ -1060,6 +1060,51 @@
                         <p class="sys-said" id="prefs-phone-said" role="status" aria-live="polite" hidden></p>
                     </section>
 
+                    <!--
+                        PN Scripts Assistant Pro (pro.js, GET /api/pro, ADR 0010):
+                        whether Pro is active, the Freemius checkout opened in
+                        the person's own browser, and the licence key typed,
+                        checked and removed. Typed in the window only.
+                    -->
+                    <section class="prefs-card prefs-pro" id="pro-card" aria-labelledby="pro-label">
+                        <div class="prefs-card-head">
+                            <h3 class="sys-label" id="pro-label">PN Scripts Assistant Pro</h3>
+                            <span class="pro-badge" id="pro-badge" hidden>Pro</span>
+                        </div>
+                        <p class="pro-state" id="pro-state" role="status" aria-live="polite"></p>
+                        <p class="prefs-sub" id="pro-what" data-i18n="pro.what">Pro adds ready automatic tasks for running a small business: the weekly invoice summary, overdue invoices with polite reminders, the month end list for the accountant, subscriptions and bills due next month, and a Friday review of the week. Everything that is free stays free.</p>
+                        <p class="prefs-sub" id="pro-next" data-i18n="pro.next">The phone companion and sync join Pro when they are ready, at no extra cost.</p>
+                        <div class="pro-buy" id="pro-buy-box" hidden>
+                            <span class="prefs-name" data-i18n="pro.buy">Get Pro</span>
+                            <div class="prefs-btns" id="pro-buy"></div>
+                            <p class="prefs-sub" data-i18n="pro.buyNote">The Freemius checkout opens in your browser and shows the price and any VAT before you pay. Freemius is the seller: it takes the payment, sends the invoice and the licence key by mail, and handles refunds.</p>
+                        </div>
+                        <form class="prefs-form" id="pro-key-form" hidden>
+                            <label class="prefs-field">
+                                <span data-i18n="pro.keyLabel">Licence key from the mail</span>
+                                <input type="text" id="pro-key" autocomplete="off" spellcheck="false" maxlength="128" placeholder="sk_...">
+                            </label>
+                            <div class="prefs-btns">
+                                <button type="submit" class="day-btn day-btn-main" id="pro-activate" data-i18n="pro.activate">Activate</button>
+                            </div>
+                        </form>
+                        <div class="prefs-btns" id="pro-manage" hidden>
+                            <button type="button" class="day-btn" id="pro-check" data-i18n="pro.check">Check now</button>
+                            <button type="button" class="day-btn" id="pro-account" data-i18n="pro.account">Licence and invoices</button>
+                            <button type="button" class="day-btn day-btn-danger" id="pro-remove" data-i18n="pro.remove">Remove from this computer</button>
+                        </div>
+                        <div class="prefs-ask" id="pro-remove-ask" hidden>
+                            <p class="sys-note" id="pro-remove-what" data-i18n="pro.removeWhat">The key is removed from this computer and its place is freed, so it can be activated on another one. Pro stops here.</p>
+                            <div class="prefs-btns">
+                                <button type="button" class="day-btn day-btn-danger" id="pro-remove-yes" data-i18n="pro.removeYes">Yes, remove</button>
+                                <button type="button" class="day-btn day-btn-danger" id="pro-forget" hidden data-i18n="pro.forget">Remove here anyway</button>
+                                <button type="button" class="day-btn day-btn-no" id="pro-remove-no" data-i18n="prefs.cancel">Cancel</button>
+                            </div>
+                        </div>
+                        <p class="prefs-sub" id="pro-away" hidden data-i18n="pro.away">A licence key is typed in the window of the assistant, at the computer.</p>
+                        <p class="sys-said" id="pro-said" role="status" aria-live="polite" hidden></p>
+                    </section>
+
                     <!-- A page that is not the window: what is set on the computer, read only. -->
                     <section class="prefs-card" id="prefs-computer" aria-labelledby="prefs-computer-label" hidden>
                         <h3 class="sys-label" id="prefs-computer-label" data-i18n="prefs.computerLabel">On the computer · read only</h3>
@@ -2195,6 +2240,11 @@
                     <div class="rt-templates-box" id="rt-templates-box">
                         <h3 class="day-label" data-i18n="rt.templates">Ready templates</h3>
                         <div class="rt-templates" id="rt-templates"></div>
+                    </div>
+                    <div class="rt-templates-box" id="rt-pro-box" hidden>
+                        <h3 class="day-label" data-i18n="rt.proTemplates">Ready with Pro</h3>
+                        <p class="day-hint" id="rt-pro-note" hidden data-i18n="rt.proNote">These come with PN Scripts Assistant Pro. Press one to see how to get Pro in Settings.</p>
+                        <div class="rt-templates" id="rt-pro-templates"></div>
                     </div>
                 </section>
                 <aside class="rt-side" aria-labelledby="rt-runs-title">
@@ -4803,6 +4853,7 @@
 <script src="/js/routines.js"></script>
 <script src="/js/system.js"></script>
 <script src="/js/prefs.js"></script>
+<script src="/js/pro.js"></script>
 <script src="/js/code.js"></script>
 <script src="/js/journey.js"></script>
 <script src="/js/operations.js"></script>

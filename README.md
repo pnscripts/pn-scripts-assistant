@@ -277,6 +277,8 @@ and a test reads the whole program and fails if an address is written into it
 that is not on the list. That list documents; it blocks nothing at run time.
 There is no telemetry and nothing reporting to this project. Addresses its owner
 asks for (a page, a mail server, an integration) are his and are not listed.
+With a Pro licence key typed in, the program asks Freemius about that key
+about once a day (below); without one it never does.
 
 ## Requirements
 
@@ -600,6 +602,39 @@ gets to say.
   assumed.
 - **Three dependencies**, each with a reason written down, and no new one
   without another.
+
+## Pro
+
+Everything above is free and stays free. **PN Scripts Assistant Pro** adds
+ready automatic tasks for running a small business: a weekly invoice summary,
+overdue invoices with a polite reminder drafted for each, a month end list
+for the accountant, subscriptions and bills due next month, and a Friday
+review of the week. Each runs like any automatic task: whatever would send or
+change something waits for your yes. The phone companion and sync join Pro
+when they are ready, at no extra cost.
+
+- **Getting it:** Settings, *PN Scripts Assistant Pro*, then *Yearly*,
+  *Monthly* or *Lifetime*. The Freemius checkout opens in your browser with
+  the price and any VAT. [Freemius](https://freemius.com) is the seller: it
+  takes the payment, mails the invoice and the licence key, and handles
+  refunds and renewals at [users.freemius.com](https://users.freemius.com/).
+- **Activating it:** paste the key from the mail into the same card and press
+  *Activate*. It is typed in the assistant's own window at the computer.
+- **What is sent:** the key, a hashed id of this computer (never the machine
+  id itself), the program's version and "PN Scripts Assistant on Linux"
+  (Windows, macOS) as the device's name. Nothing about you or your files.
+- **Without the internet:** Pro keeps working for 14 days after the last good
+  check, and 3 days past a subscription's end so a renewal can be learned.
+  A cancelled or refunded licence ends Pro at the next check.
+- **Moving to another computer:** *Remove from this computer* frees the
+  key's place; activate it on the other one. A brain folder carried to
+  another computer asks for the key there.
+- **When Pro ends**, the automatic tasks you made from the Pro templates stay
+  yours; only setting up new ones from those templates needs Pro.
+
+How it is built, and the options it was chosen from:
+[ADR 0010](docs/decisions/0010-pro-through-freemius.md). The program holds no
+secret key: only the public ids of the product and the plan.
 
 ## Licence
 

@@ -544,6 +544,13 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("GET /api/profiles", s.handleProfiles)
 	s.mux.HandleFunc("GET /api/system", s.handleSystem)
 	s.mux.HandleFunc("GET /api/preferences", s.handlePreferences)
+
+	// PN Scripts Assistant Pro: the licence card under Settings. See pro.go.
+	s.mux.HandleFunc("GET /api/pro", s.handlePro)
+	s.mux.HandleFunc("POST /api/pro/open", s.handleProOpen)
+	s.mux.HandleFunc("POST /api/pro/activate", s.handleProActivate)
+	s.mux.HandleFunc("POST /api/pro/check", s.handleProCheck)
+	s.mux.HandleFunc("POST /api/pro/remove", s.handleProRemove)
 	s.mux.HandleFunc("POST /api/profiles", s.handleProfilesSet)
 	s.mux.HandleFunc("GET /api/upkeep/use", s.handleToolUse)
 	s.mux.HandleFunc("POST /api/upkeep/use/forget", s.handleToolUseForget)

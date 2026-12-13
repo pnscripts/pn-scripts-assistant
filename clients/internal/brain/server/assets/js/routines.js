@@ -316,14 +316,32 @@
         // The templates not set up yet; all of them when every one is.
         const used = new Set(list.map((r) => r.template).filter(Boolean));
         const ready = (v.templates || []).filter((t) => !used.has(t.id));
+        const free = ready.filter((t) => !t.pro);
+        const withPro = ready.filter((t) => t.pro);
 
-        el('rt-templates').replaceChildren(...ready.map((t) => {
+        el('rt-templates').replaceChildren(...free.map((t) => {
             const b = button(bg() ? t.title_bg : t.title, 'rt-template', () => openForm(null, t));
             b.disabled = !here();
 
             return b;
         }));
-        el('rt-templates-box').hidden = ready.length === 0;
+        el('rt-templates-box').hidden = free.length === 0;
+
+        // The templates of Pro: set up like the others while Pro is active;
+        // without it a press shows the Pro card under Settings (the server
+        // refuses them anyway: brain.AddRoutine).
+        el('rt-pro-templates').replaceChildren(...withPro.map((t) => {
+            const b = button(bg() ? t.title_bg : t.title, 'rt-template rt-template-pro', () => {
+                if (v.pro) openForm(null, t);
+                else if (window.pnPro) window.pnPro.show();
+            });
+            b.appendChild(span('rt-pro-badge', 'Pro')); // a name: the same in both languages
+            b.disabled = !here();
+
+            return b;
+        }));
+        el('rt-pro-box').hidden = withPro.length === 0;
+        el('rt-pro-note').hidden = !!v.pro;
 
         const full = list.length >= (v.most || 20);
         el('rt-new').disabled = !here() || full;

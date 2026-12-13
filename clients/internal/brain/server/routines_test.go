@@ -106,8 +106,15 @@ func TestAnAutomaticTaskIsMadeChangedSwitchedAndRemoved(t *testing.T) {
 	windowGet(t, ts.URL+"/api/routines", &screen)
 
 	list := screen["routines"].([]any)
-	if len(list) != 3 || screen["here"] != true || len(screen["templates"].([]any)) != 4 {
+	if len(list) != 3 || screen["here"] != true || len(screen["templates"].([]any)) != 9 || screen["pro"] != false {
 		t.Fatalf("%v", screen)
+	}
+
+	// The four free templates first, then the five of Pro, marked.
+	for i, x := range screen["templates"].([]any) {
+		if marked := x.(map[string]any)["pro"] == true; marked != (i >= 4) {
+			t.Errorf("template %d marked Pro: %v", i, marked)
+		}
 	}
 
 	for _, r := range list {

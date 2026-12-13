@@ -290,6 +290,10 @@ var fromTheWindowOnly = []string{
 	 * device elsewhere in handleDecision.
 	 */
 	"/api/programs/",
+
+	// PN Scripts Assistant Pro: a licence key activated, checked or removed,
+	// and the checkout opened in this computer's browser (pro.go).
+	"/api/pro/",
 }
 
 /*
