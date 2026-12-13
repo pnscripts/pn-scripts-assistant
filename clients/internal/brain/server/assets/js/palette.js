@@ -319,9 +319,13 @@
     document.addEventListener('keydown', (e) => {
         const k = (e.key || '').toLowerCase();
 
-        // The key by its place as well as its letter: on a Bulgarian
-        // keyboard the same key types a Cyrillic letter.
-        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (k === 'k' || e.code === 'KeyK')) {
+        // The key by its letter, and by its place where the letter is not
+        // a Latin one: on a Bulgarian keyboard the K key types a Cyrillic
+        // letter. A Latin layout that has another letter there (Dvorak,
+        // Colemak) keeps that letter's own shortcut.
+        const atK = e.code === 'KeyK' && !/^[a-z]$/.test(k);
+
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (k === 'k' || atK)) {
             e.preventDefault();
 
             if (isOpen()) close(true);

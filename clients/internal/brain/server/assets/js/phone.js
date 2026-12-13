@@ -87,6 +87,9 @@
         drawCounts();
     };
 
+    // The drafts counted before this script ran (maildesk.js).
+    if (typeof window.pnMailDrafts === 'number') window.pnCount('mail', window.pnMailDrafts);
+
     // The assistant's own window (desk.js), as against a device or a
     // browser somebody pointed at the address.
     const theWindow = () => Boolean(window.pnDesk && window.pnDesk.here && window.pnDesk.here());

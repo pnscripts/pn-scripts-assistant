@@ -125,6 +125,20 @@ out.plain = await read(one, undefined);
 // A fault frees the voice for the next answer.
 out.afterAFault = await read(two, { speaking: true, cut: true });
 
+// The answer being read is no longer on the page (a new conversation was
+// started): a press on another stops that reading and reads this one.
+btn(one, 'read').click(); await settle();
+const old = release;
+one.remove();
+const sofar = posts.length;
+btn(two, 'read').click(); await settle();
+out.gone = [posts.slice(sofar), said(two) === 'ans.oneAtATime', btn(two, 'read').classList.contains('is-reading')];
+old({ speaking: true, stopped: true }); await settle();
+out.goneStillReading = btn(two, 'read').classList.contains('is-reading');
+release({ speaking: true }); await settle();
+out.goneDone = [said(two), btn(two, 'read').classList.contains('is-reading')];
+body.appendChild(one);
+
 // Conversation mode: said, and the program is not asked.
 why = 'ans.talkOn';
 const before = posts.length;
@@ -140,18 +154,21 @@ out.copied = [said(one), focused === btn(one, 'copy')];
 `)
 
 	want(t, got, map[string]string{
-		"second":        `["ans.oneAtATime",1,false]`,
-		"afterFirst":    `""`,
-		"thenTheSecond": `[2,true]`,
-		"cut":           `"ans.readPart"`,
-		"nothing":       `"ans.nothing"`,
-		"stopped":       `""`,
-		"silent":        `"ans.silent"`,
-		"failed":        `"ans.readFailed{\"why\":\"no sound device\"}"`,
-		"plain":         `""`,
-		"afterAFault":   `"ans.readPart"`,
-		"talkOn":        `["ans.talkOn",0]`,
-		"copied":        `["ans.copied",true]`,
+		"second":           `["ans.oneAtATime",1,false]`,
+		"afterFirst":       `""`,
+		"thenTheSecond":    `[2,true]`,
+		"cut":              `"ans.readPart"`,
+		"nothing":          `"ans.nothing"`,
+		"stopped":          `""`,
+		"silent":           `"ans.silent"`,
+		"failed":           `"ans.readFailed{\"why\":\"no sound device\"}"`,
+		"plain":            `""`,
+		"afterAFault":      `"ans.readPart"`,
+		"gone":             `[["/api/interrupt","/api/speak"],false,true]`,
+		"goneStillReading": `true`,
+		"goneDone":         `["",false]`,
+		"talkOn":           `["ans.talkOn",0]`,
+		"copied":           `["ans.copied",true]`,
 	})
 
 	js := readAsset(t, filepath.Join("js", "i18n.js"))
@@ -215,25 +232,53 @@ const out = {};
 func TestAPressedChoiceIsNotAQuestionToRepeat(t *testing.T) {
 	src := readAsset(t, filepath.Join("js", "console.js"))
 
-	got := inConsole(t, consoleFunction(t, src, "async function send("), `
+	got := inConsole(t, consoleFunction(t, src, "async function send(")+"\n"+consoleFunction(t, src, "function answersAQuestion("), `
     const added = [];
     known.state = { busy: false, brainName: 'Assistant', conversationId: 1 };
     known.talking = { on: false };
     known.window = { dispatchEvent() {} };
     known.document = { querySelectorAll: () => [], createElement: () => ({ appendChild(c) { (this.kids = this.kids || []).push(c); }, addEventListener(t, f) { this.press = f; }, querySelectorAll: () => [] }) };
     known.addMessage = (who, text, o) => { added.push([who, text, o && o.answered === undefined ? 'unset' : o && o.answered]); return {}; };
+    let open = [];
+    known.document.querySelectorAll = (sel) => (sel === '#transcript .answer' ? open : []);
     known.api = { post: async () => ({ reply: 'Done.', conversation_id: 1 }) };
     await made.send('How much do we owe?');
     out.typed = added.filter((a) => a[0] === 'Assistant');
     added.length = 0;
     await made.send('2', { asChoice: true });
     out.chosen = added.filter((a) => a[0] === 'Assistant');
+
+    // A choice typed under a question that is still open ("2", or words of
+    // one's own) answers that question too: no Repeat. Once the question
+    // has been answered, what is typed is a question again.
+    open = [{ disabled: false }, { disabled: false }];
+    added.length = 0;
+    await made.send('2');
+    out.typedChoice = added.filter((a) => a[0] === 'Assistant');
+    out.closed = open.every((b) => b.disabled);
+    added.length = 0;
+    await made.send('And how much last month?');
+    out.afterwards = added.filter((a) => a[0] === 'Assistant');
 `)
 
 	want(t, got, map[string]string{
 		"typed":  `[["Assistant","Done.","How much do we owe?"]]`,
 		"chosen": `[["Assistant","Done.",""]]`,
+
+		"typedChoice": `[["Assistant","Done.",""]]`,
+		"closed":      `true`,
+		"afterwards":  `[["Assistant","Done.","And how much last month?"]]`,
 	})
+
+	// Said aloud in conversation mode, the same.
+	for _, line := range []string{
+		"            const choice = answersAQuestion();\n            addMessage('you', said);",
+		"addMessage(state.brainName, reply.reply, { cssClass: 'brain', answered: choice ? '' : said });",
+	} {
+		if !strings.Contains(src, line) {
+			t.Errorf("console.js no longer has %q", line)
+		}
+	}
 
 	// And the buttons under a question send their number as a choice.
 	got = inConsole(t, consoleFunction(t, src, "function shownAnswers("), `
@@ -322,7 +367,7 @@ func TestAKeptConversationGivesEachAnswerItsOwnQuestion(t *testing.T) {
 		"        .forEach(({ message: m, answered, text }, i, all) => {",
 		"                    answered,\n",
 		"if (answered !== null && window.pnAnswer && cssClass.includes('brain') && who !== 'system') {",
-		"mayRead: () => (talking.on ? 'ans.talkOn' : ''),",
+		"mayRead: () => (talking.on || talking.running ? 'ans.talkOn' : ''),",
 	} {
 		if !strings.Contains(src, line) {
 			t.Errorf("console.js no longer has %q", line)
@@ -348,6 +393,10 @@ for (const letter of ['к', 'н']) {
 }
 key('к', { ctrlKey: true, code: 'KeyR' });
 out.anotherKey = P.isOpen();
+// A Latin layout where that place types another letter (Dvorak: T): the
+// letter decides, so Ctrl+T stays the browser's.
+const dvorak = key('t', { ctrlKey: true, code: 'KeyK' });
+out.dvorak = [P.isOpen(), dvorak.defaultPrevented === true];
 
 // Enter that ends a word being composed is not a command.
 P.open();
@@ -366,6 +415,7 @@ out.locked = [P.isOpen(), pal.hidden, locked.inert === true];
 	want(t, got, map[string]string{
 		"cyrillic":   `[true,true]`,
 		"anotherKey": `false`,
+		"dvorak":     `[false,false]`,
 		"composing":  `[true,0,0]`,
 		"locked":     `[false,true,false]`,
 	})

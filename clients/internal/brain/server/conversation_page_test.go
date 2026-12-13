@@ -415,6 +415,7 @@ El.prototype.click = function () { if (!this.disabled) { let e = this; const ev 
 El.prototype.remove = function () { const p = this.parentNode; if (p) p.children = p.children.filter((c) => c !== this); this.parentNode = null; };
 El.prototype.replaceWith = function (other) { const p = this.parentNode; if (!p) return; other.parentNode = p; p.children = p.children.map((c) => (c === this ? other : c)); this.parentNode = null; };
 El.prototype.select = function () { this.selected = true; };
+Object.defineProperty(El.prototype, 'isConnected', { get() { for (let e = this; e; e = e.parentNode) if (e === html) return true; return false; }, set() {} });
 Object.defineProperty(El.prototype, 'offsetParent', { get() { for (let e = this; e; e = e.parentNode) if (e.hidden || e.gone) return null; return this.parentNode; } });
 const body = h('body');
 const html = h('html', { lang: 'en' }, body);
@@ -656,8 +657,8 @@ func TestTheConversationPutsTheActionsUnderFinishedAnswers(t *testing.T) {
 
 	for _, call := range []string{
 		"        wrap.appendChild(answerActions(text, answered));",
-		"            answered: asChoice ? '' : text,\n",
-		"addMessage(state.brainName, reply.reply, { cssClass: 'brain', answered: said });",
+		"            answered: choice ? '' : text,\n",
+		"addMessage(state.brainName, reply.reply, { cssClass: 'brain', answered: choice ? '' : said });",
 		"state.canSpeak = s.capabilities.includes('speech');",
 		"sources = [], answered = null } = {}) {",
 	} {
@@ -699,7 +700,9 @@ out.canSpeak = [given.canSpeak() === undefined, (state.canSpeak = false, given.c
 out.here = [given.here(), (location = { hostname: '192.168.1.20' }, given.here()), (location = { hostname: 'localhost' }, given.here())];
 given.post('/api/speak', { text: 'x' });
 out.posts = posts;
-out.mayRead = [given.mayRead(), (talking.on = true, given.mayRead())];
+// Not while conversation mode is on, and not while its last answer is still
+// being given after the microphone was switched off.
+out.mayRead = [given.mayRead(), (talking.on = true, given.mayRead()), (talking.on = false, talking.running = true, given.mayRead()), (talking.running = false, given.mayRead())];
 console.log(JSON.stringify(out));
 `), 0o644)
 
@@ -720,7 +723,7 @@ console.log(JSON.stringify(out));
 		"canSpeak": `[true,false,true]`,
 		"here":     `[true,false,true]`,
 		"posts":    `["/api/speak"]`,
-		"mayRead":  `["","ans.talkOn"]`,
+		"mayRead":  `["","ans.talkOn","ans.talkOn",""]`,
 	})
 }
 
@@ -977,7 +980,11 @@ fetch_ = async (url, init) => {
  */
 func TestThePhoneCountsWhatTheScreensCount(t *testing.T) {
 	got := runStep(t, phoneDOM+`
+// The drafts were counted before this script ran (maildesk.js reads them
+// as it loads): that count is taken up.
+window.pnMailDrafts = 2;
 load('phone.js');
+out.countedBefore = saidOf('mail');
 out.nothingYet = [saidOf('day'), badge('day'), badge('memory'), label('day')];
 count('day', 4); count('memory', 1); count('mail', 3); count('code', 1); count('routines', 2);
 out.words = ['day', 'memory', 'mail', 'code', 'routines'].map(saidOf);
@@ -1017,14 +1024,15 @@ out.afterAnswer = reads.day;
 `)
 
 	want(t, got, map[string]string{
-		"nothingYet": `["","","",null]`,
+		"countedBefore": `"phone.n.drafts{\"n\":2}"`,
+		"nothingYet":    `["","","",null]`,
 		"words": `["phone.n.today{\"n\":4}","phone.n.waitsOne{\"n\":1}","phone.n.drafts{\"n\":3}","phone.n.waitsOne{\"n\":1}",` +
 			`"phone.n.waitsMany{\"n\":2}"]`,
 		"badges":       `["4","1"]`,
 		"labels":       `["nav2.day1, phone.n.today{\"n\":4}","nav2.memory, phone.n.waitsOne{\"n\":1}",null]`,
 		"oneAndMany":   `["phone.n.draft{\"n\":1}","phone.n.waitsMany{\"n\":2}","2"]`,
 		"edges":        `["","",null,"99+","",""]`,
-		"kept":         `{"day":250,"memory":0,"mail":1,"code":0,"routines":0}`,
+		"kept":         `{"mail":1,"day":250,"memory":0,"code":0,"routines":0}`,
 		"again":        `["bg:phone.n.today{\"n\":250}","bg:nav2.day1, bg:phone.n.today{\"n\":250}"]`,
 		"beforeStatus": `0`,
 		"atStart":      `[1,1,0,false]`,
@@ -1178,7 +1186,7 @@ func TestTheScreensTellThePhoneTheirCounts(t *testing.T) {
 		"day.js":       "if (window.pnCount) window.pnCount('day', ahead(visible(last.today || []), at(last.now) || new Date()).length);",
 		"routines.js":  "if (window.pnCount) window.pnCount('routines', (last.runs || []).filter((r) => r.state === 'waiting').length);",
 		"code.js":      "if (window.pnCount) window.pnCount('code', last.run && last.run.pending ? 1 : 0);",
-		"maildesk.js":  "if (window.pnCount) window.pnCount('mail', n);",
+		"maildesk.js":  "window.pnMailDrafts = n;\n        if (window.pnCount) window.pnCount('mail', n);",
 		"dashboard.js": "if (window.pnCount) window.pnCount('memory', lessonsWaiting);",
 	} {
 		if !strings.Contains(readAsset(t, filepath.Join("js", name)), line) {

@@ -236,10 +236,21 @@
             // Another answer is being read: one voice, one answer at a
             // time. A second reading would wait behind the first, and its
             // Stop would stop the wrong one.
-            if (readingNow) {
+            if (readingNow && readingNow.isConnected !== false) {
                 say('ans.oneAtATime');
 
                 return;
+            }
+
+            // The answer being read is no longer on the page (a new
+            // conversation, another one opened): nothing there can be
+            // pressed to stop it, so this press does, and reads its own.
+            if (readingNow) {
+                try {
+                    await post('/api/interrupt', {});
+                } catch {
+                    // Not stopped: this one waits its turn behind it.
+                }
             }
 
             const atTheComputer = !here || here();
@@ -264,7 +275,10 @@
             } catch (err) {
                 say('ans.readFailed', { why: (err && err.message) || String(err) });
             } finally {
-                readingNow = null;
+                // Unless another row took over meanwhile (this one left
+                // the page while it was read).
+                if (readingNow === row) readingNow = null;
+
                 showReading(false);
             }
         });

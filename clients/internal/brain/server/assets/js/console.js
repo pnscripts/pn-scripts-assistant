@@ -474,8 +474,15 @@ function answerActions(text, question) {
         // Conversation mode reads every answer itself, and stopping a
         // reading there would cut the answer being given (the program
         // drops the rest of a spoken turn when its voice is stopped).
-        mayRead: () => (talking.on ? 'ans.talkOn' : ''),
+        // That lasts until its last answer has been given, which can be
+        // after the microphone was switched off (talking.running).
+        mayRead: () => (talking.on || talking.running ? 'ans.talkOn' : ''),
     });
+}
+
+// Whether a question with choices is open: its buttons are still to press.
+function answersAQuestion() {
+    return [...document.querySelectorAll('#transcript .answer')].some((b) => !b.disabled);
 }
 
 /*
@@ -621,6 +628,12 @@ async function send(text, { withAttached = false, asChoice = false } = {}) {
 
     state.busy = true;
     el('send').disabled = true;
+
+    // A question with its choices still open is answered by this message,
+    // pressed or typed ("2", or words of one's own): see where the answer
+    // is added.
+    const choice = asChoice || answersAQuestion();
+
     // Whatever was asked before has now been answered, one way or another.
     document.querySelectorAll('#transcript .answer').forEach((b) => { b.disabled = true; });
     const yours = addMessage('you', text, { cssClass: 'you' });
@@ -678,10 +691,11 @@ async function send(text, { withAttached = false, asChoice = false } = {}) {
             actions: data.actions_taken || [],
             steps: data.steps || [],
             sources: data.sources || [],
-            // A choice pressed under a question went as its number: asked
-            // again it would be read as a choice of whatever question is
-            // the latest by then, so that answer offers no Repeat.
-            answered: asChoice ? '' : text,
+            // A choice went as its number, or as a word or two that mean
+            // something only under its question: asked again it would be
+            // read as a choice of whatever question is the latest by then,
+            // so that answer offers no Repeat.
+            answered: choice ? '' : text,
         });
 
         // A standing instruction noticed in what was said: kept only with a
@@ -1262,6 +1276,7 @@ async function talkLoop() {
                 continue;
             }
 
+            const choice = answersAQuestion();
             addMessage('you', said);
             setTalkButton('thinking');
             setVoiceStatus(words('cc.voice.thinking'));
@@ -1286,7 +1301,7 @@ async function talkLoop() {
             // twice — once as it was written and once finished.
             showDraft('');
             showActivity([]);
-            addMessage(state.brainName, reply.reply, { cssClass: 'brain', answered: said });
+            addMessage(state.brainName, reply.reply, { cssClass: 'brain', answered: choice ? '' : said });
 
             if (window.brainMapRecall && reply.recalled) window.brainMapRecall(reply.recalled);
         if (window.brainMapGauges) {
