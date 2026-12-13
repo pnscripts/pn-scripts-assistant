@@ -11,6 +11,12 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Setup installs Ollama 0.40.17 on Linux.** It was 0.40.11. The new
+  release loads models on graphics built into the processor, which most
+  laptops have, where the old one could fail with "Failed to allocate pinned
+  memory". As before, it is one fixed release checked against its SHA-256,
+  and an Ollama you installed or updated yourself that is newer is kept.
+
 - Built with Go 1.26.12, which fixes GO-2026-7052 in `net/http` (found by
   govulncheck on 2026-12-11).
 
