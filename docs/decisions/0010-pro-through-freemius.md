@@ -8,8 +8,9 @@ The owner's decision of 06.12.2026: the core stays free and MIT; Pro for
 individuals is sold through Freemius, which is the seller of record (it takes
 the payment, the VAT and the refunds and buys the licence from us). The
 store, the product and the plan exist: store 23893, product 48856 (an App),
-plan „Pro“ 86291, pricing 135428 (monthly, yearly and lifetime). Done means
-a buyer can pay from inside the program and have Pro on their computer.
+plan „Pro“ 86291, pricing 135428. Pro is a subscription, by the month or by the year (owner,
+13.12.2026); a licence without an end is not sold. Done means a buyer can pay
+from inside the program and have Pro on their computer.
 
 ## What Freemius offers a program that is not a WordPress plugin
 
@@ -31,8 +32,9 @@ API reference for `licenses/activate`, `licenses/deactivate` and
   `invalid_license_key`, `license_expired`, `license_utilized`,
   `license_activated`, `license_error`.
 - **Check**: `GET /v1/products/{product}/installs/{install}/license.json?uid=&license_key=`,
-  no Authorization header; the licence with `plan_id`, `expiration` (null for
-  lifetime), `is_cancelled`, `secret_key`, `environment` (1 for sandbox).
+  no Authorization header; the licence with `plan_id`, `expiration` (null for a
+  licence without an end, which is not sold but honoured if one exists),
+  `is_cancelled`, `secret_key`, `environment` (1 for sandbox).
 - **Deactivate**: `POST /v1/products/{product}/licenses/deactivate.json` with
   `uid`, `install_id`, `license_key`; no Authorization header.
 - Not documented: an offline grace, what a refund does to a licence (it is
@@ -63,7 +65,7 @@ not scale and never learns about a refund.
    what a kept licence means at a given time. No secret key exists in the
    program; the ids are public (they are in every checkout link).
 2. **Get Pro** opens `checkout.freemius.com/product/48856/plan/86291/` with
-   `billing_cycle` (annual, monthly, lifetime) and `pricing_id=135428` in the
+   `billing_cycle` (annual or monthly) and `pricing_id=135428` in the
    person's own browser: through the server in the window (it cannot follow a
    link itself), in the device's own browser elsewhere. Prices are not written
    in the program; the checkout shows them, with any VAT.

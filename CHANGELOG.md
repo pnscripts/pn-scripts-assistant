@@ -53,7 +53,7 @@ whenever something visible changed.
   and an Ollama you installed or updated yourself that is newer is kept.
 
 - **PN Scripts Assistant Pro, sold through Freemius.** Settings has a new
-  card, *PN Scripts Assistant Pro*: *Yearly*, *Monthly* and *Lifetime* open
+  card, *PN Scripts Assistant Pro*: *Yearly* and *Monthly* open
   the Freemius checkout in your browser, and the licence key from the mail
   is pasted there and activated. Pro adds five ready automatic tasks for a
   small business (weekly invoice summary, overdue invoices and polite

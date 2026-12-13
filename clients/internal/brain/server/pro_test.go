@@ -168,8 +168,8 @@ func TestTheProCardFromBuyingToRemoving(t *testing.T) {
 	}
 
 	buy, _ := card["buy"].([]any)
-	if len(buy) != 3 {
-		t.Fatalf("ways to pay: %v", card["buy"])
+	if len(buy) != 2 {
+		t.Fatalf("ways to pay: %v, want a year and a month", card["buy"])
 	}
 
 	for _, b := range buy {
@@ -293,13 +293,19 @@ func TestTheProCardOpensOnlyItsOwnPages(t *testing.T) {
 	openOutside = func(target string) error { opened = append(opened, target); return nil }
 	t.Cleanup(func() { openOutside = was })
 
-	for _, what := range []string{"annual", "monthly", "lifetime", "account"} {
+	for _, what := range []string{"annual", "monthly", "account"} {
 		if status, _ := codePost(t, base+"/api/pro/open", `{"what":"`+what+`"}`); status != 200 {
 			t.Errorf("%s: %d", what, status)
 		}
 	}
 
-	want := []string{pro.CheckoutLink(pro.Annual), pro.CheckoutLink(pro.Monthly), pro.CheckoutLink(pro.Lifetime), pro.AccountLink()}
+	// Pro is a subscription: there is no checkout for a licence without an
+	// end, so asking for one opens nothing.
+	if status, out := codePost(t, base+"/api/pro/open", `{"what":"lifetime"}`); status != 400 || out["why"] != "what" {
+		t.Errorf("a licence without an end: %d %v", status, out)
+	}
+
+	want := []string{pro.CheckoutLink(pro.Annual), pro.CheckoutLink(pro.Monthly), pro.AccountLink()}
 	if strings.Join(opened, " ") != strings.Join(want, " ") {
 		t.Errorf("opened %v", opened)
 	}
@@ -310,7 +316,7 @@ func TestTheProCardOpensOnlyItsOwnPages(t *testing.T) {
 		}
 	}
 
-	if len(opened) != 4 {
+	if len(opened) != 3 {
 		t.Errorf("something else was opened: %v", opened)
 	}
 }

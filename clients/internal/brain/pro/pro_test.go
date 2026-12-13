@@ -220,3 +220,25 @@ func TestOnlyThePlanSoldHereUnlocks(t *testing.T) {
 		}
 	}
 }
+
+// Pro is a subscription: a month or a year. A licence without an end is
+// not sold, so nothing here leads to a checkout for one. A licence without
+// an end that somebody holds is still honoured (TestDecide, "lifetime").
+func TestOnlyAMonthOrAYearIsSold(t *testing.T) {
+	got := Cycles()
+	if len(got) != 2 || got[0] != Annual || got[1] != Monthly {
+		t.Fatalf("ways to pay: %v, want a year and a month", got)
+	}
+
+	for _, c := range []Cycle{"lifetime", "Lifetime", "once", ""} {
+		if link := CheckoutLink(c); link != "" {
+			t.Errorf("a checkout for %q: %s", c, link)
+		}
+	}
+
+	for _, c := range got {
+		if link := CheckoutLink(c); strings.Contains(link, "lifetime") {
+			t.Errorf("the checkout for %s names a licence without an end: %s", c, link)
+		}
+	}
+}
