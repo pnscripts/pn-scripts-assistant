@@ -31,6 +31,10 @@ var talking struct {
 	mu          sync.Mutex
 	cancel      context.CancelFunc
 	interrupted bool
+
+	// interrupts counts every Interrupt, for a caller that needs to know
+	// whether its own utterance was cut (Interrupts).
+	interrupts uint64
 }
 
 // speakingStarted registers the utterance that can be cut short.
@@ -60,6 +64,7 @@ func Interrupt() {
 	defer talking.mu.Unlock()
 
 	talking.interrupted = true
+	talking.interrupts++
 
 	if talking.cancel != nil {
 		talking.cancel()
@@ -80,6 +85,19 @@ func Interrupted() bool {
 	defer talking.mu.Unlock()
 
 	return talking.interrupted
+}
+
+/*
+ * Interrupts is how many times the voice has been stopped since the program
+ * started. Read before and after one utterance, it says whether that
+ * utterance was cut short on purpose: Interrupted cannot, because it stays
+ * true until the next spoken turn, long after the cut it reports.
+ */
+func Interrupts() uint64 {
+	talking.mu.Lock()
+	defer talking.mu.Unlock()
+
+	return talking.interrupts
 }
 
 // ClearInterrupt starts a new turn listening again.

@@ -128,6 +128,9 @@ const state = {
     firstRun: false,
     busy: false,
 
+    // Whether the program has a voice: unknown until its status is read.
+    canSpeak: undefined,
+
     /*
      * The turn in flight, so it can be abandoned.
      *
@@ -337,7 +340,7 @@ window.pnConversationId = () => state.conversationId;
 window.pnAsk = (text) => send(text);
 window.pnBusy = () => state.busy;
 
-function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps = [], answers = true, sources = [] } = {}) {
+function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps = [], answers = true, sources = [], answered = null } = {}) {
     clearBoot();
 
     const wrap = document.createElement('div');
@@ -435,10 +438,91 @@ function addMessage(who, text, { cssClass = '', meta = '', actions = [], steps =
         wrap.appendChild(m);
     }
 
+    // A finished answer: copy it, ask the same again, have it read aloud
+    // (answer.js). answered is the question it answers, empty when the
+    // question is not known.
+    if (answered !== null && window.pnAnswer && cssClass.includes('brain') && who !== 'system') {
+        wrap.appendChild(answerActions(text, answered));
+    }
+
     const transcript = el('transcript');
     transcript.appendChild(wrap);
     transcript.scrollTop = transcript.scrollHeight;
     return wrap;
+}
+
+/*
+ * The row under a finished answer (answer.js). Asking again is the box's own
+ * send, refused while a turn runs, as the failed turn's Try again is;
+ * reading aloud goes to the program's voice, which is on the computer
+ * whatever device the page is on.
+ */
+function answerActions(text, question) {
+    return window.pnAnswer.actions({
+        text,
+        question,
+        ask: (again) => {
+            if (state.busy) return false;
+
+            send(again);
+
+            return true;
+        },
+        post: (path, body) => api.post(path, body),
+        canSpeak: () => state.canSpeak,
+        here: () => ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname),
+        // Conversation mode reads every answer itself, and stopping a
+        // reading there would cut the answer being given (the program
+        // drops the rest of a spoken turn when its voice is stopped).
+        // That lasts until its last answer has been given, which can be
+        // after the microphone was switched off (talking.running).
+        mayRead: () => (talking.on || talking.running ? 'ans.talkOn' : ''),
+    });
+}
+
+// Whether a question with choices is open: the latest message has buttons
+// still to press. Only the latest: an older question's buttons may never
+// have been closed (a conversation shown again, a spoken turn).
+function answersAQuestion() {
+    const last = [...document.querySelectorAll('#transcript .msg')].pop();
+
+    return Boolean(last) && [...last.querySelectorAll('.answer')].some((b) => !b.disabled);
+}
+
+/*
+ * What the program keeps in a conversation in place of an answer that never
+ * came (brain.NoteTurnLost, brain.NoteTurnStopped): its own words and not an
+ * answer. Known by their English, which i18n.js holds word for word, and
+ * shown in the page's language.
+ */
+const NOT_ANSWERS = ['cc.note.lost', 'cc.note.stopped'];
+
+function noteFor(content) {
+    const kept = (content || '').trim();
+
+    return NOT_ANSWERS.find((key) => window.pnEnglish && window.pnEnglish(key) === kept) || '';
+}
+
+/*
+ * A kept conversation as it is shown again: each message with the question
+ * it answers. null for what gets no row under it (what the person said, and
+ * the program's note where an answer never came), the question for an
+ * answer that follows one, and empty for an answer with no question before
+ * it (the assistant spoke first, or twice in a row). text is what to show:
+ * the message's own words, or the program's note in the page's language.
+ */
+function answeredBy(messages) {
+    let asked = '';
+
+    return messages.map((m) => {
+        const yours = m.role === 'user';
+        const note = yours ? '' : noteFor(m.content);
+        const answered = yours || note ? null : asked;
+
+        asked = yours ? m.content : '';
+
+        return { message: m, yours, answered, text: note ? words(note) : m.content };
+    });
 }
 
 /*
@@ -471,7 +555,7 @@ function shownAnswers(text) {
                 row.querySelectorAll('button').forEach((x) => { x.disabled = false; });
                 return;
             }
-            send(String(i + 1));
+            send(String(i + 1), { asChoice: true });
         });
         row.appendChild(b);
     });
@@ -540,7 +624,7 @@ function whenSaid(iso) {
 
 /* ---------- sending ---------- */
 
-async function send(text, { withAttached = false } = {}) {
+async function send(text, { withAttached = false, asChoice = false } = {}) {
     if (state.busy || !text.trim()) return null;
 
     // Accepted: the files attached to it went with it (shell.js).
@@ -548,6 +632,12 @@ async function send(text, { withAttached = false } = {}) {
 
     state.busy = true;
     el('send').disabled = true;
+
+    // A question with its choices still open is answered by this message,
+    // pressed or typed ("2", or words of one's own): see where the answer
+    // is added.
+    const choice = asChoice || answersAQuestion();
+
     // Whatever was asked before has now been answered, one way or another.
     document.querySelectorAll('#transcript .answer').forEach((b) => { b.disabled = true; });
     const yours = addMessage('you', text, { cssClass: 'you' });
@@ -605,6 +695,11 @@ async function send(text, { withAttached = false } = {}) {
             actions: data.actions_taken || [],
             steps: data.steps || [],
             sources: data.sources || [],
+            // A choice went as its number, or as a word or two that mean
+            // something only under its question: asked again it would be
+            // read as a choice of whatever question is the latest by then,
+            // so that answer offers no Repeat.
+            answered: choice ? '' : text,
         });
 
         // A standing instruction noticed in what was said: kept only with a
@@ -766,6 +861,7 @@ async function refreshStatus() {
         el('talk').hidden = !canTalk;
         el('microphone-field').hidden = !canTalk;
 
+        state.canSpeak = s.capabilities.includes('speech');
         el('voice-field').hidden = !s.capabilities.includes('speech');
         if (s.capabilities.includes('speech')) loadVoices();
 
@@ -1184,6 +1280,7 @@ async function talkLoop() {
                 continue;
             }
 
+            const choice = answersAQuestion();
             addMessage('you', said);
             setTalkButton('thinking');
             setVoiceStatus(words('cc.voice.thinking'));
@@ -1208,7 +1305,7 @@ async function talkLoop() {
             // twice — once as it was written and once finished.
             showDraft('');
             showActivity([]);
-            addMessage(state.brainName, reply.reply, { cssClass: 'brain' });
+            addMessage(state.brainName, reply.reply, { cssClass: 'brain', answered: choice ? '' : said });
 
             if (window.brainMapRecall && reply.recalled) window.brainMapRecall(reply.recalled);
         if (window.brainMapGauges) {
@@ -2028,11 +2125,12 @@ async function restoreConversation() {
         // which is a smaller fault than showing an empty screen.
         if (convo.id) state.conversationId = convo.id;
 
-        said.forEach((m) => {
+        // Each answer with the question before it, so it can be asked again.
+        answeredBy(said).forEach(({ message: m, yours, answered, text }) => {
             addMessage(
-                m.role === 'user' ? 'you' : state.brainName,
-                m.content,
-                { cssClass: m.role === 'user' ? 'you' : 'brain', sources: m.sources || [] }
+                yours ? 'you' : state.brainName,
+                text,
+                yours ? { cssClass: 'you' } : { cssClass: 'brain', sources: m.sources || [], answered }
             );
         });
 
@@ -2082,19 +2180,21 @@ window.brainOpenConversation = async function (id) {
      * by reciting its own instructions, and buried the actual exchange under
      * tool output nobody asked to see twice.
      */
-    (convo.messages || [])
+    answeredBy((convo.messages || [])
         .filter((m) => m.role === 'user' || m.role === 'assistant')
-        .filter((m) => (m.content || '').trim() !== '')
-        .forEach((m, i, all) => {
+        .filter((m) => (m.content || '').trim() !== ''))
+        .forEach(({ message: m, answered, text }, i, all) => {
             addMessage(
                 m.role === 'user' ? 'you' : state.brainName,
-                m.content,
+                text,
                 // Only a question still waiting gets its answer buttons: the
                 // last message, and only when it is the assistant's.
-                {
-                    cssClass: m.role === 'user' ? 'you' : 'brain',
+                m.role === 'user' ? { cssClass: 'you' } : {
+                    cssClass: 'brain',
                     answers: i === all.length - 1,
                     sources: m.sources || [],
+                    // The question before it, so it can be asked again.
+                    answered,
                 }
             );
         });

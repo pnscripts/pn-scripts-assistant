@@ -1375,8 +1375,9 @@ func (s *Server) handleDrives(w http.ResponseWriter, r *http.Request) {
 
 // handleSpeak reads a reply aloud through a local engine.
 //
-// Safe and ungated: it plays sound on the machine the request came from, which
-// is the same machine that made it. Nothing leaves, and nothing changes.
+// Safe and ungated: it plays sound on the computer the assistant runs on.
+// A paired device that asks is heard there, not on the device, and its page
+// says so (answer.js). Nothing leaves, and nothing changes.
 func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request) {
 	// Speaking a long answer aloud, with Wait set, outlasts an ordinary
 	// deadline too. See thinking.go.
@@ -1421,13 +1422,54 @@ func (s *Server) handleSpeak(w http.ResponseWriter, r *http.Request) {
 		ctx = speech.Unasked(ctx)
 	}
 
-	if err := speak(ctx, body.Text); err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
+	cutsBefore := speech.Interrupts()
+	err := speak(ctx, body.Text)
+
+	said, problem := spoken(body.Text, err, speech.Interrupts() != cutsBefore, speech.Silent())
+	if problem != "" {
+		fail(w, http.StatusBadRequest, problem)
 
 		return
 	}
 
-	ok(w, map[string]any{"speaking": true})
+	ok(w, said)
+}
+
+/*
+ * spoken is what the speak route answers after an utterance, so a press on
+ * "Read aloud" under an answer never ends in silence without a reason
+ * (answer.js):
+ *
+ *   silent   the program was started to make no sound: it took the words
+ *            and said nothing
+ *   stopped  the voice was stopped while this was being said (the Stop
+ *            button, somebody cutting in). The player then ends with an
+ *            error of its own ("signal: killed"), which is not a fault and
+ *            is not reported as one
+ *   cut      the text is longer than one utterance: only its beginning was
+ *            said
+ *   nothing  there was nothing in it a voice can say (only code, say)
+ *
+ * problem is the error to refuse with, empty when there is none.
+ */
+func spoken(text string, err error, stopped, silent bool) (said map[string]any, problem string) {
+	if err != nil && !stopped {
+		return nil, err.Error()
+	}
+
+	said = map[string]any{"speaking": true, "silent": silent}
+
+	if stopped {
+		said["stopped"] = true
+	}
+
+	if speech.Readable(text) == "" {
+		said["nothing"] = true
+	} else if speech.CutShort(text) {
+		said["cut"] = true
+	}
+
+	return said, ""
 }
 
 // handleListen records from the microphone and returns what was said.

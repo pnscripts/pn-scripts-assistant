@@ -92,8 +92,17 @@
         // reached with the keyboard or a screen reader until it is. The
         // program's own warnings (a drive lost, the recovery key, starting)
         // stand above it and stay reachable.
+        // The commands (palette.js) make way for a question that must be
+        // answered; while they are open and no question is, what is behind
+        // them stays as they hold it.
+        const commands = window.pnPalette;
+
+        if (show && commands) commands.close(false);
+
+        const heldByCommands = !show && commands && commands.isOpen();
+
         for (const child of document.body.children) {
-            if (child === box || child.tagName === 'SCRIPT') continue;
+            if (child === box || child.tagName === 'SCRIPT' || heldByCommands) continue;
             if (child.classList.contains('drive-lost') || child.classList.contains('boot-screen')) continue;
             child.inert = show;
         }

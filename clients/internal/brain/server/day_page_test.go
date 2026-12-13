@@ -145,10 +145,12 @@ const fetch = async (url, init) => {
         return reply(200, {});
     }
     got.push(url);
+    if (down) throw new Error('the program is not answering');
     if (url.startsWith('/api/day')) return reply(200, view(asks));
     return reply(404, {});
 };
 const winListeners = {};
+let down = false;
 const window = { pnT: (k, v) => k + (v ? JSON.stringify(v) : ''), pnLang: () => 'en',
     addEventListener(type, fn) { (winListeners[type] = winListeners[type] || []).push(fn); },
     dispatchEvent(ev) { for (const fn of winListeners[ev.type] || []) fn(ev); },
@@ -210,6 +212,20 @@ global.Event = class { constructor(type) { this.type = type; } };
     asks = 'mixed';
     await window.pnDay.load(false);
     out.noteMixed = byId['day-cal-note'].textContent;
+    // What the phone's Day tab counts: what of today is still ahead at the
+    // moment the program read the day, and it is told after each read.
+    out.aheadAtNoon = window.pnDay.ahead(view('free').today, new Date(t(0, 12))).map((i) => i.what);
+    out.aheadAtOne = window.pnDay.ahead(view('free').today, new Date(t(0, 1))).length;
+    window.pnCount = (v, n) => { out.counted = [v, Number.isInteger(n)]; };
+    await window.pnDay.load(false);
+    // A read for the count alone says nothing on the screen when it fails;
+    // the screen's own read does.
+    byId['day-said'].textContent = '';
+    down = true;
+    await window.pnDay.load(false, true);
+    out.quietSaid = byId['day-said'].textContent;
+    await window.pnDay.load(false);
+    out.loudSaid = byId['day-said'].textContent;
     out.posted = posted;
     process.stdout.write(JSON.stringify(out));
     process.exit(0);
@@ -247,10 +263,27 @@ global.Event = class { constructor(type) { this.type = type; } };
 		PermissionsHiddenFree bool     `json:"permissionsHiddenFree"`
 		NoteMixed             string   `json:"noteMixed"`
 		Posted                []string `json:"posted"`
+		AheadAtNoon           []string `json:"aheadAtNoon"`
+		AheadAtOne            int      `json:"aheadAtOne"`
+		Counted               []any    `json:"counted"`
+		QuietSaid             string   `json:"quietSaid"`
+		LoudSaid              string   `json:"loudSaid"`
 	}
 
 	if err := json.Unmarshal(out, &got); err != nil || got.Error != "" {
 		t.Fatalf("%v %s %s", err, got.Error, out)
+	}
+
+	if strings.Join(got.AheadAtNoon, "|") != "Renew the domain|Invoices to the accountant|Call with Hosting Plus|Invoice summary" || got.AheadAtOne != 6 {
+		t.Errorf("still ahead today: at noon %q, at one in the morning %d of 7", got.AheadAtNoon, got.AheadAtOne)
+	}
+
+	if len(got.Counted) != 2 || got.Counted[0] != "day" || got.Counted[1] != true {
+		t.Errorf("the count told after a read: %v", got.Counted)
+	}
+
+	if got.QuietSaid != "" || !strings.Contains(got.LoudSaid, "not answering") {
+		t.Errorf("a failed read: the quiet one said %q, the screen's own %q", got.QuietSaid, got.LoudSaid)
 	}
 
 	if len(got.Today) != 7 {

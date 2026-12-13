@@ -151,12 +151,15 @@ const posted = [];
 const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
 const fetch = async (url, init) => {
     if (init && init.method === 'POST') { posted.push(url + ' ' + (init.body || '')); return reply(200, {}); }
+    if (url === '/api/routines' && down) throw new Error('the program is not answering');
     if (url === '/api/routines') return reply(200, view());
     return reply(404, {});
 };
 const bgWords = JSON.parse(fs.readFileSync(path.join(process.argv[2], 'words.json'), 'utf8'));
 const winListeners = {};
-const window = { pnT: (k, v) => { let s = bgWords[k] || k; for (const [a, b] of Object.entries(v || {})) s = s.split('{' + a + '}').join(b); return s; }, pnLang: () => 'bg',
+let down = false;
+const counted = [];
+const window = { pnCount: (view, n) => { if (!counted.includes(view + ':' + n)) counted.push(view + ':' + n); }, pnT: (k, v) => { let s = bgWords[k] || k; for (const [a, b] of Object.entries(v || {})) s = s.split('{' + a + '}').join(b); return s; }, pnLang: () => 'bg',
     addEventListener(type, fn) { (winListeners[type] = winListeners[type] || []).push(fn); },
     dispatchEvent(ev) { for (const fn of winListeners[ev.type] || []) fn(ev); } };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -212,6 +215,16 @@ global.Event = class { constructor(type) { this.type = type; } };
     out.awayChange = byId['rt-list'].querySelectorAll('.rt-change').length;
     out.awaySwitch = byId['rt-list'].querySelectorAll('.rt-switch').every((b) => b.disabled);
     out.posted = posted;
+    // The phone's menu is told the runs that wait after each read; a read
+    // for that alone says nothing on the screen when it fails.
+    out.counted = counted;
+    here = true;
+    byId['rt-said'].textContent = '';
+    down = true;
+    await window.pnRoutines.load(true);
+    out.quietSaid = byId['rt-said'].textContent;
+    await window.pnRoutines.load();
+    out.loudSaid = byId['rt-said'].textContent;
     console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 `), 0o644)
@@ -240,6 +253,8 @@ global.Event = class { constructor(type) { this.type = type; } };
 		DeleteAsks                                                string
 		FormOpen, WordsHidden, DaysShown                          bool
 		AwayShown, AwayNew, AwaySwitch                            bool
+		Counted                                                   []string
+		QuietSaid, LoudSaid                                       string
 	}
 
 	if err := json.Unmarshal(run, &out); err != nil {
@@ -274,6 +289,10 @@ global.Event = class { constructor(type) { this.type = type; } };
 	expect("the template's form", out.FormOpen && out.FormTitle == "Резервно копие на паметта всяка седмица" && out.WordsHidden && out.DaysShown &&
 		strings.Join(out.ChosenDays, ",") == "нд", out)
 	expect("a device elsewhere changes nothing", out.AwayShown && out.AwayNew && out.AwayChange == 0 && out.AwaySwitch, out)
+
+	expect("the phone is told the runs that wait", strings.Join(out.Counted, ",") == "routines:1", out.Counted)
+	expect("a failed read for the count says nothing on the screen", out.QuietSaid == "", out.QuietSaid)
+	expect("a failed read of the screen says so", strings.Contains(out.LoudSaid, "not answering"), out.LoudSaid)
 
 	posted := strings.Join(out.Posted, "\n")
 

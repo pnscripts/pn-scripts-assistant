@@ -473,12 +473,17 @@
         return (v.routines || []).some((r) => r.running) || (v.runs || []).some((r) => r.state === 'running');
     }
 
-    async function load() {
+    // quiet: a read for the count alone (phone.js), whose failure is not
+    // said on a screen nobody opened.
+    async function load(quiet) {
         try {
             last = await read('/api/routines');
             draw();
+
+            // The runs waiting for their person, for the phone's menu.
+            if (window.pnCount) window.pnCount('routines', (last.runs || []).filter((r) => r.state === 'waiting').length);
         } catch (err) {
-            say(err.message || String(err), 'bad');
+            if (quiet !== true) say(err.message || String(err), 'bad');
         }
 
         clearTimeout(again);

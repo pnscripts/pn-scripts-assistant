@@ -413,6 +413,23 @@ func Readable(text string) string {
 	return s
 }
 
+/*
+ * CutShort reports that text is longer than one utterance, so reading it
+ * aloud says only its beginning (Readable). For whoever asked to hear one
+ * particular answer: an answer that stops half way with no word about it
+ * reads as a fault.
+ */
+func CutShort(text string) bool {
+	s := codeFence.ReplaceAllString(text, " (code) ")
+	s = inlineCode.ReplaceAllString(s, "$1")
+	s = urls.ReplaceAllString(s, " a link ")
+	s = longPath.ReplaceAllString(s, " that path ")
+	s = markdown.ReplaceAllString(s, " ")
+	s = strings.TrimSpace(spaces.ReplaceAllString(s, " "))
+
+	return len([]rune(s)) > MaxSpokenChars
+}
+
 // Listening reports whether the brain can hear, and why not when it cannot.
 func Listening() (bool, string) {
 	r, why := FindRecogniser()

@@ -817,6 +817,11 @@
         const n = waiting().length;
         count.textContent = String(n);
         count.hidden = n === 0;
+        // The same count in words on the phone's menu (phone.js).
+        // Kept as well: this script reads the drafts as it loads, which
+        // can be answered before phone.js has run.
+        window.pnMailDrafts = n;
+        if (window.pnCount) window.pnCount('mail', n);
     }
 
     function draw() {

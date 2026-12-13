@@ -543,12 +543,38 @@
         drawCalendars(last);
     }
 
-    async function load(refresh) {
+    /*
+     * What of today is still ahead: not a reminder already said or done,
+     * and not an event that is over. The number on the phone's Day tab and
+     * beside Day on its menu (phone.js); now is the moment the program
+     * read the day at.
+     */
+    function ahead(items, now) {
+        return items.filter((i) => {
+            if (i.said_at) return false;
+            if (i.kind !== 'diary' && i.kind !== 'online') return true;
+            if (i.all_day) return true;
+
+            const end = at(i.ends || i.at);
+
+            return !end || end >= now;
+        });
+    }
+
+    /*
+     * Read and drawn. quiet is a read made for the count alone, while the
+     * screen may not be the one shown (phone.js): what it cannot read is
+     * not said on a screen nobody opened, where it would still be standing
+     * when they do.
+     */
+    async function load(refresh, quiet) {
         try {
             last = await read('/api/day' + (refresh ? '?refresh=1' : ''));
             draw();
+
+            if (window.pnCount) window.pnCount('day', ahead(visible(last.today || []), at(last.now) || new Date()).length);
         } catch (err) {
-            say('day-said', err.message || String(err), 'bad');
+            if (quiet !== true) say('day-said', err.message || String(err), 'bad');
         }
     }
 
@@ -670,5 +696,5 @@
     if (narrow.addEventListener) narrow.addEventListener('change', draw);
 
     // For the tests in node: the screen's drawing, as it draws.
-    window.pnDay = { load, draw, lineOf, timeOf, get last() { return last; } };
+    window.pnDay = { load, draw, lineOf, timeOf, ahead, get last() { return last; } };
 })();

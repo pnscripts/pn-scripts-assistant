@@ -498,21 +498,27 @@
 
     /* ---------- reading ---------- */
 
-    async function load() {
+    // quiet (true, never the press that opens the screen): a read for the
+    // count alone (phone.js), whose failure is not said on a screen nobody
+    // opened.
+    async function load(quiet) {
         clearTimeout(timer);
 
         try {
             last = await read();
         } catch (err) {
-            say(err.message, 'bad');
+            if (quiet !== true) say(err.message, 'bad');
 
             return;
         }
 
         draw();
 
+        // A command waiting for a yes, for the phone's menu.
+        if (window.pnCount) window.pnCount('code', last.run && last.run.pending ? 1 : 0);
+
         // A task whose copy could not be made says why.
-        if (last.problem) say(last.problem_key ? T('code.e.' + last.problem_key) : last.problem, 'bad');
+        if (quiet !== true && last.problem) say(last.problem_key ? T('code.e.' + last.problem_key) : last.problem, 'bad');
 
         // While it works, again in a moment (pace.js holds it when nobody
         // is looking).

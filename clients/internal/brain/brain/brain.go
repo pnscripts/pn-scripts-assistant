@@ -2466,8 +2466,7 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 			return
 		}
 
-		note := "That turn did not finish: the answer was lost before it could be " +
-			"written. Ask again."
+		note := NoteTurnLost
 
 		/*
 		 * Stopped on purpose reads differently from lost.
@@ -2478,7 +2477,7 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 		 * a decision as a failure.
 		 */
 		if err := ctx.Err(); err != nil {
-			note = "You stopped that one, so there is no answer to it."
+			note = NoteTurnStopped
 		}
 
 		// Its own context: the turn's is cancelled, which is the case this
@@ -3518,3 +3517,14 @@ func (b *Brain) ReloadHome() {
 
 	b.Log.Info("home connection rebuilt", "configured", home.Configured())
 }
+
+/*
+ * What is kept in a conversation in place of an answer that never came, so
+ * the question is not left hanging when the conversation is read again.
+ * They are the program's words, not an answer: the page shows them without
+ * what an answer gets (console.js, notAnAnswer).
+ */
+const (
+	NoteTurnLost    = "That turn did not finish: the answer was lost before it could be written. Ask again."
+	NoteTurnStopped = "You stopped that one, so there is no answer to it."
+)
