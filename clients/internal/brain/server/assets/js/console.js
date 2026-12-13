@@ -480,9 +480,13 @@ function answerActions(text, question) {
     });
 }
 
-// Whether a question with choices is open: its buttons are still to press.
+// Whether a question with choices is open: the latest message has buttons
+// still to press. Only the latest: an older question's buttons may never
+// have been closed (a conversation shown again, a spoken turn).
 function answersAQuestion() {
-    return [...document.querySelectorAll('#transcript .answer')].some((b) => !b.disabled);
+    const last = [...document.querySelectorAll('#transcript .msg')].pop();
+
+    return Boolean(last) && [...last.querySelectorAll('.answer')].some((b) => !b.disabled);
 }
 
 /*

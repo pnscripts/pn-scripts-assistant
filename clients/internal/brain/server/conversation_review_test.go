@@ -240,7 +240,9 @@ func TestAPressedChoiceIsNotAQuestionToRepeat(t *testing.T) {
     known.document = { querySelectorAll: () => [], createElement: () => ({ appendChild(c) { (this.kids = this.kids || []).push(c); }, addEventListener(t, f) { this.press = f; }, querySelectorAll: () => [] }) };
     known.addMessage = (who, text, o) => { added.push([who, text, o && o.answered === undefined ? 'unset' : o && o.answered]); return {}; };
     let open = [];
-    known.document.querySelectorAll = (sel) => (sel === '#transcript .answer' ? open : []);
+    const msg = (buttons) => ({ querySelectorAll: (sel) => (sel === '.answer' ? buttons : []) });
+    let msgs = [];
+    known.document.querySelectorAll = (sel) => (sel === '#transcript .answer' ? open : sel === '#transcript .msg' ? msgs : []);
     known.api = { post: async () => ({ reply: 'Done.', conversation_id: 1 }) };
     await made.send('How much do we owe?');
     out.typed = added.filter((a) => a[0] === 'Assistant');
@@ -252,6 +254,7 @@ func TestAPressedChoiceIsNotAQuestionToRepeat(t *testing.T) {
     // one's own) answers that question too: no Repeat. Once the question
     // has been answered, what is typed is a question again.
     open = [{ disabled: false }, { disabled: false }];
+    msgs = [msg([]), msg(open)];
     added.length = 0;
     await made.send('2');
     out.typedChoice = added.filter((a) => a[0] === 'Assistant');
@@ -259,6 +262,16 @@ func TestAPressedChoiceIsNotAQuestionToRepeat(t *testing.T) {
     added.length = 0;
     await made.send('And how much last month?');
     out.afterwards = added.filter((a) => a[0] === 'Assistant');
+
+    // Only the latest message counts: an older question whose buttons were
+    // never closed (a conversation shown again after a restart, a spoken
+    // turn) does not take Repeat away from everything after it.
+    const older = [{ disabled: false }];
+    open = older;
+    msgs = [msg(older), msg([])];
+    added.length = 0;
+    await made.send('What is on today?');
+    out.olderQuestion = added.filter((a) => a[0] === 'Assistant');
 `)
 
 	want(t, got, map[string]string{
@@ -268,6 +281,8 @@ func TestAPressedChoiceIsNotAQuestionToRepeat(t *testing.T) {
 		"typedChoice": `[["Assistant","Done.",""]]`,
 		"closed":      `true`,
 		"afterwards":  `[["Assistant","Done.","And how much last month?"]]`,
+
+		"olderQuestion": `[["Assistant","Done.","What is on today?"]]`,
 	})
 
 	// Said aloud in conversation mode, the same.
