@@ -11,6 +11,7 @@ import (
 
 	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/deviceid"
 	"pn-scripts-assistant/internal/brain/finder"
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/progress"
@@ -385,5 +386,103 @@ func TestAnotherBrainAtTheDrivesPlaceIsNotOpened(t *testing.T) {
 		if _, err := os.Stat(file); err == nil {
 			t.Errorf("%s: a database was opened at the other brain's place", marker)
 		}
+	}
+}
+
+/*
+ * Owner 14.12.2026, while running: the brain's drive comes back, and what
+ * is at its place carries the brain's numbers but is not the brain as this
+ * computer left it (an older copy restored there). Not opened, not
+ * written: the drive counts as still away, and the person is told once.
+ */
+func TestWhileRunningAnOlderCopyAtThePlaceIsNotOpened(t *testing.T) {
+	b := testBrain(t)
+	b.Finding.ID = "this-brain"
+
+	place := filepath.Join(b.Root, ".brain-root.json")
+	if err := os.WriteFile(place, []byte(`{"id":"this-brain"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	id, err := b.DB.Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.DB.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+
+	file := filepath.Join(b.Root, "brain.sqlite")
+	older, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// This computer saw it written further than the copy is.
+	if err := paths.RecordKnown("this-brain", store.Identity{Copy: id.Copy, Generation: 9}, deviceid.ID{}, b.Root); err != nil {
+		t.Fatal(err)
+	}
+
+	b.lookAtTheDrive()
+
+	// The drive leaves; the older copy comes back at its place.
+	os.Rename(file, file+".left")
+	os.Remove(place)
+	b.lookAtTheDrive()
+
+	if err := os.WriteFile(file, older, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(place, []byte(`{"id":"this-brain"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	b.lookAtTheDrive()
+	b.lookAtTheDrive()
+
+	if gone, _ := b.DriveGone(); !gone {
+		t.Error("an older copy at the place was taken for the drive back")
+	}
+
+	asks := 0
+
+	for _, n := range b.Notices() {
+		if n.What == "ask" {
+			asks++
+		}
+	}
+
+	if asks != 1 {
+		t.Errorf("the person was told %d times, want once", asks)
+	}
+}
+
+// While running, each generation seen written onto the drive is noted on
+// this computer, so a copy made before it is known to be older at start.
+func TestWhatWasWrittenIsNotedOnThisComputer(t *testing.T) {
+	b := testBrain(t)
+	b.Finding.ID = "this-brain"
+
+	j, err := store.OpenJournal(filepath.Join(t.TempDir(), "brain.journal"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b.DB.UseJournal(j)
+	t.Cleanup(func() { b.DB.UseJournal(nil); j.Close() })
+
+	conv, _ := b.DB.NewConversation("One")
+	b.DB.AddMessage(conv, "user", "", "", "hello")
+	b.replayAndSettle()
+
+	id, _ := b.DB.Identity()
+	if id.Generation < 1 {
+		t.Fatalf("generation %d after something new was settled", id.Generation)
+	}
+
+	if v := paths.CheckKnown("this-brain", store.Identity{Copy: id.Copy, Generation: id.Generation - 1}, deviceid.ID{}); v.OK {
+		t.Error("a copy one generation behind is not known to be older")
 	}
 }

@@ -423,6 +423,10 @@ func openDB() (*store.DB, paths.Root, error) {
 		return nil, root, err
 	}
 
+	// Its numbers on the storage it is on, as this computer knows them
+	// from now on (a clone the person kept gets a copy number of its own).
+	paths.NoteOpened(root, db.Identity, db.NewCopy)
+
 	return db, root, nil
 }
 

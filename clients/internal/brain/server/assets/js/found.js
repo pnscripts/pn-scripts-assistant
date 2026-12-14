@@ -23,6 +23,7 @@ const SAYS = {
     note: 'sys.found.note',
     skills: 'sys.found.skills',
     journal: 'sys.found.journal',
+    ask: 'sys.found.ask',
 };
 
 function draw() {

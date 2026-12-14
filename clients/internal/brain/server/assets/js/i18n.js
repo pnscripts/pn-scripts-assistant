@@ -4206,6 +4206,10 @@
             'The brain cannot be written right now. What you say is kept on this computer and written into it later.',
             'В мозъка не може да се записва в момента. Казаното се пази на този компютър и се записва в него по-късно.',
         ],
+        'sys.found.ask': [
+            'What is at {was} now is not the brain as this computer left it (another drive with the same name, or an older copy). It is not opened or written. Plug the brain\'s own drive back in, or start the program again to choose.',
+            'Това, което е в {was} сега, не е мозъкът, какъвто този компютър го остави (друг диск със същото име или по-старо копие). Не се отваря и не се записва в него. Върнете диска на мозъка или пуснете програмата отново, за да изберете.',
+        ],
         'sys.found.undone': [
             'Put back. It takes effect at the next start.',
             'Върнато е. Важи от следващото пускане.',

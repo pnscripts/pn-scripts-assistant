@@ -1,0 +1,313 @@
+package paths
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"pn-scripts-assistant/internal/brain/deviceid"
+	"pn-scripts-assistant/internal/brain/finder"
+	"pn-scripts-assistant/internal/brain/store"
+)
+
+/*
+ * What this computer knows of each copy of each brain (owner 14.12.2026:
+ * „Всичко трябва да има уникален номер“): the storage it was last opened
+ * on, by that storage's own numbers (deviceid), and the newest generation
+ * seen written onto it. A brain is opened only when what is at the place
+ * agrees; a clone of its drive (the same brain and copy numbers on another
+ * storage) or a copy restored from earlier (behind the generation) is asked
+ * about, never opened or written by itself.
+ */
+
+// The reasons a brain is not opened by itself.
+const (
+	WhyAnotherStorage = "another-storage"
+	WhyOlder          = "older-copy"
+)
+
+// Verdict is whether a brain may be opened, and why not.
+type Verdict struct {
+	OK  bool
+	Why string
+}
+
+// Known is one copy of one brain as this computer last saw it.
+type Known struct {
+	Brain      string    `json:"brain"`
+	Copy       string    `json:"copy"`
+	Device     string    `json:"device,omitempty"`
+	Generation int64     `json:"generation"`
+	Path       string    `json:"path"`
+	Seen       time.Time `json:"seen"`
+}
+
+// knownBook is the file: every copy known, and the clones a person chose
+// to keep, waiting to be given a copy number of their own (place -> the
+// copy number they carry).
+type knownBook struct {
+	Brains  map[string]Known  `json:"brains"`
+	NewCopy map[string]string `json:"new_copy,omitempty"`
+}
+
+var (
+	knownMu sync.Mutex
+
+	// deviceOf is the storage a folder is on (a test says which).
+	deviceOf = deviceid.Of
+)
+
+func knownFile() string { return filepath.Join(MachineFolder(), "known-brains.json") }
+
+func readBook() knownBook {
+	book := knownBook{}
+
+	if raw, err := os.ReadFile(knownFile()); err == nil {
+		_ = json.Unmarshal(raw, &book)
+	}
+
+	if book.Brains == nil {
+		book.Brains = map[string]Known{}
+	}
+
+	if book.NewCopy == nil {
+		book.NewCopy = map[string]string{}
+	}
+
+	return book
+}
+
+func readKnown() map[string]Known { return readBook().Brains }
+
+func writeBook(book knownBook) error {
+	raw, err := json.MarshalIndent(book, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	if err := os.MkdirAll(filepath.Dir(knownFile()), 0o700); err != nil {
+		return err
+	}
+
+	return finder.WriteFileAtomic(knownFile(), raw, 0o600)
+}
+
+// CheckKnown says whether the brain whose numbers are id, on the storage
+// dev, may be opened as what this computer knows of it.
+func CheckKnown(brain string, id store.Identity, dev deviceid.ID) Verdict {
+	if brain == "" || id.Copy == "" {
+		return Verdict{OK: true}
+	}
+
+	knownMu.Lock()
+	k, ok := readKnown()[brain+"/"+id.Copy]
+	knownMu.Unlock()
+
+	if !ok {
+		return Verdict{OK: true}
+	}
+
+	if same, known := deviceid.Same(deviceid.Parse(k.Device), dev); known && !same {
+		return Verdict{Why: WhyAnotherStorage}
+	}
+
+	if id.Generation < k.Generation {
+		return Verdict{Why: WhyOlder}
+	}
+
+	return Verdict{OK: true}
+}
+
+/*
+ * RecordKnown notes a copy as opened on dev at path, written as far as
+ * id.Generation. The storage is noted only when it is strongly known, and
+ * the generation never goes back. Written whole and atomically.
+ */
+func RecordKnown(brain string, id store.Identity, dev deviceid.ID, path string) error {
+	if brain == "" || id.Copy == "" {
+		return nil
+	}
+
+	knownMu.Lock()
+	defer knownMu.Unlock()
+
+	book := readBook()
+	key := brain + "/" + id.Copy
+	k := book.Brains[key]
+
+	k.Brain, k.Copy, k.Path, k.Seen = brain, id.Copy, path, time.Now().UTC()
+
+	if dev.Strong() {
+		k.Device = dev.String()
+	}
+
+	if id.Generation > k.Generation {
+		k.Generation = id.Generation
+	}
+
+	book.Brains[key] = k
+
+	return writeBook(book)
+}
+
+/*
+ * numbersAgree is the check before a brain found at start is opened: its
+ * numbers against what this computer knows of it. Disagreeing, the person
+ * is asked, with this brain listed; it is opened once they choose it.
+ */
+func numbersAgree(r Root) error {
+	if r.Borrowed {
+		return nil
+	}
+
+	id, err := store.IdentityOf(r.DatabasePath())
+	if err != nil {
+		// A brain not written yet, or one that cannot be read in place:
+		// the open says what is wrong with it.
+		return nil
+	}
+
+	v := CheckKnown(r.ID, id, deviceOf(r.Path))
+	if v.OK {
+		return nil
+	}
+
+	knownMu.Lock()
+	waiting := readBook().NewCopy[filepath.Clean(r.Path)] == id.Copy
+	knownMu.Unlock()
+
+	if waiting {
+		return nil
+	}
+
+	return &AskError{Brains: []finder.Brain{finder.Inspect(r.Path, KeyFor)}, Why: v.Why}
+}
+
+/*
+ * acceptAt takes the person's choice of the brain at dir as what this
+ * computer knows. An older copy chosen is the brain from now on (its
+ * generation noted as it is). A copy on another storage is a clone when
+ * the storage last noted still holds that copy (it is given a number of
+ * its own once opened, TakeNewCopy); when it does not, the brain moved
+ * there and is noted there.
+ */
+func acceptAt(dir string) {
+	r, err := read(dir)
+	if err != nil {
+		return
+	}
+
+	id, err := store.IdentityOf(r.DatabasePath())
+	if err != nil || id.Copy == "" || r.ID == "" {
+		return
+	}
+
+	dev := deviceOf(dir)
+
+	v := CheckKnown(r.ID, id, dev)
+	if v.OK {
+		return
+	}
+
+	knownMu.Lock()
+	defer knownMu.Unlock()
+
+	book := readBook()
+	key := r.ID + "/" + id.Copy
+	k := book.Brains[key]
+
+	if v.Why == WhyAnotherStorage && k.Path != "" && filepath.Clean(k.Path) != filepath.Clean(dir) {
+		if there, err := store.IdentityOf(filepath.Join(k.Path, "brain.sqlite")); err == nil && there.Copy == id.Copy {
+			if same, known := deviceid.Same(deviceid.Parse(k.Device), deviceOf(k.Path)); same && known {
+				book.NewCopy[filepath.Clean(dir)] = id.Copy
+				_ = writeBook(book)
+
+				return
+			}
+		}
+	}
+
+	// A clone at the very place the brain was (its drive out, the clone in
+	// under the same name): the brain's drive cannot be looked at, so the
+	// clone is kept as a copy of its own, never as the brain.
+	if v.Why == WhyAnotherStorage && filepath.Clean(k.Path) == filepath.Clean(dir) {
+		book.NewCopy[filepath.Clean(dir)] = id.Copy
+		_ = writeBook(book)
+
+		return
+	}
+
+	k.Brain, k.Copy, k.Path, k.Seen = r.ID, id.Copy, dir, time.Now().UTC()
+	k.Device, k.Generation = "", id.Generation
+
+	if dev.Strong() {
+		k.Device = dev.String()
+	}
+
+	book.Brains[key] = k
+	_ = writeBook(book)
+}
+
+// TakeNewCopy reports, once, whether the brain at dir (carrying the copy
+// number copy) was chosen as a copy of its own and is to be given a new
+// copy number now that it is open.
+func TakeNewCopy(dir, copy string) bool {
+	knownMu.Lock()
+	defer knownMu.Unlock()
+
+	book := readBook()
+	if book.NewCopy[filepath.Clean(dir)] != copy || copy == "" {
+		return false
+	}
+
+	delete(book.NewCopy, filepath.Clean(dir))
+
+	return writeBook(book) == nil
+}
+
+/*
+ * NoteOpened is called once a brain is open: a clone the person chose as
+ * a copy of its own is given its own copy number (newCopy, the brain's
+ * NewCopy), and the brain's numbers on the storage it is on are noted.
+ */
+func NoteOpened(r Root, identity func() (store.Identity, error), newCopy func() error) {
+	if r.Borrowed || r.ID == "" {
+		return
+	}
+
+	id, err := identity()
+	if err != nil {
+		return
+	}
+
+	if TakeNewCopy(r.Path, id.Copy) {
+		if newCopy() != nil {
+			return
+		}
+
+		if id, err = identity(); err != nil {
+			return
+		}
+	}
+
+	_ = RecordKnown(r.ID, id, deviceOf(r.Path), r.Path)
+}
+
+// NoteWritten notes a generation confirmed on the brain's drive while it
+// runs (the brain's Settle).
+func NoteWritten(brain string, id store.Identity, path string) {
+	_ = RecordKnown(brain, id, deviceOf(path), path)
+}
+
+// CheckAt is the check while running, before a brain whose drive came
+// back is opened again: its numbers read in place.
+func CheckAt(brain, path string) Verdict {
+	id, err := store.IdentityOf(filepath.Join(path, "brain.sqlite"))
+	if err != nil {
+		return Verdict{OK: true}
+	}
+
+	return CheckKnown(brain, id, deviceOf(path))
+}

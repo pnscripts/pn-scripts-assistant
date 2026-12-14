@@ -70,7 +70,10 @@ type finding struct {
 	mu       sync.Mutex
 	notices  []Notice
 	lastSaid atomic.Int64
-	reopen   string
+
+	// notedGeneration is the generation last noted on this computer.
+	notedGeneration atomic.Int64
+	reopen          string
 }
 
 // Said is called when the person says something: the program is in use.
@@ -281,6 +284,26 @@ func (b *Brain) replayAndSettle() {
 	if _, err := b.DB.Settle(); err != nil {
 		b.Log.Warn("the journal was not settled", "error", err)
 	}
+
+	b.noteWritten()
+}
+
+// noteWritten notes on this computer how far the brain was seen written
+// onto its drive, once for each new generation (owner 14.12.2026).
+func (b *Brain) noteWritten() {
+	gen := b.DB.Confirmed()
+	if gen == 0 || b.Finding.ID == "" || b.Finding.Borrowed || gen == b.found.notedGeneration.Load() {
+		return
+	}
+
+	id, err := b.DB.Identity()
+	if err != nil {
+		return
+	}
+
+	id.Generation = gen
+	paths.NoteWritten(b.Finding.ID, id, b.Root)
+	b.found.notedGeneration.Store(gen)
 }
 
 /*

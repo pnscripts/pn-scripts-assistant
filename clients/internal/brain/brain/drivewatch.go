@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/finder"
+	"pn-scripts-assistant/internal/brain/paths"
 )
 
 /*
@@ -153,6 +154,27 @@ func (b *Brain) watchTheDrive(ctx context.Context) {
 // lookAtTheDrive is one look of watchTheDrive.
 func (b *Brain) lookAtTheDrive() {
 	there := b.rootIsThere()
+
+	/*
+	 * Owner 14.12.2026: what is back at the brain's place is opened again
+	 * only when its numbers agree with what this computer knows of the
+	 * brain: the storage it was on and how far it was written. A clone of
+	 * the drive or an older copy is the drive still away, and the person
+	 * is told once (starting again asks them which to open).
+	 */
+	if there && b.Finding.ID != "" && !b.Finding.Borrowed {
+		b.drive.mu.Lock()
+		missed := b.drive.gone
+		b.drive.mu.Unlock()
+
+		if missed || b.DB.Replaced() {
+			if v := paths.CheckAt(b.Finding.ID, b.Root); !v.OK {
+				there = false
+
+				b.tell(Notice{What: "ask", Was: b.Root, Now: v.Why})
+			}
+		}
+	}
 
 	b.drive.mu.Lock()
 	was := b.drive.gone

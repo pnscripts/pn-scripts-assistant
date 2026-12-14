@@ -322,11 +322,25 @@ func Find() (Root, error) {
 
 	if note != nil {
 		if r, ok := believed(*note); ok {
+			if err := numbersAgree(r); err != nil {
+				return Root{}, err
+			}
+
 			return r, nil
 		}
 	}
 
-	return recoverRoot(note, trouble)
+	r, err := recoverRoot(note, trouble)
+	if err != nil {
+		return r, err
+	}
+
+	// Owner 14.12.2026: every number must agree before it is opened.
+	if err := numbersAgree(r); err != nil {
+		return Root{}, err
+	}
+
+	return r, nil
 }
 
 // believed reads the brain the note names, when it can be believed.
@@ -520,6 +534,9 @@ func Choose(dir string) (Root, error) {
 	}
 
 	Remember(r)
+
+	// The person's choice is what this computer knows of it from now on.
+	acceptAt(dir)
 
 	return r, nil
 }
