@@ -17,6 +17,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -50,6 +51,11 @@ type DB struct {
 	// that left and came back before anyone noticed puts another file at
 	// path, and the open one is then on nothing (Settle).
 	opened atomic.Value
+
+	// held is the newest line of the journal the brain's file was seen to
+	// hold after a flush (a heldLine, set by Settle): a file at the place
+	// without it is not the brain as it was left (Reopen).
+	held atomic.Value
 
 	// key seals what is personal in it (sealed.go), or nil.
 	key *vault.Key
@@ -220,6 +226,19 @@ func ours(path string) {
 func (d *DB) Reopen() error {
 	if d.looking {
 		return ErrOnlyLooking
+	}
+
+	/*
+	 * Only a file that holds what the brain was left with (review 5.1). A
+	 * spare stick cloned from the brain's drive has the same id at the
+	 * same place, and lacks what was said after it was made: opened, it
+	 * would be taken for the brain and given the journal. Looked at
+	 * before it is opened, so nothing is written into it.
+	 */
+	if h, ok := d.held.Load().(heldLine); ok && h.key != "" {
+		if !fileHolds(d.path, h) {
+			return ErrNotAsLeft
+		}
 	}
 
 	fresh, err := OpenSealed(d.path, d.key)
@@ -1647,4 +1666,29 @@ func (d *DB) Snapshot(ctx context.Context, path string) error {
 	}
 
 	return nil
+}
+
+// ErrNotAsLeft is a file at the brain's place without what the brain was
+// last seen to hold on its drive: a spare or an older copy, not opened.
+var ErrNotAsLeft = errors.New("the file at the brain's place does not hold what the brain was left with")
+
+// heldLine is one line of the journal by its table and key.
+type heldLine struct{ table, key string }
+
+// fileHolds reports whether the database file at path holds the line,
+// read in place without a change (the line was flushed into the file
+// itself before it was noted, so the write-ahead file is not needed).
+func fileHolds(path string, h heldLine) bool {
+	look, err := sql.Open("sqlite", lookDSN(path, false))
+	if err != nil {
+		return false
+	}
+	defer look.Close()
+
+	var n int
+
+	// The table is one of two names written here, never from outside.
+	err = look.QueryRow(`SELECT COUNT(*) FROM `+h.table+` WHERE journal_key = ?`, h.key).Scan(&n)
+
+	return err == nil && n > 0
 }

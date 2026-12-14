@@ -870,6 +870,8 @@ func (d *DB) Settle() (kept int, err error) {
 		}
 	}
 
+	var newest heldLine
+
 	for _, e := range entries {
 		if gone[e.Key] || (e.ConversationKey != "" && gone[e.ConversationKey]) {
 			continue
@@ -879,12 +881,22 @@ func (d *DB) Settle() (kept int, err error) {
 		case "conversation":
 			if !have("conversations", e.Key) {
 				left = append(left, e)
+			} else {
+				newest = heldLine{table: "conversations", key: e.Key}
 			}
 		case "message":
 			if !have("messages", e.Key) {
 				left = append(left, e)
+			} else {
+				newest = heldLine{table: "messages", key: e.Key}
 			}
 		}
+	}
+
+	// What the brain's file was seen to hold after the flush: a file put
+	// at its place later must hold it too to be opened (Reopen).
+	if newest.key != "" {
+		d.held.Store(newest)
 	}
 
 	// The numbers of what is left, so a replay keeps them.

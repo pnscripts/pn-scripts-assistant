@@ -653,3 +653,81 @@ func TestADriveBackBeforeItWasMissedIsNotSettledAgainstTheOldFile(t *testing.T) 
 		t.Errorf("settling after reopening: %d %v", kept, err)
 	}
 }
+
+/*
+ * Review 5.1: a spare stick cloned from the brain's drive (same id, same
+ * place, same bytes up to the day it was made) put in while the drive is
+ * out was opened as the brain, and the journal written into it. What the
+ * brain was seen to hold on its drive (the newest line Settle found there
+ * after a flush) must be in the file at the place before it is opened
+ * again; a file without it is not this brain as it was left, and is not
+ * opened. The same drive back, or one holding everything, is.
+ */
+func TestAnOlderCloneIsNotOpenedAsTheBrain(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "brain")
+	db, _ := journaled(t, dir, mustKey(t))
+	file := filepath.Join(dir, "brain.sqlite")
+
+	conv, _ := db.NewConversation("Before the spare")
+	db.AddMessage(conv, "user", "", "", "first")
+
+	if _, err := db.Settle(); err != nil {
+		t.Fatal(err)
+	}
+
+	// The spare is made now.
+	spare := copyBrainFile(t, file)
+
+	db.AddMessage(conv, "user", "", "", "said after the spare was made")
+
+	if _, err := db.Settle(); err != nil {
+		t.Fatal(err)
+	}
+
+	whole := copyBrainFile(t, file)
+
+	// The drive leaves; the spare comes at its place.
+	os.Rename(file, file+".left")
+	os.Remove(file + "-wal")
+	os.Remove(file + "-shm")
+	putBrainFile(t, spare, file)
+
+	if err := db.Reopen(); !errors.Is(err, ErrNotAsLeft) {
+		t.Fatalf("the spare was opened: %v", err)
+	}
+
+	if !db.Replaced() {
+		t.Error("refusing the spare made it count as the file open")
+	}
+
+	// The drive itself comes back.
+	os.Remove(file)
+	putBrainFile(t, whole, file)
+
+	if err := db.Reopen(); err != nil {
+		t.Fatalf("the brain's own drive was not opened again: %v", err)
+	}
+
+	if got := said(t, db); len(got) != 2 {
+		t.Errorf("the brain holds %q", got)
+	}
+}
+
+func copyBrainFile(t *testing.T, file string) []byte {
+	t.Helper()
+
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return raw
+}
+
+func putBrainFile(t *testing.T, raw []byte, file string) {
+	t.Helper()
+
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
