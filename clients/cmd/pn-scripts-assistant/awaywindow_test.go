@@ -183,3 +183,73 @@ func TestAClosedBrowserTabEndsTheWindow(t *testing.T) {
 		}
 	}
 }
+
+/*
+ * Review 5.2: the silence was measured by the clock, which goes on
+ * through sleep: a computer asleep longer than the wait ended the window
+ * on its first look after waking, with the tab open and beating again.
+ * Silence is counted in the window's own looks, which do not pile up
+ * while asleep.
+ */
+func TestSleepDoesNotEndTheWindow(t *testing.T) {
+	srv, err := away.NewAsk([]finder.Brain{{Path: "/home/you/brain", ID: "1", Facts: 3}}, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wasOpen, wasClose, wasIn, wasLost, wasTick := windowOpen, windowClose, windowInBrowser, beatsLost, beatsLooked
+	t.Cleanup(func() {
+		windowOpen, windowClose, windowInBrowser, beatsLost, beatsLooked = wasOpen, wasClose, wasIn, wasLost, wasTick
+	})
+
+	beatsLost, beatsLooked = 300*time.Millisecond, 20*time.Millisecond
+	windowInBrowser = func() bool { return true }
+
+	// What is tested is that no clock is read: the version that read one
+	// failed this test with the clock an hour ahead (a night asleep).
+
+	ended := make(chan struct{})
+	var once bool
+	windowClose = func() {
+		if !once {
+			once = true
+			close(ended)
+		}
+	}
+
+	// A tab that stays open and beats every look.
+	windowOpen = func(url, _ string, _, _ int) error {
+		page, err := http.Get(url)
+		if err != nil {
+			return err
+		}
+
+		body := make([]byte, 64<<10)
+		n, _ := page.Body.Read(body)
+		page.Body.Close()
+		token := between(string(body[:n]), `name="pn-away" content="`, `"`)
+
+		stop := time.After(1500 * time.Millisecond)
+
+		for {
+			req, _ := http.NewRequest("POST", url+"beat", nil)
+			req.Header.Set("X-PN-Away", token)
+
+			if resp, err := http.DefaultClient.Do(req); err == nil {
+				resp.Body.Close()
+			}
+
+			select {
+			case <-ended:
+				t.Error("an open, beating tab was ended")
+
+				return nil
+			case <-stop:
+				return nil
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}
+
+	showAway(srv, 720, 560)
+}

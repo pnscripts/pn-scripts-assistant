@@ -421,12 +421,25 @@ func showAway(srv *away.Server, width, height int) {
 		}
 	}()
 
-	// In the system browser, a tab closed without an answer: the page
-	// has stopped saying it is open. Ended as if closed: nothing chosen.
+	/*
+	 * In the system browser, a tab closed without an answer: the page has
+	 * stopped saying it is open. Ended as if closed: nothing chosen.
+	 * Silence is counted in this loop's own looks, never by the clock: a
+	 * ticker does not pile up looks while the computer sleeps, so waking
+	 * after a night is one look, not three minutes (review 5.2). A tab the
+	 * browser itself put to sleep (Edge after two hours idle) beats no
+	 * more and is taken for closed: the person starts again.
+	 */
 	go func() {
-		since := time.Now()
 		tick := time.NewTicker(looked)
 		defer tick.Stop()
+
+		most := int(lost / looked)
+		if most < 2 {
+			most = 2
+		}
+
+		seen, silent := srv.LastBeat(), 0
 
 		for {
 			select {
@@ -435,16 +448,20 @@ func showAway(srv *away.Server, width, height int) {
 			case <-done:
 				return
 			case <-tick.C:
-				last := srv.LastBeat()
-				if last.Before(since) {
-					last = since
-				}
+			}
 
-				if inBrowser() && time.Since(last) > lost {
-					end()
+			if beat := srv.LastBeat(); !beat.Equal(seen) {
+				seen, silent = beat, 0
 
-					return
-				}
+				continue
+			}
+
+			silent++
+
+			if inBrowser() && silent > most {
+				end()
+
+				return
 			}
 		}
 	}()
