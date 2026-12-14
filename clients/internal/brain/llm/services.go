@@ -263,7 +263,7 @@ type wrongKeyError struct {
 }
 
 func (e *wrongKeyError) Error() string {
-	return "a " + e.want.Name + " key starts with " + e.want.Prefix
+	return "the " + e.want.Name + " key starts with " + e.want.Prefix
 }
 
 type wrongBoxError struct {

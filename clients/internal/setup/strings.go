@@ -363,7 +363,7 @@ var wizardSaid = [][2]string{
 	{"Somewhere else", "Другаде"},
 	{"the address of any OpenAI-compatible server", "адреса на всеки сървър, съвместим с OpenAI"},
 	{"LM Studio, vLLM, llama.cpp, LocalAI, or another machine.", "LM Studio, vLLM, llama.cpp, LocalAI или друг компютър."},
-	{"a {name} key starts with {prefix}", "ключът за {name} започва с {prefix}"},
+	{"the {name} key starts with {prefix}", "ключът за {name} започва с {prefix}"},
 	{"that is a {name} key; choose {name} above", "това е ключ за {name}. Изберете {name} по-горе"},
 
 	// The protected places a person adds.
