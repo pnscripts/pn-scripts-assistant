@@ -2621,8 +2621,8 @@
         <section class="view" data-view="devices" hidden>
             <div class="view-inner">
                 <div class="card">
-                    <h2>The house</h2>
-                    <p class="note" id="devices-why">Looking…</p>
+                    <h2 data-i18n="house.title">The house</h2>
+                    <p class="note" id="devices-why" role="status">Looking…</p>
 
                     <div class="provider-fields">
                         <input id="ha-url" type="text" placeholder="http://homeassistant.local:8123">
@@ -2630,12 +2630,12 @@
                     </div>
                     <div class="provider-actions">
                         <button type="button" class="model-action" id="ha-save">Connect</button>
-                        <button type="button" class="model-action danger" id="ha-forget" hidden>Disconnect</button>
+                        <button type="button" class="model-action danger" id="ha-forget" data-i18n="house.disconnect" hidden>Disconnect</button>
                     </div>
                 </div>
 
                 <div class="card" id="devices-card" hidden>
-                    <h2>What is connected <span class="badge" id="devices-count">0</span></h2>
+                    <h2><span data-i18n="house.connectedTitle">What is connected</span> <span class="badge" id="devices-count">0</span></h2>
                     <div id="devices-list"></div>
                 </div>
             </div>
@@ -4979,6 +4979,7 @@
 <script src="/js/diary.js"></script>
 <script src="/js/pairbox.js"></script>
 <script src="/js/devices.js"></script>
+<script src="/js/house.js"></script>
 <script src="/js/settings.js"></script>
 <script src="/js/permissions.js"></script>
 <script src="/js/deeds.js"></script>

@@ -48,13 +48,16 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 		case cfg.HomeAssistantURL == "" && cfg.HomeAssistantToken == "":
 			answer["why"] = "Not set up yet. It needs the address of your Home " +
 				"Assistant and a long-lived access token from your profile page there."
+			answer["why_key"] = "house.notSet"
 
 		case cfg.HomeAssistantURL == "":
 			answer["why"] = "There is a token but no address."
+			answer["why_key"] = "house.noAddress"
 
 		default:
 			answer["why"] = "There is an address but no token. Home Assistant makes " +
 				"one under your profile, at the bottom, called a long-lived access token."
+			answer["why_key"] = "house.noToken"
 		}
 
 		ok(w, answer)
@@ -65,6 +68,8 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 	devices, err := home.Devices(r.Context())
 	if err != nil {
 		answer["why"] = "Could not reach it: " + err.Error()
+		answer["why_key"] = "house.unreachable"
+		answer["why_detail"] = err.Error()
 
 		ok(w, answer)
 
