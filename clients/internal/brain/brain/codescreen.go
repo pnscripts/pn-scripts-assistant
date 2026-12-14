@@ -115,6 +115,14 @@ type CodeScreen struct {
 	KeysHeld []string `json:"keys_held"`
 }
 
+/*
+ * ErrPrivacyKeepsItHere is a model elsewhere refused by privacy on a road
+ * that is not the router's: a coding agent signed in to its own service, or
+ * the person's own Claude. Open privacy, in the window, is what allows it.
+ */
+var ErrPrivacyKeepsItHere = errors.New("privacy keeps this on this computer: it would go to a service elsewhere. " +
+	"Set Privacy to Open in Settings, in the assistant's own window, to allow it")
+
 // The screen's errors a page says in its own words.
 var (
 	ErrCodeBusy    = errors.New("the agent is already working on a task")
@@ -475,14 +483,16 @@ func (b *Brain) codeByAgent(cfg *codeagent.Config, id string) error {
 		}
 	}
 
-	if agent.ID == "" || !agent.Ready {
-		return fmt.Errorf("%s cannot be asked now", orElse(agent.Title, id))
+	// What it reads goes to its own service: as for a key of the person's,
+	// only when privacy lets the folder leave this computer. Asked before
+	// whether it is ready, because privacy is why it is not (the list
+	// shows it held back) and the page has that sentence of its own.
+	if agent.ID != "" && (!b.mayReachAModelElsewhere() || b.Orchestrator().Policy().Refuses(id)) {
+		return ErrCodePrivacy
 	}
 
-	// What it reads goes to its own service: as for a key of the person's,
-	// only when privacy lets the folder leave this computer.
-	if b.Router == nil || b.Router.Mode() != llm.ModeOpen || b.Orchestrator().Policy().Refuses(id) {
-		return ErrCodePrivacy
+	if agent.ID == "" || !agent.Ready {
+		return fmt.Errorf("%s cannot be asked now", orElse(agent.Title, id))
 	}
 
 	list, _ := b.Orchestrator().Resources(context.Background())

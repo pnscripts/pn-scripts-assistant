@@ -62,7 +62,10 @@ every turn, and on a machine with no graphics card that is minutes.
 Keys for Anthropic, OpenAI, OpenRouter and the rest can be set in the System
 tab, and none is required. Which one answers a given turn depends on the
 privacy mode and on what is signed in; the local model is always the fallback,
-so a service being out of allowance degrades rather than fails.
+so a service being out of allowance degrades rather than fails. A new install
+is `private` (from 1.6.0): a key is kept and not used, and Claude Code, Codex
+and Cursor's agent are given nothing, until privacy is set to `open` in the
+assistant's own window.
 
 **In open mode, your messages and the memory recalled for that turn are sent
 to the hosted provider you chose; the memory database itself stays on your

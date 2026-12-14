@@ -599,10 +599,17 @@ func (s *Server) state() map[string]any {
 	// The defaults, should the file not be readable: asking about the new
 	// (ADR 0009; it was everything from ADR 0007).
 	freedom := string(permits.WhatIveAllowed)
-	privacy := llm.ModeOpen
+
+	// Private (ADR 0011; it was open from ADR 0007): what a new brain is.
+	privacy := llm.ModePrivate
+
+	// A key for a paid service that privacy keeps from answering: the page
+	// says so where the choice is made.
+	paidHeld := false
 
 	if cfg, err := config.LoadFrom(s.envPath); err == nil {
 		paidBrain = cfg.HasPaidProvider()
+		paidHeld = cfg.HasPaidProvider() && !cfg.PaidProviderUsable()
 		chosenModel = cfg.OllamaModel
 		privacy = llm.ParseMode(cfg.Privacy)
 
@@ -696,6 +703,9 @@ func (s *Server) state() map[string]any {
 		 */
 		"model_options": modelOptions(hw),
 		"has_api_key":   s.hasAPIKey(),
+
+		// A paid service is set up and privacy keeps it from answering.
+		"paid_held": paidHeld,
 
 		// Which companies already have one, so the page can show them and
 		// offer the rest. Names only — never the keys themselves.
@@ -1020,6 +1030,18 @@ func (s *Server) writeSettings(mode os.FileMode, settings ...[2]string) error {
 	 */
 	if !hasSetting(string(data), config.FreedomChosenKey) && !namesSetting(settings, config.FreedomChosenKey) {
 		settings = append(settings, [2]string{config.FreedomChosenKey, "0"})
+	}
+
+	/*
+	 * And that it is not a file from before private became the default
+	 * (ADR 0011), for the same reason again: a file setup starts has no
+	 * privacy line until somebody chooses one, and without the mark it
+	 * would be read as an older file, where no line meant open. An older
+	 * file already has the mark, and its meaning written down, from LoadFrom
+	 * above.
+	 */
+	if !hasSetting(string(data), config.PrivateByDefaultKey) {
+		settings = append(settings, [2]string{config.PrivateByDefaultKey, "1"})
 	}
 
 	if err := os.MkdirAll(filepath.Dir(s.envPath), 0o755); err != nil {

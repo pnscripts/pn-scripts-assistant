@@ -16,6 +16,7 @@ Direct dependencies (full list with indirect ones in `clients/go.mod` / `clients
 
 | Module | Licence |
 |---|---|
+| github.com/klauspost/compress (only its `zstd` package and what that imports) | BSD-3-Clause, © 2012 The Go Authors, © 2019 Klaus Post; its `zstd/internal/xxhash` is MIT, © 2016 Caleb Spare; its `internal/snapref` is BSD-3-Clause, © 2011 The Snappy-Go Authors |
 | github.com/yalue/onnxruntime_go | MIT |
 | golang.org/x/sys | BSD-3-Clause |
 | modernc.org/sqlite | BSD-3-Clause |

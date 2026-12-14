@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 /*
@@ -366,9 +368,24 @@ func unpackTarGz(archive, into string, strip int, w io.Writer) error {
 	return extractTar(gz, into, strip, w)
 }
 
-// unpackTar is the same for an archive that has already been decompressed —
-// zstd, for instance, which is handed to the system's own program.
-func unpackTar(archive, into string, strip int, w io.Writer) error {
+/*
+ * unpackTarZst is the same for a tar compressed with zstd, which is how
+ * Ollama publishes its Linux release.
+ *
+ * Decompressed here, in the program, as it is read (1.6.0). It used to be
+ * handed to the unzstd program, and where that was missing setup asked for
+ * the administrator password to install it: the only step between a new
+ * machine and its first answer that needed root. The decoder is the zstd
+ * package of github.com/klauspost/compress (see ADR 0011 for why a
+ * dependency and why this one). The tar that comes out goes through the
+ * same extractor as every other archive, which checks every entry's path;
+ * nothing is written to disk in between.
+ *
+ * The window is bounded: the release uses 8 MB, and an archive that asks
+ * for more than 64 MB of memory to be unpacked is refused instead of
+ * obeyed.
+ */
+func unpackTarZst(archive, into string, strip int, w io.Writer) error {
 	f, err := os.Open(archive)
 	if err != nil {
 		return err
@@ -376,8 +393,32 @@ func unpackTar(archive, into string, strip int, w io.Writer) error {
 
 	defer f.Close()
 
-	return extractTar(f, into, strip, w)
+	z, err := zstd.NewReader(f, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(mostZstdWindow))
+	if err != nil {
+		return fmt.Errorf("%s could not be read as a zstd archive: %w", filepath.Base(archive), err)
+	}
+
+	defer z.Close()
+
+	if err := extractTar(z, into, strip, w); err != nil {
+		return fmt.Errorf("unpacking %s: %w", filepath.Base(archive), err)
+	}
+
+	/*
+	 * To the end of the stream, not only to the end of the tar. A tar
+	 * reader stops at the archive's end marker; the zstd frame's checksum
+	 * comes after it, and a stream cut or changed there would otherwise
+	 * pass as whole.
+	 */
+	if _, err := io.Copy(io.Discard, z); err != nil {
+		return fmt.Errorf("%s is damaged: %w", filepath.Base(archive), err)
+	}
+
+	return nil
 }
+
+// mostZstdWindow is the largest window an archive may ask the decoder for.
+const mostZstdWindow = 64 << 20
 
 // extractTar is the part that checks every path, whatever decompressed it.
 func extractTar(from io.Reader, into string, strip int, w io.Writer) error {

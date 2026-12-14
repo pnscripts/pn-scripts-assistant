@@ -110,7 +110,14 @@ home screen, use your browser's *Add to Home screen*.
 the window, which has the same settings one at a time, plus:
 
 - **Privacy**: `private` (nothing leaves), `research` (search queries only),
-  `open` (hosted models allowed). In open mode, your messages and the memory
+  `open` (hosted models allowed). A new install starts on `private`, and
+  setup recommends it; an install that was here before 1.6.0 keeps what it
+  had, whatever that was. Widening it is a switch in this window only: a
+  conversation, a paired device and another program cannot. With a key for a
+  paid service typed in and privacy on `private`, the key is kept and not
+  used, and setup says so; set privacy to `open` to use it. Claude Code,
+  Codex and Cursor's agent are given work only in `open` as well, because
+  each sends what it reads to its own service. In open mode, your messages and the memory
   recalled for that turn are sent to the hosted provider you chose; the memory
   database itself stays on your machine. In `private` and `research` no memory
   leaves. `private` is about your words: with *May look things up about

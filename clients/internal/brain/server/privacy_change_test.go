@@ -19,9 +19,9 @@ import (
 func TestChangingPrivacyTakesEffectAtOnce(t *testing.T) {
 	_, _, b := newServer(t)
 
-	// Open since ADR 0007.
-	if b.Mode != llm.ModeOpen {
-		t.Fatalf("a fresh brain should be open, is %q", b.Mode)
+	// Private since 1.6.0 (ADR 0011); open from ADR 0007 until then.
+	if b.Mode != llm.ModePrivate {
+		t.Fatalf("a fresh brain should be private, is %q", b.Mode)
 	}
 
 	got, err := b.UsePrivacy("research")
@@ -86,7 +86,8 @@ func TestAnUnknownPrivacySettingIsRefused(t *testing.T) {
 		t.Fatalf("the refusal does not say what was asked for: %v", err)
 	}
 
-	if b.Mode != llm.ModeOpen {
+	// As a new brain has it (ADR 0011).
+	if b.Mode != llm.ModePrivate {
 		t.Fatalf("a refused change still moved the setting to %q", b.Mode)
 	}
 }

@@ -38,6 +38,7 @@ func (b *Brain) Orchestrator() *orchestrator.Orchestrator {
 		b.orch.o = orchestrator.New(orchestrator.Sources{
 			Root: b.Root, DB: b.DB, OllamaURL: b.Cfg.OllamaURL, Agents: true,
 			Services:     b.meteredServices,
+			Elsewhere:    b.mayReachAModelElsewhere,
 			Integrations: b.integrationResources,
 			Library: func(ctx context.Context) ([]catalogue.Model, error) {
 				return catalogue.Fetch(ctx, &http.Client{Timeout: 30 * time.Second})
@@ -46,6 +47,19 @@ func (b *Brain) Orchestrator() *orchestrator.Orchestrator {
 	})
 
 	return b.orch.o
+}
+
+/*
+ * mayReachAModelElsewhere is whether anything may be handed to a model that
+ * is not on this computer: only with privacy open.
+ *
+ * The one answer for every road that is not the router's own guard: a
+ * coding agent signed in to its own service (project work, ask_coding_agent,
+ * the Code screen) and the person's own Claude (ask_claude). Research keeps
+ * the answering model here too, so it is no there as well.
+ */
+func (b *Brain) mayReachAModelElsewhere() bool {
+	return b.Router != nil && b.Router.Mode() == llm.ModeOpen
 }
 
 // meteredServices is every hosted service with a key here, as a resource

@@ -43,8 +43,10 @@ OLLAMA_HOST=127.0.0.1:11434   # not 0.0.0.0
 
 ## It says it has no model
 
-Ollama is not running, or is answering somewhere else. The message names the
-address it tried:
+Ollama is not running, or is answering somewhere else. From 1.6.0 the
+assistant starts the Ollama that setup installed by itself when it opens
+(the log says "the assistant started its own"); one you installed yourself it
+leaves to you. The message names the address it tried:
 
 ```
 Ollama is not answering at http://127.0.0.1:11434: start it (ollama serve),

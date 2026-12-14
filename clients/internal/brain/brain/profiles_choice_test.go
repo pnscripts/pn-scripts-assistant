@@ -37,6 +37,13 @@ func TestAProfileSwitchesItsGroupsOnAtOnceAndAfterARestart(t *testing.T) {
 		t.Fatal("books are on before any profile was chosen")
 	}
 
+	// Two of the tools below look names up on the web, which a new brain
+	// keeps off (private, ADR 0011): this test is about profiles, so the
+	// web is allowed here.
+	if _, err := b.UsePrivacy("research"); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := b.SetProfiles([]string{"office", "no-such-profile"}); err == nil {
 		t.Error("a profile nobody has was accepted")
 	}

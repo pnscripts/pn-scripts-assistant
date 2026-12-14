@@ -4230,11 +4230,14 @@
         ],
         'sys.privacy': ['Privacy', 'Поверителност'],
         'sys.privOpen': [
-            'open · may use a cloud model (default)',
-            'отворен · може да използва облачен модел (по подразбиране)',
+            'open · may use a cloud model',
+            'отворен · може да използва облачен модел',
         ],
         'sys.privResearch': ['research · may read the web', 'проучване · може да чете в интернет'],
-        'sys.privPrivate': ['private · nothing leaves this machine', 'поверителен · нищо не напуска този компютър'],
+        'sys.privPrivate': [
+            'private · nothing leaves this machine (default)',
+            'поверителен · нищо не напуска този компютър (по подразбиране)',
+        ],
         'sys.save': ['Save', 'Запази'],
         'sys.modelsTitle': ['Models in use', 'Използвани модели'],
         'sys.modelsWarn': [

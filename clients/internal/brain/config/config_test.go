@@ -143,18 +143,19 @@ func TestWhatAFreshBrainStartsAs(t *testing.T) {
 		t.Errorf("permissions start at %q, want granted", cfg.Freedom)
 	}
 
-	// Open, and nothing confined: everything allowed, as its owner asked
-	// (ADR 0007). They are still two settings; see the next test.
-	if cfg.Privacy != "open" {
-		t.Errorf("privacy starts at %q, want open", cfg.Privacy)
+	// Private since 1.6.0 (ADR 0011); it was open from ADR 0007 until
+	// then. Nothing confined, as before. They are still two settings; see
+	// the next test.
+	if cfg.Privacy != "private" {
+		t.Errorf("privacy starts at %q, want private", cfg.Privacy)
 	}
 
 	if cfg.Confine {
 		t.Error("a fresh brain starts confined")
 	}
 
-	if !cfg.ProfileToHosted {
-		t.Error("the profile is kept from hosted models, which is not the most open setting")
+	if cfg.ProfileToHosted {
+		t.Error("the profile may go to a hosted model on a new brain, which nobody chose")
 	}
 
 	if cfg.Asking() != "granted" {
@@ -279,9 +280,11 @@ func TestOlderSettingsFilesStillRead(t *testing.T) {
 }
 
 /*
- * A settings file written before ADR 0007 is opened up once, on upgrade: the
- * most open privacy, nothing asked, nothing confined. Every other line —
- * secrets included — stays exactly as it was, and the next load leaves a
+ * A settings file written before ADR 0007 is opened up once, on upgrade:
+ * nothing confined, and asking about the new (ADR 0009). What may leave the
+ * computer is no longer part of that (ADR 0011): the file said private when
+ * private was the default, and an upgrade widens nothing. Every other line,
+ * secrets included, stays exactly as it was, and the next load leaves a
  * choice made afterwards alone.
  */
 func TestAnOlderFileIsOpenedUpOnceOnUpgrade(t *testing.T) {
@@ -306,9 +309,10 @@ func TestAnOlderFileIsOpenedUpOnceOnUpgrade(t *testing.T) {
 	}
 
 	// Opened up (ADR 0007), and then asking about the new (ADR 0009): its
-	// "ask" was the strict default of then, not a choice.
-	if got.Privacy != "open" || got.Freedom != "granted" || got.Confine || !got.ProfileToHosted || !got.Opened {
-		t.Fatalf("not opened up: privacy %q, freedom %q, confine %v, profile %v, opened %v",
+	// "ask" was the strict default of then, not a choice. Privacy and the
+	// profile stay as the file has them (ADR 0011).
+	if got.Privacy != "private" || got.Freedom != "granted" || got.Confine || got.ProfileToHosted || !got.Opened {
+		t.Fatalf("not as it should be: privacy %q, freedom %q, confine %v, profile %v, opened %v",
 			got.Privacy, got.Freedom, got.Confine, got.ProfileToHosted, got.Opened)
 	}
 
@@ -324,8 +328,8 @@ func TestAnOlderFileIsOpenedUpOnceOnUpgrade(t *testing.T) {
 		t.Errorf("the upgrade changed the file's permissions to %v", info.Mode().Perm())
 	}
 
-	// Its owner puts the limits back; that survives the next start.
-	got.Privacy, got.Freedom, got.Confine = "private", "ask", true
+	// Its owner chooses for himself; that survives the next start.
+	got.Privacy, got.Freedom, got.Confine = "research", "ask", true
 
 	if err := got.Save(root); err != nil {
 		t.Fatal(err)
@@ -336,8 +340,8 @@ func TestAnOlderFileIsOpenedUpOnceOnUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if again.Privacy != "private" || again.Freedom != "ask" || !again.Confine {
-		t.Errorf("a choice made after the upgrade was opened up again: %q %q %v",
+	if again.Privacy != "research" || again.Freedom != "ask" || !again.Confine {
+		t.Errorf("a choice made after the upgrade was moved again: %q %q %v",
 			again.Privacy, again.Freedom, again.Confine)
 	}
 }
@@ -364,8 +368,10 @@ func TestTheUpgradeDoesNotWriteTheEnvironmentDown(t *testing.T) {
 	}
 
 	raw, _ := os.ReadFile(path)
-	if strings.Contains(string(raw), "research") || !strings.Contains(string(raw), "BRAIN_PRIVACY=open") {
-		t.Errorf("the file should say open and nothing from the environment:\n%s", raw)
+	// The file keeps its own word (ADR 0011: an upgrade no longer opens
+	// privacy), and nothing from the environment.
+	if strings.Contains(string(raw), "research") || !strings.Contains(string(raw), "BRAIN_PRIVACY=private") {
+		t.Errorf("the file should still say private and nothing from the environment:\n%s", raw)
 	}
 }
 

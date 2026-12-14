@@ -3,7 +3,8 @@
 **Status:** accepted · **Date:** 2026-12-07 · **Supersedes:** the freedom
 default of ADR 0007 (decision 1, `freedom everything`, and the freedom line of
 decision 4). Privacy `open`, `BRAIN_CONFINE=0` and everything else in ADR 0007
-are unchanged.
+are unchanged. (The privacy default changed afterwards, in
+[ADR 0011](0011-private-by-default.md).)
 
 ## The request
 

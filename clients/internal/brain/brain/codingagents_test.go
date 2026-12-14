@@ -42,6 +42,22 @@ func (f fakeAgent) Run(_ context.Context, job orchestrator.Job) orchestrator.Out
 func agentBrain(t *testing.T, agent fakeAgent) *Brain {
 	t.Helper()
 
+	b := privateAgentBrain(t, agent)
+
+	// An agent elsewhere is asked only with privacy open, which a new
+	// brain is not (ADR 0011): these tests are about asking one.
+	if _, err := b.UsePrivacy("open"); err != nil {
+		t.Fatal(err)
+	}
+
+	return b
+}
+
+// privateAgentBrain is a new brain, private as it comes, on a machine
+// where Claude Code is installed and signed in.
+func privateAgentBrain(t *testing.T, agent fakeAgent) *Brain {
+	t.Helper()
+
 	b := quietBrain(t)
 
 	o := b.Orchestrator()

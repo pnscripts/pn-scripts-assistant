@@ -465,6 +465,31 @@ jobs:
         working-directory: clients
         run: go test -count=1 -v ./internal/brain/programs/
 
+      # Ollama for one person, with no installer and no administrator (1.6.0).
+      # A stand-in archive (a zip made the way the release is, with a stand-in
+      # ollama.exe) is served on this machine and goes the whole way: fetched,
+      # its SHA-256 checked before anything is unpacked, put into a folder
+      # under the local application data, started as the assistant's own
+      # child, stopped and removed. The child is held in a job object: one a
+      # killed assistant started does not outlive it. The real 1.6GB download
+      # is the job "The pinned Ollama runs on Windows" (ollama-pin.yml).
+      - name: Ollama installs and runs for one person, with no administrator
+        shell: pwsh
+        working-directory: clients
+        run: |
+          go test -count=1 -v ./internal/ollamachild/ | Tee-Object -FilePath ollama-child.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -count=1 -v -run 'TestOllamaIsInstalledOnWindowsForOnePersonAndStarted|TestAWindowsArchive|TestOllamaForWindowsIsPinned|TestWhatSetupInstalledIsFoundByTheProgram|TestWhenTheAssistantStartsItStartsItsOwnOllama|TestAnOllamaThePersonRunsIsNeverTouched|TestACopyThePersonInstalledIsNotStartedForThem|TestRemovingOllamaStopsTheAssistantsOwnFirst|TestWhileItRunsTheAssistantStartsOllamaWhenThereIsNone' ./internal/preflight/ | Tee-Object -FilePath ollama-install.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($proof in @(
+            @('ollama-child.txt', '--- PASS: TestAnOllamaItStartedDoesNotOutliveAnAssistantThatWasKilled'),
+            @('ollama-child.txt', '--- PASS: TestItStartsItsOwnOllamaAndStopsWhatItStarted'),
+            @('ollama-install.txt', '--- PASS: TestOllamaIsInstalledOnWindowsForOnePersonAndStarted'),
+            @('ollama-install.txt', '--- PASS: TestAWindowsArchiveThatIsNotThePinnedOneChangesNothing')
+          )) {
+            if (-not (Select-String -Path $proof[0] -Pattern $proof[1] -SimpleMatch -Quiet)) { Write-Output "the proof was skipped: $($proof[1])"; exit 1 }
+          }
+
       # So the build makes the installer too, which the steps after the window
       # install, run and remove.
       - name: Make sure Inno Setup is here

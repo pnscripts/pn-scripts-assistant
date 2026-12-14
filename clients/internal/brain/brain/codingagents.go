@@ -65,6 +65,8 @@ func (b *Brain) CodingAgents() []tools.CodingAgent {
 			switch {
 			case r.State == orchestrator.Available:
 				a.Ready = true
+			case r.Why == orchestrator.KeptHere:
+				// Held back by privacy: not ready, and r.Why says so.
 			case r.ID == "cursor-agent" && r.Path != "":
 				// Its sign-in cannot be asked without starting a login; it is
 				// tried, and not being signed in is said when it is.
@@ -84,6 +86,12 @@ func (b *Brain) CodingAgents() []tools.CodingAgent {
 
 // AskCodingAgent hands one task to one agent and waits for it.
 func (b *Brain) AskCodingAgent(ctx context.Context, id, folder, task, access string) (tools.AgentAnswer, error) {
+	// Before anything is looked at or started: the task and what the agent
+	// reads go to its own service.
+	if !b.mayReachAModelElsewhere() {
+		return tools.AgentAnswer{}, ErrPrivacyKeepsItHere
+	}
+
 	dir, err := b.agentFolder(folder, access)
 	if err != nil {
 		return tools.AgentAnswer{}, err

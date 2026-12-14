@@ -44,16 +44,17 @@ func Requirements() []Requirement {
 			 * The published instruction is curl-into-root, which is the one
 			 * pattern this program should least of all teach its owner to
 			 * accept. The same release is downloadable; it goes into the home
-			 * directory, needs no password, and is started as a user service
-			 * so that installing it means it is actually running.
+			 * directory, needs no password, and is started (as a user service,
+			 * or by the assistant itself where there are none) so that
+			 * installing it means it is actually running.
 			 */
 			Where: func() string {
 				if at := whereIs("ollama"); at != "" {
 					return at
 				}
 
-				if home, err := os.UserHomeDir(); err == nil {
-					return filepath.Join(home, ".local", "bin", "ollama")
+				if at := ourOllama(); at != "" {
+					return at
 				}
 
 				return "~/.local/bin/ollama"

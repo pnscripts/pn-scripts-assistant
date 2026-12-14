@@ -63,10 +63,17 @@ func main() {
 
 	sandbox.Enable()
 
+	// What setup installed for this person (Ollama) is found by this
+	// program even where their desktop's PATH does not have its folder.
+	preflight.PutOwnProgramsOnPath()
+
 	// No arguments means "run the app". Double-clicking an icon passes none,
 	// and that is the path most people will take.
 	if len(os.Args) < 2 {
 		err := runApp(nil)
+
+		// An Ollama this program started itself ends with it.
+		preflight.StopOllama()
 
 		// An update waiting for this program to be gone starts now, as the
 		// last thing it does. See latest.RunPending.
@@ -174,11 +181,49 @@ func main() {
 		os.Exit(2)
 	}
 
+	// An Ollama this program started itself ends with it.
+	preflight.StopOllama()
+
 	latest.RunPending()
 
 	if err != nil {
 		report(err)
 	}
+}
+
+/*
+ * keepOllama starts the assistant's own Ollama where nothing else does, and
+ * goes on seeing that there is one while the program runs.
+ *
+ * Before anything asks whether a model is here: on a machine without user
+ * services nothing started Ollama after the day it was installed, and the
+ * program read that as "no model" and opened setup instead of answering.
+ * One the person already runs is used as it is and never touched; see
+ * preflight.KeepOllamaRunning for the whole rule.
+ */
+func keepOllama(ctx context.Context, address string, logger *slog.Logger) {
+	said := saidTo(logger)
+
+	preflight.KeepOllamaRunning(address, said)
+
+	go preflight.WatchOllama(ctx, func() string { return address }, said)
+}
+
+// saidTo writes what a step says, a line at a time, to the log.
+func saidTo(logger *slog.Logger) io.Writer {
+	return lineWriter(func(line string) { logger.Info(line) })
+}
+
+type lineWriter func(string)
+
+func (w lineWriter) Write(p []byte) (int, error) {
+	for _, line := range strings.Split(strings.TrimRight(string(p), "\n"), "\n") {
+		if strings.TrimSpace(line) != "" {
+			w(line)
+		}
+	}
+
+	return len(p), nil
 }
 
 /*
@@ -482,6 +527,8 @@ func runServe(args []string) error {
 	// cutting them off.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	keepOllama(ctx, cfg.OllamaURL, logger)
 
 	/*
 	 * Close off anything the last run was in the middle of.
@@ -929,6 +976,10 @@ func runApp(args []string) error {
 		logger.Info("cleared downloads that were interrupted",
 			"files", removed, "megabytes", freed/(1<<20))
 	}
+
+	// Its own Ollama first, where nothing else starts it: what follows asks
+	// whether a model is here.
+	keepOllama(ctx, cfg.OllamaURL, logger)
 
 	if !*skipSetup && (missingEssentials(cfg) || !cfg.SetupDone) {
 		finished, err := runFirstRunSetup(config.Path(root.Path), cfg.Name)

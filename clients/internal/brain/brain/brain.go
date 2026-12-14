@@ -966,6 +966,12 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 			// page is made of.
 			case "fetch_url", "web_search", "read_a_page":
 				return !b.Mode.AllowsWeb()
+
+			// A model elsewhere by another road than the router: only
+			// with privacy open (ADR 0011). Refused again where each is
+			// carried out, so a call that reaches it anyway starts nothing.
+			case "ask_claude", "ask_coding_agent":
+				return !b.mayReachAModelElsewhere()
 			}
 
 			/*
