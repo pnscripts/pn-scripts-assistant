@@ -55,6 +55,9 @@
 # Xvfb, xdotool (M2, M3); node (M5, M8); go (M8).
 set -euo pipefail
 
+# Numbers are written one way whatever the language of the system.
+export LC_ALL=C
+
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 
@@ -169,8 +172,8 @@ if wanted M1; then
 
     if [ -n "${BENCH_WINDOWS_TAG:-}" ]; then
         if command -v gh > /dev/null; then
-            gh release view "$BENCH_WINDOWS_TAG" --json assets > "$WORK/assets.json" 2> /dev/null || echo '{"assets":[]}' > "$WORK/assets.json"
-            python3 -I - "$WORK/assets.json" "$BENCH_WINDOWS_TAG" >> "$TABLE" << 'PY'
+            if (cd "$ROOT" && gh release view "$BENCH_WINDOWS_TAG" --json assets) > "$WORK/assets.json" 2> "$WORK/gh.err"; then
+                python3 -I - "$WORK/assets.json" "$BENCH_WINDOWS_TAG" >> "$TABLE" << 'PY'
 import json, sys
 assets = json.load(open(sys.argv[1])).get("assets", [])
 found = [a for a in assets if a["name"].lower().endswith(".msi") or (a["name"].lower().endswith(".exe") and "setup" in a["name"].lower())]
@@ -179,6 +182,9 @@ if not found:
 for a in found:
     print("| M1 download, Windows installer, of %s | %.1f MB (%d bytes) | gh release view, %s |" % (sys.argv[2], a["size"] / 1e6, a["size"], a["name"]))
 PY
+            else
+                row "M1 download, Windows installer" "not measured" "gh could not read release $BENCH_WINDOWS_TAG: $(head -1 "$WORK/gh.err")"
+            fi
         else
             row "M1 download, Windows installer" "not measured" "gh is not installed"
         fi
@@ -274,7 +280,7 @@ if wanted M3; then
 
         window=""
         for _ in $(seq 1 600); do
-            if DISPLAY="$display" xdotool search --onlyvisible --name 'PN Scripts Assistant' > /dev/null 2>&1; then window="$(now_ms)"; break; fi
+            if DISPLAY="$display" xdotool search --onlyvisible --class pn-scripts-assistant > /dev/null 2>&1; then window="$(now_ms)"; break; fi
             sleep 0.05
         done
 
@@ -389,41 +395,46 @@ if wanted M5; then
         for _ in $(seq 1 120); do curl -fs -m 1 -o /dev/null "http://127.0.0.1:$port/health" && break; sleep 0.5; done
 
         cat > "$dir/weigh.cjs" << 'JS'
-// The first load of the main page in a browser with nothing kept: every
-// request it makes until it has been quiet for five seconds.
+// The first load of the main page in a browser with nothing kept. The page
+// itself (document, scripts, styles, fonts, pictures) is weighed apart from
+// the questions it asks the program, counted for ten seconds after loading.
 const { chromium } = require(process.argv[2] + '/playwright-core');
 (async () => {
   const browser = await chromium.launch({ executablePath: process.argv[3], headless: true,
     args: ['--mute-audio', '--disable-speech-api', '--disable-speech-synthesis-api'] });
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
-  let requests = 0, bytes = 0, body = 0, last = Date.now();
+  const page_ = { requests: 0, bytes: 0 }, asked = { requests: 0, bytes: 0 };
   const sizes = [];
   page.on('requestfinished', (request) => {
-    sizes.push(request.sizes().then((s) => { requests += 1; bytes += s.responseBodySize + s.responseHeadersSize; body += s.responseBodySize; }).catch(() => {}));
-    last = Date.now();
+    const own = ['document', 'script', 'stylesheet', 'font', 'image', 'media'].includes(request.resourceType());
+    sizes.push(request.sizes().then((s) => {
+      const into = own ? page_ : asked;
+      into.requests += 1;
+      into.bytes += s.responseBodySize + s.responseHeadersSize;
+    }).catch(() => {}));
   });
   await page.goto(process.argv[4], { waitUntil: 'load' });
-  const loaded = Date.now();
-  while (Date.now() - last < 5000 && Date.now() - loaded < 30000) await new Promise((r) => setTimeout(r, 250));
+  await new Promise((r) => setTimeout(r, 10000));
   await Promise.all(sizes);
-  console.log(requests + ' ' + bytes + ' ' + body);
+  console.log(page_.requests + ' ' + page_.bytes + ' ' + asked.requests + ' ' + asked.bytes);
   await browser.close();
 })();
 JS
-        : > "$WORK/m5.requests"; : > "$WORK/m5.bytes"; : > "$WORK/m5.body"
+        for f in requests bytes asked askedbytes; do : > "$WORK/m5.$f"; done
         for run in $(seq 1 "$RUNS"); do
             if out="$(node "$dir/weigh.cjs" "$BENCH_PLAYWRIGHT" "$CHROME" "http://127.0.0.1:$port/" 2> "$dir/weigh.err")"; then
-                read -r requests bytes body <<< "$out"
-                echo "$requests" >> "$WORK/m5.requests"; echo "$bytes" >> "$WORK/m5.bytes"; echo "$body" >> "$WORK/m5.body"
+                read -r requests bytes asked askedbytes <<< "$out"
+                echo "$requests" >> "$WORK/m5.requests"; echo "$bytes" >> "$WORK/m5.bytes"
+                echo "$asked" >> "$WORK/m5.asked"; echo "$askedbytes" >> "$WORK/m5.askedbytes"
             else
                 say "the browser did not load the page: $(head -3 "$dir/weigh.err")"
             fi
         done
         stop_pid "$APP_PID"; APP_PID=""
 
-        row "M5 first load, bytes over the wire" "$(median < "$WORK/m5.bytes") bytes (bodies $(median < "$WORK/m5.body"))" "median of: $(tr '\n' ' ' < "$WORK/m5.bytes")"
-        row "M5 first load, requests" "$(median < "$WORK/m5.requests")" "median of: $(tr '\n' ' ' < "$WORK/m5.requests")"
-        note "M5: the main page, from the real server, in $(basename "$CHROME") with an empty profile at 1440 by 900, counted until the page has asked for nothing for five seconds; the page's own questions to the program in that time are in the count."
+        row "M5 first load, the page itself" "$(median < "$WORK/m5.bytes") bytes in $(median < "$WORK/m5.requests") requests" "median of: $(tr '\n' ' ' < "$WORK/m5.bytes")"
+        row "M5 first load, what the page asks the program in its first ten seconds" "$(median < "$WORK/m5.askedbytes") bytes in $(median < "$WORK/m5.asked") requests" "median of: $(tr '\n' ' ' < "$WORK/m5.askedbytes")"
+        note "M5: the main page, from the real server, in $(basename "$CHROME") with an empty profile at 1440 by 900. Bytes are the answers as sent (headers and bodies). The page itself is the document, scripts, styles, fonts and pictures; its questions to the program (fetch) are counted apart, for ten seconds after loading."
     else
         row "M5 first load" "not measured" "needs node, $CHROME and BENCH_PLAYWRIGHT (a node_modules folder with playwright-core)"
     fi
@@ -456,7 +467,7 @@ function table(name) {
 let all = 0, both = 0, same = 0;
 for (const name of ['STRINGS', 'TOOLS']) {
   for (const pair of Object.values(table(name))) {
-    if (!Array.isArray(pair)) continue;
+    if (!Array.isArray(pair) || (!pair[0] && !pair[1])) continue; // an empty line on purpose is no sentence
     all += 1;
     if (pair[0] && pair[1]) both += 1;
     if (pair[0] === pair[1]) same += 1;
@@ -469,7 +480,8 @@ JS
     fi
 
     if command -v go > /dev/null; then
-        counted="$(cd "$ROOT/clients" && { go test ./internal/setup/ -run 'TestTheWizardCountsItsSentences' -v 2> /dev/null || true; } | { grep -oE 'wizard: .*' || true; } | head -1)"
+        # The test is run with a scratch home; only Go's own folders are the real ones.
+        counted="$(cd "$ROOT/clients" && { GOPATH="$(go env GOPATH)" GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)" GOFLAGS=-buildvcs=false HOME="$WORK" XDG_CONFIG_HOME="$WORK/config" XDG_DATA_HOME="$WORK/share" XDG_CACHE_HOME="$WORK/cache" go test ./internal/setup/ -run 'TestTheWizardCountsItsSentences' -v 2> /dev/null || true; } | { grep -oE 'wizard: .*' || true; } | head -1)"
         if [ -n "$counted" ]; then
             row "M8 setup wizard, sentences with both languages" "${counted#wizard: }" "clients/internal/setup/strings.go, counted by its own test"
         else
