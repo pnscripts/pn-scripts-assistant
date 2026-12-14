@@ -57,6 +57,10 @@ type DB struct {
 	// without it is not the brain as it was left (Reopen).
 	held atomic.Value
 
+	// confirmed is the newest generation seen flushed onto the drive in
+	// this run (identity.go).
+	confirmed atomic.Int64
+
 	// key seals what is personal in it (sealed.go), or nil.
 	key *vault.Key
 
@@ -1644,6 +1648,19 @@ var migrations = []string{
 	ALTER TABLE messages ADD COLUMN journal_key TEXT;
 	CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_journal ON conversations(journal_key) WHERE journal_key IS NOT NULL;
 	CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_journal ON messages(journal_key) WHERE journal_key IS NOT NULL;
+	`,
+
+	/*
+	 * 49: the brain's own numbers (identity.go): the number of this copy
+	 * of it, and how far it has been written (its generation). Owner
+	 * 14.12.2026: everything has its own number, so a copy made earlier,
+	 * or a clone of its drive, is never taken for the brain.
+	 */
+	`
+	CREATE TABLE IF NOT EXISTS brain_identity (
+		name  TEXT PRIMARY KEY,
+		value TEXT NOT NULL
+	);
 	`,
 }
 

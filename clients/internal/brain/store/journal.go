@@ -897,6 +897,15 @@ func (d *DB) Settle() (kept int, err error) {
 	// at its place later must hold it too to be opened (Reopen).
 	if newest.key != "" {
 		d.held.Store(newest)
+
+		// Something new reached the drive: the brain is one generation
+		// further, confirmed once that too is flushed onto it.
+		if gen, err := d.raiseGeneration(); err == nil {
+			var busy2, logged2, folded2 int
+			if err := d.sql().QueryRow(`PRAGMA wal_checkpoint(FULL)`).Scan(&busy2, &logged2, &folded2); err == nil && busy2 == 0 {
+				d.confirmed.Store(gen)
+			}
+		}
 	}
 
 	// The numbers of what is left, so a replay keeps them.
