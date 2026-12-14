@@ -3,9 +3,11 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -48,6 +50,13 @@ func TestAFileUnderAnotherMountIsReplaced(t *testing.T) {
 
 	t.Logf("%s", out)
 
+	// The namespace was made but may not mount (Ubuntu 23.10 and later
+	// with kernel.apparmor_restrict_unprivileged_userns=1): said by the
+	// run inside, and nothing could be tested.
+	if err == nil && strings.Contains(string(out), "--- SKIP") {
+		t.Skip("this system allows no mounts in a user namespace")
+	}
+
 	if err != nil {
 		t.Fatalf("the run in its own namespace failed: %v", err)
 	}
@@ -56,6 +65,10 @@ func TestAFileUnderAnotherMountIsReplaced(t *testing.T) {
 func aFileUnderAnotherMount(t *testing.T) {
 	// Mounts made here stay here.
 	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
+		if errors.Is(err, unix.EPERM) {
+			t.Skipf("no mounts in this user namespace: %v", err)
+		}
+
 		t.Fatalf("making the mounts private: %v", err)
 	}
 
