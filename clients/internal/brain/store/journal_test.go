@@ -377,3 +377,40 @@ func copyDir(t *testing.T, from, to string) {
 		os.WriteFile(filepath.Join(to, e.Name()), raw, 0o600)
 	}
 }
+
+// A conversation number below zero from before a restart is refused (it
+// could never be placed), and a message the journal cannot place does not
+// stop the rest being written.
+func TestAMessageThatCannotBePlacedStopsNothingElse(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "brain")
+	db, j := journaled(t, dir, mustKey(t))
+
+	if _, err := db.AddMessage(-3, "user", "", "", "from before a restart"); err == nil {
+		t.Error("a message of a conversation this run never began was taken")
+	}
+
+	conv, _ := db.NewConversation("Kept")
+	db.AddMessage(conv, "user", "", "", "kept")
+
+	// An entry of a conversation the journal does not have, as a damaged
+	// or older journal might hold; then one that can be placed.
+	j.add(JournalEntry{Key: newKey(), Kind: "message", Conversation: -9, ConversationKey: newKey(), Role: "user", Text: "orphan", At: "2026-12-14T10:00:00Z"}, true)
+	j.add(JournalEntry{Key: newKey(), Kind: "message", Conversation: conv, Role: "user", Text: "placed", At: "2026-12-14T10:00:01Z"}, true)
+
+	rep, err := db.Replay()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if rep.Unplaced != 1 || rep.Messages != 1 {
+		t.Errorf("replay %+v", rep)
+	}
+
+	if got := said(t, db); fmt.Sprint(got) != fmt.Sprint([]string{"Kept: user: kept", "Kept: user: placed"}) {
+		t.Errorf("%q", got)
+	}
+
+	if kept, _ := db.Settle(); kept != 1 {
+		t.Errorf("%d kept after settling, want the one that could not be placed", kept)
+	}
+}

@@ -284,6 +284,16 @@ func OnADriveThatIsAway(path string) bool {
 func DriveOf(path string) (string, bool) {
 	path = filepath.Clean(path)
 
+	// Folders named as where drives appear (DrivesSaid): a drive is each
+	// folder in one.
+	if bases, said := DrivesSaid(); said {
+		for _, base := range bases {
+			if rel, err := filepath.Rel(base, path); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
+				return filepath.Join(base, strings.Split(filepath.ToSlash(rel), "/")[0]), true
+			}
+		}
+	}
+
 	if runtime.GOOS == "windows" {
 		v := filepath.VolumeName(path)
 		if v == "" || strings.EqualFold(v, os.Getenv("SystemDrive")) {

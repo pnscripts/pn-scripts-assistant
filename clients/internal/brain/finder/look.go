@@ -61,6 +61,10 @@ func Places() []Pending {
 
 // Drives is where this system shows drives that are plugged in.
 func Drives() []string {
+	if bases, said := DrivesSaid(); said {
+		return bases
+	}
+
 	var out []string
 
 	switch runtime.GOOS {
@@ -162,4 +166,33 @@ func ReadSkills(dir string) Skills {
  */
 func Quick(ctx context.Context, keys Keys) Found {
 	return Look(ctx, Places(), Limits{Depth: QuickDepth, Most: QuickMost, Until: time.Now().Add(QuickTime)}, keys)
+}
+
+/*
+ * DrivesSaid is the folders where drives appear when they are named in
+ * PN_SCRIPTS_ASSISTANT_DRIVES (or PN_BRAIN_DRIVES): a list of folders,
+ * each holding one folder per drive, or "none". Named, they replace the
+ * system's own (/media, /run/media, /mnt, /Volumes, drive letters): for a
+ * run on a scratch account that must not see, read or open a brain on a
+ * drive of the computer it runs on, and for the soak's own drives.
+ */
+func DrivesSaid() ([]string, bool) {
+	v, ok := os.LookupEnv("PN_SCRIPTS_ASSISTANT_DRIVES")
+	if !ok {
+		v, ok = os.LookupEnv("PN_BRAIN_DRIVES")
+	}
+
+	if !ok {
+		return nil, false
+	}
+
+	var out []string
+
+	for _, d := range filepath.SplitList(v) {
+		if d = strings.TrimSpace(d); d != "" && d != "none" && filepath.IsAbs(d) {
+			out = append(out, filepath.Clean(d))
+		}
+	}
+
+	return out, true
 }

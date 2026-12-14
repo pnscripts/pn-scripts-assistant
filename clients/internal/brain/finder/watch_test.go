@@ -49,8 +49,7 @@ func TestTheDailyLookKeepsToItsBudget(t *testing.T) {
 
 	root := t.TempDir()
 	t.Setenv("PN_SCRIPTS_ASSISTANT_SEARCH_PATHS", root)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	accountAt(t, t.TempDir())
 
 	tree(t, root, 900)
 	brainAt(t, filepath.Join(root, "a007", "b007", "c", "brain"), "77", []string{"x"}, nil)
@@ -91,8 +90,7 @@ func TestTheDailyLookWaitsAndGoesOnWhereItStopped(t *testing.T) {
 
 	root := t.TempDir()
 	t.Setenv("PN_SCRIPTS_ASSISTANT_SEARCH_PATHS", root)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	accountAt(t, t.TempDir())
 
 	tree(t, root, 1200)
 	brainAt(t, filepath.Join(root, "a039", "b1199", "c", "brain"), "78", nil, nil)
@@ -153,8 +151,7 @@ func TestASkillsFolderThatMovedIsFollowed(t *testing.T) {
 	keptHere(t)
 
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	accountAt(t, home)
 	t.Setenv("PN_SCRIPTS_ASSISTANT_SEARCH_PATHS", "")
 
 	was := filepath.Join(home, ".claude", "skills")
@@ -198,8 +195,7 @@ func TestTheOpenBrainMovedIsFoundWhereItWent(t *testing.T) {
 	keptHere(t)
 
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	accountAt(t, home)
 	t.Setenv("PN_SCRIPTS_ASSISTANT_SEARCH_PATHS", "")
 
 	open := filepath.Join(home, "brain")
@@ -257,8 +253,7 @@ func TestABusyComputerHoldsTheDailyLook(t *testing.T) {
 
 	root := t.TempDir()
 	t.Setenv("PN_SCRIPTS_ASSISTANT_SEARCH_PATHS", root)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("HOME", t.TempDir())
+	accountAt(t, t.TempDir())
 	tree(t, root, 50)
 
 	was := computerBusy
@@ -269,4 +264,17 @@ func TestABusyComputerHoldsTheDailyLook(t *testing.T) {
 	if rep := SweepNow(context.Background(), nil, Budget{Rest: time.Millisecond, GiveUp: 5 * time.Millisecond}, nil); rep.Looked != 0 {
 		t.Errorf("looked at %d folders on a busy computer", rep.Looked)
 	}
+}
+
+// accountAt puts the account's home and settings in home for one test,
+// under the names every system reads them by.
+func accountAt(t *testing.T, home string) {
+	t.Helper()
+
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("APPDATA", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, ".local", "share"))
 }

@@ -25,7 +25,9 @@ func machine(t *testing.T) (home string) {
 
 	home = t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("APPDATA", filepath.Join(home, ".config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	setEnv(t, "DATA_ROOT", "")
 	setEnv(t, "SEARCH_PATHS", "")

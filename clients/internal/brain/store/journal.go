@@ -378,6 +378,13 @@ func (d *DB) addMessageJournaled(j *Journal, conversationID int64, role, provide
 
 	conv, convKey := d.conversationFor(conversationID)
 
+	if conv < 0 && convKey == "" {
+		// A number below zero this run never gave: one from before a
+		// restart, whose conversation has its own number now. Nothing
+		// could ever place the message, so it is refused, not kept.
+		return 0, fmt.Errorf("recording message: no conversation %d", conversationID)
+	}
+
 	e := JournalEntry{Key: key, Kind: "message", Conversation: conversationID, ConversationKey: convKey,
 		Role: role, Provider: provider, Model: model, Text: d.sealedText(content), At: now}
 
@@ -498,6 +505,10 @@ type ReplayReport struct {
 
 	// Already is how many entries the brain held already.
 	Already int `json:"already"`
+
+	// Unplaced is how many messages belong to a conversation neither the
+	// brain nor the journal has: kept in the journal, not written.
+	Unplaced int `json:"unplaced"`
 }
 
 // Wrote reports whether the replay wrote anything.
@@ -560,7 +571,13 @@ func (d *DB) Replay() (ReplayReport, error) {
 			}
 
 			if conv <= 0 {
-				return rep, fmt.Errorf("a message of a conversation the journal does not have (%s)", e.ConversationKey)
+				// Its conversation is nowhere: kept in the journal (Settle
+				// keeps what the brain does not hold) and said, never
+				// written under a conversation it was not said in, and
+				// never a reason to leave the rest unwritten.
+				rep.Unplaced++
+
+				continue
 			}
 
 			wrote, renumbered, err := replayMessage(tx, e, conv, ids[e.Key], d.stored(e.Text))

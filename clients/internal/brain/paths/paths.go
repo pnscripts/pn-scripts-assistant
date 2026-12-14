@@ -188,6 +188,17 @@ var mounts = drivesHere
  * to open it and to write down that it is there.
  */
 func drivesHere() []string {
+	if bases, said := finder.DrivesSaid(); said {
+		var out []string
+
+		for _, base := range bases {
+			matches, _ := filepath.Glob(filepath.Join(base, "*"))
+			out = append(out, matches...)
+		}
+
+		return out
+	}
+
 	if _, test := account.InATest(); test {
 		return nil
 	}

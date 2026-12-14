@@ -575,3 +575,27 @@ func TestTheIndexIsWrittenByOneAtATime(t *testing.T) {
 		t.Errorf("the damaged index was not kept aside: %v", aside)
 	}
 }
+
+// Drives named for a run replace the computer's own, and "none" is none.
+func TestDrivesNamedForARunReplaceTheComputersOwn(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("PN_SCRIPTS_ASSISTANT_DRIVES", base)
+
+	if got := Drives(); len(got) != 1 || got[0] != base {
+		t.Errorf("drives %q", got)
+	}
+
+	if d, ok := DriveOf(filepath.Join(base, "STICK", "brain")); !ok || d != filepath.Join(base, "STICK") {
+		t.Errorf("drive of a brain on a named drive: %q %v", d, ok)
+	}
+
+	if _, ok := DriveOf(base); ok {
+		t.Error("the folder of drives is itself a drive")
+	}
+
+	t.Setenv("PN_SCRIPTS_ASSISTANT_DRIVES", "none")
+
+	if got := Drives(); len(got) != 0 {
+		t.Errorf("none named, drives %q", got)
+	}
+}
