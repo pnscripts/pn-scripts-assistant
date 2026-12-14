@@ -238,7 +238,10 @@ against the code on 9 November 2026.
   address with the name of its connection (as the system calls it), real
   connections before those of containers, virtual machines and tunnels,
   and you choose. Somebody not let in is shown the pairing page under the
-  assistant's usual name, not the one you gave it. The QR code holds the address and the code; whoever sees the
+  assistant's usual name, not the one you gave it; the certificate the
+  connection is made with does carry this computer's name and its network
+  addresses, as it always has, and whoever connects in those minutes reads
+  them. The QR code holds the address and the code; whoever sees the
   screen or a photograph of it in those minutes holds the code. The code
   is in the part of the link after `#`, so it is not in the request the
   phone sends, and the page takes it out of the address bar as soon as it

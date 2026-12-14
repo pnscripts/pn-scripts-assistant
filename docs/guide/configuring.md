@@ -51,7 +51,8 @@ never guessed. *Pause* stops the download and keeps what has arrived;
 much has arrived. A model comes in parts that are named one after the
 other, so the percent is of what is known so far; it does not go back, and
 it reads 99 until the model is whole. A download that sends nothing for ten
-minutes is stopped and said to have stopped; *Continue* carries on. *Hide*
+minutes is stopped and said to have stopped; *Continue* carries on. The
+quiet at the end, while the model is checked, is not counted as that. *Hide*
 puts away the card of one that stopped. The card is in Settings too, under the models.
 
 ## Connecting a phone

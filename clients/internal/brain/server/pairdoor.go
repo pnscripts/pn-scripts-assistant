@@ -64,6 +64,10 @@ var listenForDoor = func(addr string, certificate *tls.Certificate) (net.Listene
 // door shuts.
 var doorGrace = 5 * time.Second
 
+// afterTheLook is called by settleDoor between looking at what holds the
+// door open and shutting it. Nothing, except in a test.
+var afterTheLook = func() {}
+
 // interfaceNames is which network connection of this computer has which
 // address ("192.168.1.4" to "wlp2s0"); a variable so a test can say.
 var interfaceNames = connectionsOfThisComputer
@@ -108,7 +112,9 @@ func (s *Server) openDoor() error {
 	s.door.listener, s.door.srv, s.door.why = listener, srv, ""
 
 	go func() {
-		if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		// The door is shut by closing its listener first (shutLocked), so
+		// a closed listener is the door being shut, not a fault.
+		if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
 			s.log.Warn("stopped answering on the network", "error", err)
 		}
 	}()
@@ -138,6 +144,8 @@ func (s *Server) settleDoor() {
 
 		return
 	}
+
+	afterTheLook()
 
 	s.shutLocked()
 }

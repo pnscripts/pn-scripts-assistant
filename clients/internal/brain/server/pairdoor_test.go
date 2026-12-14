@@ -4,10 +4,12 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -756,4 +758,117 @@ func TestTheAddressesNameTheirConnectionAndRealOnesComeFirst(t *testing.T) {
 	if strings.Join(got, "|") != want {
 		t.Errorf("the order is\n%s\nwant\n%s", strings.Join(got, "|"), want)
 	}
+}
+
+/* ---------- the second pass of the review ---------- */
+
+/*
+ * The look and the shut are one step, made to happen at the worst moment:
+ * between the two, a new code is asked for in the window. Where they were
+ * two steps the asking went through whole (the door was still open) and
+ * the shut then landed on top of it: a code on the screen behind a shut
+ * door. As one step the asking waits, finds the door shut and opens it.
+ */
+func TestACodeAskedForBetweenTheLookAndTheShutHasAnOpenDoor(t *testing.T) {
+	doorOnLoopback(t)
+
+	s := plain(t, config.ReachHere)
+
+	offerFromTheWindow(t, s)
+	s.paired.StopOffering()
+
+	was := afterTheLook
+
+	asked := make(chan struct{})
+
+	afterTheLook = func() {
+		afterTheLook = func() {}
+
+		go func() {
+			defer close(asked)
+
+			tell(s, "POST", "/api/pair/offer", "127.0.0.1:5555", `{"can":"limited"}`, windowKey)
+		}()
+
+		// The code is on the screen; where the asking can finish, it is
+		// given the time to.
+		for start := time.Now(); time.Since(start) < 5*time.Second; time.Sleep(time.Millisecond) {
+			if code, _, _ := s.paired.Waiting(); code != "" {
+				break
+			}
+		}
+
+		select {
+		case <-asked:
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+
+	t.Cleanup(func() { afterTheLook = was })
+
+	s.settleDoor()
+
+	select {
+	case <-asked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the asking never finished")
+	}
+
+	code, _, _ := s.paired.Waiting()
+	state, why := s.doorState()
+
+	if code == "" || state != "open" {
+		t.Fatalf("the code is %q and the door is %q (%s)", code, state, why)
+	}
+
+	s.door.mu.Lock()
+	timed := s.door.timer != nil
+	s.door.mu.Unlock()
+
+	if !timed {
+		t.Error("nothing will shut the door when this code runs out")
+	}
+}
+
+// Shutting the door is not a fault, and is not written down as one.
+func TestShuttingTheDoorIsNotLoggedAsAFault(t *testing.T) {
+	doorOnLoopback(t)
+
+	s := plain(t, config.ReachHere)
+
+	var mu sync.Mutex
+
+	var written strings.Builder
+
+	s.log = slog.New(slog.NewTextHandler(lockedWriter{&mu, &written}, nil))
+
+	for round := 0; round < 20; round++ {
+		offerFromTheWindow(t, s)
+		tell(s, "POST", "/api/pair/stop", "127.0.0.1:5555", `{}`, windowKey)
+	}
+
+	time.Sleep(300 * time.Millisecond)
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	if strings.Contains(written.String(), "level=WARN") {
+		t.Errorf("shutting the door was logged as a fault:\n%s", written.String())
+	}
+
+	if !strings.Contains(written.String(), "no longer answering on the network") {
+		t.Error("the door was never said to be shut")
+	}
+}
+
+type lockedWriter struct {
+	mu *sync.Mutex
+	to *strings.Builder
+}
+
+func (w lockedWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	return w.to.Write(p)
 }

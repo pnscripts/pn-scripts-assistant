@@ -184,6 +184,10 @@ type PullUpdate struct {
 // to have stalled.
 var silentFor = 10 * time.Minute
 
+// workingFor is how long Ollama may say nothing while it works on what
+// has arrived.
+var workingFor = 2 * time.Hour
+
 /*
  * PullCounted is Pull with the numbers: every update as Ollama sent it.
  *
@@ -241,6 +245,9 @@ func (c *Client) PullCounted(ctx context.Context, name string, onUpdate func(Pul
 	scanner := bufio.NewScanner(res.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 
+	// arrived is that the last part Ollama spoke of is whole.
+	arrived := false
+
 	for scanner.Scan() {
 		silence.Reset(silentFor)
 
@@ -248,6 +255,20 @@ func (c *Client) PullCounted(ctx context.Context, name string, onUpdate func(Pul
 
 		if err := json.Unmarshal(scanner.Bytes(), &update); err != nil {
 			continue
+		}
+
+		/*
+		 * When the parts are here Ollama checks them and writes them down
+		 * ("verifying sha256 digest"), and says nothing while it does: for
+		 * tens of gigabytes on a slow drive that is longer than a line may
+		 * be silent. A line that names no part, after a part that is
+		 * whole, is that work, and is given workingFor. Silence before
+		 * anything arrived and between parts stays a stall.
+		 */
+		if update.Total > 0 {
+			arrived = update.Completed >= update.Total
+		} else if arrived {
+			silence.Reset(workingFor)
 		}
 
 		if update.Error != "" {

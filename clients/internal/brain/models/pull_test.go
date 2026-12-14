@@ -111,3 +111,78 @@ func TestADownloadStoppedByTheAskerSaysSo(t *testing.T) {
 		t.Errorf("a download the asker stopped ended with %v", err)
 	}
 }
+
+// When every part has arrived Ollama checks it and says nothing while it
+// does, for as long as the disk takes: a model of tens of gigabytes on a
+// slow drive takes longer than any silence on a line may last. That quiet
+// is work, not a stall.
+func TestTheQuietWhileAModelIsCheckedIsNotAStall(t *testing.T) {
+	was := silentFor
+	silentFor = 150 * time.Millisecond
+
+	t.Cleanup(func() { silentFor = was })
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flush := w.(http.Flusher)
+		line := func(u PullUpdate) {
+			json.NewEncoder(w).Encode(u)
+			flush.Flush()
+		}
+
+		line(PullUpdate{Status: "pulling manifest"})
+		line(PullUpdate{Status: "pulling abc", Digest: "sha256:abc", Total: 10, Completed: 10})
+		line(PullUpdate{Status: "verifying sha256 digest"})
+
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(600 * time.Millisecond):
+		}
+
+		line(PullUpdate{Status: "success"})
+	}))
+
+	t.Cleanup(func() {
+		ts.CloseClientConnections()
+		ts.Close()
+	})
+
+	last := ""
+
+	if err := New(ts.URL).PullCounted(context.Background(), "small", func(u PullUpdate) { last = u.Status }); err != nil || last != "success" {
+		t.Errorf("a model being checked for 600 ms with a limit of 150 ms on silence: %v, last heard %q", err, last)
+	}
+}
+
+// Before anything has arrived, and between parts, silence is still a stall.
+func TestSilenceBeforeAnythingArrivedIsStillAStall(t *testing.T) {
+	was := silentFor
+	silentFor = 150 * time.Millisecond
+
+	t.Cleanup(func() { silentFor = was })
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(PullUpdate{Status: "pulling manifest"})
+		w.(http.Flusher).Flush()
+
+		<-r.Context().Done()
+	}))
+
+	t.Cleanup(func() {
+		ts.CloseClientConnections()
+		ts.Close()
+	})
+
+	done := make(chan error, 1)
+
+	go func() { done <- New(ts.URL).PullCounted(context.Background(), "small", nil) }()
+
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "nothing has arrived") {
+			t.Errorf("silence after the first line ended with %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("silence after the first line is still waited for after five seconds")
+	}
+}

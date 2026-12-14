@@ -870,3 +870,28 @@ func TestTheWordsOfTheFirstRunSayWhatIsTrue(t *testing.T) {
 		t.Errorf("pairq.doorShut says different things in the two languages: %s", e)
 	}
 }
+
+// Two presses on "Show the pairing code" ask for one code, and leaving
+// before it came still takes it back: the second press does not stand in
+// for the first.
+func TestTwoPressesAskForOneCodeAndLeavingStillTakesItBack(t *testing.T) {
+	got := runFirst(t, guidePage+`
+let paired = { devices: [], reach: 'here', code: '' };
+let answerOffer = null;
+const order = [];
+answers['GET /api/paired'] = () => ({ body: paired });
+answers['POST /api/pair/offer'] = () => new Promise((done) => { answerOffer = () => { order.push('offered'); paired = { devices: [], reach: 'here', code: 'ABC234', pairing: { door: 'open', links: [] } }; done({ body: {} }); }; });
+answers['POST /api/pair/stop'] = () => { order.push('stopped'); return { body: {} }; };
+press(E('fp-later')); await settle();
+press(E('fp-later')); await settle();
+const show = E('fp-phone-show');
+press(show); await settle();
+press(show); await settle();
+out.asked = posts.filter((p) => p.startsWith('/api/pair/offer')).length;
+press(E('fp-later')); await settle();
+answerOffer(); await settle();
+out.order = order;
+`)
+
+	want(t, got, map[string]string{"asked": `1`, "order": `["offered","stopped"]`})
+}

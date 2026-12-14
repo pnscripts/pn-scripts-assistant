@@ -40,8 +40,10 @@
     let busy = false;
     let timer = null;
 
-    // The asking for a code that is under way or was last made.
+    // The asking for a code that is under way or was last made, and
+    // whether it is under way.
     let offering = null;
+    let asking = false;
     let drawn = '';
 
     const redraw = () => window.dispatchEvent(new CustomEvent('pn-first-run'));
@@ -237,6 +239,12 @@
     // A phone paired here talks and watches; what else it may do is
     // chosen in Reaching it, where every device is listed.
     async function showCode() {
+        // One asking at a time: a second press while the first is on its
+        // way is the same asking.
+        if (asking) return;
+
+        asking = true;
+
         // Kept, so that leaving while it is on its way still takes it
         // back (finish).
         offering = (async () => {
@@ -245,7 +253,11 @@
             await readPaired();
         })();
 
-        await offering;
+        try {
+            await offering;
+        } finally {
+            asking = false;
+        }
 
         if (step !== 3) return;
 
