@@ -129,10 +129,16 @@ func installOllama(w io.Writer) error {
 	defer whileChanged()()
 
 	ollamachild.Default.Stop()
-	letGoOfOllama(w)
+
+	stopped := letGoOfOllama(w)
 
 	// The archive holds bin/ and lib/ already, so nothing is stripped.
 	if err := unpackTarZst(tmp, into, 0, w); err != nil {
+		// The service that was stopped for this is not left stopped.
+		if stopped {
+			_, _ = userService("start", "ollama.service")
+		}
+
 		return err
 	}
 
@@ -176,14 +182,7 @@ func installOllamaZip(program Pinned, w io.Writer) error {
 		return errors.New("could not find your local application data folder to put Ollama in")
 	}
 
-	// Held from here, so that whatever runs the folder's program lets go
-	// before the folder is moved.
-	defer whileChanged()()
-
-	ollamachild.Default.Stop()
-	letGoOfOllama(w)
-
-	if err := placeOllamaFolder(tmp, into, "ollama.exe", w); err != nil {
+	if err := placeOllamaFolder(tmp, into, "ollama.exe", w, func() { letGoOfOllama(w) }); err != nil {
 		return err
 	}
 
@@ -202,17 +201,18 @@ func installOllamaZip(program Pinned, w io.Writer) error {
  * here. The archive must hold the program at its top; one that does not is
  * refused before anything of the old install is touched.
  */
-func placeOllamaFolder(archive, into, program string, w io.Writer) error {
+func placeOllamaFolder(archive, into, program string, w io.Writer, letGo func()) error {
 	parent := filepath.Dir(into)
 
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return err
 	}
 
-	// The watch starts nothing while the folder is being changed.
-	defer whileChanged()()
+	// The watch starts nothing while the folder is being mended.
+	mended := whileChanged()
 
 	mendOllamaFolder(into)
+	mended()
 
 	fresh, err := os.MkdirTemp(parent, filepath.Base(into)+".new-")
 	if err != nil {
@@ -230,9 +230,21 @@ func placeOllamaFolder(archive, into, program string, w io.Writer) error {
 		return fmt.Errorf("the archive does not hold %s, so nothing was installed", program)
 	}
 
-	// One of ours that this program keeps running is stopped first: Windows
-	// does not let a running program's folder be moved.
+	/*
+	 * Only now, with the new folder whole and checked, is the Ollama that
+	 * runs asked to let go: marked before the long unpacking, a running
+	 * assistant stopped its working Ollama for all of it, also for an
+	 * archive that was then refused. One of ours that this program keeps
+	 * is stopped first: Windows does not let a running program's folder
+	 * be moved.
+	 */
+	defer whileChanged()()
+
 	ollamachild.Default.Stop()
+
+	if letGo != nil {
+		letGo()
+	}
 
 	old := ""
 

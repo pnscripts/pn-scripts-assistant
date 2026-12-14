@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -84,6 +85,12 @@ func TestMain(m *testing.M) {
 			os.Setenv("OLLAMA_BASE_URL", "http://"+l.Addr().String())
 			l.Close()
 		}
+	}
+
+	// And none asks the machine's own systemd for anything: a test that
+	// needs a systemd has its own (aKeptMachine).
+	userService = func(args ...string) ([]byte, error) {
+		return []byte("no systemd in a test\n"), errors.New("no systemd in a test")
 	}
 
 	code := m.Run()
@@ -1001,7 +1008,7 @@ func TestAWindowsArchiveIsPutInPlaceWholeOrNotAtAll(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		return placeOllamaFolder(archive, folder, "ollama.exe", io.Discard)
+		return placeOllamaFolder(archive, folder, "ollama.exe", io.Discard, nil)
 	}
 
 	if err := place([]zipped{{"ollama.exe", []byte("one")}, {"lib/ollama/old.dll", []byte("old")}}); err != nil {
@@ -1201,7 +1208,7 @@ func TestAnInstallCutShortOnWindowsIsMended(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := placeOllamaFolder(archive, folder, "ollama.exe", io.Discard); err == nil {
+	if err := placeOllamaFolder(archive, folder, "ollama.exe", io.Discard, nil); err == nil {
 		t.Fatal("an archive without the program was put in place")
 	}
 
@@ -1218,7 +1225,7 @@ func TestAnInstallCutShortOnWindowsIsMended(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := placeOllamaFolder(archive, folder, "ollama.exe", io.Discard); err != nil {
+	if err := placeOllamaFolder(archive, folder, "ollama.exe", io.Discard, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1243,24 +1250,56 @@ func TestWhileAnotherProcessInstallsOllamaTheAssistantStandsAside(t *testing.T) 
 		t.Fatal("the assistant did not start its own")
 	}
 
-	// What whileChanged leaves for other processes to see.
+	// What whileChanged leaves for other processes to see, and takes away.
 	done := whileChanged()
-	mark := changeMark()
 
-	if _, err := os.Stat(mark); err != nil {
+	mine := changeMark() + "." + strconv.Itoa(os.Getpid())
+
+	if _, err := os.Stat(mine); err != nil {
 		t.Fatalf("an install leaves nothing for another process to see: %v", err)
 	}
 
 	done()
 
-	if _, err := os.Stat(mark); err == nil {
+	if _, err := os.Stat(mine); err == nil {
 		t.Fatal("the mark stays after the install")
 	}
 
-	// The other process's install, seen from here.
-	if err := os.WriteFile(mark, []byte("another process\n"), 0o600); err != nil {
+	// Another process of this program, alive, installing: seen from here.
+	other := exec.Command(os.Args[0], "-test.run=TestHelperThatWaits")
+	other.Env = append(os.Environ(), "PREFLIGHT_HELPER_WAITS=1")
+
+	if err := other.Start(); err != nil {
 		t.Fatal(err)
 	}
+
+	ended := false
+
+	end := func() {
+		if !ended {
+			ended = true
+
+			other.Process.Kill()
+			other.Wait()
+		}
+	}
+
+	t.Cleanup(end)
+
+	theirs := changeMark() + "." + strconv.Itoa(other.Process.Pid)
+
+	if err := os.WriteFile(theirs, []byte(strconv.Itoa(other.Process.Pid)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// A second install elsewhere that ends first takes only its own mark.
+	second := changeMark() + ".1"
+
+	if err := os.WriteFile(second, []byte("1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	os.Remove(second)
 
 	keepOllama(m.address, io.Discard, false)
 
@@ -1276,7 +1315,7 @@ func TestWhileAnotherProcessInstallsOllamaTheAssistantStandsAside(t *testing.T) 
 	}
 
 	// Done there: started again here.
-	if err := os.Remove(mark); err != nil {
+	if err := os.Remove(theirs); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1286,15 +1325,40 @@ func TestWhileAnotherProcessInstallsOllamaTheAssistantStandsAside(t *testing.T) 
 		t.Fatal("after the other process was done it is not started again")
 	}
 
-	// A mark nobody took away (a setup that was killed) grows old.
+	/*
+	 * A setup that was killed in the middle leaves its mark. It holds
+	 * nothing: the process that wrote it is gone, and the assistant
+	 * starts its Ollama at once, not a quarter of an hour later.
+	 */
 	ollamachild.Default.Stop()
 
-	if err := os.WriteFile(mark, []byte("a setup that was killed\n"), 0o600); err != nil {
+	if err := os.WriteFile(theirs, []byte(strconv.Itoa(other.Process.Pid)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	end()
+
+	keepOllama(m.address, io.Discard, true)
+
+	if !ollamachild.Default.Ours() {
+		t.Fatal("the mark of a setup that was killed holds the assistant's Ollama back")
+	}
+
+	if _, err := os.Stat(theirs); err == nil {
+		t.Error("the mark of a process that is gone is left lying")
+	}
+
+	// And one whose number now belongs to some other program grows old.
+	ollamachild.Default.Stop()
+
+	old := changeMark() + "." + strconv.Itoa(os.Getppid())
+
+	if err := os.WriteFile(old, []byte(strconv.Itoa(os.Getppid())+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	long := time.Now().Add(-2 * changeTakes)
-	if err := os.Chtimes(mark, long, long); err != nil {
+	if err := os.Chtimes(old, long, long); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1303,6 +1367,16 @@ func TestWhileAnotherProcessInstallsOllamaTheAssistantStandsAside(t *testing.T) 
 	if !ollamachild.Default.Ours() {
 		t.Error("an old mark holds the assistant's Ollama back for ever")
 	}
+}
+
+// TestHelperThatWaits is another process of this program for the test
+// above: it does nothing until it is ended.
+func TestHelperThatWaits(t *testing.T) {
+	if os.Getenv("PREFLIGHT_HELPER_WAITS") != "1" {
+		t.Skip("a helper for another test")
+	}
+
+	time.Sleep(time.Minute)
 }
 
 /*
@@ -1402,5 +1476,51 @@ func TestBeforeItsFilesAreReplacedTheRunningOllamaLetsGo(t *testing.T) {
 
 	if !strings.Contains(said.String(), "let go") {
 		t.Errorf("the wait is not said: %q", said.String())
+	}
+}
+
+// The service that was stopped so its files could be replaced is started
+// again when the unpacking fails: it is not left stopped.
+func TestAnInstallThatFailsDoesNotLeaveTheServiceStopped(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("user services are a Linux matter")
+	}
+
+	m := aKeptMachine(t, true)
+	m.services = func([]string) error { return nil }
+
+	// The one that is here is older than the one setup installs.
+	t.Setenv("STANDIN_VERSION", "0.1.0")
+
+	if err := os.MkdirAll(filepath.Dir(ollamaUnit()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(ollamaUnit(), []byte("[Service]\nExecStart="+ourOllama()+" serve\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	fetch := ollamaFetch
+
+	ollamaFetch = func(p Pinned, to string, w io.Writer) error {
+		return os.WriteFile(to, []byte("not an archive at all"), 0o600)
+	}
+
+	t.Cleanup(func() { ollamaFetch = fetch })
+
+	if err := installOllama(io.Discard); err == nil {
+		t.Fatal("an archive that is not one was installed")
+	}
+
+	var order []string
+
+	for _, args := range m.calls() {
+		if len(args) == 2 && args[1] == "ollama.service" && (args[0] == "stop" || args[0] == "start") {
+			order = append(order, args[0])
+		}
+	}
+
+	if strings.Join(order, " ") != "stop start" {
+		t.Errorf("the service was asked to %q, want stopped and then started again", strings.Join(order, " "))
 	}
 }

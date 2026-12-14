@@ -1858,6 +1858,27 @@ func Born(root string) string {
 	return BornNew
 }
 
+/*
+ * WriteBornAnew writes the word of a brain that is being made now, over
+ * whatever word is there: somebody who starts over in an older brain's
+ * folder, by taking its database away, gets a new brain.
+ */
+func WriteBornAnew(root string) error {
+	path := filepath.Join(root, BornFile)
+
+	if err := os.WriteFile(path+".new", []byte(BornNew+"\n"), 0o600); err != nil {
+		return err
+	}
+
+	if err := os.Rename(path+".new", path); err != nil {
+		os.Remove(path + ".new")
+
+		return err
+	}
+
+	return nil
+}
+
 // WriteBorn writes the word once; a word already there stays.
 func WriteBorn(root, word string) error {
 	f, err := os.OpenFile(filepath.Join(root, BornFile), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)

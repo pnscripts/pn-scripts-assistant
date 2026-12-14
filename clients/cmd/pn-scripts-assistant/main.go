@@ -418,7 +418,7 @@ func sayANewBrainIsNew(root, database string) (existed bool, err error) {
 		return true, nil
 	}
 
-	if err := config.WriteBorn(root, config.BornNew); err != nil {
+	if err := config.WriteBornAnew(root); err != nil {
 		return false, fmt.Errorf("starting a new brain: %w", err)
 	}
 

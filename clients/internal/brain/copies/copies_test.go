@@ -268,3 +268,39 @@ func TestStoppingDoesNotDeleteTheCopy(t *testing.T) {
 		t.Errorf("the copy itself was deleted: %v", err)
 	}
 }
+
+/*
+ * And the word that says when the brain is from (config.Born, ADR 0011). A
+ * copy of a brain made by a release whose default is private, put back
+ * without it, was taken for a brain from before and read as open wherever
+ * its settings did not say.
+ */
+func TestACopyTakesTheWordOfWhenTheBrainIsFrom(t *testing.T) {
+	root, db := brain(t)
+
+	if err := os.WriteFile(filepath.Join(root, "brain.born"), []byte("new\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := filepath.Join(t.TempDir(), "backup")
+
+	if _, err := Write(context.Background(), db, root, dir); err != nil {
+		t.Fatal(err)
+	}
+
+	if word, err := os.ReadFile(filepath.Join(dir, "brain.born")); err != nil || string(word) != "new\n" {
+		t.Errorf("the copy's word is %q (%v), want the brain's own", word, err)
+	}
+
+	// A brain from before the word existed has none, and its copy has none.
+	older, olderDB := brain(t)
+	olderDir := filepath.Join(t.TempDir(), "backup")
+
+	if _, err := Write(context.Background(), olderDB, older, olderDir); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(olderDir, "brain.born")); err == nil {
+		t.Error("a copy of a brain with no word has one")
+	}
+}

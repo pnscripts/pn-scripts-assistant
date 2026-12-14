@@ -103,6 +103,23 @@ func TestABrainWithNoSettingsFileIsReadAsItsReleaseReadIt(t *testing.T) {
 		t.Errorf("a first start cut short after the database: %q", got)
 	}
 
+	/*
+	 * Somebody starts over in an older brain's folder by taking its
+	 * database away: what is made now is a new brain, whatever word the
+	 * old one left.
+	 */
+	over := t.TempDir()
+
+	if err := config.WriteBorn(over, config.BornBeforeOpened); err != nil {
+		t.Fatal(err)
+	}
+
+	start(over)
+
+	if got := config.Born(over); got != config.BornNew {
+		t.Errorf("a brain made now in an older brain's folder is said to be %q", got)
+	}
+
 	// A new brain whose word cannot be written is not made.
 	if os.Getuid() != 0 {
 		closed := t.TempDir()

@@ -254,6 +254,8 @@ func whileChanged() func() {
 	mark := changeMark()
 
 	if mark != "" {
+		mark += "." + strconv.Itoa(os.Getpid())
+
 		if err := os.MkdirAll(filepath.Dir(mark), 0o755); err == nil {
 			_ = os.WriteFile(mark, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600)
 		}
@@ -293,24 +295,61 @@ func changeMark() string {
 	return filepath.Join(filepath.Dir(binary), ".pn-scripts-assistant-ollama.changing")
 }
 
-// changeTakes is how long a mark is believed. Unpacking takes a minute or
-// two; a mark older than this was left by a setup that was killed.
+// changeTakes is how long a mark is believed at most. Putting the files in
+// place takes a minute or two.
 const changeTakes = 15 * time.Minute
 
-// changedElsewhere is whether another process is changing Ollama's files.
+/*
+ * changedElsewhere is whether another process of this program is changing
+ * Ollama's files.
+ *
+ * Each process has a mark of its own, named by its number, so one install
+ * ending does not take away the mark of another. A mark whose process is
+ * gone (a setup that was killed) holds nothing and is cleared at once; one
+ * older than changeTakes is cleared too, in case the number went to some
+ * other program meanwhile.
+ */
 func changedElsewhere() bool {
-	if changing.Load() > 0 {
-		return false
-	}
-
 	mark := changeMark()
 	if mark == "" {
 		return false
 	}
 
-	info, err := os.Stat(mark)
+	marks, _ := filepath.Glob(mark + ".*")
 
-	return err == nil && time.Since(info.ModTime()) < changeTakes
+	elsewhere := false
+
+	for _, file := range marks {
+		pid, err := strconv.Atoi(strings.TrimPrefix(file, mark+"."))
+		if err != nil {
+			continue
+		}
+
+		if pid == os.Getpid() {
+			// This process's own: counted by changing while an install
+			// runs here, and a leftover otherwise.
+			if changing.Load() == 0 {
+				_ = os.Remove(file)
+			}
+
+			continue
+		}
+
+		info, err := os.Stat(file)
+		if err != nil {
+			continue
+		}
+
+		if time.Since(info.ModTime()) >= changeTakes || !processAlive(pid) {
+			_ = os.Remove(file)
+
+			continue
+		}
+
+		elsewhere = true
+	}
+
+	return elsewhere
 }
 
 /*
@@ -327,27 +366,31 @@ func changedElsewhere() bool {
  * still answers after that is somebody's own, running from files of its
  * own, and the install goes on.
  */
-func letGoOfOllama(w io.Writer) {
+func letGoOfOllama(w io.Writer) (stoppedService bool) {
 	binary := ourOllama()
 	if binary == "" {
-		return
+		return false
 	}
 
 	// Nothing installed yet: nothing runs these files.
 	if _, err := os.Stat(binary); err != nil {
-		return
+		return false
 	}
 
 	if runtime.GOOS == "linux" {
 		if body, err := os.ReadFile(ollamaUnit()); err == nil && strings.Contains(string(body), "ExecStart="+binary+" ") {
-			_, _ = userService("stop", "ollama.service")
+			if _, running := userService("is-active", "ollama.service"); running == nil {
+				_, err := userService("stop", "ollama.service")
+
+				stoppedService = err == nil
+			}
 		}
 	}
 
 	address := OllamaURL()
 
 	if _, here := ollamachild.HostPort(address); !here || !ollamachild.Answering(address) {
-		return
+		return stoppedService
 	}
 
 	fmt.Fprintln(w, "Waiting for the running Ollama to let go of its files.")
@@ -356,9 +399,11 @@ func letGoOfOllama(w io.Writer) {
 
 	for time.Now().Before(until) {
 		if !ollamachild.Answering(address) {
-			return
+			return stoppedService
 		}
 
 		time.Sleep(250 * time.Millisecond)
 	}
+
+	return stoppedService
 }

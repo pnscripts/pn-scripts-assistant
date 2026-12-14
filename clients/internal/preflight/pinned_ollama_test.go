@@ -361,7 +361,7 @@ func TestFetchingTheOllamaReleaseForReal(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		binary = filepath.Join(into, "ollama.exe")
 
-		if err := placeOllamaFolder(archive, into, "ollama.exe", io.Discard); err != nil {
+		if err := placeOllamaFolder(archive, into, "ollama.exe", io.Discard, nil); err != nil {
 			t.Fatal(err)
 		}
 	} else if err := unpackTarZst(archive, into, 0, io.Discard); err != nil {

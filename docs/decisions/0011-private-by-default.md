@@ -58,7 +58,9 @@ and should get it without typing an administrator password.
    under this release, the second where the database already held a
    one-time mark of an earlier release (every release since 1.0 left one,
    and all of those read settings as opened). A database with no word
-   beside it is a brain from before. With that:
+   beside it is a brain from before. A copy of the brain carries the word,
+   and a brain made in a folder whose database was taken away is new
+   whatever word was left there. With that:
 
    - a brain from before with no settings file at all (settings in the
      environment, or the file removed) goes on being read with open, the
@@ -139,7 +141,9 @@ and should get it without typing an administrator password.
    again, and the next opening of the assistant or an install does. While
    an install or a removal changes Ollama's files the look starts nothing,
    in this process and in any other of this program (a mark file beside the
-   program, believed for fifteen minutes): the other process stops its own
+   program for each process, believed while that process lives and for
+   fifteen minutes at most; on Windows put up only once the new folder is
+   unpacked and checked): the other process stops its own
    child so the files can be replaced, the service setup wrote is stopped
    for the unpacking, and both are started again after it.
    The child's environment carries nothing named like a key, a token or a
