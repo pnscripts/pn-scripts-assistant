@@ -112,8 +112,11 @@ the window, which has the same settings one at a time, plus:
 - **Privacy**: `private` (nothing leaves), `research` (search queries only),
   `open` (hosted models allowed). A new install starts on `private`, and
   setup recommends it; an install that was here before 1.6.0 keeps what it
-  had, whatever that was. Widening it is a switch in this window only: a
-  conversation, a paired device and another program cannot. With a key for a
+  had, whatever that was. Widening it is a switch in this window (and the
+  same question in setup, while setup is open): a conversation, a paired
+  device and a program asking through the assistant cannot. The choice is
+  kept in the settings file, which a program running as you could edit, like
+  every setting there. With a key for a
   paid service typed in and privacy on `private`, the key is kept and not
   used, and setup says so; set privacy to `open` to use it. Claude Code,
   Codex and Cursor's agent are given work only in `open` as well, because

@@ -125,6 +125,9 @@ func removeOllama(w io.Writer) error {
 		return err
 	}
 
+	// The watch starts nothing while the files are being removed.
+	defer whileChanged()()
+
 	/*
 	 * The service first, and stopped before it is deleted.
 	 *

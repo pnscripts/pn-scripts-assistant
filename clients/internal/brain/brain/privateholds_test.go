@@ -3,7 +3,14 @@ package brain
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
+
+	"pn-scripts-assistant/internal/brain/codeagent"
+	"pn-scripts-assistant/internal/brain/llm"
 
 	"pn-scripts-assistant/internal/brain/orchestrator"
 	"pn-scripts-assistant/internal/brain/tools"
@@ -145,3 +152,114 @@ func TestANewBrainStartsWithNoModelElsewhere(t *testing.T) {
 		t.Fatal("the agent was started")
 	}
 }
+
+/*
+ * Privacy closed while a task is on the Code page: the task was given to an
+ * agent elsewhere while that was allowed, and its session is still there.
+ * Asked to change its work now, it hands nothing more to that agent: the
+ * session used to keep the road it was started with for as long as it lived.
+ */
+func TestClosingPrivacyHoldsATaskAlreadyOnTheCodePage(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	var jobs []orchestrator.Job
+
+	b := agentBrain(t, fakeAgent{jobs: &jobs})
+
+	folder := filepath.Join(t.TempDir(), "project")
+	os.MkdirAll(folder, 0o755)
+	os.WriteFile(filepath.Join(folder, "readme.md"), []byte("x\n"), 0o644)
+
+	if err := b.StartCode(context.Background(), CodeTask{Folder: folder, Task: "Write the notes.", Access: codeagent.InFolder,
+		Agent: "claude-code"}); err != nil {
+		t.Fatal(err)
+	}
+
+	waitCode(t, b, codeagent.Ready)
+
+	if len(jobs) != 1 {
+		t.Fatalf("open: the agent was started %d times, want 1", len(jobs))
+	}
+
+	if _, err := b.UsePrivacy("private"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.FixCode("Add a heading."); !errors.Is(err, ErrCodePrivacy) {
+		t.Errorf("a fix after privacy closed: %v, want the privacy refusal", err)
+	}
+
+	time.Sleep(300 * time.Millisecond)
+
+	if len(jobs) != 1 {
+		t.Fatalf("after privacy closed the agent was handed the folder again: %d starts", len(jobs))
+	}
+
+	// What it had done still waits, and can be turned down.
+	if err := b.CancelCode(); err != nil {
+		t.Errorf("the waiting work cannot be turned down: %v", err)
+	}
+}
+
+// And the road itself is asked each time it is taken, whoever holds it: a
+// session made while privacy was open does not carry that with it.
+func TestARoadElsewhereMadeWhileOpenIsClosedWithPrivacy(t *testing.T) {
+	var jobs []orchestrator.Job
+
+	b := agentBrain(t, fakeAgent{jobs: &jobs})
+
+	cfg := codeagent.Config{Access: codeagent.InFolder}
+	if err := b.codeByAgent(&cfg, "claude-code"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.UsePrivacy("research"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := cfg.Agent(context.Background(), t.TempDir(), "Write the notes."); err == nil || !strings.Contains(err.Error(), "privacy") {
+		t.Errorf("the agent's road after privacy closed: %v, want a refusal that says privacy", err)
+	}
+
+	if len(jobs) != 0 {
+		t.Fatalf("the agent was started %d times after privacy closed", len(jobs))
+	}
+
+	// A model of a service, reached with the person's key.
+	hosted := &countingProvider{name: "openai"}
+
+	b.Router = llm.NewRouter(llm.ModeOpen, llm.Local, hosted)
+
+	chatter := b.codeChatter("openai")
+
+	if _, err := chatter.Chat(context.Background(), llm.Request{}); err != nil || hosted.asked != 1 {
+		t.Fatalf("open: %v, asked %d times", err, hosted.asked)
+	}
+
+	b.Router.UseMode(llm.ModePrivate)
+
+	var refused llm.NotAllowed
+
+	if _, err := chatter.Chat(context.Background(), llm.Request{}); !errors.As(err, &refused) {
+		t.Errorf("the hosted model after privacy closed: %v, want the privacy refusal", err)
+	}
+
+	if hosted.asked != 1 {
+		t.Errorf("the hosted model was asked %d times, want once", hosted.asked)
+	}
+}
+
+type countingProvider struct {
+	name  string
+	asked int
+}
+
+func (p *countingProvider) Name() string { return p.name }
+
+func (p *countingProvider) Chat(context.Context, llm.Request) (llm.Response, error) {
+	p.asked++
+
+	return llm.Response{}, nil
+}
+
+func (p *countingProvider) Available(context.Context) bool { return true }

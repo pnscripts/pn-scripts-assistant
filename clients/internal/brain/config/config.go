@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Config is everything the brain needs to know about itself.
@@ -856,6 +857,12 @@ func LoadFrom(path string) (Config, error) {
 
 	if _, err := os.Stat(path); err != nil {
 		cfg.New = true
+
+		// No file, in the folder of a brain from before 1.6.0: it was
+		// read with the defaults of then (WasHereBefore).
+		if here, _ := wasHereBefore(filepath.Dir(path)); here {
+			cfg.Privacy, cfg.ProfileToHosted = "open", true
+		}
 	}
 
 	values, err := readOpened(path)
@@ -891,6 +898,21 @@ func LoadFrom(path string) (Config, error) {
 			// written down until the next save.
 			for k, v := range openedValues {
 				values[k] = v
+			}
+
+			/*
+			 * And one that could never be written by the releases that
+			 * opened files up (0.4.0 to 1.5) was read by them as opened
+			 * all the same, privacy included. Where the program knows
+			 * that one of them ran this brain (WasHereBefore), it goes
+			 * on being read so. The mark this release adds in memory
+			 * above is taken off again, so the step below weighs it as
+			 * the older file it is.
+			 */
+			if _, opened := wasHereBefore(filepath.Dir(path)); opened {
+				openedBefore = true
+
+				delete(values, PrivateByDefaultKey)
 			}
 		}
 	}
@@ -1742,6 +1764,15 @@ var openedValues = map[string]string{
 	"BRAIN_FREEDOM": "everything",
 	"BRAIN_CONFINE": "0",
 	OpenedKey:       "1",
+
+	/*
+	 * And the mark of this release's own default, in the same write. The
+	 * steps of an upgrade are separate rewrites; a file caught after this
+	 * one only would carry the mark of an opened file and no privacy line,
+	 * which the next start reads as "an earlier release had it open". With
+	 * both marks written together there is no such file.
+	 */
+	PrivateByDefaultKey: "1",
 }
 
 /*
@@ -1772,6 +1803,69 @@ func keptPrivacy(values map[string]string, openedBefore bool) map[string]string 
 	}
 
 	return change
+}
+
+/*
+ * WasHereBefore says that the brain in a folder was made by a release from
+ * before 1.6.0. The program says it when it opens the database (which knows;
+ * this package reads only the settings file).
+ *
+ * It matters for one case: such a brain with no settings file at all, run
+ * with its settings in the environment or with the file removed. There is
+ * no file to carry a mark, and until now it was read with open as its
+ * default. It goes on being read so, until a file is written and says it.
+ *
+ * ranOpened is whether a release from 0.4.0 to 1.5 is known to have run
+ * this brain. It decides the other case with nothing written down: a
+ * settings file from before 0.4.0 that those releases could not write (a
+ * read-only folder), which they read as opened in memory at every start.
+ */
+func WasHereBefore(root string, ranOpened bool) {
+	before.Lock()
+	defer before.Unlock()
+
+	if before.roots == nil {
+		before.roots = map[string]bool{}
+	}
+
+	before.roots[filepath.Clean(root)] = ranOpened
+}
+
+// wasHereBefore is whether the brain in a folder is from before 1.6.0,
+// and whether a release that opened settings up is known to have run it.
+func wasHereBefore(root string) (here, ranOpened bool) {
+	before.Lock()
+	defer before.Unlock()
+
+	ranOpened, here = before.roots[filepath.Clean(root)]
+
+	return here, ranOpened
+}
+
+func forgetWhoWasHereBefore() {
+	before.Lock()
+	before.roots = nil
+	before.Unlock()
+}
+
+var before struct {
+	sync.Mutex
+
+	roots map[string]bool
+}
+
+/*
+ * MeantBefore is keptPrivacy for a caller that writes the file itself
+ * (setup): what the lines of a settings file without the mark of 1.6.0 must
+ * be given so that the file goes on meaning what it meant. For a file that
+ * has the mark it is nothing.
+ */
+func MeantBefore(values map[string]string) map[string]string {
+	if _, marked := values[PrivateByDefaultKey]; marked {
+		return nil
+	}
+
+	return keptPrivacy(values, values[OpenedKey] != "")
 }
 
 /*

@@ -992,6 +992,25 @@ func hasSetting(text, key string) bool {
 	return false
 }
 
+// plainSettings are the NAME=value lines of a settings file as text.
+func plainSettings(text string) map[string]string {
+	values := map[string]string{}
+
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+
+		if key, value, ok := strings.Cut(line, "="); ok {
+			values[strings.TrimSpace(key)] = strings.TrimSpace(value)
+		}
+	}
+
+	return values
+}
+
 // namesSetting is whether a key is among the settings about to be written.
 func namesSetting(settings [][2]string, key string) bool {
 	for _, s := range settings {
@@ -1041,7 +1060,19 @@ func (s *Server) writeSettings(mode os.FileMode, settings ...[2]string) error {
 	 * above.
 	 */
 	if !hasSetting(string(data), config.PrivateByDefaultKey) {
-		settings = append(settings, [2]string{config.PrivateByDefaultKey, "1"})
+		/*
+		 * The mark, and with it what an older file meant where LoadFrom
+		 * above could not write that down itself (it makes a new file
+		 * beside the old one, which some folders do not allow, while this
+		 * writes into the file). The mark alone would turn an older open
+		 * brain into a private one. For a file setup is starting there is
+		 * nothing older to mean, and only the mark is written.
+		 */
+		for key, value := range config.MeantBefore(plainSettings(string(data))) {
+			if !namesSetting(settings, key) {
+				settings = append(settings, [2]string{key, value})
+			}
+		}
 	}
 
 	if err := os.MkdirAll(filepath.Dir(s.envPath), 0o755); err != nil {

@@ -11,7 +11,8 @@
 // one "key=value" line at a time, so a test can read who it was, where it
 // listened and what it was given. With STANDIN_RUNNER=1 "serve" also starts
 // a second process, as Ollama starts a runner for a model, and notes its
-// pid.
+// pid; with STANDIN_RUNNER=inherit that process also holds the server's
+// output open.
 package main
 
 import (
@@ -84,8 +85,15 @@ func main() {
 			note("env=" + kv)
 		}
 
-		if os.Getenv("STANDIN_RUNNER") == "1" {
+		if how := os.Getenv("STANDIN_RUNNER"); how == "1" || how == "inherit" {
 			runner := exec.Command(os.Args[0], "runner")
+
+			// As Ollama's own runners do: what the runner prints goes
+			// where the server's output goes.
+			if how == "inherit" {
+				runner.Stdout, runner.Stderr = os.Stdout, os.Stderr
+			}
+
 			if err := runner.Start(); err == nil {
 				note(fmt.Sprintf("runner=%d", runner.Process.Pid))
 			}

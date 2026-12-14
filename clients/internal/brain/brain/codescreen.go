@@ -48,6 +48,10 @@ type codeDesk struct {
 	// cancelled is that task turned down before its copy was made.
 	starting, cancelled bool
 
+	// elsewhere is whether the task in run was given to a model or an
+	// agent that answers from a service (asked again before every fix).
+	elsewhere bool
+
 	// problem is why the last task could not start (its copy), problemKey
 	// the word the page says it by.
 	problem, problemKey string
@@ -389,6 +393,7 @@ func (b *Brain) StartCode(ctx context.Context, t CodeTask) error {
 		}
 
 		b.code.run = run
+		b.code.elsewhere = cfg.Agent != nil || !cfg.Model.Local
 
 		run.Go(context.Background())
 	}()
@@ -457,12 +462,11 @@ func (b *Brain) codeModel(ctx context.Context, id string) (CodeModel, codeagent.
 			provider = strings.TrimPrefix(m.ID, "api:")
 		}
 
-		p, err := b.Router.Provider(provider)
-		if err != nil {
+		if _, err := b.Router.Provider(provider); err != nil {
 			return m, nil, fmt.Errorf("%w: %v", ErrCodeModel, err)
 		}
 
-		return m, p, nil
+		return m, b.codeChatter(provider), nil
 	}
 
 	return CodeModel{}, nil, ErrCodeModel
@@ -570,6 +574,13 @@ func (b *Brain) FixCode(words string) (codeagent.View, error) {
 	run := b.code.run
 	if run == nil {
 		return codeagent.View{}, ErrCodeNoRun
+	}
+
+	// The task was given to a model or an agent elsewhere while that was
+	// allowed. It is not any more: nothing further is handed over, and
+	// what was done still waits to be accepted or turned down.
+	if b.code.elsewhere && !b.mayReachAModelElsewhere() {
+		return codeagent.View{}, ErrCodePrivacy
 	}
 
 	if err := run.Fix(words); err != nil {
@@ -746,4 +757,34 @@ func (b *Brain) codeTidy() {
 	}
 
 	codeagent.Tidy(b.codeDir("accepted"), time.Now())
+}
+
+/*
+ * codeChatter is the way to a provider for a session on the Code page.
+ *
+ * The provider is asked for from the router at every turn, never held: a
+ * session lives as long as its task waits, and one that kept the provider
+ * it was started with went on sending the folder to a service after its
+ * person had closed privacy.
+ */
+func (b *Brain) codeChatter(provider string) codeagent.Chatter {
+	return routedChatter{b: b, provider: provider}
+}
+
+type routedChatter struct {
+	b        *Brain
+	provider string
+}
+
+func (c routedChatter) Chat(ctx context.Context, req llm.Request) (llm.Response, error) {
+	if c.b.Router == nil {
+		return llm.Response{}, ErrNoModel
+	}
+
+	p, err := c.b.Router.Provider(c.provider)
+	if err != nil {
+		return llm.Response{}, err
+	}
+
+	return p.Chat(ctx, req)
 }

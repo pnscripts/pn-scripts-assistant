@@ -313,11 +313,40 @@ func ollamaAnswers(list []Resource) bool {
 	return true
 }
 
-// ExecutorFor is the adapter for an agent: one supplied, or the real one.
+/*
+ * ExecutorFor is the adapter for an agent: one supplied, or the real one.
+ *
+ * For an agent that answers from its own service it asks, at the moment the
+ * work would be handed over, whether work may leave this computer. Choosing
+ * and running are two moments: a fallback of a task chosen an hour ago, or
+ * a session waiting on the Code page, was chosen while privacy was open
+ * and used to run after it had been closed.
+ */
 func (o *Orchestrator) ExecutorFor(r Resource) (Executor, bool) {
-	if e, ok := o.Executors[r.ID]; ok {
-		return e, true
+	e, ok := o.Executors[r.ID]
+	if !ok {
+		e, ok = ExecutorFor(r)
 	}
 
-	return ExecutorFor(r)
+	if !ok || r.Local || o.Elsewhere == nil {
+		return e, ok
+	}
+
+	return heldExecutor{Executor: e, may: o.Elsewhere}, true
+}
+
+// heldExecutor is an agent elsewhere that is handed nothing while work may
+// not leave this computer.
+type heldExecutor struct {
+	Executor
+
+	may func() bool
+}
+
+func (h heldExecutor) Run(ctx context.Context, job Job) Outcome {
+	if !h.may() {
+		return Outcome{Failure: FailError, Detail: KeptHere}
+	}
+
+	return h.Executor.Run(ctx, job)
 }

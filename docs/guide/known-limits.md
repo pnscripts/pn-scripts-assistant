@@ -480,9 +480,44 @@ against the code on 9 November 2026.
   64-bit Linux and Windows; on macOS you install it yourself. A model runner
   that a killed assistant's Ollama had started is ended with it on Windows
   and, on Linux, by Ollama itself when it is told to stop.
-- **Listening is the one part of setup that may need the administrator
-  password** on a machine without build tools, and its card says so. The
-  first answer never waits for it.
+- **Some optional parts of setup may need the administrator password, and
+  each card says so**: listening (on a machine without build tools),
+  `xdotool`, `poppler-utils`, `ffmpeg`, `wireplumber`, `wireguard-tools` and
+  the WebKit headers. Nothing the first answer needs is among them, and the
+  first answer never waits for any of them.
+- **"Local" means the Ollama address in your settings, wherever that is.**
+  Private mode asks only the provider called local. With `OLLAMA_BASE_URL`
+  set to another computer, your words go to that computer; and a model whose
+  name Ollama itself serves from its cloud is answered there. The assistant
+  does not check either. Leave the address as it is, and choose models that
+  are downloaded, for a machine that keeps everything.
+- **In private, the installed coding agents are still asked whether they are
+  signed in.** The assistant runs `claude auth status` and `codex login
+  status` to show their state; it hands them nothing. What those commands
+  contact is theirs to say.
+- **Closing privacy holds work already waiting.** A task on the Code page
+  that was given to an agent or a model elsewhere keeps what it has done, to
+  be accepted or turned down, and is handed nothing more; a project step
+  that would have gone to such an agent goes to the next one that may take
+  it. A reply already being written by a hosted model when you close it is
+  not cut off.
+- **A brain from before 1.6.0 with no settings file stays open.** One run
+  with its settings in the environment, or whose file was removed, is read
+  with the default it always had. Write `BRAIN_PRIVACY=private` or use the
+  switch to change it. A settings file from before 0.4.0 that no release
+  since could write to (a read-only folder) is read as open only where one
+  of those releases is known to have run this brain.
+- **The profile is sent with a hosted turn only by a line in the settings
+  file.** `BRAIN_PROFILE_TO_HOSTED=1`; there is no switch for it in the
+  window yet. A new install has it off.
+- **The assistant's own Ollama may take up to a minute to answer at the
+  first start**, and the window opens after it does or after that wait. One
+  that does not start is said once in the log and not tried again until the
+  assistant is opened again or Ollama is installed again. A service file
+  for Ollama of your own in `~/.config/systemd/user/ollama.service` is put
+  back as it was if systemd does not take setup's; a copy of Ollama you put
+  in `~/.local/bin/ollama` yourself is the place setup uses, so it is
+  treated as setup's.
 - **More tools are off until you switch them on (from 1.5.0).** Nine
   groups under System, More tools. The switch decides what the model is
   offered and may run; the Invoices & VAT and Learning pages work whether

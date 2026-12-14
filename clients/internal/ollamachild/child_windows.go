@@ -1,6 +1,8 @@
 package ollamachild
 
 import (
+	"errors"
+	"fmt"
 	"os/exec"
 	"syscall"
 	"unsafe"
@@ -27,14 +29,16 @@ func prepare(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow | windows.CREATE_NEW_PROCESS_GROUP}
 }
 
-func hold(cmd *exec.Cmd) holder {
+// hold puts the child in a job of its own. A child that could not be put
+// in one is not kept: the caller ends it.
+func hold(cmd *exec.Cmd) (holder, error) {
 	if cmd.Process == nil {
-		return nil
+		return nil, errors.New("the child has no process")
 	}
 
 	handle, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("creating a job object: %w", err)
 	}
 
 	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
@@ -44,24 +48,24 @@ func hold(cmd *exec.Cmd) holder {
 		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
 		windows.CloseHandle(handle)
 
-		return nil
+		return nil, fmt.Errorf("setting the job object: %w", err)
 	}
 
 	process, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
 	if err != nil {
 		windows.CloseHandle(handle)
 
-		return nil
+		return nil, fmt.Errorf("opening the child: %w", err)
 	}
 	defer windows.CloseHandle(process)
 
 	if err := windows.AssignProcessToJobObject(handle, process); err != nil {
 		windows.CloseHandle(handle)
 
-		return nil
+		return nil, fmt.Errorf("putting the child in its job: %w", err)
 	}
 
-	return &job{handle: handle}
+	return &job{handle: handle}, nil
 }
 
 /*

@@ -1059,3 +1059,157 @@ func TestAWindowsArchiveIsPutInPlaceWholeOrNotAtAll(t *testing.T) {
 		})
 	}
 }
+
+/*
+ * While Ollama's files are being unpacked or removed the watch starts
+ * nothing: it used to find the program half-written, twenty seconds into an
+ * install, and start it.
+ */
+func TestWhileOllamaIsBeingInstalledTheWatchStartsNothing(t *testing.T) {
+	m := aKeptMachine(t, true)
+
+	done := whileChanged()
+
+	keepOllama(m.address, io.Discard, false)
+
+	if ollamachild.Default.Ours() || ollamachild.Answering(m.address) {
+		done()
+		t.Fatal("the watch started Ollama while its files were being changed")
+	}
+
+	done()
+
+	keepOllama(m.address, io.Discard, false)
+
+	if !ollamachild.Default.Ours() {
+		t.Error("after the install the watch does not start it")
+	}
+}
+
+// A program that does not run here is tried once by the watch, not every
+// twenty seconds for as long as the assistant is open.
+func TestTheWatchDoesNotStartABrokenOllamaForEver(t *testing.T) {
+	m := aKeptMachine(t, true)
+
+	// Something that is not an Ollama has the address: the program cannot
+	// take it and ends at once.
+	squatter, err := net.Listen("tcp", m.hostPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer squatter.Close()
+
+	var log strings.Builder
+
+	for i := 0; i < 3; i++ {
+		keepOllama(m.address, &log, false)
+	}
+
+	if got := noteLines(m.note, "refused"); len(got) != 1 {
+		t.Errorf("the program was started %d times, want once:\n%s", len(got), log.String())
+	}
+
+	if got := strings.Count(log.String(), "could not be started"); got != 1 {
+		t.Errorf("it was said %d times, want once", got)
+	}
+
+	// The next start of the assistant, or an install, tries again.
+	KeepOllamaRunning(m.address, &log)
+
+	if got := noteLines(m.note, "refused"); len(got) != 2 {
+		t.Errorf("asked for at the start, it was tried %d times in all, want 2", len(got))
+	}
+}
+
+// A service file the person already had is theirs: when systemd does not
+// take the one setup writes, theirs is put back as it was.
+func TestAServiceFileThePersonHadIsPutBack(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("user services are a Linux matter")
+	}
+
+	m := aKeptMachine(t, true)
+
+	_, port, _ := net.SplitHostPort(m.hostPort)
+
+	was := usualOllamaPort
+	usualOllamaPort = port
+
+	t.Cleanup(func() { usualOllamaPort = was })
+
+	theirs := "[Unit]\nDescription=Mine\n\n[Service]\nExecStart=/opt/ollama/bin/ollama serve\nEnvironment=\"OLLAMA_KEEP_ALIVE=1h\"\n"
+
+	if err := os.MkdirAll(filepath.Dir(ollamaUnit()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(ollamaUnit(), []byte(theirs), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := startOllama(ourOllama(), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := os.ReadFile(ollamaUnit())
+	if err != nil || string(got) != theirs {
+		t.Errorf("the person's service file is %q (%v), want it as it was", got, err)
+	}
+
+	if info, err := os.Stat(ollamaUnit()); err == nil && info.Mode().Perm() != 0o600 {
+		t.Errorf("its mode is %v, want as it was", info.Mode().Perm())
+	}
+}
+
+// What a run that was cut short left beside the Windows folder is cleared
+// by the next install, and an Ollama it had moved aside is put back first.
+func TestAnInstallCutShortOnWindowsIsMended(t *testing.T) {
+	root := t.TempDir()
+	parent := filepath.Join(root, "pn-scripts-assistant")
+	folder := filepath.Join(parent, "ollama")
+
+	aside := filepath.Join(parent, "ollama.old-1234")
+	half := filepath.Join(parent, "ollama.new-5678")
+
+	for dir, body := range map[string]string{aside: "the one before", half: "half"} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(filepath.Join(dir, "ollama.exe"), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	archive := filepath.Join(root, "release.zip")
+
+	// An archive that is refused: the mending must not depend on a good one.
+	if err := os.WriteFile(archive, aZip(t, []zipped{{"bin/ollama.exe", []byte("x")}}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := placeOllamaFolder(archive, folder, "ollama.exe", io.Discard); err == nil {
+		t.Fatal("an archive without the program was put in place")
+	}
+
+	if body, _ := os.ReadFile(filepath.Join(folder, "ollama.exe")); string(body) != "the one before" {
+		t.Errorf("the Ollama that was moved aside was not put back: %q", body)
+	}
+
+	if left, _ := filepath.Glob(folder + ".*"); len(left) > 0 {
+		t.Errorf("left beside the folder: %v", left)
+	}
+
+	// And a good archive then replaces it.
+	if err := os.WriteFile(archive, aZip(t, []zipped{{"ollama.exe", []byte("new")}}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := placeOllamaFolder(archive, folder, "ollama.exe", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	if body, _ := os.ReadFile(filepath.Join(folder, "ollama.exe")); string(body) != "new" {
+		t.Errorf("the program is %q, want the new one", body)
+	}
+}

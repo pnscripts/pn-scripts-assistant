@@ -16,7 +16,7 @@ func prepare(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }
 
-func hold(*exec.Cmd) holder { return nil }
+func hold(*exec.Cmd) (holder, error) { return nil, nil }
 
 func ask(cmd *exec.Cmd, _ holder) {
 	if cmd.Process != nil {

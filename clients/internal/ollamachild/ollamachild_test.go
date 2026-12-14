@@ -509,3 +509,165 @@ func TestAnOllamaItStartedDoesNotOutliveAnAssistantThatWasKilled(t *testing.T) {
 		}
 	}
 }
+
+/*
+ * Asked to start while it is between two starts of its own child (the child
+ * died a moment ago and is about to be started again), the keeper answers at
+ * once: it is being kept. It used to wait there for the child's whole life,
+ * and then start a new one after it had been told to stop.
+ */
+func TestAskedWhileTheChildIsBeingStartedAgainItDoesNotWaitOrOutliveAStop(t *testing.T) {
+	note, address := aNote(t), anAddress(t)
+
+	k := aKeeper(t)
+	k.Again = 3 * time.Second
+
+	if started, err := k.Start(standIn, address); err != nil || !started {
+		t.Fatalf("started %v, %v", started, err)
+	}
+
+	process, _ := os.FindProcess(pidOf(t, note, "pid", 0))
+	if err := process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+
+	eventually(t, "the child is gone and not yet started again", 2*time.Second, func() bool { return !k.Ours() })
+
+	answered := make(chan bool, 1)
+
+	go func() {
+		started, _ := k.Start(standIn, address)
+		answered <- started
+	}()
+
+	select {
+	case started := <-answered:
+		if !started {
+			t.Error("between two starts of its own child it says the Ollama is not its own")
+		}
+	case <-time.After(1500 * time.Millisecond):
+		t.Error("a start asked for between two starts of the child waits")
+	}
+
+	k.Stop()
+
+	// Past the moment the child would have been started again.
+	time.Sleep(4 * time.Second)
+
+	if got := noted(note, "pid"); len(got) != 1 {
+		t.Errorf("after the stop a child was started again: %d starts", len(got))
+	}
+
+	if Answering(address) || k.Ours() {
+		t.Error("something of the keeper's answers after it was stopped")
+	}
+}
+
+/*
+ * The server is killed while a runner it started still holds its output
+ * open (Ollama's runners write where the server writes). The keeper must
+ * see the death all the same, end the runner and start the server again;
+ * it used to wait for the runner, with no Ollama, for as long as that lived.
+ */
+func TestTheServerDyingIsSeenWhileItsRunnerHoldsTheOutput(t *testing.T) {
+	note, address := aNote(t), anAddress(t)
+	t.Setenv("STANDIN_RUNNER", "inherit")
+
+	k := aKeeper(t)
+	k.OutputWait = 500 * time.Millisecond
+
+	if started, err := k.Start(standIn, address); err != nil || !started {
+		t.Fatalf("started %v, %v", started, err)
+	}
+
+	eventually(t, "the runner was noted", 5*time.Second, func() bool { return len(noted(note, "runner")) == 1 })
+
+	server, runner := pidOf(t, note, "pid", 0), pidOf(t, note, "runner", 0)
+
+	process, _ := os.FindProcess(server)
+	if err := process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+
+	eventually(t, "the server is started again", 15*time.Second, func() bool {
+		return len(noted(note, "serving")) == 2 && Answering(address)
+	})
+
+	if alive(runner) {
+		t.Error("the runner of the server that died is still running")
+	}
+}
+
+// A program that does not run here is remembered as that, so that whoever
+// looks again later does not start it for ever.
+func TestAProgramThatDoesNotRunIsRemembered(t *testing.T) {
+	note, address := aNote(t), anAddress(t)
+
+	k := aKeeper(t)
+
+	if k.GaveUp() {
+		t.Fatal("a new keeper says it gave up")
+	}
+
+	hostPort, _ := HostPort(address)
+
+	squatter, err := net.Listen("tcp", hostPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if started, err := k.Start(standIn, address); started || err == nil {
+		t.Fatalf("started %v, %v against a taken address", started, err)
+	}
+
+	if !k.GaveUp() {
+		t.Error("a start that failed is not remembered")
+	}
+
+	// Asked for by name again (an install, the next start of the
+	// assistant), it is tried again, and a start that works forgets.
+	squatter.Close()
+
+	if started, err := k.Start(standIn, address); err != nil || !started {
+		t.Fatalf("started %v, %v", started, err)
+	}
+
+	if k.GaveUp() {
+		t.Error("it still says it gave up while its child runs")
+	}
+
+	_ = note
+}
+
+// Nothing that looks like a key, a token or a password goes to the child,
+// whatever it is called.
+func TestNoKeyOfAnyNameGoesToTheChild(t *testing.T) {
+	note, address := aNote(t), anAddress(t)
+
+	for _, name := range []string{"BRAVE_SEARCH_KEY", "GITHUB_TOKEN", "SOME_SECRET", "SMTP_PASSWD", "MY_PASSWORD", "AWS_SECRET_ACCESS_KEY", "X_CREDENTIALS"} {
+		t.Setenv(name, "not-for-ollama")
+	}
+
+	// Ollama's own settings are its own, whatever they are called.
+	t.Setenv("OLLAMA_KEEP_ALIVE", "5m")
+
+	k := aKeeper(t)
+
+	if started, err := k.Start(standIn, address); err != nil || !started {
+		t.Fatalf("started %v, %v", started, err)
+	}
+
+	env := strings.Join(noted(note, "env"), "\n")
+
+	if strings.Contains(env, "not-for-ollama") {
+		for _, line := range noted(note, "env") {
+			if strings.Contains(line, "not-for-ollama") {
+				t.Errorf("the child was given %s", line)
+			}
+		}
+	}
+
+	if !strings.Contains(env, "OLLAMA_KEEP_ALIVE=5m") {
+		t.Error("the child was not given Ollama's own setting")
+	}
+}

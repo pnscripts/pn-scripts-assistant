@@ -93,3 +93,71 @@ func TestWithNothingLocalAnAgentElsewhereIsStillNotChosen(t *testing.T) {
 		t.Fatalf("it chose %+v although privacy keeps work here", d.Primary)
 	}
 }
+
+type countedExecutor struct{ runs *int }
+
+func (countedExecutor) ID() string { return "claude-code" }
+
+func (e countedExecutor) Run(context.Context, Job) Outcome {
+	*e.runs++
+
+	return Outcome{OK: true, Said: "done"}
+}
+
+/*
+ * Choosing and running are two moments. An agent elsewhere chosen while
+ * privacy was open (the first choice of a task, a fallback kept for later,
+ * a session on the Code page) is asked again at the moment it would be
+ * handed the work, and is handed nothing once work may not leave.
+ */
+func TestAnAgentElsewhereChosenEarlierIsNotRunOnceWorkMayNotLeave(t *testing.T) {
+	open, runs := true, 0
+
+	o := New(Sources{Elsewhere: func() bool { return open }})
+	o.Executors = map[string]Executor{"claude-code": countedExecutor{&runs}, "here": countedExecutor{&runs}}
+
+	elsewhere := Resource{ID: "claude-code", Kind: Agent, Title: "Claude Code", State: Available}
+
+	ex, ok := o.ExecutorFor(elsewhere)
+	if !ok {
+		t.Fatal("no executor")
+	}
+
+	if out := ex.Run(context.Background(), Job{}); !out.OK || runs != 1 {
+		t.Fatalf("open: %+v after %d runs", out, runs)
+	}
+
+	open = false
+
+	out := ex.Run(context.Background(), Job{})
+
+	if runs != 1 {
+		t.Errorf("the agent was run %d times, want once: it was handed work after privacy closed", runs)
+	}
+
+	if out.OK || out.Failure == "" || !strings.Contains(out.Detail, "privacy") {
+		t.Errorf("the refusal is %+v, want a failure that says privacy", out)
+	}
+
+	// One taken while closed refuses as well, and runs once opened.
+	ex, _ = o.ExecutorFor(elsewhere)
+
+	if out := ex.Run(context.Background(), Job{}); out.OK || runs != 1 {
+		t.Errorf("taken while closed it ran: %+v", out)
+	}
+
+	open = true
+
+	if out := ex.Run(context.Background(), Job{}); !out.OK || runs != 2 {
+		t.Errorf("opened again: %+v after %d runs", out, runs)
+	}
+
+	// An agent that answers on this computer is not held.
+	open = false
+
+	here, _ := o.ExecutorFor(Resource{ID: "here", Kind: Agent, Local: true, State: Available})
+
+	if out := here.Run(context.Background(), Job{}); !out.OK || runs != 3 {
+		t.Errorf("an agent on this computer was held: %+v", out)
+	}
+}

@@ -19,7 +19,7 @@ func prepare(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGTERM}
 }
 
-func hold(*exec.Cmd) holder { return nil }
+func hold(*exec.Cmd) (holder, error) { return nil, nil }
 
 // ask asks the child, and what it started, to end.
 func ask(cmd *exec.Cmd, _ holder) {

@@ -23,7 +23,9 @@ whenever something visible changed.
   nothing, and *Ask Claude* is refused, because each sends what it reads to
   its own service; before, work could reach them whatever privacy said. A
   key for a paid service typed in while privacy is private is kept and not
-  used, and setup says so.
+  used, and setup says so. Closing privacy also holds work that was already
+  waiting: a task on the Code page keeps what it has done and is handed
+  nothing more.
   On Linux setup no longer asks for the administrator password to install
   Ollama: the archive is unpacked by the program itself (it needed the
   `zstd` package before). The parts that still need the password are all

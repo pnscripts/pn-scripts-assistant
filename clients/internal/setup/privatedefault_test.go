@@ -2,6 +2,7 @@ package setup
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -176,5 +177,53 @@ func TestAPartThatNeedsThePasswordSaysSoOnItsCard(t *testing.T) {
 		if !strings.Contains(setupPage, want) {
 			t.Errorf("the page does not have %q", want)
 		}
+	}
+}
+
+/*
+ * Where the older file could not be weighed in place (its folder does not
+ * let a new file be made beside it) setup still writes into the file
+ * itself. It then wrote the mark of a new file without the meaning of the
+ * old one, and an open brain became a private one.
+ */
+func TestSetupWritesWhatAnOlderFileMeantWhenTheUpgradeCouldNot(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root writes into any folder")
+	}
+
+	noPrivacySet(t)
+
+	server, envPath := startServer(t)
+
+	old := config.OpenedKey + "=1\n" + config.FreedomChosenKey + "=0\nBRAIN_NAME=Ada\n"
+	if err := os.WriteFile(envPath, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := filepath.Dir(envPath)
+
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+
+	if got := postJSON(t, server.URL()+"/freedom", `{"level":"ask"}`); got["ok"] != true {
+		t.Fatalf("freedom was not saved: %v", got)
+	}
+
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, _ := os.ReadFile(envPath)
+
+	cfg, err := config.LoadFrom(envPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if cfg.Privacy != "open" || !cfg.ProfileToHosted {
+		t.Errorf("the older brain reads as %q, %v; it was open, true. The file:\n%s", cfg.Privacy, cfg.ProfileToHosted, raw)
 	}
 }

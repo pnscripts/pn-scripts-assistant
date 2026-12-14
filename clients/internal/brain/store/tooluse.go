@@ -160,6 +160,17 @@ func (d *DB) ChoreDone(chore string) (bool, error) {
 	return done > 0, nil
 }
 
+// AnyChore is whether any one-time step has ever been done on this brain.
+func (d *DB) AnyChore() (bool, error) {
+	var done int
+
+	if err := d.sql().QueryRow(`SELECT COUNT(*) FROM chores`).Scan(&done); err != nil {
+		return false, fmt.Errorf("asking whether anything was done once: %w", err)
+	}
+
+	return done > 0, nil
+}
+
 // MarkChore writes down that a one-time step is done. Doing it twice is
 // not an error.
 func (d *DB) MarkChore(chore string) error {

@@ -44,20 +44,39 @@ and should get it without typing an administrator password.
    - a new file, and every file setup starts, carries the marker.
 
    Values from the environment are never written down. A read-only file is
-   read the same way in memory.
+   read the same way in memory. The opening of ADR 0007 writes this
+   release's mark in the same rewrite as its own, so a start that ends
+   between the steps cannot leave a file that looks opened by an earlier
+   release. Setup, which writes into the file itself, writes what an older
+   file meant along with the mark where `LoadFrom` could not.
+
+   Two cases have no file that can carry a mark, and the database carries
+   it instead (`noteWhenTheBrainIsFrom`, one-time marks in `chores`): a
+   brain from before with no settings file at all (settings in the
+   environment, or the file removed) goes on being read with open, the
+   default it always had; and a file from before ADR 0007 that nothing
+   could write to is read as open only where the database shows that a
+   release which opened settings up had run the brain. A brain made by this
+   release is marked as that when its database is made.
 
 4. **A private brain reaches no hosted model by any road.** Reading every
    use of the setting found three roads the mode did not close, all now
    closed and tested: work the conductor hands to Claude Code, Codex or
    Cursor's agent (`orchestrator.heldHere`), the tools `ask_coding_agent`
    and `ask_claude` (hidden and refused), and the Code page's *Give to
-   another agent*. They need `open`; `research` refuses them too.
+   another agent*. They need `open`; `research` refuses them too. Each road
+   is asked again at the moment it is taken, not only when it is chosen: an
+   agent elsewhere is handed nothing once work may not leave
+   (`Orchestrator.ExecutorFor`), a session on the Code page asks the router
+   for its provider at every turn, and a fix of waiting work is refused. A
+   reply a hosted model is already writing is not cut off.
 
 5. **A key for a paid service does not open anything.** With a key typed in
    and privacy private, the key is kept and not used: setup says so in
    words and does not count it as a model to think with. Widening privacy
    stays the window's own switch (`fromTheWindowOnly`, `onThisComputerOnly`,
-   unchanged).
+   unchanged); setup asks the same question while it is open, and the
+   settings file and the environment say it as they say every setting.
 
 6. **No root between the download and the first answer.** The Ollama
    release is a tar compressed with zstd. It was handed to `unzstd`, and
@@ -102,7 +121,13 @@ and should get it without typing an administrator password.
    with the person's own models folder and none of the assistant's keys in
    its environment, restarts it if it dies (not when another Ollama has
    taken the address, and not more than five times in ten minutes), and
-   stops it when it stops. A killed assistant takes it along (a parent-death
+   stops it when it stops. A start that failed, or a child that died too
+   often, is remembered: the look every twenty seconds does not try it
+   again, and the next opening of the assistant or an install does. While
+   an install or a removal changes Ollama's files the look starts nothing.
+   The child's environment carries nothing named like a key, a token or a
+   password, whatever it is for. On Windows a child that cannot be put in
+   its job object is not run. A killed assistant takes it along (a parent-death
    signal on Linux, a job object on Windows). The folder setup installs into
    is added, last, to the program's own PATH, so the next step (`ollama
    pull`) finds it on an account whose desktop does not have `~/.local/bin`.

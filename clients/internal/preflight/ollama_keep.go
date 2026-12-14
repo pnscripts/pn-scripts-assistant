@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pn-scripts-assistant/internal/ollamachild"
@@ -67,6 +68,20 @@ func keepOllama(address string, w io.Writer, starting bool) {
 		return
 	}
 
+	if !starting {
+		// Its files are being changed by an install or a removal, which
+		// starts it itself when it is whole.
+		if changing.Load() > 0 {
+			return
+		}
+
+		// It was tried and does not run here. Said once; the next start
+		// of the assistant, or an install, tries again.
+		if ollamachild.Default.GaveUp() {
+			return
+		}
+	}
+
 	hostPort, here := ollamachild.HostPort(address)
 	if !here {
 		return
@@ -81,7 +96,7 @@ func keepOllama(address string, w io.Writer, starting bool) {
 		return
 	}
 
-	if keptBySystemd(hostPort) {
+	if keptBySystemd(hostPort, !starting) {
 		if !starting {
 			return
 		}
@@ -117,9 +132,15 @@ func keepOllama(address string, w io.Writer, starting bool) {
 	}
 }
 
-// keptBySystemd is whether the person's systemd has the service setup
-// wrote, enabled, for this address.
-func keptBySystemd(hostPort string) bool {
+/*
+ * keptBySystemd is whether the person's systemd has the service setup
+ * wrote, enabled, for this address.
+ *
+ * remembered is for the watch: while a service stays stopped it would
+ * otherwise run systemctl every twenty seconds to hear the same answer, so
+ * a yes is kept for ten minutes. The start of the assistant always asks.
+ */
+func keptBySystemd(hostPort string, remembered bool) bool {
 	if runtime.GOOS != "linux" || !usualOllamaAddress(hostPort) {
 		return false
 	}
@@ -133,10 +154,24 @@ func keptBySystemd(hostPort string) bool {
 		return false
 	}
 
-	_, err := userService("is-enabled", "ollama.service")
+	if remembered && time.Since(systemdSaidYes) < 10*time.Minute {
+		return true
+	}
 
-	return err == nil
+	if _, err := userService("is-enabled", "ollama.service"); err != nil {
+		systemdSaidYes = time.Time{}
+
+		return false
+	}
+
+	systemdSaidYes = time.Now()
+
+	return true
 }
+
+// systemdSaidYes is when is-enabled last said yes (read and written under
+// the keeping lock).
+var systemdSaidYes time.Time
 
 // usualOllamaAddress is the address the service setup writes listens on.
 func usualOllamaAddress(hostPort string) bool {
@@ -151,7 +186,8 @@ var usualOllamaPort = "11434"
 
 // watchEvery is how often the watch looks. A stat of one file when there
 // is no Ollama of the assistant's own, nothing at all while its own child
-// runs, one request to this computer otherwise.
+// runs, one request to this computer otherwise (and, where a service of
+// the person's is enabled and stopped, one systemctl every ten minutes).
 var watchEvery = 20 * time.Second
 
 /*
@@ -181,3 +217,19 @@ func WatchOllama(ctx context.Context, address func() string, w io.Writer) {
 // StopOllama stops the Ollama the assistant started itself, if it did.
 // One that was already running, or that systemd keeps, is not touched.
 func StopOllama() { ollamachild.Default.Stop() }
+
+/*
+ * whileChanged is taken by an install or a removal of Ollama for as long as
+ * its files are being changed; the returned func gives it back. The watch
+ * starts nothing meanwhile: twenty seconds into an install it found the
+ * program half-unpacked and started it.
+ */
+func whileChanged() func() {
+	changing.Add(1)
+
+	var once sync.Once
+
+	return func() { once.Do(func() { changing.Add(-1) }) }
+}
+
+var changing atomic.Int32

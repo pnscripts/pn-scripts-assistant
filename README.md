@@ -217,7 +217,10 @@ A new install is private: the model runs on this computer, the web is not
 read, and your profile and memory go to no service
 ([ADR 0011](docs/decisions/0011-private-by-default.md)). Setup recommends it
 and says what each wider choice sends; opening it is one switch in Settings,
-in the assistant's own window, and nothing else can press it. An install that
+in the assistant's own window (and the same question in setup, while setup is
+open); a conversation, a paired device and a program asking through the
+assistant cannot press it. The choice is kept in the settings file, which a
+program running as you could edit, like every setting there. An install that
 was already here keeps exactly what it had: an upgrade never changes what may
 leave, in either direction. Since 1.6.0 it also asks before it acts: whatever
 you have not allowed waits for your yes, and sending, installing and deleting
@@ -229,7 +232,7 @@ Nothing is confined and everything is recorded
 |---|---|
 | `private` (default for a new install) | **nothing of yours**: local model, local embeddings, no web, no hosted model, no coding agent that sends what it reads to its own service |
 | `research` | search queries and the pages it reads; conversations and memory stay here |
-| `open` | your messages, the memory recalled for that turn and, with *Send my profile to hosted models* on, your profile go to the hosted provider you chose; Claude Code, Codex and Cursor's agent may be given work; the web may be read |
+| `open` | your messages, the memory recalled for that turn and, with the line `BRAIN_PROFILE_TO_HOSTED=1` in the settings file (there is no switch for it yet), your profile go to the hosted provider you chose; Claude Code, Codex and Cursor's agent may be given work; the web may be read |
 
 Private is about your words. What you ask it to send still goes where you
 send it (a mail goes through your mail server), and with *May look things up

@@ -125,6 +125,9 @@ func installOllama(w io.Writer) error {
 
 	// One of ours that this program keeps running itself is stopped first:
 	// its files are about to be replaced, and the new one is started below.
+	// The watch starts nothing until this is done.
+	defer whileChanged()()
+
 	ollamachild.Default.Stop()
 
 	// The archive holds bin/ and lib/ already, so nothing is stripped.
@@ -198,6 +201,11 @@ func placeOllamaFolder(archive, into, program string, w io.Writer) error {
 		return err
 	}
 
+	// The watch starts nothing while the folder is being changed.
+	defer whileChanged()()
+
+	mendOllamaFolder(into)
+
 	fresh, err := os.MkdirTemp(parent, filepath.Base(into)+".new-")
 	if err != nil {
 		return err
@@ -240,7 +248,9 @@ func placeOllamaFolder(archive, into, program string, w io.Writer) error {
 	if err := renameSoon(fresh, into); err != nil {
 		// Put back what was there.
 		if old != "" {
-			_ = os.Rename(old, into)
+			if back := renameSoon(old, into); back != nil {
+				return fmt.Errorf("could not put Ollama in place (%w), and the one that was here is now in %s: %v", err, old, back)
+			}
 		}
 
 		return fmt.Errorf("could not put Ollama in place: %w", err)
@@ -251,6 +261,39 @@ func placeOllamaFolder(archive, into, program string, w io.Writer) error {
 	}
 
 	return nil
+}
+
+/*
+ * mendOllamaFolder clears what an install that was cut short left beside
+ * the folder: a half-unpacked new one is removed, and an Ollama that had
+ * been moved aside when the run ended is put back if nothing took its
+ * place. Only folders with the names this program gives them, beside its
+ * own folder.
+ */
+func mendOllamaFolder(into string) {
+	aside, _ := filepath.Glob(into + ".old-*")
+
+	if _, err := os.Stat(into); os.IsNotExist(err) && len(aside) > 0 {
+		// The newest is the one the last run moved.
+		newest, when := "", time.Time{}
+
+		for _, dir := range aside {
+			if info, err := os.Stat(dir); err == nil && info.IsDir() && (newest == "" || info.ModTime().After(when)) {
+				newest, when = dir, info.ModTime()
+			}
+		}
+
+		if newest != "" {
+			_ = renameSoon(newest, into)
+		}
+	}
+
+	aside, _ = filepath.Glob(into + ".old-*")
+	half, _ := filepath.Glob(into + ".new-*")
+
+	for _, dir := range append(aside, half...) {
+		_ = os.RemoveAll(dir)
+	}
 }
 
 /*
@@ -321,6 +364,17 @@ func keptByUserService(binary string, w io.Writer) bool {
 		return false
 	}
 
+	// A service file already here is put back as it was if systemd does
+	// not take this one: it may be the person's own.
+	before, hadOne := []byte(nil), false
+	mode := os.FileMode(0o644)
+
+	if info, err := os.Stat(unit); err == nil && info.Mode().IsRegular() {
+		if before, err = os.ReadFile(unit); err == nil {
+			hadOne, mode = true, info.Mode().Perm()
+		}
+	}
+
 	body := "[Unit]\nDescription=Ollama\nAfter=network-online.target\n\n" +
 		"[Service]\nExecStart=" + binary + " serve\nRestart=always\n" +
 		"Environment=\"OLLAMA_MAX_LOADED_MODELS=3\"\n\n" +
@@ -343,9 +397,14 @@ func keptByUserService(binary string, w io.Writer) bool {
 			/*
 			 * No user services here. The unit that was just written is
 			 * taken away again: nothing keeps it, and left behind it would
-			 * say on a later day that systemd does.
+			 * say on a later day that systemd does. One that was here
+			 * before is put back as it was.
 			 */
 			_ = os.Remove(unit)
+
+			if hadOne {
+				_ = os.WriteFile(unit, before, mode)
+			}
 
 			if said := strings.TrimSpace(string(out)); said != "" {
 				fmt.Fprintf(w, "This computer's own services did not take it (%s).\n", firstLineOf(said))

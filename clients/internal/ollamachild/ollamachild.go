@@ -57,6 +57,11 @@ type Keeper struct {
 	// again. Zero means the usual: 30 s, 5 s, 2 s.
 	StartWait, StopWait, Again time.Duration
 
+	// OutputWait is how long the child's output is waited for after the
+	// child itself has ended (a runner it started may still hold it
+	// open). Zero means 3 s.
+	OutputWait time.Duration
+
 	mu       sync.Mutex
 	binary   string
 	address  string
@@ -69,7 +74,19 @@ type Keeper struct {
 	// ever did is a start that failed, said once, and not tried again.
 	served bool
 
+	// gaveUp: see GaveUp.
+	gaveUp bool
+
 	tail tail
+}
+
+// GaveUp is whether the last start failed, or the child died too often
+// to be started again. Asking for a start by name tries again.
+func (k *Keeper) GaveUp() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+
+	return k.gaveUp
 }
 
 func (k *Keeper) say(format string, args ...any) {
@@ -178,14 +195,43 @@ func (k *Keeper) Start(binary, address string) (started bool, err error) {
 
 	k.mu.Lock()
 
-	if k.cmd != nil {
-		k.mu.Unlock()
+	for {
+		if k.cmd != nil {
+			k.mu.Unlock()
 
-		return true, nil
-	}
+			return true, nil
+		}
 
-	// The keeping goroutine of an earlier child may still be on its way out.
-	if earlier := k.done; earlier != nil {
+		earlier := k.done
+		if earlier == nil {
+			break
+		}
+
+		select {
+		case <-earlier:
+			// The keeping of an earlier child has ended.
+			earlier = nil
+		default:
+		}
+
+		if earlier == nil {
+			break
+		}
+
+		/*
+		 * A keeper is at work with no child at this moment. Not told to
+		 * stop, it is between two starts of its own child (the child died
+		 * and is about to be started again): the Ollama is being kept, and
+		 * that is the answer. Waiting here waited for the child's whole
+		 * life, and then started another after a stop.
+		 */
+		if !k.stopping {
+			k.mu.Unlock()
+
+			return true, nil
+		}
+
+		// Told to stop and on its way out: after it, look again.
 		k.mu.Unlock()
 		<-earlier
 		k.mu.Lock()
@@ -203,7 +249,7 @@ func (k *Keeper) Start(binary, address string) (started bool, err error) {
 		return false, fmt.Errorf("there is no Ollama program at %s", binary)
 	}
 
-	k.binary, k.address, k.stopping, k.served = binary, address, false, false
+	k.binary, k.address, k.stopping, k.served, k.gaveUp = binary, address, false, false, false
 	k.done = make(chan struct{})
 
 	first := make(chan error, 1)
@@ -213,6 +259,8 @@ func (k *Keeper) Start(binary, address string) (started bool, err error) {
 	k.mu.Unlock()
 
 	if err := <-first; err != nil {
+		k.giveUp()
+
 		return false, err
 	}
 
@@ -240,6 +288,8 @@ func (k *Keeper) Start(binary, address string) (started bool, err error) {
 				return false, nil
 			}
 
+			k.giveUp()
+
 			return false, fmt.Errorf("Ollama was started and stopped again at once: %s", k.tail.String())
 		}
 
@@ -247,8 +297,15 @@ func (k *Keeper) Start(binary, address string) (started bool, err error) {
 	}
 
 	k.Stop()
+	k.giveUp()
 
 	return false, fmt.Errorf("Ollama was started but did not answer at %s in time: %s", address, k.tail.String())
+}
+
+func (k *Keeper) giveUp() {
+	k.mu.Lock()
+	k.gaveUp = true
+	k.mu.Unlock()
 }
 
 // gone is whether the keeping goroutine has ended.
@@ -308,6 +365,15 @@ func (k *Keeper) keep(hostPort string, first chan<- error, done chan struct{}) {
 		cmd.Env = childEnv(hostPort)
 		cmd.Stdin = nil
 		cmd.Stdout, cmd.Stderr = &k.tail, &k.tail
+
+		/*
+		 * The child's end is the server's end, not the end of everything
+		 * that holds its output. A runner the server started writes where
+		 * the server writes; with the server killed and a runner left, a
+		 * wait for the output to close lasted as long as the runner, with
+		 * nothing answering and nothing started again.
+		 */
+		cmd.WaitDelay = orUsual(k.OutputWait, 3*time.Second)
 		prepare(cmd)
 
 		if err := cmd.Start(); err != nil {
@@ -317,7 +383,19 @@ func (k *Keeper) keep(hostPort string, first chan<- error, done chan struct{}) {
 			return
 		}
 
-		k.held = hold(cmd)
+		held, err := hold(cmd)
+		if err != nil {
+			// Not held together, it could outlive this program: it is
+			// not run at all.
+			end(cmd, nil)
+			_ = cmd.Wait()
+			k.mu.Unlock()
+			tell(fmt.Errorf("Ollama could not be kept with the assistant, so it was not started: %w", err))
+
+			return
+		}
+
+		k.held = held
 		k.cmd = cmd
 		k.mu.Unlock()
 
@@ -362,6 +440,7 @@ func (k *Keeper) keep(hostPort string, first chan<- error, done chan struct{}) {
 
 		if recent >= 5 {
 			k.say("Ollama stopped five times in ten minutes and is not started again: %s", k.tail.String())
+			k.giveUp()
 
 			return
 		}
@@ -452,7 +531,43 @@ func childEnv(hostPort string) []string {
 		extra = append(extra, "OLLAMA_MAX_LOADED_MODELS=3")
 	}
 
-	return sandbox.Scrubbed(os.Environ(), extra...)
+	return sandbox.Scrubbed(withoutSecrets(os.Environ()), extra...)
+}
+
+/*
+ * withoutSecrets drops what is a key, a token or a password by its name,
+ * whatever service it is for. The sandbox's own list knows the usual
+ * shapes; this is wider on purpose, because nothing Ollama needs is called
+ * that, and a key of the assistant's with an unusual name (the search key)
+ * went through. Ollama's own settings stay, whatever they are called.
+ */
+func withoutSecrets(env []string) []string {
+	kept := make([]string, 0, len(env))
+
+	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		upper := strings.ToUpper(name)
+
+		if !strings.HasPrefix(upper, "OLLAMA_") {
+			secret := false
+
+			for _, mark := range []string{"KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL"} {
+				if strings.Contains(upper, mark) {
+					secret = true
+
+					break
+				}
+			}
+
+			if secret {
+				continue
+			}
+		}
+
+		kept = append(kept, kv)
+	}
+
+	return kept
 }
 
 // tail keeps the end of what the child printed, for saying why it stopped.
