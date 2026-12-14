@@ -405,20 +405,6 @@ func (d *DB) DeleteFact(id int64) error {
 	return err
 }
 
-// ReplaceEmbedding writes a new vector for a fact.
-//
-// Used when the embedding model changes. Every vector has to be replaced or
-// none of them should be: a search compares the question's vector against all
-// of them at once, and a table holding two models' output would rank by which
-// model produced each row rather than by meaning.
-func (d *DB) ReplaceEmbedding(id int64, embedding []float32) error {
-	_, err := d.sql().Exec(
-		`UPDATE knowledge_facts SET embedding = ?, dimensions = ?, updated_at = ? WHERE id = ?`,
-		d.sealBlob(EncodeVector(embedding)), len(embedding), time.Now().UTC().Format(time.RFC3339), id)
-
-	return err
-}
-
 /*
  * ForgetEverythingLearned empties the knowledge and the record of what has
  * been read, leaving the conversations alone.

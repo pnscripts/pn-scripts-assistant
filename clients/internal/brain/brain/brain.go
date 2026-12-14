@@ -319,6 +319,10 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 	// something the brain can do rather than something it agrees to.
 	look := appearance.Open(root)
 
+	// The memory is asked with the model that made it, whatever the
+	// settings have come to name (memoryembedder.go).
+	cfg.EmbedModel = memoryModel(db, cfg.EmbedModel, logger)
+
 	ollama := llm.NewOllama(cfg.OllamaURL, cfg.OllamaModel, cfg.EmbedModel)
 
 	providers := providersFor(cfg, ollama)
@@ -1334,6 +1338,7 @@ func (b *Brain) modelRoles() llm.Sizes {
 		 */
 		power := b.powerSeen(ctx, client)
 		workOrder, talkOrder, reasonOrder := llm.ForMachine(string(power.Tier()))
+		workOrder = orderFor(config.Born(b.Root), power, workOrder)
 
 		b.mu.Lock()
 		b.tier = string(power.Tier())
@@ -1823,11 +1828,78 @@ func (b *Brain) Stop() {
 	b.StopMCPImports()
 }
 
-// SystemPrompt is who this assistant is.
+// SystemPrompt is who this assistant is, and what stands on its machine now.
 //
 // One definition, used by every client, so the personality does not drift
-// between the window, the command line and anything added later.
+// between the window, the command line and anything added later. This is the
+// whole of it, as the record of a conversation keeps it: the part that does
+// not change first, then, from the line ThingsNow on, what can change from
+// one question to the next. A turn is sent the two apart (personaFor,
+// nowFor), so the model's server does not read the first part again.
 func (b *Brain) SystemPrompt() string {
+	persona := b.steadyPersona()
+
+	if now := b.whatStandsNow(); now != "" {
+		return persona + "\n\n" + now
+	}
+
+	return persona
+}
+
+/*
+ * ThingsNow opens the part of the persona that can change between two
+ * questions: where things are, what is on the machine, how much is
+ * remembered.
+ *
+ * Everything before it is the same for every turn of a conversation, and
+ * that is the point of the order (1.6.0, docs/decisions/0012). A model's
+ * server keeps what it has read and reads again only from the first
+ * character that differs. The counts used to stand in the middle of the
+ * persona, so each fact learned made everything behind them be read again,
+ * on a processor that reads a few dozen tokens a second.
+ */
+const ThingsNow = "As things stand right now:"
+
+// whatStandsNow is the part of the persona that can change between two
+// questions, under its line; empty when there is nothing to say.
+func (b *Brain) whatStandsNow() string {
+	var parts []string
+
+	if where := strings.TrimSpace(b.whereThingsAre() + b.whatIsHere()); where != "" {
+		parts = append(parts, where)
+	}
+
+	if remembered := b.whatIsRemembered(); remembered != "" {
+		parts = append(parts, remembered)
+	}
+
+	if len(parts) == 0 {
+		return ""
+	}
+
+	return ThingsNow + "\n\n" + strings.Join(parts, "\n\n")
+}
+
+/*
+ * nowFor is what a turn is told about the present, beside its question.
+ *
+ * A typed turn is handed what stands now; a spoken one never carried it
+ * and still does not, because there every token of prompt is silence
+ * before the answer.
+ */
+func (b *Brain) nowFor(spoken bool) string {
+	if spoken {
+		return ""
+	}
+
+	return b.whatStandsNow()
+}
+
+// steadyPersona is the part of the persona that is the same for every turn
+// of a conversation: who the assistant is and how it behaves. What its user
+// can change (the name, how much it asks) is in it, read fresh each turn;
+// what changes by itself is not.
+func (b *Brain) steadyPersona() string {
 	name := b.Cfg.Name
 	if name == "" {
 		name = config.DefaultName
@@ -1924,18 +1996,19 @@ have not been given anything to recall, that means nothing was relevant
 to this question — not that there is nothing. Call what_you_know and
 say what is actually there.
 
-%s
-
-%s
-
 Never call a tool with an example path. "/absolute/path/to/your/projects"
 and the like are placeholders out of documentation, not places, and
 passing one to a tool produces a confident failure about a directory
 nobody has. If you do not know where something is, list one of the places
-above and look. Asking which folder is fair when looking has not settled
-it; inventing the folder is not.`,
-		name, owner, b.howItActs(owner), owner, owner, owner, owner, owner,
-		b.whereThingsAre()+b.whatIsHere(), b.whatIsRemembered()) + b.acquaintance()
+you are told of under "Where things are on this machine" and look. Asking
+which folder is fair when looking has not settled it; inventing the folder
+is not.
+
+With each question you are told how things stand right now: where things
+are on this machine, what is installed on it, and how much you remember.
+That note is the program's own reading, taken for this question, and it
+is newer than anything said earlier in the conversation.`,
+		name, owner, b.howItActs(owner), owner, owner, owner, owner, owner) + b.acquaintance()
 }
 
 // acquaintance is the first-meeting note while there is somebody to get to
@@ -2158,7 +2231,9 @@ func (b *Brain) whereThingsAre() string {
  * on this machine is given it in every mode, because nothing leaves.
  */
 func (b *Brain) personaFor(provider string, spoken bool) string {
-	persona := b.SystemPrompt()
+	// The part that is the same for every turn of a conversation. What
+	// stands on the machine now goes with the question (nowFor).
+	persona := b.steadyPersona()
 
 	most, rulesMost := 0, RulesInPrompt
 
@@ -2517,7 +2592,11 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 		warm := context.WithoutCancel(ctx)
 
 		go func() {
-			if err := b.ollama.Warm(warm); err != nil {
+			// The model that answers turns, which is the one the settings
+			// name only where somebody chose it: loading the settings' own
+			// beside the one that answers was memory and processor taken
+			// from the turn it was meant to help.
+			if err := b.ollama.WarmModel(warm, b.modelRoles().Work); err != nil {
 				b.Log.Debug("could not warm the chat model", "error", err)
 			}
 		}()
@@ -2738,6 +2817,23 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	}
 
 	ctx = cite.With(ctx, ledger)
+
+	/*
+	 * What stands now leads the note, and what was recalled follows it.
+	 *
+	 * The machine and the counts used to be in the persona, where a change
+	 * in either made the model's server read everything behind them again.
+	 * Here they are behind everything that stays the same: the persona, the
+	 * rules, the profile and the conversation so far (1.6.0,
+	 * docs/decisions/0012).
+	 */
+	if now := b.nowFor(req.Spoken); now != "" {
+		if preamble != "" {
+			preamble = now + "\n\n" + preamble
+		} else {
+			preamble = now
+		}
+	}
 
 	if preamble != "" {
 		// Placed immediately before the newest user message, so it reads as
@@ -3055,58 +3151,99 @@ func (b *Brain) ReEmbed(ctx context.Context, model string, note func(done, total
 		return 0, fmt.Errorf("there is no local provider to embed with")
 	}
 
-	facts, err := b.DB.AllFacts()
-	if err != nil {
-		return 0, err
+	/*
+	 * Asked through an embedder of its own, so the brain goes on asking
+	 * its memory with the old model until every new vector is in the
+	 * store: a question in the middle of this is still compared with
+	 * vectors of the model that embedded it.
+	 */
+	embedder := &llm.Ollama{
+		BaseURL: b.ollama.BaseURL, EmbedName: model,
+		KeepAlive: b.ollama.KeepAlive, HTTPClient: b.ollama.HTTPClient,
 	}
 
-	previous := b.ollama.EmbedName
-	b.ollama.EmbedName = model
+	vectors := map[int64][]float32{}
 
-	embedder, err := b.Router.Embedder()
-	if err != nil {
-		b.ollama.EmbedName = previous
+	/*
+	 * Every fact that carries a vector, the retired and the replaced too:
+	 * one of those can be restored, and would come back with a vector of
+	 * the old model. Something learned while this runs is not on the list
+	 * it began with, so the store refuses a change that leaves a vector
+	 * out, and the list is read again for what is new. A memory that keeps
+	 * growing faster than it can be embedded is given up on, unchanged.
+	 */
+	const rounds = 4
 
-		return 0, err
-	}
-
-	for i, fact := range facts {
-		if err := ctx.Err(); err != nil {
-			b.ollama.EmbedName = previous
-
-			return i, err
-		}
-
-		if note != nil {
-			note(i+1, len(facts))
-		}
-
-		vector, err := embedder.Embed(ctx, fact.Content)
+	for round := 1; ; round++ {
+		facts, err := b.DB.FactsWithVectors()
 		if err != nil {
-			b.ollama.EmbedName = previous
-
-			return i, fmt.Errorf("re-embedding stopped at %d of %d: %w", i+1, len(facts), err)
+			return 0, err
 		}
 
-		if err := b.DB.ReplaceEmbedding(fact.ID, vector); err != nil {
-			b.ollama.EmbedName = previous
+		listed := make(map[int64]bool, len(facts))
 
-			return i, err
+		for i, fact := range facts {
+			listed[fact.ID] = true
+
+			if _, done := vectors[fact.ID]; done {
+				continue
+			}
+
+			if err := ctx.Err(); err != nil {
+				return 0, err
+			}
+
+			if note != nil {
+				note(i+1, len(facts))
+			}
+
+			vector, err := embedder.Embed(ctx, fact.Content)
+			if err != nil {
+				return 0, fmt.Errorf("re-embedding stopped at %d of %d, and nothing was changed: %w", i+1, len(facts), err)
+			}
+
+			vectors[fact.ID] = vector
+		}
+
+		// A fact deleted meanwhile is not handed over.
+		for id := range vectors {
+			if !listed[id] {
+				delete(vectors, id)
+			}
+		}
+
+		// Every vector and the name of the model that made them, together
+		// or not at all (1.6.0: one at a time, a failure half way left a
+		// memory made by two models).
+		err = b.DB.ReplaceEmbeddings(model, vectors)
+		if err == nil {
+			break
+		}
+
+		if !errors.Is(err, store.ErrMemoryChanged) || round == rounds {
+			return 0, fmt.Errorf("re-embedding changed nothing: %w", err)
 		}
 	}
+
+	count := len(vectors)
 
 	/*
 	 * Written down as well (1.6.0): before, only the next save of some other
 	 * setting wrote it, so a restart before one came back on the old model
-	 * with every memory embedded by the new one.
+	 * with every memory embedded by the new one. The store names the model
+	 * too now, and is the one believed at the next start.
 	 */
+	b.mu.Lock()
+	b.ollama.EmbedName = model
+	b.mu.Unlock()
+
 	if _, err := b.ChangeConfigForThisRun(func(cfg *config.Config) { cfg.EmbedModel = model }); err != nil {
 		b.Log.Warn("memories re-indexed and in use, but the model could not be written down", "model", model, "error", err)
 	}
 
-	b.Log.Info("memories re-indexed", "model", model, "facts", len(facts))
+	b.Log.Info("memories re-indexed", "model", model, "facts", count)
 
-	return len(facts), nil
+	return count, nil
 }
 
 /*

@@ -18,6 +18,7 @@ import (
 	"pn-scripts-assistant/internal/brain/profiles"
 	"pn-scripts-assistant/internal/brain/quiethours"
 	"pn-scripts-assistant/internal/brain/vault"
+	"pn-scripts-assistant/internal/modeldefaults"
 	"reflect"
 	"sort"
 	"strconv"
@@ -803,7 +804,10 @@ func Default() Config {
 		 */
 		Voice: "robot",
 
-		OllamaModel: "qwen2.5-coder:7b",
+		// The models of a new brain come from one table (modeldefaults),
+		// which setup and the running program read too. A brain from
+		// before keeps its own: see modelsOfBefore.
+		OllamaModel: modeldefaults.Unknown().Chat,
 		ModelChosen: false,
 		AutoModel:   true,
 		CiteSources: true,
@@ -813,7 +817,7 @@ func Default() Config {
 		// installed on minutes ago, has helped itself to something nobody
 		// offered it. Setup asks, and the switch is in the panel.
 		AlwaysListen:    false,
-		EmbedModel:      "nomic-embed-text",
+		EmbedModel:      modeldefaults.Unknown().Embedder,
 		AnthropicModel:  "",
 		OpenAIKey:       "",
 		OpenAIModel:     "",
@@ -1181,6 +1185,8 @@ func LoadFrom(path string) (Config, error) {
 	}
 
 	assign(&cfg.EmbedModel, "EMBEDDING_MODEL")
+
+	modelsOfBefore(&cfg, filepath.Dir(path), lookup)
 	assign(&cfg.AnthropicKey, "ANTHROPIC_API_KEY")
 	assign(&cfg.AnthropicModel, "ANTHROPIC_MODEL")
 	// From the file only: neither the mark nor the key it marks is taken
@@ -1930,6 +1936,38 @@ const openedComment = "# Opened up on upgrade: everything is allowed and still r
  */
 func openUp(path string) error {
 	return rewriteLines(path, openedValues, openedComment)
+}
+
+// ChatModelBefore16 and EmbedModelBefore16 are the models every release
+// before 1.6 read where the settings named none.
+const (
+	ChatModelBefore16  = modeldefaults.ChatBefore16
+	EmbedModelBefore16 = modeldefaults.EmbedderBefore16
+)
+
+/*
+ * modelsOfBefore keeps the models of a brain that was here before 1.6
+ * where neither its settings file nor the environment names one.
+ *
+ * Such a brain read the defaults of then at every start, its memory was
+ * embedded by the memory model of then, and that model is the one
+ * installed. Read with the defaults of now it would ask its memory with a
+ * model that did not make it and start a download nobody asked for
+ * (docs/decisions/0012). Nothing is written here: the next save writes
+ * the names down, and until then every start reads them the same way.
+ */
+func modelsOfBefore(cfg *Config, root string, lookup func(string) (string, bool)) {
+	if Born(root) == BornNew {
+		return
+	}
+
+	if v, _ := lookup("OLLAMA_DEFAULT_MODEL"); v == "" {
+		cfg.OllamaModel = ChatModelBefore16
+	}
+
+	if v, _ := lookup("EMBEDDING_MODEL"); v == "" {
+		cfg.EmbedModel = EmbedModelBefore16
+	}
 }
 
 /*

@@ -120,6 +120,33 @@ type Response struct {
 	 * was continuing from the fifth.
 	 */
 	CutOff bool
+
+	// Reading is what the model's server says the call cost; zero where the
+	// provider does not say.
+	Reading Reading
+}
+
+/*
+ * Reading is what a call cost, as the model's own server counted it.
+ *
+ * Kept apart from Elapsed because a stopwatch cannot tell reading the prompt
+ * from writing the answer, and they are helped by different things: a prompt
+ * that starts the same way as the one before is mostly not read again, which
+ * shows here as few PromptTokens and a short PromptTime, and nowhere else.
+ */
+type Reading struct {
+	// PromptTokens is how much of the prompt was read for this call, and
+	// PromptTime how long that took.
+	PromptTokens int
+	PromptTime   time.Duration
+
+	// AnswerTokens is how much was written, and AnswerTime how long it took.
+	AnswerTokens int
+	AnswerTime   time.Duration
+
+	// LoadTime is how long the model took to come into memory, when it had
+	// to.
+	LoadTime time.Duration
 }
 
 // Provider is a language model that can be asked for a reply.

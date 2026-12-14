@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"pn-scripts-assistant/internal/modeldefaults"
 )
 
 // requirements is the full list of what PN Scripts Assistant needs, in the order a person
@@ -123,21 +125,40 @@ func Requirements() []Requirement {
 			OnlyForLocalBrain: true,
 			Why:               "turns memories into vectors so they can be recalled by meaning",
 			Consequence:       "the brain cannot learn or recall anything",
-			Size:              "274MB",
+			Size:              defaultMemoryModelSize(),
+
+			/*
+			 * Satisfied by any embedding model, like the chat model above
+			 * by any chat model: a brain from before 1.6 remembers with
+			 * the model it was set up with, and asking for the new default
+			 * by name would send it back to setup for a download it does
+			 * not need.
+			 */
 			Check: func() (State, string) {
 				if !ollamaHere() {
 					return Unknown, "needs Ollama first"
 				}
 
-				if !ollamaHasModel("nomic-embed-text") {
-					return Missing, ""
+				if found := anEmbeddingModelHere(); found != "" {
+					return OK, found
 				}
 
-				return OK, "nomic-embed-text"
+				return Missing, ""
 			},
-			Where:      func() string { return ollamaModelDir() },
-			InstallCmd: func() []string { return []string{"ollama", "pull", "nomic-embed-text"} },
-			RemoveFunc: removeOllamaModel("nomic-embed-text"),
+			Where: func() string { return ollamaModelDir() },
+
+			// The one it installs is the default for this machine, from
+			// the same table as the chat model (modeldefaults).
+			InstallCmd: func() []string {
+				model, _ := RecommendMemoryModel(DetectHardware())
+
+				return []string{"ollama", "pull", model}
+			},
+			RemoveFunc: func(w io.Writer) error {
+				model, _ := RecommendMemoryModel(DetectHardware())
+
+				return removeOllamaModel(model)(w)
+			},
 		},
 	}
 
@@ -598,7 +619,7 @@ func aChatModelHere() string {
 	for _, name := range installedModels() {
 		// An embedding model cannot hold a conversation, and counting one
 		// would report a machine as ready to talk when it is not.
-		if strings.Contains(name, "embed") {
+		if modeldefaults.Embeds(name) {
 			continue
 		}
 
@@ -637,6 +658,37 @@ func installedModels() []string {
 	}
 
 	return names
+}
+
+// anEmbeddingModelHere is an installed model that turns text into vectors,
+// the default for this machine first when it is among them.
+func anEmbeddingModelHere() string {
+	wanted, _ := RecommendMemoryModel(DetectHardware())
+	found := ""
+
+	for _, name := range installedModels() {
+		if !modeldefaults.Embeds(name) {
+			continue
+		}
+
+		if name == wanted || strings.TrimSuffix(name, ":latest") == wanted {
+			return name
+		}
+
+		if found == "" {
+			found = name
+		}
+	}
+
+	return found
+}
+
+// defaultMemoryModelSize is what the memory model chosen for this machine
+// costs to download.
+func defaultMemoryModelSize() string {
+	_, size := RecommendMemoryModel(DetectHardware())
+
+	return strings.TrimPrefix(size, "~")
 }
 
 // defaultChatModelSize is what the model chosen for this machine costs, said

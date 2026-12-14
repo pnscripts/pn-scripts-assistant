@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"pn-scripts-assistant/internal/brain/machine"
+	"pn-scripts-assistant/internal/modeldefaults"
 )
 
 /*
@@ -121,6 +122,58 @@ func (p Power) Tier() Tier {
 	default:
 		return Modest
 	}
+}
+
+/*
+ * Class is this machine in the terms of the one table of default models
+ * (package modeldefaults): by its memory, and by whether a graphics card
+ * was seen running a model. Memory is counted the way setup counts it,
+ * in whole gigabytes rounded down, so setup and the running program put
+ * one computer in one class.
+ */
+func (p Power) Class() modeldefaults.Class {
+	return modeldefaults.ClassOf(int(p.RAMBytes>>30), p.Accelerated)
+}
+
+/*
+ * WorkOrder is the order this machine prefers the models that use tools in.
+ *
+ * tierOrder is the order of its tier (llm.ForMachine). Without a graphics
+ * card the table's model for this much memory leads it, so the program
+ * answers with the model setup installed and the Settings page recommends
+ * that one too. With a card, or with memory that could not be read, the
+ * tier's order stands and the table's model is the last of it, picked when nothing the tier prefers is here: no
+ * computer with a card was measured for 1.6 (docs/decisions/0012).
+ */
+func (p Power) WorkOrder(tierOrder []string) []string {
+	table := modeldefaults.For(p.Class()).Chat
+	if p.RAMBytes == 0 {
+		table = modeldefaults.Unknown().Chat
+	}
+
+	order := make([]string, 0, len(tierOrder)+1)
+	seen := map[string]bool{}
+
+	add := func(name string) {
+		if name != "" && !seen[name] {
+			seen[name] = true
+			order = append(order, name)
+		}
+	}
+
+	// Led only where the memory was read: a computer whose memory is not
+	// known (machine.Current says nothing off Linux) keeps its tier's order.
+	if !p.Accelerated && p.RAMBytes > 0 {
+		add(table)
+	}
+
+	for _, name := range tierOrder {
+		add(name)
+	}
+
+	add(table)
+
+	return order
 }
 
 // Describe says what was found, for a log or a settings page.

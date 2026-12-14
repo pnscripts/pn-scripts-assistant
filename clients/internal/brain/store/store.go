@@ -1500,6 +1500,20 @@ var migrations = []string{
 	);
 	CREATE INDEX IF NOT EXISTS idx_routine_runs_started ON routine_runs(started_at);
 	`,
+
+	/*
+	 * 47: the model this brain's memory was embedded by, in one row. The
+	 * vectors of knowledge_facts carry no model of their own, only their
+	 * length, and vectors of two models must never be compared: the store
+	 * says which model made them, and only a change of every vector moves
+	 * the name (see memoryembedder.go). A model's name: nothing personal.
+	 */
+	`
+	CREATE TABLE IF NOT EXISTS memory_embedder (
+		id    INTEGER PRIMARY KEY CHECK (id = 1),
+		model TEXT NOT NULL
+	);
+	`,
 }
 
 /*

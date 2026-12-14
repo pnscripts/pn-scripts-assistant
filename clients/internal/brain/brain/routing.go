@@ -5,12 +5,12 @@ import (
 
 	"pn-scripts-assistant/internal/brain/ask"
 	"pn-scripts-assistant/internal/brain/llm"
-	"strings"
 	"sync"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/models"
 	"pn-scripts-assistant/internal/brain/route"
+	"pn-scripts-assistant/internal/modeldefaults"
 )
 
 // installedFor is how long one answer about installed models is reused, so
@@ -112,15 +112,7 @@ func (b *Brain) measured(found []route.Candidate) []route.Candidate {
 }
 
 // isEmbedding is a model that turns text into numbers and cannot answer.
-func isEmbedding(name string) bool {
-	for _, w := range []string{"embed", "bge-", "minilm", "e5-"} {
-		if strings.Contains(name, w) {
-			return true
-		}
-	}
-
-	return false
-}
+func isEmbedding(name string) bool { return modeldefaults.Embeds(name) }
 
 /*
  * answerToQuestion turns a reply to the last question asked in this

@@ -297,7 +297,8 @@ about once a day (below); without one it never does.
 
 ## Requirements
 
-- [Ollama](https://ollama.com) with a chat model and `nomic-embed-text`
+- [Ollama](https://ollama.com) with a model that answers and a model for
+  memory; setup installs all three (what and how large: *What it needs* below)
 - For the native window: `libwebkit2gtk-4.1-dev` and `libgtk-3-dev` (Linux);
   on Windows the Microsoft Edge WebView2 runtime (part of Windows 11) and
   `WebView2Loader.dll` beside the program, which both Windows downloads carry
@@ -310,25 +311,56 @@ refusing to start, and controls for capabilities that are missing are not shown
 at all. The first run checks for all of this and offers to install what it can;
 the package does not carry a separate checker, because the program is one.
 
-### Two Ollama settings worth checking
+### What it needs
 
-Ollama's own defaults work against this, and both need root to change:
+Measured on 14.12.2026 on four processor threads with no graphics card and
+31 GB of memory (Ollama 0.34.0; the method and every number are in
+[ADR 0012](docs/decisions/0012-default-models-for-1.6.md)):
+
+| | 8 GB to under 16 GB of memory | 16 GB or more, no graphics card |
+|---|---|---|
+| The program | 10 MB (the `.deb`; 11 MB the Windows installer) | the same |
+| The model that answers | `llama3.2:3b`, 2.0 GB | `qwen2.5-coder:7b`, 4.7 GB |
+| The model for memory and documents | `bge-m3`, 1.2 GB | the same |
+| Memory the two models hold while it works | 4.1 GB | 6.4 GB |
+| Reads / writes a short prompt, tokens a second | 205 / 5.1 | 92 / 5.7 |
+| Tool turns right (12 need a tool, 6 need none) | 17 of 18 | 18 of 18, every call written out as text, which the program reads |
+| Bulgarian answers right | 22 of 30 | 27 of 30 |
+
+A question with tools offered is about 4,000 tokens to read the first time,
+so on this computer the first answer of a conversation takes minutes
+(2 minutes 22 seconds measured with `llama3.2:3b`, 3 minutes 57 seconds with
+`qwen2.5-coder:7b`, other work running beside both), and a later one as long
+as the part of it that changed takes to read: from half a minute to a little
+over two minutes with the 7B model. A graphics card, or a hosted
+model, are what change the order of magnitude: see *Speed, honestly* below.
+
+Setup picks the column from the memory the system reports (a computer sold
+as 16 GB reports a little less and gets the first column) and lists the other
+models with their sizes. Under 8 GB it installs `llama3.2:1b` (1.3 GB), and
+with a graphics card `qwen2.5:7b` (4.7 GB); neither was measured here. These
+are the models earlier releases installed too: the newer ones measured
+(`qwen3:4b`, `qwen3:8b`) were not clearly better on this computer, and
+`qwen3:8b` is in setup's list for whoever wants it. An install from before
+1.6 keeps the models it has: the update downloads nothing and changes
+nothing.
+
+### One Ollama setting worth checking
 
 ```
 OLLAMA_HOST=127.0.0.1:11434   # not 0.0.0.0, see Privacy below
-OLLAMA_MAX_LOADED_MODELS=2    # or every reply reloads the chat model
 ```
 
-The second is not a preference. Recall embeds your question before every reply,
-and with only one model permitted in memory, loading the embedder evicts the
-chat model, which is then read back from disk to answer. Measured on a 7B
-model: 6.8 seconds to reply when it is resident, 15.8 after an embedding
-evicted it.
+This brain binds to loopback and refuses to do otherwise, but it sends every
+conversation and every recalled memory to Ollama. An Ollama on `0.0.0.0` is
+unauthenticated and reachable by anything on your network, which undoes the
+careful part.
 
-The first matters more. This brain binds to loopback and refuses to do
-otherwise, but it sends every conversation and every recalled memory to Ollama.
-An Ollama on `0.0.0.0` is unauthenticated and reachable by anything on your
-network, which undoes the careful part.
+Earlier versions of this page asked for `OLLAMA_MAX_LOADED_MODELS=2`, so that
+embedding a question would not put the chat model out of memory. Measured on
+Ollama 0.34.0 with its defaults, on this computer made to report 8 GB and
+16 GB: the chat model and `bge-m3` stay loaded together and the chat model is
+not loaded again. The assistant's own Ollama is started with room for three.
 
 ## Installing it
 
@@ -516,9 +548,13 @@ how loud you actually got.
 ## Speed, honestly
 
 On a CPU with no GPU this is slow, and the shape of the slowness is worth
-knowing. Measured on four cores with a 7B model: prompts are processed at about
-ten tokens a second and answers generated at two and a half. Prompt size is
-therefore very nearly the whole reply time.
+knowing. Measured on four cores for 1.6 (the table under *What it needs*): a
+typed question with tools offered is about 4,000 tokens, some 2,600 of them
+the descriptions of 15 to 18 tools, and inside a prompt that long
+`llama3.2:3b` read 39 tokens a second and wrote 4.5, a fifth of what it reads
+on a short one. Prompt size is therefore very nearly the whole reply time,
+which is why the program keeps the start of the prompt the same from turn to
+turn: what the model has already read it does not read again.
 
 A turn answered without tools, which is most small talk and much of what is
 said aloud, takes around 40 seconds. A turn that needs tools takes longer,

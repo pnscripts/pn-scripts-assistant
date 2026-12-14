@@ -1257,7 +1257,9 @@ func runApp(args []string) error {
 
 		// Fetched only within its owner's policy for installing models: see
 		// orchestrator.Policy and ADR 0005.
-		chosen, err := models.EnsureAllowed(ctx, client, cfg.OllamaModel, cfg.EmbedModel,
+		// The memory's model as the brain settled it: the one that made the
+		// memory, which is not always the one the settings file names.
+		chosen, err := models.EnsureAllowed(ctx, client, cfg.OllamaModel, b.Settings().EmbedModel,
 			b.MayInstallModel(ctx), func(note string) { progress.Set("model", note) })
 
 		progress.Done()

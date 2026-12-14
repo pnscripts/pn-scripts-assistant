@@ -418,6 +418,23 @@ against the code on 9 November 2026.
   its SHA-256, so a model published after it may need a newer Ollama. An
   Ollama you install or update yourself is kept: setup never replaces a newer
   one with its own.
+- **An install from before 1.6 keeps its models.** A new install remembers
+  and reads documents with one model, `bge-m3`. An older install goes on
+  answering with the model it had and remembering with `nomic-embed-text`;
+  nothing is downloaded or changed by the update. To answer with another
+  model, pick it on the Models page.
+- **Memory is searched with the model that made it.** Whatever the settings
+  name, a question is compared only with vectors of the same model, so the
+  model a memory was made with has to stay installed. Moving a memory to
+  another model means working every vector out again; the program can do it
+  (all of them together, or none), but no page offers it yet.
+- **The default models were measured on one computer.** Four processor
+  threads, no graphics card, 31 GB of memory, Ollama 0.34.0, with other work
+  running on it. Nothing was measured under 8 GB or with a graphics card;
+  the figures for 8 GB and 16 GB come from that computer made to report less
+  memory. Method and numbers: `docs/decisions/0012-default-models-for-1.6.md`.
+- **Setup does not read the memory on Windows.** It recommends the smallest
+  model there, whatever the computer has. Choose another in setup's list.
 - **Hosted providers have only been tested against stand-ins.** All twelve
   are tested against fakes that answer like them; none has been watched
   answering with a real key. If one misbehaves, the error it returns is shown

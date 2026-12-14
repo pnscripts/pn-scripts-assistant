@@ -37,9 +37,13 @@ machine and says what would help.
 Two Ollama settings matter more than anything else:
 
 ```
-OLLAMA_MAX_LOADED_MODELS=2    # or every reply evicts the chat model
+OLLAMA_MAX_LOADED_MODELS      # unset, or 2 or more: at 1 every reply evicts the chat model
 OLLAMA_HOST=127.0.0.1:11434   # not 0.0.0.0
 ```
+
+Left unset, Ollama 0.34.0 kept the chat model and the memory model loaded
+together (measured for 1.6 on this computer made to report 8 GB and 16 GB),
+and the Ollama the assistant starts itself is given room for three.
 
 ## It says it has no model
 

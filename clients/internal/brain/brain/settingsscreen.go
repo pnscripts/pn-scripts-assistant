@@ -13,6 +13,7 @@ import (
 	"pn-scripts-assistant/internal/brain/models"
 	"pn-scripts-assistant/internal/brain/profiles"
 	"pn-scripts-assistant/internal/brain/speech"
+	"pn-scripts-assistant/internal/modeldefaults"
 )
 
 /*
@@ -108,6 +109,23 @@ func (b *Brain) powerSeen(ctx context.Context, client *models.Client) models.Pow
 	b.seen.most = MostSeen(b.seen.most, now)
 
 	return b.seen.most
+}
+
+/*
+ * orderFor is the order this brain prefers its working models in.
+ *
+ * A brain made under 1.6 or later is led by the model of the one table
+ * for its computer (models.Power.WorkOrder), the one setup installs. A
+ * brain from before keeps the order it always had: an upgrade does not
+ * change which of its installed models answers, and its Settings page
+ * goes on recommending what it itself picks (docs/decisions/0012).
+ */
+func orderFor(born string, power models.Power, tierOrder []string) []string {
+	if born != config.BornNew {
+		return tierOrder
+	}
+
+	return power.WorkOrder(tierOrder)
 }
 
 // HowLongTheModelsAreAskedFor is how long the Settings screen waits for the
@@ -260,6 +278,7 @@ func (b *Brain) SettingsNow(ctx context.Context) SettingsScreen {
 
 	work, _, _ := b.Roles()
 	order, _, _ := llm.ForMachine(string(power.Tier()))
+	order = orderFor(config.Born(b.Root), power, order)
 
 	// When a company's model answers, none of these is the one in use.
 	if s.Talk.Where == ModelKey || s.Talk.Where == ModelBlocked {
@@ -499,11 +518,7 @@ func memoryFor(name string, bytes int64) float64 {
 	return 0
 }
 
-func embeds(name string) bool {
-	lower := strings.ToLower(name)
-
-	return strings.Contains(lower, "embed") || strings.Contains(lower, "bge") || strings.Contains(lower, "minilm")
-}
+func embeds(name string) bool { return modeldefaults.Embeds(name) }
 
 func roundTenth(v float64) float64 {
 	return float64(int(v*10+0.5)) / 10

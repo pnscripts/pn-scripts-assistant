@@ -1,0 +1,304 @@
+package brain
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/store"
+)
+
+// embedStandIn answers /api/embed and says which models were asked; it
+// refuses once failAt questions have been answered (0: never).
+type embedStandIn struct {
+	mu     sync.Mutex
+	asked  []string
+	failAt int
+	server *httptest.Server
+
+	// before is called ahead of each answer with how many were asked.
+	before func(n int)
+}
+
+func newEmbedStandIn(t *testing.T) *embedStandIn {
+	t.Helper()
+
+	s := &embedStandIn{}
+
+	s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Model string `json:"model"`
+		}
+
+		_ = json.NewDecoder(r.Body).Decode(&body)
+
+		s.mu.Lock()
+		s.asked = append(s.asked, body.Model)
+		n, failAt, before := len(s.asked), s.failAt, s.before
+		s.mu.Unlock()
+
+		if before != nil {
+			before(n)
+		}
+
+		if failAt > 0 && n >= failAt {
+			http.Error(w, `{"error":"the model went away"}`, http.StatusInternalServerError)
+
+			return
+		}
+
+		// A vector that says which model made it: its first number.
+		first := 1.0
+		if body.Model == "another-model" {
+			first = -1.0
+		}
+
+		fmt.Fprintf(w, `{"embeddings":[[%v,0.5,0.25]],"embedding":[%v,0.5,0.25]}`, first, first)
+	}))
+
+	t.Cleanup(s.server.Close)
+
+	return s
+}
+
+func (s *embedStandIn) models() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return append([]string{}, s.asked...)
+}
+
+func brainWith(t *testing.T, root string, cfg config.Config) *Brain {
+	t.Helper()
+
+	db, err := store.Open(filepath.Join(root, "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { db.Close() })
+
+	return New(db, cfg, root, filepath.Join(root, "brain.sqlite"), slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+/*
+ * A brain from before 1.6 goes on remembering with the model that made its
+ * memory, and the store writes that model down at the first start.
+ */
+func TestABrainFromBeforeKeepsTheModelItsMemoryWasMadeBy(t *testing.T) {
+	root := t.TempDir()
+
+	cfg := config.Default()
+	cfg.EmbedModel = config.EmbedModelBefore16
+
+	b := brainWith(t, root, cfg)
+
+	if got := b.ollama.EmbedName; got != config.EmbedModelBefore16 {
+		t.Errorf("it embeds with %q", got)
+	}
+
+	if made, err := b.DB.MemoryEmbedder(); err != nil || made != config.EmbedModelBefore16 {
+		t.Errorf("the store names %q: %v", made, err)
+	}
+
+	if got := b.Settings().EmbedModel; got != config.EmbedModelBefore16 {
+		t.Errorf("the settings name %q", got)
+	}
+}
+
+/*
+ * Where the settings name another model than the one that made the memory
+ * (a line changed by hand, a variable in the environment, a new default),
+ * the question is still embedded by the memory's model: vectors of two
+ * models are never compared. Only re-indexing changes the model.
+ */
+func TestTheMemorysOwnModelIsAskedWhateverTheSettingsName(t *testing.T) {
+	standIn := newEmbedStandIn(t)
+	root := t.TempDir()
+
+	cfg := config.Default()
+	cfg.OllamaURL = standIn.server.URL
+	cfg.EmbedModel = "first-model"
+
+	first := brainWith(t, root, cfg)
+
+	if _, err := first.DB.AddFact("note", "the office is on Lipa street", []float32{1, 0.5, 0.25}); err != nil {
+		t.Fatal(err)
+	}
+
+	first.DB.Close()
+
+	cfg.EmbedModel = "another-model"
+
+	second := brainWith(t, root, cfg)
+
+	if found := second.Search(context.Background(), "where is the office", 5); len(found) != 1 {
+		t.Errorf("%d things recalled", len(found))
+	}
+
+	for _, model := range standIn.models() {
+		if model != "first-model" {
+			t.Errorf("the question was embedded by %q, the memory was made by first-model", model)
+		}
+	}
+
+	if len(standIn.models()) == 0 {
+		t.Error("nothing was embedded at all")
+	}
+
+	if got := second.Settings().EmbedModel; got != "first-model" {
+		t.Errorf("the settings in use name %q", got)
+	}
+
+	if made, _ := second.DB.MemoryEmbedder(); made != "first-model" {
+		t.Errorf("the store names %q", made)
+	}
+}
+
+/*
+ * Re-indexing that stops half way changes nothing: every vector and the
+ * name are as they were, and the old model is still the one asked.
+ */
+func TestReindexingThatStopsHalfWayChangesNothing(t *testing.T) {
+	standIn := newEmbedStandIn(t)
+	root := t.TempDir()
+
+	cfg := config.Default()
+	cfg.OllamaURL = standIn.server.URL
+	cfg.EmbedModel = "first-model"
+
+	b := brainWith(t, root, cfg)
+
+	for _, text := range []string{"one", "two", "three"} {
+		if _, err := b.DB.AddFact("note", text, []float32{1, 0.5, 0.25}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	standIn.mu.Lock()
+	standIn.failAt = 2
+	standIn.mu.Unlock()
+
+	if _, err := b.ReEmbed(context.Background(), "another-model", nil); err == nil {
+		t.Fatal("re-indexing said it worked though the model went away")
+	}
+
+	if made, _ := b.DB.MemoryEmbedder(); made != "first-model" {
+		t.Errorf("the store names %q after a failed re-indexing", made)
+	}
+
+	if got := b.ollama.EmbedName; got != "first-model" {
+		t.Errorf("it embeds with %q after a failed re-indexing", got)
+	}
+
+	// another-model writes -1 first; nothing of it may be in the store.
+	if found, err := b.DB.Search([]float32{1, 0.5, 0.25}, 10, 0.99); err != nil || len(found) != 3 {
+		t.Errorf("%d of 3 facts still carry the first model's vector: %v", len(found), err)
+	}
+
+	standIn.mu.Lock()
+	standIn.failAt = 0
+	standIn.mu.Unlock()
+
+	n, err := b.ReEmbed(context.Background(), "another-model", nil)
+	if err != nil || n != 3 {
+		t.Fatalf("re-indexed %d: %v", n, err)
+	}
+
+	if made, _ := b.DB.MemoryEmbedder(); made != "another-model" {
+		t.Errorf("the store names %q after re-indexing", made)
+	}
+
+	if found, err := b.DB.Search([]float32{-1, 0.5, 0.25}, 10, 0.99); err != nil || len(found) != 3 {
+		t.Errorf("%d of 3 facts carry the new model's vector: %v", len(found), err)
+	}
+
+	if got := b.Settings().EmbedModel; got != "another-model" {
+		t.Errorf("the settings name %q after re-indexing", got)
+	}
+}
+
+/*
+ * Re-indexing leaves no vector of the old model behind: not on a fact that
+ * was retired and is restored afterwards, and not on one learned while the
+ * new vectors were being worked out.
+ */
+func TestReindexingReachesWhatWasRetiredAndWhatWasLearnedMeanwhile(t *testing.T) {
+	standIn := newEmbedStandIn(t)
+	root := t.TempDir()
+
+	cfg := config.Default()
+	cfg.OllamaURL = standIn.server.URL
+	cfg.EmbedModel = "first-model"
+
+	b := brainWith(t, root, cfg)
+
+	old := []float32{1, 0.5, 0.25}
+
+	for _, text := range []string{"one", "two"} {
+		if _, err := b.DB.AddFact("note", text, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	retired, err := b.DB.AddFact("note", "three, said to be wrong", old)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := b.DB.Retire(retired, "said to be wrong"); err != nil {
+		t.Fatal(err)
+	}
+
+	// While the second vector is being worked out, something is learned
+	// with the model still in use.
+	var once sync.Once
+
+	standIn.mu.Lock()
+	standIn.before = func(n int) {
+		if n == 2 {
+			once.Do(func() {
+				if _, err := b.DB.AddFact("note", "four, learned meanwhile", old); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+	}
+	standIn.mu.Unlock()
+
+	n, err := b.ReEmbed(context.Background(), "another-model", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if n != 4 {
+		t.Errorf("%d facts were given a new vector, of 4 that carry one", n)
+	}
+
+	if err := b.DB.Restore(retired); err != nil {
+		t.Fatal(err)
+	}
+
+	// another-model writes -1 first, first-model 1.
+	if found, err := b.DB.Search([]float32{-1, 0.5, 0.25}, 10, 0.99); err != nil || len(found) != 4 {
+		t.Errorf("%d of 4 facts carry the new model's vector: %v", len(found), err)
+	}
+
+	if found, err := b.DB.Search(old, 10, 0.99); err != nil || len(found) != 0 {
+		t.Errorf("%d facts still carry a vector of the old model: %v", len(found), err)
+	}
+
+	for _, model := range standIn.models() {
+		if model != "another-model" {
+			t.Errorf("%q was asked during re-indexing", model)
+		}
+	}
+}
