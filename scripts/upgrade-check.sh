@@ -204,7 +204,18 @@ else
     missing=$((missing + 1))
 fi
 
-for route in conversations conversations/1 mail/drafts todos study research care books goals deeds; do
+# Mail drafts are read only in the assistant's own window since 1.6.0, so a
+# program on this computer (this script) is refused them by name; that the
+# seeded draft is there is read through the store further down ("mail
+# drafts: 1").
+if curl -s -m 5 "http://127.0.0.1:$PORT/api/mail/drafts" | grep -q '"desk":"not the window"'; then
+    echo "  ok    /api/mail/drafts is the window's own to read"
+else
+    echo "  FAIL  /api/mail/drafts was not refused to a program that is not the window"
+    missing=$((missing + 1))
+fi
+
+for route in conversations conversations/1 todos study research care books goals deeds; do
     if ! curl -s -m 5 "http://127.0.0.1:$PORT/api/$route" | grep -q ZZUPGRADEMARK; then
         echo "  FAIL  /api/$route does not show the seeded record"
         missing=$((missing + 1))
