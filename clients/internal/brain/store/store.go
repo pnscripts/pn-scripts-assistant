@@ -46,9 +46,9 @@ type DB struct {
 	// Where it was opened from, so it can be opened again.
 	path string
 
-	// opened is the file at path when it was opened (an os.FileInfo): a
-	// drive that left and came back before anyone noticed puts another
-	// file at path, and the open one is then on nothing (Settle).
+	// opened is the file at path when it was opened (a placed): a drive
+	// that left and came back before anyone noticed puts another file at
+	// path, and the open one is then on nothing (Settle).
 	opened atomic.Value
 
 	// key seals what is personal in it (sealed.go), or nil.
@@ -121,9 +121,40 @@ func OpenSealed(path string, key *vault.Key) (*DB, error) {
 
 // noteTheFile notes which file is at the brain's place now.
 func (d *DB) noteTheFile() {
-	if info, err := os.Stat(d.path); err == nil {
-		d.opened.Store(info)
+	if at, err := placeOf(d.path); err == nil {
+		d.opened.Store(at)
 	}
+}
+
+/*
+ * placed is a file and the mount it was reached through.
+ *
+ * The device and inode alone cannot tell a drive from its clone: a spare
+ * stick written from the brain's drive byte for byte has the same inodes,
+ * and once the first drive is out the second may be given the same device
+ * number. Every mounting is a new mount, so the mount tells them apart (and
+ * tells the same drive plugged in again apart from the one that left, which
+ * is what is wanted: the open connection is on the drive that left).
+ * Where the system says nothing about mounts (Windows, other systems, Linux
+ * before 5.8) the comparison is the file alone; README, known limits.
+ */
+type placed struct {
+	info  os.FileInfo
+	mount mountID
+}
+
+func placeOf(path string) (placed, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return placed{}, err
+	}
+
+	return placed{info: info, mount: mountOf(path)}, nil
+}
+
+// same reports whether two looks found the same file through the same mount.
+func (p placed) same(q placed) bool {
+	return os.SameFile(p.info, q.info) && p.mount.same(q.mount)
 }
 
 // Replaced reports whether another file is at the brain's place than the
@@ -137,14 +168,14 @@ func (d *DB) Replaced() bool {
 // stillTheFileOpened reports whether the file at the brain's place is the
 // one opened. Not known (no note) counts as yes.
 func (d *DB) stillTheFileOpened() (bool, error) {
-	now, err := os.Stat(d.path)
+	now, err := placeOf(d.path)
 	if err != nil {
 		return false, err
 	}
 
-	was, ok := d.opened.Load().(os.FileInfo)
+	was, ok := d.opened.Load().(placed)
 
-	return !ok || os.SameFile(was, now), nil
+	return !ok || was.same(now), nil
 }
 
 /*
@@ -197,8 +228,8 @@ func (d *DB) Reopen() error {
 	}
 
 	old := d.pool.Swap(fresh.pool.Load())
-	if info, ok := fresh.opened.Load().(os.FileInfo); ok {
-		d.opened.Store(info)
+	if at, ok := fresh.opened.Load().(placed); ok {
+		d.opened.Store(at)
 	}
 
 	if old != nil {

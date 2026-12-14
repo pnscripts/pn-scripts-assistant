@@ -713,6 +713,13 @@ against the code on 9 November 2026.
   paired for talking can read and talk; changes are made at the computer.
 - **One drive per brain.** A brain lives in one folder; when its drive fills,
   it is moved, not spread across drives.
+- **A drive taken out and put back unnoticed.** On Linux 5.8 and later the
+  brain's file is known by its device, its file number and the mount it was
+  reached through, so the same drive put back, or a stick cloned from it,
+  is noticed and the brain is opened again. On Windows, macOS and older
+  Linux only the drive's serial and the file number are compared: a clone
+  made byte for byte (same volume serial) put in while the first drive is
+  out, between two looks at the drive, is taken for it.
 
 ## Languages
 
