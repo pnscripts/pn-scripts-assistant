@@ -145,7 +145,7 @@ func TestAConversationGoesOnWhileTheBrainCannotBeWritten(t *testing.T) {
 		}
 	}
 
-	if s := db.Journaled(); s.NotWritten != 1 {
+	if s := db.Journaled(); s.NotWritten != 3 {
 		t.Errorf("not written: %+v", s)
 	}
 
@@ -321,8 +321,10 @@ func TestATornLastLineIsLeftOutAndADamagedJournalIsSaid(t *testing.T) {
 		t.Errorf("torn: %d %d %v", len(entries), skipped, err)
 	}
 
-	if _, _, err := ParseJournal([]byte("garbage\n" + good)); err == nil {
-		t.Error("a damaged line in the middle was read")
+	// Review 5: a damaged line in the middle is left out and counted; what
+	// follows it is still read.
+	if entries, skipped, err := ParseJournal([]byte("garbage\n" + good)); err != nil || len(entries) != 1 || skipped != 1 {
+		t.Errorf("a damaged line in the middle: %d entries, %d skipped, %v", len(entries), skipped, err)
 	}
 
 	for _, bad := range []string{
@@ -333,7 +335,7 @@ func TestATornLastLineIsLeftOutAndADamagedJournalIsSaid(t *testing.T) {
 		`{"k":"0123456789abcdef0123456789abcdef","kind":"conversation","extra":1}`,
 		`{"k":"0123456789abcdef0123456789abcdef","kind":"conversation","at":"yesterday"}`,
 	} {
-		if _, _, err := ParseJournal([]byte(bad + "\n")); err == nil {
+		if entries, skipped, _ := ParseJournal([]byte(bad + "\n")); len(entries) != 0 || skipped != 1 {
 			t.Errorf("read as an entry: %s", bad)
 		}
 	}
@@ -412,5 +414,112 @@ func TestAMessageThatCannotBePlacedStopsNothingElse(t *testing.T) {
 
 	if kept, _ := db.Settle(); kept != 1 {
 		t.Errorf("%d kept after settling, want the one that could not be placed", kept)
+	}
+}
+
+// Review 3: what the person deleted is never brought back by a replay.
+func TestADeletedConversationIsNotBroughtBack(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "brain")
+	db, _ := journaled(t, dir, mustKey(t))
+
+	gone, _ := db.NewConversation("Forget this")
+	db.AddMessage(gone, "user", "", "", "something private")
+
+	kept, _ := db.NewConversation("Keep")
+	db.AddMessage(kept, "user", "", "", "a")
+	db.AddMessage(kept, "assistant", "", "", "b")
+	db.AddMessage(kept, "user", "", "", "c")
+	db.AddMessage(kept, "assistant", "", "", "d")
+
+	if err := db.DeleteConversation(gone); err != nil {
+		t.Fatal(err)
+	}
+
+	// Undo the last exchange of the other.
+	if n, err := db.ForgetLastExchange(kept); err != nil || n != 2 {
+		t.Fatalf("undo: %d %v", n, err)
+	}
+
+	rep, err := db.Replay()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if rep.Wrote() {
+		t.Errorf("a replay brought back what was deleted: %+v", rep)
+	}
+
+	if got := said(t, db); fmt.Sprint(got) != fmt.Sprint([]string{"Keep: assistant: b", "Keep: user: a"}) {
+		t.Errorf("%q", got)
+	}
+
+	if kept, _ := db.Settle(); kept != 0 {
+		t.Errorf("%d kept after settling", kept)
+	}
+}
+
+// Review 4: a message whose conversation was deleted since stops nothing.
+func TestAMessageOfADeletedConversationStopsNothing(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "brain")
+	db, j := journaled(t, dir, mustKey(t))
+
+	c, _ := db.NewConversation("A")
+	db.Settle()
+
+	j.add(JournalEntry{Key: newKey(), Kind: "message", Conversation: c, Role: "user", Text: "lost", At: "2026-12-14T10:00:00Z"}, true)
+	db.UseJournal(nil)
+	db.SQL().Exec(`DELETE FROM conversations WHERE id = ?`, c)
+	db.UseJournal(j)
+
+	other, _ := db.NewConversation("B")
+	j.add(JournalEntry{Key: newKey(), Kind: "message", Conversation: other, Role: "user", Text: "placed", At: "2026-12-14T10:00:01Z"}, true)
+
+	rep, err := db.Replay()
+	if err != nil {
+		t.Fatalf("one entry stopped the replay: %v", err)
+	}
+
+	if rep.Unplaced != 1 || rep.Messages != 1 {
+		t.Errorf("%+v", rep)
+	}
+}
+
+// Review 5: a write cut short is cut off again, so the next line is whole.
+func TestALineCutShortDoesNotSpoilTheNext(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "brain")
+	db, j := journaled(t, dir, mustKey(t))
+
+	c, _ := db.NewConversation("A")
+
+	// A disk that took half a line and then failed.
+	f, _ := os.OpenFile(j.Path(), os.O_APPEND|os.O_WRONLY, 0o600)
+	before, _ := f.Stat()
+	f.WriteString(`{"k":"0123456789abcdef0123`)
+	f.Close()
+
+	j.Fault(func(step string) error {
+		if step == "journal-write" {
+			return syscall.ENOSPC
+		}
+
+		return nil
+	})
+	db.AddMessage(c, "user", "", "", "while full")
+	j.Fault(nil)
+
+	// The half line was there before this write; this write's own part is
+	// cut off, and the half line left as the damaged one it is.
+	if info, _ := os.Stat(j.Path()); info.Size() < before.Size() {
+		t.Fatalf("the journal lost what it held: %d < %d", info.Size(), before.Size())
+	}
+
+	db.AddMessage(c, "user", "", "", "after")
+
+	if _, err := db.Replay(); err != nil {
+		t.Fatalf("replay: %v", err)
+	}
+
+	if kept, err := db.Settle(); err != nil || kept != 0 {
+		t.Errorf("settle: %d %v", kept, err)
 	}
 }

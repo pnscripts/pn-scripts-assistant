@@ -359,3 +359,21 @@ func copyTree(t *testing.T, from, to string) {
 		t.Fatal(err)
 	}
 }
+
+// Review 6: choosing a brain whose marker cannot be read never gives it
+// a new id.
+func TestABrainWithAMarkerThatCannotBeReadIsNotRemade(t *testing.T) {
+	machine(t)
+
+	dir := filepath.Join(t.TempDir(), "brain")
+	os.MkdirAll(dir, 0o700)
+	os.WriteFile(filepath.Join(dir, Marker), []byte("{not json"), 0o644)
+
+	if _, err := Choose(dir); err == nil {
+		t.Error("a brain with a marker that cannot be read was chosen")
+	}
+
+	if raw, _ := os.ReadFile(filepath.Join(dir, Marker)); string(raw) != "{not json" {
+		t.Errorf("its marker was replaced: %s", raw)
+	}
+}

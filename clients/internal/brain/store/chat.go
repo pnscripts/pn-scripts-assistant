@@ -96,10 +96,15 @@ func (d *DB) DeleteConversation(id int64) error {
 		return fmt.Errorf("forgetting what was said in conversation %d: %w", id, err)
 	}
 
+	// What the journal holds of it is not to come back by a replay.
+	gone := d.keysOf(`SELECT journal_key FROM conversations WHERE id = ? UNION ALL SELECT journal_key FROM messages WHERE conversation_id = ?`, id, id)
+
 	res, err := d.sql().Exec(`DELETE FROM conversations WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("deleting conversation %d: %w", id, err)
 	}
+
+	d.forgetInJournal(gone)
 
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("there is no conversation %d", id)
@@ -423,9 +428,13 @@ func (d *DB) ForgetLastExchange(conversationID int64) (int, error) {
 	}
 
 	for _, id := range remove {
+		gone := d.keysOf(`SELECT journal_key FROM messages WHERE id = ?`, id)
+
 		if _, err := d.sql().Exec(`DELETE FROM messages WHERE id = ?`, id); err != nil {
 			return 0, fmt.Errorf("removing a message: %w", err)
 		}
+
+		d.forgetInJournal(gone)
 	}
 
 	return len(remove), nil

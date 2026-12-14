@@ -225,6 +225,9 @@ var onThisComputerOnly = []string{
 
 	"/api/desk/enter", // the window's key is given to the window, here
 
+	// Putting back where this computer opens its brain: decided here.
+	"/api/found/undo",
+
 	// The groups of tools that are off until switched on: decided at the
 	// computer they would act on, never from a device elsewhere.
 	"/api/extras",

@@ -148,6 +148,9 @@ func (b *Brain) startFinding(ctx context.Context) {
 		},
 	}
 
+	// A pause file a crash left behind holds nothing from now on.
+	finder.Pause(false)
+
 	go w.Run(ctx)
 	go b.keepTheLookPaused(ctx)
 	go b.keepTheNote(ctx)
@@ -266,14 +269,13 @@ func (b *Brain) keepTheJournal(ctx context.Context) {
 func (b *Brain) replayAndSettle() {
 	rep, err := b.DB.Replay()
 	if err != nil {
+		// Settled all the same: Settle lets go only of what the brain
+		// holds, so the journal does not grow for a replay that failed.
 		b.Log.Error("the journal could not be written into the brain", "error", err)
-
-		return
-	}
-
-	if rep.Wrote() {
+	} else if rep.Wrote() || rep.Unplaced > 0 {
 		b.Log.Info("wrote into the brain what was said while it could not be written",
-			"conversations", rep.Conversations, "messages", rep.Messages, "renumbered", rep.Renumbered)
+			"conversations", rep.Conversations, "messages", rep.Messages, "renumbered", rep.Renumbered,
+			"unplaced", rep.Unplaced)
 	}
 
 	if _, err := b.DB.Settle(); err != nil {
@@ -303,6 +305,13 @@ func (b *Brain) brainGone(was, now string) {
 
 	b.tell(Notice{What: "moved", Was: was, Now: now, Undo: write && len(paths.History()) > before})
 
+	// A brain borrowed for this run is named by the run itself, which a
+	// start again would name again: the person is told, and nothing
+	// restarted.
+	if b.Finding.Borrowed {
+		return
+	}
+
 	b.found.mu.Lock()
 	first := b.found.reopen == ""
 	b.found.reopen = now
@@ -316,7 +325,15 @@ func (b *Brain) brainGone(was, now string) {
 // reopenBetweenAnswers waits until no answer is being made, then starts
 // the program again on the brain where it went.
 func (b *Brain) reopenBetweenAnswers(now string) {
-	for progress.InATurn() || progress.Answering() {
+	// Between answers: no question being answered, twice in a row a
+	// moment apart, so one that is just starting is not cut off.
+	for quiet := 0; quiet < 2; {
+		if progress.InATurn() || progress.Answering() {
+			quiet = 0
+		} else {
+			quiet++
+		}
+
 		time.Sleep(answerCheck)
 	}
 
@@ -325,6 +342,11 @@ func (b *Brain) reopenBetweenAnswers(now string) {
 	if b.Finding.Relaunch != nil {
 		if err := b.Finding.Relaunch(); err != nil {
 			b.Log.Error("could not reopen the brain where it went", "now", now, "error", err)
+
+			// Tried again the next time the watch sees it gone.
+			b.found.mu.Lock()
+			b.found.reopen = ""
+			b.found.mu.Unlock()
 		}
 	}
 }

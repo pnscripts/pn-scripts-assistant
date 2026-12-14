@@ -1,6 +1,7 @@
 package away
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -78,7 +79,7 @@ func TestOnlyABrainFromTheListCanBeChosen(t *testing.T) {
 
 	for _, body := range []string{`{"index":7}`, `{"index":-1}`, `{"path":"/etc"}`, `nonsense`} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest("POST", "/choose", strings.NewReader(body)))
+		h.ServeHTTP(rec, fromThePage(s, "/choose", body))
 
 		if rec.Code == http.StatusOK || s.Chosen() != "" {
 			t.Errorf("%s was accepted: %d %q", body, rec.Code, s.Chosen())
@@ -92,8 +93,27 @@ func TestOnlyABrainFromTheListCanBeChosen(t *testing.T) {
 		t.Error("a GET chose a brain")
 	}
 
+	// Review 7: a post without the page's token, or from another page,
+	// chooses nothing and starts nothing.
+	for _, r := range []*http.Request{
+		httptest.NewRequest("POST", "/choose", strings.NewReader(`{"index":0}`)),
+		httptest.NewRequest("POST", "/start-again", nil),
+		func() *http.Request {
+			r := fromThePage(s, "/choose", `{"index":0}`)
+			r.Header.Set("Origin", "http://evil.example")
+			return r
+		}(),
+	} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+
+		if rec.Code != http.StatusForbidden || s.Chosen() != "" || s.StartAgain() {
+			t.Errorf("%s %s without the page: %d %q %v", r.Method, r.URL.Path, rec.Code, s.Chosen(), s.StartAgain())
+		}
+	}
+
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("POST", "/choose", strings.NewReader(`{"index":0}`)))
+	h.ServeHTTP(rec, fromThePage(s, "/choose", `{"index":0}`))
 	io.Copy(io.Discard, rec.Body)
 
 	if rec.Code != http.StatusOK || s.Chosen() != "/home/you/brain" || s.StartAgain() {
@@ -120,5 +140,45 @@ func TestTheAwayWindowInBothLanguages(t *testing.T) {
 	s, _ = New("/x")
 	if page := get(t, s.Handler(func() {})); !strings.Contains(page, "That place is gone, begin again") {
 		t.Error("the English away window")
+	}
+}
+
+// fromThePage is a post as the window's own page makes it.
+func fromThePage(s *Server, path, body string) *http.Request {
+	r := httptest.NewRequest("POST", path, strings.NewReader(body))
+	r.Header.Set("X-PN-Away", s.token)
+	r.Header.Set("Origin", s.URL())
+
+	return r
+}
+
+// Review 6: a copy, a brain in a temporary folder or the trash, or one
+// whose marker cannot be read is listed, with what to do, and cannot be
+// chosen as it is.
+func TestABrainThatCannotBeOpenedAsItIsIsNotChosen(t *testing.T) {
+	brains := []finder.Brain{
+		{Path: "/home/you/copy", ID: "1", Copy: true, Messages: 3},
+		{Path: "/tmp/TestX/brain", ID: "2", Temporary: true, Messages: 3},
+		{Path: "/home/you/.local/share/Trash/files/brain", ID: "3", Trash: true, Messages: 3},
+		{Path: "/home/you/broken", Trouble: "marker", Messages: 3},
+	}
+
+	s, _ := NewAsk(brains, "x")
+	h := s.Handler(func() {})
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+
+	if strings.Contains(rec.Body.String(), "<button data-choose") {
+		t.Error("a brain that cannot be opened as it is has a button")
+	}
+
+	for i := range brains {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, fromThePage(s, "/choose", fmt.Sprintf(`{"index":%d}`, i)))
+
+		if rec.Code == http.StatusOK || s.Chosen() != "" {
+			t.Errorf("%s was chosen", brains[i].Path)
+		}
 	}
 }

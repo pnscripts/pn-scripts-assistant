@@ -12,6 +12,9 @@
 package away
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -31,9 +34,42 @@ type Server struct {
 	why      string
 	bg       bool
 
+	// token is in the page and must come back with every post: a program
+	// or a web page that found the port cannot choose for the person.
+	token string
+
 	mu     sync.Mutex
 	fresh  bool
 	chosen string
+}
+
+func newToken() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
+	}
+
+	return hex.EncodeToString(b[:])
+}
+
+// Choosable reports whether a brain listed can be opened as it is: not a
+// copy, nor in a temporary folder or the trash, and its marker readable.
+// The others are listed so the person knows of them, with what to do.
+func Choosable(br finder.Brain) bool {
+	return !br.Copy && !br.Temporary && !br.Trash && br.Trouble == ""
+}
+
+// fromThePage reports whether a post came from this window's own page.
+func (s *Server) fromThePage(r *http.Request) bool {
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-PN-Away")), []byte(s.token)) != 1 {
+		return false
+	}
+
+	if o := r.Header.Get("Origin"); o != "" && o != s.URL() {
+		return false
+	}
+
+	return true
 }
 
 // New is the window for a brain that is away.
@@ -43,7 +79,7 @@ func New(path string) (*Server, error) {
 		return nil, err
 	}
 
-	return &Server{listener: l, path: path, bg: Bulgarian()}, nil
+	return &Server{listener: l, path: path, bg: Bulgarian(), token: newToken()}, nil
 }
 
 /*
@@ -57,7 +93,7 @@ func NewAsk(brains []finder.Brain, why string) (*Server, error) {
 		return nil, err
 	}
 
-	return &Server{listener: l, brains: brains, why: why, bg: Bulgarian()}, nil
+	return &Server{listener: l, brains: brains, why: why, bg: Bulgarian(), token: newToken()}, nil
 }
 
 // Bulgarian reports whether the session's language is Bulgarian.
@@ -108,6 +144,12 @@ func (s *Server) Handler(onDone func()) http.Handler {
 			return
 		}
 
+		if !s.fromThePage(r) {
+			http.Error(w, "not this window", http.StatusForbidden)
+
+			return
+		}
+
 		s.mu.Lock()
 		s.fresh = true
 		s.chosen = ""
@@ -123,8 +165,14 @@ func (s *Server) Handler(onDone func()) http.Handler {
 			Index *int `json:"index"`
 		}
 
+		if r.Method == http.MethodPost && !s.fromThePage(r) {
+			http.Error(w, "not this window", http.StatusForbidden)
+
+			return
+		}
+
 		if r.Method != http.MethodPost || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&body) != nil ||
-			body.Index == nil || *body.Index < 0 || *body.Index >= len(s.brains) {
+			body.Index == nil || *body.Index < 0 || *body.Index >= len(s.brains) || !Choosable(s.brains[*body.Index]) {
 			http.Error(w, "not one of the brains listed", http.StatusBadRequest)
 
 			return
@@ -164,7 +212,7 @@ func (s *Server) page() string {
 		lang = "bg"
 	}
 
-	fmt.Fprintf(&b, "<!doctype html>\n<html lang=%q><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>PN Scripts Assistant</title>\n%s", lang, style)
+	fmt.Fprintf(&b, "<!doctype html>\n<html lang=%q><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<meta name=\"pn-away\" content=\"%s\">\n<title>PN Scripts Assistant</title>\n%s", lang, s.token, style)
 
 	if len(s.brains) == 0 {
 		b.WriteString(s.awayBody())
@@ -241,7 +289,13 @@ func (s *Server) askBody() string {
 			fmt.Fprintf(&b, "<div class=\"note\">%s</div>", html.EscapeString(strings.Join(notes, "; ")))
 		}
 
-		fmt.Fprintf(&b, "<button data-choose=\"%d\">%s</button></li>\n", i, s.say("Open this one", "Отвори този"))
+		if Choosable(br) {
+			fmt.Fprintf(&b, "<button data-choose=\"%d\">%s</button></li>\n", i, s.say("Open this one", "Отвори този"))
+		} else {
+			fmt.Fprintf(&b, "<div class=\"note\">%s</div></li>\n", s.say(
+				"To use it, copy its folder out of there to a place of its own, then start PN Scripts Assistant again.",
+				"За да го използвате, копирайте папката му оттам на свое място и пуснете PN Scripts Assistant отново."))
+		}
 	}
 
 	b.WriteString("</ul>\n<div class=\"row\">\n  <button id=\"again\" data-post=\"/start-again\">" +
@@ -296,7 +350,8 @@ button:hover,button:focus-visible{border-color:var(--accent);color:var(--accent)
 
 const script = `<script>
 async function post(path, body) {
-  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  const token = document.querySelector('meta[name="pn-away"]').content;
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-PN-Away": token}, body: JSON.stringify(body || {})});
   if (!r.ok) return;
   document.querySelectorAll("button").forEach(b => b.disabled = true);
   document.getElementById("said").hidden = false;

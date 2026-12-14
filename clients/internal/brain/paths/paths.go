@@ -532,6 +532,10 @@ func Create(dir string) (Root, error) {
 
 	if existing, err := read(dir); err == nil {
 		return existing, nil
+	} else if _, statErr := os.Stat(filepath.Join(dir, Marker)); statErr == nil {
+		// A marker that is there and cannot be read is a brain's: never
+		// replaced by a new one with another id (review 6).
+		return Root{}, fmt.Errorf("the marker in %s cannot be read, and is left as it is: %w", dir, err)
 	}
 
 	r := Root{

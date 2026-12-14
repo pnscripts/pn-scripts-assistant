@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -61,7 +63,10 @@ func keepFinding(b *brain.Brain, db *store.DB, root paths.Root, logger *slog.Log
 func journalPath(root paths.Root) string {
 	id := root.ID
 	if id == "" {
-		id = "unknown"
+		// A brain whose marker has no id: named by its place, so two of
+		// them never share a journal.
+		sum := sha256.Sum256([]byte(filepath.Clean(root.Path)))
+		id = "place-" + hex.EncodeToString(sum[:8])
 	}
 
 	return filepath.Join(paths.MachineFolder(), "journal", id+".journal")

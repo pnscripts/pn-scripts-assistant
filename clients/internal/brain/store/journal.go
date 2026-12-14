@@ -138,7 +138,23 @@ func (j *Journal) add(e JournalEntry, flush bool) error {
 		return err
 	}
 
-	if _, err := j.f.Write(line); err != nil {
+	// Where the journal ended: a line written in part (a full disk, an
+	// input/output error) is cut off again, so the next line does not
+	// follow half of this one.
+	var end int64 = -1
+	if info, err := j.f.Stat(); err == nil {
+		end = info.Size()
+	}
+
+	if n, err := j.f.Write(line); err != nil || n != len(line) {
+		if end >= 0 {
+			_ = j.f.Truncate(end)
+		}
+
+		if err == nil {
+			err = errors.New("the journal took part of a line")
+		}
+
 		return err
 	}
 
@@ -197,7 +213,12 @@ func ParseJournal(raw []byte) (entries []JournalEntry, skipped int, err error) {
 
 		e, err := parseEntry(line)
 		if err != nil {
-			return entries, skipped, fmt.Errorf("line %d of the journal: %w", n, err)
+			// A damaged line (a power cut in the middle of one, and more
+			// written after it) is left out and counted, never a reason
+			// to read nothing that follows.
+			skipped++
+
+			continue
 		}
 
 		entries = append(entries, e)
@@ -242,6 +263,7 @@ func parseEntry(line []byte) (JournalEntry, error) {
 		if e.Role == "" || len(e.Role) > 32 {
 			return JournalEntry{}, errors.New("a message with no role")
 		}
+	case "gone":
 	case "id":
 		if e.ID <= 0 {
 			return JournalEntry{}, errors.New("a number that is not one")
@@ -400,6 +422,8 @@ func (d *DB) addMessageJournaled(j *Journal, conversationID int64, role, provide
 		// Begun while the brain could not be written, and still not given
 		// its own number: the journal holds it until Replay.
 		if journaled {
+			d.notWritten.Add(1)
+
 			return 0, nil
 		}
 
@@ -535,9 +559,14 @@ func (d *DB) Replay() (ReplayReport, error) {
 	}
 
 	ids := map[string]int64{}
+	gone := map[string]bool{}
+
 	for _, e := range entries {
-		if e.Kind == "id" {
+		switch e.Kind {
+		case "id":
 			ids[e.Key] = e.ID
+		case "gone":
+			gone[e.Key] = true
 		}
 	}
 
@@ -550,6 +579,11 @@ func (d *DB) Replay() (ReplayReport, error) {
 	defer tx.Rollback()
 
 	for _, e := range entries {
+		// Deleted by the person since: never brought back.
+		if gone[e.Key] || (e.ConversationKey != "" && gone[e.ConversationKey]) {
+			continue
+		}
+
 		switch e.Kind {
 		case "conversation":
 			id, wrote, renumbered, err := replayConversation(tx, e, ids[e.Key], d.stored(e.Text))
@@ -568,6 +602,10 @@ func (d *DB) Replay() (ReplayReport, error) {
 				} else if c := lookupKey(tx, "conversations", e.ConversationKey); c > 0 {
 					conv = c
 				}
+			}
+
+			if conv > 0 && !exists(tx, "conversations", conv) {
+				conv = 0
 			}
 
 			if conv <= 0 {
@@ -644,6 +682,14 @@ func lookupKey(tx *sql.Tx, table, key string) int64 {
 	return id
 }
 
+func exists(tx *sql.Tx, table string, id int64) bool {
+	var n int
+
+	_ = tx.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE id = ?`, id).Scan(&n)
+
+	return n > 0
+}
+
 func free(tx *sql.Tx, table string, id int64) bool {
 	if id <= 0 {
 		return false
@@ -710,8 +756,20 @@ func (d *DB) Settle() (kept int, err error) {
 		return 0, nil
 	}
 
-	if _, err := d.sql().Exec(`PRAGMA wal_checkpoint(FULL)`); err != nil {
+	// The database file must still be where the brain is: a connection
+	// to a drive that left goes on answering from a file that is on no
+	// disk, and what it says it holds is not held.
+	if _, err := os.Stat(d.path); err != nil {
+		return 0, fmt.Errorf("the brain's file is not there: %w", err)
+	}
+
+	var busy, logged, folded int
+	if err := d.sql().QueryRow(`PRAGMA wal_checkpoint(FULL)`).Scan(&busy, &logged, &folded); err != nil {
 		return 0, fmt.Errorf("flushing the brain: %w", err)
+	}
+
+	if busy != 0 {
+		return 0, errors.New("the brain is busy; settled later")
 	}
 
 	have := func(table, key string) bool {
@@ -739,7 +797,18 @@ func (d *DB) Settle() (kept int, err error) {
 
 	var left []JournalEntry
 
+	gone := map[string]bool{}
 	for _, e := range entries {
+		if e.Kind == "gone" {
+			gone[e.Key] = true
+		}
+	}
+
+	for _, e := range entries {
+		if gone[e.Key] || (e.ConversationKey != "" && gone[e.ConversationKey]) {
+			continue
+		}
+
 		switch e.Kind {
 		case "conversation":
 			if !have("conversations", e.Key) {
@@ -857,4 +926,60 @@ func ParseJournalFile(path string) (count, skipped int, err error) {
 	}
 
 	return count, skipped, err
+}
+
+/*
+ * forgetInJournal records that the rows with these keys were deleted by
+ * the person, so a replay never brings them back (and Settle lets go of
+ * them). Best effort: the journal failing to take it is said, as any
+ * failure of the journal is.
+ */
+func (d *DB) forgetInJournal(keys []string) {
+	j := d.theJournal()
+	if j == nil || len(keys) == 0 {
+		return
+	}
+
+	for _, k := range keys {
+		if !validKey(k) {
+			continue
+		}
+
+		if err := j.add(JournalEntry{Key: k, Kind: "gone"}, false); err != nil {
+			d.journalFailed(err)
+
+			return
+		}
+	}
+
+	if err := j.sync(); err != nil {
+		d.journalFailed(err)
+	}
+}
+
+func (j *Journal) sync() error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+
+	return j.f.Sync()
+}
+
+// keysOf is the journal keys of the rows a query names.
+func (d *DB) keysOf(query string, args ...any) []string {
+	rows, err := d.sql().Query(query, args...)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var out []string
+
+	for rows.Next() {
+		var k sql.NullString
+		if rows.Scan(&k) == nil && k.Valid {
+			out = append(out, k.String)
+		}
+	}
+
+	return out
 }
