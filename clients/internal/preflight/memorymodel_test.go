@@ -163,3 +163,42 @@ func TestTheMemoryModelAskedForIsTheOneThisBrainRemembersWith(t *testing.T) {
 		t.Errorf("with no embedding model it reads as %s", state.Label())
 	}
 }
+
+/*
+ * Where the brain cannot be read (its drive is away), any model for
+ * memory that is installed counts, and only with none is one asked for.
+ */
+func TestWithTheBrainAwayAnyInstalledMemoryModelCounts(t *testing.T) {
+	t.Cleanup(func() { RememberWith("") })
+
+	table, _ := RecommendMemoryModel(DetectHardware())
+
+	RememberWithAny()
+
+	anOllamaWith(t, "qwen2.5-coder:7b", "nomic-embed-text:latest")
+
+	if state, detail := stateOf(t, "Embedding model"); state != OK || detail != "nomic-embed-text:latest" {
+		t.Errorf("the brain away, the older memory model installed: %s (%s)", state.Label(), detail)
+	}
+
+	anOllamaWith(t, "qwen2.5-coder:7b", "nomic-embed-text:latest", table+":latest")
+
+	if state, detail := stateOf(t, "Embedding model"); state != OK || detail != table+":latest" {
+		t.Errorf("both installed, it names %q (%s)", detail, state.Label())
+	}
+
+	anOllamaWith(t, "qwen2.5-coder:7b")
+
+	if state, _ := stateOf(t, "Embedding model"); state != Missing {
+		t.Errorf("with no model for memory at all it reads as %s", state.Label())
+	}
+
+	// Told a name again, it asks for that one.
+	RememberWith(modeldefaults.EmbedderBefore16)
+
+	anOllamaWith(t, "qwen2.5-coder:7b", table+":latest")
+
+	if state, _ := stateOf(t, "Embedding model"); state != Missing {
+		t.Errorf("told the brain remembers with %s, and only %s installed: %s", modeldefaults.EmbedderBefore16, table, state.Label())
+	}
+}

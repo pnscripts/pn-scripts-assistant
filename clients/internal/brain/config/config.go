@@ -2154,3 +2154,35 @@ const (
 // machine. Anything unrecognised means here, which is the safe way round: a
 // settings file with a typo in it must not quietly open a door.
 func (c Config) OpenToNetwork() bool { return c.Reach == ReachNetwork }
+
+/*
+ * MemoryModelNamed is the model for memory the settings of the brain in
+ * root name, read without changing anything.
+ *
+ * Load is not a read: on a file from before this release it writes the
+ * one-time marks. A command that only looks at a computer (the doctor)
+ * asks here, and is told the name Load would give: the environment's,
+ * else the file's, else for a brain from before 1.6 the model of then,
+ * else the default of a new one. The line is not a personal one, so it is
+ * never sealed and needs no key.
+ */
+func MemoryModelNamed(root string) (string, error) {
+	if v := os.Getenv("EMBEDDING_MODEL"); v != "" {
+		return v, nil
+	}
+
+	values, err := readFile(Path(root))
+	if err != nil {
+		return "", err
+	}
+
+	if v := values["EMBEDDING_MODEL"]; v != "" {
+		return v, nil
+	}
+
+	if Born(root) != BornNew {
+		return EmbedModelBefore16, nil
+	}
+
+	return Default().EmbedModel, nil
+}

@@ -228,12 +228,22 @@ Apache 2.0 by its library page.
    (`preflight.RememberWith`): nomic-embed-text for a brain from before,
    bge-m3 for a new one; the `doctor` command says which brain it is the
    same way, and once the brain is open the pages that list the computer's
-   parts ask for the model the store names. So an older install is not sent back to setup for
-   bge-m3, and a new brain on a computer that already has nomic-embed-text
-   is not told it is ready and then left to fetch 1.2 GB at its first
-   start. `TestAnUpgradeKeepsItsModelsAndFetchesNothing`,
+   parts ask for the model the store names. So an older install is not
+   sent back to setup for bge-m3, and a new brain on a computer that
+   already has nomic-embed-text is not told it is ready and then left to
+   fetch 1.2 GB at its first start.
+   `TestAnUpgradeKeepsItsModelsAndFetchesNothing`,
    `TestAnUpgradeKeepsTheOrderItsModelsWerePickedIn` and
    `TestTheMemoryModelAskedForIsTheOneThisBrainRemembersWith` hold it.
+   The `doctor` learns the name through `config.MemoryModelNamed`, which
+   only reads: `config.Load` writes this release's one-time marks into a
+   settings file from before, and a command that looks at a computer must
+   leave it as found (`TestTheMemoryModelIsReadWithoutChangingTheSettings`).
+   With the brain's drive away nothing says which model its memory was
+   made by, so the `doctor` says the data is not there and counts any
+   installed model for memory (`preflight.RememberWithAny`,
+   `TestWithTheBrainAwayTheDoctorCountsAnyMemoryModel`); only with none
+   installed does it offer the table's.
 
 7. **The start of the prompt does not change between turns.** The persona
    carried, in its middle, where things are on the computer, what is

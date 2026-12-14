@@ -33,6 +33,9 @@ whenever something visible changed.
   holds it to that. Setup asks for the memory model your own brain uses, so
   an older install is not sent back to setup for the new one; the `doctor`
   command and the pages that list what the computer has ask the same way.
+  The `doctor` only reads the settings to learn that, and when the
+  assistant's data is on a drive that is not connected it says so and counts
+  any installed model for memory, instead of asking for a new one.
 - **Fixed: memory compared with vectors of another model.** Memory vectors
   were told apart by their length only, so a settings file that named another
   memory model made every question be compared with what the old model had

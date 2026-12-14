@@ -3,8 +3,10 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/preflight"
 )
 
@@ -56,10 +58,27 @@ func TestTheDoctorAsksForTheModelThisBrainRemembersWith(t *testing.T) {
 
 	t.Setenv("PN_SCRIPTS_ASSISTANT_DATA_ROOT", before)
 
+	// With a settings file of then, which the doctor only reads: it used
+	// to be loaded the way the program loads it, which writes this
+	// release's one-time marks into a file from before.
+	settings := "BRAIN_NAME=Ada\nBRAIN_FREEDOM=everything\n"
+
+	if err := os.WriteFile(filepath.Join(before, "brain.conf"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	sayWhichBrainThisIs()
 
 	if got := asksFor(); got != "nomic-embed-text" {
 		t.Errorf("for a brain from before 1.6 the doctor asks for %q; it remembers with nomic-embed-text", got)
+	}
+
+	if now, err := os.ReadFile(filepath.Join(before, "brain.conf")); err != nil || string(now) != settings {
+		t.Errorf("the doctor changed the settings file it was only to read:\n%s", now)
+	}
+
+	if found, _ := os.ReadDir(before); len(found) != 3 {
+		t.Errorf("the doctor left %d things in the brain's folder, there were 3", len(found))
 	}
 
 	// No brain on this computer yet: the model of a new one.
@@ -70,5 +89,43 @@ func TestTheDoctorAsksForTheModelThisBrainRemembersWith(t *testing.T) {
 
 	if got := asksFor(); got != "bge-m3" {
 		t.Errorf("with no brain yet the doctor asks for %q", got)
+	}
+}
+
+/*
+ * With the brain's drive away the doctor does not ask for a memory model
+ * it cannot know.
+ *
+ * Nothing says which model the memory on that drive was made by. Asked
+ * for the model of a new brain, an older install was told its memory model
+ * was missing, and --install --yes downloaded 1.2 GB it would never use.
+ * Any model for memory that is installed is counted, and the doctor says
+ * that the brain is not connected.
+ */
+func TestWithTheBrainAwayTheDoctorCountsAnyMemoryModel(t *testing.T) {
+	t.Cleanup(func() { preflight.RememberWith("") })
+
+	nothingFound := func() (paths.Root, error) { return paths.Root{}, paths.ErrNotFound }
+	away := func() (string, bool) { return "/media/somebody/DRIVE/pn-scripts-assistant", true }
+
+	said := sayWhichBrain(nothingFound, away)
+
+	if !strings.Contains(said, "/media/somebody/DRIVE/pn-scripts-assistant") {
+		t.Errorf("the doctor does not say the brain is away: %q", said)
+	}
+
+	if !preflight.AnyMemoryModelCounts() {
+		t.Error("with the brain away the doctor still asks for one memory model by name")
+	}
+
+	// No brain was ever here: the model of a new one, and nothing to say.
+	preflight.RememberWith("")
+
+	if said := sayWhichBrain(nothingFound, func() (string, bool) { return "", false }); said != "" {
+		t.Errorf("with no brain anywhere the doctor says %q", said)
+	}
+
+	if preflight.AnyMemoryModelCounts() {
+		t.Error("with no brain anywhere any memory model counts")
 	}
 }

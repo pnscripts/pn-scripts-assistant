@@ -680,7 +680,7 @@ func memoryModelWanted() (model, size string) {
 	table, tableSize := RecommendMemoryModel(DetectHardware())
 
 	named := rememberedWith.Load()
-	if named == nil || *named == "" || strings.TrimSuffix(*named, ":latest") == table {
+	if named == nil || *named == "" || *named == anyMemoryModel || strings.TrimSuffix(*named, ":latest") == table {
 		return table, tableSize
 	}
 
@@ -703,10 +703,21 @@ func theMemoryModelHere() string {
 	wanted, _ := memoryModelWanted()
 	wanted = strings.TrimSuffix(wanted, ":latest")
 
+	other := ""
+
 	for _, name := range installedModels() {
 		if name == wanted || strings.TrimSuffix(name, ":latest") == wanted {
 			return name
 		}
+
+		if other == "" && modeldefaults.Embeds(name) {
+			other = name
+		}
+	}
+
+	// The brain cannot be read: any model for memory counts.
+	if AnyMemoryModelCounts() {
+		return other
 	}
 
 	return ""
@@ -724,4 +735,27 @@ func defaultMemoryModelSize() string {
 // before it is downloaded rather than as a number typed here once.
 func defaultChatModelSize() string {
 	return strings.TrimPrefix(RecommendModel(DetectHardware()).SizeNote, "~")
+}
+
+// anyMemoryModel stands in rememberedWith for "the brain cannot be read".
+const anyMemoryModel = "\x00any"
+
+/*
+ * RememberWithAny says the brain of this computer cannot be read (its
+ * drive is away), so which model its memory was made by is not known.
+ * Any model for memory that is installed then counts: asked for the model
+ * of a new brain, an older install would be told its own is missing and
+ * be made to download one it will never use. With none installed, the
+ * model of the one table is the one to install.
+ */
+func RememberWithAny() {
+	any := anyMemoryModel
+	rememberedWith.Store(&any)
+}
+
+// AnyMemoryModelCounts is whether RememberWithAny is in force.
+func AnyMemoryModelCounts() bool {
+	named := rememberedWith.Load()
+
+	return named != nil && *named == anyMemoryModel
 }

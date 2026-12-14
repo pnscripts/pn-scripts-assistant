@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"pn-scripts-assistant/internal/modeldefaults"
@@ -145,5 +146,91 @@ func TestTheEnvironmentStillNamesAModel(t *testing.T) {
 
 	if cfg.EmbedModel != "from-the-environment" {
 		t.Errorf("read %q", cfg.EmbedModel)
+	}
+}
+
+/*
+ * The memory model a brain's settings name can be read without changing
+ * the settings.
+ *
+ * Load is not a read: on a file from before 1.6 it writes the one-time
+ * marks of this release. A command that only looks (the doctor) has to
+ * learn which model a brain remembers with and leave the file as it found
+ * it, and must be told the same name Load would give.
+ */
+func TestTheMemoryModelIsReadWithoutChangingTheSettings(t *testing.T) {
+	noModelInTheEnvironment(t)
+
+	for _, tc := range []struct {
+		name, file string
+		before     bool
+		want       string
+	}{
+		{"a brain from before 1.6 that names no model", "BRAIN_NAME=Ada\n", true, EmbedModelBefore16},
+		{"a brain from before 1.6 with no settings file", "", true, EmbedModelBefore16},
+		{"a brain from before 1.6 that names one", "BRAIN_NAME=Ada\nEMBEDDING_MODEL=mxbai-embed-large\n", true, "mxbai-embed-large"},
+		{"a new brain", "", false, Default().EmbedModel},
+		{"a new brain that names one", "EMBEDDING_MODEL=mxbai-embed-large\n", false, "mxbai-embed-large"},
+	} {
+		root := t.TempDir()
+
+		if tc.before {
+			if err := os.WriteFile(filepath.Join(root, databaseName), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if tc.file != "" {
+			if err := os.WriteFile(Path(root), []byte(tc.file), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		entries := func() []string {
+			found, err := os.ReadDir(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var names []string
+			for _, e := range found {
+				names = append(names, e.Name())
+			}
+
+			return names
+		}
+
+		before := entries()
+
+		got, err := MemoryModelNamed(root)
+		if err != nil || got != tc.want {
+			t.Errorf("%s: read %q, want %q: %v", tc.name, got, tc.want, err)
+		}
+
+		if after := entries(); strings.Join(after, " ") != strings.Join(before, " ") {
+			t.Errorf("%s: the folder held %v and now holds %v", tc.name, before, after)
+		}
+
+		if tc.file != "" {
+			if now, err := os.ReadFile(Path(root)); err != nil || string(now) != tc.file {
+				t.Errorf("%s: the settings file was changed:\n%s", tc.name, now)
+			}
+		}
+
+		// And it is the name the program itself reads.
+		cfg, err := Load(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if cfg.EmbedModel != got {
+			t.Errorf("%s: read %q without changing anything, and the program reads %q", tc.name, got, cfg.EmbedModel)
+		}
+	}
+
+	t.Setenv("EMBEDDING_MODEL", "from-the-environment")
+
+	if got, _ := MemoryModelNamed(t.TempDir()); got != "from-the-environment" {
+		t.Errorf("with the environment naming one it read %q", got)
 	}
 }
