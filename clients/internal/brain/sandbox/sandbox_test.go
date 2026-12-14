@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"testing"
 )
@@ -106,5 +107,20 @@ func TestStoppingKillsWhatTheCommandStarted(t *testing.T) {
 
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("a child of a stopped command went on running")
+	}
+}
+
+/*
+ * The launcher is this program started again with one of two words first.
+ * A test binary started that way is the one thing that is not a test run
+ * (account.StandInWord), so the words must begin as it says: a launcher
+ * named otherwise would be moved to a scratch account and lose the
+ * variables its test chose for the program.
+ */
+func TestTheLaunchersWordsAreTheOnesATestBinaryIsLeftAloneFor(t *testing.T) {
+	for _, word := range []string{helperArg, closedArg} {
+		if !strings.HasPrefix(word, account.StandInWord) {
+			t.Errorf("the launcher's word %q does not begin with %q", word, account.StandInWord)
+		}
 	}
 }

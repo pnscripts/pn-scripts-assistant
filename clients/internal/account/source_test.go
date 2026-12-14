@@ -22,6 +22,40 @@ var asksTheSystem = regexp.MustCompile(
 		`|\bos\.ExpandEnv\(`)
 
 /*
+ * readsByAName is a variable read by a name that is not written there:
+ * a name this test cannot read, so it cannot know the variable is not one
+ * of the account's.
+ */
+var readsByAName = regexp.MustCompile(`\bos\.(Getenv|LookupEnv)\([^")]|\bsyscall\.Getenv\(`)
+
+/*
+ * allowedByAName is every file that does, with how many times and what
+ * the names are. None is one of account.Variables: those are read through
+ * account.Env.
+ */
+var allowedByAName = map[string]int{
+	// The variable asked for, after it was checked to be one of them; the
+	// mark a moved test binary leaves; what the account was, to refuse it.
+	"internal/account/account.go": 1,
+	"internal/account/away.go":    2,
+
+	// The program's settings by their names (BRAIN_..., the address it
+	// serves at), each a key of the settings file.
+	"internal/brain/config/config.go": 4,
+	"cmd/cli/main.go":                 1,
+
+	// What a program closed in is told: its user, its language, its Go
+	// caches. The account's own folders among them go through account.Env.
+	"internal/brain/sandbox/sandbox.go": 1,
+
+	// Constants that name a test's own switch.
+	"internal/brain/vault/keyring.go":   1,
+	"internal/brain/brain/askclaude.go": 1,
+	"internal/brain/latest/latest.go":   1,
+	"internal/brain/storage/given.go":   1,
+}
+
+/*
  * allowedToAsk is every file of the program that asks the system itself,
  * with how many times. This package and one name lookup: a new line here is
  * a new way for a test to reach the account it runs under, and needs the
@@ -45,6 +79,7 @@ var allowedToAsk = map[string]int{
 func TestNothingElseAsksWhereTheAccountIs(t *testing.T) {
 	root := filepath.Join("..", "..")
 	found := map[string]int{}
+	byName := map[string]int{}
 
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -71,6 +106,7 @@ func TestNothingElseAsksWhereTheAccountIs(t *testing.T) {
 			}
 
 			found[filepath.ToSlash(rel)] += len(asksTheSystem.FindAllString(line, -1))
+			byName[filepath.ToSlash(rel)] += len(readsByAName.FindAllString(line, -1))
 		}
 
 		return nil
@@ -91,6 +127,21 @@ func TestNothingElseAsksWhereTheAccountIs(t *testing.T) {
 	for file := range allowedToAsk {
 		if _, still := found[file]; !still {
 			t.Errorf("%s is allowed to ask and is gone: take it off the list", file)
+		}
+	}
+
+	for file, n := range byName {
+		if n != allowedByAName[file] {
+			t.Errorf("%s reads a variable by a name that is not written there %d times, and %d are allowed. "+
+				"If the name can be one of the account's (HOME, the XDG folders: account.Variables), read it with account.Env. "+
+				"If it cannot, add the file to allowedByAName (internal/account/source_test.go) and say what the names are",
+				file, n, allowedByAName[file])
+		}
+	}
+
+	for file, n := range allowedByAName {
+		if byName[file] != n {
+			t.Errorf("%s is allowed %d such reads and has %d: correct the list", file, n, byName[file])
 		}
 	}
 }
@@ -157,5 +208,54 @@ func TestEveryTestBinaryMovesTheAccountAway(t *testing.T) {
 
 	if len(without) > 0 {
 		fmt.Fprintf(os.Stderr, "%d packages\n", len(without))
+	}
+}
+
+/*
+ * One test takes back what its binary was started with: the keyring test
+ * that is run by hand in a session of its own. A second caller would be
+ * a test told where the account's session is.
+ */
+func TestOnlyTheKeyringTestTakesTheSessionBack(t *testing.T) {
+	allowed := map[string]int{"internal/brain/vault/keyring_linux_test.go": 1}
+	found := map[string]int{}
+	root := filepath.Join("..", "..")
+
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		if d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+
+		rel, _ := filepath.Rel(root, path)
+
+		if n := strings.Count(string(raw), "account."+"BackIn("); n > 0 {
+			found[filepath.ToSlash(rel)] = n
+		}
+
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for file, n := range found {
+		if n != allowed[file] {
+			t.Errorf("%s takes back what the test binary was started with %d times, and %d are allowed", file, n, allowed[file])
+		}
+	}
+
+	for file := range allowed {
+		if found[file] == 0 {
+			t.Errorf("%s is allowed to and does not: take it off the list", file)
+		}
 	}
 }

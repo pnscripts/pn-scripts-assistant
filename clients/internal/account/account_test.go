@@ -201,18 +201,22 @@ func TestTheGoToolsATestStartsKeepTheirCaches(t *testing.T) {
 }
 
 /*
- * A test that starts its own binary as a stand-in for a program (how the
- * tests of closing a program in start their launcher) gave it the
- * variables that program is to have: that is not a test run, and nothing
- * is moved.
+ * A test binary is a test run however it was started: by `go test`, or
+ * by hand with a test's name, with two dashes, with a flag it does not
+ * have. Only the launcher of package sandbox, which a test starts as its
+ * own binary with the variables a program is to have, is not.
  */
-func TestATestBinaryStartedAsAProgramIsNotATestRun(t *testing.T) {
+func TestATestBinaryIsATestRunHoweverItWasStarted(t *testing.T) {
 	for args, want := range map[string]bool{
 		"x.test":                            true,
 		"x.test -test.run=^TestOne$":        true,
 		"x.test -test.paniconexit0 -test.v": true,
-		"x.test --pn-closed 3 /tmp/x --":    false,
-		"x.test serve":                      false,
+		"x.test TestOne":                    true,
+		"x.test --test.run=TestOne":         true,
+		"x.test -v":                         true,
+		"x.test serve":                      true,
+		"x.test __pn_enclose /tmp/x 1 0 /tmp/x -- probe": false,
+		"x.test __pn_confine 1 /tmp/x -- probe":          false,
 	} {
 		if got := aTestRun(strings.Fields(args)); got != want {
 			t.Errorf("%q: a test run is %v, want %v", args, got, want)
@@ -222,27 +226,52 @@ func TestATestBinaryStartedAsAProgramIsNotATestRun(t *testing.T) {
 
 const helperEnv = "PN_ACCOUNT_TEST_HELPER"
 
-// TestHelperSaysWhereTheAccountIs is not a test: it is this test binary
-// started again by the two tests below, to say where it finds the account.
-func TestHelperSaysWhereTheAccountIs(t *testing.T) {
-	if os.Getenv(helperEnv) == "" {
-		return
+/*
+ * TestMain makes this test binary, started again by the tests below, say
+ * where it finds the account and end there, whatever it was started with.
+ *
+ * In TestMain and not in a test, because one of the ways a person starts
+ * a test binary by hand is with a test's name and no flag, and then every
+ * test runs: the tests below would start it again, and that again.
+ */
+func TestMain(m *testing.M) {
+	said := os.Getenv(helperEnv)
+	if said == "" {
+		os.Exit(m.Run())
 	}
 
 	home, _ := Home()
 	config, _ := ConfigDir()
 
-	if err := os.WriteFile(os.Getenv(helperEnv), []byte(home+"\n"+config+"\n"+os.Getenv("HOME")+"\n"), 0o600); err != nil {
-		t.Fatal(err)
+	named := ""
+	for _, name := range Named() {
+		named += os.Getenv(name)
 	}
+
+	if err := os.WriteFile(said, []byte(home+"\n"+config+"\n"+os.Getenv("HOME")+"\n"+named+"\n"), 0o600); err != nil {
+		os.Stderr.WriteString(err.Error() + "\n")
+		os.Exit(1)
+	}
+
+	os.Exit(0)
 }
 
 func askAgain(t *testing.T, env []string) (home, config, homeVariable string) {
 	t.Helper()
 
+	home, config, homeVariable, _ = askAgainWith(t, env, "-test.run=^TestNone$")
+
+	return home, config, homeVariable
+}
+
+// askAgainWith is askAgain started with the arguments given; named is
+// what the variables of Named said, run together.
+func askAgainWith(t *testing.T, env []string, args ...string) (home, config, homeVariable, named string) {
+	t.Helper()
+
 	said := filepath.Join(t.TempDir(), "said")
 
-	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperSaysWhereTheAccountIs$")
+	cmd := exec.Command(os.Args[0], args...)
 	cmd.Env = append(env, helperEnv+"="+said)
 
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -256,7 +285,7 @@ func askAgain(t *testing.T, env []string) (home, config, homeVariable string) {
 
 	lines := strings.Split(string(raw), "\n")
 
-	return lines[0], lines[1], lines[2]
+	return lines[0], lines[1], lines[2], lines[3]
 }
 
 // without is the environment less the named variables.
@@ -285,15 +314,7 @@ next:
 func TestATestBinaryMovesAwayFromTheAccountItWasStartedWith(t *testing.T) {
 	started := t.TempDir()
 
-	env := without(os.Environ(), append(Variables(), TestMark)...)
-	env = append(env,
-		"HOME="+started, "USERPROFILE="+started,
-		"XDG_CONFIG_HOME="+filepath.Join(started, ".config"), "XDG_DATA_HOME="+filepath.Join(started, ".local", "share"),
-		"XDG_CACHE_HOME="+filepath.Join(started, ".cache"), "XDG_STATE_HOME="+filepath.Join(started, ".local", "state"),
-		"APPDATA="+filepath.Join(started, "AppData", "Roaming"), "LOCALAPPDATA="+filepath.Join(started, "AppData", "Local"),
-	)
-
-	home, config, homeVariable := askAgain(t, env)
+	home, config, homeVariable := askAgain(t, startedIn(started))
 
 	for what, got := range map[string]string{"the home folder": home, "the settings folder": config, "HOME for what it starts": homeVariable} {
 		if got == "" || got == started || strings.HasPrefix(got, started+string(filepath.Separator)) {
@@ -319,5 +340,93 @@ func TestATestBinaryStartedAgainByATestKeepsWhatItWasGiven(t *testing.T) {
 
 	if home != given || !strings.HasPrefix(config, given+string(filepath.Separator)) {
 		t.Errorf("started again with the home %q, it found %q and settings in %q", given, home, config)
+	}
+}
+
+// startedIn is an environment as `go test` gives a test binary: an
+// account of its own in the folder given, and nothing of a move.
+func startedIn(started string) []string {
+	env := without(os.Environ(), append(append(Variables(), Named()...), TestMark)...)
+
+	return append(env,
+		"HOME="+started, "USERPROFILE="+started,
+		"XDG_CONFIG_HOME="+filepath.Join(started, ".config"), "XDG_DATA_HOME="+filepath.Join(started, ".local", "share"),
+		"XDG_CACHE_HOME="+filepath.Join(started, ".cache"), "XDG_STATE_HOME="+filepath.Join(started, ".local", "state"),
+		"APPDATA="+filepath.Join(started, "AppData", "Roaming"), "LOCALAPPDATA="+filepath.Join(started, "AppData", "Local"),
+	)
+}
+
+func stillTheAccount(t *testing.T, what, got, started string) {
+	t.Helper()
+
+	if got == "" || got == started || strings.HasPrefix(got, started+string(filepath.Separator)) {
+		t.Errorf("%s is %q: still the account the test binary was started with (%s)", what, got, started)
+	}
+}
+
+/*
+ * Run by hand, a test binary is given a test's name, or two dashes, where
+ * `go test` gives "-test.run": it moves all the same. Found by review:
+ * `./x.test TestOne` ran every test in the account it was started under.
+ */
+func TestATestBinaryRunByHandMovesAwayToo(t *testing.T) {
+	for _, args := range [][]string{
+		{"TestOne"},
+		{"--test.run=^TestOne$"},
+	} {
+		started := t.TempDir()
+
+		home, config, homeVariable, _ := askAgainWith(t, startedIn(started), args...)
+
+		stillTheAccount(t, "started with "+args[0]+", the home folder", home, started)
+		stillTheAccount(t, "started with "+args[0]+", the settings folder", config, started)
+		stillTheAccount(t, "started with "+args[0]+", HOME for what it starts", homeVariable, started)
+	}
+}
+
+/*
+ * The variable a moved test binary sets for what it starts moves nothing
+ * by itself. Left in a shell, or naming a folder no test binary made, it
+ * is not believed, and the account is moved as if it were not there.
+ */
+func TestTheMarkAloneMovesNothingAndIsNotBelieved(t *testing.T) {
+	for what, mark := range map[string]string{
+		"a folder that is not there":     filepath.Join(t.TempDir(), "gone"),
+		"a folder no test binary made":   t.TempDir(),
+		"the account's own home, as set": "",
+	} {
+		started := t.TempDir()
+
+		if mark == "" {
+			mark = started
+		}
+
+		home, config, homeVariable := askAgain(t, append(startedIn(started), TestMark+"="+mark))
+
+		stillTheAccount(t, what+": the home folder", home, started)
+		stillTheAccount(t, what+": the settings folder", config, started)
+		stillTheAccount(t, what+": HOME for what it starts", homeVariable, started)
+	}
+}
+
+/*
+ * What a shell says of the brain a person serves, of where their models
+ * are and of another program's settings is not said to a test: each
+ * names a folder of the account's that is not under its home.
+ */
+func TestATestIsNotToldWhereTheAccountsOtherFoldersAre(t *testing.T) {
+	started := t.TempDir()
+	env := startedIn(started)
+
+	for _, name := range Named() {
+		env = append(env, name+"="+filepath.Join(started, "theirs"))
+	}
+
+	if _, _, _, named := askAgainWith(t, env, "-test.run=^TestNone$"); named != "" {
+		t.Errorf("a test binary was told %q", named)
+	}
+
+	if len(Named()) < 4 {
+		t.Errorf("only %d such variables are taken away", len(Named()))
 	}
 }

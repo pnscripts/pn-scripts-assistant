@@ -91,7 +91,7 @@ func Env(name string) string {
 
 	v := os.Getenv(name)
 
-	if away.yes && v != "" && (away.isTheAccounts(v) || v == away.realEnv[name]) {
+	if away.yes && v != "" && !away.back(name) && (away.isTheAccounts(v) || v == away.realEnv[name]) {
 		// Put back by something: the account's own answer is not given.
 		if name == "HOME" || name == "USERPROFILE" {
 			return away.home()

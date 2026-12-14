@@ -7,6 +7,8 @@ import (
 	"errors"
 	"os"
 	"testing"
+
+	"pn-scripts-assistant/internal/account"
 )
 
 /*
@@ -18,6 +20,10 @@ func TestTheSecretServiceKeepsAKey(t *testing.T) {
 	if os.Getenv("PN_LIVE_KEYRING") == "" {
 		t.Skip("set PN_LIVE_KEYRING=1, inside dbus-run-session with a scratch gnome-keyring-daemon")
 	}
+
+	// The session this was started in is one made for it: a test is
+	// otherwise not told where the account's session is.
+	account.BackIn(t, "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
 
 	ring, ok := platformKeyring()
 	if !ok {

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -35,6 +36,54 @@ type moved struct {
 	 */
 	refused map[string]bool
 	realEnv map[string]string
+
+	// What one test took back by name (BackIn).
+	mu        sync.RWMutex
+	givenBack map[string]bool
+}
+
+/*
+ * BackIn gives one test back what the test binary was started with, for
+ * the variables named: the session bus and the run folder of the one
+ * test that is run by hand inside a session of its own, made for it
+ * (the keyring test of package vault). Until that test ends.
+ *
+ * Nothing else calls it: a test of this package counts the calls in the
+ * whole program.
+ */
+func BackIn(t interface {
+	Setenv(key, value string)
+	Cleanup(func())
+}, names ...string) {
+	for _, name := range names {
+		v := away.realEnv[name]
+		if v == "" || !Moves(name) {
+			continue
+		}
+
+		t.Setenv(name, v)
+
+		away.mu.Lock()
+		if away.givenBack == nil {
+			away.givenBack = map[string]bool{}
+		}
+		away.givenBack[name] = true
+		away.mu.Unlock()
+
+		t.Cleanup(func() {
+			away.mu.Lock()
+			delete(away.givenBack, name)
+			away.mu.Unlock()
+		})
+	}
+}
+
+// back reports whether a test took the variable back.
+func (m *moved) back(name string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	return m.givenBack[name]
 }
 
 var away moved
@@ -45,19 +94,41 @@ func init() {
 	}
 }
 
+// StandInWord begins the first argument of this program started again as
+// the small launcher that shuts itself in and becomes another program
+// (package sandbox: "__pn_confine", "__pn_enclose").
+const StandInWord = "__pn_"
+
 /*
  * aTestRun reports whether a test binary was started to run tests.
  *
- * It is, unless its first argument is something other than one of the
- * testing package's own ("-test.run=..."), which `go test` always gives
- * and a person running the binary by hand gives or leaves out. The other
- * case is a test using its own binary as a stand-in for a program: the
- * tests of closing a program in start it again as the small launcher that
- * shuts itself in and becomes the program, with exactly the variables
- * that program is to have. Those were chosen by a test, and are left.
+ * It is, whatever it was started with: by `go test`, or by hand with a
+ * test's name, "--test.run=..." or nothing at all. The one other case is
+ * a test using its own binary as the launcher above: the tests of closing
+ * a program in start it with that word first and exactly the variables
+ * the program is to have. Those were chosen by a test, and are left.
+ *
+ * It used to be "unless the first argument is not one of the testing
+ * package's own", and a test binary run by hand as `./x.test TestOne`
+ * ran every test in the account it was started under.
  */
 func aTestRun(args []string) bool {
-	return len(args) < 2 || strings.HasPrefix(args[1], "-test.")
+	return len(args) < 2 || !strings.HasPrefix(args[1], StandInWord)
+}
+
+// leftBy is the file a moved test binary leaves in its scratch folder,
+// by which what it starts knows the folder TestMark names is one.
+const leftBy = "moved-by-a-test"
+
+/*
+ * Named are variables that name a folder of the account's which is not
+ * under its home: the brain a person serves, where their models are,
+ * where another program of theirs keeps its settings. Set in somebody's
+ * shell, a test would read those folders, so they are taken away with the
+ * rest. A test that sets one is followed.
+ */
+func Named() []string {
+	return []string{"PN_SCRIPTS_ASSISTANT_DATA_ROOT", "PN_BRAIN_DATA_ROOT", "OLLAMA_MODELS", "CLAUDE_CONFIG_DIR"}
 }
 
 /*
@@ -87,10 +158,18 @@ func (m *moved) leave() {
 		}
 	}
 
+	/*
+	 * Started by a test binary that has moved already: what it was given
+	 * is kept, the test chose it. Believed only of a folder such a binary
+	 * made (it leaves a file there): the variable alone, left in a shell
+	 * or set by anything else, moves nothing and is not taken for a move.
+	 */
 	if already := os.Getenv(TestMark); already != "" {
-		m.root = already
+		if _, err := os.Stat(filepath.Join(already, leftBy)); err == nil {
+			m.root = already
 
-		return
+			return
+		}
 	}
 
 	realHome, _ := os.UserHomeDir()
@@ -110,6 +189,7 @@ func (m *moved) leave() {
 
 	// Made now, private to this account: a home folder exists.
 	_ = os.MkdirAll(home, 0o700)
+	_ = os.WriteFile(filepath.Join(m.root, leftBy), nil, 0o600)
 
 	keepGoTools(realHome, realConfig, realCache)
 
@@ -117,6 +197,10 @@ func (m *moved) leave() {
 	os.Setenv("USERPROFILE", home)
 
 	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"} {
+		os.Unsetenv(name)
+	}
+
+	for _, name := range Named() {
 		os.Unsetenv(name)
 	}
 

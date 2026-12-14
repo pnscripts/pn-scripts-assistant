@@ -305,7 +305,14 @@ func Clean(extra ...string) []string {
 
 	for _, name := range []string{"USER", "LOGNAME", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
 		"XDG_CACHE_HOME", "GOPATH", "GOCACHE", "GOMODCACHE", "LC_ALL"} {
-		if v := os.Getenv(name); v != "" {
+		v := os.Getenv(name)
+
+		// Where the account is, is asked in one place (see account).
+		if account.Moves(name) {
+			v = account.Env(name)
+		}
+
+		if v != "" {
 			env = append(env, name+"="+v)
 		}
 	}
@@ -392,7 +399,7 @@ func ForWork(project ...string) []string {
 	}
 
 	for _, v := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"} {
-		if d := os.Getenv(v); d != "" {
+		if d := account.Env(v); d != "" {
 			dirs = append(dirs, filepath.Join(d, "godot"))
 		}
 	}
