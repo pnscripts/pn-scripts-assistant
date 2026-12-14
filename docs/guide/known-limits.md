@@ -722,17 +722,36 @@ against the code on 9 November 2026.
   no numbers of its own (a RAM disk, some overlays), only the brain's and
   the copy's numbers and how far it was written are compared. A card
   cloned whole in the same card reader carries every number of the first
-  card, and is told apart only when it is older. A computer this brain was
-  never opened on has nothing to compare with, and opens it.
+  card, and is told apart only when it is older. The brain's own marker
+  names the storage it was last opened on, so a computer that never saw
+  it compares that; a brain last opened by a version before 1.6.0 carries
+  no storage in its marker, and such a computer opens it as before.
   On Windows a clone written byte for byte keeps the disk's signature, and
   Windows may give it the same volume GUID and serial: it is then told
   apart only when it is older. A cheap stick that ignores the request to
   write its cache and is pulled out straight after a save can come back
   one step behind: you are asked once whether it is the brain.
-  A stick or disk in an enclosure that gives no real serial, cloned whole
-  onto another one of the same model and size while the original is not
-  plugged in, carries every number the first one has: it is told apart
-  only by being older, and a clone made just now is not.
+  A stick or disk in an enclosure that gives no real serial is told apart
+  from its clone by the enclosure's model and by the partition's size and
+  start. Cloned whole onto another one of the same model, with the same
+  partition, while the original is not plugged in, it carries every number
+  the first one has and is taken for it: it holds what the first one held,
+  so nothing is lost, and when the first one comes back it is the older
+  one and you are asked; it is never written or merged by itself.
+  Two places with the very same numbers seen at the same time (the folder
+  copied by hand, a clone plugged in beside its drive) are never opened or
+  written by themselves: you are asked which one is the brain, the other
+  is given a copy number of its own when it is next opened. At start such
+  a twin is looked for where this computer knew the brain and two folders
+  down on every drive plugged in; one further down is found by the daily
+  look or when its drive is plugged in, and the brain is then held back
+  until you choose.
+- **A brain moved while the assistant is open.** Nothing it saves makes the
+  brain's folder again at the old place. If a folder was made there all the
+  same (by a version before 1.6.0), the next start where the brain is now
+  takes it in: what only it holds goes into the brain, and what it holds
+  differently is kept in the brain's folder `.left-behind`, never over
+  what the brain has.
 - **A drive taken out and put back unnoticed.** On Linux 5.8 and later the
   brain's file is known by its device, its file number and the mount it was
   reached through, so the same drive put back, or a stick cloned from it,
