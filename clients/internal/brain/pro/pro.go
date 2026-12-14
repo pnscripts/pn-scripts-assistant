@@ -99,17 +99,20 @@ var plans = map[int64][]Feature{
 // Unlocks is what a plan unlocks; nothing for a plan this program does not sell.
 func Unlocks(plan int64) []Feature { return plans[plan] }
 
-// Cycle is how a buyer pays.
+// Cycle is how a buyer pays. Pro is a subscription: a month or a year. A
+// licence without an end is not sold (owner, 13.12.2026), so there is no
+// cycle for one and no checkout link; one that somebody holds is still
+// honoured, because the check reads the licence, not how it was paid for
+// (State.Expires nil, Status.Lifetime).
 type Cycle string
 
 const (
-	Monthly  Cycle = "monthly"
-	Annual   Cycle = "annual"
-	Lifetime Cycle = "lifetime"
+	Monthly Cycle = "monthly"
+	Annual  Cycle = "annual"
 )
 
 // Cycles are every way to pay, in the order the page offers them.
-func Cycles() []Cycle { return []Cycle{Annual, Monthly, Lifetime} }
+func Cycles() []Cycle { return []Cycle{Annual, Monthly} }
 
 // CheckoutLink is the Freemius checkout page for Pro, paid as cycle; empty
 // for a cycle there is not. Opened in the person's own browser: the

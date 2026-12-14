@@ -703,7 +703,6 @@
         ],
         'pro.cycle.annual': ['Yearly', 'Годишно'],
         'pro.cycle.monthly': ['Monthly', 'Месечно'],
-        'pro.cycle.lifetime': ['Lifetime', 'Безсрочно'],
         'pro.keyLabel': ['Licence key from the mail', 'Лицензионен ключ от имейла'],
         'pro.activate': ['Activate', 'Активирай'],
         'pro.check': ['Check now', 'Провери сега'],

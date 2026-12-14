@@ -613,8 +613,8 @@ review of the week. Each runs like any automatic task: whatever would send or
 change something waits for your yes. The phone companion and sync join Pro
 when they are ready, at no extra cost.
 
-- **Getting it:** Settings, *PN Scripts Assistant Pro*, then *Yearly*,
-  *Monthly* or *Lifetime*. The Freemius checkout opens in your browser with
+- **Getting it:** Settings, *PN Scripts Assistant Pro*, then *Yearly* or
+  *Monthly*. Pro is a subscription. The Freemius checkout opens in your browser with
   the price and any VAT. [Freemius](https://freemius.com) is the seller: it
   takes the payment, mails the invoice and the licence key, and handles
   refunds and renewals at [users.freemius.com](https://users.freemius.com/).

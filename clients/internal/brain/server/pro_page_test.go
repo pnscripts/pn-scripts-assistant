@@ -124,7 +124,6 @@ func TestTheProCardDrawsEveryStateAndAnswersEachPress(t *testing.T) {
 	links, _ := json.Marshal([]map[string]string{
 		{"cycle": "annual", "link": pro.CheckoutLink(pro.Annual)},
 		{"cycle": "monthly", "link": pro.CheckoutLink(pro.Monthly)},
-		{"cycle": "lifetime", "link": pro.CheckoutLink(pro.Lifetime)},
 	})
 
 	os.WriteFile(filepath.Join(dir, "run.js"), []byte(fakeDOM+`
@@ -281,7 +280,7 @@ const shown = (id) => !byId[id].hidden;
 	}
 
 	expect("a free card", out.Free.State == words["pro.s.free"] && out.Free.Buy && out.Free.Key && !out.Free.Manage && !out.Free.Badge && !out.Free.Away &&
-		strings.Join(out.Free.Ways, ",") == "Годишно,Месечно,Безсрочно", out.Free)
+		strings.Join(out.Free.Ways, ",") == "Годишно,Месечно", out.Free)
 	expect("the checkout opened", out.Said == words["pro.opened"], out.Said)
 	expect("a used-up key said in Bulgarian", out.Used == words["pro.err.used"], out.Used)
 	expect("an active card", strings.HasPrefix(out.Active.State, "Pro е активен. Абонаментът се подновява или изтича на 10 декември 2027") &&
@@ -306,6 +305,45 @@ const shown = (id) => !byId[id].hidden;
 	} {
 		if !strings.Contains(posted, want) {
 			t.Errorf("not posted: %s\nposted:\n%s", want, posted)
+		}
+	}
+}
+
+// Pro is sold by the month or by the year. The page has no word for a
+// licence without an end as a way to pay, and the documents that tell a
+// buyer what there is name none either. The sentence for somebody who
+// already holds such a licence stays: it is honoured.
+func TestNoLicenceWithoutAnEndIsOffered(t *testing.T) {
+	i18n, err := os.ReadFile("assets/js/i18n.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(string(i18n), "'pro.cycle.lifetime'") {
+		t.Error("i18n.js still has a button for a licence without an end")
+	}
+
+	if !strings.Contains(string(i18n), "'pro.s.lifetime'") {
+		t.Error("i18n.js lost the sentence for a licence without an end that somebody holds")
+	}
+
+	for _, c := range pro.Cycles() {
+		if !strings.Contains(string(i18n), "'pro.cycle."+string(c)+"'") {
+			t.Errorf("i18n.js has no button for %s", c)
+		}
+	}
+
+	for _, name := range []string{"README.md", "CHANGELOG.md", "docs/decisions/0010-pro-through-freemius.md"} {
+		text, err := os.ReadFile(filepath.Join("..", "..", "..", "..", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, line := range strings.Split(string(text), "\n") {
+			low := strings.ToLower(line)
+			if strings.Contains(low, "lifetime") && !strings.Contains(low, "not sold") && !strings.Contains(low, "honoured") {
+				t.Errorf("%s offers a licence without an end: %s", name, strings.TrimSpace(line))
+			}
 		}
 	}
 }
