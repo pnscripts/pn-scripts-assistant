@@ -145,7 +145,11 @@ func Inspect(dir string, keys Keys) Brain {
 		before := filesOf(db)
 		looked := b
 
-		if !lookInto(&looked, db, key) || try == 2 {
+		// A private copy was already taken again while the brain changed
+		// (store.OpenToLook): looked at once, never copied over and over
+		// (review 3.3). Only a brain read in place is looked at again.
+		copied, ok := lookInto(&looked, db, key)
+		if !ok || copied || try == 2 {
 			return looked
 		}
 
@@ -171,14 +175,14 @@ func filesOf(db string) (state [4]int64) {
 	return state
 }
 
-// lookInto reads what is in a brain into b; false when it cannot be read
-// (Trouble says why).
-func lookInto(b *Brain, db string, key *vault.Key) bool {
+// lookInto reads what is in a brain into b: whether it was read from a
+// private copy, and false when it cannot be read (Trouble says why).
+func lookInto(b *Brain, db string, key *vault.Key) (copied, ok bool) {
 	look, err := store.OpenToLook(db, key)
 	if err != nil {
 		b.Trouble = "database: " + err.Error()
 
-		return false
+		return false, false
 	}
 	defer look.Close()
 
@@ -207,7 +211,7 @@ func lookInto(b *Brain, db string, key *vault.Key) bool {
 		}
 	}
 
-	return true
+	return look.Copied(), true
 }
 
 // count is one number, or -1 when the table is not there (an older brain).

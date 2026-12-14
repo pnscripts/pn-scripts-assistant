@@ -93,11 +93,11 @@ func TestTheRightBrainIsChosen(t *testing.T) {
 			Found:   []Brain{full("/home/you/Brain-backup", "abc", newer, "c9")},
 		}, Decision{Ask: []Brain{full("/home/you/Brain-backup", "abc", newer, "c9")}, Why: "only a folder named as a backup holds the brain"}},
 
-		{"review 2.1: the same drive back at a new place (USB1 for USB): followed, not waited for", Situation{
+		{"review 3.1: the same drive back at a new place (USB1 for USB), or a spare cloned from it: asked, never waited for or opened by itself", Situation{
 			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},
 			Found:   []Brain{full("/media/nobody-here/USB1/PN-SCRIPTS-ASSISTANT-DATA", "abc", old, "c1")},
-		}, Decision{Open: "/media/nobody-here/USB1/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc", Why: "the same brain, moved",
-			MovedFrom: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", Repoint: true}},
+		}, Decision{Ask: []Brain{full("/media/nobody-here/USB1/PN-SCRIPTS-ASSISTANT-DATA", "abc", old, "c1")},
+			Why: "the same brain on another drive, while the drive it was on is not plugged in"}},
 
 		{"review 2.1: its drive is pulled out and a plain copy of it is at home: away, the copy is not taken for it", Situation{
 			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},

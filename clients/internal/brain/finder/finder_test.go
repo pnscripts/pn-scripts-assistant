@@ -661,3 +661,33 @@ func TestABrainWrittenWhileLookedAtIsLookedAtAgain(t *testing.T) {
 		t.Errorf("looked %d times, %d messages; want 2 and 2", looks, b.Messages)
 	}
 }
+
+// Review 3.3: a brain read from a private copy (it has writes in its
+// write-ahead file) is copied again by the look itself when it changes;
+// Inspect does not wrap that in copies of its own.
+func TestABrainReadFromACopyIsLookedAtOnce(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "brain")
+	key := brainAt(t, dir, "1", nil, []string{"a"})
+
+	live, err := store.OpenSealed(filepath.Join(dir, Database), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.Close()
+
+	conv, _ := live.NewConversation("open")
+
+	looks := 0
+	was := lookedAt
+	lookedAt = func(string) {
+		looks++
+		live.AddMessage(conv, "user", "", "", "still talking")
+	}
+	t.Cleanup(func() { lookedAt = was })
+
+	Inspect(dir, func(string) *vault.Key { return key })
+
+	if looks > 1 {
+		t.Errorf("a copied brain was looked at %d times", looks)
+	}
+}

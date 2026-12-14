@@ -67,7 +67,7 @@ type Decision struct {
  *     have grown apart, neither: asked.
  *  3. The note names a place on a drive that is not plugged in: away,
  *     unless the same brain is at the same place on another drive (the
- *     drive back under a new name).
+ *     drive back under a new name, or a spare cloned from it): asked.
  *     Nothing is opened and nothing made while it is (the window says
  *     so, and lists the other brains found).
  *  4. Of the ordinary brains with something in them: one brain (copies of
@@ -128,6 +128,16 @@ func Decide(s Situation) Decision {
 			if b.ID == want && b.Ordinary() && (!away || samePlaceOnADrive(b.Path, wasAt)) {
 				same = append(same, b)
 			}
+		}
+
+		/*
+		 * The same place on another drive while the drive it was on is
+		 * out: the drive back under a new name, or a spare cloned from it
+		 * (same id, same place). Only the person can tell the two apart
+		 * (review 3.1): asked, never opened by itself.
+		 */
+		if away && len(same) > 0 {
+			return Decision{Ask: sortedByChange(same), Why: "the same brain on another drive, while the drive it was on is not plugged in"}
 		}
 
 		if d, ok := oneOf(same); ok {

@@ -213,3 +213,7 @@ func removeScratch(dir string) {
 
 // ErrOnlyLooking is what a brain opened to look refuses to do.
 var ErrOnlyLooking = errors.New("this brain was opened to look only")
+
+// Copied reports whether a brain opened by OpenToLook is read from a
+// private copy (taken again by itself when the brain changed meanwhile).
+func (d *DB) Copied() bool { return d.scratch != "" }
