@@ -713,6 +713,17 @@ against the code on 9 November 2026.
   paired for talking can read and talk; changes are made at the computer.
 - **One drive per brain.** A brain lives in one folder; when its drive fills,
   it is moved, not spread across drives.
+- **Every brain, copy and storage has its own number.** A brain is opened
+  only when its copy's number, the storage it is on (the disk's serial and
+  world wide name, the partition's and filesystem's UUIDs on Linux; the
+  volume's GUID and serial on Windows; a network share by its server and
+  export) and how far it was written agree with what this computer last
+  saw; otherwise you are asked. Limits: on macOS, and on storage that has
+  no numbers of its own (a RAM disk, some overlays), only the brain's and
+  the copy's numbers and how far it was written are compared. A card
+  cloned whole in the same card reader carries every number of the first
+  card, and is told apart only when it is older. A computer this brain was
+  never opened on has nothing to compare with, and opens it.
 - **A drive taken out and put back unnoticed.** On Linux 5.8 and later the
   brain's file is known by its device, its file number and the mount it was
   reached through, so the same drive put back, or a stick cloned from it,
