@@ -2,8 +2,9 @@
  * Profiles (server/profiles.go, 1.6.0): what the assistant is used for,
  * several at once. Three places draw the same choice:
  *
- *   - the first run's question, every profile as a chip under its group,
- *     or everything, shown once until it is answered ("later" too);
+ *   - the first run's question, the first step of its guide (firstrun.js):
+ *     eight profiles as large cards, a search over all of them, every one
+ *     of them a press away, shown once until it is answered ("later" too);
  *   - the System page, the popular ones and those chosen;
  *   - the Profiles page, every profile with a search.
  *
@@ -26,9 +27,19 @@
     // The first run's choice, kept on the page until Continue.
     let draft = null;
 
-    // The first run's question put aside for now, to look at the Profiles
-    // page first: asked again at the next start until it is answered.
-    let aside = false;
+    // The eight the first run shows large (the board's): the rest are a
+    // search or one press away.
+    const FIRST = ['office', 'smallbiz', 'student', 'home', 'money', 'writing', 'languages', 'photo'];
+
+    // Whether the first run shows every profile.
+    let showAll = false;
+
+    // Put off for this sitting because saving did not work (answer).
+    let putOff = false;
+
+    // The guide the question is the first step of (firstrun.js), when it
+    // is loaded.
+    const guide = () => window.pnFirstRun || null;
 
     const every = () => (state ? state.catalogue.groups.flatMap((g) => g.profiles) : []);
     const nameOf = (p) => (bg() ? p.bg : p.en);
@@ -79,11 +90,52 @@
 
     /* ---------- the first run ---------- */
 
+    // One profile of the first run: its name, a line about it, and a mark
+    // when it is chosen.
+    function firstCard(key, name, what, pressed, onPress) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'fp-card';
+        b.dataset.profile = key;
+        b.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+
+        const top = document.createElement('span');
+        top.className = 'fp-card-top';
+
+        const title = document.createElement('span');
+        title.className = 'fp-card-name';
+        title.textContent = name;
+
+        const mark = document.createElement('span');
+        mark.className = 'fp-card-mark';
+        mark.setAttribute('aria-hidden', 'true');
+        mark.textContent = pressed ? '✓' : '';
+
+        top.append(title, mark);
+        b.append(top);
+
+        if (what) {
+            const line = document.createElement('span');
+            line.className = 'fp-card-what';
+            line.textContent = what;
+            b.append(line);
+        }
+
+        b.addEventListener('click', () => onPress(key));
+
+        return b;
+    }
+
     function drawFirst() {
         const box = el('first-profiles');
         if (!box) return;
 
-        const show = !!state && !failed && !state.answered && !aside;
+        // Past the question the guide goes on (a first task, a phone) in
+        // the same dialog, until it is finished or skipped.
+        const g = guide();
+        const after = !!g && g.open();
+
+        const show = !!state && !failed && ((!state.answered && !putOff) || after);
         const was = !box.hidden;
         box.hidden = !show;
         document.body.classList.toggle('first-profiles-open', show);
@@ -109,74 +161,65 @@
 
         if (!show) return;
 
-        if (!draft) draft = (state.chosen || []).slice();
-
         el('fp-lang-bg').setAttribute('aria-pressed', bg() ? 'true' : 'false');
         el('fp-lang-en').setAttribute('aria-pressed', bg() ? 'false' : 'true');
+
+        if (g) g.frame(after ? g.step() : 1);
+        if (after) return;
+
+        if (!draft) draft = (state.chosen || []).slice();
 
         const press = (key) => {
             draft = toggled(draft, key);
             drawFirst();
-            const again = box.querySelector(`.prof-chip[data-profile="${key}"]`);
+            const again = box.querySelector(`.fp-card[data-profile="${key}"]`);
             if (again) again.focus();
         };
 
-        const rows = state.catalogue.groups.map((g) => {
-            const row = document.createElement('div');
-            row.className = 'fp-row';
-            row.setAttribute('role', 'group');
-            row.setAttribute('aria-label', bg() ? g.bg : g.en);
+        const all = every();
+        const everything = chosenAll(draft);
+        const query = ((el('fp-search') || {}).value || '').trim().toLowerCase();
 
-            const label = document.createElement('span');
-            label.className = 'fp-label';
-            label.textContent = bg() ? g.bg : g.en;
+        let list;
 
-            const chips = document.createElement('div');
-            chips.className = 'fp-chips';
-            chips.append(...g.profiles.map((p) => chip(p.key, nameOf(p), draft.includes(p.key), press)));
+        if (query) {
+            list = all.filter((p) => [p.en, p.bg, p.what_en, p.what_bg].some((w) => w.toLowerCase().includes(query)));
+        } else if (showAll) {
+            list = all;
+        } else {
+            // The eight, and whatever else is chosen: a profile found by
+            // searching stays in sight once the search is cleared.
+            list = FIRST.map(profile).filter(Boolean)
+                .concat(all.filter((p) => !FIRST.includes(p.key) && !everything && draft.includes(p.key)));
+        }
 
-            row.append(label, chips);
+        const cards = list.map((p) => firstCard(p.key, nameOf(p), whatOf(p), !everything && draft.includes(p.key), press));
 
-            return row;
-        });
+        // Everything is one choice on its own, with the whole list.
+        if (!query && (showAll || everything)) {
+            cards.push(firstCard(ALL, T('prof.all'), T('first.allWhat'), everything, press));
+        }
 
-        const or = document.createElement('div');
-        or.className = 'fp-row fp-or';
-
-        const orLabel = document.createElement('span');
-        orLabel.className = 'fp-label';
-        orLabel.textContent = T('prof.or');
-
-        const orChips = document.createElement('div');
-        orChips.className = 'fp-chips';
-
-        const note = document.createElement('span');
-        note.className = 'fp-note';
-        note.append(document.createTextNode(T('first.notePre')));
-
-        const link = document.createElement('a');
-        link.href = '#';
-        link.textContent = T('first.noteLink');
-        // Looking, not answering: nothing is saved until a profile is
-        // pressed there (a note of the review of 1.6.0).
-        link.addEventListener('click', (e) => {
-            e.preventDefault();
-            aside = true;
-            drawFirst();
-            openProfiles();
-        });
-
-        note.append(link, document.createTextNode(T('first.notePost')));
-        orChips.append(chip(ALL, T('prof.all'), chosenAll(draft), press), note);
-        or.append(orLabel, orChips);
-
-        el('fp-groups').replaceChildren(...rows, or);
+        el('fp-groups').replaceChildren(...cards);
         el('fp-gives').textContent = givesLine(draft);
 
-        if (!was) box.querySelector('.prof-chip')?.focus();
+        const none = el('fp-none');
+        if (none) none.hidden = cards.length > 0;
+
+        const count = el('fp-count');
+        if (count) count.textContent = everything ? T('first.countAll') : T('first.count', { n: draft.length });
+
+        const more = el('fp-all');
+
+        if (more) {
+            more.textContent = showAll ? T('first.fewer') : T('first.all', { n: all.length });
+            more.setAttribute('aria-expanded', showAll ? 'true' : 'false');
+        }
+
+        if (!was) box.querySelector('.fp-card')?.focus();
     }
 
-    async function answer(list) {
+    async function answer(list, later) {
         if (busy) return;
 
         const said = el('fp-said');
@@ -187,9 +230,31 @@
             said.hidden = false;
         });
 
-        if (!ok) return;
+        if (!ok) {
+            /*
+             * Saving did not work (a page without the window's key, a
+             * settings file that cannot be written). A choice is kept on
+             * the screen with the reason; "later" chose nothing, so it
+             * lets the person out for this sitting with nothing saved,
+             * and the question comes again the next time.
+             */
+            if (later) {
+                putOff = true;
+                draft = null;
+                drawAll();
+            }
+
+            return;
+        }
 
         draft = null;
+        showAll = false;
+
+        // On to the guide's next step, with what was chosen (firstrun.js).
+        const g = guide();
+
+        if (g) g.answered(list);
+
         drawAll();
     }
 
@@ -414,8 +479,28 @@
         });
 
         el('prof-search')?.addEventListener('input', drawPage);
-        el('fp-go')?.addEventListener('click', () => answer(draft || []));
-        el('fp-later')?.addEventListener('click', () => answer([]));
+        // The two buttons are the guide's on its later steps.
+        el('fp-go')?.addEventListener('click', () => {
+            const g = guide();
+
+            if (g && g.open()) g.go();
+            else answer(draft || []);
+        });
+        el('fp-later')?.addEventListener('click', () => {
+            const g = guide();
+
+            if (g && g.open()) g.later();
+            else answer([], true);
+        });
+        el('fp-search')?.addEventListener('input', drawFirst);
+        el('fp-all')?.addEventListener('click', () => {
+            showAll = !showAll;
+            drawFirst();
+            el('fp-all').focus();
+        });
+
+        // The guide moved on or ended (firstrun.js).
+        window.addEventListener('pn-first-run', drawFirst);
         el('fp-lang-bg')?.addEventListener('click', () => window.pnSetLanguage && window.pnSetLanguage('bg'));
         el('fp-lang-en')?.addEventListener('click', () => window.pnSetLanguage && window.pnSetLanguage('en'));
 

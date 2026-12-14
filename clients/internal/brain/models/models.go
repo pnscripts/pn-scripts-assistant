@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -152,8 +153,76 @@ func (c *Client) Delete(ctx context.Context, name string) error {
 // something a person can read rather than the raw status, because "pulling
 // 3.2GB, 41%" answers the question somebody staring at it actually has.
 func (c *Client) Pull(ctx context.Context, name string, onProgress func(string)) error {
+	return c.PullCounted(ctx, name, func(u PullUpdate) {
+		if onProgress == nil {
+			return
+		}
+
+		if u.Total > 0 && u.Completed > 0 {
+			onProgress(fmt.Sprintf("Downloading %s: %s of %s",
+				name, readableSize(u.Completed), readableSize(u.Total)))
+
+			return
+		}
+
+		onProgress(fmt.Sprintf("%s: %s", name, u.Status))
+	})
+}
+
+// PullUpdate is one line of a download's progress as Ollama says it: what
+// it is doing, and for a part being fetched, which part (its digest) and
+// how much of it has arrived.
+type PullUpdate struct {
+	Status    string `json:"status"`
+	Digest    string `json:"digest"`
+	Total     int64  `json:"total"`
+	Completed int64  `json:"completed"`
+	Error     string `json:"error"`
+}
+
+// silentFor is how long a download may send nothing before it is taken
+// to have stalled.
+var silentFor = 10 * time.Minute
+
+// workingFor is how long Ollama may say nothing while it works on what
+// has arrived.
+var workingFor = 2 * time.Hour
+
+/*
+ * PullCounted is Pull with the numbers: every update as Ollama sent it.
+ *
+ * Cancelling ctx stops the download. Ollama keeps what has arrived (whole
+ * parts, and the part under way as far as it got), so asking for the same
+ * model again carries on from there instead of starting over: that is how
+ * a download is paused and continued.
+ */
+func (c *Client) PullCounted(ctx context.Context, name string, onUpdate func(PullUpdate)) error {
 	body, err := json.Marshal(map[string]any{"name": name, "stream": true})
 	if err != nil {
+		return err
+	}
+
+	/*
+	 * No limit on the whole of it: a model of several gigabytes on a slow
+	 * line takes longer than any limit that suits a question, and the
+	 * client's thirty minutes used to cut such a download in the middle.
+	 * What ends it instead is silence: when nothing has arrived for
+	 * silentFor, it is stopped and said to have stalled. Asked for again,
+	 * it carries on from what arrived.
+	 */
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+
+	errStalled := fmt.Errorf("pulling %s: nothing has arrived for a long time, so it was stopped", name)
+
+	silence := time.AfterFunc(silentFor, func() { stop(errStalled) })
+	defer silence.Stop()
+
+	stalled := func(err error) error {
+		if errors.Is(context.Cause(ctx), errStalled) {
+			return errStalled
+		}
+
 		return err
 	}
 
@@ -164,46 +233,54 @@ func (c *Client) Pull(ctx context.Context, name string, onProgress func(string))
 
 	req.Header.Set("Content-Type", "application/json")
 
-	res, err := c.HTTP.Do(req)
+	unhurried := *c.HTTP
+	unhurried.Timeout = 0
+
+	res, err := unhurried.Do(req)
 	if err != nil {
-		return err
+		return stalled(err)
 	}
 	defer res.Body.Close()
 
 	scanner := bufio.NewScanner(res.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 
+	// arrived is that the last part Ollama spoke of is whole.
+	arrived := false
+
 	for scanner.Scan() {
-		var update struct {
-			Status    string `json:"status"`
-			Total     int64  `json:"total"`
-			Completed int64  `json:"completed"`
-			Error     string `json:"error"`
-		}
+		silence.Reset(silentFor)
+
+		var update PullUpdate
 
 		if err := json.Unmarshal(scanner.Bytes(), &update); err != nil {
 			continue
+		}
+
+		/*
+		 * When the parts are here Ollama checks them and writes them down
+		 * ("verifying sha256 digest"), and says nothing while it does: for
+		 * tens of gigabytes on a slow drive that is longer than a line may
+		 * be silent. A line that names no part, after a part that is
+		 * whole, is that work, and is given workingFor. Silence before
+		 * anything arrived and between parts stays a stall.
+		 */
+		if update.Total > 0 {
+			arrived = update.Completed >= update.Total
+		} else if arrived {
+			silence.Reset(workingFor)
 		}
 
 		if update.Error != "" {
 			return fmt.Errorf("pulling %s: %s", name, update.Error)
 		}
 
-		if onProgress == nil {
-			continue
+		if onUpdate != nil {
+			onUpdate(update)
 		}
-
-		if update.Total > 0 && update.Completed > 0 {
-			onProgress(fmt.Sprintf("Downloading %s: %s of %s",
-				name, readableSize(update.Completed), readableSize(update.Total)))
-
-			continue
-		}
-
-		onProgress(fmt.Sprintf("%s: %s", name, update.Status))
 	}
 
-	return scanner.Err()
+	return stalled(scanner.Err())
 }
 
 // probe is the question every model is measured with.
@@ -410,3 +487,6 @@ func isEmbedding(name string) bool {
 
 	return strings.Contains(lower, "embed") || strings.Contains(lower, "bge")
 }
+
+// ReadableSize is a number of bytes as a person reads it.
+func ReadableSize(b int64) string { return readableSize(b) }

@@ -130,16 +130,31 @@
             }
 
             showCode(body.code, body.until);
+
+            // And the picture of it, which comes with the list (the code
+            // in a link a phone's camera opens: pairbox.js).
+            load();
         } catch (err) {
             say('paired-said', T('reach.failedWhy', { why: err.message }));
         }
     }
 
-    function showCode(code, until) {
+    // Which of this computer's addresses the picture is for, kept while
+    // the code is on the screen.
+    const picked = { name: 'reach' };
+
+    function showCode(code, until, body) {
         const box = el('pair-code-box');
         if (!box) return;
 
         box.hidden = !code;
+
+        // The picture a phone's camera reads, when the answer carries it.
+        const picture = el('pair-qr');
+
+        if (picture && window.pnPairBox && (body || !code)) {
+            picture.hidden = !window.pnPairBox.draw(picture, body || null, picked);
+        }
 
         // Spaced, because it is read across a room. A run of six characters is
         // read wrongly far more often than three and three.
@@ -178,7 +193,13 @@
                 return;
             }
 
-            say('reach-said', T(body.reach === 'network' ? 'reach.saidNetwork' : 'reach.saidHere'));
+            // At once where the program could (the door, pairdoor.go),
+            // otherwise from its next start: it says which.
+            const said = body.reach === 'network'
+                ? (body.now ? 'reach.saidNetworkNow' : 'reach.saidNetwork')
+                : (body.now ? 'reach.saidHereNow' : 'reach.saidHere');
+
+            say('reach-said', T(said));
             load();
         } catch (err) {
             say('reach-said', T('reach.notSavedWhy', { why: err.message }));
@@ -242,7 +263,7 @@
 
         // The code, if one is being offered — so it survives changing view and
         // stops showing itself the moment it runs out.
-        showCode(body.code || '', body.code_until || '');
+        showCode(body.code || '', body.code_until || '', body);
     }
 
     /* ---------- from outside the house ---------- */

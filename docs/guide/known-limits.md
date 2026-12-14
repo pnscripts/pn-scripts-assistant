@@ -221,6 +221,39 @@ against the code on 9 November 2026.
   the full path of the program that was running, so after moving or
   reinstalling it elsewhere, connect again. Cursor and VS Code are
   connected by hand.
+- **Pairing a phone: what listens, and for how long.** With the assistant
+  answering only on this computer, asking for a pairing code in the window
+  makes it listen on the network (the next port up, encrypted, with its
+  own certificate) for as long as that code is on the screen: three
+  minutes, or until the code is used or taken back. In that time a device
+  that is not paired is given the pairing page, its scripts and the door
+  for a code, and nothing else; every other address answers "not paired".
+  A wrong code from another device spends the code, as before, so somebody
+  on the network who keeps guessing can stop a pairing and cannot complete
+  one: there are about a thousand million codes and each guess ends the
+  code. A post from a page of another site is not read as a claim, and
+  neither is one larger than a claim can be. While it listens, it listens
+  on every network this computer is connected to, not only the one at
+  home, as it does when you allow the network; the window lists each
+  address with the name of its connection (as the system calls it), real
+  connections before those of containers, virtual machines and tunnels,
+  and you choose. Somebody not let in is shown the pairing page under the
+  assistant's usual name, not the one you gave it; the certificate the
+  connection is made with does carry this computer's name and its network
+  addresses, as it always has, and whoever connects in those minutes reads
+  them. The QR code holds the address and the code; whoever sees the
+  screen or a photograph of it in those minutes holds the code. The code
+  is in the part of the link after `#`, so it is not in the request the
+  phone sends, and the page takes it out of the address bar as soon as it
+  loads; it is still in the phone browser's memory of that moment
+  if the browser keeps one before the page runs. The phone's browser warns
+  about the certificate, and nothing proves to the phone that it reached
+  your computer except the fingerprint you compare by eye. If the port is
+  taken, the code is still given and the window says that a phone cannot
+  reach it. A firewall is different: the program cannot tell that one
+  stands in the way, the window shows the picture as usual, and the phone
+  finds nothing. Allowing the home network, and
+  closing it again, now take effect at once, without a restart.
 - **Answers on cards and the switches for other programs: only from the
   assistant's own window, and what that does not stop.** When the window
   opens it is given a key that lasts until it closes. Without that key

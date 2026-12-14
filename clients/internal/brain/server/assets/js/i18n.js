@@ -769,7 +769,10 @@
         'prefs.devOff': ['Disconnect', 'Изключи'],
         'prefs.devYes': ['Yes, disconnect', 'Да, изключи'],
         'prefs.connect': ['Connect a phone', 'Свържете телефон'],
-        'prefs.connectSub': ['With a short code shown here, typed on the phone.', 'С кратък код, който се показва тук и се въвежда на телефона.'],
+        'prefs.connectSub': [
+            'With a picture the phone\'s camera reads, or a short code typed on the phone.',
+            'С картинка, която камерата на телефона разчита, или с кратък код, който се въвежда на телефона.',
+        ],
         'prefs.connectGo': ['Connect', 'Свържи'],
         'prefs.reach': ['Reached from', 'Достъп до асистента'],
         'prefs.reachHere': ['this computer only', 'само от този компютър'],
@@ -1658,16 +1661,235 @@
             'Профилите се избират на компютъра, в прозореца на асистента.',
         ],
         'first.language': ['Language', 'Език'],
-        'first.title': ['What will you use it for?', 'За какво ще го ползвате?'],
+        'first.title': ['What shall I help you with?', 'С какво да ви помагам?'],
         'first.lead': [
-            'Choose your profiles. Each brings the skills and tools for its work, and the rest stay out of the way.',
-            'Изберете профилите си. Всеки включва уменията и инструментите за своята работа, а останалото не пречи.',
+            'Choose one or more. Each profile brings the skills and tools for its work. You can change them at any time.',
+            'Изберете едно или повече. Всеки профил включва уменията и инструментите за своята работа. Можете да ги смените по всяко време.',
         ],
-        'first.notePre': ['Choose as many as you like. You can change them at any time under ', 'Изберете колкото искате. Сменят се по всяко време от '],
-        'first.noteLink': ['Profiles', '„Профили“'],
-        'first.notePost': ['.', '.'],
+        'first.steps': ['Steps', 'Стъпки'],
+        'first.step1': ['WHAT FOR', 'ЗА КАКВО'],
+        'first.step2': ['FIRST TASK', 'ПЪРВА ЗАДАЧА'],
+        'first.step3': ['PHONE, IF YOU LIKE', 'ТЕЛЕФОН, ПО ЖЕЛАНИЕ'],
+        'first.cards': ['Profiles', 'Профили'],
+        'first.none': ['No profile matches that.', 'Няма профил, който да отговаря на това.'],
+        'first.searchLabel': ['Search the profiles', 'Търсене в профилите'],
+        'first.search': ['Search a profile, for example "car"', 'Търсете профил, например „кола“'],
+        'first.all': ['Show all {n} profiles', 'Покажи всички {n} профила'],
+        'first.fewer': ['Show fewer', 'Покажи по-малко'],
+        'first.allWhat': ['Every profile at once', 'Всички профили наведнъж'],
+        'first.count': ['Chosen: {n}', 'Избрани: {n}'],
+        'first.countAll': ['Chosen: everything', 'Избрано: всичко'],
         'first.go': ['Continue', 'Продължи'],
         'first.later': ['I will choose later', 'Ще избера по-късно'],
+        'first.skip': ['Skip', 'Пропусни'],
+        'first.done': ['Done, to the conversation', 'Готово, към разговора'],
+        'first.phoneLater': ['I will connect a phone later', 'Ще свържа телефон по-късно'],
+
+        // The guide's second step: a first task (firstrun.js).
+        'first.taskTitle': ['What shall we start with?', 'С какво да започнем?'],
+        'first.taskLead': [
+            'A few things to try first. Choose one, or skip and write your own.',
+            'Няколко неща за начало. Изберете едно или пропуснете и напишете свое.',
+        ],
+        'first.examples': ['Examples', 'Примери'],
+        'first.taskNote': [
+            'The example you choose appears in the box of the conversation. Nothing is sent until you send it.',
+            'Избраният пример се появява в полето на разговора. Нищо не се изпраща, докато не го изпратите вие.',
+        ],
+        'first.ex.office': ['Write a short, polite email asking a supplier to confirm a delivery date', 'Напиши кратък учтив имейл до доставчик с молба да потвърди датата на доставка'],
+        'first.ex.smallbiz': ['Draft a quote for a customer: three items, prices without VAT and a total', 'Подготви оферта за клиент: три позиции, цени без ДДС и обща сума'],
+        'first.ex.accounting': ['Make a checklist of the documents to collect for the accountant at the end of the month', 'Направи ми списък с документите, които да събера за счетоводителя в края на месеца'],
+        'first.ex.sales': ['Write a follow-up message to a customer who has not answered an offer for a week', 'Напиши напомнящо съобщение до клиент, който от седмица не отговаря на оферта'],
+        'first.ex.marketing': ['Suggest five post ideas for a small bakery for next week', 'Предложи пет идеи за публикации на малка пекарна за следващата седмица'],
+        'first.ex.shop': ['Write a product description of 60 words for a handmade ceramic mug', 'Напиши описание от 60 думи на ръчно изработена керамична чаша'],
+        'first.ex.legal': ['List the questions to ask before signing a rental contract', 'Изброй въпросите, които да задам, преди да подпиша договор за наем'],
+        'first.ex.hr': ['Write a job ad for a part-time shop assistant', 'Напиши обява за работа за продавач на непълен работен ден'],
+        'first.ex.projects': ['Break "moving the office within a month" into steps with deadlines', 'Раздели „преместване на офиса за един месец“ на стъпки със срокове'],
+        'first.ex.developer': ['Explain what this error means and how to find its cause: TypeError: undefined is not a function', 'Обясни какво означава тази грешка и как да намеря причината: TypeError: undefined is not a function'],
+        'first.ex.webapps': ['Suggest the pages and the menu for the website of a small dental practice', 'Предложи страниците и менюто за сайт на малка зъболекарска практика'],
+        'first.ex.data': ['Explain step by step how to find duplicate rows in a spreadsheet', 'Обясни стъпка по стъпка как да намеря повтарящи се редове в таблица'],
+        'first.ex.computer': ['Make a checklist for backing up my files this weekend', 'Направи ми списък със стъпки за архивиране на файловете ми този уикенд'],
+        'first.ex.student': ['Explain photosynthesis simply and ask me three questions to check', 'Обясни ми фотосинтезата просто и ми задай три въпроса за проверка'],
+        'first.ex.teacher': ['Prepare a ten-question test on fractions for the fifth grade, with the answers', 'Подготви тест с десет въпроса за дроби за пети клас, с отговорите'],
+        'first.ex.languages': ['Correct my English and explain the mistakes: I am agree with you.', 'Поправи английския ми и обясни грешките: I am agree with you.'],
+        'first.ex.research': ['What should I check before I trust a statistic I read online?', 'Какво да проверя, преди да се доверя на статистика, прочетена в интернет?'],
+        'first.ex.writing': ['Make an outline for an article about working from home', 'Направи ми план за статия за работата от вкъщи'],
+        'first.ex.photo': ['Give me ten tips for photographing products with a phone', 'Дай ми десет съвета за снимане на продукти с телефон'],
+        'first.ex.video': ['Write a 60-second script for a video that presents a small cafe', 'Напиши сценарий за 60-секундно видео, което представя малко кафене'],
+        'first.ex.3d': ['Explain step by step how to prepare a model for 3D printing', 'Обясни стъпка по стъпка как да подготвя модел за 3D печат'],
+        'first.ex.games': ['Suggest three ideas for a small puzzle game and what makes each one fun', 'Предложи три идеи за малка пъзел игра и какво прави всяка от тях забавна'],
+        'first.ex.home': ['Make a weekly plan for the chores of a family of four', 'Направи седмичен план за домакинските задачи на четиричленно семейство'],
+        'first.ex.money': ['Help me make a monthly budget: ask me what you need to know', 'Помогни ми да направя месечен бюджет: питай ме каквото ти трябва'],
+        'first.ex.career': ['Ask me five interview questions for an office manager job and judge my answers', 'Задай ми пет въпроса за интервю за работа като офис мениджър и оцени отговорите ми'],
+        'first.ex.travel': ['Plan three days in Rome with a child, without a car', 'Планирай три дни в Рим с дете, без кола'],
+        'first.ex.kitchen': ['Suggest a dinner menu for a week with quick recipes', 'Предложи меню за вечеря за една седмица с бързи рецепти'],
+        'first.ex.garden': ['What can I plant on a balcony in spring, and how do I look after it?', 'Какво мога да засадя на балкон през пролетта и как да го гледам?'],
+        'first.ex.car': ['What should I check when buying a used car?', 'Какво да проверя при покупка на употребяван автомобил?'],
+        'first.ex.notes': ['Help me plan tomorrow: ask what I have to do and put it in order', 'Помогни ми да планирам утрешния ден: питай ме какво имам да свърша и го подреди'],
+
+        // The guide's third step: a phone, if wanted (firstrun.js).
+        'first.phoneTitle': ['Connect a phone, if you like', 'Свържете телефон, ако искате'],
+        'first.phoneLead': [
+            'The assistant works on this computer. A phone in your home network can ask it and watch what it does.',
+            'Асистентът работи на този компютър. Телефон в домашната ви мрежа може да го пита и да вижда какво прави.',
+        ],
+        'first.phoneHow': [
+            'The phone opens the assistant in its browser. Nothing is installed on it.',
+            'Телефонът отваря асистента в браузъра си. На него не се инсталира нищо.',
+        ],
+        'first.phoneOpens': [
+            'While the code is on the screen, this computer answers in your network with the page that asks for the code and with nothing else. '
+                + 'It stops when the code is used, hidden or runs out.',
+            'Докато кодът е на екрана, този компютър отговаря в мрежата ви само със страницата, която иска кода, и с нищо друго. '
+                + 'Спира, щом кодът бъде използван, скрит или изтече.',
+        ],
+        'first.phoneShow': ['Show the pairing code', 'Покажи кода за свързване'],
+        'first.phoneHide': ['Hide the code', 'Скрий кода'],
+        'first.phoneDone': ['The phone "{name}" is connected.', 'Телефонът „{name}“ е свързан.'],
+        'first.phoneReaches': ['It reaches the assistant in your home network.', 'Вече стига до асистента в домашната ви мрежа.'],
+        'first.phoneAllow': [
+            'One decision is left, and it is yours: until you allow it, the assistant does not answer the phone. Allowing it lets connected '
+                + 'devices in your own network reach the assistant, over an encrypted connection, and nothing else.',
+            'Остава едно решение и то е ваше: докато не го разрешите, асистентът не отговаря на телефона. С разрешението свързаните '
+                + 'устройства във вашата мрежа стигат до асистента по шифрована връзка, и нищо друго.',
+        ],
+        'first.phoneAllowGo': ['Allow in my home network', 'Разреши в домашната ми мрежа'],
+        'first.phoneNotYet': [
+            'Not there yet: notifications on the phone, approval from its lock screen, and its microphone. They come with the phone app.',
+            'Още няма: известия на телефона, одобрение от заключения му екран и микрофон на телефона. Идват с приложението за телефон.',
+        ],
+
+        // The pairing code as a picture and a link (pairbox.js).
+        'pairq.picture': ['QR code with the pairing link', 'QR код с връзката за свързване'],
+        'pairq.how': [
+            'Point the phone\'s camera at the picture and open the link it shows. The phone must be in the same network as this computer, for example the same Wi-Fi.',
+            'Насочете камерата на телефона към картинката и отворете връзката, която тя показва. Телефонът трябва да е в същата мрежа като този компютър, например същата Wi-Fi мрежа.',
+        ],
+        'pairq.code': ['code {code}', 'код {code}'],
+        'pairq.leftMany': ['works for about {n} more minutes', 'важи още около {n} минути'],
+        'pairq.leftOne': ['works for about 1 more minute', 'важи още около 1 минута'],
+        'pairq.leftUnder': ['works for under a minute more', 'важи още под минута'],
+        'pairq.orType': ['Or open {address} on the phone and type the code.', 'Или отворете {address} на телефона и въведете кода.'],
+        'pairq.which': [
+            'This computer has several addresses, each with the name of its connection. Choose the one of the network your phone is in:',
+            'Този компютър има няколко адреса, всеки с името на връзката си. Изберете този на мрежата, в която е телефонът:',
+        ],
+        'pairq.warns': [
+            'The phone\'s browser will warn that nobody has vouched for the connection. That is true: this computer signed it itself. '
+                + 'Check that the fingerprint it shows is this one, then go on:',
+            'Браузърът на телефона ще предупреди, че никой не е потвърдил връзката. Така е: този компютър сам я е подписал. '
+                + 'Проверете дали отпечатъкът, който показва, е този, и продължете:',
+        ],
+        'pairq.doorShut': [
+            'This computer could not start answering in the network, so a phone cannot open the page: {why}. The code works only at this computer\'s own address.',
+            'Този компютър не успя да започне да отговаря в мрежата и телефонът не може да отвори страницата: {why}. Кодът важи само на адреса на самия компютър.',
+        ],
+        'pairq.noNetwork': [
+            'This computer is in no network a phone could reach it by.',
+            'Този компютър не е в мрежа, през която телефон може да стигне до него.',
+        ],
+
+        // The phone's own pages before it is let in (pairing.js).
+        'pairp.brand': ['Assistant', 'Асистент'],
+        'pairp.step2': ['STEP 2 OF 3 · CONNECTING', 'СТЪПКА 2 ОТ 3 · СВЪРЗВАНЕ'],
+        'pairp.title': ['Connect the phone to the computer', 'Свържете телефона с компютъра'],
+        'pairp.how': [
+            'On the computer open Settings, the part "Phone", press "Connect" and then "Pair a device". A picture and a short code appear.',
+            'На компютъра отворете „Настройки“, частта „Телефон“, натиснете „Свържи“ и после „Сдвои устройство“. Появяват се картинка и кратък код.',
+        ],
+        'pairp.filled': [
+            'The code from the picture is already filled in. Give the phone a name and press "Pair it".',
+            'Кодът от картинката вече е попълнен. Дайте име на телефона и натиснете „Сдвои“.',
+        ],
+        'pairp.type': ['Type the code that stands under the picture.', 'Въведете кода, който стои под картинката.'],
+        'pairp.camera': [
+            'This page cannot use the camera. To scan the picture, use the phone\'s own camera app.',
+            'Тази страница не може да ползва камерата. За да сканирате картинката, използвайте приложението за камера на телефона.',
+        ],
+        'pairp.step3': ['STEP 3 OF 3 · THIS PHONE', 'СТЪПКА 3 ОТ 3 · ТОЗИ ТЕЛЕФОН'],
+        'pairp.doneTitle': ['Last: the phone', 'Последно: телефонът'],
+        'pairp.doneLead': ['The assistant works on the computer. The phone sees it and asks it.', 'Асистентът работи на компютъра. Телефонът го вижда и го пита.'],
+        'pairp.doneLeadFull': [
+            'The assistant works on the computer. The phone sees it, asks it and approves.',
+            'Асистентът работи на компютъра. Телефонът го вижда, пита го и одобрява.',
+        ],
+        'pairp.connectedTo': ['Connected to the computer "{computer}"', 'Свързан с компютъра „{computer}“'],
+        'pairp.connected': ['Connected to the computer', 'Свързан с компютъра'],
+        'pairp.connectedSub': ['In the home network, over an encrypted connection.', 'В домашната мрежа, по шифрована връзка.'],
+        'pairp.connectedSubPlain': ['Through the computer\'s own address.', 'През собствения адрес на компютъра.'],
+        'pairp.done': ['✓ Done', '✓ Готово'],
+        'pairp.leftName': ['One step is left, on the computer', 'Остава една стъпка, на компютъра'],
+        'pairp.leftSub': [
+            'The assistant does not answer the phone yet. On the computer, allow connected devices in the home network: '
+                + 'the screen that showed the code asks for it, and so does Settings, the part "Phone".',
+            'Асистентът още не отговаря на телефона. На компютъра разрешете достъпа на свързаните устройства в домашната мрежа: '
+                + 'екранът, който показа кода, пита за това, а също и „Настройки“, частта „Телефон“.',
+        ],
+        'pairp.homeName': ['On the home screen', 'На началния екран'],
+        'pairp.homeSub': [
+            'In the browser\'s menu choose "Add to Home screen". It opens this page in the browser; it is not an app yet.',
+            'От менюто на браузъра изберете „Добавяне към началния екран“. Отваря тази страница в браузъра, още не е приложение.',
+        ],
+        'pairp.netName': ['In the home network only', 'Само в домашната мрежа'],
+        'pairp.netSub': [
+            'The phone reaches the assistant while it is in the same network as the computer. Reaching it from outside is set up on the computer.',
+            'Телефонът стига до асистента, докато е в същата мрежа като компютъра. Достъпът отвън се настройва на компютъра.',
+        ],
+        'pairp.memoryName': ['The memory is on the computer', 'Паметта е на компютъра'],
+        'pairp.memorySub': [
+            'Nothing of the conversations is kept on the phone. A message that was not sent is not sent later by itself.',
+            'На телефона не се пази нищо от разговорите. Неизпратено съобщение не се изпраща по-късно само.',
+        ],
+        'pairp.notYet': [
+            'Not there yet: notifications, approval from the lock screen and the microphone on the phone. They come with the phone app.',
+            'Още няма: известия, одобрение от заключения екран и микрофон на телефона. Идват с приложението за телефон.',
+        ],
+        'pairp.go': ['Done, to the conversation', 'Готово, към разговора'],
+        'pairp.asking': ['Asking the computer…', 'Питам компютъра…'],
+        'pairp.notOpenYet': [
+            'The computer does not answer the phone yet. Allow it on the computer and press again.',
+            'Компютърът още не отговаря на телефона. Разрешете го на компютъра и натиснете отново.',
+        ],
+
+        // A model being downloaded (downloads.js).
+        'dl.label': ['Download of the model {name}', 'Изтегляне на модела {name}'],
+        'dl.title': ['Downloading the model {name}', 'Изтеглям модела {name}'],
+        'dl.paused': ['paused at {n} %', 'на пауза при {n} %'],
+        'dl.failed': ['stopped at {n} %', 'спря при {n} %'],
+        'dl.leftUnder': ['under a minute left', 'остава под минута'],
+        'dl.leftOne': ['about 1 minute left', 'остава около 1 минута'],
+        'dl.leftMany': ['about {n} minutes left', 'остават около {n} минути'],
+        'dl.leftHour': ['about 1 hour left', 'остава около 1 час'],
+        'dl.leftHours': ['about {n} hours left', 'остават около {n} часа'],
+        'dl.once': [
+            'Downloaded once. After that this model works without the internet.',
+            'Изтегля се веднъж. После този модел работи без интернет.',
+        ],
+        'dl.pause': ['Pause', 'Пауза'],
+        'dl.continue': ['Continue', 'Продължи'],
+        'dl.details': ['Details', 'Подробности'],
+        'dl.hide': ['Hide', 'Скрий'],
+        'dl.whyHide': [
+            '"Hide" puts this card away; a download asked for later carries on from what has arrived.',
+            '„Скрий“ прибира тази карта; изтегляне, поискано по-късно, продължава от пристигналото дотук.',
+        ],
+        'dl.model': ['Model: {name}.', 'Модел: {name}.'],
+        'dl.bytes': ['{done} of {total} have arrived.', 'Пристигнали са {done} от {total}.'],
+        'dl.noSize': ['Its size is not known yet.', 'Размерът още не е известен.'],
+        'dl.whyMeasured': [
+            'The time left is worked out from the speed measured in the last seconds.',
+            'Оставащото време е изчислено от скоростта, измерена през последните секунди.',
+        ],
+        'dl.whyNoTime': [
+            'The time left is shown once the speed has been measured for a few seconds.',
+            'Оставащото време се показва, след като скоростта бъде измерена няколко секунди.',
+        ],
+        'dl.whyPaused': ['What has arrived is kept. Continue carries on from there.', 'Изтегленото дотук се пази. „Продължи“ продължава оттам.'],
+        'dl.whyFailed': [
+            'The download stopped by itself. What has arrived is kept. Continue tries again from there.',
+            'Изтеглянето спря само. Изтегленото дотук се пази. „Продължи“ опитва отново оттам.',
+        ],
+        'dl.notChanged': ['That did not work: {why}', 'Не стана: {why}'],
 
         'extras.on': ['On', 'Включено'],
         'extras.off': ['Off', 'Изключено'],
@@ -5775,8 +5997,8 @@
         'reach.failed': ['That did not work.', 'Не стана.'],
         'reach.failedWhy': ['That did not work: {why}', 'Не стана: {why}'],
         'reach.howCode': [
-            'On the device, open the address below and type this in. It lasts {left}, and works once.',
-            'На устройството отворете адреса по-долу и въведете този код. Валиден е {left} и може да се използва само веднъж.',
+            'Point the phone\'s camera at the picture, or open the address beside it on the device and type this in. It lasts {left}, and works once.',
+            'Насочете камерата на телефона към картинката или отворете на устройството адреса до нея и въведете този код. Валиден е {left} и може да се използва само веднъж.',
         ],
         'reach.leftFew': ['a few minutes', 'няколко минути'],
         'reach.leftUnder': ['under a minute', 'по-малко от минута'],
@@ -5785,9 +6007,9 @@
         'reach.netTitle': ['Answering on your network', 'Достъп през вашата мрежа'],
         'reach.netOff': [
             'Off. Turning it on lets paired devices on your own network reach it, over an encrypted connection, '
-                + 'and nothing else. It takes effect the next time the program starts.',
+                + 'and nothing else. It takes effect at once; when the program cannot do that, it says so and does it the next time it starts.',
             'Изключено. Ако го включите, до асистента ще имат достъп сдвоените устройства във вашата мрежа, '
-                + 'през шифрована връзка, и нищо друго. Промяната важи от следващото стартиране на програмата.',
+                + 'през шифрована връзка, и нищо друго. Промяната важи веднага; когато програмата не може, тя го казва и промяната важи от следващото ѝ стартиране.',
         ],
         'reach.netWarn': [
             'This is the one change here that cannot be taken back by changing it back: anything that reached '
@@ -5802,6 +6024,11 @@
         'reach.saving': ['Saving…', 'Запазване…'],
         'reach.notSaved': ['That did not save.', 'Не беше запазено.'],
         'reach.notSavedWhy': ['That did not save: {why}', 'Не беше запазено: {why}'],
+        'reach.saidHereNow': ['It answers only on this computer from now on.', 'Вече отговаря само на този компютър.'],
+        'reach.saidNetworkNow': [
+            'Paired devices on your network can reach it now. Nothing else can.',
+            'Сдвоените устройства във вашата мрежа вече имат достъп до асистента. Нищо друго няма.',
+        ],
         'reach.saidHere': [
             'It will answer only on this computer from the next time it starts.',
             'От следващото стартиране ще отговаря само на този компютър.',
@@ -5884,18 +6111,12 @@
         'reach.tunnelDown': ['The tunnel is down.', 'Тунелът е изключен.'],
 
         // The screen a device sees before it is paired.
-        'reach.lockedTitle': ['This device is not paired', 'Това устройство не е сдвоено'],
-        'reach.lockedHow': [
-            'On the computer your assistant runs on, open Reaching it and press "Pair a device". A code will appear. Type it here.',
-            'На компютъра, на който работи асистентът ви, отворете „Достъп“ и натиснете „Сдвои устройство“. Ще се появи код. Въведете го тук.',
-        ],
         'reach.deviceName': ['What is this device called?', 'Как се казва това устройство?'],
         'reach.deviceNameHint': ['my phone', 'моят телефон'],
         'reach.codeHere': ['The code on the computer', 'Кодът от компютъра'],
         'reach.pairIt': ['Pair it', 'Сдвои'],
         'reach.typeCode': ['Type the code shown on the computer.', 'Въведете кода, показан на компютъра.'],
         'reach.pairing': ['Pairing…', 'Сдвояване…'],
-        'reach.paired': ['Paired. Opening…', 'Сдвоено. Отваряне…'],
 
         // Privacy, apart from the Your voice card.
         'prv.title': ['Privacy', 'Поверителност'],

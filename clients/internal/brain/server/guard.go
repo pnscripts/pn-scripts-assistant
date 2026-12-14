@@ -1,10 +1,12 @@
 package server
 
 import (
+	"encoding/json"
 	"net"
 	"net/http"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/pair"
 )
 
@@ -407,7 +409,39 @@ func (s *Server) Guard(next http.Handler) http.Handler {
 		 * one thing in this program where being wrong is unrecoverable.
 		 */
 		if !s.brain.Settings().OpenToNetwork() {
-			http.Error(w, "this assistant only answers on the computer it runs on", http.StatusForbidden)
+			/*
+			 * Except while a pairing code is on the screen (pairdoor.go):
+			 * then whoever comes is given the page that asks for the code
+			 * and the route that takes it, which is what a stranger is
+			 * given when the network is allowed, and nothing else. A
+			 * device already paired is not let in by a code on the
+			 * screen either: the network is allowed in the window, by
+			 * its own decision.
+			 */
+			if !s.pairingOnly() {
+				http.Error(w, "this assistant only answers on the computer it runs on", http.StatusForbidden)
+
+				return
+			}
+
+			if openToEveryone(r.URL.Path) {
+				next.ServeHTTP(w, r)
+
+				return
+			}
+
+			if who.Known {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				json.NewEncoder(w).Encode(map[string]string{
+					"error": "this device is paired, and the assistant does not answer on the network yet: that is allowed on the computer it runs on",
+					"reach": config.ReachHere,
+				})
+
+				return
+			}
+
+			fail(w, http.StatusUnauthorized, "this device is not paired with this assistant")
 
 			return
 		}

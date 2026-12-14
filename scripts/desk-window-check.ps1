@@ -15,8 +15,8 @@
   the web view answers for its page: no debugging port, nothing changed in
   the program. First, as a program on this computer: the switch "which
   programs are installed", posted without the key, is refused for the key.
-  Then, as a person: the first-run profiles question is answered "later"
-  when it is asked, "More sections" is opened and "Programs" pressed until
+  Then, as a person: the first run's steps are each answered "later"
+  when they are asked, "More sections" is opened and "Programs" pressed until
   the Programs view shows the switch, the switch is ticked, and the
   assistant must keep it.
 
@@ -90,7 +90,8 @@ Write-Output "window: $($window.Current.Name)"
 #    in the tree, so the person opens it, then presses "Programs".
 #    A fresh brain first asks which profiles to use (1.6.0) and the page
 #    behind that question is inert, so nothing of it is in the tree: the
-#    person answers "I will choose later" first, as on any first start.
+#    person answers "I will choose later" first, as on any first start,
+#    and puts off the two steps that follow it (a first task, a phone).
 function Press($element) {
     try {
         $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -136,12 +137,18 @@ for ($i = 0; $i -lt 120 -and $null -eq $box; $i++) {
     $later = Find-ById $window 'fp-later'
     if ($null -ne $later) {
         $seen['fp-later'] = $true
-        # Pressed a few times at most: a question that will not go away is
-        # its own failure, said with what the dialog says.
-        if ($answered -ge 5) {
+        # The first run is three steps since 1.6 (profiles, a first task, a
+        # phone) and each is put off with this same button, so three
+        # presses are the least. Pressed a few times a step at most: a
+        # question that will not go away is its own failure, said with the
+        # step it stayed on and what the dialog says.
+        if ($answered -ge 12) {
             $said = Find-ById $window 'fp-said'
             $text = if ($said) { $said.Current.Name } else { '' }
-            Fail "the first-run profiles question stayed after ""I will choose later""; it says: $text"
+            $title = Find-ById $window 'fp-title'
+            $step = if ($title) { $title.Current.Name } else { '' }
+            $met = (@($seen.Keys) | Sort-Object) -join ', '
+            Fail "the first run stayed after ""later"" was pressed $answered times; it is on ""$step"" (""$($later.Current.Name)""); it says: $text (met: $met)"
         }
         if (-not (Press $later)) { $seen['fp-later would not be pressed'] = $true }
         $answered++

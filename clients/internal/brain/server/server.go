@@ -118,6 +118,11 @@ type Server struct {
 	// agreed is whether the terms of use are accepted, once they are. See
 	// terms.go.
 	agreed atomic.Bool
+
+	// door is how a network is answered when the program was not started
+	// open to one: for a pairing code, and once the network is allowed.
+	// See pairdoor.go.
+	door door
 }
 
 // OnPresent sets what to do when another copy asks this one to come forward.
@@ -570,6 +575,9 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("GET /api/models/tests", s.handleModelTests)
 	s.mux.HandleFunc("POST /api/models/use", s.handleModelUse)
 	s.mux.HandleFunc("POST /api/models/pull", s.handleModelPull)
+	s.mux.HandleFunc("POST /api/models/pull/pause", s.handleModelPullPause)
+	s.mux.HandleFunc("POST /api/models/pull/forget", s.handleModelPullForget)
+	s.mux.HandleFunc("GET /api/pulls", s.handlePulls)
 	s.mux.HandleFunc("POST /api/models/remove", s.handleRemoveModel)
 	s.mux.HandleFunc("POST /api/models/embedding", s.handleEmbeddingUse)
 	s.mux.HandleFunc("POST /api/turn", s.handleTurn)
@@ -673,6 +681,12 @@ func Listen(addr string) (net.Listener, error) {
  * least one device must already be paired — opening a door for nobody is all
  * of the risk and none of the point, and it is what would happen if the
  * setting were turned on before anything was paired.
+ *
+ * The one caller that binds with nothing paired is the pairing door
+ * (pairdoor.go): asked for in the window, for the life of one code, and
+ * behind a guard that gives a device that is not paired the pairing page
+ * and nothing else. Without it the first device could never be paired from
+ * anywhere but this computer.
  */
 func ListenFor(addr string, network bool, certificate *tls.Certificate) (net.Listener, error) {
 	host, _, err := net.SplitHostPort(addr)
@@ -774,6 +788,19 @@ func (s *Server) Serve(ctx context.Context, listeners ...net.Listener) error {
 	if len(listeners) == 0 {
 		return fmt.Errorf("nothing to listen on")
 	}
+
+	// Started open to the network: the second listener is that, and no
+	// door is opened beside it. Whatever door this run opens is shut
+	// with the rest (pairdoor.go).
+	if len(listeners) > 1 {
+		s.servesTheNetwork()
+	}
+
+	go func() {
+		<-ctx.Done()
+
+		s.shutDoor()
+	}()
 
 	// A runtime from before an update, replaced while the page loads.
 	go s.refreshVoiceprint(ctx)
@@ -2359,48 +2386,6 @@ func (s *Server) handleModelUse(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ok(w, map[string]any{"chat": body.Name})
-}
-
-// handleModelPull downloads a model, reporting progress as it goes.
-func (s *Server) handleModelPull(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name string `json:"name"`
-	}
-
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil || body.Name == "" {
-		fail(w, http.StatusBadRequest, "Which model?")
-
-		return
-	}
-
-	// Detached from the request: a download of several gigabytes outlives any
-	// sensible HTTP timeout, and the page follows it on the progress line.
-	// One download of a model at a time: a second press while it comes
-	// is answered as begun, and starts nothing.
-	if !s.pulls.begin(body.Name) {
-		ok(w, map[string]any{"started": body.Name})
-
-		return
-	}
-
-	go func() {
-		defer progress.Done()
-
-		client := models.New(s.brain.Settings().OllamaURL)
-
-		err := client.Pull(context.Background(), body.Name, func(note string) {
-			progress.Set("model", note)
-		})
-		if err != nil {
-			s.log.Warn("could not pull a model", "model", body.Name, "error", err)
-		}
-
-		// Kept, so the Settings screen can say a download did not finish
-		// instead of showing it as coming for good.
-		s.pulls.end(body.Name, err != nil)
-	}()
-
-	ok(w, map[string]any{"started": body.Name})
 }
 
 // handleEmbeddingUse changes the model memories are indexed with.

@@ -327,6 +327,7 @@ var bilingualScripts = []string{
 	"protection.js", "voiceprint.js",
 	"programs.js", "transcript.js",
 	"pro.js",
+	"firstrun.js", "pairbox.js", "downloads.js",
 }
 
 // Literals in those scripts that are code, not words a person reads.
