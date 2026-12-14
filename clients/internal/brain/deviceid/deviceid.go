@@ -146,3 +146,26 @@ func Parse(s string) ID {
 		Network: v.Get("net") == "1",
 	}
 }
+
+/*
+ * shareSource is a Windows network share by its server and share
+ * (\\server\share, in lower case), from the root of its volume: a UNC root
+ * as it is, a mapped letter through connection (WNetGetConnection). Empty
+ * when it cannot be told.
+ */
+func shareSource(root string, connection func(letter string) (string, bool)) string {
+	unc := root
+
+	if !strings.HasPrefix(root, `\\`) {
+		if len(root) < 2 || root[1] != ':' {
+			return ""
+		}
+
+		var ok bool
+		if unc, ok = connection(strings.ToUpper(root[:2])); !ok {
+			return ""
+		}
+	}
+
+	return strings.ToLower(strings.TrimRight(unc, `\`))
+}

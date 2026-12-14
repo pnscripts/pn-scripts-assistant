@@ -724,6 +724,11 @@ against the code on 9 November 2026.
   cloned whole in the same card reader carries every number of the first
   card, and is told apart only when it is older. A computer this brain was
   never opened on has nothing to compare with, and opens it.
+  On Windows a clone written byte for byte keeps the disk's signature, and
+  Windows may give it the same volume GUID and serial: it is then told
+  apart only when it is older. A cheap stick that ignores the request to
+  write its cache and is pulled out straight after a save can come back
+  one step behind: you are asked once whether it is the brain.
 - **A drive taken out and put back unnoticed.** On Linux 5.8 and later the
   brain's file is known by its device, its file number and the mount it was
   reached through, so the same drive put back, or a stick cloned from it,

@@ -44,3 +44,28 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// Review 6.5: a Windows network share is its server and share, never the
+// letter it is mapped at: the same share at Y: is the same, another share
+// at Z: is another.
+func TestAWindowsShareIsItsUNCPathNotItsLetter(t *testing.T) {
+	mapped := map[string]string{`Z:`: `\\nas\brains`, `Y:`: `\\NAS\Brains\`}
+	conn := func(letter string) (string, bool) { s, ok := mapped[letter]; return s, ok }
+
+	z := shareSource(`Z:\`, conn)
+	y := shareSource(`Y:\`, conn)
+	unc := shareSource(`\\nas\brains\`, conn)
+
+	if z == "" || z != y || z != unc {
+		t.Errorf("one share: %q %q %q", z, y, unc)
+	}
+
+	mapped[`Z:`] = `\\other\share`
+	if shareSource(`Z:\`, conn) == y {
+		t.Error("another share at the same letter is the same")
+	}
+
+	if shareSource(`Q:\`, conn) != "" {
+		t.Error("a letter with no share names one")
+	}
+}
