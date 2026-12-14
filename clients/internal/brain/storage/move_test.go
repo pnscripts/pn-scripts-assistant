@@ -3,6 +3,7 @@ package storage
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -114,12 +115,23 @@ func TestFailedMoveNeverDeletesTheSource(t *testing.T) {
 
 	t.Cleanup(func() { os.Chmod(blocked, 0o755) })
 
-	if os.Geteuid() == 0 {
-		t.Skip("running as root; permissions do not apply")
+	// A file where a folder would have to be stops a move on every system.
+	// A folder without write permission does too, except on Windows (its
+	// read-only mark does not stop new files in a folder) and for root.
+	stopped := filepath.Join(parent, "a-file")
+	if err := os.WriteFile(stopped, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 
-	if _, err := Move(from, filepath.Join(blocked, "brain"), false, nil); err == nil {
-		t.Fatal("a move into an unwritable directory reported success")
+	targets := []string{filepath.Join(stopped, "brain")}
+	if os.Geteuid() != 0 && runtime.GOOS != "windows" {
+		targets = append(targets, filepath.Join(blocked, "brain"))
+	}
+
+	for _, to := range targets {
+		if _, err := Move(from, to, false, nil); err == nil {
+			t.Fatalf("a move to %s, which cannot be written, reported success", to)
+		}
 	}
 
 	for _, rel := range []string{"brain.sqlite", "brain.conf", ".brain-root.json"} {

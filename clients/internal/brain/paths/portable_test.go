@@ -21,7 +21,9 @@ func placeProgram(t *testing.T, dir string) {
 
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("APPDATA", filepath.Join(home, ".config"))
 	t.Setenv("PN_SCRIPTS_ASSISTANT_DATA_ROOT", "")
 	t.Setenv("PN_BRAIN_DATA_ROOT", "")
 }
