@@ -41,12 +41,44 @@ type Server struct {
 	 * choose for the person (review 2.4). A program of the person's own
 	 * account could still read the browser's command line; it could as
 	 * well write the note itself, so the token is not meant to stop it.
+	 * Where the window falls back to the system browser (Windows without
+	 * a working WebView2) the address, token included, is also in the
+	 * browser's history: it is good only while this window is open, and
+	 * the window's server stops when it ends (Close), so an old address
+	 * from the history reaches nothing.
 	 */
 	token string
 
-	mu     sync.Mutex
-	fresh  bool
-	chosen string
+	mu       sync.Mutex
+	fresh    bool
+	chosen   string
+	answered bool
+}
+
+// Close stops the window's server: its address answers nothing after.
+func (s *Server) Close() error { return s.listener.Close() }
+
+/*
+ * answer takes the person's answer once. The first is the answer: a second
+ * post (another tab, a click before the buttons went off) is refused, so
+ * what the program opens is what was chosen first, and the window is ended
+ * once (ending it twice closed a closed channel).
+ */
+func (s *Server) answer(w http.ResponseWriter, chosen string, fresh bool, onDone func()) {
+	s.mu.Lock()
+	if s.answered {
+		s.mu.Unlock()
+		http.Error(w, "already answered", http.StatusConflict)
+
+		return
+	}
+
+	s.answered, s.chosen, s.fresh = true, chosen, fresh
+	s.mu.Unlock()
+
+	w.Header().Set("Content-Type", "application/json")
+	fmt.Fprint(w, `{"ok":true}`)
+	onDone()
 }
 
 func newToken() string {
@@ -168,13 +200,7 @@ func (s *Server) Handler(onDone func()) http.Handler {
 			return
 		}
 
-		s.mu.Lock()
-		s.fresh = true
-		s.chosen = ""
-		s.mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"ok":true}`)
-		go onDone()
+		s.answer(w, "", true, onDone)
 	})
 
 	// Only a brain from the list can be chosen, by its place in it.
@@ -196,13 +222,7 @@ func (s *Server) Handler(onDone func()) http.Handler {
 			return
 		}
 
-		s.mu.Lock()
-		s.chosen = s.brains[*body.Index].Path
-		s.fresh = false
-		s.mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"ok":true}`)
-		go onDone()
+		s.answer(w, s.brains[*body.Index].Path, false, onDone)
 	})
 
 	return mux

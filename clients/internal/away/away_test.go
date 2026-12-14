@@ -221,3 +221,40 @@ func TestTheWindowIsOnlyAtItsSecretPlace(t *testing.T) {
 		t.Error("the window's own page has no token")
 	}
 }
+
+// The first answer is the answer: a second post (another tab, a double
+// click before the buttons are off) neither changes it nor ends the
+// window twice, which closed a closed channel and ended the program.
+func TestTheFirstAnswerIsTheAnswer(t *testing.T) {
+	s, _ := NewAsk(listed(), "x")
+
+	var ended int
+	h := s.Handler(func() { ended++ })
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, fromThePage(s, "/choose", `{"index":0}`))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("choosing the first: %d", rec.Code)
+	}
+
+	for _, r := range []*http.Request{
+		fromThePage(s, "/start-again", ""),
+		fromThePage(s, "/choose", `{"index":0}`),
+	} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+
+		if rec.Code != http.StatusConflict {
+			t.Errorf("%s after the answer: %d, want %d", r.URL.Path, rec.Code, http.StatusConflict)
+		}
+	}
+
+	if s.Chosen() != "/home/you/brain" || s.StartAgain() {
+		t.Errorf("the answer changed: %q %v", s.Chosen(), s.StartAgain())
+	}
+
+	if ended != 1 {
+		t.Errorf("the window was ended %d times, want once", ended)
+	}
+}

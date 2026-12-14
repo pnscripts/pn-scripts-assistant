@@ -37,10 +37,7 @@ func brainAsk(asked *paths.AskError) error {
 		return errNothingMore
 	}
 
-	done := make(chan struct{})
-	go srv.Serve(func() { close(done) })
-
-	_ = window.Open(srv.URL(), "PN Scripts Assistant", 720, 560)
+	showAway(srv, 720, 560)
 
 	return startOn(srv.Chosen(), srv.StartAgain())
 }
@@ -373,4 +370,46 @@ func compareMeanings(before, after string) error {
 
 	return fmt.Errorf("the two differ in meaning: %d lost, %d gained, %d written twice, %d contradicted",
 		len(d.Lost), len(d.Gained), len(d.Twice), len(d.Contradicted))
+}
+
+// The window, replaceable so a test can answer it without a window.
+var (
+	windowOpen    = window.Open
+	windowClose   = window.Close
+	answeredPause = 4 * time.Second
+)
+
+/*
+ * showAway shows the away or ask window until it closes, or until the
+ * person has answered and has had a moment to read what happens next: the
+ * window is then ended by the program. Waiting for the person to close it
+ * left "it opens now" on the screen while nothing opened, and where the
+ * page is in the system browser (Windows without a working WebView2) a
+ * closed tab tells nobody, so the program waited for ever. The window's
+ * server stops with it, so its address answers nothing after.
+ */
+func showAway(srv *away.Server, width, height int) {
+	done := make(chan struct{})
+	ended := make(chan struct{})
+
+	go srv.Serve(func() { close(done) })
+
+	go func() {
+		select {
+		case <-done:
+			select {
+			case <-time.After(answeredPause):
+			case <-ended:
+				return
+			}
+
+			windowClose()
+		case <-ended:
+		}
+	}()
+
+	_ = windowOpen(srv.URL(), "PN Scripts Assistant", width, height)
+
+	close(ended)
+	srv.Close()
 }

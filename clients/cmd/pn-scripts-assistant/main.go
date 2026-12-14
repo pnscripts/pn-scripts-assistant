@@ -1835,10 +1835,7 @@ func brainAway(elsewhere *paths.AwayError) error {
 		return errNothingMore
 	}
 
-	done := make(chan struct{})
-	go srv.Serve(func() { close(done) })
-
-	_ = window.Open(srv.URL(), "PN Scripts Assistant", 640, 460)
+	showAway(srv, 640, 460)
 
 	if srv.StartAgain() {
 		paths.Forget()
