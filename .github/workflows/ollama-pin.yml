@@ -56,7 +56,12 @@ jobs:
       # since 1.6.0, and on a machine without unzstd this job is the proof.
       - name: There is no unzstd for setup to lean on
         run: |
-          if command -v unzstd; then sudo mv "$(command -v unzstd)" /tmp/unzstd.away; fi
+          # The runner has more than one (/usr/local/bin and /usr/bin).
+          n=0
+          while command -v unzstd >/dev/null && [ "$n" -lt 8 ]; do
+            n=$((n + 1))
+            sudo mv "$(command -v unzstd)" "/tmp/unzstd.away.$n"
+          done
           if command -v unzstd; then echo "unzstd is still here"; exit 1; fi
 
       # qwen3:0.6b: the smallest model in the Ollama library that is offered
