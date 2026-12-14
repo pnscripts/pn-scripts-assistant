@@ -633,3 +633,79 @@ func TestTheOpeningFoldsInAGhostWhereTheBrainWas(t *testing.T) {
 		t.Error("another brain's old place was folded in")
 	}
 }
+
+/*
+ * Coordinator 14.12.2026 (a), while running: a place with the very same
+ * brain and copy numbers as the open brain appears (its drive cloned and
+ * plugged in, its folder copied by hand), and this computer sees it (the
+ * index of the drives plugged in and of its looks). Which one is the
+ * brain cannot be told by the numbers: neither is written, what is said
+ * is kept on this computer as while the drive is away, and the person is
+ * told once to choose (starting again asks which). Gone again, the brain
+ * is written as before.
+ */
+func TestWhileRunningATwinHoldsTheBrainBack(t *testing.T) {
+	b := testBrain(t)
+	b.Finding.ID = "this-brain"
+
+	place := filepath.Join(b.Root, ".brain-root.json")
+	if err := os.WriteFile(place, []byte(`{"id":"this-brain"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.DB.Identity(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.DB.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+
+	b.lookAtTheDrive()
+
+	if gone, _ := b.DriveGone(); gone {
+		t.Fatal("the brain alone is held back")
+	}
+
+	twin := filepath.Join(t.TempDir(), "Brain")
+	os.MkdirAll(twin, 0o700)
+
+	for _, name := range []string{".brain-root.json", "brain.sqlite"} {
+		raw, err := os.ReadFile(filepath.Join(b.Root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		os.WriteFile(filepath.Join(twin, name), raw, 0o600)
+	}
+
+	if err := finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: twin, ID: "this-brain"}) }); err != nil {
+		t.Fatal(err)
+	}
+
+	b.lookAtTheDrive()
+	b.lookAtTheDrive()
+
+	if gone, _ := b.DriveGone(); !gone {
+		t.Fatal("a twin there did not hold the brain back")
+	}
+
+	asks := 0
+
+	for _, n := range b.Notices() {
+		if n.What == "ask" && n.Now == paths.WhyTwin {
+			asks++
+		}
+	}
+
+	if asks != 1 {
+		t.Errorf("the person was told %d times, want once", asks)
+	}
+
+	os.RemoveAll(twin)
+	b.lookAtTheDrive()
+
+	if gone, _ := b.DriveGone(); gone {
+		t.Error("the twin gone, the brain is still held back")
+	}
+}

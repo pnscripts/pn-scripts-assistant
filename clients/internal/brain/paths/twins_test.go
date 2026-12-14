@@ -1,0 +1,201 @@
+package paths
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"testing"
+
+	"pn-scripts-assistant/internal/brain/finder"
+	"pn-scripts-assistant/internal/brain/store"
+)
+
+// twinOf makes at to a byte copy of the brain at dir (a clone of its
+// drive, or the folder copied by hand), whole: the database flushed first.
+func twinOf(t *testing.T, dir, at string) {
+	t.Helper()
+
+	if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if out, err := exec.Command("cp", "-a", dir, at).CombinedOutput(); err != nil {
+		t.Skipf("cannot copy a folder here: %v %s", err, out)
+	}
+}
+
+// withDrives says the drives plugged in are the folders in base.
+func withDrives(t *testing.T, base string) {
+	t.Helper()
+
+	t.Setenv("PN_SCRIPTS_ASSISTANT_DRIVES", base)
+
+	was := mounts
+	mounts = drivesHere
+	t.Cleanup(func() { mounts = was })
+}
+
+func askedPaths(err error) (string, []string) {
+	var asked *AskError
+	if !errors.As(err, &asked) {
+		return "", nil
+	}
+
+	var out []string
+	for _, b := range asked.Brains {
+		out = append(out, b.Path)
+	}
+
+	sort.Strings(out)
+
+	return asked.Why, out
+}
+
+/*
+ * Coordinator 14.12.2026 (a), owner „Всичко трябва да има уникален
+ * номер“: two places with the same brain number and the same copy number,
+ * there at the same time (the brain's folder copied by hand, its drive
+ * cloned and both plugged in). Which one is the brain cannot be told by
+ * its numbers, so neither is opened by itself: the person is asked, with
+ * both listed. The one chosen keeps its numbers; the other is given a copy
+ * number of its own when it is opened, so they are never alike again.
+ */
+func TestAtStartTwoPlacesWithTheSameNumbersAreAsked(t *testing.T) {
+	home := machine(t)
+
+	dir := filepath.Join(home, "Brains", "Brain")
+	r := withFacts(t, dir, 3)
+	Remember(r)
+	id := withNumbers(t, r, 2, stick)
+
+	if err := RecordKnown(r.ID, id, stick, dir); err != nil {
+		t.Fatal(err)
+	}
+
+	drives := filepath.Join(t.TempDir(), "drives")
+	twin := filepath.Join(drives, "STICK", "Brain")
+	twinOf(t, dir, twin)
+	withDrives(t, drives)
+
+	why, both := askedPaths(func() error { _, err := Find(); return err }())
+	if why != WhyTwin || len(both) != 2 || both[0] != dir || both[1] != twin {
+		t.Fatalf("two alike at start: asked %q about %v", why, both)
+	}
+
+	// The person chooses the one in the home folder.
+	if _, err := Choose(dir); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := Find(); err != nil || got.Path != dir {
+		t.Fatalf("chosen, it does not open: %v %v", got.Path, err)
+	}
+
+	if TakeNewCopy(dir, id.Copy) {
+		t.Error("the one chosen was given a new copy number")
+	}
+
+	if !TakeNewCopy(twin, id.Copy) {
+		t.Error("the other one is not given a copy number of its own")
+	}
+}
+
+// Chosen the other way round, the same: the one chosen keeps its numbers.
+func TestTheTwinChosenIsTheBrainAndTheOtherGetsANewNumber(t *testing.T) {
+	home := machine(t)
+
+	dir := filepath.Join(home, "Brains", "Brain")
+	r := withFacts(t, dir, 3)
+	Remember(r)
+	id := withNumbers(t, r, 2, stick)
+	RecordKnown(r.ID, id, stick, dir)
+
+	drives := filepath.Join(t.TempDir(), "drives")
+	twin := filepath.Join(drives, "STICK", "Brain")
+	twinOf(t, dir, twin)
+	withDrives(t, drives)
+
+	if _, err := Choose(twin); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := Find(); err != nil || got.Path != twin {
+		t.Fatalf("the twin chosen does not open: %v %v", got.Path, err)
+	}
+
+	if TakeNewCopy(twin, id.Copy) || !TakeNewCopy(dir, id.Copy) {
+		t.Error("the one chosen did not keep its numbers, or the other kept them too")
+	}
+}
+
+// A twin this computer saw anywhere (the index of a look, a drive
+// plugged in) is asked about as well, not only one on a drive.
+func TestATwinTheIndexKnowsIsAskedToo(t *testing.T) {
+	home := machine(t)
+
+	dir := filepath.Join(home, "Brains", "Brain")
+	r := withFacts(t, dir, 3)
+	Remember(r)
+	withNumbers(t, r, 1, stick)
+
+	twin := filepath.Join(t.TempDir(), "Backup of Brain")
+	twinOf(t, dir, twin)
+
+	if err := finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: twin, ID: r.ID}) }); err != nil {
+		t.Fatal(err)
+	}
+
+	if why, both := askedPaths(func() error { _, err := Find(); return err }()); why != WhyTwin || len(both) != 2 {
+		t.Fatalf("a twin in the index: asked %q about %v", why, both)
+	}
+}
+
+/*
+ * Not twins: the same folder seen by two paths (a link, a drive mounted
+ * twice), a copy that already has its own copy number, and another brain.
+ * Opened as before, nobody asked.
+ */
+func TestTheSameFolderByAnotherPathIsNoTwin(t *testing.T) {
+	home := machine(t)
+
+	dir := filepath.Join(home, "Brains", "Brain")
+	r := withFacts(t, dir, 3)
+	Remember(r)
+	withNumbers(t, r, 1, stick)
+
+	drives := filepath.Join(t.TempDir(), "drives")
+	os.MkdirAll(filepath.Join(drives, "STICK"), 0o700)
+	withDrives(t, drives)
+
+	if err := os.Symlink(dir, filepath.Join(drives, "STICK", "Brain")); err != nil {
+		t.Skip("links cannot be made here:", err)
+	}
+
+	// Another brain on the drive: other numbers.
+	withFacts(t, filepath.Join(drives, "STICK", "Other"), 1)
+
+	if got, err := Find(); err != nil || got.Path != dir {
+		t.Fatalf("the same folder by a link was taken for a twin: %v %v", got.Path, err)
+	}
+
+	// A copy given its own number is not a twin either.
+	twin := filepath.Join(drives, "DISK", "Brain")
+	twinOf(t, dir, twin)
+
+	db, err := store.Open(filepath.Join(twin, "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := db.NewCopy(); err != nil {
+		t.Fatal(err)
+	}
+
+	db.Close()
+
+	if got, err := Find(); err != nil || got.Path != dir {
+		t.Fatalf("a copy with its own number was taken for a twin: %v %v", got.Path, err)
+	}
+}

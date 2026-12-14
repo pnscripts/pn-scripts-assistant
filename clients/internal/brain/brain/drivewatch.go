@@ -2,6 +2,7 @@ package brain
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -44,6 +45,14 @@ type driveState struct {
 	// seen at the place (said once in the log, not every look).
 	marker os.FileInfo
 	other  bool
+
+	// twins are the places with the very same numbers seen with the brain
+	// (paths.Twins), looked for again only when the index of what was found
+	// changed (twinIndex) or a twin seen goes; copy is the brain's copy
+	// number, read once.
+	twins     []string
+	twinIndex string
+	copy      string
 }
 
 // DriveGone reports whether the place the brain keeps everything has stopped
@@ -176,6 +185,19 @@ func (b *Brain) lookAtTheDrive() {
 		}
 	}
 
+	/*
+	 * Coordinator 14.12.2026 (a): another place with the very same
+	 * numbers is there with it. Neither is written: the brain is held
+	 * back as while its drive is away, and the person told once.
+	 */
+	if there && b.Finding.ID != "" && !b.Finding.Borrowed {
+		if twins := b.twinsNow(); len(twins) > 0 {
+			there = false
+
+			b.tell(Notice{What: "ask", Was: b.Root, Now: paths.WhyTwin})
+		}
+	}
+
 	b.drive.mu.Lock()
 	was := b.drive.gone
 	b.drive.gone = !there
@@ -230,4 +252,56 @@ func (b *Brain) lookAtTheDrive() {
 		// computer: written into the brain now, once.
 		b.replayAndSettle()
 	}
+}
+
+/*
+ * twinsNow is the places with the very same numbers as the open brain,
+ * kept light for a look every few seconds: a twin seen is looked at again
+ * (two stats) until it goes; otherwise the index of what this computer
+ * found is read only when it changed (one stat), which is where a drive
+ * plugged in or a look's find comes in.
+ */
+func (b *Brain) twinsNow() []string {
+	b.drive.mu.Lock()
+	held := b.drive.twins
+	seenIndex := b.drive.twinIndex
+	copy := b.drive.copy
+	b.drive.mu.Unlock()
+
+	var still []string
+
+	for _, at := range held {
+		if _, err := os.Stat(filepath.Join(at, finder.Marker)); err != nil {
+			continue
+		}
+
+		if _, err := os.Stat(filepath.Join(at, "brain.sqlite")); err == nil {
+			still = append(still, at)
+		}
+	}
+
+	index := "none"
+	if path, err := finder.IndexPath(); err == nil {
+		if info, err := os.Stat(path); err == nil {
+			index = fmt.Sprintf("%d/%d", info.ModTime().UnixNano(), info.Size())
+		}
+	}
+
+	if len(still) == len(held) && index == seenIndex && seenIndex != "" {
+		return still
+	}
+
+	if copy == "" {
+		if id, err := b.DB.Identity(); err == nil {
+			copy = id.Copy
+		}
+	}
+
+	twins := paths.Twins(b.Finding.ID, copy, b.Root, false)
+
+	b.drive.mu.Lock()
+	b.drive.twins, b.drive.twinIndex, b.drive.copy = twins, index, copy
+	b.drive.mu.Unlock()
+
+	return twins
 }

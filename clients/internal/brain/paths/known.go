@@ -188,15 +188,34 @@ func numbersAgree(r Root) error {
 	}
 
 	v := CheckKnown(r.ID, id, deviceOf(r.Path))
-	if v.OK {
-		return nil
-	}
 
 	knownMu.Lock()
 	waiting := readBook().NewCopy[filepath.Clean(r.Path)] == id.Copy
 	knownMu.Unlock()
 
 	if waiting {
+		return nil
+	}
+
+	/*
+	 * Another place with the very same numbers is there too: neither is
+	 * opened by itself, both are listed (coordinator 14.12.2026 (a)).
+	 */
+	if twins := Twins(r.ID, id.Copy, r.Path, true); len(twins) > 0 {
+		brains := []finder.Brain{finder.Inspect(r.Path, KeyFor)}
+
+		for _, at := range twins {
+			brains = append(brains, finder.Inspect(at, KeyFor))
+		}
+
+		for i := range brains {
+			brains[i].Trouble = ""
+		}
+
+		return &AskError{Brains: brains, Why: WhyTwin}
+	}
+
+	if v.OK {
 		return nil
 	}
 
@@ -231,6 +250,42 @@ func acceptAt(dir string) {
 	}
 
 	dev := deviceOf(dir)
+
+	/*
+	 * Chosen among places with the very same numbers: the one chosen keeps
+	 * them and is what this computer knows of the brain; every other one is
+	 * given a copy number of its own when it is opened (TakeNewCopy), so the
+	 * two are never alike again. Not written now: it may be on a drive that
+	 * is not to be written at all.
+	 */
+	if twins := Twins(r.ID, id.Copy, dir, true); len(twins) > 0 {
+		_ = changeBook(func(book *knownBook) bool {
+			for _, at := range twins {
+				book.NewCopy[at] = id.Copy
+			}
+
+			delete(book.NewCopy, filepath.Clean(dir))
+
+			key := r.ID + "/" + id.Copy
+			k := book.Brains[key]
+			k.Brain, k.Copy, k.Path, k.Seen = r.ID, id.Copy, dir, time.Now().UTC()
+			k.Device = ""
+
+			if dev.Strong() {
+				k.Device = dev.String()
+			}
+
+			if id.Generation > k.Generation {
+				k.Generation = id.Generation
+			}
+
+			book.Brains[key] = k
+
+			return true
+		})
+
+		return
+	}
 
 	v := CheckKnown(r.ID, id, dev)
 	if v.OK {
