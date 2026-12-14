@@ -69,3 +69,27 @@ func TestAWindowsShareIsItsUNCPathNotItsLetter(t *testing.T) {
 		t.Error("a letter with no share names one")
 	}
 }
+
+/*
+ * Review 8.3: a partition grown (gparted, lvextend, a LUKS volume made
+ * larger) or moved keeps its disk's numbers: the same storage. The
+ * enclosure and the partition tell apart only storage with no number of
+ * its disk (a stick whose serial is made up).
+ */
+func TestAPartitionGrownOnADiskWithItsOwnNumbersIsTheSame(t *testing.T) {
+	before := ID{WWN: "0x5002538e40a1b2c3", Disk: "nvme-Samsung_SSD_980_S64ANS0T", PartUUID: "aa-bb", FSUUID: "f00d", Size: "409600000", Start: "2048"}
+	grown := before
+	grown.Size, grown.Start = "819200000", "4096"
+
+	if same, known := Same(before, grown); !same || !known {
+		t.Errorf("a grown partition on the same disk: same %v known %v", same, known)
+	}
+
+	stick := ID{Model: "usb-JMicron_Generic", PartUUID: "77-01", FSUUID: "AB-CD", Size: "62521344", Start: "2048"}
+	other := stick
+	other.Size = "61000000"
+
+	if same, known := Same(stick, other); same || !known {
+		t.Errorf("a clone without a serial on another partition size: same %v known %v", same, known)
+	}
+}

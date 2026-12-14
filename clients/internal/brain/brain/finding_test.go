@@ -686,8 +686,33 @@ func TestWhileRunningATwinHoldsTheBrainBack(t *testing.T) {
 	b.lookAtTheDrive()
 	b.lookAtTheDrive()
 
+	// Review 8.2: as far as the brain and no further (a copy made by hand
+	// just now): told, not held back; the brain's next write makes it
+	// the older copy.
+	if gone, _ := b.DriveGone(); gone {
+		t.Fatal("a twin no further than the brain held it back")
+	}
+
+	// Written further than the brain since: it has been the brain there.
+	look, err := store.Open(filepath.Join(twin, "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := look.SQL().Exec(`INSERT INTO brain_identity (name, value) VALUES ('generation', '99')
+		ON CONFLICT(name) DO UPDATE SET value = '99'`); err != nil {
+		t.Fatal(err)
+	}
+
+	look.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	look.Close()
+	finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: twin, ID: "this-brain"}) })
+
+	b.lookAtTheDrive()
+	b.lookAtTheDrive()
+
 	if gone, _ := b.DriveGone(); !gone {
-		t.Fatal("a twin there did not hold the brain back")
+		t.Fatal("a twin written further did not hold the brain back")
 	}
 
 	asks := 0

@@ -69,11 +69,18 @@ func Same(a, b ID) (same, known bool) {
 		return a.Source == b.Source && a.FSType == b.FSType, a.Source != "" && b.Source != ""
 	}
 
-	// The enclosure and the partition: never a number of a storage, but
-	// different where both are known is two (a clone without a serial).
-	for _, pair := range [][2]string{{a.Model, b.Model}, {a.Size, b.Size}, {a.Start, b.Start}} {
-		if pair[0] != "" && pair[1] != "" && pair[0] != pair[1] {
-			return false, a.Strong() && b.Strong()
+	/*
+	 * The enclosure and the partition: never a number of a storage, but
+	 * different where both are known is two (a clone without a serial).
+	 * Only where neither carries a number of its disk: a partition grown
+	 * or moved on a disk known by its serial or world wide name is the
+	 * same storage (review 8.3).
+	 */
+	if a.Disk == "" && a.WWN == "" && b.Disk == "" && b.WWN == "" {
+		for _, pair := range [][2]string{{a.Model, b.Model}, {a.Size, b.Size}, {a.Start, b.Start}} {
+			if pair[0] != "" && pair[1] != "" && pair[0] != pair[1] {
+				return false, a.Strong() && b.Strong()
+			}
 		}
 	}
 

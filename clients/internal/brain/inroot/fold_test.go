@@ -8,6 +8,10 @@ import (
 	"pn-scripts-assistant/internal/brain/inroot"
 )
 
+// made is what the program's writers make in a brain, as the brain
+// package names it to FoldIn.
+var made = []string{"skills", "agents", "voice", "brain.conf"}
+
 func put(t *testing.T, path, text string) {
 	t.Helper()
 
@@ -53,7 +57,7 @@ func TestAGhostWhereTheBrainWasIsFoldedIntoIt(t *testing.T) {
 	put(t, filepath.Join(ghost, ".brain-running"), "1")
 	os.MkdirAll(filepath.Join(ghost, "voice", "empty"), 0o700)
 
-	folded, err := inroot.FoldIn(ghost, into)
+	folded, err := inroot.FoldIn(ghost, into, made)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +105,7 @@ func TestABrainAtTheOldPlaceIsNoGhost(t *testing.T) {
 		put(t, filepath.Join(old, mark), "x")
 		put(t, filepath.Join(old, "skills", "travel.md"), "mine")
 
-		folded, err := inroot.FoldIn(old, into)
+		folded, err := inroot.FoldIn(old, into, made)
 		if err != nil || folded.Folded() {
 			t.Errorf("%s at the old place was folded in: %+v %v", name, folded, err)
 		}
@@ -119,7 +123,7 @@ func TestABrainAtTheOldPlaceIsNoGhost(t *testing.T) {
 	put(t, filepath.Join(into, "skills", "travel.md"), "mine")
 
 	for _, old := range []string{into, filepath.Join(into, "skills"), filepath.Dir(into)} {
-		if folded, _ := inroot.FoldIn(old, into); folded.Folded() {
+		if folded, _ := inroot.FoldIn(old, into, made); folded.Folded() {
 			t.Errorf("%s was folded into %s", old, into)
 		}
 	}
@@ -129,7 +133,7 @@ func TestABrainAtTheOldPlaceIsNoGhost(t *testing.T) {
 	}
 
 	// And a place that is not there is nothing to do.
-	if folded, err := inroot.FoldIn(filepath.Join(t.TempDir(), "nothing"), into); err != nil || folded.Folded() {
+	if folded, err := inroot.FoldIn(filepath.Join(t.TempDir(), "nothing"), into, made); err != nil || folded.Folded() {
 		t.Errorf("nothing at the old place: %+v %v", folded, err)
 	}
 }
@@ -150,7 +154,7 @@ func TestAGhostOnAnotherDriveIsFoldedInToo(t *testing.T) {
 		ghost := filepath.Join(other, "Brain")
 		put(t, filepath.Join(ghost, "skills", "travel.md"), "a skill saved while the brain was away")
 
-		folded, err := inroot.FoldIn(ghost, into)
+		folded, err := inroot.FoldIn(ghost, into, made)
 		if err != nil || len(folded.Moved) != 1 || !folded.Removed {
 			t.Fatalf("%+v %v", folded, err)
 		}
@@ -163,4 +167,46 @@ func TestAGhostOnAnotherDriveIsFoldedInToo(t *testing.T) {
 	}
 
 	t.Skip("the temporary folder and /dev/shm are one drive here")
+}
+
+/*
+ * Review 8.1: a brain may have been kept among a person's own files (the
+ * root of a stick with their photos). After it moved and the old brain's
+ * files were deleted by hand, that folder is not a ghost: it holds what
+ * the program never makes. Left exactly as it is, nothing moved.
+ */
+func TestAFolderWithThePersonsOwnFilesIsNoGhost(t *testing.T) {
+	into := t.TempDir()
+	put(t, filepath.Join(into, ".brain-root.json"), `{"id":"1"}`)
+
+	old := filepath.Join(t.TempDir(), "USB")
+	put(t, filepath.Join(old, "Photos", "sea.jpg"), "a photo")
+	put(t, filepath.Join(old, "skills", "travel.md"), "a skill")
+	put(t, filepath.Join(old, "notes.txt"), "mine")
+
+	folded, err := inroot.FoldIn(old, into, made)
+	if err != nil || folded.Folded() || folded.Foreign == "" {
+		t.Errorf("a folder with the person's files was taken for a ghost: %+v %v", folded, err)
+	}
+
+	for rel, want := range map[string]string{"Photos/sea.jpg": "a photo", "skills/travel.md": "a skill", "notes.txt": "mine"} {
+		if got := read(filepath.Join(old, rel)); got != want {
+			t.Errorf("%s at the old place is %q", rel, got)
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(into, "skills")); err == nil {
+		t.Error("the brain was given the folder's files")
+	}
+
+	// The notes a writer leaves while it writes (.brain.conf.123) and the
+	// notes of a run are the program's too.
+	ghost := filepath.Join(t.TempDir(), "Brain")
+	put(t, filepath.Join(ghost, ".brain.conf.4711"), "half")
+	put(t, filepath.Join(ghost, ".session.json"), "{}")
+	put(t, filepath.Join(ghost, "skills", "a.md"), "a")
+
+	if folded, err := inroot.FoldIn(ghost, into, made); err != nil || !folded.Removed {
+		t.Errorf("a ghost of the program's own files was not folded: %+v %v", folded, err)
+	}
 }

@@ -111,3 +111,20 @@ func TestGuardStopsAWriteIntoTheAccount(t *testing.T) {
 		t.Errorf("a test's own write was stopped: %v", err)
 	}
 }
+
+// Review 8.4: on Windows a stick is a drive letter, not a folder: every
+// letter but the system's is a drive plugged in, and so is a share.
+func TestOnWindowsEveryOtherLetterIsADrive(t *testing.T) {
+	for path, want := range map[string]bool{
+		`E:\Brain\brain.sqlite`:     true,
+		`f:\x`:                      true,
+		`\\server\share\Brain`:      true,
+		`C:\Users\you\Brain`:        false,
+		`c:\Users\you\Brain`:        false,
+		`C:\Users\you\AppData\Temp`: false,
+	} {
+		if got := onAnotherLetter(path, "C:"); got != want {
+			t.Errorf("%s on another drive: %v, want %v", path, got, want)
+		}
+	}
+}

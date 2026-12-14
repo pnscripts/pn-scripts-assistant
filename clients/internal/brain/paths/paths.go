@@ -573,6 +573,8 @@ func Choose(dir string) (Root, error) {
 
 // Create marks dir as a data root, creating it if needed.
 func Create(dir string) (Root, error) {
+	account.Guard(dir)
+
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return Root{}, fmt.Errorf("creating %s: %w", dir, err)
 	}

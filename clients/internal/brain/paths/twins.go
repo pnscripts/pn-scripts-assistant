@@ -33,12 +33,61 @@ const TwinLook = 400 * time.Millisecond
  * names the brain. Nothing is written.
  */
 func Twins(brain, copy, path string, drives bool) []string {
+	var out []string
+
+	for _, tw := range twinsOf(brain, copy, path, drives) {
+		out = append(out, tw.path)
+	}
+
+	return out
+}
+
+/*
+ * TwinsAhead are the twins (index only, as while running) written further
+ * than the brain at path: a place that has been the brain since. An equal
+ * one is not: the brain's next write makes it the older copy, which is
+ * asked about if it is ever opened (review 8.2).
+ */
+func TwinsAhead(brain, copy, path string) []string {
+	own, err := store.IdentityOf(filepath.Join(path, "brain.sqlite"))
+	if err != nil {
+		return nil
+	}
+
+	var out []string
+
+	for _, tw := range twinsOf(brain, copy, path, false) {
+		if tw.generation > own.Generation {
+			out = append(out, tw.path)
+		}
+	}
+
+	return out
+}
+
+type twin struct {
+	path       string
+	generation int64
+}
+
+/*
+ * twinsOf is Twins with how far each is written. Left out besides
+ * (review 8.2): a place named as a backup, a copy package copies wrote,
+ * and one written less far than the brain (a backup made before the
+ * brain's last write): none of them can be the brain as it is now.
+ */
+func twinsOf(brain, copy, path string, drives bool) []twin {
 	if brain == "" || copy == "" || path == "" {
 		return nil
 	}
 
 	path = filepath.Clean(path)
 	own, err := os.Stat(filepath.Join(path, "brain.sqlite"))
+	if err != nil {
+		return nil
+	}
+
+	ownID, err := store.IdentityOf(filepath.Join(path, "brain.sqlite"))
 	if err != nil {
 		return nil
 	}
@@ -95,7 +144,7 @@ func Twins(brain, copy, path string, drives bool) []string {
 
 	seen := map[string]bool{path: true}
 
-	var out []string
+	var out []twin
 
 	for _, at := range places {
 		at = filepath.Clean(at)
@@ -105,7 +154,11 @@ func Twins(brain, copy, path string, drives bool) []string {
 
 		seen[at] = true
 
-		if waiting[at] == copy {
+		if waiting[at] == copy || finder.LooksLikeABackup(at) {
+			continue
+		}
+
+		if _, err := os.Lstat(filepath.Join(at, finder.CopyMarker)); err == nil {
 			continue
 		}
 
@@ -126,12 +179,12 @@ func Twins(brain, copy, path string, drives bool) []string {
 			continue
 		}
 
-		if id, err := store.IdentityOf(db); err == nil && id.Copy == copy {
-			out = append(out, at)
+		if id, err := store.IdentityOf(db); err == nil && id.Copy == copy && id.Generation >= ownID.Generation {
+			out = append(out, twin{path: at, generation: id.Generation})
 		}
 	}
 
-	sort.Strings(out)
+	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
 
 	return out
 }

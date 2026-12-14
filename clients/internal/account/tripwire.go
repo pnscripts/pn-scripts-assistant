@@ -53,6 +53,17 @@ func Refused(path string) error {
 		}
 	}
 
+	if runtime.GOOS == "windows" {
+		system := os.Getenv("SystemDrive")
+		if system == "" {
+			system = "C:"
+		}
+
+		if onAnotherLetter(at, system) {
+			return fmt.Errorf("%w: %s is on a drive plugged into this computer", ErrTheAccounts, path)
+		}
+	}
+
 	for _, drives := range driveFolders() {
 		if within(at, resolved(drives)) {
 			return fmt.Errorf("%w: %s is on a drive plugged into this computer", ErrTheAccounts, path)
@@ -140,4 +151,21 @@ func within(path, dir string) bool {
 	}
 
 	return strings.HasPrefix(path, strings.TrimSuffix(dir, string(filepath.Separator))+string(filepath.Separator))
+}
+
+/*
+ * onAnotherLetter reports whether a Windows path is on another drive than
+ * the system's (a stick is E:, F:, ...) or on a share (\\server\share).
+ * Written out by hand, so it says the same on every system it is tested on.
+ */
+func onAnotherLetter(path, system string) bool {
+	if strings.HasPrefix(path, `\\`) || strings.HasPrefix(path, "//") {
+		return true
+	}
+
+	if len(path) < 2 || path[1] != ':' {
+		return false
+	}
+
+	return !strings.EqualFold(path[:2], system)
 }

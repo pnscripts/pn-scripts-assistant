@@ -725,7 +725,10 @@ against the code on 9 November 2026.
   card, and is told apart only when it is older. The brain's own marker
   names the storage it was last opened on, so a computer that never saw
   it compares that; a brain last opened by a version before 1.6.0 carries
-  no storage in its marker, and such a computer opens it as before.
+  no storage in its marker, and such a computer opens it as before. A
+  brain folder copied by hand to a new computer carries the old one's
+  storage in its marker: the first start there asks once whether it is
+  the brain, and remembers the answer.
   On Windows a clone written byte for byte keeps the disk's signature, and
   Windows may give it the same volume GUID and serial: it is then told
   apart only when it is older. A cheap stick that ignores the request to
@@ -739,9 +742,16 @@ against the code on 9 November 2026.
   so nothing is lost, and when the first one comes back it is the older
   one and you are asked; it is never written or merged by itself.
   Two places with the very same numbers seen at the same time (the folder
-  copied by hand, a clone plugged in beside its drive) are never opened or
-  written by themselves: you are asked which one is the brain, the other
-  is given a copy number of its own when it is next opened. At start such
+  copied by hand, a clone plugged in beside its drive) are never opened by
+  themselves at start: you are asked which one is the brain, the other is
+  given a copy number of its own when it is next opened. A copy written
+  less far than the brain, one in a folder named as a backup (backup,
+  bak, copy, old, архив, резерв) and one made by the copies screen are
+  not asked about. While the assistant runs, a copy as far as the brain is
+  only told about (the brain's next write makes it the older one); one
+  written further than the brain holds the brain back until you choose.
+  A backup job that writes a new, differently named folder each day while
+  the assistant is closed is asked about once for each new folder. At start such
   a twin is looked for where this computer knew the brain and two folders
   down on every drive plugged in; one further down is found by the daily
   look or when its drive is plugged in, and the brain is then held back

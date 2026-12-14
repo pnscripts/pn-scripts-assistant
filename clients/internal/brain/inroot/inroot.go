@@ -18,6 +18,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"pn-scripts-assistant/internal/account"
 )
 
 // ErrLeft is a folder asked for in a brain that is not at its place.
@@ -29,6 +31,8 @@ var ErrLeft = errors.New("the brain is not at this place any more")
  * and says ErrLeft. A dir outside root is a mistake of the caller.
  */
 func MkdirAll(root, dir string, perm os.FileMode) error {
+	account.Guard(dir)
+
 	root, dir = filepath.Clean(root), filepath.Clean(dir)
 
 	if rel, err := filepath.Rel(root, dir); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {

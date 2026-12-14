@@ -1,6 +1,7 @@
 package paths
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -441,8 +442,12 @@ func markDevice(r Root, dev deviceid.ID) {
 		return
 	}
 
+	// Numbers kept as they were written (review 8.6), not made floats.
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+
 	var m map[string]any
-	if err := json.Unmarshal(raw, &m); err != nil {
+	if err := dec.Decode(&m); err != nil {
 		return
 	}
 

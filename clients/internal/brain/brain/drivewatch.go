@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/brain/store"
 	"sync"
 	"time"
 
@@ -53,6 +54,7 @@ type driveState struct {
 	twins     []string
 	twinIndex string
 	copy      string
+	twinAhead bool
 }
 
 // DriveGone reports whether the place the brain keeps everything has stopped
@@ -191,8 +193,16 @@ func (b *Brain) lookAtTheDrive() {
 	 * back as while its drive is away, and the person told once.
 	 */
 	if there && b.Finding.ID != "" && !b.Finding.Borrowed {
-		if twins := b.twinsNow(); len(twins) > 0 {
-			there = false
+		if twins, ahead := b.twinsNow(); len(twins) > 0 {
+			/*
+			 * Held back only by one written further than the brain (it
+			 * has been the brain there since, review 8.2); one as far as
+			 * the brain is told about, and the brain's next write makes
+			 * it the older copy, asked about if it is ever opened.
+			 */
+			if ahead {
+				there = false
+			}
 
 			b.tell(Notice{What: "ask", Was: b.Root, Now: paths.WhyTwin})
 		}
@@ -261,7 +271,7 @@ func (b *Brain) lookAtTheDrive() {
  * found is read only when it changed (one stat), which is where a drive
  * plugged in or a look's find comes in.
  */
-func (b *Brain) twinsNow() []string {
+func (b *Brain) twinsNow() (twins []string, ahead bool) {
 	b.drive.mu.Lock()
 	held := b.drive.twins
 	seenIndex := b.drive.twinIndex
@@ -288,20 +298,26 @@ func (b *Brain) twinsNow() []string {
 	}
 
 	if len(still) == len(held) && index == seenIndex && seenIndex != "" {
-		return still
+		b.drive.mu.Lock()
+		ahead = b.drive.twinAhead
+		b.drive.mu.Unlock()
+
+		return still, ahead && len(still) > 0
 	}
 
+	// Read in place, never written from here (review 8.6).
 	if copy == "" {
-		if id, err := b.DB.Identity(); err == nil {
+		if id, err := store.IdentityOf(filepath.Join(b.Root, "brain.sqlite")); err == nil {
 			copy = id.Copy
 		}
 	}
 
-	twins := paths.Twins(b.Finding.ID, copy, b.Root, false)
+	twins = paths.Twins(b.Finding.ID, copy, b.Root, false)
+	ahead = len(twins) > 0 && len(paths.TwinsAhead(b.Finding.ID, copy, b.Root)) > 0
 
 	b.drive.mu.Lock()
-	b.drive.twins, b.drive.twinIndex, b.drive.copy = twins, index, copy
+	b.drive.twins, b.drive.twinIndex, b.drive.copy, b.drive.twinAhead = twins, index, copy, ahead
 	b.drive.mu.Unlock()
 
-	return twins
+	return twins, ahead
 }

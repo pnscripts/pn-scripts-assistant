@@ -14,7 +14,15 @@ import (
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/progress"
 
+	"pn-scripts-assistant/internal/brain/capability"
 	"pn-scripts-assistant/internal/brain/inroot"
+	"pn-scripts-assistant/internal/brain/mcp"
+	"pn-scripts-assistant/internal/brain/org"
+	"pn-scripts-assistant/internal/brain/places"
+	"pn-scripts-assistant/internal/brain/skills"
+	"pn-scripts-assistant/internal/brain/team"
+	"pn-scripts-assistant/internal/brain/undo"
+	"pn-scripts-assistant/internal/brain/voiceprint"
 )
 
 /*
@@ -340,15 +348,32 @@ func (b *Brain) FoldInWhereItWas(movedFrom string) {
 
 		seen[filepath.Clean(at)] = true
 
-		folded, err := inroot.FoldIn(at, b.Root)
+		folded, err := inroot.FoldIn(at, b.Root, madeInABrain())
 		if err != nil {
 			b.Log.Warn("a ghost of the brain where it was could not be folded in whole", "at", at, "error", err)
+		}
+
+		if folded.Foreign != "" {
+			b.Log.Warn("a folder where the brain was holds files of the person's own, and is left as it is",
+				"at", at, "for_example", folded.Foreign)
 		}
 
 		if folded.Folded() {
 			b.Log.Info("folded in a ghost of the brain where it was", "at", at,
 				"moved", len(folded.Moved), "same", len(folded.Same), "kept_aside", len(folded.Kept), "aside", folded.Aside)
 		}
+	}
+}
+
+/*
+ * madeInABrain are the names the program's writers make at the top of a
+ * brain's folder (inroot.FoldIn folds in only those).
+ */
+func madeInABrain() []string {
+	return []string{
+		skills.FolderName, MySkillsFolder, team.FolderName, org.FolderName, voiceprint.FolderName,
+		mcp.FolderName, config.KeptFolder, config.FileName, config.BornFile, places.KnowledgeFolder,
+		capability.FolderName, undo.FolderName, JourneyFile, IntroducedFile,
 	}
 }
 

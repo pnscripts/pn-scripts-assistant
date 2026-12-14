@@ -1265,6 +1265,8 @@ func LoadFrom(path string) (Config, error) {
 // The API key is written here too, which is why the file is 0600: it is a
 // credential sitting on a disk that is designed to be carried around.
 func (c Config) Save(root string) error {
+	account.Guard(root)
+
 	path := filepath.Join(root, FileName)
 
 	// One line per setting, whatever a value holds (oneLine).
@@ -1871,6 +1873,8 @@ func Born(root string) string {
  * folder, by taking its database away, gets a new brain.
  */
 func WriteBornAnew(root string) error {
+	account.Guard(root)
+
 	path := filepath.Join(root, BornFile)
 
 	if err := os.WriteFile(path+".new", []byte(BornNew+"\n"), 0o600); err != nil {
@@ -1888,6 +1892,8 @@ func WriteBornAnew(root string) error {
 
 // WriteBorn writes the word once; a word already there stays.
 func WriteBorn(root, word string) error {
+	account.Guard(root)
+
 	f, err := os.OpenFile(filepath.Join(root, BornFile), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		if os.IsExist(err) {
@@ -2023,6 +2029,8 @@ func askingValues(freedom string) map[string]string {
  * is added at the end under the comment.
  */
 func rewriteLines(path string, values map[string]string, comment string) error {
+	account.Guard(path)
+
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return err

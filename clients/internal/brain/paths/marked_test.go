@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"pn-scripts-assistant/internal/brain/deviceid"
@@ -48,6 +49,11 @@ func TestTheMarkerCarriesTheStorageItWasLastOpenedOn(t *testing.T) {
 	r := withFacts(t, dir, 1)
 	withNumbers(t, r, 1, stick)
 
+	// A number in the marker as an older or a later version may write it,
+	// larger than a float holds exactly.
+	raw, _ := os.ReadFile(filepath.Join(dir, Marker))
+	os.WriteFile(filepath.Join(dir, Marker), append(raw[:len(raw)-1], []byte(`,"written":9007199254740993}`)...), 0o644)
+
 	before := markerOf(t, dir)
 
 	if _, err := Find(); err != nil {
@@ -63,6 +69,10 @@ func TestTheMarkerCarriesTheStorageItWasLastOpenedOn(t *testing.T) {
 	after := markerOf(t, dir)
 	if after["device"] != stick.String() {
 		t.Errorf("the marker says %v, the brain was opened on %s", after["device"], stick.String())
+	}
+
+	if raw, _ := os.ReadFile(filepath.Join(dir, Marker)); !strings.Contains(string(raw), "9007199254740993") {
+		t.Errorf("a large number in the marker was changed: %s", raw)
 	}
 
 	for _, k := range []string{"id", "schema", "created"} {

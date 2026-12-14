@@ -43,6 +43,7 @@ func TestOnlyChangeConfigWritesTheSettings(t *testing.T) {
 		"cmd/pn-scripts-assistant/main.go runSetup: names the settings file":     {"the setup command, its own process", 1},
 		"cmd/pn-scripts-assistant/vault.go sealTheRest: names the settings file": {"sealed when the brain is opened, before it runs", 1},
 		"internal/brain/brain/hearing.go itsOwnData: names the settings file":    {"only compares a path with it", 1},
+		"internal/brain/brain/finding.go madeInABrain: names the settings file":  {"a name a ghost of the brain may hold, to fold it in; never writes it", 1},
 		"internal/brain/copies/write.go Write: names the settings file":          {"copies it into a backup, never writes it", 2},
 		"internal/brain/finder/inspect.go namesIn: names the settings file":      {"reads two names from a brain it found, never writes it", 1},
 		"internal/brain/protect/protect.go var BuiltIn: names the settings file": {"a rule that protects it", 1},

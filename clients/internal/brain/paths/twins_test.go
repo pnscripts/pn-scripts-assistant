@@ -154,7 +154,7 @@ func TestATwinTheIndexKnowsIsAskedToo(t *testing.T) {
 	Remember(r)
 	withNumbers(t, r, 1, stick)
 
-	twin := filepath.Join(t.TempDir(), "Backup of Brain")
+	twin := filepath.Join(t.TempDir(), "Brain from the laptop")
 	twinOf(t, dir, twin)
 
 	if err := finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: twin, ID: r.ID}) }); err != nil {
@@ -211,5 +211,79 @@ func TestTheSameFolderByAnotherPathIsNoTwin(t *testing.T) {
 
 	if got, err := Find(); err != nil || got.Path != dir {
 		t.Fatalf("a copy with its own number was taken for a twin: %v %v", got.Path, err)
+	}
+}
+
+/*
+ * Review 8.2: a person's own backup of the brain is not a twin. One named
+ * as a backup (Brain-backup, a folder Backups/ on the way), one written by
+ * package copies (.brain-copy.json), and one behind the brain (the brain
+ * written on since it was made) are left out: only a place that could be
+ * the brain as far as it was written is asked about.
+ */
+func TestABackupOrAnOlderCopyIsNoTwin(t *testing.T) {
+	home := machine(t)
+
+	dir := filepath.Join(home, "Brains", "Brain")
+	r := withFacts(t, dir, 3)
+	Remember(r)
+	withNumbers(t, r, 2, stick)
+
+	for _, at := range []string{
+		filepath.Join(home, "Brains", "Brain-backup"),
+		filepath.Join(home, "Backups", "2026-12-15", "Brain"),
+	} {
+		twinOf(t, dir, at)
+		finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: at, ID: r.ID}) })
+	}
+
+	copied := filepath.Join(home, "Copies of mine", "Brain")
+	twinOf(t, dir, copied)
+	os.WriteFile(filepath.Join(copied, finder.CopyMarker), []byte(`{}`), 0o600)
+	finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: copied, ID: r.ID}) })
+
+	older := filepath.Join(home, "Brain 2026-12-14")
+	twinOf(t, dir, older)
+	finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: older, ID: r.ID}) })
+
+	// The brain is written on after the copy was made.
+	withNumbers(t, r, 3, stick)
+
+	if got, err := Find(); err != nil || got.Path != dir {
+		t.Fatalf("a backup or an older copy was taken for a twin: %v %v", got.Path, err)
+	}
+
+	id, _ := store.IdentityOf(r.DatabasePath())
+	if ahead := TwinsAhead(r.ID, id.Copy, dir); len(ahead) != 0 {
+		t.Errorf("copies behind the brain are said to be ahead: %v", ahead)
+	}
+}
+
+// While running, only a twin written further than the brain holds it
+// back: an equal one becomes the older copy with the brain's next write.
+func TestOnlyATwinWrittenFurtherIsAhead(t *testing.T) {
+	home := machine(t)
+
+	dir := filepath.Join(home, "Brains", "Brain")
+	r := withFacts(t, dir, 1)
+	id := withNumbers(t, r, 2, stick)
+
+	twin := filepath.Join(t.TempDir(), "Brain")
+	twinOf(t, dir, twin)
+	finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: twin, ID: r.ID}) })
+
+	if ahead := TwinsAhead(r.ID, id.Copy, dir); len(ahead) != 0 {
+		t.Errorf("an equal twin is said to be ahead: %v", ahead)
+	}
+
+	if twins := Twins(r.ID, id.Copy, dir, false); len(twins) != 1 {
+		t.Errorf("an equal twin is not a twin: %v", twins)
+	}
+
+	tr, _ := read(twin)
+	withNumbers(t, tr, 4, clone)
+
+	if ahead := TwinsAhead(r.ID, id.Copy, dir); len(ahead) != 1 || ahead[0] != twin {
+		t.Errorf("a twin written further is not ahead: %v", ahead)
 	}
 }

@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"pn-scripts-assistant/internal/account"
 )
 
 /*
@@ -48,6 +50,10 @@ type Folded struct {
 
 	// Removed is whether the ghost is gone.
 	Removed bool
+
+	// Foreign is the first thing at the old place the program never
+	// makes: the folder is not a ghost and was left as it is.
+	Foreign string
 }
 
 // Folded reports whether there was a ghost to fold in.
@@ -58,7 +64,9 @@ func (f Folded) Folded() bool {
 /*
  * FoldIn folds into the brain at into a ghost of it at the place it left:
  * a folder made again there by something that saved while the brain was
- * away (see MkdirAll). Only a folder without any mark of a brain is one;
+ * away (see MkdirAll). Only a folder without any mark of a brain, holding
+ * nothing but what the program makes in a brain (made: the names its
+ * writers use, given by the caller), is one;
  * a brain or a copy at the old place is left exactly as it is, as is the
  * brain itself and anything inside it or around it.
  *
@@ -69,7 +77,10 @@ func (f Folded) Folded() bool {
  * cannot be moved stays where it is, and so does the ghost, to be folded
  * at the next opening.
  */
-func FoldIn(ghost, into string) (Folded, error) {
+func FoldIn(ghost, into string, made []string) (Folded, error) {
+	account.Guard(ghost)
+	account.Guard(into)
+
 	var done Folded
 
 	if ghost == "" || into == "" {
@@ -95,6 +106,25 @@ func FoldIn(ghost, into string) (Folded, error) {
 
 	if info, err := os.Stat(into); err != nil || !info.IsDir() {
 		return done, fmt.Errorf("%w: %s", ErrLeft, into)
+	}
+
+	/*
+	 * Only what the program's writers make (review 8.1): a brain may have
+	 * been kept among a person's own files, and that folder, its brain
+	 * gone, is theirs. One thing there the program never makes, and it is
+	 * left exactly as it is.
+	 */
+	entries, err := os.ReadDir(ghost)
+	if err != nil {
+		return done, err
+	}
+
+	for _, e := range entries {
+		if !programMade(e.Name(), made) {
+			done.Foreign = e.Name()
+
+			return done, nil
+		}
 	}
 
 	var files []string
@@ -167,6 +197,25 @@ func FoldIn(ghost, into string) (Folded, error) {
 	done.Removed = removeEmpty(ghost)
 
 	return done, errors.Join(trouble...)
+}
+
+/*
+ * programMade reports whether a name at the top of a brain's folder is
+ * one the program makes there: a name in made, the notes of a run, or
+ * the hidden file a writer leaves while it writes (".brain.conf.4711").
+ */
+func programMade(name string, made []string) bool {
+	if sessionNotes[name] {
+		return true
+	}
+
+	for _, m := range made {
+		if name == m || strings.HasPrefix(name, "."+m+".") {
+			return true
+		}
+	}
+
+	return false
 }
 
 // removeEmpty removes the folders under dir that hold nothing, deepest
