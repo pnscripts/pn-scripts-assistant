@@ -17,8 +17,9 @@ import (
 	"strings"
 )
 
-// ID is what a folder's storage is known by. Disk is the disk's own name
-// as udev gives it from its serial (usb-…, ata-…, nvme-…), WWN its world
+// ID is what a folder's storage is known by. Disk is the disk's own names
+// as udev gives them from its serial (usb-…, ata-…, nvme-…, comma
+// separated; made-up serials left out), WWN its world
 // wide name; PartUUID and FSUUID the partition's and the filesystem's;
 // Volume the Windows volume GUID and VolumeSerial its serial. A network
 // share is its server and export (Source); FSType says what it is.
@@ -59,8 +60,19 @@ func Same(a, b ID) (same, known bool) {
 
 	shared := 0
 
+	// A disk has several names (usb-…, ata-…, nvme-…), not all of them
+	// every time it is seen: any name both carry is the same disk, and
+	// none in common (both carrying some) is another.
+	if a.Disk != "" && b.Disk != "" {
+		if !anyShared(strings.Split(a.Disk, ","), strings.Split(b.Disk, ",")) {
+			return false, true
+		}
+
+		shared++
+	}
+
 	for _, pair := range [][2]string{
-		{a.Disk, b.Disk}, {a.WWN, b.WWN}, {a.PartUUID, b.PartUUID}, {a.FSUUID, b.FSUUID},
+		{a.WWN, b.WWN}, {a.PartUUID, b.PartUUID}, {a.FSUUID, b.FSUUID},
 		{a.Volume, b.Volume}, {a.VolumeSerial, b.VolumeSerial},
 	} {
 		if pair[0] == "" || pair[1] == "" {
@@ -81,6 +93,18 @@ func Same(a, b ID) (same, known bool) {
 	}
 
 	return true, true
+}
+
+func anyShared(a, b []string) bool {
+	for _, x := range a {
+		for _, y := range b {
+			if x == y {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 // String writes the ID as one line (for a record): name=value pairs.

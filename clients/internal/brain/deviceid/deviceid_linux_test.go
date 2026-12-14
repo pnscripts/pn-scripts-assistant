@@ -193,3 +193,50 @@ func TestBtrfsIsFoundThroughItsSourceDevice(t *testing.T) {
 		t.Errorf("btrfs %+v", id)
 	}
 }
+
+/*
+ * Review 6.1: a disk behind a USB bridge has the ata- and wwn- names only
+ * while the bridge passes its numbers through; on another port or driver
+ * it is the bridge's own name, with a made-up serial that every enclosure
+ * of that model shares. Neither is another disk: what both looks carry is
+ * compared, and a made-up serial is no number.
+ */
+func TestADiskBehindABridgeIsTheSameWithOrWithoutItsOwnNames(t *testing.T) {
+	f := newFake(t)
+	f.disk("sdb", "sdb1", "8:17", "ata-ST1000LM024_HN-M101MBB_S2ZWJ9JGA03761", "0x50004cf210d77520", "cce4-05", "c8fc-uuid")
+	f.link("dev/disk/by-id/usb-JMicron_Generic_0123456789ABCDEF-0:0", "../../sdb")
+	f.mounts("90 29 8:17 / /media/u/HDD rw - ext4 /dev/sdb1 rw\n")
+	through := f.of("/media/u/HDD/Brain", 90)
+
+	g := newFake(t)
+	g.disk("sdc", "sdc1", "8:33", "usb-JMicron_Generic_0123456789ABCDEF-0:0", "", "cce4-05", "c8fc-uuid")
+	g.mounts("91 29 8:33 / /media/u/HDD rw - ext4 /dev/sdc1 rw\n")
+	bridgeOnly := g.of("/media/u/HDD/Brain", 91)
+
+	if same, known := Same(through, bridgeOnly); !same || !known {
+		t.Errorf("the same disk without its own names: same %v known %v (%+v / %+v)", same, known, through, bridgeOnly)
+	}
+
+	// Another disk in another enclosure of the same model: the made-up
+	// serial says nothing, its filesystem does.
+	h := newFake(t)
+	h.disk("sdc", "sdc1", "8:33", "usb-JMicron_Generic_0123456789ABCDEF-0:0", "", "9999-01", "other-uuid")
+	h.mounts("91 29 8:33 / /media/u/HDD rw - ext4 /dev/sdc1 rw\n")
+
+	if same, _ := Same(bridgeOnly, h.of("/media/u/HDD/Brain", 91)); same {
+		t.Error("another disk in the same model of enclosure was taken for it")
+	}
+}
+
+// Two sticks of one model present at once with the same serial: it is
+// not a number of either.
+func TestASerialTwoDisksShareIsNoNumber(t *testing.T) {
+	f := newFake(t)
+	f.disk("sdb", "sdb1", "8:17", "usb-Cheap_Flash_AA11-0:0", "", "", "u1")
+	f.disk("sdc", "sdc1", "8:33", "usb-Cheap_Flash_AA11-0:1", "", "", "u2")
+	f.mounts("90 29 8:17 / /media/u/A rw - vfat /dev/sdb1 rw\n")
+
+	if id := f.of("/media/u/A/Brain", 90); id.Disk != "" {
+		t.Errorf("a shared serial was kept as the disk's number: %q", id.Disk)
+	}
+}

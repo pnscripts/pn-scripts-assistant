@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -108,18 +109,98 @@ func ofLinux(root, path string, mnt int) ID {
 	id.PartUUID = pointingTo(filepath.Join(root, "dev/disk/by-partuuid"), part)
 	id.FSUUID = pointingTo(filepath.Join(root, "dev/disk/by-uuid"), part)
 
+	shared := sharedSerials(byID)
+
+	var names []string
+
 	for _, name := range namesPointingTo(byID, disk) {
 		switch {
 		case strings.HasPrefix(name, "wwn-"):
 			if id.WWN == "" {
 				id.WWN = strings.TrimPrefix(name, "wwn-")
 			}
-		case id.Disk == "" || name < id.Disk:
-			id.Disk = name
+		case madeUp(serialOf(name)) || shared[serialOf(name)]:
+			// A bridge's or a cheap stick's made-up serial, or one two
+			// disks present now share: no number of this disk.
+		default:
+			names = append(names, name)
 		}
 	}
 
+	sort.Strings(names)
+	id.Disk = strings.Join(names, ",")
+
 	return id
+}
+
+/*
+ * serialOf is the serial part of a by-id name: "usb-Vendor_Model_SERIAL-0:0"
+ * and "ata-Model_SERIAL" give SERIAL. udev builds the names from the disk's
+ * own serial, so two names of one disk carry the same one.
+ */
+func serialOf(name string) string {
+	if i := strings.LastIndex(name, "-0:"); i > 0 && strings.HasPrefix(name, "usb-") {
+		name = name[:i]
+	}
+
+	if i := strings.LastIndexByte(name, '_'); i >= 0 {
+		return name[i+1:]
+	}
+
+	return name
+}
+
+// madeUp reports whether a serial is one firmware makes up: short, one
+// character repeated, or a known placeholder.
+func madeUp(serial string) bool {
+	s := strings.ToUpper(serial)
+	if len(s) < 4 {
+		return true
+	}
+
+	if strings.Count(s, s[:1]) == len(s) {
+		return true
+	}
+
+	for _, p := range []string{"0123456789ABCDEF", "123456789ABC", "0123456789", "123456789", "AAAAAAAAAAAA", "FFFFFFFFFFFF", "DEFAULT", "SERIAL"} {
+		if s == p {
+			return true
+		}
+	}
+
+	return false
+}
+
+// sharedSerials is every serial two different disks present now carry.
+func sharedSerials(byID string) map[string]bool {
+	entries, err := os.ReadDir(byID)
+	if err != nil {
+		return nil
+	}
+
+	owner := map[string]string{}
+	shared := map[string]bool{}
+
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, "wwn-") || strings.Contains(name, "-part") {
+			continue
+		}
+
+		to, err := os.Readlink(filepath.Join(byID, name))
+		if err != nil {
+			continue
+		}
+
+		serial, disk := serialOf(name), filepath.Base(to)
+		if was, ok := owner[serial]; ok && was != disk {
+			shared[serial] = true
+		}
+
+		owner[serial] = disk
+	}
+
+	return shared
 }
 
 func within(path, dir string) bool {
