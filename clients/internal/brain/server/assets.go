@@ -156,6 +156,9 @@ func assetAt(name string) *asset {
 	return a
 }
 
+// aPage is a file that is a template of a page, served only filled in.
+var aPage = map[string]bool{"index.html": true, "agreement.html": true}
+
 // assetHandler serves the interface.
 //
 // Every response carries a validator, and the reason is a bug that wasted a
@@ -209,7 +212,21 @@ func assetHandler(logger *slog.Logger) http.Handler {
 
 		w.Header().Set("Cache-Control", "no-cache")
 
-		a := assetAt(strings.TrimPrefix(path.Clean(r.URL.Path), "/"))
+		/*
+		 * A file is its own address, as written, and no other: an
+		 * address that only tidies up to a file's name ("/index.html/",
+		 * "/js//pace.js") is left to the file server, which sends it on
+		 * or says it is not there. And the two pages are templates,
+		 * never files: as files they are the markup before the name is
+		 * filled in and before the terms are asked.
+		 */
+		name := strings.TrimPrefix(r.URL.Path, "/")
+
+		var a *asset
+		if "/"+name == path.Clean(r.URL.Path) && !aPage[name] {
+			a = assetAt(name)
+		}
+
 		if a == nil {
 			// A folder, or nothing: the file server says which.
 			files.ServeHTTP(w, r)
@@ -269,21 +286,29 @@ func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Add("Vary", "Accept-Encoding")
 
+	/*
+	 * Told apart by what is in it, never by a time. It used to be the
+	 * moment the program started: an upgrade started with the clock
+	 * behind was answered "not modified", and the browser kept the page
+	 * of the version before, which names scripts it may keep for good.
+	 * With no time given, a time the browser sends is not looked at.
+	 */
+	sum := sha256.Sum256(buf.Bytes())
+	tag := hex.EncodeToString(sum[:8])
+
 	// The page is a third of a megabyte of markup and a fifth of that
 	// compressed. Made for each asking: it carries the name, and the
 	// fastest setting takes a couple of milliseconds.
 	if compressed.Wanted(r) {
 		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("ETag", `"`+tag+`-gz"`)
 
-		http.ServeContent(w, r, "", buildTime(), bytes.NewReader(compressed.Bytes(buf.Bytes(), gzip.BestSpeed)))
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(compressed.Bytes(buf.Bytes(), gzip.BestSpeed)))
 
 		return
 	}
 
-	http.ServeContent(w, r, "index.html", buildTime(), bytes.NewReader(buf.Bytes()))
+	w.Header().Set("ETag", `"`+tag+`"`)
+
+	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(buf.Bytes()))
 }
-
-// buildTime is a stable timestamp for cache validation within one run.
-var startedAt = time.Now()
-
-func buildTime() time.Time { return startedAt }

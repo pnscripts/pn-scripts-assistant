@@ -7,10 +7,12 @@ import (
 	"encoding/hex"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path"
+	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/compressed"
-	"pn-scripts-assistant/internal/stage"
 	"regexp"
 	"strings"
 	"testing"
@@ -20,7 +22,7 @@ import (
  * What the page weighs, and how it is sent.
  *
  * The page is one document that loads every script it has before the first
- * click: 73 of them, 1.9 MB, beside a third of a megabyte of markup and as
+ * click: 72 and the scene's modules, 1.9 MB, beside a third of a megabyte of markup and as
  * much again of styles. That is a deliberate shape (one binary, no build
  * step), and it has a cost that only ever grows unless somebody is told
  * when it does. So each part has a budget here, and the three things that
@@ -42,9 +44,11 @@ var weightBudgets = []struct {
 	{"css/console.css, bytes", 376_634, 388_000, func(t *testing.T) int { return sizeOf(t, "css/console.css") }},
 	{"js/i18n.js, bytes", 626_972, 646_000, func(t *testing.T) int { return sizeOf(t, "js/i18n.js") }},
 	{"every script under js/, bytes", 1_905_301, 1_962_000, func(t *testing.T) int { return sizeOfAll(t, ".js") }},
-	{"scripts the page loads before the first click, count", 73, 75, func(t *testing.T) int { return len(upFront(t)) }},
-	{"the first screen as it is (page, styles, scripts loaded up front, the stage), bytes", 3_247_336, 3_345_000, func(t *testing.T) int { return firstScreen(t, false) }},
-	{"the first screen as it is sent to a browser that reads gzip, bytes", 833_861, 859_000, func(t *testing.T) int { return firstScreen(t, true) }},
+	{"scripts the page names plainly, loaded before the first click, count", 72, 74, func(t *testing.T) int { return len(upFront(t)) }},
+	{"addresses fetched to show the page (the page, styles, scripts, modules and what they import), count", 87, 90, func(t *testing.T) int { return len(fetchedFirst(t)) }},
+	{"the first screen as it is, bytes", 3_295_961, 3_394_000, func(t *testing.T) int { return firstScreen(t, false) }},
+	{"the first screen as it is sent to a phone that reads gzip, bytes", 866_199, 892_000, func(t *testing.T) int { return firstScreen(t, true) }},
+	{"every file of the interface compiled into the program, bytes", 2_615_944, 2_694_000, func(t *testing.T) int { return everythingBuiltIn(t) }},
 }
 
 func sizeOf(t *testing.T, name string) int {
@@ -78,8 +82,8 @@ func sizeOfAll(t *testing.T, ext string) int {
 	return total
 }
 
-// upFront is every script and stylesheet the page asks for as it is read,
-// by its path under assets.
+// upFront is every plain script the page asks for as it is read, by its
+// path under assets.
 func upFront(t *testing.T) []string {
 	t.Helper()
 
@@ -90,53 +94,220 @@ func upFront(t *testing.T) []string {
 
 	var out []string
 
-	for _, m := range regexp.MustCompile(`<script[^>]*\ssrc="/((?:js)/[^"?]+)"`).FindAllStringSubmatch(string(page), -1) {
+	for _, m := range regexp.MustCompile(`<script src="/(js/[^"?]+)"`).FindAllStringSubmatch(string(page), -1) {
 		out = append(out, m[1])
 	}
 
 	return out
 }
 
-// firstScreen is the page, its stylesheet, every script it loads up front
-// and the stage it stands in (three.js and the scene): what is fetched
-// before the conversation can be used.
+var (
+	pageAsksFor = regexp.MustCompile(`<(?:script|link|img|source|audio|video)\b[^>]*\s(?:src|href)="(/[^"?#]+)`)
+	importsFrom = regexp.MustCompile(`(?m)^\s*(?:import|export)\b[^'"\n;]*?(?:\bfrom\s*)?['"]([^'"\n]+)['"]`)
+	manyLines   = regexp.MustCompile(`(?s)\b(?:import|export)\s*\{[^}]*\}\s*from\s*['"]([^'"\n]+)['"]`)
+	inStyles    = regexp.MustCompile(`url\(\s*['"]?(/[^'")]+)`)
+)
+
+/*
+ * fetchedFirst is every address a browser asks for to show the page,
+ * found the way the browser finds them: what the page names (every
+ * script, module or not, every stylesheet and picture), what each
+ * module imports and those import in turn, through the page's import
+ * map, and what a stylesheet names by address. The page itself is "/".
+ *
+ * It used to be a list written here by hand, which missed the modules
+ * the scene imports (found by review).
+ */
+func fetchedFirst(t *testing.T) []string {
+	t.Helper()
+
+	page, err := assets.ReadFile("assets/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The import map, as the page writes it.
+	prefixes := map[string]string{}
+
+	if m := regexp.MustCompile(`(?s)<script type="importmap">(.*?)</script>`).FindSubmatch(page); m != nil {
+		for _, kv := range regexp.MustCompile(`"([^"]+)":\s*"(/[^"]+)"`).FindAllSubmatch(m[1], -1) {
+			prefixes[string(kv[1])] = string(kv[2])
+		}
+	}
+
+	if len(prefixes) != 2 {
+		t.Fatalf("the page's import map has %d names", len(prefixes))
+	}
+
+	resolve := func(from, spec string) string {
+		switch {
+		case strings.HasPrefix(spec, "./"), strings.HasPrefix(spec, "../"):
+			return path.Join(path.Dir(from), spec)
+		case strings.HasPrefix(spec, "/"):
+			return spec
+		}
+
+		if to, ok := prefixes[spec]; ok {
+			return to
+		}
+
+		for name, to := range prefixes {
+			if strings.HasSuffix(name, "/") && strings.HasPrefix(spec, name) {
+				return to + strings.TrimPrefix(spec, name)
+			}
+		}
+
+		t.Fatalf("%s imports %q, which the import map does not name", from, spec)
+
+		return ""
+	}
+
+	seen := map[string]bool{"/": true}
+	order := []string{"/"}
+
+	var add func(address string)
+
+	add = func(address string) {
+		if seen[address] {
+			return
+		}
+
+		seen[address] = true
+		order = append(order, address)
+
+		raw := servedAs(t, address, false)
+
+		switch path.Ext(address) {
+		case ".js":
+			for _, re := range []*regexp.Regexp{importsFrom, manyLines} {
+				for _, m := range re.FindAllSubmatch(raw, -1) {
+					add(resolve(address, string(m[1])))
+				}
+			}
+		case ".css":
+			for _, m := range inStyles.FindAllSubmatch(raw, -1) {
+				add(string(m[1]))
+			}
+		}
+	}
+
+	for _, m := range pageAsksFor.FindAllSubmatch(page, -1) {
+		add(string(m[1]))
+	}
+
+	return order
+}
+
+// servedAs is what the program's own handlers answer for an address, to
+// a phone that reads gzip or to one that does not.
+func servedAs(t *testing.T, address string, throughGzip bool) []byte {
+	t.Helper()
+
+	if address == "/" {
+		raw, err := assets.ReadFile("assets/index.html")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// As renderIndex sends it: made for each asking, at the fastest
+		// setting. The name filled in changes a few bytes.
+		if throughGzip {
+			return compressed.Bytes(raw, gzip.BestSpeed)
+		}
+
+		return raw
+	}
+
+	r := httptest.NewRequest(http.MethodGet, address, nil)
+	r.RemoteAddr = "192.0.2.10:40000"
+
+	if throughGzip {
+		r.Header.Set("Accept-Encoding", "gzip")
+	}
+
+	w := httptest.NewRecorder()
+	assetHandler(slog.New(slog.NewTextHandler(io.Discard, nil))).ServeHTTP(w, r)
+
+	if w.Code != http.StatusOK || w.Body.Len() == 0 {
+		t.Fatalf("%s: %d, %d bytes", address, w.Code, w.Body.Len())
+	}
+
+	if throughGzip != (w.Header().Get("Content-Encoding") == "gzip") && squeezes[path.Ext(address)] {
+		t.Fatalf("%s for a phone that reads gzip: %v, sent %q", address, throughGzip, w.Header().Get("Content-Encoding"))
+	}
+
+	return w.Body.Bytes()
+}
+
+// firstScreen is the weight of everything fetchedFirst names: what is
+// fetched before the conversation can be used.
 func firstScreen(t *testing.T, throughGzip bool) int {
 	t.Helper()
 
 	total := 0
 
-	for _, name := range append([]string{"index.html", "css/console.css"}, upFront(t)...) {
-		raw, err := assets.ReadFile("assets/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if throughGzip {
-			raw = compressed.Bytes(raw, gzip.DefaultCompression)
-		}
-
-		total += len(raw)
-	}
-
-	// The stage is another package's, so it is asked for as a browser does.
-	for _, name := range []string{"three.module.js", "stage.js"} {
-		r := httptest.NewRequest(http.MethodGet, stage.Prefix+name, nil)
-
-		if throughGzip {
-			r.Header.Set("Accept-Encoding", "gzip")
-		}
-
-		w := httptest.NewRecorder()
-		stage.Handler().ServeHTTP(w, r)
-
-		if w.Code != http.StatusOK || w.Body.Len() == 0 {
-			t.Fatalf("the stage's %s: %d, %d bytes", name, w.Code, w.Body.Len())
-		}
-
-		total += w.Body.Len()
+	for _, address := range fetchedFirst(t) {
+		total += len(servedAs(t, address, throughGzip))
 	}
 
 	return total
+}
+
+// everythingBuiltIn is every file of the interface compiled into the
+// program, whether a page names it or not.
+func everythingBuiltIn(t *testing.T) int {
+	t.Helper()
+
+	total := 0
+
+	err := fs.WalkDir(assets, "assets", func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			info, _ := d.Info()
+			total += int(info.Size())
+		}
+
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return total
+}
+
+/*
+ * The list of what is fetched first is found, not written: it has the
+ * modules the scene imports and what those import, and three.js from the
+ * stage, each once.
+ */
+func TestWhatIsFetchedFirstIsFoundAsABrowserFindsIt(t *testing.T) {
+	got := map[string]bool{}
+
+	for _, address := range fetchedFirst(t) {
+		if got[address] {
+			t.Errorf("%s is counted twice", address)
+		}
+
+		got[address] = true
+	}
+
+	for _, want := range []string{
+		"/", "/css/console.css", "/js/pace.js", "/js/scenes.js",
+		"/js/core3d.js", "/js/memorymap3d.js", "/js/signals.js",
+		"/stage/three.module.js",
+		"/js/vendor/addons/postprocessing/EffectComposer.js",
+		"/js/vendor/addons/postprocessing/UnrealBloomPass.js",
+		"/js/vendor/addons/postprocessing/ShaderPass.js",
+		"/js/vendor/addons/shaders/CopyShader.js",
+	} {
+		if !got[want] {
+			t.Errorf("%s is fetched to show the page and is not counted", want)
+		}
+	}
+
+	if n := len(upFront(t)); len(got) < n+10 {
+		t.Errorf("%d addresses are counted, and the page names %d plain scripts alone", len(got), n)
+	}
 }
 
 func TestThePageStaysWithinItsWeight(t *testing.T) {
@@ -432,5 +603,129 @@ func TestTextIsSentCompressedOnlyToThoseWhoReadIt(t *testing.T) {
 	// What is not there is not there, whatever is asked.
 	if resp := elsewhere(ts.URL+"/js/no-such-script.js?v=1", "Accept-Encoding", "gzip"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("a script that is not there: %d", resp.StatusCode)
+	}
+}
+
+// asIs asks without following where it is sent on.
+func asIs(t *testing.T, url string, header ...string) *http.Response {
+	t.Helper()
+
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
+
+	client := &http.Client{
+		Transport:     &http.Transport{DisableCompression: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { resp.Body.Close() })
+
+	return resp
+}
+
+/*
+ * The page is a template: as a file it is the markup before the name is
+ * filled in, and before the terms are asked. No address gives the file.
+ * Found by review: "/index.html/" was tidied to the file's name and sent
+ * as it lies in the program, compressed, to anybody.
+ */
+func TestThePageIsNeverSentAsTheFileItIsMadeFrom(t *testing.T) {
+	ts, _, _ := newServer(t)
+
+	for _, address := range []string{
+		"/index.html/", "/agreement.html/", "/index.html//", "/js/../index.html", "//index.html", "/./index.html",
+		"/index.html/?v=" + assetAt("index.html").version, "/css/../agreement.html/",
+	} {
+		for _, reads := range []string{"", "gzip"} {
+			resp := asIs(t, ts.URL+address, "X-Forwarded-For", "203.0.113.7", "Accept-Encoding", reads)
+			body := bodyOf(t, resp)
+
+			if resp.Header.Get("Content-Encoding") == "gzip" {
+				body = unpacked(t, body)
+			}
+
+			if bytes.Contains(body, []byte("{{ .Name }}")) {
+				t.Errorf("%s (reads %q) was answered %d with the page before its name is filled in", address, reads, resp.StatusCode)
+			}
+
+			if resp.Header.Get("Cache-Control") == KeptForGood {
+				t.Errorf("%s may be kept for good", address)
+			}
+		}
+	}
+
+	// A script is its own address and no other.
+	for _, address := range []string{"/js/pace.js/", "/js//pace.js"} {
+		if resp := asIs(t, ts.URL+address); resp.StatusCode == http.StatusOK {
+			t.Errorf("%s was answered with a file", address)
+		}
+	}
+}
+
+/*
+ * The page is told apart by what is in it, never by a time. It used to be
+ * validated by the moment the program started: after an upgrade started
+ * with the clock behind (a clock set back, a start within the same
+ * second), a browser was told "not modified" and kept the page of the
+ * version before, which names scripts it may keep for good.
+ */
+func TestThePageIsValidatedByWhatIsInIt(t *testing.T) {
+	ts, _, b := newServer(t)
+
+	elsewhere := func(header ...string) *http.Response {
+		return plainly(t, ts.URL+"/", append([]string{"X-Forwarded-For", "203.0.113.7"}, header...)...)
+	}
+
+	for _, reads := range []string{"", "gzip"} {
+		first := elsewhere("Accept-Encoding", reads)
+		tag := first.Header.Get("ETag")
+
+		if first.StatusCode != http.StatusOK || tag == "" {
+			t.Fatalf("the page (reads %q): %d, validator %q", reads, first.StatusCode, tag)
+		}
+
+		if first.Header.Get("Last-Modified") != "" {
+			t.Errorf("the page (reads %q) says when it was last changed: %s", reads, first.Header.Get("Last-Modified"))
+		}
+
+		// A time, however late, proves nothing.
+		if later := elsewhere("Accept-Encoding", reads, "If-Modified-Since", "Fri, 01 Jan 2100 00:00:00 GMT"); later.StatusCode != http.StatusOK {
+			t.Errorf("the page (reads %q) asked for with a time in the future: %d", reads, later.StatusCode)
+		}
+
+		if same := elsewhere("Accept-Encoding", reads, "If-None-Match", tag); same.StatusCode != http.StatusNotModified {
+			t.Errorf("the page (reads %q) asked for with its own validator: %d", reads, same.StatusCode)
+		}
+
+		if other := elsewhere("Accept-Encoding", reads, "If-None-Match", `"0123456789abcdef"`); other.StatusCode != http.StatusOK {
+			t.Errorf("the page (reads %q) asked for with another validator: %d", reads, other.StatusCode)
+		}
+	}
+
+	plain, small := elsewhere().Header.Get("ETag"), elsewhere("Accept-Encoding", "gzip").Header.Get("ETag")
+	if plain == small {
+		t.Errorf("the page has one validator for both answers: %s", plain)
+	}
+
+	// Another page is another validator: here, the name in it.
+	here := plainly(t, ts.URL+"/").Header.Get("ETag")
+
+	if _, err := b.ChangeConfig(func(cfg *config.Config) { cfg.Name = "Another name" }); err != nil {
+		t.Fatal(err)
+	}
+
+	if now := plainly(t, ts.URL+"/").Header.Get("ETag"); now == here || now == "" {
+		t.Errorf("the page with another name in it has the validator %q, as before", now)
 	}
 }
