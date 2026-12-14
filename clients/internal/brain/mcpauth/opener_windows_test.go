@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/url"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +33,19 @@ func TestTheWindowsBrowserTakesTheSignInAddressWhole(t *testing.T) {
 	if os.Getenv("PN_TEST_WINDOWS_OPENER") != "1" {
 		t.Skip("opens the browser of the machine it runs on; PN_TEST_WINDOWS_OPENER=1 runs it (CI)")
 	}
+
+	/*
+	 * The browser this opens keeps running, and keeps files open in the
+	 * scratch account the test binary has (its profile is under
+	 * LOCALAPPDATA there), inside go's own work folder: go then cannot
+	 * remove that folder and fails the run after the test passed. So the
+	 * browser is ended when the test ends; on CI it is the runner's only
+	 * one.
+	 */
+	t.Cleanup(func() {
+		_ = exec.Command("taskkill", "/IM", "msedge.exe", "/F", "/T").Run()
+		time.Sleep(2 * time.Second)
+	})
 
 	s := authtest.New(t)
 
