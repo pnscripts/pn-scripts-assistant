@@ -9,6 +9,8 @@ are Linux-only:
 
 - **Listening.** Microphone capture uses PipeWire (`pw-record`) or ALSA
   (`arecord`).
+- **Speaking aloud.** Answers are read by `espeak-ng`, `speech-dispatcher`
+  or Piper, through the Linux sound system.
 - **Echo cancellation**, which keeps the machine's own sound out of what it
   hears. It routes audio through PipeWire.
 - **Desktop control**: typing and clicking on your behalf goes through
@@ -114,8 +116,8 @@ with it. Everything else is optional and checked on the first run:
 - **whisper.cpp** (`whisper-cli` on the PATH) to listen.
 - **`xdotool`** to type and click on your behalf.
 
-`apt` lists the last two as *recommended*, so an ordinary `apt install` takes
-them unless you said `--no-install-recommends`.
+`apt` lists `espeak-ng` and `xdotool` as *recommended*, so an ordinary
+`apt install` takes them unless you said `--no-install-recommends`.
 
 ### The first run asks for no password
 
@@ -221,7 +223,7 @@ instead and works the same; installing the *Evergreen WebView2 Runtime* from
 Microsoft's WebView2 download page gives it its window at the next start.
 Links that open a new window (sources, downloads) open in your usual browser.
 
-Listening, echo cancellation, desktop control and Landlock
+Listening, speaking aloud, echo cancellation, desktop control and Landlock
 confinement are Linux-only.
 
 Ollama is installed by setup on Windows too, from 1.6.0, with no installer

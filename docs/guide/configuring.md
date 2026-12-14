@@ -143,7 +143,7 @@ the window, which has the same settings one at a time, plus:
   privacy does not give it a free hand here. They were one switch until
   September 2026, which meant exactly those two surprises.
 - **The microphone**, which is off until you turn it on, and the voice, which
-  is on.
+  is on (listening and speaking are on Linux only).
 - **The applications menu**, if you built the program yourself rather than
   installing the package. Installed from the package it is already there and
   the button says so.

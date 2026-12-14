@@ -285,12 +285,15 @@ against the code on 9 November 2026.
   (the window keeps the key in its session storage, which some web
   views hold in their profile folder until the window closes). The record
   therefore says a question was answered "on its card", not "by you".
-  Everything else at the assistant's address is open to programs on this
-  computer as before: a conversation, the settings, what the assistant may
-  do without asking. So a program can still talk to the assistant as you do,
+  Most of the rest at the assistant's address is open to programs on this
+  computer as before: a conversation, and the settings that do not let the
+  assistant do more. So a program can still talk to the assistant as you do,
   and have it approve its own waiting cards in words ("approve everything
-  waiting") or change what it asks about; the key protects what other
-  programs ask, not the assistant's own actions. In a browser instead of
+  waiting"). From 1.6.0 it can no longer change how much the assistant asks
+  or which files are protected: those are set in the window only (the rest
+  of that list is under *Goal mode* below). The key protects what other
+  programs ask and what lets the assistant do more, not the assistant's own
+  actions. In a browser instead of
   the window (`pn-scripts-assistant serve`, macOS, a build without a
   window) the page shows everything and answers no card, until that browser
   tab is opened by a link that works once. Started in a terminal, the
@@ -410,9 +413,10 @@ against the code on 9 November 2026.
 
 ## Models and providers
 
-- **A local model needs Ollama.** Setup installs it on Linux; on Windows it is
-  installed from ollama.com first. On a machine without a graphics card the
-  first answer after a start can take minutes while the model loads.
+- **A local model needs Ollama.** Setup installs it on Linux and, from
+  1.6.0, on Windows, for your account and with no administrator password; an
+  Ollama you already have is used as it is. On a machine without a graphics
+  card the first answer after a start can take minutes while the model loads.
 - **Setup installs Ollama 0.40.17, not the newest.** Like the voice, the
   listening parts, Godot and Node.js, it is one fixed release checked against
   its SHA-256, so a model published after it may need a newer Ollama. An
@@ -719,6 +723,13 @@ against the code on 9 November 2026.
 - The program and its built-in guides are in English and Bulgarian. Of these
   guides, installing, setting up, troubleshooting and this list are in both;
   the guides for developers and for making a release are in English only.
+- Setup is in English and Bulgarian from 1.6.0. What still reads in English
+  there: the lines the tools it runs print as they come (inside the
+  technical details), the names of programs and models, and text a model
+  writes.
+- Other local assistants have a Bulgarian translation too
+  ([comparison](../comparison.md)). What is said of this one is only what is
+  listed here.
 - With the page in Bulgarian, the menu and the pages behind it are in
   Bulgarian: Command centre, Models, System, Operations, The room, Teaching,
   Organisation, Tasks, Reaching it and Privacy among them, with the parts on

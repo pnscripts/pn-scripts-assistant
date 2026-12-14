@@ -11,10 +11,18 @@ A personal, self-learning AI assistant that runs entirely on your own machine.
 One binary. No database server, no container runtime, no cloud account. It
 remembers what it learns about you, and what it learns stays here.
 
-Version 1.0, for Ubuntu 24.04 or newer and Windows 10 or 11 (64-bit Intel or
-AMD). What it does not do yet is written down in
+For Ubuntu 24.04 or newer and Windows 10 or 11 (64-bit Intel or AMD); there
+is no macOS download and no ARM build. The version is in
+[VERSION](VERSION) and what changed in each is in the
+[changelog](CHANGELOG.md). What it does not do yet is written down in
 [known limits](docs/guide/known-limits.md)
-([на български](docs/guide/known-limits.bg.md)).
+([на български](docs/guide/known-limits.bg.md)), and how it stands beside
+five other local assistants, with what it loses to them, in the
+[comparison](docs/comparison.md) ([на български](docs/comparison.bg.md)).
+
+The interface, the setup, the guides and the built-in skills are in English
+and in Bulgarian, and the search in your documents is measured on Bulgarian
+(30 questions; [ADR 0012](docs/decisions/0012-default-models-for-1.6.md)).
 
 ## What it does
 
@@ -35,11 +43,14 @@ AMD). What it does not do yet is written down in
   worth remembering after conversations. Anything it inferred waits for you to
   approve; anything it can verify against the disk promotes itself.
 - **Acts.** It can read files, list directories, run commands, search and read
-  the web, and control a smart home. Out of the box it does what you ask
-  without stopping to confirm each step, and everything it does is written
-  down, and a file it changed can be put back. If you would rather be asked,
-  the Permissions panel has three settings: ask every time, ask about what you
-  have not already allowed, or act freely.
+  the web (when privacy lets it), and control a smart home. Out of the box
+  it asks first: whatever you have not allowed waits for your yes, and
+  sending, installing and deleting are asked every time
+  ([ADR 0009](docs/decisions/0009-asking-by-default.md)). Reading is not
+  asked. Everything it does is written down, and a file it changed can be
+  put back. Permissions has four settings: *About everything*, *About
+  anything new* (the default), *Only about what matters* and *Never, just
+  record everything*.
 - **Writes, proofreads and translates, in English and Bulgarian.** Proofreading
   is done by rules, offline, each correction with its reason; a tone and a
   word limit are checked too, and a rewrite is shown as changes before it is
@@ -79,7 +90,7 @@ AMD). What it does not do yet is written down in
   register stay as they are.
 - **Fills in PDF forms.** Into a new file beside the form, any language drawn
   with a font that has it, every value read back before it is saved.
-- **Follows skills.** 138 built-in skills in English and Bulgarian, the skill
+- **Follows skills.** 152 built-in skills in English and Bulgarian, the skill
   folders of other agents on the computer (SKILL.md, as Claude Code keeps
   them) and your own, each with a switch; a skill is offered only when your request matches it, and
   anything it changes still asks you first.
@@ -89,8 +100,9 @@ AMD). What it does not do yet is written down in
   off under Control.
 - **Draws what it knows.** The interface renders a live map of memory, built
   from real embedding similarity, not decoration.
-- **Listens and speaks.** Conversation mode hears you until you stop talking,
-  answers, reads the answer aloud, and listens again. Both halves are local.
+- **Listens and speaks (Linux).** Conversation mode hears you until you stop
+  talking, answers, reads the answer aloud, and listens again. Both halves
+  are local. On Windows there is no listening and no speaking yet.
 - **Offers what you use, and counts it.** The model is offered 62 built-in
   tools by default, where 1.4.1 offered 121: a small local model chooses
   better from a short list, and reads it faster. Tools that did one job under
@@ -225,8 +237,9 @@ was already here keeps exactly what it had: an upgrade never changes what may
 leave, in either direction. Since 1.6.0 it also asks before it acts: whatever
 you have not allowed waits for your yes, and sending, installing and deleting
 are asked every time ([ADR 0009](docs/decisions/0009-asking-by-default.md)).
-Nothing is confined and everything is recorded
-([ADR 0007](docs/decisions/0007-everything-allowed.md)).
+Everything it does is recorded. The limits of
+[ADR 0007](docs/decisions/0007-everything-allowed.md) are lifted only for
+whoever chooses *Never, just record everything* under Permissions (below).
 
 | mode | what leaves the machine |
 |---|---|
@@ -243,7 +256,7 @@ you. Switch that off as well for a machine that must reach nothing.
 | setting | default | what it does |
 |---|---|---|
 | `BRAIN_FREEDOM` | `granted` | asks about what you have not allowed (*About anything new*); `ask` asks about every change, `important` only about what cannot be put back, `everything` about nothing. An upgrade keeps a choice; a brain that only had the old default `everything` is moved to `granted` once and says so |
-| `BRAIN_CONFINE` | `0` | `0` lifts every limit below; `1` puts all of them back |
+| `BRAIN_CONFINE` | `0` | matters only with freedom `everything`: `0` lifts every limit below, `1` puts all of them back. With any other freedom, the default included, they hold |
 | `BRAIN_PRIVACY` | `private` | what may leave (the table above); only the window's own switch widens it |
 | work privacy (`resources/policy.json`) | `cloud_preferred` | with privacy `open`, Claude Code, Codex and hosted models are preferred for project work; otherwise the work stays with a model on this computer |
 
@@ -262,11 +275,12 @@ written down with what it was given and what came back. Files it overwrites are
 still kept so they can be put back.
 
 **What that means:** in open mode your messages, the memory recalled for a turn
-and `profile.md` are sent to the hosted provider you chose; the memory database
-itself stays on your machine. With nothing confined, a web page the assistant
-reads can try to talk it into reading a key and sending it somewhere, and
-nothing stops to ask. Set `BRAIN_CONFINE=1` (or privacy to `private`) on a
-machine where that matters.
+and, with `BRAIN_PROFILE_TO_HOSTED=1`, `profile.md` are sent to the hosted
+provider you chose; the memory database itself stays on your machine. With
+freedom `everything` and nothing confined, a web page the assistant reads can
+try to talk it into reading a key and sending it somewhere, and nothing stops
+to ask. Keep the default (*About anything new*), or set `BRAIN_CONFINE=1` or
+privacy to `private`, on a machine where that matters.
 
 **What it keeps about you is encrypted at rest** so that only this program
 can read it ([ADR 0008](docs/decisions/0008-every-permission-and-sealed-at-rest.md)):
@@ -299,12 +313,14 @@ about once a day (below); without one it never does.
 
 - [Ollama](https://ollama.com) with a model that answers and a model for
   memory; setup installs all three (what and how large: *What it needs* below)
-- For the native window: `libwebkit2gtk-4.1-dev` and `libgtk-3-dev` (Linux);
-  on Windows the Microsoft Edge WebView2 runtime (part of Windows 11) and
-  `WebView2Loader.dll` beside the program, which both Windows downloads carry
-- For speech: any of `speech-dispatcher`, `espeak-ng`, or `piper`
-- For listening: [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with
-  `whisper-cli` on your PATH and a model of 50MB or more
+- For the native window: on Linux the GTK 3 and WebKitGTK 4.1 libraries,
+  which `apt` installs with the package (their `-dev` headers are needed
+  only to build it); on Windows the Microsoft Edge WebView2 runtime (part of
+  Windows 11) and `WebView2Loader.dll` beside the program, which both
+  Windows downloads carry
+- For speech (Linux): any of `speech-dispatcher`, `espeak-ng`, or `piper`
+- For listening (Linux): [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
+  with `whisper-cli` on your PATH and a model of 50MB or more
 
 None of it is required. The assistant reports what it cannot do rather than
 refusing to start, and controls for capabilities that are missing are not shown
@@ -313,9 +329,24 @@ the package does not carry a separate checker, because the program is one.
 
 ### What it needs
 
-Measured on 14.12.2026 on four processor threads with no graphics card and
-31 GB of memory (Ollama 0.34.0; the method and every number are in
-[ADR 0012](docs/decisions/0012-default-models-for-1.6.md)):
+**The system.** Ubuntu 24.04 or newer, or a Debian with the same libraries,
+on 64-bit Intel or AMD; or Windows 10 or 11 on 64-bit Intel or AMD. The
+`.deb` is built on Ubuntu 24.04 and its dependencies are read from the built
+program, so they carry that release's package names (`libwebkit2gtk-4.1-0`,
+`libgtk-3-0t64`, `libglib2.0-0t64`), which an older Ubuntu does not have.
+There is no macOS download and no ARM build. The administrator password is
+needed once on Linux, to install the `.deb`
+([ADR 0011](docs/decisions/0011-private-by-default.md)); on Windows neither
+the program nor the Ollama setup installs needs an administrator. On Windows
+there is no listening and no speaking yet, and setup does not read the
+memory there, so it recommends the smallest model whatever the computer has.
+
+<!-- M1-NUMBERS -->
+
+**The models.** Measured on 14.12.2026 on an Intel Core i5-7500 (four cores,
+four threads) with no graphics card that runs models and 31 GB of memory,
+the models on a USB hard disk (Ollama 0.34.0; the method and every number
+are in [ADR 0012](docs/decisions/0012-default-models-for-1.6.md)):
 
 | | The system reports 8 GB to under 16 GB (sold as 12 or 16 GB) | It reports 16 GB or more (sold as 24 GB or more), no graphics card |
 |---|---|---|
@@ -526,8 +557,8 @@ they describe *this brain* rather than this installation.
 
 ## Talking to it
 
-Type in the box, or use your voice. Three controls appear in the Engine panel,
-and only when the machine can actually do them:
+Type in the box, or, on Linux, use your voice. Three controls appear in the
+Engine panel, and only when the machine can actually do them:
 
 - **Microphone**: which input to listen through. Worth setting: the system
   default is often an empty analog jack rather than the microphone you own.
@@ -544,9 +575,9 @@ setting.** What was said decides whether tools are offered, not how it arrived:
 small talk is answered without them either way, and a request is
 understood in Bulgarian as well as in English. A Bulgarian verb that is also
 a past tense („оправи") counts as a request only where a request stands, so
-a plain story („Той оправи колата") is not taken for one. Under the default *act freely*
-setting a spoken request can change something without stopping to ask, and is
-recorded like any other; set Permissions to ask if you would rather confirm.
+a plain story („Той оправи колата“) is not taken for one. Under the default
+setting (*About anything new*) a spoken request that would change something
+waits for your yes like a typed one, and is recorded like any other.
 
 If it does not hear you, `pn-scripts-assistant mic-test` reports the three numbers that make
 that answerable: your room's noise floor, what therefore counted as speech, and
@@ -564,8 +595,9 @@ which is why the program keeps the start of the prompt the same from turn to
 turn: what the model has already read it does not read again.
 
 A turn answered without tools, which is most small talk and much of what is
-said aloud, takes around 40 seconds. A turn that needs tools takes longer,
-spoken or typed, because tool schemas add roughly 530 tokens to the prompt. Trimming what is sent
+said aloud, takes around 40 seconds (measured before 1.6, not again for it).
+A turn that needs tools takes longer, spoken or typed, because the
+descriptions of the tools are most of the prompt. Trimming what is sent
 helps and has limits; the floor is the hardware. A GPU, or `open` mode with a
 hosted model, are the only things that change the order of magnitude. In
 `open` mode your messages and the memory recalled for that turn are sent to the
@@ -624,6 +656,7 @@ whichever model you point it at. How it came to be built this way is in
 | [Models](docs/guide/how-it-thinks.md) | which one answers, and why the second question is faster |
 | [When something is wrong](docs/guide/troubleshooting.md) | the log first ([на български](docs/guide/troubleshooting.bg.md)) |
 | [Known limits](docs/guide/known-limits.md) | what it does not do yet, written down ([на български](docs/guide/known-limits.bg.md)) |
+| [Comparison](docs/comparison.md) | beside Jan, LM Studio, Msty, AnythingLLM and Open WebUI on 14.12.2026, losses included ([на български](docs/comparison.bg.md)) |
 | [Working on it](docs/guide/developing.md) | building, tests, expectations |
 | [Making a release](docs/guide/releasing.md) | `make release` |
 | [What changed](CHANGELOG.md) | between versions, in the terms you would notice |

@@ -27,9 +27,12 @@ secrets are taken out of it before it is written.
 
 Minutes, on a machine with no graphics card, is normal for the first question
 after it starts: the model reads the whole conversation before it writes a
-word. Measured on four cores with a 7B model: **598 s** for the first question,
-**58 s** for the next one in the same conversation, because the model keeps
-what it has already read.
+word. Measured for 1.6 on four processor threads with `qwen2.5-coder:7b`:
+**316 s** for the first question (79 s of it loading the model from a USB
+disk), 134 s and 153 s for the next two, each offered other tools than the
+one before, and **35 s** for the fourth, offered the same tools as the
+third, because the model keeps what it has already read
+([ADR 0012](../decisions/0012-default-models-for-1.6.md)).
 
 Ask it: *"why are you so slow"*. It answers with the real numbers for this
 machine and says what would help.
