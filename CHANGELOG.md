@@ -11,6 +11,14 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Lighter to open from a phone, and tools that say when a call cannot be
+  read.** The page, its styles and its scripts are sent through gzip to a
+  browser elsewhere that reads it, and each script is asked for by an
+  address that changes when the script does, so a second opening fetches
+  none of them again. Eleven tools that went on as if nothing had been
+  asked when their arguments could not be read now say so. The Pro card
+  shows which key is in use by its last characters. The program's own
+  tests can no longer reach the account they are run under.
 - **Default models, measured, from one table.** The models setup installs
   were measured on four processor threads without a graphics card, against
   the newer `qwen3:4b` and `qwen3:8b`, and stay as they were: `llama3.2:3b`

@@ -15,6 +15,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"net/http"
+	"pn-scripts-assistant/internal/compressed"
 	"strings"
 )
 
@@ -24,10 +25,17 @@ var files embed.FS
 // Prefix is where both pages find the stage.
 const Prefix = "/stage/"
 
-// tags are the files' validators, worked out once: embedded files cannot
-// change while the program runs.
-var tags = func() map[string]string {
-	out := map[string]string{}
+// served is one file of the stage as it is sent: what its validator is
+// made of, and the file through gzip.
+type served struct {
+	version string
+	small   func() []byte
+}
+
+// kept is both files, worked out once: embedded files cannot change while
+// the program runs.
+var kept = func() map[string]served {
+	out := map[string]served{}
 
 	for _, name := range []string{"three.module.js", "stage.js"} {
 		raw, err := files.ReadFile(name)
@@ -38,7 +46,7 @@ var tags = func() map[string]string {
 		}
 
 		sum := sha256.Sum256(raw)
-		out[name] = `"` + hex.EncodeToString(sum[:8]) + `"`
+		out[name] = served{version: hex.EncodeToString(sum[:8]), small: compressed.Of(raw)}
 	}
 
 	return out
@@ -54,7 +62,7 @@ func Handler() http.Handler {
 
 	return http.StripPrefix(strings.TrimSuffix(Prefix, "/"), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(r.URL.Path, "/")
-		tag, known := tags[name]
+		file, known := kept[name]
 
 		if !known {
 			http.NotFound(w, r)
@@ -62,10 +70,11 @@ func Handler() http.Handler {
 			return
 		}
 
-		w.Header().Set("ETag", tag)
 		w.Header().Set("Cache-Control", "no-cache")
 
-		server.ServeHTTP(w, r)
+		// three.js is 690 KB as it is and 170 KB through gzip, and it is
+		// the largest thing either page asks for.
+		compressed.Serve(w, r, file.version, "text/javascript; charset=utf-8", file.small, server)
 	}))
 }
 
