@@ -3449,6 +3449,9 @@ select { font-size: 13.5px; }
    tooltip, where they cost nothing. */
 .travelled {
     background: var(--warn, #ffb74d);
+    /* The words in the colour the buttons already had: the banner's own
+       dark text on this amber read at 2.35 to 1 (measured 14.12.2026). */
+    color: var(--on-warn);
     flex-wrap: nowrap;
     align-items: center;
     gap: 0 12px;
@@ -3476,6 +3479,7 @@ select { font-size: 13.5px; }
    and the path is the news. */
 .found {
     background: var(--warn, #ffb74d);
+    color: var(--on-warn);
     align-items: center;
     gap: 6px 12px;
 }
