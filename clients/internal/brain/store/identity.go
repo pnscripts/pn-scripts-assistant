@@ -30,20 +30,39 @@ type Identity struct {
 
 // Identity is the brain's numbers, making the copy's number if it has none.
 func (d *DB) Identity() (Identity, error) {
-	if _, err := d.sql().Exec(`INSERT OR IGNORE INTO brain_identity (name, value) VALUES ('copy', ?)`, newCopyNumber()); err != nil {
+	res, err := d.sql().Exec(`INSERT OR IGNORE INTO brain_identity (name, value) VALUES ('copy', ?)`, newCopyNumber())
+	if err != nil {
 		return Identity{}, err
+	}
+
+	if n, _ := res.RowsAffected(); n > 0 {
+		d.foldIn()
 	}
 
 	return readIdentity(d.sql())
 }
 
+/*
+ * foldIn puts what was just written into the brain's file itself (a
+ * checkpoint): a copy number read in place before the next start, or
+ * after a kill, must be the one the brain carries (review 6.3).
+ */
+func (d *DB) foldIn() {
+	var busy, logged, folded int
+	_ = d.sql().QueryRow(`PRAGMA wal_checkpoint(FULL)`).Scan(&busy, &logged, &folded)
+}
+
 // NewCopy gives this brain a copy number of its own (a copy kept as a
 // brain by the person's choice); its generation is kept.
 func (d *DB) NewCopy() error {
-	_, err := d.sql().Exec(`INSERT INTO brain_identity (name, value) VALUES ('copy', ?)
-		ON CONFLICT(name) DO UPDATE SET value = excluded.value`, newCopyNumber())
+	if _, err := d.sql().Exec(`INSERT INTO brain_identity (name, value) VALUES ('copy', ?)
+		ON CONFLICT(name) DO UPDATE SET value = excluded.value`, newCopyNumber()); err != nil {
+		return err
+	}
 
-	return err
+	d.foldIn()
+
+	return nil
 }
 
 // Confirmed is the newest generation seen flushed onto the drive in this

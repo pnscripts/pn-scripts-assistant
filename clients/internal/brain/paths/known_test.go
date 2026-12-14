@@ -260,3 +260,28 @@ func TestTwoProcessesNotingAtOnceLoseNothing(t *testing.T) {
 		t.Errorf("%d copies noted, want 40", n)
 	}
 }
+
+/*
+ * Review 6.3: a clone kept as a copy of its own waits for its new number.
+ * Opened carrying another number than the one waited for (the new one
+ * reached the brain, the note of it did not), the wait was never cleared,
+ * and any later clone at that place carrying the old number came in
+ * without asking. Once the brain at that place is opened, the wait is over.
+ */
+func TestAWaitForANewCopyNumberEndsWhenTheBrainIsOpened(t *testing.T) {
+	machine(t)
+
+	dir := "/media/u/STICK/Brain"
+
+	if err := changeBook(func(b *knownBook) bool { b.NewCopy[dir] = "old"; return true }); err != nil {
+		t.Fatal(err)
+	}
+
+	NoteOpened(Root{Path: dir, ID: brainA},
+		func() (store.Identity, error) { return store.Identity{Copy: "new", Generation: 1}, nil },
+		func() error { t.Error("a new number given to a brain that already has one"); return nil })
+
+	if _, waiting := readBook().NewCopy[dir]; waiting {
+		t.Error("the wait for a new copy number outlived the opening")
+	}
+}

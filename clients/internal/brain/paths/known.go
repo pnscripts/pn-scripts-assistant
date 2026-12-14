@@ -272,13 +272,16 @@ func acceptAt(dir string) {
 func TakeNewCopy(dir, copy string) bool {
 	taken := false
 
+	// The wait ends whenever the brain at dir is opened, whatever number
+	// it carries (review 6.3): left, it would let a later clone in.
 	err := changeBook(func(book *knownBook) bool {
-		if copy == "" || book.NewCopy[filepath.Clean(dir)] != copy {
+		waited, ok := book.NewCopy[filepath.Clean(dir)]
+		if !ok {
 			return false
 		}
 
 		delete(book.NewCopy, filepath.Clean(dir))
-		taken = true
+		taken = copy != "" && waited == copy
 
 		return true
 	})

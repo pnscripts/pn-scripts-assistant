@@ -73,3 +73,32 @@ func TestABrainFromBeforeTheNumbersReadsAsUnknown(t *testing.T) {
 		t.Errorf("a missing file: %+v %v", got, err)
 	}
 }
+
+// Review 6.3: a new copy number is in the brain's file itself at once
+// (read in place, without the write-ahead file), not only in the
+// write-ahead file a kill would leave unfolded.
+func TestANewCopyNumberIsInTheFileAtOnce(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "brain.sqlite")
+
+	db, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	first, _ := db.Identity()
+
+	if look, _ := IdentityOf(file); look.Copy != first.Copy {
+		t.Errorf("the first copy number is not in the file: %q, want %q", look.Copy, first.Copy)
+	}
+
+	if err := db.NewCopy(); err != nil {
+		t.Fatal(err)
+	}
+
+	now, _ := db.Identity()
+
+	if look, _ := IdentityOf(file); look.Copy != now.Copy {
+		t.Errorf("the new copy number is not in the file: %q, want %q", look.Copy, now.Copy)
+	}
+}
