@@ -1015,6 +1015,12 @@ func TestAWindowsArchiveIsPutInPlaceWholeOrNotAtAll(t *testing.T) {
 		"a path with a drive letter": {{"ollama.exe", []byte("three")}, {`..\..\outside.txt`, []byte("escaped")}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			// From the same beginning each time: an archive that was let
+			// in a moment ago is not what this one is measured against.
+			if err := place([]zipped{{"ollama.exe", []byte("two")}, {"lib/ollama/new.dll", []byte("new")}}); err != nil {
+				t.Fatal(err)
+			}
+
 			err := place(entries)
 
 			var outside []string

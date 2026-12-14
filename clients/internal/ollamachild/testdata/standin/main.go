@@ -4,6 +4,9 @@
 //	ollama --version  says the version in STANDIN_VERSION, as Ollama does
 //	ollama pull NAME  writes NAME to the note and ends
 //
+// STANDIN_MODELS names the models "serve" says are installed, separated by
+// spaces (none by default).
+//
 // What it was started with is appended to the file named by STANDIN_NOTE,
 // one "key=value" line at a time, so a test can read who it was, where it
 // listened and what it was given. With STANDIN_RUNNER=1 "serve" also starts
@@ -93,7 +96,13 @@ func main() {
 			fmt.Fprintf(w, `{"version":%q}`, version())
 		})
 		mux.HandleFunc("/api/tags", func(w http.ResponseWriter, r *http.Request) {
-			fmt.Fprint(w, `{"models":[]}`)
+			var models []string
+
+			for _, name := range strings.Fields(os.Getenv("STANDIN_MODELS")) {
+				models = append(models, fmt.Sprintf(`{"name":%q,"model":%q}`, name, name))
+			}
+
+			fmt.Fprintf(w, `{"models":[%s]}`, strings.Join(models, ","))
 		})
 
 		note("serving=1")
