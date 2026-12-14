@@ -85,6 +85,10 @@ const (
 	FailOutside = "outside"
 	FailTimeout = "timeout"
 	FailError   = "error"
+
+	// FailHeld is work not handed over because it may not leave this
+	// computer. Nothing the agent did: it is not recorded against it.
+	FailHeld = "held"
 )
 
 // Outcome is what came of a job.

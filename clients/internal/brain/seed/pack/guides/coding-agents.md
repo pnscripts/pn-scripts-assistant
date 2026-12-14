@@ -5,6 +5,14 @@ signed in with your own account, the assistant can hand one of them a task:
 "ask Claude Code why the tests in ~/projects/shop fail", "let Codex add a
 README to ~/projects/notes".
 
+## Only with Privacy set to Open
+Each of these agents sends what it reads to its own service, so a task or
+a question goes to one only while Privacy is set to Open. A new assistant
+starts on Private: until you change it in Settings, in the assistant's own
+window, they are shown as held back, the assistant refuses to hand them
+anything and says why, and its own agent on the Code page does the work
+with a model on this computer.
+
 ## How far it may reach
 You choose for each task:
 

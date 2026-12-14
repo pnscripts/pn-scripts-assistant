@@ -93,6 +93,20 @@ func Write(ctx context.Context, src Source, root, dir string) (Copy, error) {
 	}
 
 	/*
+	 * And the word that says when the brain is from (config.Born, ADR
+	 * 0011), where there is one: put back without it, a brain made by a
+	 * release whose default is private would be taken for one from before
+	 * and read as open wherever its settings did not say.
+	 */
+	if _, err := os.Stat(filepath.Join(root, "brain.born")); err == nil {
+		if err := copyFile(filepath.Join(root, "brain.born"), filepath.Join(dir, "brain.born"), 0o600); err != nil {
+			os.Remove(working)
+
+			return Copy{}, fmt.Errorf("copying when the brain is from: %w", err)
+		}
+	}
+
+	/*
 	 * And the record of its key (ADR 0008): without vault.json a copy of a
 	 * sealed brain could not be opened anywhere, recovery key or not. It
 	 * holds nothing that opens the brain without that key.

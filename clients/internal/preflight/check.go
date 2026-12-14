@@ -120,14 +120,6 @@ func Install(r Requirement, w io.Writer) error {
 	return cmd.Run()
 }
 
-// escalate swaps sudo for pkexec when running without a terminal, because sudo
-// has nowhere to prompt and would simply hang.
-func escalate(argv []string, needsRoot bool) []string {
-	argv, _ = forRoot(argv, needsRoot)
-
-	return argv
-}
-
 /*
  * forRoot is the command to run, or why it cannot be run at all.
  *

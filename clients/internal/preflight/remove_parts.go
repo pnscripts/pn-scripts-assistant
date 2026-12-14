@@ -6,7 +6,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+
+	"pn-scripts-assistant/internal/ollamachild"
 )
 
 /*
@@ -56,6 +59,15 @@ func removeAll(w io.Writer, path string) error {
  * twice, in the requirement checks and in the provider table.
  */
 func ollamaPaths() []string {
+	// On Windows it is one folder of the program's own.
+	if runtime.GOOS == "windows" {
+		if dir := ownOllamaFolder(); dir != "" {
+			return []string{dir}
+		}
+
+		return nil
+	}
+
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil
@@ -113,6 +125,9 @@ func removeOllama(w io.Writer) error {
 		return err
 	}
 
+	// The watch starts nothing while the files are being removed.
+	defer whileChanged()()
+
 	/*
 	 * The service first, and stopped before it is deleted.
 	 *
@@ -122,22 +137,27 @@ func removeOllama(w io.Writer) error {
 	 */
 	unit := filepath.Join(home, ".config", "systemd", "user", "ollama.service")
 
-	if _, err := os.Stat(unit); err == nil {
+	if _, err := os.Stat(unit); err == nil && runtime.GOOS == "linux" {
 		for _, args := range [][]string{
-			{"--user", "stop", "ollama"},
-			{"--user", "disable", "ollama"},
+			{"stop", "ollama"},
+			{"disable", "ollama"},
 		} {
 			// Best effort: a machine with no systemd session still gets the
 			// files removed, which is the part that matters.
-			_ = exec.Command("systemctl", args...).Run()
+			_, _ = userService(args...)
 		}
 
 		if err := removeAll(w, unit); err != nil {
 			return err
 		}
 
-		_ = exec.Command("systemctl", "--user", "daemon-reload").Run()
+		_, _ = userService("daemon-reload")
 	}
+
+	// And the one the assistant keeps running itself, where it does: the
+	// same reason, and on Windows a running program's files cannot be
+	// removed at all.
+	ollamachild.Default.Stop()
 
 	for _, path := range ollamaPaths() {
 		if err := removeAll(w, path); err != nil {

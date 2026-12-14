@@ -178,10 +178,12 @@ type Config struct {
 	 * ProfileToHosted is whether what you have written about yourself may go
 	 * to a paid service.
 	 *
-	 * On since ADR 0007, with privacy open; it was off. The profile is the most personal thing in the program — what you
-	 * do, who you work for, how you want things handled — and unlike a typed
-	 * message it would be sent again with every single turn, whether or not
-	 * the question had anything to do with it.
+	 * Off for a new brain since 1.6.0 (ADR 0011); ADR 0007 had it on, with
+	 * privacy open, and a brain from then keeps what it had. The profile is
+	 * the most personal thing in the program (what you do, who you work for,
+	 * how you want things handled), and unlike a typed message it would be
+	 * sent again with every single turn, whether or not the question had
+	 * anything to do with it.
 	 *
 	 * It is a separate decision from Privacy rather than a consequence of it.
 	 * Opening privacy is agreeing that this conversation may be answered
@@ -698,26 +700,30 @@ const FileName = "brain.conf"
 // nothing else configured.
 //
 /*
- * Privacy defaults to open, and nothing is confined (ADR 0007).
+ * Privacy defaults to private (1.6.0, ADR 0011), and nothing is confined
+ * (ADR 0007).
  *
- * It used to default to private, on the reasoning that a default that leaks is
- * a default somebody ships without reading. Its owner asked for the opposite —
- * everything allowed, always — and it is his machine. The strict settings are
- * still there, one line away in this file or in the System tab.
+ * It was private at first, on the reasoning that a default that leaks is a
+ * default somebody ships without reading; ADR 0007 made it open because the
+ * one person using the program then asked for that on his own machine. The
+ * program is now installed by people who never read this file, so a new
+ * brain keeps everything on its computer until its person says otherwise,
+ * in setup or in the window. A brain that was here before keeps what its
+ * file meant (keptPrivacy).
  */
 func Default() Config {
 	return Config{
 		Name:    DefaultName,
 		Owner:   "",
-		Privacy: "open",
+		Privacy: "private",
 
 		// Nothing confined, and the file says so. See Confine and Opened.
 		Confine: false,
 		Opened:  true,
 
-		// With privacy open the profile goes with a turn to a hosted model
-		// too; see ProfileToHosted. Part of "the most open setting".
-		ProfileToHosted: true,
+		// The profile is given to the model on this computer only, until
+		// its person switches this on; see ProfileToHosted.
+		ProfileToHosted: false,
 
 		/*
 		 * Everything it can do, it may do — and everything it does is
@@ -850,6 +856,12 @@ func LoadFrom(path string) (Config, error) {
 
 	if _, err := os.Stat(path); err != nil {
 		cfg.New = true
+
+		// No file, in the folder of a brain from before 1.6.0: it was
+		// read with the defaults of then (Born).
+		if Born(filepath.Dir(path)) != BornNew {
+			cfg.Privacy, cfg.ProfileToHosted = "open", true
+		}
 	}
 
 	values, err := readOpened(path)
@@ -857,19 +869,44 @@ func LoadFrom(path string) (Config, error) {
 		return cfg, err
 	}
 
+	// Whether an earlier version had already opened this file up, asked
+	// before the step below writes its mark: it decides what a missing
+	// privacy line meant (keptPrivacy).
+	openedBefore := values[OpenedKey] != ""
+
 	/*
 	 * A file written before ADR 0007 is opened up once.
 	 *
-	 * Its privacy, freedom and profile lines were written while the defaults
-	 * were the strict ones, so they say "private" and "ask" because that is
-	 * what it shipped with rather than because its owner chose them — and he
-	 * has now chosen, for every install, the other way. The file itself is
-	 * rewritten, in place and line by line, so nothing else in it moves and
-	 * no value from the environment is written into it. After that the
-	 * marker is there and whatever is set is left alone.
+	 * Its freedom and confinement lines were written while the defaults
+	 * were the strict ones. The file itself is rewritten, in place and line
+	 * by line, so nothing else in it moves and no value from the
+	 * environment is written into it. After that the marker is there and
+	 * whatever is set is left alone. What may leave the computer is not
+	 * part of this any more (ADR 0011): see openedValues.
 	 */
 	if !cfg.New && values[OpenedKey] == "" {
-		if err := openUp(path); err == nil {
+		opening := map[string]string{}
+
+		for k, v := range openedValues {
+			opening[k] = v
+		}
+
+		/*
+		 * A file without the mark, in a brain that a release which opened
+		 * files up is known to have run (Born): those releases could not
+		 * write to it (a folder nothing may write to) and read it as
+		 * opened at every start, privacy included. It goes on meaning
+		 * that, written in the same rewrite as the marks.
+		 */
+		if Born(filepath.Dir(path)) == BornBeforeOpened {
+			openedBefore = true
+
+			for k, v := range keptPrivacy(values, true) {
+				opening[k] = v
+			}
+		}
+
+		if err := rewriteLines(path, opening, openedComment); err == nil {
 			// Read through readOpened like the first time: on the first
 			// start the file has just been sealed, and a plain read here
 			// handed the program ciphertext as the owner's name.
@@ -879,7 +916,7 @@ func LoadFrom(path string) (Config, error) {
 		} else {
 			// A read-only file still reads as opened; it is simply not
 			// written down until the next save.
-			for k, v := range openedValues {
+			for k, v := range opening {
 				values[k] = v
 			}
 		}
@@ -903,6 +940,29 @@ func LoadFrom(path string) (Config, error) {
 			change := askingValues(values["BRAIN_FREEDOM"])
 
 			if err := rewriteLines(path, change, "# Asking by default since 1.6.0 (ADR 0009)."); err == nil {
+				if again, err := readOpened(path); err == nil {
+					values = again
+				}
+			} else {
+				for k, v := range change {
+					values[k] = v
+				}
+			}
+		}
+	}
+
+	/*
+	 * And a file written before private became the default keeps what it
+	 * meant (ADR 0011). Nothing is moved here, in either direction: what the
+	 * file says stays, and what it left unsaid is written down as the
+	 * default it was read with until now. Only the file's own lines are
+	 * weighed, never the environment's.
+	 */
+	if !cfg.New {
+		if _, marked := values[PrivateByDefaultKey]; !marked {
+			change := keptPrivacy(values, openedBefore)
+
+			if err := rewriteLines(path, change, "# What may leave this computer, kept as it was before 1.6.0 (ADR 0011)."); err == nil {
 				if again, err := readOpened(path); err == nil {
 					values = again
 				}
@@ -1214,7 +1274,12 @@ func (c Config) Save(root string) error {
 	b.WriteString("# open:     hosted models may answer, and the memory recalled\n")
 	b.WriteString("#            for a turn is sent with the conversation\n")
 	b.WriteString("# Separate from BRAIN_FREEDOM below; neither changes the other.\n")
-	b.WriteString("BRAIN_PRIVACY=" + c.Privacy + "\n\n")
+	b.WriteString("# private is what a new brain starts with (since 1.6.0).\n")
+	b.WriteString("BRAIN_PRIVACY=" + c.Privacy + "\n")
+	b.WriteString("# Written by a version whose default is private; leave it here. A\n")
+	b.WriteString("# file without it is read once as an older one, where no privacy\n")
+	b.WriteString("# line meant open.\n")
+	b.WriteString(PrivateByDefaultKey + "=1\n\n")
 
 	b.WriteString("# How much it asks before doing something on this machine.\n")
 	b.WriteString("# ask:        asks before anything that changes something\n")
@@ -1690,15 +1755,172 @@ func readFile(path string) (map[string]string, error) {
 // OpenedKey marks a settings file already upgraded to ADR 0007.
 const OpenedKey = "BRAIN_EVERYTHING_ALLOWED"
 
-// openedValues are what an older file is upgraded to: the most open privacy,
-// nothing asked, nothing confined, and the profile allowed to go with a turn.
+/*
+ * openedValues are what a file from before ADR 0007 is upgraded to: nothing
+ * confined, and the freedom of then, which the next step (ADR 0009) moves to
+ * asking.
+ *
+ * It used to open privacy and send the profile with a hosted turn as well.
+ * Since 1.6.0 (ADR 0011) an upgrade widens nothing that leaves the
+ * computer: such a file was written when private was the default, and it
+ * stays as private as it says, or as it meant by saying nothing.
+ */
 var openedValues = map[string]string{
-	"BRAIN_PRIVACY":           "open",
-	"BRAIN_FREEDOM":           "everything",
-	"BRAIN_CONFINE":           "0",
-	"BRAIN_PROFILE_TO_HOSTED": "1",
-	OpenedKey:                 "1",
+	"BRAIN_FREEDOM": "everything",
+	"BRAIN_CONFINE": "0",
+	OpenedKey:       "1",
+
+	/*
+	 * And the mark of this release's own default, in the same write. The
+	 * steps of an upgrade are separate rewrites; a file caught after this
+	 * one only would carry the mark of an opened file and no privacy line,
+	 * which the next start reads as "an earlier release had it open". With
+	 * both marks written together there is no such file.
+	 */
+	PrivateByDefaultKey: "1",
 }
+
+/*
+ * keptPrivacy is what a settings file from before 1.6.0 is given so that it
+ * goes on meaning what it meant: the mark, and the two defaults it was read
+ * with where it has no line of its own.
+ *
+ * Only a file an earlier version had opened up (ADR 0007, every release
+ * from 0.4.0 to 1.5) was read with "open" and "the profile goes with a
+ * hosted turn" as its defaults. A file from before that was read with
+ * private and off, which are the defaults again, so it needs nothing but
+ * the mark. A line that is there is never touched, whatever it says: a word
+ * the program does not know goes on reading as private.
+ */
+func keptPrivacy(values map[string]string, openedBefore bool) map[string]string {
+	change := map[string]string{PrivateByDefaultKey: "1"}
+
+	if !openedBefore {
+		return change
+	}
+
+	if strings.TrimSpace(values["BRAIN_PRIVACY"]) == "" {
+		change["BRAIN_PRIVACY"] = "open"
+	}
+
+	if strings.TrimSpace(values["BRAIN_PROFILE_TO_HOSTED"]) == "" {
+		change["BRAIN_PROFILE_TO_HOSTED"] = "1"
+	}
+
+	return change
+}
+
+/*
+ * BornFile is a one-word file beside the database that says when a brain is
+ * from, for the two cases where its settings file cannot: there is no
+ * settings file at all (the settings are in the environment, or the file
+ * was removed), or the file is one nothing could write a mark into.
+ *
+ * The program writes it: BornNew before it makes a new brain's database,
+ * and on the first start of an older brain under 1.6.0 whether a release
+ * from before had left a one-time mark of its own in the database
+ * (BornBeforeOpened: every release since 1.0 has, and all of those read
+ * settings as opened) or not (BornBefore). A file, and not something the
+ * running program remembers, so that setup and every other command read
+ * the same answer without opening the database.
+ */
+const (
+	BornFile = "brain.born"
+
+	BornNew          = "new"
+	BornBefore       = "before"
+	BornBeforeOpened = "before-opened"
+
+	// databaseName is paths.Root.DatabasePath's file, named here because
+	// this package reads no database and package paths reads no settings.
+	databaseName = "brain.sqlite"
+)
+
+/*
+ * Born is when the brain in a folder is from.
+ *
+ * With no word written: a folder that has a database was a brain before
+ * this release learned to write the word, so it is from before; a folder
+ * without one is a new brain's.
+ */
+func Born(root string) string {
+	if data, err := os.ReadFile(filepath.Join(root, BornFile)); err == nil {
+		switch word := strings.TrimSpace(string(data)); word {
+		case BornNew, BornBefore, BornBeforeOpened:
+			return word
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(root, databaseName)); err == nil {
+		return BornBefore
+	}
+
+	return BornNew
+}
+
+/*
+ * WriteBornAnew writes the word of a brain that is being made now, over
+ * whatever word is there: somebody who starts over in an older brain's
+ * folder, by taking its database away, gets a new brain.
+ */
+func WriteBornAnew(root string) error {
+	path := filepath.Join(root, BornFile)
+
+	if err := os.WriteFile(path+".new", []byte(BornNew+"\n"), 0o600); err != nil {
+		return err
+	}
+
+	if err := os.Rename(path+".new", path); err != nil {
+		os.Remove(path + ".new")
+
+		return err
+	}
+
+	return nil
+}
+
+// WriteBorn writes the word once; a word already there stays.
+func WriteBorn(root, word string) error {
+	f, err := os.OpenFile(filepath.Join(root, BornFile), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		if os.IsExist(err) {
+			return nil
+		}
+
+		return err
+	}
+
+	if _, err := f.WriteString(word + "\n"); err != nil {
+		f.Close()
+
+		return err
+	}
+
+	return f.Close()
+}
+
+/*
+ * MeantBefore is keptPrivacy for a caller that writes the file itself
+ * (setup): what a settings file without the mark of 1.6.0 must be given so
+ * that it goes on meaning what it meant. For a file that has the mark it is
+ * nothing; for no file at all in the folder of a brain from before, it is
+ * the defaults that brain was read with.
+ */
+func MeantBefore(path string, values map[string]string) map[string]string {
+	if _, marked := values[PrivateByDefaultKey]; marked {
+		return nil
+	}
+
+	born := Born(filepath.Dir(path))
+
+	if _, err := os.Stat(path); err != nil {
+		return keptPrivacy(values, born != BornNew)
+	}
+
+	return keptPrivacy(values, values[OpenedKey] != "" || born == BornBeforeOpened)
+}
+
+const openedComment = "# Opened up on upgrade: everything is allowed and still recorded (ADR 0007)."
 
 /*
  * openUp rewrites an older settings file to the opened values, line by line.
@@ -1707,9 +1929,20 @@ var openedValues = map[string]string{
  * stays exactly where it was. A key the file never had is added at the end.
  */
 func openUp(path string) error {
-	return rewriteLines(path, openedValues,
-		"# Opened up on upgrade: everything is allowed and still recorded (ADR 0007).")
+	return rewriteLines(path, openedValues, openedComment)
 }
+
+/*
+ * PrivateByDefaultKey marks a settings file written, or weighed once, by a
+ * version whose default is private (1.6.0, ADR 0011).
+ *
+ * A file without it is from before. There a missing privacy line meant open
+ * and a missing profile line meant "sent with a hosted turn", because those
+ * were the defaults it was read with; keptPrivacy writes that meaning into
+ * the file, so the new default does not quietly change what leaves an
+ * existing brain's computer.
+ */
+const PrivateByDefaultKey = "BRAIN_PRIVATE_BY_DEFAULT"
 
 // FreedomChosenKey says whether BRAIN_FREEDOM was its person's choice.
 const FreedomChosenKey = "BRAIN_FREEDOM_CHOSEN"
@@ -1812,6 +2045,19 @@ func rewriteLines(path string, values map[string]string, comment string) error {
 // Exposed so callers that write settings — first-run setup, for one — do not
 // have to reconstruct the path and drift from it.
 func Path(root string) string { return filepath.Join(root, FileName) }
+
+/*
+ * PaidProviderUsable is HasPaidProvider where privacy lets one answer.
+ *
+ * A key is not a brain while privacy keeps the answering model on this
+ * computer (private, research, or a word the program does not know, which
+ * reads as private): the router refuses every provider but the local one.
+ * Setup asks this so that it can say so beside the choice, instead of a
+ * person finding it out at the first question.
+ */
+func (c Config) PaidProviderUsable() bool {
+	return c.HasPaidProvider() && llm.ParseMode(c.Privacy) == llm.ModeOpen
+}
 
 /*
  * HasPaidProvider reports whether anything is configured that can answer

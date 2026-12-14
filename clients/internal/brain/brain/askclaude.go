@@ -83,6 +83,13 @@ func (b *Brain) ClaudeWays() []tools.ClaudeWay {
 		key.Ready, key.Why = true, ""
 	}
 
+	// Neither way while privacy keeps the answering model here; the
+	// reason replaces any other, because it is the first thing to change.
+	if !b.mayReachAModelElsewhere() {
+		code.Ready, code.Why = false, orchestrator.KeptHere
+		key.Ready, key.Why = false, "privacy keeps this on this computer, and the question would go to Anthropic"
+	}
+
 	return []tools.ClaudeWay{code, key}
 }
 
@@ -101,6 +108,12 @@ func (b *Brain) claudeCode(ctx context.Context) (orchestrator.Resource, bool) {
 
 // AskClaude hands one question and its files to the user's own Claude.
 func (b *Brain) AskClaude(ctx context.Context, via, question string, docs []askclaude.Doc) (tools.ClaudeAnswer, error) {
+	// Before anything is started: the question and the files go to
+	// Anthropic, by either way.
+	if !b.mayReachAModelElsewhere() {
+		return tools.ClaudeAnswer{}, ErrPrivacyKeepsItHere
+	}
+
 	if !claudeRun.TryLock() {
 		return tools.ClaudeAnswer{}, errors.New("Claude is already answering a question; ask again when it has finished")
 	}

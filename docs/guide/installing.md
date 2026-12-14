@@ -108,6 +108,38 @@ with it. Everything else is optional and checked on the first run:
 `apt` lists the last two as *recommended*, so an ordinary `apt install` takes
 them unless you said `--no-install-recommends`.
 
+### The first run asks for no password
+
+Installing the package is the one step that needs the administrator password
+(`sudo apt install`). After it, everything between opening the program and its
+first answer is done as you, in your own folders:
+
+- **Ollama** is downloaded as the release pinned in the program, its SHA-256
+  checked before anything is unpacked, and unpacked by the program itself into
+  `~/.local/bin` and `~/.local/lib/ollama`. (Until 1.6.0 unpacking needed the
+  `zstd` package and asked for the password to install it.)
+- **It is kept running** by your own systemd session where there is one. Where
+  there is none (a container, a desktop without user services) the assistant
+  starts it itself each time it opens and stops it when it closes. An Ollama
+  you already run is used as it is and is never started over, restarted or
+  stopped; one you installed yourself is yours to start.
+- **The models** are downloaded by that Ollama into its own folder in your
+  home.
+
+What can still ask for the password, each optional and each saying so on its
+card in setup before you press anything:
+
+| Part | Why the password |
+|---|---|
+| Voice (listening) | the build tools for the recogniser (`build-essential`, `cmake`, `git`) come from the system's packages, when they are missing |
+| Using the computer, Reading PDFs, Sound from films, Turning the music down | one system package each (`xdotool`, `poppler-utils`, `ffmpeg`, `wireplumber`) |
+| Reaching it from outside | `wireguard-tools`, and bringing the tunnel up each time |
+| Web engine (headers) | only to build the program from source |
+
+Later, the administrator tool (a command you ask it to run as root) and the
+system's own updates of the package ask as well. None of these stands between
+you and an answer.
+
 ### Building it instead
 
 ```bash
@@ -183,9 +215,15 @@ Links that open a new window (sources, downloads) open in your usual browser.
 Listening, echo cancellation, desktop control and Landlock
 confinement are Linux-only.
 
-Ollama it cannot install for you on Windows: install it from
-[ollama.com/download](https://ollama.com/download) first, and setup does
-everything after that.
+Ollama is installed by setup on Windows too, from 1.6.0, with no installer
+and no administrator: the standalone zip of the release pinned in the program
+(about 1.6 GB), its SHA-256 checked before anything is unpacked, unpacked
+into `%LOCALAPPDATA%\pn-scripts-assistant\ollama`. The assistant starts it
+when it opens and stops it when it closes; it answers on this computer only,
+so Windows Firewall has nothing to ask. If you already have Ollama (the
+installer from [ollama.com/download](https://ollama.com/download)), that one
+is used and nothing is downloaded. Tested on 64-bit Intel and AMD; the ARM
+build is pinned the same way and has not been run on an ARM machine.
 
 **Updating.** When a new version is out the assistant says so at the top of
 its window and on the *What it runs on* page. **Update now** downloads the new

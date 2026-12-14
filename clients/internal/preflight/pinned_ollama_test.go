@@ -325,7 +325,11 @@ func TestAnOllamaProgramIsKnownByItsOwnVersion(t *testing.T) {
  *
  * Downloads 1.5GB, so it runs only with PN_SCRIPTS_ASSISTANT_LIVE_INSTALL set
  * (and TMPDIR on a disk with room). It unpacks into a folder of the test's
- * own: the person's service is never touched. With
+ * own: the person's service is never touched. The real program is then
+ * started the way the assistant starts its own (as a child, on an address
+ * of the test's own, with a models folder of the test's own) and stopped
+ * again; on Windows that is the whole proof of the install with no
+ * administrator (job "The pinned Ollama runs on Windows"). With
  * PN_SCRIPTS_ASSISTANT_LIVE_OLLAMA_MODEL set as well it also runs that copy on
  * an address of its own and has a model ask for a tool through it (CI job
  * "The pinned Ollama answers", ollama-pin.yml).
@@ -341,7 +345,7 @@ func TestFetchingTheOllamaReleaseForReal(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	archive := filepath.Join(dir, "ollama.tar.zst")
+	archive := filepath.Join(dir, filepath.Base(p.URL))
 
 	var log strings.Builder
 
@@ -349,24 +353,29 @@ func TestFetchingTheOllamaReleaseForReal(t *testing.T) {
 		t.Fatalf("the pinned Ollama was refused: %v\n%s", err, log.String())
 	}
 
-	plain := filepath.Join(dir, "ollama.tar")
-
-	if err := run(&log, []string{"unzstd", "-q", "-f", "-o", plain, archive}); err != nil {
-		t.Fatalf("unzstd: %v\n%s", err, log.String())
-	}
-
+	// Unpacked the way setup unpacks it: by the program, with no other
+	// program's help (on Linux that was unzstd, and a password to get it).
 	into := filepath.Join(dir, "local")
+	binary := filepath.Join(into, "bin", "ollama")
 
-	if err := unpackTar(plain, into, 0, io.Discard); err != nil {
+	if runtime.GOOS == "windows" {
+		binary = filepath.Join(into, "ollama.exe")
+
+		if err := placeOllamaFolder(archive, into, "ollama.exe", io.Discard, nil); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := unpackTarZst(archive, into, 0, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
-	if got := ollamaBinaryVersion(filepath.Join(into, "bin", "ollama")); got != pinnedNumber() {
+	if got := ollamaBinaryVersion(binary); got != pinnedNumber() {
 		t.Errorf("the unpacked Ollama says it is %q, want %s", got, pinnedNumber())
 	}
 
+	theRealOllamaIsKeptAndStopped(t, binary)
+
 	// And a model in it asks for a tool, the way every turn here uses it.
 	if model := os.Getenv("PN_SCRIPTS_ASSISTANT_LIVE_OLLAMA_MODEL"); model != "" {
-		aModelAsksForAToolThrough(t, filepath.Join(into, "bin", "ollama"), model)
+		aModelAsksForAToolThrough(t, binary, model)
 	}
 }

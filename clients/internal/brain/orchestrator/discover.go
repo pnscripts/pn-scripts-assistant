@@ -36,6 +36,18 @@ type Sources struct {
 	// resources; nil is none.
 	Services func() []Resource
 
+	/*
+	 * Elsewhere is whether work may be handed to a service elsewhere at
+	 * all; nil is yes.
+	 *
+	 * The brain answers from its privacy setting. A coding agent signed in
+	 * to its own service is a hosted model reached another way, so while
+	 * this says no, every agent that is not local is shown as not usable,
+	 * with the reason. Asked on every reading, never kept with the
+	 * discovery: closing privacy holds from the next decision.
+	 */
+	Elsewhere func() bool
+
 	// Library is what local models could be installed.
 	Library func(ctx context.Context) ([]catalogue.Model, error)
 
@@ -69,7 +81,7 @@ func (o *Orchestrator) Resources(ctx context.Context) ([]Resource, Machine) {
 	defer o.mu.Unlock()
 
 	if o.list != nil && time.Since(o.at) < Fresh {
-		return append([]Resource{}, o.list...), o.machine
+		return o.heldHere(append([]Resource{}, o.list...)), o.machine
 	}
 
 	pol := o.Policy()
@@ -110,7 +122,33 @@ func (o *Orchestrator) Resources(ctx context.Context) ([]Resource, Machine) {
 
 	o.list, o.at = list, time.Now()
 
-	return append([]Resource{}, list...), o.machine
+	return o.heldHere(append([]Resource{}, list...)), o.machine
+}
+
+// KeptHere is why an agent elsewhere is not usable while privacy keeps
+// work on this computer.
+const KeptHere = "privacy keeps work on this computer, and it sends what it is given to its own service"
+
+/*
+ * heldHere is the list with every agent elsewhere set aside while work may
+ * not leave (Sources.Elsewhere).
+ *
+ * On a copy, each time the list is read: what was discovered is a fact
+ * about the machine and is kept as found, and whether it may be used is a
+ * decision of the moment.
+ */
+func (o *Orchestrator) heldHere(list []Resource) []Resource {
+	if o.Elsewhere == nil || o.Elsewhere() {
+		return list
+	}
+
+	for i := range list {
+		if list[i].Kind == Agent && !list[i].Local && list[i].State != NotInstalled {
+			list[i].State, list[i].Why = NotSupported, KeptHere
+		}
+	}
+
+	return list
 }
 
 // Forget drops what was discovered, for after something changed.
@@ -217,6 +255,13 @@ func (o *Orchestrator) Note(r Resource, work string, taskID, stepID int64, out O
 		return
 	}
 
+	// Held back by privacy, it did nothing: there is nothing to learn
+	// about it, and a record would keep it from the task, and count
+	// against it, after privacy is opened again.
+	if out.Failure == FailHeld {
+		return
+	}
+
 	result := store.RunOK
 	if !out.OK {
 		result = store.RunFailed
@@ -275,11 +320,40 @@ func ollamaAnswers(list []Resource) bool {
 	return true
 }
 
-// ExecutorFor is the adapter for an agent: one supplied, or the real one.
+/*
+ * ExecutorFor is the adapter for an agent: one supplied, or the real one.
+ *
+ * For an agent that answers from its own service it asks, at the moment the
+ * work would be handed over, whether work may leave this computer. Choosing
+ * and running are two moments: a fallback of a task chosen an hour ago, or
+ * a session waiting on the Code page, was chosen while privacy was open
+ * and used to run after it had been closed.
+ */
 func (o *Orchestrator) ExecutorFor(r Resource) (Executor, bool) {
-	if e, ok := o.Executors[r.ID]; ok {
-		return e, true
+	e, ok := o.Executors[r.ID]
+	if !ok {
+		e, ok = ExecutorFor(r)
 	}
 
-	return ExecutorFor(r)
+	if !ok || r.Local || o.Elsewhere == nil {
+		return e, ok
+	}
+
+	return heldExecutor{Executor: e, may: o.Elsewhere}, true
+}
+
+// heldExecutor is an agent elsewhere that is handed nothing while work may
+// not leave this computer.
+type heldExecutor struct {
+	Executor
+
+	may func() bool
+}
+
+func (h heldExecutor) Run(ctx context.Context, job Job) Outcome {
+	if !h.may() {
+		return Outcome{Failure: FailHeld, Detail: KeptHere}
+	}
+
+	return h.Executor.Run(ctx, job)
 }

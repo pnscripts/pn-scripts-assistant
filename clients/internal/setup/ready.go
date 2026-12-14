@@ -205,7 +205,7 @@ func (s *Server) probeSlowly(cfg config.Config) {
 func (s *Server) probeThinking(cfg config.Config) tick {
 	t := tick{ID: "think", What: slowNames["think"]}
 
-	if cfg.HasPaidProvider() {
+	if cfg.PaidProviderUsable() {
 		// The key's shape was checked when it was saved; whether it works is a
 		// different question and this is the last chance to ask it cheaply.
 		t.State, t.Note = "yes", "using a paid service"
@@ -216,6 +216,12 @@ func (s *Server) probeThinking(cfg config.Config) tick {
 	model := strings.TrimSpace(cfg.OllamaModel)
 	if model == "" {
 		t.State, t.Note = "no", "no model is installed"
+
+		// A key that privacy keeps from answering is the reason, and the
+		// way out is one step back.
+		if cfg.HasPaidProvider() {
+			t.Note = "the paid service is not used while what may leave is not set to open, and no model is installed here"
+		}
 
 		return t
 	}

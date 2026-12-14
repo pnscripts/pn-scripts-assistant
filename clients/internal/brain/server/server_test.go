@@ -199,10 +199,10 @@ func TestStatusCarriesEverythingTheInterfaceReads(t *testing.T) {
 		}
 	}
 
-	// Open by default since ADR 0007.
+	// Private by default since 1.6.0 (ADR 0011); open from ADR 0007 until then.
 	privacy, _ := s["privacy"].(map[string]any)
-	if privacy["mode"] != "open" {
-		t.Errorf("default privacy is %v, want open", privacy["mode"])
+	if privacy["mode"] != "private" {
+		t.Errorf("default privacy is %v, want private", privacy["mode"])
 	}
 }
 
@@ -1765,9 +1765,9 @@ func TestPermissionsAreSeparateFromPrivacy(t *testing.T) {
 		t.Errorf("a new brain starts at %q, want granted", page.Freedom)
 	}
 
-	// Open as well, as its owner asked (ADR 0007) — still its own setting.
-	if page.Privacy != "open" {
-		t.Errorf("a new brain's privacy is %q, want open", page.Privacy)
+	// Private since 1.6.0 (ADR 0011), and still its own setting.
+	if page.Privacy != "private" {
+		t.Errorf("a new brain's privacy is %q, want private", page.Privacy)
 	}
 
 	// Every capability, not only the ones with a decision on them: the

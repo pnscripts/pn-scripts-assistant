@@ -124,7 +124,7 @@ var BuiltIn = []Rule{
 			"in plain text, and its memory is everything it has ever been told. The brain " +
 			"reads its own memory through its own tools, which is a different thing from " +
 			"opening the file and putting the contents in a conversation.",
-		Names: []string{"brain.conf", "brain.sqlite"},
+		Names: []string{"brain.conf", "brain.sqlite", "brain.born"},
 	},
 	{
 		ID: "system", What: "The system's own password file",

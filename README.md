@@ -213,24 +213,39 @@ AMD). What it does not do yet is written down in
 
 ## Privacy
 
-Out of the box privacy is open and nothing is confined, and everything is
-recorded ([ADR 0007](docs/decisions/0007-everything-allowed.md)). Since 1.6.0
-it asks before it acts: whatever you have not allowed waits for your yes, and
-sending, installing and deleting are asked every time
-([ADR 0009](docs/decisions/0009-asking-by-default.md)). The strict settings
-are still in the code and one line away in `brain.conf`.
+A new install is private: the model runs on this computer, the web is not
+read, and your profile and memory go to no service
+([ADR 0011](docs/decisions/0011-private-by-default.md)). Setup recommends it
+and says what each wider choice sends; opening it is one switch in Settings,
+in the assistant's own window (and the same question in setup, while setup is
+open); a conversation, a paired device and a program asking through the
+assistant cannot press it. The choice is kept in the settings file, which a
+program running as you could edit, like every setting there. An install that
+was already here keeps exactly what it had: an upgrade never changes what may
+leave, in either direction. Since 1.6.0 it also asks before it acts: whatever
+you have not allowed waits for your yes, and sending, installing and deleting
+are asked every time ([ADR 0009](docs/decisions/0009-asking-by-default.md)).
+Nothing is confined and everything is recorded
+([ADR 0007](docs/decisions/0007-everything-allowed.md)).
 
 | mode | what leaves the machine |
 |---|---|
-| `open` (default) | your messages, the memory recalled for that turn and your profile go to the hosted provider you chose; the web may be read |
-| `research` | search queries only; conversations and memory stay here |
-| `private` | **nothing**: local model, local embeddings, no web |
+| `private` (default for a new install) | **nothing of yours**: local model, local embeddings, no web, no hosted model, no coding agent that sends what it reads to its own service |
+| `research` | search queries and the pages it reads; conversations and memory stay here |
+| `open` | your messages, the memory recalled for that turn and, with the line `BRAIN_PROFILE_TO_HOSTED=1` in the settings file (there is no switch for it yet), your profile go to the hosted provider you chose; Claude Code, Codex and Cursor's agent may be given work; the web may be read |
+
+Private is about your words. What you ask it to send still goes where you
+send it (a mail goes through your mail server), and with *May look things up
+about itself* on (a separate switch, on by default) it still asks whether a
+new version is out and downloads its own parts, which carries nothing about
+you. Switch that off as well for a machine that must reach nothing.
 
 | setting | default | what it does |
 |---|---|---|
 | `BRAIN_FREEDOM` | `granted` | asks about what you have not allowed (*About anything new*); `ask` asks about every change, `important` only about what cannot be put back, `everything` about nothing. An upgrade keeps a choice; a brain that only had the old default `everything` is moved to `granted` once and says so |
 | `BRAIN_CONFINE` | `0` | `0` lifts every limit below; `1` puts all of them back |
-| work privacy (`resources/policy.json`) | `cloud_preferred` | Claude Code, Codex and hosted models are preferred for project work |
+| `BRAIN_PRIVACY` | `private` | what may leave (the table above); only the window's own switch widens it |
+| work privacy (`resources/policy.json`) | `cloud_preferred` | with privacy `open`, Claude Code, Codex and hosted models are preferred for project work; otherwise the work stays with a model on this computer |
 
 With `BRAIN_CONFINE=0` and freedom `everything` (chosen under Permissions), none of these stop or ask:
 installing software or a model, sending mail, a permanent hire, switching an

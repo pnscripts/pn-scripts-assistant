@@ -19,7 +19,7 @@ func TestSetupRecommendsAskingAndWritesAChoiceAsOne(t *testing.T) {
 	t.Setenv("BRAIN_FREEDOM", "")
 
 	for _, want := range []string{
-		`RECOMMENDED = {freedom: "granted", privacy: "open"}`,
+		`RECOMMENDED = {freedom: "granted", privacy: "private"}`, // privacy: ADR 0011
 		`{level: "important"`,
 	} {
 		if !strings.Contains(setupPage, want) {

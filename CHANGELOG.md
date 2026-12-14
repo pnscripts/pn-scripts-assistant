@@ -11,6 +11,39 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Private by default, a first run with no password, and its own Ollama.**
+  A new install is private: the model answers on this computer, the web is
+  not read, and your profile and memory go to no service. Setup recommends
+  it and says what each wider choice sends; opening it is one switch in
+  Settings, in the assistant's own window. **An install you already have
+  keeps exactly what it had**: an upgrade changes nothing about what may
+  leave, in either direction. To have the new default on an older install,
+  switch *Private mode* on in Settings.
+  In private mode Claude Code, Codex and Cursor's agent are now given
+  nothing, and *Ask Claude* is refused, because each sends what it reads to
+  its own service; before, work could reach them whatever privacy said. A
+  key for a paid service typed in while privacy is private is kept and not
+  used, and setup says so. Closing privacy also holds work that was already
+  waiting: a task on the Code page keeps what it has done and is handed
+  nothing more.
+  On Linux setup no longer asks for the administrator password to install
+  Ollama: the archive is unpacked by the program itself (it needed the
+  `zstd` package before). The parts that still need the password are all
+  optional and say so on their cards: listening, and the ones that are a
+  system package. Where there are no user services to keep Ollama running
+  (a container, some desktops) the assistant now starts it itself when it
+  opens and stops it when it closes; before, such a machine opened setup at
+  every start. An Ollama you run yourself is used as it is and never
+  started over or stopped. Setup also finds the Ollama it installed on an
+  account whose desktop does not have `~/.local/bin` on its PATH, where the
+  model download used to fail.
+  On Windows setup now installs Ollama too, for your account only, with no
+  installer and no administrator (the release's standalone zip, about
+  1.6 GB, its SHA-256 checked first), and the assistant starts and stops
+  it. If you already have Ollama, that one is used.
+  One new library is compiled in to read the archive
+  (github.com/klauspost/compress, BSD-3-Clause; see THIRD-PARTY-NOTICES).
+  See ADR 0011.
 - **The first run, and connecting a phone (interface 2.0).** After the
   terms the window asks three short things, once: what it should help with
   (eight large cards, a search over all thirty profiles, *Show all 30

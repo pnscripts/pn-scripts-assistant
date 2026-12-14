@@ -151,6 +151,13 @@ func Node() (Pinned, error) {
  *
  * A person who already has a newer Ollama keeps it: installOllama uses that
  * one rather than putting this older release over it.
+ *
+ * Windows since 1.6.0 (ADR 0011): the same release's standalone zip, which
+ * holds ollama.exe and its libraries and needs no installer and no
+ * administrator. Its two digests were read the same way on 2026-12-14, from
+ * the release's sha256sum.txt and from GitHub's asset list, which agreed;
+ * the archive's own list of files was read as well (ollama.exe at the top,
+ * everything else under lib/ollama, no path outside the folder).
  */
 
 // OllamaVersion is the Ollama release this program installs.
@@ -167,11 +174,32 @@ var ollamaBuilds = map[string]struct {
 		"0ec632480057cef6300459d1fa7dbbb3fc188b9a7d56cd0b0a72d05927d90ecc", 1601174092},
 }
 
+// ollamaWindowsBuilds are the standalone zips of the same release.
+var ollamaWindowsBuilds = map[string]struct {
+	asset string
+	sum   string
+	size  int64
+}{
+	"amd64": {"ollama-windows-amd64.zip",
+		"3dd80f6e3a9699f2eadf4ac418f00529cee594df9557541806eda1f1f3f5588a", 1618522644},
+	"arm64": {"ollama-windows-arm64.zip",
+		"f5eab93c7e6dca27f47d556489fa89f760979c6f6f83e0bf1cb26d38630ce83a", 387167070},
+}
+
 // OllamaProgram is the pinned Ollama archive for this machine.
-func OllamaProgram() (Pinned, error) {
-	build, ok := ollamaBuilds[runtime.GOARCH]
-	if !ok || runtime.GOOS != "linux" {
-		return Pinned{}, fmt.Errorf("there is no pinned Ollama build for %s/%s", runtime.GOOS, runtime.GOARCH)
+func OllamaProgram() (Pinned, error) { return ollamaProgramFor(runtime.GOOS, runtime.GOARCH) }
+
+// ollamaProgramFor is the pinned archive for a system and a processor.
+func ollamaProgramFor(system, processor string) (Pinned, error) {
+	builds := map[string]map[string]struct {
+		asset string
+		sum   string
+		size  int64
+	}{"linux": ollamaBuilds, "windows": ollamaWindowsBuilds}[system]
+
+	build, ok := builds[processor]
+	if !ok {
+		return Pinned{}, fmt.Errorf("there is no pinned Ollama build for %s/%s", system, processor)
 	}
 
 	return Pinned{

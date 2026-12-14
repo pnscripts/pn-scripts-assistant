@@ -342,6 +342,8 @@ html.has-stage .wrap{position:relative;z-index:1}
 .stage-moving>.stage-shown{position:absolute;left:0;top:0;backface-visibility:hidden;will-change:transform}
 .stage-moving>.stage-shown[hidden]{display:block}
 .step .sub{margin-bottom:10px}
+.step .sub.held{color:var(--warn);border-left:2px solid var(--warn);padding:2px 0 2px 12px}
+.step .sub.held[hidden]{display:none}
 .status{color:var(--dim);font-size:12.5px}
 .status.bad{color:var(--danger)}
 .err{color:var(--danger);font-size:12.5px;margin-top:6px}
@@ -520,6 +522,7 @@ html.has-stage .wrap{position:relative;z-index:1}
     <h2>What may leave this machine</h2>
     <p class="sub">One choice. The recommended one is first; you can change it
       later under System.</p>
+    <p class="sub held" id="leave-held" role="status" hidden></p>
     <div id="privacy-pick" class="models"></div>
   </div>
 
@@ -712,7 +715,8 @@ function installAllButton(into, group, label){
       ? ", about " + (total < 1
         ? Math.round(total * 1024) + "MB"
         : total.toFixed(1) + "GB")
-      : "");
+      : "")
+    + (ordered.some(r => r.needs_password) ? " · some need the administrator password" : "");
 
   b.onclick = () => installAll(ordered.map(r => r.name));
 
@@ -858,6 +862,21 @@ function requirementCard(r, state){
       c.className = "consequence";
       c.textContent = "Without this: " + r.consequence;
       body.appendChild(c);
+
+      /*
+       * The one kind of install that is not the program's own doing: a
+       * package of the system's, which the system asks a password for in
+       * its own window. Only optional parts are like that (the first
+       * answer needs none of them), and it is said before the button is
+       * pressed rather than by the prompt appearing.
+       */
+      if (r.needs_password && r.installable){
+        const p = document.createElement("div");
+        p.className = "hint";
+        p.textContent = "Optional. Installing it needs the administrator password, "
+          + "which your system asks for in its own window.";
+        body.appendChild(p);
+      }
 
       if (!r.installable && r.manual_hint){
         const h = document.createElement("div");
@@ -2110,7 +2129,7 @@ let freedomSaving = "";
  * in the program: the recommended answer first, marked. RECOMMENDED is the
  * program's own default for each, so pressing Next without reading keeps it.
  */
-const RECOMMENDED = {freedom: "granted", privacy: "open"};
+const RECOMMENDED = {freedom: "granted", privacy: "private"};
 
 function recommendedFirst(list, key, value){
   return list.slice().sort((a, b) => (b[key] === value) - (a[key] === value));
@@ -2187,7 +2206,23 @@ function renderPrivacyModeChoice(state){
   const box = el("privacy-pick");
   if (!box || !state.privacies) return;
 
-  const chosen = privacySaving || state.privacy || "open";
+  const chosen = privacySaving || state.privacy || "private";
+
+  /*
+   * A key for a paid service answers only when this is open. Said here,
+   * where the choice is, because saving a key opens nothing by itself and
+   * the recommended answer keeps the model on this computer.
+   */
+  const held = el("leave-held");
+
+  if (held){
+    held.hidden = !state.paid_held;
+    held.textContent = state.paid_held
+      ? "You saved a key for a paid service. It is not used while this is set to "
+        + chosen + ": only the model on this computer answers. Choose open to let "
+        + "the paid service answer, or keep it and install a model to run here."
+      : "";
+  }
 
   box.textContent = "";
 
@@ -2958,8 +2993,9 @@ async function refresh(){
   placeAtFirstUnfinished(state);
   renderSteps(state);
 
+  // A key counts as a brain only where privacy lets a paid service answer.
   const hasBrain = state.requirements.some(r => r.name === "Chat model" && r.state === "ok")
-    || state.has_api_key;
+    || (state.has_api_key && !state.paid_held);
   const ready = state.blocking === 0 && hasBrain && !busy;
 
   el("continue").disabled = !ready;
@@ -2974,7 +3010,10 @@ async function refresh(){
     ? "Working…"
     : (state.apply_failed
         ? "That did not finish. See the log above."
-        : (ready ? "Everything is ready." : (state.blocking + " requirement(s) still needed")));
+        : (ready ? "Everything is ready."
+            : (state.blocking === 0 && state.paid_held
+                ? "The paid service is not used while what may leave is not set to open. Choose open on the step before, or install a model to run here."
+                : (state.blocking + " requirement(s) still needed"))));
 
   el("status").classList.toggle("bad", !busy && !!state.apply_failed);
 }

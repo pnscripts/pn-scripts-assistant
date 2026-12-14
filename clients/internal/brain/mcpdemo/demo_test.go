@@ -368,6 +368,11 @@ func newDemo(t *testing.T) *demo {
 	}
 
 	cfg := config.Default()
+
+	// The demo's server sends what it is given off this computer, which a
+	// new brain, private as it comes (ADR 0011), does not allow: the demo
+	// is about a brain whose person opened privacy.
+	cfg.Privacy = "open"
 	cfg.Owner = "Alex"
 	cfg.OllamaURL = "http://127.0.0.1:9"
 	cfg.Freedom = "ask" // every change asked: the path this demo is about

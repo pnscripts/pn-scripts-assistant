@@ -2,14 +2,18 @@ package preflight
 
 import (
 	"archive/zip"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
+
+	"pn-scripts-assistant/internal/ollamachild"
 )
 
 /*
@@ -56,7 +60,7 @@ func localShare(name string) string {
 func installOllama(w io.Writer) error {
 	program, err := OllamaProgram()
 	if err != nil {
-		return fmt.Errorf("this installs Ollama only on 64-bit Linux (x86 or ARM); " +
+		return fmt.Errorf("this installs Ollama only on 64-bit Linux and Windows (x86 or ARM); " +
 			"get it from ollama.com/download")
 	}
 
@@ -82,16 +86,18 @@ func installOllama(w io.Writer) error {
 		return ollamaStart(have.binary, w)
 	}
 
+	// Windows has its own archive and its own place (installOllamaZip).
+	if runtime.GOOS == "windows" {
+		return installOllamaZip(program, w)
+	}
+
 	/*
-	 * A tar compressed with zstd, which is what the project publishes now.
-	 *
-	 * Go has no zstd in its standard library and this module has one
-	 * dependency, so the decompression is handed to the zstd program and the
-	 * unpacking is not: the tar that comes out still goes through the
-	 * extractor here, which checks every entry's path. Letting tar do both
-	 * would give up that check to save a line.
+	 * A tar compressed with zstd, which is what the project publishes now,
+	 * unpacked by the program itself (unpackTarZst): no other program is
+	 * needed and no password is asked for. The tar inside goes through the
+	 * extractor here, which checks every entry's path.
 	 */
-	// Files of their own in the temporary folder, never a fixed name: on a
+	// A file of its own in the temporary folder, never a fixed name: on a
 	// shared machine a fixed name in /tmp is one somebody else can create
 	// first. The prefix is what ClearHalfFinished sweeps after a crash.
 	tmp, err := tempFile("pn-scripts-assistant-ollama-*.tar.zst")
@@ -101,13 +107,6 @@ func installOllama(w io.Writer) error {
 
 	defer os.Remove(tmp)
 
-	plain, err := tempFile("pn-scripts-assistant-ollama-*.tar")
-	if err != nil {
-		return err
-	}
-
-	defer os.Remove(plain)
-
 	// The pinned release, its size bounded and its SHA-256 checked before
 	// anything is unpacked: nothing in ~/.local changes for an archive that
 	// is not the published one.
@@ -115,19 +114,7 @@ func installOllama(w io.Writer) error {
 		return err
 	}
 
-	if _, err := exec.LookPath("unzstd"); err != nil {
-		fmt.Fprintln(w, "Installing zstd, which is needed to unpack it.")
-
-		if err := run(w, escalate(aptInstall("zstd"), true)); err != nil {
-			return fmt.Errorf("could not install zstd: %w", err)
-		}
-	}
-
 	fmt.Fprintln(w, "Unpacking.")
-
-	if err := run(w, []string{"unzstd", "-f", "-o", plain, tmp}); err != nil {
-		return fmt.Errorf("could not decompress the download: %w", err)
-	}
 
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -136,8 +123,22 @@ func installOllama(w io.Writer) error {
 
 	into := filepath.Join(home, ".local")
 
+	// One of ours that this program keeps running itself is stopped first:
+	// its files are about to be replaced, and the new one is started below.
+	// The watch starts nothing until this is done.
+	defer whileChanged()()
+
+	ollamachild.Default.Stop()
+
+	stopped := letGoOfOllama(w)
+
 	// The archive holds bin/ and lib/ already, so nothing is stripped.
-	if err := unpackTar(plain, into, 0, w); err != nil {
+	if err := unpackTarZst(tmp, into, 0, w); err != nil {
+		// The service that was stopped for this is not left stopped.
+		if stopped {
+			_, _ = userService("start", "ollama.service")
+		}
+
 		return err
 	}
 
@@ -153,22 +154,245 @@ func installOllama(w io.Writer) error {
 }
 
 /*
- * startOllama leaves it running, and running after a reboot.
+ * installOllamaZip is installOllama on Windows: the release's standalone
+ * zip, for one person, with no installer and no administrator.
  *
- * Installing something that has to be started by hand before the program works
- * is not installing it. A user service needs no password and starts with the
- * desktop session.
+ * The zip holds ollama.exe and a lib folder. It is unpacked into a new
+ * folder beside the place it will live and moved there whole, so an archive
+ * that turns out wrong half-way leaves the Ollama that was here exactly as
+ * it was. Its SHA-256 and size were checked by the download before this
+ * reads a byte of it.
  */
-func startOllama(binary string, w io.Writer) error {
-	home, err := os.UserHomeDir()
+func installOllamaZip(program Pinned, w io.Writer) error {
+	tmp, err := tempFile("pn-scripts-assistant-ollama-*.zip")
 	if err != nil {
 		return err
 	}
 
-	unit := filepath.Join(home, ".config", "systemd", "user", "ollama.service")
+	defer os.Remove(tmp)
+
+	if err := ollamaFetch(program, tmp, w); err != nil {
+		return err
+	}
+
+	fmt.Fprintln(w, "Unpacking.")
+
+	into := ownOllamaFolder()
+	if into == "" {
+		return errors.New("could not find your local application data folder to put Ollama in")
+	}
+
+	if err := placeOllamaFolder(tmp, into, "ollama.exe", w, func() { letGoOfOllama(w) }); err != nil {
+		return err
+	}
+
+	binary := filepath.Join(into, "ollama.exe")
+
+	fmt.Fprintf(w, "Installed %s\n", binary)
+
+	return ollamaStart(binary, w)
+}
+
+/*
+ * placeOllamaFolder unpacks a zip into a new folder and puts it where the
+ * old one was, whole or not at all.
+ *
+ * Every entry's path is checked by the same extractor as every other zip
+ * here. The archive must hold the program at its top; one that does not is
+ * refused before anything of the old install is touched.
+ */
+func placeOllamaFolder(archive, into, program string, w io.Writer, letGo func()) error {
+	parent := filepath.Dir(into)
+
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return err
+	}
+
+	// The watch starts nothing while the folder is being mended.
+	mended := whileChanged()
+
+	mendOllamaFolder(into)
+	mended()
+
+	fresh, err := os.MkdirTemp(parent, filepath.Base(into)+".new-")
+	if err != nil {
+		return err
+	}
+
+	// Gone unless the rename below has taken it.
+	defer os.RemoveAll(fresh)
+
+	if err := unpackZip(archive, fresh, 0, w); err != nil {
+		return err
+	}
+
+	if info, err := os.Stat(filepath.Join(fresh, program)); err != nil || info.IsDir() {
+		return fmt.Errorf("the archive does not hold %s, so nothing was installed", program)
+	}
+
+	/*
+	 * Only now, with the new folder whole and checked, is the Ollama that
+	 * runs asked to let go: marked before the long unpacking, a running
+	 * assistant stopped its working Ollama for all of it, also for an
+	 * archive that was then refused. One of ours that this program keeps
+	 * is stopped first: Windows does not let a running program's folder
+	 * be moved.
+	 */
+	defer whileChanged()()
+
+	ollamachild.Default.Stop()
+
+	if letGo != nil {
+		letGo()
+	}
+
+	old := ""
+
+	if _, err := os.Stat(into); err == nil {
+		old, err = os.MkdirTemp(parent, filepath.Base(into)+".old-")
+		if err != nil {
+			return err
+		}
+
+		// MkdirTemp made the name; the folder itself must not be there for
+		// the rename.
+		if err := os.Remove(old); err != nil {
+			return err
+		}
+
+		if err := renameSoon(into, old); err != nil {
+			return fmt.Errorf("the Ollama that is here could not be moved aside (is it running?): %w", err)
+		}
+	}
+
+	if err := renameSoon(fresh, into); err != nil {
+		// Put back what was there.
+		if old != "" {
+			if back := renameSoon(old, into); back != nil {
+				return fmt.Errorf("could not put Ollama in place (%w), and the one that was here is now in %s: %v", err, old, back)
+			}
+		}
+
+		return fmt.Errorf("could not put Ollama in place: %w", err)
+	}
+
+	if old != "" {
+		_ = os.RemoveAll(old)
+	}
+
+	return nil
+}
+
+/*
+ * mendOllamaFolder clears what an install that was cut short left beside
+ * the folder: a half-unpacked new one is removed, and an Ollama that had
+ * been moved aside when the run ended is put back if nothing took its
+ * place. Only folders with the names this program gives them, beside its
+ * own folder.
+ */
+func mendOllamaFolder(into string) {
+	aside, _ := filepath.Glob(into + ".old-*")
+
+	if _, err := os.Stat(into); os.IsNotExist(err) && len(aside) > 0 {
+		// The newest is the one the last run moved.
+		newest, when := "", time.Time{}
+
+		for _, dir := range aside {
+			if info, err := os.Stat(dir); err == nil && info.IsDir() && (newest == "" || info.ModTime().After(when)) {
+				newest, when = dir, info.ModTime()
+			}
+		}
+
+		if newest != "" {
+			_ = renameSoon(newest, into)
+		}
+	}
+
+	aside, _ = filepath.Glob(into + ".old-*")
+	half, _ := filepath.Glob(into + ".new-*")
+
+	for _, dir := range append(aside, half...) {
+		_ = os.RemoveAll(dir)
+	}
+}
+
+/*
+ * renameSoon is a rename given a few seconds. On Windows a folder whose
+ * files were written a moment ago is often still being read by the virus
+ * scanner, and a program that ended a moment ago still holds its own file;
+ * either makes the first try fail with "access is denied".
+ */
+func renameSoon(from, to string) error {
+	var err error
+
+	for try := 0; try < 8; try++ {
+		if err = os.Rename(from, to); err == nil || runtime.GOOS != "windows" {
+			return err
+		}
+
+		time.Sleep(500 * time.Millisecond)
+	}
+
+	return err
+}
+
+/*
+ * startOllama leaves it running.
+ *
+ * Installing something that has to be started by hand before the program
+ * works is not installing it. On a Linux desktop the person's own systemd
+ * keeps it: a user service needs no password and starts with the session.
+ * Where there is none (a container, a desktop without user services, every
+ * Windows) the assistant starts it itself, as a child, each time it opens,
+ * and stops it when it closes (package ollamachild).
+ */
+func startOllama(binary string, w io.Writer) error {
+	// The service listens on Ollama's usual address and no other, so it is
+	// the answer only when that is the address in use.
+	if hostPort, here := ollamachild.HostPort(OllamaURL()); runtime.GOOS == "linux" && here &&
+		usualOllamaAddress(hostPort) && keptByUserService(binary, w) {
+		return nil
+	}
+
+	return keptByTheAssistant(binary, w)
+}
+
+// userService runs systemctl for the person's own services; a test puts a
+// recorder here.
+var userService = func(args ...string) ([]byte, error) {
+	return exec.Command("systemctl", append([]string{"--user"}, args...)...).CombinedOutput()
+}
+
+func ollamaUnit() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+
+	return filepath.Join(home, ".config", "systemd", "user", "ollama.service")
+}
+
+// keptByUserService writes the service and starts it, and says whether the
+// person's systemd took it.
+func keptByUserService(binary string, w io.Writer) bool {
+	unit := ollamaUnit()
+	if unit == "" {
+		return false
+	}
 
 	if err := os.MkdirAll(filepath.Dir(unit), 0o755); err != nil {
-		return err
+		return false
+	}
+
+	// A service file already here is put back as it was if systemd does
+	// not take this one: it may be the person's own.
+	before, hadOne := []byte(nil), false
+	mode := os.FileMode(0o644)
+
+	if info, err := os.Stat(unit); err == nil && info.Mode().IsRegular() {
+		if before, err = os.ReadFile(unit); err == nil {
+			hadOne, mode = true, info.Mode().Perm()
+		}
 	}
 
 	body := "[Unit]\nDescription=Ollama\nAfter=network-online.target\n\n" +
@@ -177,26 +401,36 @@ func startOllama(binary string, w io.Writer) error {
 		"[Install]\nWantedBy=default.target\n"
 
 	if err := os.WriteFile(unit, []byte(body), 0o644); err != nil {
-		return err
+		return false
 	}
 
-	// Failures here are reported and not fatal: on a machine without systemd
-	// the binary is still installed and can be started by hand.
-	for _, argv := range [][]string{
-		{"systemctl", "--user", "daemon-reload"},
-		{"systemctl", "--user", "enable", "ollama.service"},
+	for _, args := range [][]string{
+		{"daemon-reload"},
+		{"enable", "ollama.service"},
 
 		// Restart rather than start: after an older Ollama was replaced, the
 		// one still running is the old program, and it would stay so until
 		// the next login.
-		{"systemctl", "--user", "restart", "ollama.service"},
+		{"restart", "ollama.service"},
 	} {
-		out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput()
-		if err != nil {
-			fmt.Fprintf(w, "Installed, but could not start it automatically: %s\n",
-				strings.TrimSpace(string(out)))
+		if out, err := userService(args...); err != nil {
+			/*
+			 * No user services here. The unit that was just written is
+			 * taken away again: nothing keeps it, and left behind it would
+			 * say on a later day that systemd does. One that was here
+			 * before is put back as it was.
+			 */
+			_ = os.Remove(unit)
 
-			return nil
+			if hadOne {
+				_ = os.WriteFile(unit, before, mode)
+			}
+
+			if said := strings.TrimSpace(string(out)); said != "" {
+				fmt.Fprintf(w, "This computer's own services did not take it (%s).\n", firstLineOf(said))
+			}
+
+			return false
 		}
 	}
 
@@ -204,7 +438,34 @@ func startOllama(binary string, w io.Writer) error {
 
 	// It takes a moment to open its port, and whatever asked for this will
 	// check immediately.
-	time.Sleep(2 * time.Second)
+	time.Sleep(serviceSettles)
+
+	return true
+}
+
+// serviceSettles is the moment a service is given to open its port.
+var serviceSettles = 2 * time.Second
+
+func firstLineOf(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+
+	return strings.TrimSpace(line)
+}
+
+// keptByTheAssistant starts it as the program's own child. A failure is
+// said and is not fatal: the program is installed.
+func keptByTheAssistant(binary string, w io.Writer) error {
+	started, err := ollamachild.Default.Start(binary, OllamaURL())
+
+	switch {
+	case err != nil:
+		fmt.Fprintf(w, "Installed, but it could not be started: %v\n", err)
+	case started:
+		fmt.Fprintln(w, "Ollama is running. Nothing on this computer starts it by itself, so "+
+			"the assistant starts it when it opens and stops it when it closes.")
+	default:
+		fmt.Fprintf(w, "An Ollama already answers at %s, so that one is used as it is.\n", OllamaURL())
+	}
 
 	return nil
 }
@@ -386,7 +647,14 @@ func installWhisper(w io.Writer) error {
 	if _, err := exec.LookPath("cmake"); err != nil {
 		fmt.Fprintln(w, "Installing the build tools first.")
 
-		if err := run(w, escalate(aptInstall("build-essential", "cmake", "git"), true)); err != nil {
+		// The one step that needs the administrator password. Where
+		// nobody can be asked, that is the answer, in words.
+		argv, err := forRoot(aptInstall("build-essential", "cmake", "git"), true)
+		if err != nil {
+			return fmt.Errorf("could not install the build tools: %w", err)
+		}
+
+		if err := run(w, argv); err != nil {
 			return fmt.Errorf("could not install the build tools: %w", err)
 		}
 	}
@@ -606,6 +874,10 @@ func run(w io.Writer, argv []string) error {
 }
 
 func runIn(w io.Writer, dir string, argv []string) error {
+	if len(argv) == 0 {
+		return errors.New("there is no command to run")
+	}
+
 	fmt.Fprintf(w, "$ %s\n", strings.Join(argv, " "))
 
 	cmd := exec.Command(argv[0], argv[1:]...)

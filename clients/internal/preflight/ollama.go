@@ -8,8 +8,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
+
+	"pn-scripts-assistant/internal/brain/paths"
 )
 
 /*
@@ -147,6 +150,15 @@ func ollamaAtHand() ollamaFound {
 
 // ourOllama is where installOllama puts the program.
 func ourOllama() string {
+	if runtime.GOOS == "windows" {
+		dir := ownOllamaFolder()
+		if dir == "" {
+			return ""
+		}
+
+		return filepath.Join(dir, "ollama.exe")
+	}
+
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
@@ -154,6 +166,30 @@ func ourOllama() string {
 
 	return filepath.Join(home, ".local", "bin", "ollama")
 }
+
+/*
+ * ownOllamaFolder is where the standalone Ollama goes on Windows: a folder
+ * of the program's own under the person's local application data, beside
+ * the one its window keeps. Written by the person's own account, with no
+ * administrator, and removed whole when Ollama is removed here.
+ */
+func ownOllamaFolder() string {
+	local := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
+	if local == "" {
+		cache, err := os.UserCacheDir()
+		if err != nil {
+			return ""
+		}
+
+		local = cache
+	}
+
+	return filepath.Join(local, paths.Name, "ollama")
+}
+
+// OurOllama is where setup puts the Ollama program, for callers outside
+// this package.
+func OurOllama() string { return ourOllama() }
 
 // ollamaServerVersion is what the Ollama on the address says it is.
 func ollamaServerVersion() string {
@@ -231,3 +267,44 @@ var (
 	ollamaFetch = Fetch
 	ollamaStart = startOllama
 )
+
+/*
+ * PutOwnProgramsOnPath lets the program find what it installed.
+ *
+ * Setup installs Ollama for one person: into ~/.local/bin on Linux, into a
+ * folder of its own on Windows. Neither is on the PATH of a program started
+ * from the desktop on a new account (a Linux session adds ~/.local/bin only
+ * when it existed at sign-in), so the very next step of a first run, "ollama
+ * pull", failed with "executable file not found". The folder is added to
+ * this process's own PATH, last, so a copy the person installed themselves
+ * is still the one found first. Nothing outside this process changes.
+ */
+func PutOwnProgramsOnPath() {
+	var dir string
+
+	if runtime.GOOS == "windows" {
+		dir = ownOllamaFolder()
+	} else if home, err := os.UserHomeDir(); err == nil {
+		dir = filepath.Join(home, ".local", "bin")
+	}
+
+	if dir == "" {
+		return
+	}
+
+	path := os.Getenv("PATH")
+
+	for _, have := range filepath.SplitList(path) {
+		if have == dir {
+			return
+		}
+	}
+
+	if path == "" {
+		os.Setenv("PATH", dir)
+
+		return
+	}
+
+	os.Setenv("PATH", path+string(os.PathListSeparator)+dir)
+}

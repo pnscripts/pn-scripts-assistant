@@ -186,9 +186,9 @@ func TestPrivacyIsItsOwnChoiceInSetup(t *testing.T) {
 
 	state := getJSON(t, server.URL()+"/state")
 
-	// Open: everything allowed out of the box (ADR 0007).
-	if state["privacy"] != "open" {
-		t.Errorf("a new setup reads privacy as %v, want open", state["privacy"])
+	// Private: what a new brain is since 1.6.0 (ADR 0011; open before).
+	if state["privacy"] != "private" {
+		t.Errorf("a new setup reads privacy as %v, want private", state["privacy"])
 	}
 
 	if offered, _ := state["privacies"].([]any); len(offered) != 3 {

@@ -4,15 +4,70 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/ollamachild"
 )
+
+/*
+ * theRealOllamaIsKeptAndStopped starts the real program the way the
+ * assistant starts its own, hears it answer with the pinned version, and
+ * stops it: nothing answers afterwards. No model is pulled.
+ */
+func theRealOllamaIsKeptAndStopped(t *testing.T, binary string) {
+	t.Helper()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	address := "http://" + listener.Addr().String()
+	listener.Close()
+
+	t.Setenv("OLLAMA_MODELS", filepath.Join(t.TempDir(), "models"))
+
+	keeper := &ollamachild.Keeper{StartWait: 2 * time.Minute}
+	t.Cleanup(keeper.Stop)
+
+	started, err := keeper.Start(binary, address)
+	if err != nil || !started {
+		t.Fatalf("the pinned Ollama was not started as the assistant's own: %v, %v", started, err)
+	}
+
+	resp, err := http.Get(address + "/api/version")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	said, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	resp.Body.Close()
+
+	if !strings.Contains(string(said), `"`+pinnedNumber()+`"`) {
+		t.Errorf("the running Ollama says %s, want version %s", said, pinnedNumber())
+	}
+
+	keeper.Stop()
+
+	until := time.Now().Add(20 * time.Second)
+
+	for ollamachild.Answering(address) {
+		if time.Now().After(until) {
+			t.Fatal("the Ollama the assistant started still answers 20 seconds after it was stopped")
+		}
+
+		time.Sleep(250 * time.Millisecond)
+	}
+}
 
 /*
  * aModelAsksForAToolThrough runs the Ollama at binary on a loopback address

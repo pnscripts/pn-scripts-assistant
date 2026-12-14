@@ -599,10 +599,17 @@ func (s *Server) state() map[string]any {
 	// The defaults, should the file not be readable: asking about the new
 	// (ADR 0009; it was everything from ADR 0007).
 	freedom := string(permits.WhatIveAllowed)
-	privacy := llm.ModeOpen
+
+	// Private (ADR 0011; it was open from ADR 0007): what a new brain is.
+	privacy := llm.ModePrivate
+
+	// A key for a paid service that privacy keeps from answering: the page
+	// says so where the choice is made.
+	paidHeld := false
 
 	if cfg, err := config.LoadFrom(s.envPath); err == nil {
 		paidBrain = cfg.HasPaidProvider()
+		paidHeld = cfg.HasPaidProvider() && !cfg.PaidProviderUsable()
 		chosenModel = cfg.OllamaModel
 		privacy = llm.ParseMode(cfg.Privacy)
 
@@ -696,6 +703,9 @@ func (s *Server) state() map[string]any {
 		 */
 		"model_options": modelOptions(hw),
 		"has_api_key":   s.hasAPIKey(),
+
+		// A paid service is set up and privacy keeps it from answering.
+		"paid_held": paidHeld,
 
 		// Which companies already have one, so the page can show them and
 		// offer the rest. Names only — never the keys themselves.
@@ -982,6 +992,25 @@ func hasSetting(text, key string) bool {
 	return false
 }
 
+// plainSettings are the NAME=value lines of a settings file as text.
+func plainSettings(text string) map[string]string {
+	values := map[string]string{}
+
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+
+		if key, value, ok := strings.Cut(line, "="); ok {
+			values[strings.TrimSpace(key)] = strings.TrimSpace(value)
+		}
+	}
+
+	return values
+}
+
 // namesSetting is whether a key is among the settings about to be written.
 func namesSetting(settings [][2]string, key string) bool {
 	for _, s := range settings {
@@ -1020,6 +1049,30 @@ func (s *Server) writeSettings(mode os.FileMode, settings ...[2]string) error {
 	 */
 	if !hasSetting(string(data), config.FreedomChosenKey) && !namesSetting(settings, config.FreedomChosenKey) {
 		settings = append(settings, [2]string{config.FreedomChosenKey, "0"})
+	}
+
+	/*
+	 * And that it is not a file from before private became the default
+	 * (ADR 0011), for the same reason again: a file setup starts has no
+	 * privacy line until somebody chooses one, and without the mark it
+	 * would be read as an older file, where no line meant open. An older
+	 * file already has the mark, and its meaning written down, from LoadFrom
+	 * above.
+	 */
+	if !hasSetting(string(data), config.PrivateByDefaultKey) {
+		/*
+		 * The mark, and with it what an older file meant where LoadFrom
+		 * above could not write that down itself (it makes a new file
+		 * beside the old one, which some folders do not allow, while this
+		 * writes into the file). The mark alone would turn an older open
+		 * brain into a private one. For a file setup is starting there is
+		 * nothing older to mean, and only the mark is written.
+		 */
+		for key, value := range config.MeantBefore(s.envPath, plainSettings(string(data))) {
+			if !namesSetting(settings, key) {
+				settings = append(settings, [2]string{key, value})
+			}
+		}
 	}
 
 	if err := os.MkdirAll(filepath.Dir(s.envPath), 0o755); err != nil {
