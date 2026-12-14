@@ -186,8 +186,10 @@ func (s *Server) shutLocked() {
 	 * not finished by then is cut: a connection somebody holds open by
 	 * sending nothing does not outlive the door.
 	 */
+	grace := doorGrace
+
 	go func() {
-		wait, cancel := context.WithTimeout(context.Background(), doorGrace)
+		wait, cancel := context.WithTimeout(context.Background(), grace)
 		defer cancel()
 
 		if err := srv.Shutdown(wait); err != nil {
