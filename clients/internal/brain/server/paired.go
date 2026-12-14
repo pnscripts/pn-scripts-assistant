@@ -78,7 +78,7 @@ func (s *Server) handlePaired(w http.ResponseWriter, r *http.Request) {
 		"code_can":   can,
 
 		// Where to go and what to check, for somebody holding a phone.
-		"addresses":   homeFirst(pairAddresses(port)),
+		"addresses":   homeFirst(pairAddresses(port), interfaceNames()),
 		"fingerprint": pair.Fingerprint(certificate),
 	})
 }
@@ -116,6 +116,9 @@ func (s *Server) handleOfferCode(w http.ResponseWriter, r *http.Request) {
 
 	ok(w, map[string]any{"code": code, "until": until, "for": HowLongToType(until), "door": door, "door_why": why})
 }
+
+// claimIsReadWithin is how long the body of a claim may take to arrive.
+const claimIsReadWithin = 10 * time.Second
 
 // pairAddresses is where a device is told to go; a variable so a test can
 // say what this computer's addresses are.
@@ -199,7 +202,22 @@ func (s *Server) handleClaim(w http.ResponseWriter, r *http.Request) {
 		Name string `json:"name"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	/*
+	 * This is the one route somebody not let in may post to, so what it
+	 * reads is kept small and quick, and nothing is read from a page of
+	 * another site: a browser says where a post began, and a post that
+	 * began elsewhere (blind, from a page open on a device in the
+	 * network) would otherwise spend the code on the screen.
+	 */
+	if !fromHere(r) {
+		fail(w, http.StatusForbidden, "a device is paired from the assistant's own page")
+
+		return
+	}
+
+	http.NewResponseController(w).SetReadDeadline(time.Now().Add(claimIsReadWithin))
+
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
 		fail(w, http.StatusBadRequest, "unreadable request")
 
 		return

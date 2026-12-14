@@ -24,7 +24,7 @@ whenever something visible changed.
   nothing is paired until you press *Pair it*. The code is in the part of
   the link a browser keeps to itself and leaves the address bar at once.
   When the computer has several network addresses you choose which one
-  the picture holds. After pairing, the phone's page says which computer
+  the picture holds; each is listed with the name of its connection. After pairing, the phone's page says which computer
   it is connected to and what is left to do.
   This also mends something: a first phone could not be paired from
   another device at all, because the assistant listened on the network
@@ -34,7 +34,10 @@ whenever something visible changed.
   closing it again take effect at once; no restart.
   A model being downloaded has a card with its real percent, a time only
   when the speed was measured, *Pause* and *Continue* (what has arrived is
-  kept) and *Details*; it is in Settings and in the first run.
+  kept), *Details*, and *Hide* for one that stopped; it is in Settings and
+  in the first run. A download is no longer cut after thirty minutes: it
+  runs for as long as it keeps arriving, and one that sends nothing for
+  ten minutes is stopped and can be continued.
   Not there yet, and said on the phone's page: notifications and approving
   from the lock screen, the phone's microphone, scanning inside the page,
   and working without the computer.

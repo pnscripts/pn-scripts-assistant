@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -179,6 +180,10 @@ type PullUpdate struct {
 	Error     string `json:"error"`
 }
 
+// silentFor is how long a download may send nothing before it is taken
+// to have stalled.
+var silentFor = 10 * time.Minute
+
 /*
  * PullCounted is Pull with the numbers: every update as Ollama sent it.
  *
@@ -193,6 +198,30 @@ func (c *Client) PullCounted(ctx context.Context, name string, onUpdate func(Pul
 		return err
 	}
 
+	/*
+	 * No limit on the whole of it: a model of several gigabytes on a slow
+	 * line takes longer than any limit that suits a question, and the
+	 * client's thirty minutes used to cut such a download in the middle.
+	 * What ends it instead is silence: when nothing has arrived for
+	 * silentFor, it is stopped and said to have stalled. Asked for again,
+	 * it carries on from what arrived.
+	 */
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+
+	errStalled := fmt.Errorf("pulling %s: nothing has arrived for %s", name, silentFor.Round(time.Second))
+
+	silence := time.AfterFunc(silentFor, func() { stop(errStalled) })
+	defer silence.Stop()
+
+	stalled := func(err error) error {
+		if errors.Is(context.Cause(ctx), errStalled) {
+			return errStalled
+		}
+
+		return err
+	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/api/pull", bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -200,9 +229,12 @@ func (c *Client) PullCounted(ctx context.Context, name string, onUpdate func(Pul
 
 	req.Header.Set("Content-Type", "application/json")
 
-	res, err := c.HTTP.Do(req)
+	unhurried := *c.HTTP
+	unhurried.Timeout = 0
+
+	res, err := unhurried.Do(req)
 	if err != nil {
-		return err
+		return stalled(err)
 	}
 	defer res.Body.Close()
 
@@ -210,6 +242,8 @@ func (c *Client) PullCounted(ctx context.Context, name string, onUpdate func(Pul
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 
 	for scanner.Scan() {
+		silence.Reset(silentFor)
+
 		var update PullUpdate
 
 		if err := json.Unmarshal(scanner.Bytes(), &update); err != nil {
@@ -225,7 +259,7 @@ func (c *Client) PullCounted(ctx context.Context, name string, onUpdate func(Pul
 		}
 	}
 
-	return scanner.Err()
+	return stalled(scanner.Err())
 }
 
 // probe is the question every model is measured with.

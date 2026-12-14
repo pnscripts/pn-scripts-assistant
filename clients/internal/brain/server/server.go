@@ -576,6 +576,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/models/use", s.handleModelUse)
 	s.mux.HandleFunc("POST /api/models/pull", s.handleModelPull)
 	s.mux.HandleFunc("POST /api/models/pull/pause", s.handleModelPullPause)
+	s.mux.HandleFunc("POST /api/models/pull/forget", s.handleModelPullForget)
 	s.mux.HandleFunc("GET /api/pulls", s.handlePulls)
 	s.mux.HandleFunc("POST /api/models/remove", s.handleRemoveModel)
 	s.mux.HandleFunc("POST /api/models/embedding", s.handleEmbeddingUse)

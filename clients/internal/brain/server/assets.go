@@ -125,8 +125,11 @@ var (
 
 // renderIndex writes the page with the brain's name filled in.
 func (s *Server) renderIndex(w http.ResponseWriter, r *http.Request) {
-	name := s.brain.Cfg.Name
-	if name == "" {
+	name := s.brain.Settings().Name
+
+	// What the person called it is theirs: somebody not let in, who is
+	// given this page only to type a pairing code into, is not told.
+	if who := s.whoIsAsking(r); name == "" || (!who.Here && !who.Known) {
 		name = config.DefaultName
 	}
 

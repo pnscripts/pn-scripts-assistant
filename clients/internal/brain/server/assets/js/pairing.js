@@ -273,9 +273,12 @@
 
         card.appendChild(make('p', 'note', info.can === 'full' ? 'pairp.doneLeadFull' : 'pairp.doneLead'));
 
+        // Encrypted is said only when it is: a device paired through the
+        // computer's own plain address (a forwarded port) is not told so.
+        const how = window.location.protocol === 'https:' ? 'pairp.connectedSub' : 'pairp.connectedSubPlain';
         const first = info.computer
-            ? row(card, 'pairp.connectedTo', 'pairp.connectedSub', { computer: info.computer }, 'is-done')
-            : row(card, 'pairp.connected', 'pairp.connectedSub', null, 'is-done');
+            ? row(card, 'pairp.connectedTo', how, { computer: info.computer }, 'is-done')
+            : row(card, 'pairp.connected', how, null, 'is-done');
 
         first.appendChild(make('span', 'pairing-done', 'pairp.done'));
 

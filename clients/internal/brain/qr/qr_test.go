@@ -317,8 +317,10 @@ func TestEveryVersionTakesTheSmallestThatHolds(t *testing.T) {
 		t.Errorf("a text one byte too long: %v", err)
 	}
 
-	if len(longestLink) > 62 {
-		t.Errorf("the longest pairing link is %d bytes and should fit version 4", len(longestLink))
+	// The longest address there is, with a code: 42 bytes, which is all
+	// that version 3 holds at this level.
+	if len(longestLink) > 42 {
+		t.Errorf("the longest pairing link is %d bytes and should fit version 3", len(longestLink))
 	}
 }
 

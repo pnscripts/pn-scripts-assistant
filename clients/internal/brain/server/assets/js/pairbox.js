@@ -168,7 +168,10 @@
                 });
 
                 label.appendChild(radio);
-                label.appendChild(make('span', '', l.address));
+                // With the name of the connection it belongs to, as the
+                // system calls it: the Wi-Fi is told from a container's
+                // network by that, not by the numbers.
+                label.appendChild(make('span', '', l.via ? l.address + ' (' + l.via + ')' : l.address));
                 set.appendChild(label);
             });
 

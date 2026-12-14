@@ -39,6 +39,9 @@
     let saidBad = false;
     let busy = false;
     let timer = null;
+
+    // The asking for a code that is under way or was last made.
+    let offering = null;
     let drawn = '';
 
     const redraw = () => window.dispatchEvent(new CustomEvent('pn-first-run'));
@@ -234,9 +237,18 @@
     // A phone paired here talks and watches; what else it may do is
     // chosen in Reaching it, where every device is listed.
     async function showCode() {
-        await readPaired();
-        await post('/api/pair/offer', { can: 'limited' });
-        await readPaired();
+        // Kept, so that leaving while it is on its way still takes it
+        // back (finish).
+        offering = (async () => {
+            await readPaired();
+            await post('/api/pair/offer', { can: 'limited' });
+            await readPaired();
+        })();
+
+        await offering;
+
+        if (step !== 3) return;
+
         drawPhone(true);
         watch();
     }
@@ -342,8 +354,16 @@
     function finish() {
         // A code nobody used is taken off the screen with the guide, and
         // with it the door for it (never mind is the window's to say).
-        if (step === 3 && codeShown() && !newDevices().length) {
-            fetch('/api/pair/stop', { method: 'POST' }).catch(() => {});
+        if (step === 3 && offering) {
+            const asked = offering;
+
+            offering = null;
+
+            // After the code came, never before: a "never mind" that
+            // arrived first would leave the code that follows it.
+            asked.catch(() => {}).then(() => {
+                if (codeShown() && !newDevices().length) fetch('/api/pair/stop', { method: 'POST' }).catch(() => {});
+            });
         }
 
         if (timer) {

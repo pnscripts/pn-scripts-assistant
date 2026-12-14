@@ -31,7 +31,7 @@ fetch_ = async (url, init) => {
     const method = (init && init.method) || 'GET';
     (method === 'GET' ? gets : posts).push(method === 'GET' ? url : url + ' ' + ((init && init.body) || ''));
     const a = answers[method + ' ' + url];
-    const got = typeof a === 'function' ? a(init) : a;
+    const got = await (typeof a === 'function' ? a(init) : a);
     if (!got) return { ok: false, status: 404, json: async () => ({ error: 'nothing here' }) };
     return { ok: (got.status || 200) < 400, status: got.status || 200, json: async () => got.body };
 };
@@ -375,7 +375,7 @@ out.left = [B.leftWords(new Date(Date.now() + 170000).toISOString()), B.leftWord
 const phonePage = `
 document.readyState = 'complete';
 const order = [];
-const place = { hash: HASH, pathname: '/', search: '', reloaded: 0, reload() { this.reloaded++; } };
+const place = { hash: HASH, pathname: '/', search: '', protocol: 'https:', reloaded: 0, reload() { this.reloaded++; } };
 window.location = place;
 window.history = { replaceState(_s, _t, to) { order.push('address ' + to); place.hash = ''; } };
 window.pnLang = () => 'bg';
@@ -669,5 +669,204 @@ func TestTheFirstRunHasEveryWordAndElement(t *testing.T) {
 
 	if strings.Count(phone, "'/api/pair/claim'") != 1 || strings.Contains(phone, "getUserMedia") || strings.Contains(phone, "BarcodeDetector") {
 		t.Error("the phone's page claims in more than one place, or reaches for the camera")
+	}
+}
+
+/* ---------- what the review of be8c83b found ---------- */
+
+// The question's own step when saving does not work (a page without the
+// window's key, a settings file that cannot be written): the choice is
+// not thrown away without a word, and "later" still lets the person out,
+// for this sitting, with nothing saved.
+func TestTheFirstStepHasAWayOutWhenSavingFails(t *testing.T) {
+	got := runFirst(t, guidePage+`
+answers['POST /api/profiles'] = () => ({ status: 403, body: { error: 'not here' } });
+press(card('office'));
+press(E('fp-go'));
+await settle();
+out.kept = [first.hidden, shellEl.inert, stepNow(), E('fp-said').hidden, pressed()];
+
+press(E('fp-later'));
+await settle();
+out.out = [first.hidden, shellEl.inert, window.pnFirstRun.open()];
+
+// Not asked again in this sitting, though nothing was saved.
+window.dispatchEvent({ type: 'pn-extras' });
+await settle();
+out.again = [first.hidden, state.answered];
+`)
+
+	want(t, got, map[string]string{
+		"kept":  `[false,true,"1:1",false,["office"]]`,
+		"out":   `[true,false,false]`,
+		"again": `[true,false]`,
+	})
+}
+
+// "Show the pairing code" and then "later" before the program answered:
+// the code that is on its way is still taken back, after it came.
+func TestLeavingTheGuideTakesBackACodeThatWasStillOnItsWay(t *testing.T) {
+	got := runFirst(t, guidePage+`
+let paired = { devices: [], reach: 'here', code: '' };
+let answerOffer = null;
+const order = [];
+answers['GET /api/paired'] = () => ({ body: paired });
+answers['POST /api/pair/offer'] = () => new Promise((done) => { answerOffer = () => { order.push('offered'); paired = { devices: [], reach: 'here', code: 'ABC234', pairing: { door: 'open', links: [] } }; done({ body: {} }); }; });
+answers['POST /api/pair/stop'] = () => { order.push('stopped'); return { body: { stopped: true } }; };
+press(E('fp-later')); await settle();
+press(E('fp-later')); await settle();
+press(E('fp-phone-show')); await settle();
+out.asked = posts.slice(1);
+press(E('fp-later')); await settle();
+out.gone = first.hidden;
+answerOffer(); await settle();
+out.order = order;
+`)
+
+	want(t, got, map[string]string{
+		"asked": `["/api/pair/offer {\"can\":\"limited\"}"]`,
+		"gone":  `true`,
+		"order": `["offered","stopped"]`,
+	})
+}
+
+// The network allowed, when the program could not do it at once: said as
+// that, not as done.
+func TestThePhoneStepSaysWhenTheNetworkWaitsForARestart(t *testing.T) {
+	got := runFirst(t, guidePage+`
+let paired = { devices: [], reach: 'here', code: '' };
+answers['GET /api/paired'] = () => ({ body: paired });
+answers['POST /api/pair/offer'] = () => { paired = Object.assign({}, paired, { code: 'ABC234', pairing: { door: 'open', links: [] } }); return { body: {} }; };
+answers['POST /api/pair/stop'] = () => { paired = Object.assign({}, paired, { code: '', pairing: null }); return { body: {} }; };
+answers['POST /api/reach'] = () => { paired = Object.assign({}, paired, { reach: 'network' }); return { body: { reach: 'network', now: false } }; };
+press(E('fp-later')); await settle();
+press(E('fp-later')); await settle();
+press(E('fp-phone-show')); await settle();
+paired = Object.assign({}, paired, { code: '', pairing: null, devices: [{ id: 'NEW', name: 'My phone' }] });
+press(E('fp-phone-stop')); await settle();
+press(E('fp-phone-reach')); await settle();
+out.said = E('fp-phone').querySelector('.fp-phone-said').textContent;
+`)
+
+	want(t, got, map[string]string{"said": `"reach.saidNetwork"`})
+}
+
+// A card is not built again while nothing on it changed, and when it is,
+// whoever was on one of its buttons with the keyboard stays there. A
+// download that stopped can be put away.
+func TestADownloadsCardKeepsItsPlaceAndCanBePutAway(t *testing.T) {
+	got := runFirst(t, `
+document.readyState = 'complete';
+const box = h('div', { id: 'box', hidden: '' });
+body.appendChild(box);
+let pulls = [{ name: 'small', percent: 10, done: 100, total: 1000, paused: false, failed: false }];
+answers['GET /api/pulls'] = () => ({ body: { pulls } });
+answers['POST /api/models/pull/forget'] = () => { pulls = []; return { body: {} }; };
+load('downloads.js');
+const D = window.pnDownloads;
+D.watch(() => box, () => true);
+await D.look();
+const C = () => box.querySelector('.dl-card');
+const btn = (act) => C().querySelectorAll('button').find((b) => b.dataset.act === act);
+
+const pause = btn('pause');
+pause.focus();
+await D.look();
+out.same = [btn('pause') === pause, focused === pause];
+
+pulls = [Object.assign({}, pulls[0], { percent: 20, done: 200 })];
+await D.look();
+out.moved = [C().querySelector('.dl-state').textContent, focused === btn('pause'), focused.isConnected];
+
+// Only one that stopped has "Hide".
+out.coming = C().querySelectorAll('button').map((b) => b.dataset.act);
+pulls = [Object.assign({}, pulls[0], { paused: true })];
+await D.look();
+out.paused = C().querySelectorAll('button').map((b) => b.dataset.act + ':' + b.textContent);
+press(btn('details'));
+out.details = C().querySelector('.dl-details').textContent;
+press(btn('hide'));
+await settle();
+out.hidden = [posts.slice(), box.hidden, box.children.length];
+`)
+
+	want(t, got, map[string]string{
+		"same":    `[true,true]`,
+		"moved":   `["20 %",true,true]`,
+		"coming":  `["pause","details"]`,
+		"paused":  `["continue:dl.continue","details:dl.details","hide:dl.hide"]`,
+		"details": `"dl.model{\"name\":\"small\"} dl.bytes{\"done\":\"200 B\",\"total\":\"1.0 kB\"} dl.whyPaused dl.whyHide"`,
+		"hidden":  `[["/api/models/pull/forget {\"name\":\"small\"}"],true,0]`,
+	})
+}
+
+// Several addresses: each with the name of its connection, so the person
+// can tell the Wi-Fi from a container's network.
+func TestTheAddressesAreShownWithTheirConnection(t *testing.T) {
+	got := runFirst(t, `
+load('pairbox.js');
+const box = h('div');
+window.pnPairBox.draw(box, { code: 'ABC234', pairing: { door: 'open', links: [
+    { address: 'https://192.168.1.4:8791', link: 'a', rows: ['1'], via: 'wlp2s0' },
+    { address: 'https://172.17.0.1:8791', link: 'b', rows: ['1'], via: 'docker0' },
+    { address: 'https://10.0.0.2:8791', link: 'c', rows: ['1'] }] } }, {});
+out.labels = box.querySelectorAll('label').map((l) => l.textContent);
+`)
+
+	want(t, got, map[string]string{
+		"labels": `["https://192.168.1.4:8791 (wlp2s0)","https://172.17.0.1:8791 (docker0)","https://10.0.0.2:8791"]`,
+	})
+}
+
+// A phone that paired through this computer's own plain address is not
+// told its connection is encrypted.
+func TestThePhonePageSaysEncryptedOnlyWhenItIs(t *testing.T) {
+	for protocol, sub := range map[string]string{"https:": "pairp.connectedSub", "http:": "pairp.connectedSubPlain"} {
+		got := runFirst(t, strings.Replace(strings.Replace(phonePage, "HASH", "'#pair=ABC234'", 1), "protocol: 'https:'", "protocol: '"+protocol+"'", 1)+`
+answers['POST /api/pair/claim'] = { body: { device: 'D1', name: 'p', can: 'limited', computer: 'desk', open: false } };
+press(body.querySelector('.pairing-go'));
+await settle();
+out.sub = body.querySelectorAll('.pairing-row')[0].querySelector('.pairing-row-sub').dataset.i18n;
+`)
+
+		want(t, got, map[string]string{"sub": `"` + sub + `"`})
+	}
+}
+
+// Words the review held against what the program does.
+func TestTheWordsOfTheFirstRunSayWhatIsTrue(t *testing.T) {
+	raw, err := assets.ReadFile("assets/js/i18n.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	words := string(raw)
+
+	entry := func(key string) string {
+		at := strings.Index(words, "'"+key+"': [")
+		if at < 0 {
+			t.Fatalf("no %s", key)
+		}
+
+		end := strings.Index(words[at:], "],\n")
+
+		return words[at : at+end]
+	}
+
+	// The minutes are rounded, so they are said as about.
+	for _, key := range []string{"pairq.leftMany", "pairq.leftOne"} {
+		if e := entry(key); !strings.Contains(e, "about") || !strings.Contains(e, "около") {
+			t.Errorf("%s gives a rounded time as exact: %s", key, e)
+		}
+	}
+
+	// The search looks at the lines too, in both languages.
+	if e := entry("first.none"); strings.Contains(e, "име") || strings.Contains(e, "name") {
+		t.Errorf("first.none speaks of names only: %s", e)
+	}
+
+	// With the door shut the code works at this computer only, in both.
+	if e := entry("pairq.doorShut"); !strings.Contains(e, "only") || !strings.Contains(e, "само") {
+		t.Errorf("pairq.doorShut says different things in the two languages: %s", e)
 	}
 }

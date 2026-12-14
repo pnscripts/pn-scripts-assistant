@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/models"
 )
 
 /*
@@ -33,6 +34,20 @@ type standInOllama struct {
 func (o *standInOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/api/pull" {
 		http.NotFound(w, r)
+
+		return
+	}
+
+	var asked struct {
+		Name string `json:"name"`
+	}
+
+	json.NewDecoder(r.Body).Decode(&asked)
+
+	// A model nobody has: refused, as Ollama refuses a name it cannot find.
+	if asked.Name == "nosuch" {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]string{"error": "pull model manifest: file does not exist"})
 
 		return
 	}
@@ -85,7 +100,13 @@ func withStandInOllama(t *testing.T) (*Server, *standInOllama) {
 	ollama := &standInOllama{hold: make(chan struct{}), stepsAt: time.Hour}
 
 	ts := httptest.NewServer(ollama)
-	t.Cleanup(ts.Close)
+
+	// A test that fails half way leaves a download waiting on the stand-in:
+	// it is hung up on, so that closing does not wait for it for ever.
+	t.Cleanup(func() {
+		ts.CloseClientConnections()
+		ts.Close()
+	})
 
 	s := plain(t, config.ReachHere)
 
@@ -295,8 +316,8 @@ func TestThePercentCountsEveryPart(t *testing.T) {
 
 	now := time.Now()
 
-	p.part("sha256:a", 500, 1000, now)
 	p.part("sha256:b", 0, 1000, now)
+	p.part("sha256:a", 500, 1000, now)
 
 	if p.percent() != 25 {
 		t.Errorf("500 of 2000 bytes is shown as %d %%", p.percent())
@@ -314,4 +335,157 @@ func TestThePercentCountsEveryPart(t *testing.T) {
 	if none.percent() != 0 {
 		t.Errorf("nothing named yet is shown as %d %%", none.percent())
 	}
+}
+
+/* ---------- what the review of be8c83b found ---------- */
+
+// Ollama names the parts of a model one after the other, so what is left
+// grows while it comes. The percent said does not go back for that, and
+// while the download still comes it is not said to be whole.
+func TestThePercentNeverStepsBack(t *testing.T) {
+	var p pull
+
+	now := time.Now()
+
+	p.part("sha256:a", 900, 1000, now)
+
+	if p.percent() != 90 {
+		t.Fatalf("900 of 1000 is shown as %d %%", p.percent())
+	}
+
+	p.part("sha256:b", 0, 1000, now)
+
+	if p.percent() != 90 {
+		t.Errorf("a second part was named and the percent went from 90 to %d", p.percent())
+	}
+
+	p.part("sha256:a", 1000, 1000, now)
+	p.part("sha256:b", 900, 1000, now)
+
+	if p.percent() != 95 {
+		t.Errorf("1900 of 2000 is shown as %d %%", p.percent())
+	}
+
+	// Every part named so far is here, and Ollama has not said it is done:
+	// another part may follow.
+	var all pulls
+
+	all.begin("two", func() {})
+	all.part("two", models.PullUpdate{Digest: "sha256:a", Total: 1000, Completed: 1000})
+
+	if got := all.list(time.Now()); len(got) != 1 || got[0].Percent != 99 {
+		t.Errorf("a download that is still coming is shown as %+v", got)
+	}
+}
+
+// "Continue" pressed while the pause before it is still landing is not
+// answered "started" with nothing started: it waits for the pause and
+// begins again.
+func TestContinuePressedWhileAPauseLandsStartsAgain(t *testing.T) {
+	s, ollama := withStandInOllama(t)
+
+	// A download that was told to pause and has not stopped yet.
+	if !s.pulls.begin("small", func() {}) || !s.pulls.pause("small") {
+		t.Fatal("the download could not be set up")
+	}
+
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		s.pulls.end("small", true)
+	}()
+
+	if w := tell(s, "POST", "/api/models/pull", "127.0.0.1:5555", `{"name":"small"}`, windowKey); w.Code != http.StatusOK {
+		t.Fatalf("continue was refused: %d %s", w.Code, w.Body)
+	}
+
+	until(t, "Ollama is asked again", func() bool {
+		ollama.mu.Lock()
+		defer ollama.mu.Unlock()
+
+		return len(ollama.starts) == 1
+	})
+
+	if got := pullsNow(t, s); len(got.Pulls) != 1 || got.Pulls[0].Paused || got.Pulls[0].Failed {
+		t.Errorf("after continue the download is %+v", got)
+	}
+
+	// Let it end, so nothing of it is left running.
+	for i := 0; i < 10; i++ {
+		ollama.hold <- struct{}{}
+	}
+
+	until(t, "the download ends", func() bool { return len(pullsNow(t, s).Pulls) == 0 })
+}
+
+// A download that never began (a name Ollama does not know) is no card
+// to pause or continue; the list of models says it did not work. And a
+// card of one that stopped can be put away.
+func TestWhatNeverBeganIsNoCardAndAStoppedOneCanBePutAway(t *testing.T) {
+	s, ollama := withStandInOllama(t)
+
+	if w := tell(s, "POST", "/api/models/pull", "127.0.0.1:5555", `{"name":"nosuch"}`, windowKey); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+
+	until(t, "the download is known to have failed", func() bool {
+		_, failed := s.pulls.state("nosuch")
+
+		return failed
+	})
+
+	if got := pullsNow(t, s); len(got.Pulls) != 0 {
+		t.Errorf("a download of which nothing arrived is a card: %+v", got)
+	}
+
+	// One that is coming cannot be put away, one that is paused can.
+	tell(s, "POST", "/api/models/pull", "127.0.0.1:5555", `{"name":"small"}`, windowKey)
+
+	ollama.hold <- struct{}{}
+
+	until(t, "10 % is shown", func() bool {
+		got := pullsNow(t, s)
+
+		return len(got.Pulls) == 1 && got.Pulls[0].Percent == 10
+	})
+
+	if w := tell(s, "POST", "/api/models/pull/forget", "127.0.0.1:5555", `{"name":"small"}`, windowKey); w.Code != http.StatusBadRequest {
+		t.Errorf("a download that is coming was put away (%d)", w.Code)
+	}
+
+	tell(s, "POST", "/api/models/pull/pause", "127.0.0.1:5555", `{"name":"small"}`, windowKey)
+
+	until(t, "it is paused", func() bool {
+		got := pullsNow(t, s)
+
+		return len(got.Pulls) == 1 && got.Pulls[0].Paused && !s.pulls.coming("small")
+	})
+
+	if w := tell(s, "POST", "/api/models/pull/forget", "127.0.0.1:5555", `{"name":"small"}`, windowKey); w.Code != http.StatusOK {
+		t.Fatalf("a paused download was not put away: %d %s", w.Code, w.Body)
+	}
+
+	if got := pullsNow(t, s); len(got.Pulls) != 0 {
+		t.Errorf("put away, and still a card: %+v", got)
+	}
+
+	// Put away is put away: there is nothing to put away twice.
+	if w := tell(s, "POST", "/api/models/pull/forget", "127.0.0.1:5555", `{"name":"small"}`, windowKey); w.Code != http.StatusBadRequest {
+		t.Errorf("a download that is not there was put away again (%d)", w.Code)
+	}
+
+	// Asked for again, Ollama carries on from what it kept.
+	tell(s, "POST", "/api/models/pull", "127.0.0.1:5555", `{"name":"small"}`, windowKey)
+
+	until(t, "it carries on from the tenth", func() bool {
+		ollama.mu.Lock()
+		defer ollama.mu.Unlock()
+
+		return len(ollama.starts) == 2 && ollama.starts[1] == 100
+	})
+
+	for i := 0; i < 9; i++ {
+		ollama.hold <- struct{}{}
+	}
+
+	until(t, "the download ends", func() bool { return len(pullsNow(t, s).Pulls) == 0 })
 }

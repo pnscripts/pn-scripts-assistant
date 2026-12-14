@@ -120,6 +120,17 @@
         });
         acts.appendChild(more);
 
+        // One that stopped can be put away. What has arrived stays with
+        // Ollama, so a download asked for later carries on from it.
+        if (still) {
+            const hide = make('button', 'day-btn', T('dl.hide'));
+
+            hide.type = 'button';
+            hide.dataset.act = 'hide';
+            hide.addEventListener('click', () => change(p.name, 'forget'));
+            acts.appendChild(hide);
+        }
+
         box.appendChild(main);
         box.appendChild(acts);
 
@@ -130,19 +141,34 @@
                 T('dl.model', { name: p.name }),
                 p.total > 0 ? T('dl.bytes', { done: size(p.done), total: size(p.total) }) : T('dl.noSize'),
                 T(p.failed ? 'dl.whyFailed' : (p.paused ? 'dl.whyPaused' : (typeof p.seconds_left === 'number' ? 'dl.whyMeasured' : 'dl.whyNoTime'))),
-            ].join(' ');
+                p.failed || p.paused ? T('dl.whyHide') : '',
+            ].filter(Boolean).join(' ');
             box.appendChild(details);
         }
 
         return box;
     }
 
+    /*
+     * Built again only when what a place shows has changed, and then
+     * whoever was on one of a card's buttons with the keyboard is put back
+     * on the same button: the cards are read every two seconds, and a
+     * button that is replaced under somebody is a button they lose.
+     */
     function draw() {
+        const mark = JSON.stringify([pulls, opened, said, window.pnLang ? window.pnLang() : '']);
+
         for (const place of places) {
             const box = place.box();
 
             if (!box) continue;
+            if (box.dataset.drawn === mark && (box.children.length > 0) === (pulls.length > 0)) continue;
 
+            const at = document.activeElement;
+            const held = at && at.closest ? at.closest('.dl-card') : null;
+            const back = held && held.parentNode === box ? [held.dataset.model, at.dataset.act] : null;
+
+            box.dataset.drawn = mark;
             box.textContent = '';
             box.hidden = pulls.length === 0;
 
@@ -154,15 +180,25 @@
                 line.setAttribute('role', 'alert');
                 box.appendChild(line);
             }
+
+            if (back) {
+                const again = Array.from(box.querySelectorAll('.dl-card')).find((c) => c.dataset.model === back[0]);
+                const acts = again ? Array.from(again.querySelectorAll('button')) : [];
+
+                // The same button, or the one that took its place (Pause
+                // becomes Continue).
+                (acts.find((b) => b.dataset.act === back[1]) || acts[0])?.focus();
+            }
         }
     }
 
-    // Pause, or continue: the same request that starts a download.
+    // Pause, continue (the same request that starts a download), or put
+    // away a card of one that stopped.
     async function change(name, go) {
         said = '';
 
         try {
-            const res = await fetch(go ? '/api/models/pull' : '/api/models/pull/pause', {
+            const res = await fetch(go === 'forget' ? '/api/models/pull/forget' : (go ? '/api/models/pull' : '/api/models/pull/pause'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
                 body: JSON.stringify({ name }),

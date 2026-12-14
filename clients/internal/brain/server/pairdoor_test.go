@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/pair"
@@ -451,7 +452,7 @@ func TestTheWindowIsGivenTheLinkAndItsPicture(t *testing.T) {
 }
 
 func TestTheHomeNetworkComesFirst(t *testing.T) {
-	got := homeFirst([]string{"https://8.8.8.8:1", "https://172.17.0.1:1", "https://10.0.0.5:1", "https://172.32.0.1:1", "https://192.168.1.4:1"})
+	got := homeFirst([]string{"https://8.8.8.8:1", "https://172.17.0.1:1", "https://10.0.0.5:1", "https://172.32.0.1:1", "https://192.168.1.4:1"}, nil)
 	want := "https://192.168.1.4:1 https://10.0.0.5:1 https://172.17.0.1:1 https://8.8.8.8:1 https://172.32.0.1:1"
 
 	if strings.Join(got, " ") != want {
@@ -477,5 +478,282 @@ func TestAWrongGuessFromThisComputerLeavesTheDoorOpen(t *testing.T) {
 
 	if state, _ := s.doorState(); state != "open" {
 		t.Errorf("the door is %q after a wrong guess from this computer", state)
+	}
+}
+
+/* ---------- what the review of be8c83b found ---------- */
+
+// A program started open to the network and then closed to it still has
+// its listener: a code on the screen must be answered there, or the
+// window draws a picture that leads to a refusal until the next start.
+func TestAProgramStartedOpenAndThenClosedStillPairsAPhone(t *testing.T) {
+	doorOnLoopback(t)
+
+	s := plain(t, config.ReachHere)
+	s.servesTheNetwork()
+
+	out := offerFromTheWindow(t, s)
+	if out["door"] != "always" {
+		t.Fatalf("the door is %v", out["door"])
+	}
+
+	if w := tell(s, "GET", "/", aPhone, "", nil); w.Code != http.StatusOK {
+		t.Errorf("a phone was refused the pairing page although the window shows it a picture (%d %s)", w.Code, w.Body)
+	}
+
+	if w := tell(s, "GET", "/api/status", aPhone, "", nil); w.Code != http.StatusUnauthorized {
+		t.Errorf("a phone that is not paired got /api/status (%d)", w.Code)
+	}
+
+	code, _, _ := s.paired.Waiting()
+
+	if w := tell(s, "POST", "/api/pair/claim", aPhone, `{"code":"`+code+`","name":"phone"}`, nil); w.Code != http.StatusOK {
+		t.Fatalf("the right code did not pair (%d %s)", w.Code, w.Body)
+	}
+
+	// With the code used nothing is answered there again.
+	if w := tell(s, "GET", "/", aPhone, "", nil); w.Code != http.StatusForbidden {
+		t.Errorf("after the code was used a stranger still got the page (%d)", w.Code)
+	}
+}
+
+// What a stranger may send to the claim is small, and what is too large
+// is not a guess: it is not read at all.
+func TestAClaimThatIsTooLargeIsNotRead(t *testing.T) {
+	doorOnLoopback(t)
+
+	s := plain(t, config.ReachHere)
+	offerFromTheWindow(t, s)
+
+	huge := `{"code":"` + strings.Repeat("A", 1<<20) + `"}`
+
+	if w := tell(s, "POST", "/api/pair/claim", aPhone, huge, nil); w.Code != http.StatusBadRequest {
+		t.Errorf("a megabyte was read as a claim (%d)", w.Code)
+	}
+
+	if code, _, _ := s.paired.Waiting(); code == "" {
+		t.Error("a body too large to be a claim spent the code")
+	}
+
+	if state, _ := s.doorState(); state != "open" {
+		t.Errorf("the door is %q", state)
+	}
+}
+
+// A page of another site, open in the browser of a device in the network,
+// can post blind. Its post says where it comes from, and is not read: it
+// spends no code and shuts no door.
+func TestAClaimFromAnotherSitesPageIsNotRead(t *testing.T) {
+	doorOnLoopback(t)
+
+	s := plain(t, config.ReachHere)
+	offerFromTheWindow(t, s)
+
+	code, _, _ := s.paired.Waiting()
+
+	for _, origin := range []string{"https://evil.example", "http://192.168.1.4:8897.evil.example", "null"} {
+		w := tell(s, "POST", "/api/pair/claim", aPhone, `{"code":"AAAAAA"}`, func(r *http.Request) { r.Header.Set("Origin", origin) })
+
+		if w.Code != http.StatusForbidden {
+			t.Errorf("a claim from %s was answered %d", origin, w.Code)
+		}
+
+		if now, _, _ := s.paired.Waiting(); now != code {
+			t.Fatalf("a claim from %s spent the code", origin)
+		}
+	}
+
+	// Even the right code is not taken from there.
+	w := tell(s, "POST", "/api/pair/claim", aPhone, `{"code":"`+code+`"}`, func(r *http.Request) { r.Header.Set("Origin", "https://evil.example") })
+	if w.Code != http.StatusForbidden || len(s.paired.List()) != 0 {
+		t.Fatalf("another site's page paired a device (%d)", w.Code)
+	}
+
+	// The assistant's own page says its own address, and pairs.
+	w = tell(s, "POST", "/api/pair/claim", aPhone, `{"code":"`+code+`"}`, func(r *http.Request) { r.Header.Set("Origin", "https://192.168.1.4:8897") })
+	if w.Code != http.StatusOK {
+		t.Errorf("the assistant's own page could not pair (%d %s)", w.Code, w.Body)
+	}
+}
+
+// The door's own server, with a real connection: one that sends the
+// beginning of a claim and then nothing is not left open when the door
+// shuts.
+func TestAConnectionHeldOpenDoesNotOutliveTheDoor(t *testing.T) {
+	was, grace := listenForDoor, doorGrace
+
+	var at net.Listener
+
+	listenForDoor = func(string, *tls.Certificate) (net.Listener, error) {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		at = l
+
+		return l, err
+	}
+	doorGrace = 200 * time.Millisecond
+
+	t.Cleanup(func() { listenForDoor, doorGrace = was, grace })
+
+	s := plain(t, config.ReachHere)
+	offerFromTheWindow(t, s)
+
+	conn, err := net.Dial("tcp", at.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	// The page is answered through the door's own server.
+	if _, err := conn.Write([]byte("GET /health HTTP/1.1\r\nHost: " + at.Addr().String() + "\r\n\r\n")); err != nil {
+		t.Fatal(err)
+	}
+
+	first := make([]byte, 512)
+
+	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+
+	if n, err := conn.Read(first); err != nil || !strings.HasPrefix(string(first[:n]), "HTTP/1.1 200") {
+		t.Fatalf("the door's server did not answer: %v %q", err, first[:n])
+	}
+
+	// The beginning of a claim, and then silence.
+	conn.Write([]byte("POST /api/pair/claim HTTP/1.1\r\nHost: " + at.Addr().String() +
+		"\r\nContent-Type: application/json\r\nContent-Length: 600\r\n\r\n{\"code\":\""))
+
+	time.Sleep(100 * time.Millisecond)
+
+	s.shutDoor()
+
+	conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+
+	rest := make([]byte, 4096)
+
+	for {
+		_, err := conn.Read(rest)
+		if err == nil {
+			continue
+		}
+
+		var timeout net.Error
+
+		if errors.As(err, &timeout) && timeout.Timeout() {
+			t.Fatal("three seconds after the door shut, the connection held open is still open")
+		}
+
+		break
+	}
+}
+
+// Hidden and shown again at once: the door opens again on the same port,
+// every time.
+func TestTheDoorOpensAgainStraightAfterItShut(t *testing.T) {
+	was := listenForDoor
+
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	addr := free.Addr().String()
+	free.Close()
+
+	listenForDoor = func(string, *tls.Certificate) (net.Listener, error) { return net.Listen("tcp", addr) }
+
+	t.Cleanup(func() { listenForDoor = was })
+
+	s := plain(t, config.ReachHere)
+
+	for round := 0; round < 40; round++ {
+		out := offerFromTheWindow(t, s)
+		if out["door"] != "open" {
+			t.Fatalf("round %d: the door is %v: %v", round, out["door"], out["door_why"])
+		}
+
+		if w := tell(s, "POST", "/api/pair/stop", "127.0.0.1:5555", `{}`, windowKey); w.Code != http.StatusOK {
+			t.Fatalf("round %d: the code was not taken back (%d)", round, w.Code)
+		}
+
+		if state, _ := s.doorState(); state != "shut" {
+			t.Fatalf("round %d: the door is %q after the code was taken back", round, state)
+		}
+	}
+}
+
+// A code asked for while the door of the one before is being shut: when
+// both are done, a code on the screen has an open door.
+func TestANewCodeIsNotLeftBehindAShutDoor(t *testing.T) {
+	doorOnLoopback(t)
+
+	s := plain(t, config.ReachHere)
+
+	for round := 0; round < 400; round++ {
+		offerFromTheWindow(t, s)
+		s.paired.StopOffering()
+
+		done := make(chan struct{})
+
+		go func() {
+			s.settleDoor()
+			close(done)
+		}()
+
+		offerFromTheWindow(t, s)
+		<-done
+
+		code, _, _ := s.paired.Waiting()
+		state, why := s.doorState()
+
+		if code == "" || state != "open" {
+			t.Fatalf("round %d: the code is %q and the door is %q (%s)", round, code, state, why)
+		}
+
+		s.paired.StopOffering()
+		s.settleDoor()
+	}
+}
+
+// Somebody not let in is not told what the person called the assistant.
+func TestAStrangerIsNotToldTheAssistantsName(t *testing.T) {
+	doorOnLoopback(t)
+
+	s := plain(t, config.ReachHere)
+	s.brain.ChangeConfigForThisRun(func(cfg *config.Config) { cfg.Name = "Zvezdelina" })
+
+	offerFromTheWindow(t, s)
+
+	if w := tell(s, "GET", "/", aPhone, "", nil); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Zvezdelina") {
+		t.Errorf("a stranger was told the assistant's name (%d)", w.Code)
+	}
+
+	if w := tell(s, "GET", "/", "127.0.0.1:5555", "", nil); !strings.Contains(w.Body.String(), "Zvezdelina") {
+		t.Error("the window is not told the assistant's name")
+	}
+}
+
+// The addresses, with the connection each belongs to: a real connection
+// before the networks of containers, virtual machines and tunnels on this
+// computer, whatever their numbers.
+func TestTheAddressesNameTheirConnectionAndRealOnesComeFirst(t *testing.T) {
+	was := interfaceNames
+
+	interfaceNames = func() map[string]string {
+		return map[string]string{"192.168.122.1": "virbr0", "192.168.0.29": "wlp2s0", "10.8.0.2": "tun0", "172.20.0.5": "enp3s0", "172.17.0.1": "docker0"}
+	}
+
+	t.Cleanup(func() { interfaceNames = was })
+
+	links := pairLinks([]string{"https://172.17.0.1:1", "https://10.8.0.2:1", "https://192.168.122.1:1", "https://172.20.0.5:1", "https://192.168.0.29:1", "https://192.168.5.5:1"}, "ABC234")
+
+	got := []string{}
+
+	for _, l := range links {
+		got = append(got, strings.TrimPrefix(l.Address, "https://")+" "+l.Via)
+	}
+
+	// 192.168.5.5 has no known connection: ranked by its number alone.
+	want := "192.168.0.29:1 wlp2s0|192.168.5.5:1 |172.20.0.5:1 enp3s0|192.168.122.1:1 virbr0|10.8.0.2:1 tun0|172.17.0.1:1 docker0"
+
+	if strings.Join(got, "|") != want {
+		t.Errorf("the order is\n%s\nwant\n%s", strings.Join(got, "|"), want)
 	}
 }

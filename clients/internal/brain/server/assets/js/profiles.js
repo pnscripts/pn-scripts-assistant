@@ -34,6 +34,9 @@
     // Whether the first run shows every profile.
     let showAll = false;
 
+    // Put off for this sitting because saving did not work (answer).
+    let putOff = false;
+
     // The guide the question is the first step of (firstrun.js), when it
     // is loaded.
     const guide = () => window.pnFirstRun || null;
@@ -132,7 +135,7 @@
         const g = guide();
         const after = !!g && g.open();
 
-        const show = !!state && !failed && (!state.answered || after);
+        const show = !!state && !failed && ((!state.answered && !putOff) || after);
         const was = !box.hidden;
         box.hidden = !show;
         document.body.classList.toggle('first-profiles-open', show);
@@ -216,7 +219,7 @@
         if (!was) box.querySelector('.fp-card')?.focus();
     }
 
-    async function answer(list) {
+    async function answer(list, later) {
         if (busy) return;
 
         const said = el('fp-said');
@@ -227,7 +230,22 @@
             said.hidden = false;
         });
 
-        if (!ok) return;
+        if (!ok) {
+            /*
+             * Saving did not work (a page without the window's key, a
+             * settings file that cannot be written). A choice is kept on
+             * the screen with the reason; "later" chose nothing, so it
+             * lets the person out for this sitting with nothing saved,
+             * and the question comes again the next time.
+             */
+            if (later) {
+                putOff = true;
+                draft = null;
+                drawAll();
+            }
+
+            return;
+        }
 
         draft = null;
         showAll = false;
@@ -472,7 +490,7 @@
             const g = guide();
 
             if (g && g.open()) g.later();
-            else answer([]);
+            else answer([], true);
         });
         el('fp-search')?.addEventListener('input', drawFirst);
         el('fp-all')?.addEventListener('click', () => {

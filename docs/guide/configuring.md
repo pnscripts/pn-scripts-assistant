@@ -48,7 +48,11 @@ While a model is being downloaded, a card says how far it is, in percent.
 A time is shown only when the speed has been measured for a few seconds,
 never guessed. *Pause* stops the download and keeps what has arrived;
 *Continue* carries on from there. *Details* shows the model's name and how
-much has arrived. The card is in Settings too, under the models.
+much has arrived. A model comes in parts that are named one after the
+other, so the percent is of what is known so far; it does not go back, and
+it reads 99 until the model is whole. A download that sends nothing for ten
+minutes is stopped and said to have stopped; *Continue* carries on. *Hide*
+puts away the card of one that stopped. The card is in Settings too, under the models.
 
 ## Connecting a phone
 
@@ -62,7 +66,8 @@ assistant stays on the computer, and so does its memory.
 2. Point the phone's camera at the QR code and open the link. Or type the
    address written beside it into the phone's browser. When the computer
    has several network addresses, choose the one of the network your phone
-   is on; the home network is offered first.
+   is on: each is listed with the name of its connection, and those of
+   containers, virtual machines and tunnels come last.
 3. The phone's browser warns that it does not know this address, because
    the assistant made its own certificate and no authority signed it.
    Compare the fingerprint the browser shows with the one in the window,
@@ -73,14 +78,16 @@ assistant stays on the computer, and so does its memory.
    paired until you press.
 5. On the computer, allow the home network (one button, in the same
    place). Until then the phone is paired but the assistant answers only
-   on the computer, and the phone's page says so.
+   on the computer, and the phone's page says so. Allowing it lets paired
+   devices reach the assistant on every network this computer is
+   connected to, not only the one at home.
 
 What to know about the code and the link:
 
 - The code travels in the part of the link after `#`, which a browser
   keeps to itself: it is not sent to the assistant as part of the address
   and does not appear in its log. The page takes it out of the address bar
-  at once.
+  as soon as it loads.
 - While a code is on the screen, and only then, the assistant listens on
   the network for the pairing page alone. Everything else is refused to a
   device that is not paired. When the code is used, taken back or runs

@@ -47,6 +47,14 @@ type pull struct {
 
 	done, total int64
 
+	// said is the highest percent worked out so far: what is shown does
+	// not go back when Ollama names another part and the whole grows.
+	said int
+
+	// ended is closed when the asking has stopped (finished, paused or
+	// failed); a new one is made each time it begins.
+	ended chan struct{}
+
 	// measured are moments with how much had arrived by then, the last
 	// twenty seconds of them: the speed the time left is worked out from.
 	measured []arrived
@@ -74,6 +82,10 @@ func (p *pull) part(digest string, completed, total int64, at time.Time) {
 
 	p.total = all
 	p.note(done, at)
+
+	if all > 0 {
+		p.said = max(p.said, int(min(done*100/all, 100)))
+	}
 }
 
 // note is how much has arrived by a moment.
@@ -90,14 +102,13 @@ func (p *pull) note(done int64, at time.Time) {
 // nothing.
 func (p *pull) forgetSpeed() { p.measured = nil }
 
-// percent is how much of what Ollama has named so far has arrived.
-func (p *pull) percent() int {
-	if p.total <= 0 {
-		return 0
-	}
-
-	return int(min(p.done*100/p.total, 100))
-}
+/*
+ * percent is how much of what Ollama has named so far has arrived, and
+ * never less than was said before: Ollama names the parts of a model one
+ * after the other, so the whole grows while it comes, and a number that
+ * went from 100 back to 87 would say that something was lost.
+ */
+func (p *pull) percent() int { return p.said }
 
 /*
  * secondsLeft is the time left at the speed measured, and whether there
@@ -145,7 +156,40 @@ func (p *pulls) begin(name string, stop context.CancelFunc) bool {
 	}
 
 	one.coming, one.pausing, one.paused, one.failed, one.stop = true, false, false, false, stop
+	one.ended = make(chan struct{})
 	one.forgetSpeed()
+
+	return true
+}
+
+// landing is closed when a pause that was asked for has stopped the
+// download; nil when no pause is on its way.
+func (p *pulls) landing(name string) <-chan struct{} {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	one := p.byName[name]
+
+	if one == nil || !one.coming || !one.pausing {
+		return nil
+	}
+
+	return one.ended
+}
+
+// forget puts away a download that stopped; false when it is still
+// coming, or there is none.
+func (p *pulls) forget(name string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	one := p.byName[name]
+
+	if one == nil || one.coming {
+		return false
+	}
+
+	delete(p.byName, name)
 
 	return true
 }
@@ -168,6 +212,11 @@ func (p *pulls) end(name string, failed bool) (paused bool) {
 
 	one.coming, one.pausing, one.stop = false, false, nil
 	one.forgetSpeed()
+
+	if one.ended != nil {
+		close(one.ended)
+		one.ended = nil
+	}
 
 	switch {
 	case paused:
@@ -207,6 +256,17 @@ func (p *pulls) part(name string, u models.PullUpdate) {
 	}
 }
 
+// coming is whether a download is still being asked for, a pause that
+// has not landed included.
+func (p *pulls) coming(name string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	one := p.byName[name]
+
+	return one != nil && one.coming
+}
+
 // state is what the Settings screen says of a model that is not here yet:
 // coming, or the last download did not finish. A pause is neither.
 func (p *pulls) state(name string) (coming, failed bool) {
@@ -242,9 +302,22 @@ func (p *pulls) list(now time.Time) []PullNow {
 	out := make([]PullNow, 0, len(p.byName))
 
 	for name, one := range p.byName {
+		// One of which nothing arrived and that stopped by itself never
+		// began (a name Ollama does not know): there is nothing to
+		// continue, and the list of models says that it did not work.
+		if one.failed && one.total == 0 {
+			continue
+		}
+
 		row := PullNow{
 			Name: name, Percent: one.percent(), Done: one.done, Total: one.total,
 			Paused: one.paused || one.pausing, Failed: one.failed,
+		}
+
+		// Whole is what Ollama says when it is done, and then the download
+		// is no longer here. Until then another part may follow.
+		if one.coming {
+			row.Percent = min(row.Percent, 99)
 		}
 
 		if left, known := one.secondsLeft(now); known && one.coming && !one.pausing {
@@ -284,11 +357,33 @@ func (s *Server) handleModelPull(w http.ResponseWriter, r *http.Request) {
 	ctx, stop := context.WithCancel(context.Background())
 
 	if !s.pulls.begin(body.Name, stop) {
-		stop()
+		/*
+		 * "Continue" pressed while the pause before it is still landing:
+		 * answering "started" would start nothing and leave it paused.
+		 * The pause is waited for, and then it begins again.
+		 */
+		landing := s.pulls.landing(body.Name)
 
-		ok(w, map[string]any{"started": body.Name})
+		if landing == nil {
+			stop()
 
-		return
+			ok(w, map[string]any{"started": body.Name})
+
+			return
+		}
+
+		select {
+		case <-landing:
+		case <-time.After(pauseLandsWithin):
+		}
+
+		if !s.pulls.begin(body.Name, stop) {
+			stop()
+
+			fail(w, http.StatusConflict, body.Name+" is still stopping. Press again in a moment.")
+
+			return
+		}
 	}
 
 	go func() {
@@ -317,6 +412,31 @@ func (s *Server) handleModelPull(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	ok(w, map[string]any{"started": body.Name})
+}
+
+// pauseLandsWithin is how long "continue" waits for a pause to land.
+const pauseLandsWithin = 5 * time.Second
+
+// handleModelPullForget puts away the card of a download that stopped.
+// What has arrived stays with Ollama: asked for again, it carries on.
+func (s *Server) handleModelPullForget(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&body); err != nil || body.Name == "" {
+		fail(w, http.StatusBadRequest, "Which model?")
+
+		return
+	}
+
+	if !s.pulls.forget(body.Name) {
+		fail(w, http.StatusBadRequest, body.Name+" is being downloaded, or was not.")
+
+		return
+	}
+
+	ok(w, map[string]any{"forgotten": body.Name})
 }
 
 // handleModelPullPause stops a download until it is asked for again.

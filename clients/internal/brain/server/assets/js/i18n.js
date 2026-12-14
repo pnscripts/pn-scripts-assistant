@@ -1672,7 +1672,7 @@
         'first.step2': ['FIRST TASK', 'ПЪРВА ЗАДАЧА'],
         'first.step3': ['PHONE, IF YOU LIKE', 'ТЕЛЕФОН, ПО ЖЕЛАНИЕ'],
         'first.cards': ['Profiles', 'Профили'],
-        'first.none': ['No profile matches that.', 'Няма профил с такова име.'],
+        'first.none': ['No profile matches that.', 'Няма профил, който да отговаря на това.'],
         'first.searchLabel': ['Search the profiles', 'Търсене в профилите'],
         'first.search': ['Search a profile, for example "car"', 'Търсете профил, например „кола“'],
         'first.all': ['Show all {n} profiles', 'Покажи всички {n} профила'],
@@ -1767,13 +1767,13 @@
             'Насочете камерата на телефона към картинката и отворете връзката, която тя показва. Телефонът трябва да е в същата мрежа като този компютър, например същата Wi-Fi мрежа.',
         ],
         'pairq.code': ['code {code}', 'код {code}'],
-        'pairq.leftMany': ['works for {n} more minutes', 'важи още {n} минути'],
-        'pairq.leftOne': ['works for 1 more minute', 'важи още 1 минута'],
+        'pairq.leftMany': ['works for about {n} more minutes', 'важи още около {n} минути'],
+        'pairq.leftOne': ['works for about 1 more minute', 'важи още около 1 минута'],
         'pairq.leftUnder': ['works for under a minute more', 'важи още под минута'],
         'pairq.orType': ['Or open {address} on the phone and type the code.', 'Или отворете {address} на телефона и въведете кода.'],
         'pairq.which': [
-            'This computer has several addresses. If the phone cannot open the page, choose another:',
-            'Този компютър има няколко адреса. Ако телефонът не отваря страницата, изберете друг:',
+            'This computer has several addresses, each with the name of its connection. Choose the one of the network your phone is in:',
+            'Този компютър има няколко адреса, всеки с името на връзката си. Изберете този на мрежата, в която е телефонът:',
         ],
         'pairq.warns': [
             'The phone\'s browser will warn that nobody has vouched for the connection. That is true: this computer signed it itself. '
@@ -1782,7 +1782,7 @@
                 + 'Проверете дали отпечатъкът, който показва, е този, и продължете:',
         ],
         'pairq.doorShut': [
-            'This computer could not start answering in the network, so a phone cannot open the page: {why}. The code still works at this computer\'s own address.',
+            'This computer could not start answering in the network, so a phone cannot open the page: {why}. The code works only at this computer\'s own address.',
             'Този компютър не успя да започне да отговаря в мрежата и телефонът не може да отвори страницата: {why}. Кодът важи само на адреса на самия компютър.',
         ],
         'pairq.noNetwork': [
@@ -1817,6 +1817,7 @@
         'pairp.connectedTo': ['Connected to the computer "{computer}"', 'Свързан с компютъра „{computer}“'],
         'pairp.connected': ['Connected to the computer', 'Свързан с компютъра'],
         'pairp.connectedSub': ['In the home network, over an encrypted connection.', 'В домашната мрежа, по шифрована връзка.'],
+        'pairp.connectedSubPlain': ['Through the computer\'s own address.', 'През собствения адрес на компютъра.'],
         'pairp.done': ['✓ Done', '✓ Готово'],
         'pairp.leftName': ['One step is left, on the computer', 'Остава една стъпка, на компютъра'],
         'pairp.leftSub': [
@@ -1868,6 +1869,11 @@
         'dl.pause': ['Pause', 'Пауза'],
         'dl.continue': ['Continue', 'Продължи'],
         'dl.details': ['Details', 'Подробности'],
+        'dl.hide': ['Hide', 'Скрий'],
+        'dl.whyHide': [
+            '"Hide" puts this card away; a download asked for later carries on from what has arrived.',
+            '„Скрий“ прибира тази карта; изтегляне, поискано по-късно, продължава от пристигналото дотук.',
+        ],
         'dl.model': ['Model: {name}.', 'Модел: {name}.'],
         'dl.bytes': ['{done} of {total} have arrived.', 'Пристигнали са {done} от {total}.'],
         'dl.noSize': ['Its size is not known yet.', 'Размерът още не е известен.'],
