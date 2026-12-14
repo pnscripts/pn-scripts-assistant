@@ -9,13 +9,16 @@
 package paths
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/finder"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -126,6 +129,10 @@ type Root struct {
 	 * a thousand memories is not something to do to somebody without asking.
 	 */
 	MovedFrom string `json:"-"`
+
+	// Chosen says how the brain was found when the note of where it was
+	// could not be believed (finder.Decision.Why); empty when it could.
+	Chosen string `json:"-"`
 }
 
 // DatabasePath is where the SQLite file lives inside a root.
@@ -286,35 +293,177 @@ func Find() (Root, error) {
 	}
 
 	/*
-	 * What was chosen beats what is nearest.
+	 * What was chosen beats what is nearest, when it can be believed.
 	 *
 	 * The search looks in the home folder before any drive, so on a machine
 	 * that had ever run this before, picking a drive in setup did nothing at
 	 * all: the folder was created there and then never looked at again,
 	 * because the home one kept being found first. Two brains, and the one
 	 * somebody explicitly asked for was the one silently ignored.
+	 *
+	 * Believed only when the place it names is a brain, the brain it names,
+	 * and not a copy, not in the trash and not in a temporary folder: on
+	 * 08.12.2026 a test run wrote down a folder under /tmp as the place of
+	 * a real brain, and the program opened whatever was there from then on.
+	 * One more stat than before, and nothing else, when it can.
 	 */
-	if chosen, ok := LastKnown(); ok {
-		if r, err := read(chosen); err == nil {
-			r.Path = chosen
+	note, trouble := readNote()
 
+	if note != nil {
+		if r, ok := believed(*note); ok {
 			return r, nil
 		}
 	}
 
-	for _, dir := range SearchPaths() {
-		// A data root is either the directory itself or one of the named
-		// folders inside it, because a drive holds other things too.
-		candidates := append([]string{dir}, DataFolderIn(dir)...)
+	return recoverRoot(note, trouble)
+}
 
-		for _, candidate := range candidates {
-			if _, err := os.Stat(filepath.Join(candidate, Marker)); err == nil {
-				return read(candidate)
+// believed reads the brain the note names, when it can be believed.
+func believed(note finder.Pointer) (Root, bool) {
+	if finder.Temporary(note.Path) || finder.InTrash(note.Path) {
+		return Root{}, false
+	}
+
+	if _, err := os.Stat(filepath.Join(note.Path, finder.CopyMarker)); err == nil {
+		return Root{}, false
+	}
+
+	r, err := read(note.Path)
+	if err != nil || (note.ID != "" && r.ID != note.ID) {
+		return Root{}, false
+	}
+
+	return r, true
+}
+
+/*
+ * recoverRoot looks for the brain when the note cannot be believed: in the
+ * places a brain is kept (finder.Quick, a few seconds at most), in what
+ * this computer found before (the index) and in the search paths, and
+ * lets finder.Decide choose (its rules are written there). Nothing is
+ * written into anything found.
+ */
+func recoverRoot(note *finder.Pointer, trouble string) (Root, error) {
+	found := Look(context.Background())
+
+	// The brain the note names is looked at too, wherever it is: a
+	// temporary folder is not walked, but what the note names is listed.
+	if note != nil {
+		listed := false
+
+		for _, b := range found {
+			listed = listed || filepath.Clean(b.Path) == filepath.Clean(note.Path)
+		}
+
+		if !listed {
+			if _, err := os.Stat(filepath.Join(note.Path, finder.Marker)); err == nil {
+				found = append(found, finder.Inspect(note.Path, KeyFor))
 			}
 		}
 	}
 
+	ix := finder.LoadIndex()
+
+	d := finder.Decide(finder.Situation{Pointer: note, PointerTrouble: trouble, Opened: ix.Opened, Found: found})
+
+	switch {
+	case d.Open != "":
+		r, err := read(d.Open)
+		if err != nil {
+			return Root{}, err
+		}
+
+		if d.MovedFrom != "" {
+			r.MovedFrom = d.MovedFrom
+		}
+
+		r.Chosen = d.Why
+
+		return r, nil
+
+	case d.Away != "":
+		return Root{}, &AwayError{Path: d.Away}
+
+	case len(d.Ask) > 0:
+		return Root{}, &AskError{Brains: d.Ask, Why: d.Why}
+	}
+
 	return Root{}, ErrNotFound
+}
+
+/*
+ * Look finds every brain in the places a brain is kept: what finder.Quick
+ * reaches, the search paths (and the data folders in them), and every
+ * brain the index knows of that is still there. Each read without being
+ * changed; each folder once.
+ */
+func Look(ctx context.Context) []finder.Brain {
+	var start []finder.Pending
+
+	for _, dir := range SearchPaths() {
+		start = append(start, finder.Pending{Path: dir})
+	}
+
+	start = append(start, finder.Places()...)
+
+	look := finder.Look(ctx, start, finder.Limits{Depth: finder.QuickDepth, Most: finder.QuickMost,
+		Until: time.Now().Add(finder.QuickTime)}, KeyFor)
+
+	seen := map[string]bool{}
+
+	var out []finder.Brain
+
+	for _, b := range look.Brains {
+		if !seen[filepath.Clean(b.Path)] {
+			seen[filepath.Clean(b.Path)] = true
+			out = append(out, b)
+		}
+	}
+
+	for _, b := range finder.LoadIndex().Brains {
+		p := filepath.Clean(b.Path)
+		if seen[p] {
+			continue
+		}
+
+		if _, err := os.Stat(filepath.Join(p, finder.Marker)); err != nil {
+			if _, err := os.Stat(filepath.Join(p, finder.CopyMarker)); err != nil {
+				continue
+			}
+		}
+
+		seen[p] = true
+		out = append(out, finder.Inspect(p, KeyFor))
+	}
+
+	return out
+}
+
+/*
+ * KeyFor finds a brain's key on this computer, for reading what it means
+ * (finder.Brain.Meaning); nil until the program sets it (cmd: the
+ * keyring), and nil in a test unless the test sets it.
+ */
+var KeyFor finder.Keys
+
+/*
+ * AskError says there is more than one brain that could be the one, or
+ * one that may be opened only when somebody says so (in a temporary
+ * folder, the trash, a copy). Nothing was opened and nothing made: the
+ * window lists them and the person chooses, or starts a new brain.
+ */
+type AskError struct {
+	Brains []finder.Brain
+	Why    string
+}
+
+func (e *AskError) Error() string {
+	var places []string
+	for _, b := range e.Brains {
+		places = append(places, b.Path)
+	}
+
+	return "which brain to open is for you to say (" + e.Why + "): " + strings.Join(places, ", ")
 }
 
 // ErrNotFound means no data root exists yet; the caller decides whether to
@@ -440,10 +589,11 @@ func FindOrCreate() (Root, error) {
 		return r, err
 	}
 
-	if away, ok := LastKnown(); ok {
-		return Root{}, &AwayError{Path: away}
-	}
-
+	/*
+	 * Find said there is no brain anywhere and none this computer used is
+	 * missing (finder.Decide: a brain whose note is not temporary and is
+	 * found nowhere is away, and Find said so). A new brain may be made.
+	 */
 	if _, err := account.Home(); err != nil {
 		return Root{}, err
 	}
@@ -525,9 +675,19 @@ func Remember(r Root) {
 		return
 	}
 
-	if os.WriteFile(path, body, 0o600) != nil {
+	// Kept before it is replaced, so a change made by itself can be
+	// undone (Undo, `pn-scripts-assistant where --undo`).
+	if old, err := os.ReadFile(path); err == nil && string(old) != string(body) {
+		keepNote(old, "replaced by "+r.Path)
+	}
+
+	if finder.WriteFileAtomic(path, body, 0o600) != nil {
 		return
 	}
+
+	_ = finder.UpdateIndex(func(ix *finder.Index) {
+		ix.NoteOpened(finder.Opened{ID: r.ID, Path: r.Path, At: time.Now()})
+	})
 
 	// Written under the new name, so the old copy is only a way to disagree
 	// with it later. Its folder goes too, when that leaves it empty.
@@ -552,9 +712,20 @@ func LastKnown() (string, bool) {
 // from the path alone — the same brain arriving at a new mount point, and a
 // different brain being opened deliberately.
 func lastKnown() (path, id string, ok bool) {
+	note, _ := readNote()
+	if note == nil {
+		return "", "", false
+	}
+
+	return note.Path, note.ID, true
+}
+
+// readNote reads the note of where the brain was (or the one from before
+// the rename), and why it could not when it could not.
+func readNote() (*finder.Pointer, string) {
 	file, err := pointerFile()
 	if err != nil {
-		return "", "", false
+		return nil, err.Error()
 	}
 
 	raw, err := os.ReadFile(file)
@@ -562,24 +733,20 @@ func lastKnown() (path, id string, ok bool) {
 		// Not written under the new name yet: the one from before the rename.
 		legacy, lerr := legacyPointerFile()
 		if lerr != nil {
-			return "", "", false
+			return nil, ""
 		}
 
 		if raw, err = os.ReadFile(legacy); err != nil {
-			return "", "", false
+			return nil, ""
 		}
 	}
 
-	var noted struct {
-		Path string `json:"path"`
-		ID   string `json:"id"`
+	note, err := finder.ParsePointer(raw)
+	if err != nil {
+		return nil, err.Error()
 	}
 
-	if err := json.Unmarshal(raw, &noted); err != nil || noted.Path == "" {
-		return "", "", false
-	}
-
-	return noted.Path, noted.ID, true
+	return &note, ""
 }
 
 /*

@@ -1,43 +1,81 @@
 /*
- * Package away is the window shown when the brain is somewhere unreachable.
+ * Package away is the window shown when the brain cannot be opened by
+ * itself: it is somewhere unreachable, or there is more than one brain
+ * that could be the one and choosing would be a guess.
  *
- * Its own tiny server for the same reason setup has one: this appears when the
- * brain cannot be opened, so the brain cannot be the thing that explains it.
- * Small on purpose — it says where everything is, offers to wait or to begin
- * again, and does nothing else.
+ * Its own tiny server for the same reason setup has one: this appears when
+ * the brain cannot be opened, so the brain cannot be the thing that
+ * explains it. Small on purpose: it says where everything is, offers to
+ * wait, to choose one of the brains found, or to begin again, and does
+ * nothing else. In English or Bulgarian, by the language of the session.
  */
 package away
 
 import (
+	"encoding/json"
 	"fmt"
 	"html"
 	"net"
 	"net/http"
+	"os"
+	"strings"
 	"sync"
+
+	"pn-scripts-assistant/internal/brain/finder"
 )
 
 type Server struct {
 	listener net.Listener
 	path     string
+	brains   []finder.Brain
+	why      string
+	bg       bool
 
-	mu    sync.Mutex
-	fresh bool
+	mu     sync.Mutex
+	fresh  bool
+	chosen string
 }
 
+// New is the window for a brain that is away.
 func New(path string) (*Server, error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
 	}
 
-	return &Server{listener: l, path: path}, nil
+	return &Server{listener: l, path: path, bg: Bulgarian()}, nil
+}
+
+/*
+ * NewAsk is the window for brains to choose between: each with what a
+ * person recognises it by (the assistant's name, its person, where it is,
+ * how much is in it, when it last changed), and a way to begin a new one.
+ */
+func NewAsk(brains []finder.Brain, why string) (*Server, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+
+	return &Server{listener: l, brains: brains, why: why, bg: Bulgarian()}, nil
+}
+
+// Bulgarian reports whether the session's language is Bulgarian.
+func Bulgarian() bool {
+	for _, l := range []string{os.Getenv("LC_ALL"), os.Getenv("LC_MESSAGES"), os.Getenv("LANG")} {
+		if l != "" {
+			return strings.HasPrefix(strings.ToLower(l), "bg")
+		}
+	}
+
+	return false
 }
 
 func (s *Server) URL() string { return "http://" + s.listener.Addr().String() }
 
 // StartAgain reports whether the person chose to stop waiting for the old
-// place. False when they closed the window, which means they are going to plug
-// the drive in — the safe reading of doing nothing.
+// place, or to begin a new brain rather than choose one of those listed.
+// False when they closed the window: the safe reading of doing nothing.
 func (s *Server) StartAgain() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -45,76 +83,225 @@ func (s *Server) StartAgain() bool {
 	return s.fresh
 }
 
-func (s *Server) Serve(onDone func()) {
+// Chosen is the folder of the brain the person chose, or empty.
+func (s *Server) Chosen() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.chosen
+}
+
+// Handler is the window's pages, for Serve and for tests.
+func (s *Server) Handler(onDone func()) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, page, html.EscapeString(s.path))
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'")
+		fmt.Fprint(w, s.page())
 	})
 
 	mux.HandleFunc("/start-again", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "post", http.StatusMethodNotAllowed)
+
+			return
+		}
+
 		s.mu.Lock()
 		s.fresh = true
+		s.chosen = ""
 		s.mu.Unlock()
-
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"ok":true}`)
-
 		go onDone()
 	})
 
-	// Closing the window is the other answer, and needs no endpoint.
-	_ = http.Serve(s.listener, mux)
+	// Only a brain from the list can be chosen, by its place in it.
+	mux.HandleFunc("/choose", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Index *int `json:"index"`
+		}
+
+		if r.Method != http.MethodPost || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&body) != nil ||
+			body.Index == nil || *body.Index < 0 || *body.Index >= len(s.brains) {
+			http.Error(w, "not one of the brains listed", http.StatusBadRequest)
+
+			return
+		}
+
+		s.mu.Lock()
+		s.chosen = s.brains[*body.Index].Path
+		s.fresh = false
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"ok":true}`)
+		go onDone()
+	})
+
+	return mux
 }
 
-const page = `<!doctype html>
-<meta charset="utf-8">
-<title>PN Scripts Assistant</title>
-<style>
+func (s *Server) Serve(onDone func()) {
+	// Closing the window is the other answer, and needs no endpoint.
+	_ = http.Serve(s.listener, s.Handler(onDone))
+}
+
+// say is a line in the session's language.
+func (s *Server) say(en, bg string) string {
+	if s.bg {
+		return bg
+	}
+
+	return en
+}
+
+func (s *Server) page() string {
+	var b strings.Builder
+
+	lang := "en"
+	if s.bg {
+		lang = "bg"
+	}
+
+	fmt.Fprintf(&b, "<!doctype html>\n<html lang=%q><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>PN Scripts Assistant</title>\n%s", lang, style)
+
+	if len(s.brains) == 0 {
+		b.WriteString(s.awayBody())
+	} else {
+		b.WriteString(s.askBody())
+	}
+
+	b.WriteString(script)
+
+	return b.String()
+}
+
+func (s *Server) awayBody() string {
+	return "<h1>" + s.say("PN Scripts Assistant cannot reach what it knows", "PN Scripts Assistant не може да стигне до това, което знае") + "</h1>\n" +
+		"<p>" + s.say("Everything it has learned is kept here:", "Всичко научено се пази тук:") + "</p>\n" +
+		"<div class=\"where\">" + html.EscapeString(s.path) + "</div>\n" +
+		"<p><strong>" + s.say("If that is a drive, plug it in and start PN Scripts Assistant again.",
+		"Ако това е външен диск, включете го и стартирайте PN Scripts Assistant отново.") + "</strong> " +
+		s.say("Nothing is lost. It is found by being there, not by being remembered.",
+			"Нищо не е изгубено. Намира се, щом е там, а не защото е запомнено.") + "</p>\n" +
+		"<p class=\"dim\">" + s.say("PN Scripts Assistant will not make a new brain on its own while it knows about that one, because a new one would be empty and would look exactly like having forgotten you.",
+		"PN Scripts Assistant няма сам да направи нов мозък, докато знае за този, защото новият би бил празен и би изглеждал точно като да ви е забравил.") + "</p>\n" +
+		"<div class=\"row\">\n  <button id=\"again\" data-post=\"/start-again\">" +
+		s.say("That place is gone, begin again", "Мястото го няма, започни отначало") + "</button>\n  <span class=\"dim\">" +
+		s.say("or close this window and plug the drive in", "или затворете прозореца и включете диска") + "</span>\n</div>\n" +
+		"<p class=\"said\" id=\"said\" hidden>" + s.say("PN Scripts Assistant will stop waiting for it. Start the program again to make a new, empty brain. Nothing at the old place is deleted.",
+		"PN Scripts Assistant спира да го чака. Стартирайте програмата отново, за да направи нов, празен мозък. Нищо на старото място не се изтрива.") + "</p>\n"
+}
+
+func (s *Server) askBody() string {
+	var b strings.Builder
+
+	b.WriteString("<h1>" + s.say("Which brain is yours?", "Кой мозък е вашият?") + "</h1>\n")
+	b.WriteString("<p>" + s.say("PN Scripts Assistant found more than one place that could hold what it knows, or one it opens only when you say so. Nothing has been opened, changed or made.",
+		"PN Scripts Assistant намери повече от едно място, в което може да е това, което знае, или място, което отваря само ако кажете. Нищо не е отворено, променено или създадено.") + "</p>\n")
+	b.WriteString("<ul class=\"brains\">\n")
+
+	for i, br := range s.brains {
+		title := br.Name
+		if title == "" {
+			title = s.say("A brain", "Мозък")
+		}
+
+		if br.Owner != "" {
+			title += s.say(", for ", ", на ") + br.Owner
+		}
+
+		var notes []string
+
+		if br.Temporary {
+			notes = append(notes, s.say("in a temporary folder, probably a test", "във временна папка, вероятно тест"))
+		}
+
+		if br.Trash {
+			notes = append(notes, s.say("in the trash", "в кошчето"))
+		}
+
+		if br.Copy {
+			notes = append(notes, s.say("a copy, not the brain itself", "копие, а не самият мозък"))
+		}
+
+		if br.Backup {
+			notes = append(notes, s.say("in a folder named as a backup", "в папка с име на резервно копие"))
+		}
+
+		if br.Trouble != "" {
+			notes = append(notes, s.say("could not be read fully", "не можа да бъде прочетен изцяло"))
+		}
+
+		fmt.Fprintf(&b, "<li><div class=\"name\">%s</div><div class=\"where\">%s</div><div class=\"dim\">%s</div>",
+			html.EscapeString(title), html.EscapeString(br.Path), html.EscapeString(s.counts(br)))
+
+		if len(notes) > 0 {
+			fmt.Fprintf(&b, "<div class=\"note\">%s</div>", html.EscapeString(strings.Join(notes, "; ")))
+		}
+
+		fmt.Fprintf(&b, "<button data-choose=\"%d\">%s</button></li>\n", i, s.say("Open this one", "Отвори този"))
+	}
+
+	b.WriteString("</ul>\n<div class=\"row\">\n  <button id=\"again\" data-post=\"/start-again\">" +
+		s.say("None of these, begin a new brain", "Никой от тях, започни нов мозък") + "</button>\n</div>\n")
+	b.WriteString("<p class=\"said\" id=\"said\" hidden>" + s.say("Noted. PN Scripts Assistant opens it now. Nothing listed here is changed or deleted.",
+		"Записано. PN Scripts Assistant го отваря сега. Нищо от изброеното не се променя и не се изтрива.") + "</p>\n")
+
+	return b.String()
+}
+
+// counts says how much is in a brain and when it last changed.
+func (s *Server) counts(br finder.Brain) string {
+	when := s.say("never changed", "непроменян")
+	if !br.LastChange.IsZero() {
+		when = s.say("last changed ", "последна промяна ") + br.LastChange.Local().Format("02.01.2006 15:04")
+	}
+
+	id := ""
+	if br.ID != "" {
+		id = " · id " + br.ID
+	}
+
+	return fmt.Sprintf(s.say("%d memories, %d messages, %s%s", "%d спомена, %d съобщения, %s%s"),
+		br.Facts, br.Messages, when, id)
+}
+
+const style = `<style>
 :root{--bg:#070a0f;--raised:#0d1219;--line:#1b2634;--text:#d6dee8;--fg:#eaf1f8;
---dim:#7d8b9c;--faint:#4a5769;--accent:#4dd0e1;--warn:#f0b26b}
+--dim:#7d8b9c;--accent:#4dd0e1;--warn:#f0b26b}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);padding:36px 30px;
+body{margin:0;background:var(--bg);color:var(--text);padding:28px 24px;
 font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 h1{font-size:19px;margin:0 0 6px;color:var(--accent);letter-spacing:.02em}
 p{margin:0 0 14px;font-size:13.5px}
 .where{font-family:ui-monospace,monospace;font-size:12px;color:var(--fg);
 background:var(--raised);border:1px solid var(--line);border-radius:8px;
-padding:11px 13px;margin:0 0 18px;word-break:break-all}
+padding:9px 11px;margin:6px 0;overflow-wrap:anywhere}
 .dim{color:var(--dim);font-size:12.5px}
-button{font:inherit;font-size:13px;font-weight:600;padding:9px 15px;border-radius:8px;
+.note{color:var(--warn);font-size:12.5px}
+.name{font-weight:600;color:var(--fg)}
+ul.brains{list-style:none;padding:0;margin:0 0 8px}
+ul.brains li{border:1px solid var(--line);border-radius:10px;padding:12px;margin:0 0 10px}
+ul.brains li button{margin-top:8px}
+button{font:inherit;font-size:13px;font-weight:600;padding:9px 15px;border-radius:8px;min-height:40px;
 border:1px solid var(--line);background:transparent;color:var(--dim);cursor:pointer}
-button:hover{border-color:var(--accent);color:var(--accent)}
-.row{display:flex;gap:10px;margin-top:22px;align-items:center;flex-wrap:wrap}
+button:hover,button:focus-visible{border-color:var(--accent);color:var(--accent)}
+.row{display:flex;gap:10px;margin-top:18px;align-items:center;flex-wrap:wrap}
 .said{color:var(--warn);font-size:12.5px;margin-top:16px}
+[hidden]{display:none}
 </style>
+`
 
-<h1>PN Scripts Assistant cannot reach what it knows</h1>
-
-<p>Everything it has learned is kept here:</p>
-<div class="where">%s</div>
-
-<p><strong>If that is a drive, plug it in and start PN Scripts Assistant again.</strong>
-Nothing is lost. It is found by being there, not by being remembered.</p>
-
-<p class="dim">PN Scripts Assistant will not make a new brain on its own while it knows about
-that one, because a new one would be empty and would look exactly like having
-forgotten you.</p>
-
-<div class="row">
-  <button id="again">That place is gone, begin again</button>
-  <span class="dim">or close this window and plug the drive in</span>
-</div>
-
-<p class="said" id="said" hidden>PN Scripts Assistant will stop waiting for it. Start the
-program again to make a new, empty brain. Nothing at the old place is deleted.</p>
-
-<script>
-document.getElementById("again").onclick = async () => {
-  await fetch("/start-again", {method: "POST"});
-  document.getElementById("again").disabled = true;
+const script = `<script>
+async function post(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  if (!r.ok) return;
+  document.querySelectorAll("button").forEach(b => b.disabled = true);
   document.getElementById("said").hidden = false;
-};
+}
+document.querySelectorAll("[data-post]").forEach(b => b.onclick = () => post(b.dataset.post));
+document.querySelectorAll("[data-choose]").forEach(b => b.onclick = () => post("/choose", {index: Number(b.dataset.choose)}));
 </script>
 `

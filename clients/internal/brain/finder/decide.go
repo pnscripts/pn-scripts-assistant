@@ -1,0 +1,308 @@
+package finder
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+)
+
+// Situation is everything a start knows when it has to choose a brain.
+type Situation struct {
+	// Pointer is the note of where the brain was; nil when there is none
+	// or it could not be read (PointerTrouble says why).
+	Pointer        *Pointer
+	PointerTrouble string
+
+	// Opened is what this computer opened before, newest first (Index).
+	Opened []Opened
+
+	// Found is every brain found now, inspected.
+	Found []Brain
+}
+
+// Decision is which brain to open, or why none.
+type Decision struct {
+	// Open is the folder of the brain to open; empty when none is.
+	Open string
+	ID   string
+
+	// Why says in a few words how it was chosen, for the log and the
+	// record ("the note", "the same brain, moved", "the only brain with
+	// anything in it").
+	Why string
+
+	// MovedFrom is where the note said the same brain was, when it was
+	// found somewhere else.
+	MovedFrom string
+
+	// Repoint is true when the note must be written again (the choice is
+	// not what it says).
+	Repoint bool
+
+	// Away is the place of a brain on a drive that is not plugged in:
+	// nothing is opened and nothing is made while it is away.
+	Away string
+
+	// Ask is the brains a person has to choose between, when choosing
+	// would be a guess.
+	Ask []Brain
+
+	// New is true when there is no brain anywhere and none was ever
+	// opened that is not accounted for: a new one may be made.
+	New bool
+}
+
+/*
+ * Decide chooses the brain to open. The rules, in order:
+ *
+ *  1. The note names a brain that is there, is the brain the note says
+ *     (same id), is not a copy, not in the trash and not in a temporary
+ *     folder: that one.
+ *  2. The brain the note names (by id), or failing a note that can be
+ *     believed the brain this computer opened last, found somewhere else: that one, moved. Of two
+ *     folders holding it, one whose name says backup is never taken for
+ *     the brain; of two that hold the same thing, the newer; of two that
+ *     have grown apart, neither: asked.
+ *  3. The note names a place on a drive that is not plugged in: away.
+ *     Nothing is opened and nothing made while it is (the window says
+ *     so, and lists the other brains found).
+ *  4. Of the ordinary brains with something in them: one brain (copies of
+ *     it counted once) is opened, unless this computer used another brain
+ *     that is now nowhere; two different brains are asked about, because
+ *     opening one would be a guess about whose they are.
+ *  5. A brain with something in it that is not ordinary (a temporary
+ *     folder, the trash, a copy): asked, never opened by itself, and
+ *     never a new brain made over it unasked.
+ *  6. The note names a place that is not temporary and its brain is
+ *     nowhere: away, as in 3 (the person says whether it is gone).
+ *  7. Only empty brains: the first in the order they were found (the home
+ *     folder before drives).
+ *  8. Nothing: a new brain may be made.
+ */
+func Decide(s Situation) Decision {
+	byPath := map[string]Brain{}
+	for _, b := range s.Found {
+		byPath[filepath.Clean(b.Path)] = b
+	}
+
+	// 1. The note, when it can be believed.
+	if p := s.Pointer; p != nil {
+		if b, ok := byPath[filepath.Clean(p.Path)]; ok && b.Ordinary() && (p.ID == "" || p.ID == b.ID) {
+			return Decision{Open: b.Path, ID: b.ID, Why: "the note"}
+		}
+	}
+
+	// 2. The same brain, wherever it went.
+	want, wasAt := "", ""
+	if p := s.Pointer; p != nil && p.ID != "" && !Temporary(p.Path) {
+		want, wasAt = p.ID, p.Path
+	} else {
+		for _, o := range s.Opened {
+			if o.ID != "" && !Temporary(o.Path) {
+				want, wasAt = o.ID, o.Path
+
+				break
+			}
+		}
+	}
+
+	if want != "" {
+		var same []Brain
+
+		for _, b := range s.Found {
+			if b.ID == want && b.Ordinary() {
+				same = append(same, b)
+			}
+		}
+
+		if d, ok := oneOf(same); ok {
+			d.Why = "the same brain, moved"
+			if wasAt != "" && filepath.Clean(wasAt) != filepath.Clean(d.Open) {
+				d.MovedFrom = wasAt
+			}
+
+			d.Repoint = true
+
+			return d
+		} else if len(same) > 1 {
+			return Decision{Ask: same, Why: "the same brain in two places that have grown apart"}
+		}
+	}
+
+	// 3. A drive that is not plugged in.
+	if p := s.Pointer; p != nil && !Temporary(p.Path) && OnADriveThatIsAway(p.Path) {
+		return Decision{Away: p.Path, Why: "its drive is not plugged in"}
+	}
+
+	// 4. Ordinary brains with something in them.
+	var full, strange []Brain
+
+	for _, b := range s.Found {
+		switch {
+		case b.Ordinary() && !b.Empty():
+			full = append(full, b)
+		case !b.Ordinary() && !b.Empty():
+			strange = append(strange, b)
+		}
+	}
+
+	ids := map[string][]Brain{}
+	for _, b := range full {
+		ids[b.ID] = append(ids[b.ID], b)
+	}
+
+	switch len(ids) {
+	case 1:
+		for id, same := range ids {
+			// The brain this computer knew is nowhere, and this one is
+			// another: whose it is, is for a person to say.
+			if want != "" && id != want {
+				return Decision{Ask: append(sortedByChange(full), sortedByChange(strange)...),
+					Why: "the brain this computer used is not found, and another is"}
+			}
+
+			if d, ok := oneOf(same); ok {
+				d.Why = "the only brain with anything in it"
+				d.Repoint = true
+
+				return d
+			}
+
+			return Decision{Ask: same, Why: "the same brain in two places that have grown apart"}
+		}
+
+	default:
+		if len(ids) > 1 {
+			return Decision{Ask: append(sortedByChange(full), sortedByChange(strange)...), Why: "more than one brain"}
+		}
+	}
+
+	// 5. Something only in a place a brain is not kept.
+	if len(strange) > 0 {
+		return Decision{Ask: sortedByChange(strange), Why: "a brain only in a temporary folder, the trash or a copy"}
+	}
+
+	/*
+	 * 6. The note names a place that is not temporary, and the brain it
+	 *    names is nowhere: it is away (gone or on a drive this computer
+	 *    does not know as one). Nothing is opened over it and nothing
+	 *    made: the window says where it was, and the person says whether
+	 *    it is gone for good.
+	 */
+	if p := s.Pointer; p != nil && !Temporary(p.Path) {
+		if b, ok := byPath[filepath.Clean(p.Path)]; !ok || (p.ID != "" && b.ID != p.ID) {
+			return Decision{Away: p.Path, Why: "the brain the note names is nowhere"}
+		}
+	}
+
+	// 7. Empty brains.
+	for _, b := range s.Found {
+		if b.Ordinary() {
+			return Decision{Open: b.Path, ID: b.ID, Why: "an empty brain that was there", Repoint: true}
+		}
+	}
+
+	// 8. Nothing at all.
+	return Decision{New: true, Why: "no brain anywhere"}
+}
+
+/*
+ * oneOf picks the brain among folders holding the same one: the only
+ * folder; or, of several, the only one whose name does not say backup;
+ * or, when all hold the same thing (Content), the newest. Not ok when
+ * they hold different things and more than one could be the brain.
+ */
+func oneOf(same []Brain) (Decision, bool) {
+	if len(same) == 0 {
+		return Decision{}, false
+	}
+
+	if len(same) == 1 {
+		return Decision{Open: same[0].Path, ID: same[0].ID}, true
+	}
+
+	var live []Brain
+
+	for _, b := range same {
+		if !b.Backup {
+			live = append(live, b)
+		}
+	}
+
+	if len(live) == 1 {
+		return Decision{Open: live[0].Path, ID: live[0].ID}, true
+	}
+
+	if len(live) == 0 {
+		live = same
+	}
+
+	for _, b := range live[1:] {
+		if b.Content == "" || b.Content != live[0].Content {
+			return Decision{}, false
+		}
+	}
+
+	newest := sortedByChange(live)[0]
+
+	return Decision{Open: newest.Path, ID: newest.ID}, true
+}
+
+func sortedByChange(list []Brain) []Brain {
+	out := append([]Brain{}, list...)
+
+	sort.SliceStable(out, func(i, j int) bool { return out[i].LastChange.After(out[j].LastChange) })
+
+	return out
+}
+
+/*
+ * OnADriveThatIsAway reports whether a path is on a removable drive that
+ * is not there: under a place drives appear (/media, /run/media, /mnt,
+ * /Volumes, a drive letter other than the system's), and the drive's own
+ * folder missing or empty (an unmounted drive often leaves its mount
+ * point behind, empty).
+ */
+func OnADriveThatIsAway(path string) bool {
+	drive, ok := DriveOf(path)
+	if !ok {
+		return false
+	}
+
+	entries, err := os.ReadDir(drive)
+
+	return err != nil || len(entries) == 0
+}
+
+/*
+ * DriveOf is the folder a removable drive is mounted at, for a path on
+ * one: /media/<user>/<label>, /run/media/<user>/<label>, /mnt/<name>,
+ * /Volumes/<name>, or a drive letter.
+ */
+func DriveOf(path string) (string, bool) {
+	path = filepath.Clean(path)
+
+	if runtime.GOOS == "windows" {
+		v := filepath.VolumeName(path)
+		if v == "" || strings.EqualFold(v, os.Getenv("SystemDrive")) {
+			return "", false
+		}
+
+		return v + `\`, true
+	}
+
+	parts := strings.Split(path, "/")
+
+	switch {
+	case len(parts) >= 4 && parts[1] == "media":
+		return "/" + filepath.Join(parts[1:4]...), true
+	case len(parts) >= 5 && parts[1] == "run" && parts[2] == "media":
+		return "/" + filepath.Join(parts[1:5]...), true
+	case len(parts) >= 3 && (parts[1] == "mnt" || parts[1] == "Volumes"):
+		return "/" + filepath.Join(parts[1:3]...), true
+	}
+
+	return "", false
+}

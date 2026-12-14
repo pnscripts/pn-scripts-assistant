@@ -53,6 +53,21 @@ type DB struct {
 	// away (actions.go): their names are sealed, so "no two under one
 	// name" is looked at here and not by the database.
 	actions sync.Mutex
+
+	// scratch is the private folder of a brain opened to look at a copy of
+	// it (OpenToLook), removed on Close; empty otherwise.
+	scratch string
+
+	// looking is true for a brain opened by OpenToLook.
+	looking bool
+
+	// The journal (journal.go): what is said goes there first.
+	jmu             sync.Mutex
+	journal         *Journal
+	journalErr      error
+	provisional     map[int64]*provisional
+	nextProvisional int64
+	notWritten      atomic.Int64
 }
 
 // sql hands over the pool in use at this moment.
@@ -138,6 +153,10 @@ func ours(path string) {
  * work that began before the disk moved.
  */
 func (d *DB) Reopen() error {
+	if d.looking {
+		return ErrOnlyLooking
+	}
+
 	fresh, err := OpenSealed(d.path, d.key)
 	if err != nil {
 		return err
@@ -152,7 +171,15 @@ func (d *DB) Reopen() error {
 	return nil
 }
 
-func (d *DB) Close() error { return d.sql().Close() }
+func (d *DB) Close() error {
+	err := d.sql().Close()
+	removeScratch(d.scratch)
+
+	return err
+}
+
+// OnlyLooking reports whether this brain was opened by OpenToLook.
+func (d *DB) OnlyLooking() bool { return d.looking }
 
 // SQL exposes the handle for the few places that genuinely need it, such as
 // tests that want to assert on raw rows.
@@ -1513,6 +1540,23 @@ var migrations = []string{
 		id    INTEGER PRIMARY KEY CHECK (id = 1),
 		model TEXT NOT NULL
 	);
+	`,
+
+	/*
+	 * 48: the journal's mark on a conversation and a message (journal.go).
+	 *
+	 * Every conversation and message is written to a journal on this
+	 * computer before it is written to the brain, under a random key that
+	 * the row carries too. When the brain's drive comes back after it was
+	 * pulled out, or the program was killed between the two, whatever the
+	 * journal has and the brain does not is written again, once: the key
+	 * says whether it is already there. A random key: nothing personal.
+	 */
+	`
+	ALTER TABLE conversations ADD COLUMN journal_key TEXT;
+	ALTER TABLE messages ADD COLUMN journal_key TEXT;
+	CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_journal ON conversations(journal_key) WHERE journal_key IS NOT NULL;
+	CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_journal ON messages(journal_key) WHERE journal_key IS NOT NULL;
 	`,
 }
 

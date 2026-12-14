@@ -32,6 +32,10 @@ type Message struct {
 
 // NewConversation starts a thread titled from its opening message.
 func (d *DB) NewConversation(title string) (int64, error) {
+	if j := d.theJournal(); j != nil {
+		return d.newConversationJournaled(j, title)
+	}
+
 	now := time.Now().UTC().Format(time.RFC3339)
 
 	res, err := d.sql().Exec(
@@ -133,6 +137,10 @@ func (d *DB) AddMessage(conversationID int64, role, provider, model, content str
 	now := time.Now().UTC().Format(time.RFC3339)
 
 	content = redact.Text(content)
+
+	if j := d.theJournal(); j != nil {
+		return d.addMessageJournaled(j, conversationID, role, provider, model, content)
+	}
 
 	res, err := d.sql().Exec(
 		`INSERT INTO messages (conversation_id, role, provider, model, content, created_at, updated_at)

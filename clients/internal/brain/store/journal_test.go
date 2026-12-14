@@ -1,0 +1,379 @@
+package store
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"syscall"
+	"testing"
+
+	"pn-scripts-assistant/internal/brain/vault"
+)
+
+// journaled opens a sealed brain at dir with a journal beside it (in
+// another folder: the journal is never on the brain's drive).
+func journaled(t *testing.T, dir string, key *vault.Key) (*DB, *Journal) {
+	t.Helper()
+
+	db, err := OpenSealed(filepath.Join(dir, "brain.sqlite"), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	j, err := OpenJournal(filepath.Join(dir+"-journal", "brain.journal"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	db.UseJournal(j)
+
+	t.Cleanup(func() { j.Close(); db.Close() })
+
+	return db, j
+}
+
+// said is every message of the brain as "conversation title: role: text",
+// sorted: what a person would see, read by meaning, not by number.
+func said(t *testing.T, db *DB) []string {
+	t.Helper()
+
+	rows, err := db.SQL().Query(`SELECT c.title, m.role, m.content FROM messages m JOIN conversations c ON c.id = m.conversation_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+
+	var out []string
+
+	for rows.Next() {
+		var title, role, text string
+		if err := rows.Scan(&title, &role, &text); err != nil {
+			t.Fatal(err)
+		}
+
+		out = append(out, title+": "+role+": "+text)
+	}
+
+	sort.Strings(out)
+
+	return out
+}
+
+func mustKey(t *testing.T) *vault.Key {
+	k, err := vault.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return k
+}
+
+func TestEverythingSaidGoesToTheJournalFirstAndIsLetGoOnceKept(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "brain")
+	db, j := journaled(t, dir, mustKey(t))
+
+	conv, err := db.NewConversation("Dentist")
+	if err != nil || conv <= 0 {
+		t.Fatalf("%d %v", conv, err)
+	}
+
+	db.AddMessage(conv, "user", "", "", "When is the dentist?")
+	db.AddMessage(conv, "assistant", "", "", "On Tuesday at 10.")
+
+	entries, _ := j.Entries()
+	if len(entries) != 6 {
+		t.Fatalf("%d journal entries, want 3 and their numbers", len(entries))
+	}
+
+	// The journal holds the text sealed as the brain does.
+	raw, _ := os.ReadFile(j.Path())
+	if strings.Contains(string(raw), "dentist") || strings.Contains(string(raw), "Tuesday") {
+		t.Error("the journal holds the words in the clear")
+	}
+
+	if kept, err := db.Settle(); err != nil || kept != 0 {
+		t.Fatalf("settle: %d kept, %v", kept, err)
+	}
+
+	if entries, _ := j.Entries(); len(entries) != 0 {
+		t.Errorf("after settling, %d entries are kept", len(entries))
+	}
+
+	if got := said(t, db); len(got) != 2 {
+		t.Errorf("the brain holds %q", got)
+	}
+}
+
+var errIO = errors.New("input/output error")
+
+/*
+ * The drive fails every write (it was pulled out): the conversation goes
+ * on, from a conversation begun after it left; when it is back, every
+ * word is in the brain once.
+ */
+func TestAConversationGoesOnWhileTheBrainCannotBeWritten(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "brain")
+	db, j := journaled(t, dir, mustKey(t))
+
+	before, _ := db.NewConversation("Before")
+	db.AddMessage(before, "user", "", "", "Remember the milk.")
+
+	away := true
+	j.Fault(func(step string) error {
+		if away && step == "brain-write" {
+			return errIO
+		}
+
+		return nil
+	})
+
+	if _, err := db.AddMessage(before, "assistant", "", "", "I will."); err != nil {
+		t.Fatalf("a message while the drive is away: %v", err)
+	}
+
+	during, err := db.NewConversation("During")
+	if err != nil || during >= 0 {
+		t.Fatalf("a conversation while the drive is away: %d %v", during, err)
+	}
+
+	for _, m := range []string{"Is the drive back?", "Not yet, I keep everything here."} {
+		if _, err := db.AddMessage(during, "user", "", "", m); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if s := db.Journaled(); s.NotWritten != 1 {
+		t.Errorf("not written: %+v", s)
+	}
+
+	// Back.
+	away = false
+
+	rep, err := db.Replay()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if rep.Conversations != 1 || rep.Messages != 3 {
+		t.Errorf("replayed %+v", rep)
+	}
+
+	// The conversation begun while away has its own number now; a word
+	// said in it after goes to that one.
+	db.AddMessage(during, "assistant", "", "", "It is back.")
+
+	want := []string{
+		"Before: assistant: I will.", "Before: user: Remember the milk.",
+		"During: assistant: It is back.", "During: user: Is the drive back?", "During: user: Not yet, I keep everything here.",
+	}
+
+	if got := said(t, db); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("the brain holds\n%q\nwant\n%q", got, want)
+	}
+
+	// Twice is the same as once.
+	if rep, _ := db.Replay(); rep.Wrote() {
+		t.Errorf("a second replay wrote %+v", rep)
+	}
+
+	if kept, err := db.Settle(); err != nil || kept != 0 {
+		t.Errorf("settle: %d, %v", kept, err)
+	}
+}
+
+/*
+ * The drive pulled out and the database "succeeding" into a file that is
+ * no longer on it (measured on 20.11.2026): the brain that comes back has
+ * none of it, and the journal puts it there once.
+ */
+func TestWritesIntoADriveThatLeftAreNotLost(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "drive", "brain")
+	key := mustKey(t)
+	db, _ := journaled(t, dir, key)
+
+	conv, _ := db.NewConversation("Trip")
+	db.AddMessage(conv, "user", "", "", "Book the train.")
+
+	if _, err := db.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+
+	// The drive as it was when it left: a copy. Then it leaves (the
+	// folder goes; the open file stays open, on nothing).
+	kept := filepath.Join(root, "kept")
+	copyDir(t, dir, kept)
+
+	if err := os.Rename(dir, filepath.Join(root, "gone")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, m := range []string{"And a hotel.", "Done, both."} {
+		if _, err := db.AddMessage(conv, "user", "", "", m); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Back, as it was when it left.
+	os.RemoveAll(filepath.Join(root, "gone"))
+
+	if err := os.Rename(kept, dir); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := db.Reopen(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := said(t, db); len(got) != 1 {
+		t.Fatalf("the test needs the brain back without the words said while it was away: %q", got)
+	}
+
+	if _, err := db.Replay(); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"Trip: user: And a hotel.", "Trip: user: Book the train.", "Trip: user: Done, both."}
+	if got := said(t, db); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("after the drive came back: %q", got)
+	}
+}
+
+// A number taken meanwhile by something else is never written over.
+func TestAReplayNeverWritesOverWhatIsThere(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "brain")
+	db, j := journaled(t, dir, mustKey(t))
+
+	conv, _ := db.NewConversation("A")
+	id, _ := db.AddMessage(conv, "user", "", "", "first")
+
+	// The message is lost from the brain, and its number given to another.
+	db.SQL().Exec(`DELETE FROM messages WHERE id = ?`, id)
+	db.UseJournal(nil)
+	other, _ := db.AddMessage(conv, "user", "", "", "someone else's")
+	db.SQL().Exec(`UPDATE messages SET id = ? WHERE id = ?`, id, other)
+	db.UseJournal(j)
+
+	rep, err := db.Replay()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if rep.Messages != 1 || rep.Renumbered != 1 {
+		t.Errorf("replay %+v", rep)
+	}
+
+	want := []string{"A: user: first", "A: user: someone else's"}
+	if got := said(t, db); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("%q", got)
+	}
+}
+
+// The journal that cannot be written (a full disk, no permission): the
+// brain is still written, and the failure is said.
+func TestAJournalThatCannotBeWrittenStopsNothing(t *testing.T) {
+	for _, fault := range []error{syscall.ENOSPC, syscall.EPERM, syscall.EIO} {
+		dir := filepath.Join(t.TempDir(), "brain")
+		db, j := journaled(t, dir, mustKey(t))
+
+		j.Fault(func(step string) error {
+			if strings.HasPrefix(step, "journal") {
+				return fault
+			}
+
+			return nil
+		})
+
+		conv, err := db.NewConversation("x")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := db.AddMessage(conv, "user", "", "", "hello"); err != nil {
+			t.Errorf("%v: %v", fault, err)
+		}
+
+		if s := db.Journaled(); s.Failed == "" {
+			t.Errorf("%v: the journal's failure is not said", fault)
+		}
+
+		if got := said(t, db); len(got) != 1 {
+			t.Errorf("%v: %q", fault, got)
+		}
+
+		// Both failing is an error: nothing keeps the words.
+		j.Fault(func(string) error { return fault })
+
+		if _, err := db.AddMessage(conv, "user", "", "", "lost?"); err == nil {
+			t.Errorf("%v: neither the brain nor the journal kept a message and nothing said so", fault)
+		}
+	}
+}
+
+func TestATornLastLineIsLeftOutAndADamagedJournalIsSaid(t *testing.T) {
+	good := `{"k":"0123456789abcdef0123456789abcdef","kind":"conversation","text":"t","at":"2026-12-14T10:00:00Z"}` + "\n"
+
+	entries, skipped, err := ParseJournal([]byte(good + `{"k":"0123456789ab`))
+	if err != nil || len(entries) != 1 || skipped != 1 {
+		t.Errorf("torn: %d %d %v", len(entries), skipped, err)
+	}
+
+	if _, _, err := ParseJournal([]byte("garbage\n" + good)); err == nil {
+		t.Error("a damaged line in the middle was read")
+	}
+
+	for _, bad := range []string{
+		`{"k":"short","kind":"conversation"}`,
+		`{"k":"0123456789abcdef0123456789abcdef","kind":"message","role":"user"}`,
+		`{"k":"0123456789abcdef0123456789abcdef","kind":"id","id":-4}`,
+		`{"k":"0123456789abcdef0123456789abcdef","kind":"delete"}`,
+		`{"k":"0123456789abcdef0123456789abcdef","kind":"conversation","extra":1}`,
+		`{"k":"0123456789abcdef0123456789abcdef","kind":"conversation","at":"yesterday"}`,
+	} {
+		if _, _, err := ParseJournal([]byte(bad + "\n")); err == nil {
+			t.Errorf("read as an entry: %s", bad)
+		}
+	}
+}
+
+func FuzzParseJournal(f *testing.F) {
+	f.Add([]byte(`{"k":"0123456789abcdef0123456789abcdef","kind":"message","conv":3,"role":"user","text":"hi","at":"2026-12-14T10:00:00Z"}` + "\n"))
+	f.Add([]byte("{\n"))
+	f.Add([]byte(""))
+
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		entries, _, err := ParseJournal(raw)
+		if err != nil {
+			return
+		}
+
+		for _, e := range entries {
+			if !validKey(e.Key) {
+				t.Fatalf("an entry with key %q", e.Key)
+			}
+
+			if e.Kind == "message" && e.Role == "" {
+				t.Fatalf("a message with no role")
+			}
+		}
+	})
+}
+
+func copyDir(t *testing.T, from, to string) {
+	t.Helper()
+
+	os.MkdirAll(to, 0o700)
+
+	entries, _ := os.ReadDir(from)
+	for _, e := range entries {
+		raw, err := os.ReadFile(filepath.Join(from, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		os.WriteFile(filepath.Join(to, e.Name()), raw, 0o600)
+	}
+}

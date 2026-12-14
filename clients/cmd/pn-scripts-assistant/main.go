@@ -137,6 +137,8 @@ func main() {
 		err = runSnapshot(os.Args[2:])
 	case "start-again":
 		err = runStartAgain(os.Args[2:])
+	case "where":
+		err = runWhere(os.Args[2:])
 	// A brain carried to a machine that has never seen it, unlocked from a
 	// terminal with its recovery key; the app asks in a window instead.
 	case "unlock":
@@ -250,6 +252,17 @@ func report(err error) {
 		os.Exit(1)
 	}
 
+	var asked *paths.AskError
+
+	if errors.As(err, &asked) {
+		// brainAsk lists the brains and opens the window to choose.
+		if brainAsk(asked) != nil {
+			os.Exit(1)
+		}
+
+		os.Exit(0)
+	}
+
 	fmt.Fprintf(os.Stderr, "\n  %v\n\n", err)
 	os.Exit(1)
 }
@@ -332,6 +345,7 @@ func usageTo(w io.Writer) {
   pn-scripts-assistant start-over --all   forget everything learned and read every folder again
   pn-scripts-assistant setup              choose the drive, the model and the keys again
   pn-scripts-assistant start-again        stop waiting for a drive that is gone for good
+  pn-scripts-assistant where              which brain opens and why, and every brain found  (--undo, --history, --open <dir>)
   pn-scripts-assistant menu               put PN Scripts Assistant in the applications menu
   pn-scripts-assistant menu --remove      take it out again
   pn-scripts-assistant rewrite-paths      repair stored paths after a move, then re-embed
@@ -1869,6 +1883,11 @@ func runPlaces(args []string) error {
 			return brainAway(elsewhere)
 		}
 
+		var asked *paths.AskError
+		if errors.As(err, &asked) {
+			return brainAsk(asked)
+		}
+
 		return err
 	}
 	defer db.Close()
@@ -1978,6 +1997,11 @@ func runCopies(args []string) error {
 		var elsewhere *paths.AwayError
 		if errors.As(err, &elsewhere) {
 			return brainAway(elsewhere)
+		}
+
+		var asked *paths.AskError
+		if errors.As(err, &asked) {
+			return brainAsk(asked)
 		}
 
 		return err
