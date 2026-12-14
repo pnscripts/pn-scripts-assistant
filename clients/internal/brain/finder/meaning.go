@@ -4,11 +4,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"unicode"
 
 	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/brain/vault"
 )
 
 /*
@@ -264,4 +266,18 @@ func sortedKeys(m map[string]int) []string {
 	sort.Strings(out)
 
 	return out
+}
+
+/*
+ * MeaningOf reads what the brain in dir means, without changing a byte of
+ * it. key is the brain's key (nil for a brain that is not sealed).
+ */
+func MeaningOf(dir string, key *vault.Key) (Meaning, error) {
+	db, err := store.OpenToLook(filepath.Join(dir, Database), key)
+	if err != nil {
+		return Meaning{}, err
+	}
+	defer db.Close()
+
+	return ReadMeaning(db)
 }

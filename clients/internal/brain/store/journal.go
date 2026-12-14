@@ -822,3 +822,22 @@ func (d *DB) writeFault(step string) error {
 
 	return nil
 }
+
+// ParseJournalFile counts what a journal file holds of conversations and
+// messages, read without opening it for writing.
+func ParseJournalFile(path string) (count, skipped int, err error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	entries, skipped, err := ParseJournal(raw)
+
+	for _, e := range entries {
+		if e.Kind != "id" {
+			count++
+		}
+	}
+
+	return count, skipped, err
+}

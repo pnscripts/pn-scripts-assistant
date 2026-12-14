@@ -4176,6 +4176,40 @@
         // [/mdl]
         // [sys] System.
         'sys.travelled': ['This drive has moved.', 'Този диск е преместен.'],
+        'sys.driveLost': [
+            'The drive holding the brain of PN Scripts Assistant is not there.',
+            'Дискът с мозъка на PN Scripts Assistant го няма.',
+        ],
+        'sys.driveLostNote': [
+            'What you say is kept on this computer and written into the brain when the drive is back. Nothing already written is lost.',
+            'Казаното се пази на този компютър и се записва в мозъка, когато дискът се върне. Нищо вече записано не се губи.',
+        ],
+        'sys.foundUndo': ['Put it back', 'Върни както беше'],
+        'sys.foundOk': ['OK', 'Добре'],
+        'sys.found.moved': [
+            'The brain was moved to {now}. It opens there from now on.',
+            'Мозъкът е преместен в {now}. Отсега се отваря оттам.',
+        ],
+        'sys.found.gone': [
+            'The brain is not at {was} and was not found anywhere else. What you say is kept on this computer meanwhile.',
+            'Мозъкът го няма в {was} и не е намерен другаде. Междувременно казаното се пази на този компютър.',
+        ],
+        'sys.found.note': [
+            'The record of where the brain is was missing or wrong, and now names {now} again.',
+            'Записът къде е мозъкът липсваше или беше грешен и отново сочи {now}.',
+        ],
+        'sys.found.skills': [
+            'A skills folder moved to {now}. The skills are read from there now.',
+            'Папка с умения е преместена в {now}. Уменията вече се четат оттам.',
+        ],
+        'sys.found.journal': [
+            'The brain cannot be written right now. What you say is kept on this computer and written into it later.',
+            'В мозъка не може да се записва в момента. Казаното се пази на този компютър и се записва в него по-късно.',
+        ],
+        'sys.found.undone': [
+            'Put back. It takes effect at the next start.',
+            'Върнато е. Важи от следващото пускане.',
+        ],
         'sys.repair': ['Repair them', 'Поправи ги'],
         'sys.notNeeded': ['Not needed', 'Не е нужно'],
         'sys.settings': ['Settings', 'Настройки'],

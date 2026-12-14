@@ -317,7 +317,7 @@ func TestEveryKeyThePagesNameIsInBothLanguages(t *testing.T) {
 var bilingualScripts = []string{
 	"console.js", "dashboard.js", "feed.js", "working.js", "history.js", "status.js", "boot.js", "vault.js",
 	"models.js", "providers.js", "install.js", "updates.js",
-	"settings.js", "copies.js", "places.js", "journey.js",
+	"settings.js", "copies.js", "places.js", "journey.js", "found.js",
 	"operations.js",
 	"room.js", "diary.js",
 	"teaching.js",

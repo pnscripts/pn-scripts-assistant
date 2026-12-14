@@ -114,6 +114,10 @@ func (b *Brain) watchTheDrive(ctx context.Context) {
 				}
 
 				b.Log.Info("the drive is back", "root", b.Root)
+
+				// What was said while it was away is in the journal on this
+				// computer: written into the brain now, once.
+				b.replayAndSettle()
 			}
 		}
 	}

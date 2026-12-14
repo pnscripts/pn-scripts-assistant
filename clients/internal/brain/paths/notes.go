@@ -168,3 +168,30 @@ func Undo() (Kept, error) {
 
 	return last, nil
 }
+
+/*
+ * NoteNeedsWriting reports whether the note of where the brain is is
+ * missing, cannot be read or names a temporary folder: what a running
+ * program puts right from what it has open. A note naming another real
+ * place is somebody's choice and does not.
+ */
+func NoteNeedsWriting() bool {
+	file, err := pointerFile()
+	if err != nil {
+		return false
+	}
+
+	if _, err := os.Stat(file); err != nil {
+		if legacy, lerr := legacyPointerFile(); lerr == nil {
+			if _, err := os.Stat(legacy); err == nil {
+				return false
+			}
+		}
+
+		return true
+	}
+
+	note, trouble := readNote()
+
+	return note == nil || trouble != "" || finder.Temporary(note.Path)
+}

@@ -137,6 +137,9 @@ func (d *desk) holds(key string) bool {
  * answers only the assistant's own cards (handleDecision).
  */
 var fromTheWindowOnly = []string{
+	// Putting back where the brain is, and the lines about it (found.go).
+	"/api/found/",
+
 	"/api/approvals/",
 	"/api/outside/allow",
 

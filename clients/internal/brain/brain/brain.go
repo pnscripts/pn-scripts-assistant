@@ -136,6 +136,11 @@ type Brain struct {
 	// drive notices the disk the brain lives on going away. See drivewatch.go.
 	drive driveState
 
+	// Finding is set by the program before Start (finding.go); found is
+	// what it knows meanwhile.
+	Finding Finding
+	found   finding
+
 	// cutShort is how many turns the last run left unfinished. See NoteCutShort.
 	cutShort int
 
@@ -1685,6 +1690,10 @@ func (b *Brain) start(ctx context.Context) {
 	go b.keepModelsWarm(ctx)
 	go b.watchTheDrive(ctx)
 
+	// Where the brain, its skills and the note of where it is are: see
+	// finding.go.
+	b.startFinding(ctx)
+
 	// A reading of the machine every second, kept in memory, so the operations
 	// view has the shape of the last few minutes rather than one number.
 	go machine.Watch(ctx)
@@ -2523,6 +2532,8 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	if !isNew {
 		req.Message = b.answerToQuestion(conversationID, req.Message)
 	}
+
+	b.Said()
 
 	if _, err := b.DB.AddMessage(conversationID, llm.RoleUser, "", "", req.Message); err != nil {
 		return ChatReply{}, err

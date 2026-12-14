@@ -3471,6 +3471,35 @@ select { font-size: 13.5px; }
 }
 
 .travelled .model-action:hover:not(:disabled) { background: rgb(var(--surface-rgb) / 0.22); }
+/* Where things are (found.js): the same amber line, said once. The note
+   may take two lines here: on a phone there is no tooltip to hold the path,
+   and the path is the news. */
+.found {
+    background: var(--warn, #ffb74d);
+    align-items: center;
+    gap: 6px 12px;
+}
+
+.found .drive-lost-note {
+    flex: 1 1 16em;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.found .model-action {
+    margin: 0;
+    flex: none;
+    border-color: rgb(var(--surface-rgb) / 0.45);
+    background: rgb(var(--surface-rgb) / 0.12);
+    color: var(--on-warn);
+    font-weight: 600;
+}
+
+.found .model-action[hidden] { display: none; }
+.found .model-action:hover:not(:disabled) { background: rgb(var(--surface-rgb) / 0.22); }
 #storage-outlook { margin-top: 10px; }
 
 #storage-outlook[data-kind="bad"], #move-note[data-kind="bad"] { color: var(--warn); }

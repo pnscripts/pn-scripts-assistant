@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -155,9 +156,35 @@ func runWhere(args []string) error {
 	undo := fs.Bool("undo", false, "put back the note of where the brain is from before the last change")
 	history := fs.Bool("history", false, "list the notes kept from before each change (30 days)")
 	meaning := fs.Bool("meaning", false, "also read what each brain means (asks this computer's keyring for each brain's key)")
+	compare := fs.Bool("compare", false, "compare two brains (or saved meanings) by what they mean: where --compare <before> <after>")
+	save := fs.String("save-meaning", "", "write what the brain in the folder given means to this file: where --save-meaning <file> <brain>")
 	fs.Parse(args)
 
 	switch {
+	case *compare:
+		if fs.NArg() != 2 {
+			return fmt.Errorf("where --compare needs two brains or saved meanings")
+		}
+
+		return compareMeanings(fs.Arg(0), fs.Arg(1))
+
+	case *save != "":
+		if fs.NArg() != 1 {
+			return fmt.Errorf("where --save-meaning needs one brain")
+		}
+
+		m, err := meaningOf(fs.Arg(0))
+		if err != nil {
+			return err
+		}
+
+		raw, err := json.MarshalIndent(m, "", " ")
+		if err != nil {
+			return err
+		}
+
+		return finder.WriteFileAtomic(*save, raw, 0o600)
+
 	case *undo:
 		k, err := paths.Undo()
 		if errors.Is(err, paths.ErrNothingToUndo) {
@@ -276,4 +303,74 @@ func keyFromThisComputer(dir string) *vault.Key {
 	}
 
 	return u.Key
+}
+
+// meaningOf is what a brain folder, or a meaning saved by --save-meaning,
+// means.
+func meaningOf(where string) (finder.Meaning, error) {
+	if info, err := os.Stat(where); err == nil && !info.IsDir() {
+		raw, err := os.ReadFile(where)
+		if err != nil {
+			return finder.Meaning{}, err
+		}
+
+		var m finder.Meaning
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return finder.Meaning{}, fmt.Errorf("%s is not a saved meaning: %w", where, err)
+		}
+
+		return m, nil
+	}
+
+	dir, err := filepath.Abs(where)
+	if err != nil {
+		return finder.Meaning{}, err
+	}
+
+	return finder.MeaningOf(dir, keyFromThisComputer(dir))
+}
+
+/*
+ * compareMeanings says how the second differs from the first by meaning:
+ * what was lost, gained, written twice, and contradicted. It ends with an
+ * error when anything differs, so a script can rely on it.
+ */
+func compareMeanings(before, after string) error {
+	a, err := meaningOf(before)
+	if err != nil {
+		return err
+	}
+
+	b, err := meaningOf(after)
+	if err != nil {
+		return err
+	}
+
+	d := finder.Compare(a, b)
+
+	fmt.Printf("\n  Before: %s\n  After:  %s\n\n", a.Print(), b.Print())
+
+	if d.Same() {
+		fmt.Print("  The same in meaning.\n\n")
+
+		return nil
+	}
+
+	for _, part := range []struct {
+		name string
+		list []string
+	}{{"Lost", d.Lost}, {"Gained", d.Gained}, {"Written twice", d.Twice}} {
+		for _, l := range part.list {
+			fmt.Printf("  %s: %s\n", part.name, l)
+		}
+	}
+
+	for _, c := range d.Contradicted {
+		fmt.Printf("  Contradicted: %s / %s\n", c[0], c[1])
+	}
+
+	fmt.Println()
+
+	return fmt.Errorf("the two differ in meaning: %d lost, %d gained, %d written twice, %d contradicted",
+		len(d.Lost), len(d.Gained), len(d.Twice), len(d.Contradicted))
 }

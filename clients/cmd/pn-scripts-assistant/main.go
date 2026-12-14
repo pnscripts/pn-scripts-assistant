@@ -34,6 +34,7 @@ import (
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/copies"
 	"pn-scripts-assistant/internal/brain/desktop"
+	"pn-scripts-assistant/internal/brain/finder"
 	"pn-scripts-assistant/internal/brain/learning"
 	"pn-scripts-assistant/internal/brain/logs"
 	"pn-scripts-assistant/internal/brain/machinecare"
@@ -139,6 +140,13 @@ func main() {
 		err = runStartAgain(os.Args[2:])
 	case "where":
 		err = runWhere(os.Args[2:])
+	// The daily look for brains and skills, in a process of its own at the
+	// lowest priority, and a start of the program after another has
+	// ended: both started by the program itself, not for people.
+	case "find-sweep":
+		err = runFindSweep(os.Args[2:])
+	case "relaunch-after":
+		err = runRelaunchAfter(os.Args[2:])
 	// A brain carried to a machine that has never seen it, unlocked from a
 	// terminal with its recovery key; the app asks in a window instead.
 	case "unlock":
@@ -489,6 +497,22 @@ func runStatus(args []string) error {
 		fmt.Printf("  size      : %.1f MB\n", float64(info.Size())/(1<<20))
 	}
 
+	// How it was found, what the journal on this computer still holds, and
+	// a fingerprint of what the brain means (equal for two brains that mean
+	// the same, whatever their bytes; where --compare says the difference).
+	if root.Chosen != "" {
+		fmt.Printf("  found     : by looking (%s)\n", root.Chosen)
+	}
+
+	if entries, _, err := store.ParseJournalFile(journalPath(root)); err == nil {
+		fmt.Printf("  journal   : %d entries not yet settled into the brain\n", entries)
+	}
+
+	if meaning, err := finder.ReadMeaning(db); err == nil {
+		fmt.Printf("  meaning   : %s (%d facts, %d lessons, %d messages)\n",
+			meaning.Print(), len(meaning.Facts), len(meaning.Lessons), len(meaning.Messages))
+	}
+
 	total, err := db.CountFacts()
 	if err != nil {
 		return err
@@ -691,6 +715,8 @@ func runServe(args []string) error {
 	// machine, where it sat at a different path.
 	b.NoteCutShort(cutShort)
 	b.NoteJourney(root.MovedFrom)
+
+	keepFinding(b, db, root, logger, stop)
 
 	b.Start(ctx)
 	defer b.Stop()
@@ -1238,6 +1264,8 @@ func runApp(args []string) error {
 				"promoted", promoted, "already known", duplicates)
 		}
 	}()
+
+	keepFinding(b, db, root, logger, func() { window.Close(); stop() })
 
 	b.Start(ctx)
 	defer b.Stop()

@@ -1,0 +1,279 @@
+package brain
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/finder"
+	"pn-scripts-assistant/internal/brain/paths"
+	"pn-scripts-assistant/internal/brain/progress"
+)
+
+// placed is a test brain kept where a person keeps one (not a temporary
+// folder, for the finder), with its marker, watched as the program does.
+func placed(t *testing.T, id string) *Brain {
+	t.Helper()
+
+	b := testBrain(t)
+
+	was := finder.TemporaryBases
+	finder.TemporaryBases = func() []string { return []string{"/nowhere-temporary"} }
+	t.Cleanup(func() { finder.TemporaryBases = was })
+
+	mark, _ := json.Marshal(map[string]any{"id": id, "schema": 1})
+	if err := os.WriteFile(filepath.Join(b.Root, paths.Marker), mark, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	b.Finding = Finding{On: true, ID: id}
+
+	return b
+}
+
+func noteFile(t *testing.T) string {
+	t.Helper()
+
+	dir, err := account.ConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return filepath.Join(dir, paths.Name, "last-root.json")
+}
+
+func writeTheNote(t *testing.T, path, id string) {
+	t.Helper()
+
+	raw, _ := json.Marshal(map[string]string{"path": path, "id": id})
+	os.MkdirAll(filepath.Dir(noteFile(t)), 0o700)
+
+	if err := os.WriteFile(noteFile(t), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func theNote(t *testing.T) string {
+	raw, _ := os.ReadFile(noteFile(t))
+
+	var n struct{ Path string }
+	json.Unmarshal(raw, &n)
+
+	return n.Path
+}
+
+// forgetTheNote leaves the account with no note and no index, as found.
+func forgetTheNote(t *testing.T) {
+	t.Helper()
+
+	index, _ := finder.IndexPath()
+
+	os.Remove(noteFile(t))
+	os.Remove(index)
+	t.Cleanup(func() { os.Remove(noteFile(t)); os.Remove(index) })
+}
+
+func TestTheNoteIsPutBackFromTheBrainThatIsOpen(t *testing.T) {
+	forgetTheNote(t)
+
+	b := placed(t, "brain-a")
+
+	if !b.mendTheNote() {
+		t.Fatal("a missing note was not written again")
+	}
+
+	if got := theNote(t); got != b.Root {
+		t.Errorf("the note names %q, want %q", got, b.Root)
+	}
+
+	if n := b.Notices(); len(n) != 1 || n[0].What != "note" || !n[0].Undo {
+		t.Errorf("told %+v", n)
+	}
+
+	if b.mendTheNote() {
+		t.Error("a note that is right was written again")
+	}
+
+	// A note naming a test's folder (08.12.2026) is put right.
+	writeTheNote(t, "/tmp/TestSomething123/001/brain", "x")
+	finder.TemporaryBases = func() []string { return []string{"/tmp/TestSomething123"} }
+
+	if !b.mendTheNote() || theNote(t) != b.Root {
+		t.Errorf("a note naming a temporary folder was left: %q", theNote(t))
+	}
+
+	// Said once, however often it is put right.
+	if n := b.Notices(); len(n) != 1 {
+		t.Errorf("told %d times", len(n))
+	}
+}
+
+func TestANoteNamingAnotherRealBrainIsLeftAlone(t *testing.T) {
+	forgetTheNote(t)
+
+	b := placed(t, "brain-a")
+	other := t.TempDir()
+	writeTheNote(t, other, "brain-b")
+
+	if b.mendTheNote() {
+		t.Error("the note naming another brain was written over")
+	}
+
+	if theNote(t) != other {
+		t.Errorf("the note names %q", theNote(t))
+	}
+}
+
+func TestABrainInATemporaryFolderNeverWritesTheNote(t *testing.T) {
+	forgetTheNote(t)
+
+	b := placed(t, "brain-a")
+	finder.TemporaryBases = func() []string { return []string{filepath.Dir(b.Root)} }
+
+	if b.mendTheNote() {
+		t.Error("a brain in a temporary folder wrote the note")
+	}
+
+	if _, err := os.Stat(noteFile(t)); err == nil {
+		t.Error("the note exists")
+	}
+
+	borrowed := placed(t, "brain-c")
+	borrowed.Finding.Borrowed = true
+
+	if borrowed.mendTheNote() {
+		t.Error("a brain borrowed for this run wrote the note")
+	}
+}
+
+/*
+ * The brain is moved while a question is being answered: the note is
+ * written to name where it went at once, and the program reopens there
+ * only once the answer is finished.
+ */
+func TestAMovedBrainIsReopenedBetweenAnswersNotInOne(t *testing.T) {
+	forgetTheNote(t)
+
+	was := answerCheck
+	answerCheck = 10 * time.Millisecond
+	t.Cleanup(func() { answerCheck = was })
+
+	b := placed(t, "brain-a")
+
+	var reopened atomic.Int32
+	b.Finding.Relaunch = func() error { reopened.Add(1); return nil }
+
+	progress.StartedATurn()
+
+	now := t.TempDir()
+	b.brainGone(b.Root, now)
+	b.brainGone(b.Root, now)
+
+	if theNote(t) != now {
+		t.Errorf("the note names %q, want %q", theNote(t), now)
+	}
+
+	time.Sleep(100 * time.Millisecond)
+
+	if reopened.Load() != 0 {
+		t.Fatal("reopened in the middle of an answer")
+	}
+
+	progress.FinishedATurn()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for reopened.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	time.Sleep(50 * time.Millisecond)
+
+	if got := reopened.Load(); got != 1 {
+		t.Errorf("reopened %d times, want once", got)
+	}
+
+	if n := b.Notices(); len(n) != 1 || n[0].What != "moved" || n[0].Now != now {
+		t.Errorf("told %+v", n)
+	}
+}
+
+func TestABrainNotFoundIsSaidAndNothingWritten(t *testing.T) {
+	forgetTheNote(t)
+
+	b := placed(t, "brain-a")
+	b.brainGone(b.Root, "")
+
+	if _, err := os.Stat(noteFile(t)); err == nil {
+		t.Error("the note was written for a brain that was not found")
+	}
+
+	if n := b.Notices(); len(n) != 1 || n[0].What != "gone" || n[0].Undo {
+		t.Errorf("told %+v", n)
+	}
+}
+
+func TestASkillsFolderThatMovedIsFollowedAndTheSettingsKept(t *testing.T) {
+	forgetTheNote(t)
+
+	b := placed(t, "brain-a")
+	was, now, mine := t.TempDir(), t.TempDir(), t.TempDir()
+
+	if _, err := b.ChangeConfig(func(c *config.Config) {
+		c.SkillFolders = strings.Join([]string{was, mine}, string(filepath.ListSeparator))
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// A folder the settings do not name changes nothing.
+	b.skillsMoved(t.TempDir(), now)
+
+	if len(b.Notices()) != 0 {
+		t.Fatal("a folder the settings do not name was followed")
+	}
+
+	b.skillsMoved(was, now)
+
+	if got := b.skillFolders(); len(got) != 2 || got[0] != now || got[1] != mine {
+		t.Errorf("skill folders %q", got)
+	}
+
+	kept, _ := os.ReadDir(filepath.Join(b.Root, config.KeptFolder))
+	if len(kept) != 1 {
+		t.Fatalf("%d copies of the settings kept", len(kept))
+	}
+
+	raw, _ := os.ReadFile(filepath.Join(b.Root, config.KeptFolder, kept[0].Name()))
+	if !strings.Contains(string(raw), was) {
+		t.Error("the kept copy is not the settings as they were")
+	}
+
+	if n := b.Notices(); len(n) != 1 || n[0].What != "skills" {
+		t.Errorf("told %+v", n)
+	}
+}
+
+func TestSayingSomethingIsUsingTheProgram(t *testing.T) {
+	b := testBrain(t)
+
+	if b.InUse() {
+		t.Fatal("in use before anything was said")
+	}
+
+	b.Said()
+
+	if !b.InUse() {
+		t.Error("not in use just after something was said")
+	}
+
+	b.found.lastSaid.Store(time.Now().Add(-4 * time.Minute).UnixNano())
+
+	if b.InUse() {
+		t.Error("still in use four minutes later")
+	}
+}
