@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"pn-scripts-assistant/internal/brain/inroot"
 )
 
 /*
@@ -153,7 +155,7 @@ func Forget(root string) error {
 }
 
 func save(root string, known *Known) error {
-	if err := os.MkdirAll(Folder(root), 0o755); err != nil {
+	if err := inroot.MkdirAll(root, Folder(root), 0o755); err != nil {
 		return err
 	}
 

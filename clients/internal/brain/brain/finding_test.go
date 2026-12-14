@@ -558,3 +558,78 @@ func TestNothingIsMadeAgainWhereTheBrainWas(t *testing.T) {
 		t.Error("the folder the brain left was made again")
 	}
 }
+
+/*
+ * The same for everything the person can do while the brain is away: a
+ * document added, a skill or a specialist saved, the skills folder
+ * followed (review 7.1). What a writer makes in the brain it makes
+ * through inroot, so none of them can.
+ */
+func TestNothingThePersonDoesMakesAgainWhereTheBrainWas(t *testing.T) {
+	b := testBrain(t)
+
+	old := b.Root
+
+	if err := os.Rename(old, old+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.AddDocument("notes.md", strings.NewReader("# Notes\nThe garden is dug in spring.\n")); err == nil {
+		t.Error("a document was said to be kept where the brain is not")
+	}
+
+	b.importSkills()
+	b.skillsMoved(filepath.Join(old, "skills-a"), filepath.Join(old, "skills-b"))
+
+	if _, err := os.Stat(old); err == nil {
+		t.Error("the folder the brain left was made again")
+	}
+}
+
+/*
+ * And whatever made the folder again at a place the brain was (a version
+ * before inroot, a writer it does not stand in front of), the opening
+ * where the brain is now folds it in: the place the note said it was
+ * (MovedFrom), and the places the kept notes name for the same brain.
+ */
+func TestTheOpeningFoldsInAGhostWhereTheBrainWas(t *testing.T) {
+	b := testBrain(t)
+	b.Finding.ID = "4242"
+
+	saw := filepath.Join(t.TempDir(), "Brain")
+	os.MkdirAll(filepath.Join(saw, "skills"), 0o700)
+	os.WriteFile(filepath.Join(saw, "skills", "travel.md"), []byte("saved while it was away"), 0o600)
+
+	noted := filepath.Join(t.TempDir(), "Brain")
+	os.MkdirAll(filepath.Join(noted, "agents"), 0o700)
+	os.WriteFile(filepath.Join(noted, "agents", "alex.md"), []byte("alex"), 0o600)
+
+	// The kept notes: it was at noted, then here.
+	paths.Remember(paths.Root{Path: noted, ID: "4242"})
+	paths.Remember(paths.Root{Path: b.Root, ID: "4242"})
+
+	// Another brain's old place is not this brain's ghost.
+	other := filepath.Join(t.TempDir(), "Other")
+	os.MkdirAll(filepath.Join(other, "skills"), 0o700)
+	os.WriteFile(filepath.Join(other, "skills", "x.md"), []byte("theirs"), 0o600)
+	paths.Remember(paths.Root{Path: other, ID: "77"})
+	paths.Remember(paths.Root{Path: b.Root, ID: "4242"})
+
+	b.FoldInWhereItWas(saw)
+
+	for _, ghost := range []string{saw, noted} {
+		if _, err := os.Stat(ghost); err == nil {
+			t.Errorf("the ghost at %s is still there", ghost)
+		}
+	}
+
+	for rel, want := range map[string]string{"skills/travel.md": "saved while it was away", "agents/alex.md": "alex"} {
+		if raw, _ := os.ReadFile(filepath.Join(b.Root, rel)); string(raw) != want {
+			t.Errorf("%s in the brain is %q", rel, raw)
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(other, "skills", "x.md")); err != nil {
+		t.Error("another brain's old place was folded in")
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"pn-scripts-assistant/internal/brain/inroot"
 )
 
 /*
@@ -30,7 +32,7 @@ func KeepACopy(root, why string) string {
 	}
 
 	dir := filepath.Join(root, KeptFolder)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := inroot.MkdirAll(root, dir, 0o700); err != nil {
 		return ""
 	}
 

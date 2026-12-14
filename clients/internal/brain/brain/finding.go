@@ -13,6 +13,8 @@ import (
 	"pn-scripts-assistant/internal/brain/finder"
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/progress"
+
+	"pn-scripts-assistant/internal/brain/inroot"
 )
 
 /*
@@ -304,6 +306,50 @@ func (b *Brain) noteWritten() {
 	id.Generation = gen
 	paths.NoteWritten(b.Finding.ID, id, b.Root)
 	b.found.notedGeneration.Store(gen)
+}
+
+/*
+ * FoldInWhereItWas folds into the brain a ghost of it at a place it was
+ * (inroot.FoldIn): where the note said it was when it was found elsewhere
+ * (movedFrom), and every place the kept notes of the last 30 days name
+ * for this same brain. A folder with any mark of a brain at such a place
+ * is left as it is; what a ghost held differently is kept in the brain's
+ * AsideFolder, and said in the log.
+ */
+func (b *Brain) FoldInWhereItWas(movedFrom string) {
+	if b.Root == "" || b.Finding.Borrowed {
+		return
+	}
+
+	places := []string{movedFrom}
+
+	if b.Finding.ID != "" {
+		for _, k := range paths.History() {
+			if k.ID == b.Finding.ID {
+				places = append(places, k.Path)
+			}
+		}
+	}
+
+	seen := map[string]bool{}
+
+	for _, at := range places {
+		if at == "" || seen[filepath.Clean(at)] {
+			continue
+		}
+
+		seen[filepath.Clean(at)] = true
+
+		folded, err := inroot.FoldIn(at, b.Root)
+		if err != nil {
+			b.Log.Warn("a ghost of the brain where it was could not be folded in whole", "at", at, "error", err)
+		}
+
+		if folded.Folded() {
+			b.Log.Info("folded in a ghost of the brain where it was", "at", at,
+				"moved", len(folded.Moved), "same", len(folded.Same), "kept_aside", len(folded.Kept), "aside", folded.Aside)
+		}
+	}
 }
 
 /*

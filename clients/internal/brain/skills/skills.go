@@ -31,6 +31,8 @@ import (
 	"unicode/utf8"
 
 	"pn-scripts-assistant/internal/brain/tools"
+
+	"pn-scripts-assistant/internal/brain/inroot"
 )
 
 // FolderName is where they live inside the brain's folder.
@@ -273,7 +275,7 @@ func Save(root string, skill Skill) error {
 		skill.How = string([]rune(skill.How)[:MostRunes])
 	}
 
-	if err := os.MkdirAll(Folder(root), 0o700); err != nil {
+	if err := inroot.MkdirAll(root, Folder(root), 0o700); err != nil {
 		return fmt.Errorf("making the skills folder: %w", err)
 	}
 

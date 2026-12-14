@@ -12,6 +12,8 @@ import (
 	"pn-scripts-assistant/internal/brain/scam"
 
 	"pn-scripts-assistant/internal/brain/skills"
+
+	"pn-scripts-assistant/internal/brain/inroot"
 )
 
 /*
@@ -30,7 +32,7 @@ func (b *Brain) importSkills() bool {
 			return false
 		}
 
-		_ = os.MkdirAll(filepath.Join(b.Root, MySkillsFolder), 0o755)
+		_ = inroot.MkdirAll(b.Root, filepath.Join(b.Root, MySkillsFolder), 0o755)
 	}
 
 	folders := b.SkillFolders()

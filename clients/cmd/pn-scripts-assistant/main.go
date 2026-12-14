@@ -718,6 +718,9 @@ func runServe(args []string) error {
 	// unfinished, and whether the drive has been carried here from another
 	// machine, where it sat at a different path.
 	b.NoteCutShort(cutShort)
+	// And a ghost of it left where it was, by a run that saved while it was
+	// being moved, folded in (review 7.1).
+	b.FoldInWhereItWas(root.MovedFrom)
 	b.NoteJourney(root.MovedFrom)
 
 	keepFinding(b, db, root, logger, stop)
@@ -1236,6 +1239,9 @@ func runApp(args []string) error {
 	// And whether the drive has been carried here from another machine, where
 	// it sat at a different path — which quietly breaks every memory that
 	// names a file.
+	// And a ghost of it left where it was, by a run that saved while it was
+	// being moved, folded in (review 7.1).
+	b.FoldInWhereItWas(root.MovedFrom)
 	b.NoteJourney(root.MovedFrom)
 
 	/*
