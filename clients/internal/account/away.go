@@ -37,6 +37,12 @@ type moved struct {
 	refused map[string]bool
 	realEnv map[string]string
 
+	// The account's real home folders, by the system's list and by what
+	// the process started with, and the folder it started in: for the
+	// tripwire (tripwire.go).
+	realHomes []string
+	startedIn string
+
 	// What one test took back by name (BackIn).
 	mu        sync.RWMutex
 	givenBack map[string]bool
@@ -150,8 +156,11 @@ func (m *moved) leave() {
 	m.refused = map[string]bool{}
 	m.realEnv = map[string]string{}
 
+	m.startedIn, _ = os.Getwd()
+
 	if listed, err := user.Current(); err == nil && listed.HomeDir != "" {
 		m.refuse(listed.HomeDir)
+		m.realHomes = append(m.realHomes, listed.HomeDir)
 
 		for _, under := range foldersUnder(listed.HomeDir) {
 			m.refuse(under)
@@ -175,6 +184,10 @@ func (m *moved) leave() {
 	realHome, _ := os.UserHomeDir()
 	realConfig, _ := os.UserConfigDir()
 	realCache, _ := os.UserCacheDir()
+
+	if realHome != "" {
+		m.realHomes = append(m.realHomes, realHome)
+	}
 
 	m.refuse(realHome)
 	m.refuse(realConfig)

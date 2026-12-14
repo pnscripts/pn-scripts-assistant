@@ -27,6 +27,8 @@ import (
 	_ "modernc.org/sqlite"
 
 	"pn-scripts-assistant/internal/brain/vault"
+
+	"pn-scripts-assistant/internal/account"
 )
 
 /*
@@ -100,6 +102,8 @@ func Open(path string) (*DB, error) { return OpenSealed(path, nil) }
 // OpenSealed is Open for a brain whose personal columns are sealed with key.
 // A nil key reads sealed values as an error and writes plainly.
 func OpenSealed(path string, key *vault.Key) (*DB, error) {
+	account.Guard(path)
+
 	if dir := filepath.Dir(path); dir != "" {
 		// 0700: the folder holds the database, and the database is the whole
 		// of what this program knows about somebody.

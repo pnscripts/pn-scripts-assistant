@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"pn-scripts-assistant/internal/account"
 )
 
 /*
@@ -85,6 +87,8 @@ const MostJournalLine = 4 << 20
  * this account only.
  */
 func OpenJournal(path string) (*Journal, error) {
+	account.Guard(path)
+
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
