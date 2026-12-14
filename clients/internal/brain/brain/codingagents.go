@@ -270,6 +270,8 @@ func agentFailure(title, id string, o orchestrator.Outcome, changed int) string 
 		why = fmt.Sprintf("%s was still working after %s and was stopped", title, AgentTimeout)
 	case orchestrator.FailOutside:
 		why = title + " tried to write outside the folder and was stopped: " + strings.Join(o.Outside, ", ")
+	case orchestrator.FailHeld:
+		why = title + " was not asked: " + orElse(o.Detail, orchestrator.KeptHere)
 	default:
 		why = title + " stopped with an error: " + orElse(o.Detail, "it did not say why")
 	}

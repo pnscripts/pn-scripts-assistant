@@ -1068,7 +1068,7 @@ func (s *Server) writeSettings(mode os.FileMode, settings ...[2]string) error {
 		 * brain into a private one. For a file setup is starting there is
 		 * nothing older to mean, and only the mark is written.
 		 */
-		for key, value := range config.MeantBefore(plainSettings(string(data))) {
+		for key, value := range config.MeantBefore(s.envPath, plainSettings(string(data))) {
 			if !namesSetting(settings, key) {
 				settings = append(settings, [2]string{key, value})
 			}

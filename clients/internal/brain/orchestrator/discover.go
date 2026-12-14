@@ -255,6 +255,13 @@ func (o *Orchestrator) Note(r Resource, work string, taskID, stepID int64, out O
 		return
 	}
 
+	// Held back by privacy, it did nothing: there is nothing to learn
+	// about it, and a record would keep it from the task, and count
+	// against it, after privacy is opened again.
+	if out.Failure == FailHeld {
+		return
+	}
+
 	result := store.RunOK
 	if !out.OK {
 		result = store.RunFailed
@@ -345,7 +352,7 @@ type heldExecutor struct {
 
 func (h heldExecutor) Run(ctx context.Context, job Job) Outcome {
 	if !h.may() {
-		return Outcome{Failure: FailError, Detail: KeptHere}
+		return Outcome{Failure: FailHeld, Detail: KeptHere}
 	}
 
 	return h.Executor.Run(ctx, job)

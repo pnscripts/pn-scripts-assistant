@@ -512,15 +512,16 @@ func TestAnOllamaItStartedDoesNotOutliveAnAssistantThatWasKilled(t *testing.T) {
 
 /*
  * Asked to start while it is between two starts of its own child (the child
- * died a moment ago and is about to be started again), the keeper answers at
- * once: it is being kept. It used to wait there for the child's whole life,
- * and then start a new one after it had been told to stop.
+ * died a moment ago and is about to be started again), the keeper answers
+ * when that child is there, which is a pause away. It used to wait for the
+ * child's whole life, and then start a new one after it had been told to
+ * stop.
  */
 func TestAskedWhileTheChildIsBeingStartedAgainItDoesNotWaitOrOutliveAStop(t *testing.T) {
 	note, address := aNote(t), anAddress(t)
 
 	k := aKeeper(t)
-	k.Again = 3 * time.Second
+	k.Again = time.Second
 
 	if started, err := k.Start(standIn, address); err != nil || !started {
 		t.Fatalf("started %v, %v", started, err)
@@ -542,24 +543,87 @@ func TestAskedWhileTheChildIsBeingStartedAgainItDoesNotWaitOrOutliveAStop(t *tes
 
 	select {
 	case started := <-answered:
-		if !started {
-			t.Error("between two starts of its own child it says the Ollama is not its own")
+		// Said to be its own only when it is: the child is there again.
+		if !started || !k.Ours() || !Answering(address) {
+			t.Errorf("it says %v with its child there %v, answering %v", started, k.Ours(), Answering(address))
 		}
-	case <-time.After(1500 * time.Millisecond):
-		t.Error("a start asked for between two starts of the child waits")
+	case <-time.After(8 * time.Second):
+		t.Error("a start asked for between two starts of the child waits for the child to end")
 	}
 
 	k.Stop()
 
-	// Past the moment the child would have been started again.
-	time.Sleep(4 * time.Second)
+	starts := len(noted(note, "pid"))
 
-	if got := noted(note, "pid"); len(got) != 1 {
-		t.Errorf("after the stop a child was started again: %d starts", len(got))
+	// Past the moment a child would have been started again.
+	time.Sleep(2500 * time.Millisecond)
+
+	if got := len(noted(note, "pid")); got != starts {
+		t.Errorf("after the stop a child was started again: %d starts, were %d", got, starts)
 	}
 
 	if Answering(address) || k.Ours() {
 		t.Error("something of the keeper's answers after it was stopped")
+	}
+}
+
+/*
+ * Between two starts of its child, somebody else's Ollama takes the
+ * address. The keeper ends, and a start asked for in that pause says what
+ * is true: the Ollama answering is not the assistant's own.
+ */
+func TestAskedWhileAnotherOllamaTakesTheAddressItSaysNotItsOwn(t *testing.T) {
+	note, address := aNote(t), anAddress(t)
+
+	k := aKeeper(t)
+	k.Again = 1500 * time.Millisecond
+
+	if started, err := k.Start(standIn, address); err != nil || !started {
+		t.Fatalf("started %v, %v", started, err)
+	}
+
+	process, _ := os.FindProcess(pidOf(t, note, "pid", 0))
+	if err := process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+
+	eventually(t, "the child is gone", 2*time.Second, func() bool { return !k.Ours() })
+
+	theirs := someoneElsesOllama(t, address)
+	defer theirs.Close()
+
+	started, err := k.Start(standIn, address)
+	if err != nil || started {
+		t.Errorf("with another Ollama on the address it says its own %v, %v", started, err)
+	}
+
+	if k.GaveUp() {
+		t.Error("another Ollama taking the address is remembered as a program that does not run")
+	}
+}
+
+// A start that a stop overtook is not a program that does not run.
+func TestAStartOvertakenByAStopIsNotRememberedAsBroken(t *testing.T) {
+	_, address := aNote(t), anAddress(t)
+
+	for round := 0; round < 30; round++ {
+		k := aKeeper(t)
+
+		done := make(chan struct{})
+
+		go func() {
+			k.Start(standIn, address)
+			close(done)
+		}()
+
+		time.Sleep(time.Duration(round%4) * 300 * time.Microsecond)
+		k.Stop()
+		<-done
+		k.Stop()
+
+		if k.GaveUp() {
+			t.Fatalf("round %d: a start that was stopped is remembered as broken", round)
+		}
 	}
 }
 
@@ -670,4 +734,25 @@ func TestNoKeyOfAnyNameGoesToTheChild(t *testing.T) {
 	if !strings.Contains(env, "OLLAMA_KEEP_ALIVE=5m") {
 		t.Error("the child was not given Ollama's own setting")
 	}
+}
+
+// someoneElsesOllama answers on an address the way an Ollama the person
+// runs would.
+func someoneElsesOllama(t *testing.T, address string) *http.Server {
+	t.Helper()
+
+	hostPort, _ := HostPort(address)
+
+	listener, err := net.Listen("tcp", hostPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"version":"0.41.0"}`)
+	})}
+
+	go server.Serve(listener)
+
+	return server
 }

@@ -357,9 +357,11 @@ func openDB() (*store.DB, paths.Root, error) {
 	 * once, with a proved copy first, resumably — and only then is anything
 	 * read.
 	 */
-	// Asked before anything makes it: see noteWhenTheBrainIsFrom.
-	_, statErr := os.Stat(root.DatabasePath())
-	existed := statErr == nil
+	// Said before anything makes the database: see sayWhenTheBrainIsFrom.
+	existed, err := sayANewBrainIsNew(root.Path, root.DatabasePath())
+	if err != nil {
+		return nil, root, err
+	}
 
 	u, err := unlockBrain(root)
 	if err != nil {
@@ -371,10 +373,8 @@ func openDB() (*store.DB, paths.Root, error) {
 		return nil, root, err
 	}
 
-	if err := noteWhenTheBrainIsFrom(db, root.Path, existed); err != nil {
-		db.Close()
-
-		return nil, root, err
+	if existed {
+		sayWhenTheBrainIsFrom(db, root.Path)
 	}
 
 	if done, err := db.SealInPlace(context.Background()); err != nil {
@@ -404,74 +404,51 @@ func openDB() (*store.DB, paths.Root, error) {
 }
 
 /*
- * The one-time marks that say when a brain is from: made by a release whose
- * default is private (1.6.0, ADR 0011), or here before it, and then whether
- * a release from before had already left a one-time mark of its own in it
- * (every release since 1.0 has), which is how the program knows one of the
- * releases that opened settings up ran this brain.
+ * sayANewBrainIsNew writes, before a new brain's database is made, that the
+ * brain is made by a release whose default is private (1.6.0, ADR 0011), and
+ * says whether the database was already there.
+ *
+ * Before, and not after: a start that ends between the two leaves a word
+ * and no database, which is still a new brain. The other order left a
+ * database with no word, which the next start took for a brain from before
+ * and read as open. A new brain whose word cannot be written is not made.
  */
-const (
-	bornPrivate = "private-by-default"
-	hereBefore  = "here-before-private-by-default"
-	ranOpened   = "ran-opened-before-private-by-default"
-)
+func sayANewBrainIsNew(root, database string) (existed bool, err error) {
+	if _, err := os.Stat(database); err == nil {
+		return true, nil
+	}
+
+	if err := config.WriteBorn(root, config.BornNew); err != nil {
+		return false, fmt.Errorf("starting a new brain: %w", err)
+	}
+
+	return false, nil
+}
 
 /*
- * noteWhenTheBrainIsFrom settles which defaults a brain is read with where
- * its settings file cannot say.
- *
- * A settings file carries its own mark. A brain with no file cannot (its
- * settings are in the environment, or the file was removed), and neither
- * can a file nothing may write to, so the database does. A brain made now
- * is marked as made now. One that was here before is marked as that on its
- * first start under this release, and the settings are told at every start:
- * with no file it goes on being read with open as its default, as it was
- * until now, and nothing about what leaves its computer changes with the
- * upgrade. A new brain that cannot be marked is not opened: on its next
- * start it would be taken for an older one, and opened up.
+ * sayWhenTheBrainIsFrom writes, on the first start of an older brain under
+ * this release, whether a release from before had left a one-time mark of
+ * its own in the database. Every release since 1.0 has, and all of those
+ * read settings as opened; the settings need that for a file none of them
+ * could write to (config.Born). Asked before anything of this release
+ * leaves a mark of its own, and written once.
  */
-func noteWhenTheBrainIsFrom(db *store.DB, root string, existed bool) error {
-	if !existed {
-		if err := db.MarkChore(bornPrivate); err != nil {
-			return fmt.Errorf("starting a new brain: %w", err)
-		}
-
-		return nil
+func sayWhenTheBrainIsFrom(db *store.DB, root string) {
+	if _, err := os.Stat(filepath.Join(root, config.BornFile)); err == nil {
+		return
 	}
 
-	if born, err := db.ChoreDone(bornPrivate); err != nil || born {
-		return nil
-	}
-
-	before, err := db.ChoreDone(hereBefore)
+	ran, err := db.AnyChore()
 	if err != nil {
-		return nil
+		return
 	}
 
-	if !before {
-		// Its first start under this release. Asked before anything of
-		// this release leaves a mark of its own.
-		ran, err := db.AnyChore()
-		if err != nil {
-			return nil
-		}
-
-		if ran {
-			if err := db.MarkChore(ranOpened); err != nil {
-				return nil
-			}
-		}
-
-		if err := db.MarkChore(hereBefore); err != nil {
-			return nil
-		}
+	word := config.BornBefore
+	if ran {
+		word = config.BornBeforeOpened
 	}
 
-	ran, _ := db.ChoreDone(ranOpened)
-
-	config.WasHereBefore(root, ran)
-
-	return nil
+	_ = config.WriteBorn(root, word)
 }
 
 func runStatus(args []string) error {

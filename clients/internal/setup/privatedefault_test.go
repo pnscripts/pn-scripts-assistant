@@ -227,3 +227,41 @@ func TestSetupWritesWhatAnOlderFileMeantWhenTheUpgradeCouldNot(t *testing.T) {
 		t.Errorf("the older brain reads as %q, %v; it was open, true. The file:\n%s", cfg.Privacy, cfg.ProfileToHosted, raw)
 	}
 }
+
+/*
+ * A brain from before 1.6.0 with no settings file at all (its settings
+ * were in the environment): setup opens by itself for it, and whatever is
+ * chosen there starts a file. That file must say what the brain meant, or
+ * the first choice in setup made an open brain private.
+ */
+func TestSetupStartingAFileForABrainFromBeforeWritesWhatItMeant(t *testing.T) {
+	noPrivacySet(t)
+
+	server, envPath := startServer(t)
+
+	os.Remove(envPath)
+
+	if err := os.WriteFile(filepath.Join(filepath.Dir(envPath), "brain.sqlite"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if state := getJSON(t, server.URL()+"/state"); state["privacy"] != "open" {
+		t.Errorf("setup shows a brain from before with no file as %v", state["privacy"])
+	}
+
+	if got := postJSON(t, server.URL()+"/freedom", `{"level":"ask"}`); got["ok"] != true {
+		t.Fatalf("freedom was not saved: %v", got)
+	}
+
+	raw, _ := os.ReadFile(envPath)
+
+	cfg, err := config.LoadFrom(envPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if cfg.Privacy != "open" || !cfg.ProfileToHosted {
+		t.Errorf("after the first choice in setup the brain reads as %q, %v; it was open, true. The file:\n%s",
+			cfg.Privacy, cfg.ProfileToHosted, raw)
+	}
+}

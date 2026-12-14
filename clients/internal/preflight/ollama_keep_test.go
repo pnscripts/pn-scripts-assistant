@@ -73,6 +73,19 @@ func standIn(t *testing.T) string {
 }
 
 func TestMain(m *testing.M) {
+	/*
+	 * No test of this package talks to an Ollama it did not make. Unless a
+	 * test names an address of its own, Ollama's address is one on this
+	 * computer where nothing listens, never the usual one, where the
+	 * machine's own Ollama may be running.
+	 */
+	if os.Getenv("OLLAMA_BASE_URL") == "" && os.Getenv("PN_SCRIPTS_ASSISTANT_LIVE_INSTALL") == "" {
+		if l, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
+			os.Setenv("OLLAMA_BASE_URL", "http://"+l.Addr().String())
+			l.Close()
+		}
+	}
+
 	code := m.Run()
 
 	ollamachild.Default.Stop()
@@ -1211,5 +1224,183 @@ func TestAnInstallCutShortOnWindowsIsMended(t *testing.T) {
 
 	if body, _ := os.ReadFile(filepath.Join(folder, "ollama.exe")); string(body) != "new" {
 		t.Errorf("the program is %q, want the new one", body)
+	}
+}
+
+/*
+ * Setup opened from the running assistant's settings is another process.
+ * While it replaces Ollama's files the running assistant stands aside: it
+ * stops its own child, which holds those files open, and starts nothing
+ * until the other is done. A mark left by a setup that was killed does not
+ * hold it for ever.
+ */
+func TestWhileAnotherProcessInstallsOllamaTheAssistantStandsAside(t *testing.T) {
+	m := aKeptMachine(t, true)
+
+	keepOllama(m.address, io.Discard, true)
+
+	if !ollamachild.Default.Ours() {
+		t.Fatal("the assistant did not start its own")
+	}
+
+	// What whileChanged leaves for other processes to see.
+	done := whileChanged()
+	mark := changeMark()
+
+	if _, err := os.Stat(mark); err != nil {
+		t.Fatalf("an install leaves nothing for another process to see: %v", err)
+	}
+
+	done()
+
+	if _, err := os.Stat(mark); err == nil {
+		t.Fatal("the mark stays after the install")
+	}
+
+	// The other process's install, seen from here.
+	if err := os.WriteFile(mark, []byte("another process\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	keepOllama(m.address, io.Discard, false)
+
+	if ollamachild.Default.Ours() || ollamachild.Answering(m.address) {
+		t.Fatal("the assistant's Ollama still runs while another process replaces its files")
+	}
+
+	keepOllama(m.address, io.Discard, false)
+	keepOllama(m.address, io.Discard, true)
+
+	if ollamachild.Default.Ours() {
+		t.Fatal("it was started while another process replaces its files")
+	}
+
+	// Done there: started again here.
+	if err := os.Remove(mark); err != nil {
+		t.Fatal(err)
+	}
+
+	keepOllama(m.address, io.Discard, false)
+
+	if !ollamachild.Default.Ours() {
+		t.Fatal("after the other process was done it is not started again")
+	}
+
+	// A mark nobody took away (a setup that was killed) grows old.
+	ollamachild.Default.Stop()
+
+	if err := os.WriteFile(mark, []byte("a setup that was killed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	long := time.Now().Add(-2 * changeTakes)
+	if err := os.Chtimes(mark, long, long); err != nil {
+		t.Fatal(err)
+	}
+
+	keepOllama(m.address, io.Discard, false)
+
+	if !ollamachild.Default.Ours() {
+		t.Error("an old mark holds the assistant's Ollama back for ever")
+	}
+}
+
+/*
+ * Before Ollama's files are replaced, whatever runs them lets go: the
+ * service setup wrote is asked to stop (a service the person wrote is not
+ * touched), and an Ollama kept by another process of this program, which
+ * stops it when it sees the mark, is waited for. Written over while it ran,
+ * the program could not be replaced at all ("text file busy").
+ */
+func TestBeforeItsFilesAreReplacedTheRunningOllamaLetsGo(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the service half is a Linux matter")
+	}
+
+	m := aKeptMachine(t, true)
+	m.services = func([]string) error { return nil }
+
+	_, port, _ := net.SplitHostPort(m.hostPort)
+
+	was, every := usualOllamaPort, watchEvery
+	usualOllamaPort, watchEvery = port, 300*time.Millisecond
+
+	t.Cleanup(func() { usualOllamaPort, watchEvery = was, every })
+
+	stops := func() int {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+
+		n := 0
+
+		for _, args := range m.asked {
+			if len(args) == 2 && args[0] == "stop" && args[1] == "ollama.service" {
+				n++
+			}
+		}
+
+		return n
+	}
+
+	if err := os.MkdirAll(filepath.Dir(ollamaUnit()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// A service of the person's own: not stopped.
+	if err := os.WriteFile(ollamaUnit(), []byte("[Service]\nExecStart=/opt/ollama/bin/ollama serve\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	letGoOfOllama(io.Discard)
+
+	if stops() != 0 {
+		t.Fatal("a service the person wrote was stopped")
+	}
+
+	// The one setup wrote, running this program: stopped.
+	if err := os.WriteFile(ollamaUnit(), []byte("[Service]\nExecStart="+ourOllama()+" serve\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	letGoOfOllama(io.Discard)
+
+	if stops() != 1 {
+		t.Fatalf("the service setup wrote was asked to stop %d times, want once", stops())
+	}
+
+	// Another process's Ollama on the address, which goes when it sees the
+	// mark: waited for, and not for long once it is gone.
+	listener, err := net.Listen("tcp", m.hostPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	theirs := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"version":"0.40.17"}`)
+	})}
+
+	go theirs.Serve(listener)
+
+	go func() {
+		time.Sleep(700 * time.Millisecond)
+		theirs.Close()
+	}()
+
+	began := time.Now()
+
+	var said strings.Builder
+
+	letGoOfOllama(&said)
+
+	if ollamachild.Answering(m.address) {
+		t.Error("it went on while the other Ollama still ran")
+	}
+
+	if took := time.Since(began); took < 500*time.Millisecond || took > 5*time.Second {
+		t.Errorf("it waited %s for an Ollama that went after 0.7 s", took)
+	}
+
+	if !strings.Contains(said.String(), "let go") {
+		t.Errorf("the wait is not said: %q", said.String())
 	}
 }

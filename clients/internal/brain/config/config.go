@@ -22,7 +22,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 )
 
 // Config is everything the brain needs to know about itself.
@@ -859,8 +858,8 @@ func LoadFrom(path string) (Config, error) {
 		cfg.New = true
 
 		// No file, in the folder of a brain from before 1.6.0: it was
-		// read with the defaults of then (WasHereBefore).
-		if here, _ := wasHereBefore(filepath.Dir(path)); here {
+		// read with the defaults of then (Born).
+		if Born(filepath.Dir(path)) != BornNew {
 			cfg.Privacy, cfg.ProfileToHosted = "open", true
 		}
 	}
@@ -886,7 +885,28 @@ func LoadFrom(path string) (Config, error) {
 	 * part of this any more (ADR 0011): see openedValues.
 	 */
 	if !cfg.New && values[OpenedKey] == "" {
-		if err := openUp(path); err == nil {
+		opening := map[string]string{}
+
+		for k, v := range openedValues {
+			opening[k] = v
+		}
+
+		/*
+		 * A file without the mark, in a brain that a release which opened
+		 * files up is known to have run (Born): those releases could not
+		 * write to it (a folder nothing may write to) and read it as
+		 * opened at every start, privacy included. It goes on meaning
+		 * that, written in the same rewrite as the marks.
+		 */
+		if Born(filepath.Dir(path)) == BornBeforeOpened {
+			openedBefore = true
+
+			for k, v := range keptPrivacy(values, true) {
+				opening[k] = v
+			}
+		}
+
+		if err := rewriteLines(path, opening, openedComment); err == nil {
 			// Read through readOpened like the first time: on the first
 			// start the file has just been sealed, and a plain read here
 			// handed the program ciphertext as the owner's name.
@@ -896,23 +916,8 @@ func LoadFrom(path string) (Config, error) {
 		} else {
 			// A read-only file still reads as opened; it is simply not
 			// written down until the next save.
-			for k, v := range openedValues {
+			for k, v := range opening {
 				values[k] = v
-			}
-
-			/*
-			 * And one that could never be written by the releases that
-			 * opened files up (0.4.0 to 1.5) was read by them as opened
-			 * all the same, privacy included. Where the program knows
-			 * that one of them ran this brain (WasHereBefore), it goes
-			 * on being read so. The mark this release adds in memory
-			 * above is taken off again, so the step below weighs it as
-			 * the older file it is.
-			 */
-			if _, opened := wasHereBefore(filepath.Dir(path)); opened {
-				openedBefore = true
-
-				delete(values, PrivateByDefaultKey)
 			}
 		}
 	}
@@ -1806,67 +1811,95 @@ func keptPrivacy(values map[string]string, openedBefore bool) map[string]string 
 }
 
 /*
- * WasHereBefore says that the brain in a folder was made by a release from
- * before 1.6.0. The program says it when it opens the database (which knows;
- * this package reads only the settings file).
+ * BornFile is a one-word file beside the database that says when a brain is
+ * from, for the two cases where its settings file cannot: there is no
+ * settings file at all (the settings are in the environment, or the file
+ * was removed), or the file is one nothing could write a mark into.
  *
- * It matters for one case: such a brain with no settings file at all, run
- * with its settings in the environment or with the file removed. There is
- * no file to carry a mark, and until now it was read with open as its
- * default. It goes on being read so, until a file is written and says it.
- *
- * ranOpened is whether a release from 0.4.0 to 1.5 is known to have run
- * this brain. It decides the other case with nothing written down: a
- * settings file from before 0.4.0 that those releases could not write (a
- * read-only folder), which they read as opened in memory at every start.
+ * The program writes it: BornNew before it makes a new brain's database,
+ * and on the first start of an older brain under 1.6.0 whether a release
+ * from before had left a one-time mark of its own in the database
+ * (BornBeforeOpened: every release since 1.0 has, and all of those read
+ * settings as opened) or not (BornBefore). A file, and not something the
+ * running program remembers, so that setup and every other command read
+ * the same answer without opening the database.
  */
-func WasHereBefore(root string, ranOpened bool) {
-	before.Lock()
-	defer before.Unlock()
+const (
+	BornFile = "brain.born"
 
-	if before.roots == nil {
-		before.roots = map[string]bool{}
+	BornNew          = "new"
+	BornBefore       = "before"
+	BornBeforeOpened = "before-opened"
+
+	// databaseName is paths.Root.DatabasePath's file, named here because
+	// this package reads no database and package paths reads no settings.
+	databaseName = "brain.sqlite"
+)
+
+/*
+ * Born is when the brain in a folder is from.
+ *
+ * With no word written: a folder that has a database was a brain before
+ * this release learned to write the word, so it is from before; a folder
+ * without one is a new brain's.
+ */
+func Born(root string) string {
+	if data, err := os.ReadFile(filepath.Join(root, BornFile)); err == nil {
+		switch word := strings.TrimSpace(string(data)); word {
+		case BornNew, BornBefore, BornBeforeOpened:
+			return word
+		}
 	}
 
-	before.roots[filepath.Clean(root)] = ranOpened
+	if _, err := os.Stat(filepath.Join(root, databaseName)); err == nil {
+		return BornBefore
+	}
+
+	return BornNew
 }
 
-// wasHereBefore is whether the brain in a folder is from before 1.6.0,
-// and whether a release that opened settings up is known to have run it.
-func wasHereBefore(root string) (here, ranOpened bool) {
-	before.Lock()
-	defer before.Unlock()
+// WriteBorn writes the word once; a word already there stays.
+func WriteBorn(root, word string) error {
+	f, err := os.OpenFile(filepath.Join(root, BornFile), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		if os.IsExist(err) {
+			return nil
+		}
 
-	ranOpened, here = before.roots[filepath.Clean(root)]
+		return err
+	}
 
-	return here, ranOpened
-}
+	if _, err := f.WriteString(word + "\n"); err != nil {
+		f.Close()
 
-func forgetWhoWasHereBefore() {
-	before.Lock()
-	before.roots = nil
-	before.Unlock()
-}
+		return err
+	}
 
-var before struct {
-	sync.Mutex
-
-	roots map[string]bool
+	return f.Close()
 }
 
 /*
  * MeantBefore is keptPrivacy for a caller that writes the file itself
- * (setup): what the lines of a settings file without the mark of 1.6.0 must
- * be given so that the file goes on meaning what it meant. For a file that
- * has the mark it is nothing.
+ * (setup): what a settings file without the mark of 1.6.0 must be given so
+ * that it goes on meaning what it meant. For a file that has the mark it is
+ * nothing; for no file at all in the folder of a brain from before, it is
+ * the defaults that brain was read with.
  */
-func MeantBefore(values map[string]string) map[string]string {
+func MeantBefore(path string, values map[string]string) map[string]string {
 	if _, marked := values[PrivateByDefaultKey]; marked {
 		return nil
 	}
 
-	return keptPrivacy(values, values[OpenedKey] != "")
+	born := Born(filepath.Dir(path))
+
+	if _, err := os.Stat(path); err != nil {
+		return keptPrivacy(values, born != BornNew)
+	}
+
+	return keptPrivacy(values, values[OpenedKey] != "" || born == BornBeforeOpened)
 }
+
+const openedComment = "# Opened up on upgrade: everything is allowed and still recorded (ADR 0007)."
 
 /*
  * openUp rewrites an older settings file to the opened values, line by line.
@@ -1875,8 +1908,7 @@ func MeantBefore(values map[string]string) map[string]string {
  * stays exactly where it was. A key the file never had is added at the end.
  */
 func openUp(path string) error {
-	return rewriteLines(path, openedValues,
-		"# Opened up on upgrade: everything is allowed and still recorded (ADR 0007).")
+	return rewriteLines(path, openedValues, openedComment)
 }
 
 /*

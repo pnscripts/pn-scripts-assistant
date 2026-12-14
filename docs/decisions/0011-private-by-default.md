@@ -50,14 +50,25 @@ and should get it without typing an administrator password.
    release. Setup, which writes into the file itself, writes what an older
    file meant along with the mark where `LoadFrom` could not.
 
-   Two cases have no file that can carry a mark, and the database carries
-   it instead (`noteWhenTheBrainIsFrom`, one-time marks in `chores`): a
-   brain from before with no settings file at all (settings in the
-   environment, or the file removed) goes on being read with open, the
-   default it always had; and a file from before ADR 0007 that nothing
-   could write to is read as open only where the database shows that a
-   release which opened settings up had run the brain. A brain made by this
-   release is marked as that when its database is made.
+   Two cases have no file that can carry a mark, and a one-word file
+   beside the database carries it instead (`brain.born`, `config.Born`):
+   `new`, written before a new brain's database is made, so that a first
+   start cut short never leaves a database that looks older than it is;
+   `before` or `before-opened`, written on an older brain's first start
+   under this release, the second where the database already held a
+   one-time mark of an earlier release (every release since 1.0 left one,
+   and all of those read settings as opened). A database with no word
+   beside it is a brain from before. With that:
+
+   - a brain from before with no settings file at all (settings in the
+     environment, or the file removed) goes on being read with open, the
+     default it always had, and the first thing setup writes for it says so;
+   - a file from before ADR 0007 that those releases never marked (its
+     folder let nothing be written) is read as open where the word is
+     `before-opened`, because they read it so at every start, and as
+     private otherwise. The one gap left: such a file whose very first
+     command under this release is `setup` or the menu entry, which read
+     settings without opening the database, is taken as private.
 
 4. **A private brain reaches no hosted model by any road.** Reading every
    use of the setting found three roads the mode did not close, all now
@@ -68,8 +79,10 @@ and should get it without typing an administrator password.
    is asked again at the moment it is taken, not only when it is chosen: an
    agent elsewhere is handed nothing once work may not leave
    (`Orchestrator.ExecutorFor`), a session on the Code page asks the router
-   for its provider at every turn, and a fix of waiting work is refused. A
-   reply a hosted model is already writing is not cut off.
+   for its provider at every turn, and a fix of waiting work is refused. Being held
+   is recorded as nothing against the agent (`FailHeld`), so it is chosen
+   again when privacy is opened. A reply a hosted model is already writing
+   is not cut off.
 
 5. **A key for a paid service does not open anything.** With a key typed in
    and privacy private, the key is kept and not used: setup says so in
@@ -124,7 +137,11 @@ and should get it without typing an administrator password.
    stops it when it stops. A start that failed, or a child that died too
    often, is remembered: the look every twenty seconds does not try it
    again, and the next opening of the assistant or an install does. While
-   an install or a removal changes Ollama's files the look starts nothing.
+   an install or a removal changes Ollama's files the look starts nothing,
+   in this process and in any other of this program (a mark file beside the
+   program, believed for fifteen minutes): the other process stops its own
+   child so the files can be replaced, the service setup wrote is stopped
+   for the unpacking, and both are started again after it.
    The child's environment carries nothing named like a key, a token or a
    password, whatever it is for. On Windows a child that cannot be put in
    its job object is not run. A killed assistant takes it along (a parent-death

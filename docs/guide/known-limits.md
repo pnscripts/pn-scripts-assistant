@@ -504,16 +504,21 @@ against the code on 9 November 2026.
 - **A brain from before 1.6.0 with no settings file stays open.** One run
   with its settings in the environment, or whose file was removed, is read
   with the default it always had. Write `BRAIN_PRIVACY=private` or use the
-  switch to change it. A settings file from before 0.4.0 that no release
-  since could write to (a read-only folder) is read as open only where one
-  of those releases is known to have run this brain.
+  switch to change it. The assistant tells such a brain from a new one by a
+  one-word file beside the database (`brain.born`); a database restored
+  without that file and without its settings file is read as a brain from
+  before. A settings file from before 0.4.0 that no release since could
+  write to (a read-only folder) is read as open only where one of those
+  releases is known to have run this brain.
 - **The profile is sent with a hosted turn only by a line in the settings
   file.** `BRAIN_PROFILE_TO_HOSTED=1`; there is no switch for it in the
   window yet. A new install has it off.
 - **The assistant's own Ollama may take up to a minute to answer at the
   first start**, and the window opens after it does or after that wait. One
   that does not start is said once in the log and not tried again until the
-  assistant is opened again or Ollama is installed again. A service file
+  assistant is opened again or Ollama is installed again. Installing Ollama
+  again while one runs waits up to half a minute for it to stop first. A
+  service file
   for Ollama of your own in `~/.config/systemd/user/ollama.service` is put
   back as it was if systemd does not take setup's; a copy of Ollama you put
   in `~/.local/bin/ollama` yourself is the place setup uses, so it is

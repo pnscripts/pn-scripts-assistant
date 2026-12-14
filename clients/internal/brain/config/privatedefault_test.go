@@ -347,55 +347,96 @@ func TestAnUpgradeCutShortDoesNotOpenAPrivateBrain(t *testing.T) {
 /*
  * A brain that was here before 1.6.0 and has no settings file at all (it is
  * run with its settings in the environment, or the file was removed) was
- * read with the defaults of its release, which were open. The program says
- * which folder that is (it knows from the database, this package does not),
- * and the brain keeps that meaning until a file says otherwise.
+ * read with the defaults of its release, which were open. Its folder says
+ * it is from before (a database with no word beside it, or the word), and
+ * it keeps that meaning until a file says otherwise.
  */
 func TestABrainFromBeforeWithNoSettingsFileStaysAsOpenAsItWas(t *testing.T) {
 	noPrivacyInTheEnvironment(t)
 
-	root := t.TempDir()
-	path := filepath.Join(root, FileName)
+	for name, mark := range map[string]func(root string){
+		"a database and no word": func(root string) {
+			if err := os.WriteFile(filepath.Join(root, "brain.sqlite"), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"the word": func(root string) {
+			if err := WriteBorn(root, BornBefore); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, FileName)
 
-	WasHereBefore(root, false)
-	t.Cleanup(func() { forgetWhoWasHereBefore() })
+			mark(root)
 
-	cfg, err := LoadFrom(path)
-	if err != nil {
-		t.Fatal(err)
+			cfg, err := LoadFrom(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if cfg.Privacy != "open" || !cfg.ProfileToHosted {
+				t.Errorf("a brain from before with no settings file reads as %q, %v; it was open, true", cfg.Privacy, cfg.ProfileToHosted)
+			}
+
+			// What the environment says still wins.
+			t.Setenv("BRAIN_PRIVACY", "private")
+
+			if cfg, _ := LoadFrom(path); cfg.Privacy != "private" {
+				t.Errorf("the environment says private and it reads as %q", cfg.Privacy)
+			}
+
+			t.Setenv("BRAIN_PRIVACY", "")
+
+			// Saved, the file says it, and is a file of this release.
+			if err := cfg.Save(root); err != nil {
+				t.Fatal(err)
+			}
+
+			text, _ := os.ReadFile(path)
+			if !strings.Contains(string(text), "BRAIN_PRIVACY=open") || !strings.Contains(string(text), PrivateByDefaultKey+"=1") {
+				t.Errorf("the saved file does not say what the brain meant:\n%s", text)
+			}
+		})
 	}
 
-	if cfg.Privacy != "open" || !cfg.ProfileToHosted {
-		t.Errorf("a brain from before with no settings file reads as %q, %v; it was open, true", cfg.Privacy, cfg.ProfileToHosted)
-	}
+	// A new brain's folder: private, before its database is there and
+	// after, because the word is written first.
+	fresh := t.TempDir()
 
-	// What the environment says still wins.
-	t.Setenv("BRAIN_PRIVACY", "private")
-
-	if cfg, _ := LoadFrom(path); cfg.Privacy != "private" {
-		t.Errorf("the environment says private and it reads as %q", cfg.Privacy)
-	}
-
-	t.Setenv("BRAIN_PRIVACY", "")
-
-	// Saved, the file says it, and is a file of this release.
-	if err := cfg.Save(root); err != nil {
-		t.Fatal(err)
-	}
-
-	text, _ := os.ReadFile(path)
-	if !strings.Contains(string(text), "BRAIN_PRIVACY=open") || !strings.Contains(string(text), PrivateByDefaultKey+"=1") {
-		t.Errorf("the saved file does not say what the brain meant:\n%s", text)
-	}
-
-	// A folder nobody named stays a new brain's: private.
-	if cfg, _ := LoadFrom(filepath.Join(t.TempDir(), FileName)); cfg.Privacy != "private" || cfg.ProfileToHosted {
+	if cfg, _ := LoadFrom(filepath.Join(fresh, FileName)); cfg.Privacy != "private" || cfg.ProfileToHosted {
 		t.Errorf("a new brain reads as %q, %v", cfg.Privacy, cfg.ProfileToHosted)
 	}
 
-	// And a file that is there is read as itself, whoever was here before.
+	if err := WriteBorn(fresh, BornNew); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(fresh, "brain.sqlite"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if cfg, _ := LoadFrom(filepath.Join(fresh, FileName)); cfg.Privacy != "private" || cfg.ProfileToHosted {
+		t.Errorf("a brain made by this release reads as %q, %v once its database is there", cfg.Privacy, cfg.ProfileToHosted)
+	}
+
+	// The word is written once: a later one does not replace it.
+	if err := WriteBorn(fresh, BornBefore); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := Born(fresh); got != BornNew {
+		t.Errorf("the word was replaced: %q", got)
+	}
+
+	// And a file that is there is read as itself, whenever the brain is from.
 	other := t.TempDir()
-	WasHereBefore(other, true)
+
+	if err := WriteBorn(other, BornBeforeOpened); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := os.WriteFile(filepath.Join(other, FileName), []byte(PrivateByDefaultKey+"=1\n"+OpenedKey+"=1\n"+FreedomChosenKey+"=0\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -407,13 +448,14 @@ func TestABrainFromBeforeWithNoSettingsFileStaysAsOpenAsItWas(t *testing.T) {
 }
 
 /*
- * A settings file from before 0.4.0 in a folder nothing can write to. The
- * releases from 0.4.0 to 1.5 could not write their mark into it and read it
- * as opened at every start, privacy included. Where one of them is known to
- * have run this brain it is still read so; where none did (the brain comes
- * straight from before 0.4.0), it is as private as it was written.
+ * A settings file from before 0.4.0 that the releases from 0.4.0 to 1.5
+ * never wrote their mark into (its folder let nothing be written): they
+ * read it as opened at every start, privacy included. Where one of them is
+ * known to have run this brain it is still read so, whether or not it can
+ * be written now; where none did (the brain comes straight from before
+ * 0.4.0), it is as private as it was written.
  */
-func TestAReadOnlyFileFromBeforeIsReadAsTheReleasesBeforeReadIt(t *testing.T) {
+func TestAFileNoReleaseCouldMarkIsReadAsTheReleasesBeforeReadIt(t *testing.T) {
 	noPrivacyInTheEnvironment(t)
 
 	if os.Getuid() == 0 {
@@ -421,33 +463,46 @@ func TestAReadOnlyFileFromBeforeIsReadAsTheReleasesBeforeReadIt(t *testing.T) {
 	}
 
 	for _, ran := range []bool{true, false} {
-		root, path := writeConf(t, "BRAIN_NAME=Ada\n")
+		for _, writable := range []bool{false, true} {
+			root, path := writeConf(t, "BRAIN_NAME=Ada\n")
 
-		if err := os.Chmod(path, 0o400); err != nil {
-			t.Fatal(err)
-		}
+			word := BornBefore
+			if ran {
+				word = BornBeforeOpened
+			}
 
-		if err := os.Chmod(root, 0o500); err != nil {
-			t.Fatal(err)
-		}
+			if err := WriteBorn(root, word); err != nil {
+				t.Fatal(err)
+			}
 
-		t.Cleanup(func() { os.Chmod(root, 0o700) })
+			if !writable {
+				if err := os.Chmod(path, 0o400); err != nil {
+					t.Fatal(err)
+				}
 
-		WasHereBefore(root, ran)
-		t.Cleanup(forgetWhoWasHereBefore)
+				if err := os.Chmod(root, 0o500); err != nil {
+					t.Fatal(err)
+				}
 
-		got, err := Load(root)
-		if err != nil {
-			t.Fatal(err)
-		}
+				t.Cleanup(func() { os.Chmod(root, 0o700) })
+			}
 
-		want := "private"
-		if ran {
-			want = "open"
-		}
+			want := "private"
+			if ran {
+				want = "open"
+			}
 
-		if got.Privacy != want || got.ProfileToHosted != ran {
-			t.Errorf("ran under an opening release %v: read as %q, profile %v; want %q, %v", ran, got.Privacy, got.ProfileToHosted, want, ran)
+			for start := 1; start <= 2; start++ {
+				got, err := Load(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if got.Privacy != want || got.ProfileToHosted != ran {
+					t.Errorf("ran under an opening release %v, writable %v, start %d: read as %q, profile %v; want %q, %v",
+						ran, writable, start, got.Privacy, got.ProfileToHosted, want, ran)
+				}
+			}
 		}
 	}
 }

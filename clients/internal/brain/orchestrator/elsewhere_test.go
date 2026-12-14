@@ -2,8 +2,11 @@ package orchestrator
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"pn-scripts-assistant/internal/brain/store"
 )
 
 /*
@@ -137,6 +140,29 @@ func TestAnAgentElsewhereChosenEarlierIsNotRunOnceWorkMayNotLeave(t *testing.T) 
 
 	if out.OK || out.Failure == "" || !strings.Contains(out.Detail, "privacy") {
 		t.Errorf("the refusal is %+v, want a failure that says privacy", out)
+	}
+
+	/*
+	 * Being held is nothing the agent did. It is not written down as a
+	 * failure of its own: that kept it away from the task, and counted
+	 * against it when work was chosen, after privacy was opened again.
+	 */
+	db, err := store.Open(filepath.Join(t.TempDir(), "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer db.Close()
+
+	o.DB = db
+	o.Note(elsewhere, Code, 7, 1, out, false)
+
+	if runs, _ := db.Runs("", 10); len(runs) != 0 {
+		t.Errorf("being held by privacy was recorded against the agent: %+v", runs)
+	}
+
+	if out.Failure == FailError || out.Failure == FailTimeout {
+		t.Errorf("being held is told as the agent's own failure (%s)", out.Failure)
 	}
 
 	// One taken while closed refuses as well, and runs once opened.

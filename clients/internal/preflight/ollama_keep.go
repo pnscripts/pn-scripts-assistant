@@ -6,7 +6,9 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -61,6 +63,22 @@ func keepOllama(address string, w io.Writer, starting bool) {
 	address = strings.TrimSuffix(strings.TrimSpace(address), "/")
 	if address == "" {
 		address = OllamaURL()
+	}
+
+	/*
+	 * Another process of this program (setup, opened from the settings) is
+	 * changing Ollama's files. This one lets go of them, because its child
+	 * holds them open, and starts nothing until that is done; the watch
+	 * starts it again afterwards.
+	 */
+	if changedElsewhere() {
+		if ollamachild.Default.Ours() {
+			ollamachild.Default.Stop()
+
+			fmt.Fprintln(w, "Ollama is being installed again, so the assistant stopped its own until that is done.")
+		}
+
+		return
 	}
 
 	// Ours already, and its keeper watches it.
@@ -120,6 +138,12 @@ func keepOllama(address string, w io.Writer, starting bool) {
 		}
 
 		// Enabled, and systemd would not start it now: the assistant does.
+	}
+
+	// Asked again, after the looking above took its seconds: an install
+	// may have begun meanwhile.
+	if changedElsewhere() || (!starting && changing.Load() > 0) {
+		return
 	}
 
 	started, err := ollamachild.Default.Start(binary, address)
@@ -227,9 +251,114 @@ func StopOllama() { ollamachild.Default.Stop() }
 func whileChanged() func() {
 	changing.Add(1)
 
+	mark := changeMark()
+
+	if mark != "" {
+		if err := os.MkdirAll(filepath.Dir(mark), 0o755); err == nil {
+			_ = os.WriteFile(mark, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600)
+		}
+	}
+
 	var once sync.Once
 
-	return func() { once.Do(func() { changing.Add(-1) }) }
+	return func() {
+		once.Do(func() {
+			if changing.Add(-1) == 0 && mark != "" {
+				_ = os.Remove(mark)
+			}
+		})
+	}
 }
 
 var changing atomic.Int32
+
+/*
+ * changeMark is a file that says, to other processes of this program, that
+ * Ollama's files are being changed. Setup opened from the running
+ * assistant's settings is another process: the running one must not start
+ * a half-unpacked program, and must let go of the files while they are
+ * replaced. Beside the program, where both look.
+ */
+func changeMark() string {
+	binary := ourOllama()
+	if binary == "" {
+		return ""
+	}
+
+	if runtime.GOOS == "windows" {
+		// Beside the folder, which is replaced whole.
+		return filepath.Dir(binary) + ".changing"
+	}
+
+	return filepath.Join(filepath.Dir(binary), ".pn-scripts-assistant-ollama.changing")
+}
+
+// changeTakes is how long a mark is believed. Unpacking takes a minute or
+// two; a mark older than this was left by a setup that was killed.
+const changeTakes = 15 * time.Minute
+
+// changedElsewhere is whether another process is changing Ollama's files.
+func changedElsewhere() bool {
+	if changing.Load() > 0 {
+		return false
+	}
+
+	mark := changeMark()
+	if mark == "" {
+		return false
+	}
+
+	info, err := os.Stat(mark)
+
+	return err == nil && time.Since(info.ModTime()) < changeTakes
+}
+
+/*
+ * letGoOfOllama has whatever runs the assistant's own Ollama stop before
+ * its files are replaced, after the mark is up and this process's own
+ * child is stopped. Written over while it ran, the program could not be
+ * replaced at all on Linux ("text file busy"), and its folder could not be
+ * moved on Windows.
+ *
+ * The service setup wrote is asked to stop; the install starts it again.
+ * A service the person wrote is theirs and is not touched. An Ollama kept
+ * by another process of this program goes when that process sees the mark,
+ * within one look of its watch, and is waited for that long. One that
+ * still answers after that is somebody's own, running from files of its
+ * own, and the install goes on.
+ */
+func letGoOfOllama(w io.Writer) {
+	binary := ourOllama()
+	if binary == "" {
+		return
+	}
+
+	// Nothing installed yet: nothing runs these files.
+	if _, err := os.Stat(binary); err != nil {
+		return
+	}
+
+	if runtime.GOOS == "linux" {
+		if body, err := os.ReadFile(ollamaUnit()); err == nil && strings.Contains(string(body), "ExecStart="+binary+" ") {
+			_, _ = userService("stop", "ollama.service")
+		}
+	}
+
+	address := OllamaURL()
+
+	if _, here := ollamachild.HostPort(address); !here || !ollamachild.Answering(address) {
+		return
+	}
+
+	fmt.Fprintln(w, "Waiting for the running Ollama to let go of its files.")
+
+	until := time.Now().Add(watchEvery + 5*time.Second)
+
+	for time.Now().Before(until) {
+		if !ollamachild.Answering(address) {
+			return
+		}
+
+		time.Sleep(250 * time.Millisecond)
+	}
+}

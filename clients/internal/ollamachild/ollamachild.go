@@ -193,48 +193,53 @@ func (k *Keeper) Start(binary, address string) (started bool, err error) {
 		return false, ErrNotThisComputer
 	}
 
-	k.mu.Lock()
+	/*
+	 * A keeper already at work is waited for, briefly, and then believed.
+	 * It has a child that answers: the Ollama is this program's own. It has
+	 * none at this moment: it is between two starts (the child died and is
+	 * about to be started again) or on its way out after a stop, and either
+	 * is over within the pause plus one start. Waiting on its end instead
+	 * waited for the child's whole life, and then started another child
+	 * after a stop; and saying "its own" during the pause was wrong when
+	 * somebody else's Ollama took the address meanwhile.
+	 */
+	patience := time.Now().Add(orUsual(k.Again, 2*time.Second) + orUsual(k.StartWait, 30*time.Second))
 
 	for {
-		if k.cmd != nil {
-			k.mu.Unlock()
-
-			return true, nil
-		}
-
-		earlier := k.done
-		if earlier == nil {
-			break
-		}
-
-		select {
-		case <-earlier:
-			// The keeping of an earlier child has ended.
-			earlier = nil
-		default:
-		}
-
-		if earlier == nil {
-			break
-		}
-
-		/*
-		 * A keeper is at work with no child at this moment. Not told to
-		 * stop, it is between two starts of its own child (the child died
-		 * and is about to be started again): the Ollama is being kept, and
-		 * that is the answer. Waiting here waited for the child's whole
-		 * life, and then started another after a stop.
-		 */
-		if !k.stopping {
-			k.mu.Unlock()
-
-			return true, nil
-		}
-
-		// Told to stop and on its way out: after it, look again.
-		k.mu.Unlock()
-		<-earlier
 		k.mu.Lock()
+
+		live := k.done != nil
+
+		if live {
+			select {
+			case <-k.done:
+				live = false
+			default:
+			}
+		}
+
+		if !live {
+			break
+		}
+
+		cmd, kept := k.cmd, k.address
+		k.mu.Unlock()
+
+		if cmd != nil && Answering(kept) {
+			k.mu.Lock()
+			same := k.cmd == cmd
+			k.mu.Unlock()
+
+			if same {
+				return true, nil
+			}
+		}
+
+		if time.Now().After(patience) {
+			return cmd != nil, nil
+		}
+
+		time.Sleep(50 * time.Millisecond)
 	}
 
 	if Answering(address) {
@@ -259,7 +264,11 @@ func (k *Keeper) Start(binary, address string) (started bool, err error) {
 	k.mu.Unlock()
 
 	if err := <-first; err != nil {
-		k.giveUp()
+		// A stop that overtook the start is not a program that does not
+		// run.
+		if !errors.Is(err, errStopped) {
+			k.giveUp()
+		}
 
 		return false, err
 	}
@@ -288,6 +297,10 @@ func (k *Keeper) Start(binary, address string) (started bool, err error) {
 				return false, nil
 			}
 
+			if k.told() {
+				return false, errStopped
+			}
+
 			k.giveUp()
 
 			return false, fmt.Errorf("Ollama was started and stopped again at once: %s", k.tail.String())
@@ -300,6 +313,17 @@ func (k *Keeper) Start(binary, address string) (started bool, err error) {
 	k.giveUp()
 
 	return false, fmt.Errorf("Ollama was started but did not answer at %s in time: %s", address, k.tail.String())
+}
+
+// errStopped is a start that a stop overtook.
+var errStopped = errors.New("stopped before it started")
+
+// told is whether the keeper has been told to stop.
+func (k *Keeper) told() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+
+	return k.stopping
 }
 
 func (k *Keeper) giveUp() {
@@ -356,7 +380,7 @@ func (k *Keeper) keep(hostPort string, first chan<- error, done chan struct{}) {
 
 		if k.stopping {
 			k.mu.Unlock()
-			tell(errors.New("stopped before it started"))
+			tell(errStopped)
 
 			return
 		}

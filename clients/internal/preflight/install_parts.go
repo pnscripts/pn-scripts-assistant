@@ -129,6 +129,7 @@ func installOllama(w io.Writer) error {
 	defer whileChanged()()
 
 	ollamachild.Default.Stop()
+	letGoOfOllama(w)
 
 	// The archive holds bin/ and lib/ already, so nothing is stripped.
 	if err := unpackTarZst(tmp, into, 0, w); err != nil {
@@ -174,6 +175,13 @@ func installOllamaZip(program Pinned, w io.Writer) error {
 	if into == "" {
 		return errors.New("could not find your local application data folder to put Ollama in")
 	}
+
+	// Held from here, so that whatever runs the folder's program lets go
+	// before the folder is moved.
+	defer whileChanged()()
+
+	ollamachild.Default.Stop()
+	letGoOfOllama(w)
 
 	if err := placeOllamaFolder(tmp, into, "ollama.exe", w); err != nil {
 		return err
