@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"pn-scripts-assistant/internal/brain/deviceid"
+	"pn-scripts-assistant/internal/brain/finder"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -283,5 +284,28 @@ func TestAWaitForANewCopyNumberEndsWhenTheBrainIsOpened(t *testing.T) {
 
 	if _, waiting := readBook().NewCopy[dir]; waiting {
 		t.Error("the wait for a new copy number outlived the opening")
+	}
+}
+
+// Review 7.2: the person answers at the next start (the ask window), and
+// the brain opens: what was told about holding that drive back is
+// forgotten, so another time it is told again.
+func TestOpeningABrainForgetsWhatWasToldAboutHoldingItBack(t *testing.T) {
+	machine(t)
+
+	dir := "/media/u/STICK/Brain"
+	key := "ask\x00" + dir + "\x00" + WhyOlder
+
+	_ = finder.UpdateIndex(func(ix *finder.Index) { ix.WasTold(key) })
+
+	NoteOpened(Root{Path: dir, ID: brainA},
+		func() (store.Identity, error) { return store.Identity{Copy: "c1", Generation: 1}, nil },
+		func() error { return nil })
+
+	told := true
+	_ = finder.UpdateIndex(func(ix *finder.Index) { told = ix.WasTold(key) })
+
+	if told {
+		t.Error("what was told about holding the drive back outlived the brain's opening")
 	}
 }

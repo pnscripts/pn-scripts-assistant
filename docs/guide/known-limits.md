@@ -729,6 +729,10 @@ against the code on 9 November 2026.
   apart only when it is older. A cheap stick that ignores the request to
   write its cache and is pulled out straight after a save can come back
   one step behind: you are asked once whether it is the brain.
+  A stick or disk in an enclosure that gives no real serial, cloned whole
+  onto another one of the same model and size while the original is not
+  plugged in, carries every number the first one has: it is told apart
+  only by being older, and a clone made just now is not.
 - **A drive taken out and put back unnoticed.** On Linux 5.8 and later the
   brain's file is known by its device, its file number and the mount it was
   reached through, so the same drive put back, or a stick cloned from it,

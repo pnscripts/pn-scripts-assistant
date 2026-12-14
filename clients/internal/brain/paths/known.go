@@ -202,7 +202,9 @@ func numbersAgree(r Root) error {
 
 	// Its numbers were read, so it can be chosen whatever else a look in
 	// place could not read (review 6.6): the person must be able to pick
-	// their own brain, not only start again.
+	// their own brain, not only start again. Safe only because this is
+	// reached after read(r) and IdentityOf succeeded above: the marker and
+	// the database both open in place (review 7.5). Keep that order.
 	br := finder.Inspect(r.Path, KeyFor)
 	br.Trouble = ""
 
@@ -321,6 +323,11 @@ func NoteOpened(r Root, identity func() (store.Identity, error), newCopy func() 
 	}
 
 	_ = RecordKnown(r.ID, id, deviceOf(r.Path), r.Path)
+
+	// Opened, by whichever way it was accepted (the ask window at start,
+	// the drive back while running): what was told about holding it back
+	// is told again another time (review 7.2).
+	_ = finder.UpdateIndex(func(ix *finder.Index) { ix.Untell("ask\x00" + r.Path + "\x00") })
 }
 
 // NoteWritten notes a generation confirmed on the brain's drive while it

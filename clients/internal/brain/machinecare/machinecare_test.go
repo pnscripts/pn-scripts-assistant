@@ -14,7 +14,7 @@ import (
 // A session that was closed says so; one that was cut off says when it was
 // last seen working.
 func TestAnUncleanStopIsNoticed(t *testing.T) {
-	root := t.TempDir()
+	root := brainRoot(t)
 	t0 := time.Date(2026, 11, 8, 9, 0, 0, 0, time.UTC)
 
 	if last, err := Begin(root, t0); err != nil || last.Known {
@@ -206,4 +206,25 @@ func TestGitSettingsThatRunProgramsAreNotRun(t *testing.T) {
 	if got := Judge(Inputs{Repos: []Repo{r}}); got.Items[0].Key != "repo_unchecked" || got.Items[0].Blocking {
 		t.Errorf("%+v", got)
 	}
+}
+
+// brainRoot is a folder that is a brain: its marker is there (End writes
+// only beside one).
+func brainRoot(t *testing.T) string {
+	t.Helper()
+
+	root := t.TempDir()
+	marker := filepath.Join(root, ".brain-root.json")
+
+	if err := os.WriteFile(marker, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Made long before: it is not a write of the session being looked at.
+	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(marker, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	return root
 }

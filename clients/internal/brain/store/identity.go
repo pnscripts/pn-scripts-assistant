@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 /*
@@ -48,8 +49,17 @@ func (d *DB) Identity() (Identity, error) {
  * after a kill, must be the one the brain carries (review 6.3).
  */
 func (d *DB) foldIn() {
-	var busy, logged, folded int
-	_ = d.sql().QueryRow(`PRAGMA wal_checkpoint(FULL)`).Scan(&busy, &logged, &folded)
+	// Tried again while a reader holds it back, a short while at most
+	// (review 7.3): a number left only in the write-ahead file is not
+	// read in place after a kill, and the person would be asked again.
+	for try := 0; try < 20; try++ {
+		var busy, logged, folded int
+		if err := d.sql().QueryRow(`PRAGMA wal_checkpoint(FULL)`).Scan(&busy, &logged, &folded); err != nil || busy == 0 {
+			return
+		}
+
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // NewCopy gives this brain a copy number of its own (a copy kept as a

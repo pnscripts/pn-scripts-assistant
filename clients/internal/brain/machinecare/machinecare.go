@@ -78,6 +78,12 @@ func Begin(root string, now time.Time) (LastStop, error) {
 
 // End marks the session stopped properly.
 func End(root string, now time.Time) error {
+	// Only where the brain is (review 7.1): a folder made again at a place
+	// the brain left is not given a closing note, which kept it as a ghost.
+	if _, err := os.Stat(filepath.Join(root, ".brain-root.json")); err != nil {
+		return nil
+	}
+
 	path := filepath.Join(root, SessionName)
 
 	var s session
