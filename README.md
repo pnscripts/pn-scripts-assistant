@@ -334,11 +334,12 @@ A question with tools offered is about 4,000 tokens to read the first time,
 so on this computer the first answer of a conversation takes minutes
 (2 minutes 57 seconds measured with `llama3.2:3b`, 5 minutes 16 seconds with
 `qwen2.5-coder:7b`, 79 seconds of that loading the model from a USB disk;
-other work was running beside both), and a later one as long
-as the part of it that changed takes to read: from half a minute to two and a half minutes with the 7B model,
-two to three minutes with `llama3.2:3b`, which reads its tools again with
-every question. A graphics card, or a hosted model, are what change the
-order of magnitude: see *Speed, honestly* below.
+other work was running beside both), and a later one as long as the part of
+it that changed takes to read: from half a minute to two and a half minutes
+with the 7B model, two to a little over three minutes with `llama3.2:3b`,
+which reads its tools again with every question. A graphics card, or a
+hosted model, are what change the order of magnitude: see *Speed, honestly*
+below.
 
 Setup picks the column from the memory the system reports, which is a
 little less than the computer was sold with: one sold as 16 GB gets the

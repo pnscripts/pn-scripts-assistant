@@ -11,6 +11,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/modeldefaults"
+	"pn-scripts-assistant/internal/preflight"
 )
 
 /*
@@ -39,6 +40,10 @@ import (
  * the model of this program's own that writes that length is taken: an
  * old memory of 768 numbers stays with nomic-embed-text whatever the
  * default has become. A model this program knows nothing of is believed.
+ *
+ * Whatever is settled here is also what the pages that list this
+ * computer's parts ask for (preflight.RememberWith): they were told the
+ * settings' name before the store could be opened.
  */
 func memoryModel(db *store.DB, named string, log *slog.Logger) string {
 	named = strings.TrimSpace(named)
@@ -74,6 +79,7 @@ func memoryModel(db *store.DB, named string, log *slog.Logger) string {
 	switch {
 	case vectors == 0:
 		write(named)
+		preflight.RememberWith(named)
 
 		return named
 
@@ -82,6 +88,8 @@ func memoryModel(db *store.DB, named string, log *slog.Logger) string {
 			log.Warn("the settings name another model for memory than the one that made it; the memory's own model stays in use until every memory is worked out again",
 				"settings", named, "memory", made)
 		}
+
+		preflight.RememberWith(made)
 
 		return made
 	}
@@ -98,6 +106,7 @@ func memoryModel(db *store.DB, named string, log *slog.Logger) string {
 	}
 
 	write(maker)
+	preflight.RememberWith(maker)
 
 	return maker
 }
@@ -176,12 +185,26 @@ func (b *Brain) changeTheMemory(model string, vectors map[int64][]float32) error
 		b.Log.Warn("memories re-indexed and in use, but the model could not be written down", "model", model, "error", err)
 	}
 
+	b.askTheMemoryWith(model)
+
+	return nil
+}
+
+// askTheMemoryWith makes model the one the memory is asked with from here
+// on. Called with remembering held alone.
+func (b *Brain) askTheMemoryWith(model string) {
 	b.mu.Lock()
 	cfg := b.Cfg
 	mode := b.Router.Mode()
 	b.mu.Unlock()
 
-	ollama := llm.NewOllama(cfg.OllamaURL, cfg.OllamaModel, model)
+	// A copy of the connection in use, so what the program has learned of
+	// this computer stays: how large a window a model may be given, and
+	// which window each model was last asked with.
+	b.mu.Lock()
+	ollama := b.ollama.RememberingWith(model)
+	b.mu.Unlock()
+
 	router := llm.NewRouter(mode, cfg.DefaultProvider, providersFor(cfg, ollama)...)
 
 	b.mu.Lock()
@@ -189,5 +212,5 @@ func (b *Brain) changeTheMemory(model string, vectors map[int64][]float32) error
 	b.Router = router
 	b.mu.Unlock()
 
-	return nil
+	preflight.RememberWith(model)
 }

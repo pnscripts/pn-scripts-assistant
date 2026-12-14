@@ -131,3 +131,33 @@ func TestWarmingAModelKeepsTheWindowItHas(t *testing.T) {
 		t.Errorf("warming again asked for %d", last.window)
 	}
 }
+
+// A copy of the connection that embeds with another model keeps what was
+// learned of this computer and of each model's window, and is a copy: the
+// two do not write into each other.
+func TestACopyForAnotherMemoryModelKeepsTheWindows(t *testing.T) {
+	o := NewOllama("http://127.0.0.1:1", "chat", "first")
+	o.MostRoom = 8192
+	o.KeepAlive = "7m"
+	o.asked = map[string]int{"chat": 8192}
+
+	c := o.RememberingWith("second")
+
+	if c.EmbedModel() != "second" || o.EmbedModel() != "first" {
+		t.Errorf("the copy embeds with %q and the first with %q", c.EmbedModel(), o.EmbedModel())
+	}
+
+	if c.BaseURL != o.BaseURL || c.ChatModel != "chat" || c.MostRoom != 8192 || c.KeepAlive != "7m" || c.HTTPClient != o.HTTPClient {
+		t.Errorf("the copy is %+v", c)
+	}
+
+	if c.asked["chat"] != 8192 {
+		t.Errorf("the copy was last asked with a window of %d for the chat model, the first with 8192", c.asked["chat"])
+	}
+
+	c.asked["chat"] = 12288
+
+	if o.asked["chat"] != 8192 {
+		t.Error("the copy writes into the first one's windows")
+	}
+}

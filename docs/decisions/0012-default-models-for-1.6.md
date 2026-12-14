@@ -226,7 +226,9 @@ Apache 2.0 by its library page.
    under 1.6 is led by the table. Setup's check for "a model for memory"
    asks for the model this brain remembers with, by name
    (`preflight.RememberWith`): nomic-embed-text for a brain from before,
-   bge-m3 for a new one. So an older install is not sent back to setup for
+   bge-m3 for a new one; the `doctor` command says which brain it is the
+   same way, and once the brain is open the pages that list the computer's
+   parts ask for the model the store names. So an older install is not sent back to setup for
    bge-m3, and a new brain on a computer that already has nomic-embed-text
    is not told it is ready and then left to fetch 1.2 GB at its first
    start. `TestAnUpgradeKeepsItsModelsAndFetchesNothing`,
@@ -257,19 +259,19 @@ Apache 2.0 by its library page.
    that matters most on llama3.2:3b: 20,438 tokens read in turns 2 to 4
    before it, 15,806 with it alone (below).
 
-9. **For the qwen models, a note for one question is sent with that
-   question.** What is recalled for a question and the present state are
+9. **For qwen2.5-coder and qwen3, a note for one question is sent with
+   that question.** What is recalled for a question and the present state are
    system messages put before the question. The templates of all three
    families measured move every system message to the top, so those notes
    landed between the persona and the conversation, and on the qwen
    templates, which write the tools above the conversation too, the whole
-   conversation was read again every turn. For a model whose name begins
-   with `qwen`, `llm.Ollama` now sends a system message that stands
-   straight before a question of the person's at the head of that
+   conversation was read again every turn. For those two families (any
+   size: one template each), `llm.Ollama` now sends a system message that
+   stands straight before a question of the person's at the head of that
    question, between two lines that say the person did not write it.
-   - *Only qwen.* On qwen2.5-coder:7b the turn that was offered the same
-     tools as the one before read 418 tokens this way and 2,565 the old
-     way (below), and the four whole turns measured on each of
+   - *Only those two.* On qwen2.5-coder:7b the turn that was offered the
+     same tools as the one before read 418 tokens this way and 2,565 the
+     old way (below), and the four whole turns measured on each of
      qwen2.5-coder:7b and qwen3:8b came back as well formed answers. On
      llama3.2:3b the same form read a third less (9,467 tokens against
      14,670 in turns 2 to 4), but two of its eight whole turns in that form
@@ -277,7 +279,8 @@ Apache 2.0 by its library page.
      named an internal tool), against none of sixteen in the old form. Eight
      turns do not prove a fault and a third less reading is a real saving
      given up; a wrong answer costs a person more than a slower one, so
-     llama3.2, and any model nothing was measured on, is sent its notes as
+     llama3.2, and any model nothing was measured on (qwen2.5:7b, the
+     default with a graphics card, among them), is sent its notes as
      before. Changing that is one line (`notesGoWithTheQuestion`) after a
      larger measurement.
    - *Quality.* The ten Bulgarian passages are handed over exactly this
@@ -298,7 +301,10 @@ Apache 2.0 by its library page.
      a message that reads like one of the lines, with any apostrophe or
      spacing, and the mark itself wherever else it appears, is taken out
      before the message is sent, so a document quoted inside a note cannot
-     end it early (`TestACopyOfTheNotesLinesIsNotSentHoweverItIsSpelled`,
+     end it early. The pattern cannot know every wording somebody may
+     invent for a closing line; the mark, which no document has seen, is
+     what the model is told to go by
+     (`TestACopyOfTheNotesLinesIsNotSentHoweverItIsSpelled`,
      `TestOnlyTheProgramsNoteCarriesItsMark`).
    - *A system message with no question behind it is sent as before:*
      guidance for small talk, which is put after the question, and the
@@ -362,12 +368,13 @@ answer:
 |---|---|---|---|---|---|---|
 | llama3.2:3b | about 4 | 177 | 116 | 194 | 150 | 2 |
 | qwen2.5-coder:7b | about 4 | 316 (79 of it loading from the disk) | 134 | 153 | 35 | 1 |
-| qwen3:8b (at the commit before the last, notes with the question) | 5 to 11 | 501 (201 of it loading from the disk) | 175 | 201 | 65 | 1 |
+| qwen3:8b (at 548ce6d, notes with the question) | 5 to 11 | 501 (201 of it loading from the disk) | 175 | 201 | 65 | 1 |
 
 The loads differ, so the rows are not to be set against each other: these
 runs do not say which model is quicker through a whole turn. What they do
-show: the first answer of a conversation takes two to four minutes on this
-computer with any of them; llama3.2:3b asked for a tool it did not need in
+show: the first answer of a conversation takes three minutes or more on
+this computer (five and eight with the two larger models, one to three
+minutes of that loading them from a USB disk); llama3.2:3b asked for a tool it did not need in
 every turn, so each of its turns is two rounds of the model; and a qwen
 model whose tools did not change answers in half a minute to a minute. Dev's
 first turn at a load of 2.5 took 142 seconds with llama3.2:3b.
@@ -488,7 +495,13 @@ default kept both models, so that advice is removed.
 - A brain made by a build of 1.6 from before this record (not a release)
   whose memory was made by nomic-embed-text and whose settings name no
   model: the brain keeps nomic-embed-text (decision 5), but setup, which
-  runs before the store is opened, asks once for bge-m3.
+  runs before the store is opened, asks once for bge-m3. Such a brain with
+  no line for the model that answers also moves from qwen2.5-coder:7b to
+  llama3.2:3b (setup normally writes that line). No release made such a
+  brain.
+- The command that repairs paths from a terminal runs in a process of its
+  own and cannot hold the memory still against a change of its model made
+  in the running program at the same moment.
 - The note under each model in setup's list ("slower to load, and better
   in Bulgarian") is in English on the Bulgarian page too, as it was.
 - Setup does not read the memory on Windows (`detectRAMGB` knows Linux and

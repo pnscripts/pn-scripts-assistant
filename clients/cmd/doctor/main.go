@@ -13,6 +13,8 @@ import (
 	"os"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/release"
 	"pn-scripts-assistant/internal/preflight"
 )
@@ -133,6 +135,8 @@ func main() {
 		return
 	}
 
+	sayWhichBrainThisIs()
+
 	results := preflight.Check()
 
 	if preflight.BlockingCount(results) == 0 && *quiet && !*autoInstall {
@@ -197,4 +201,24 @@ func main() {
 	}
 
 	fmt.Printf("\n%s✓ Ready.%s\n\n", green, reset)
+}
+
+/*
+ * sayWhichBrainThisIs tells the checks which model the brain on this
+ * computer remembers with: the one its settings name (for a brain from
+ * before 1.6 that names none, the model of then). With no brain here yet
+ * nothing is said, and the checks ask for the model of a new one.
+ */
+func sayWhichBrainThisIs() {
+	root, err := paths.Find()
+	if err != nil {
+		return
+	}
+
+	cfg, err := config.Load(root.Path)
+	if err != nil {
+		return
+	}
+
+	preflight.RememberWith(cfg.EmbedModel)
 }

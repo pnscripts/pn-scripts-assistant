@@ -31,7 +31,8 @@ whenever something visible changed.
   answering with the model it had and remembering with the model its memory
   was made with. The update downloads nothing and changes nothing; a test
   holds it to that. Setup asks for the memory model your own brain uses, so
-  an older install is not sent back to setup for the new one.
+  an older install is not sent back to setup for the new one; the `doctor`
+  command and the pages that list what the computer has ask the same way.
 - **Fixed: memory compared with vectors of another model.** Memory vectors
   were told apart by their length only, so a settings file that named another
   memory model made every question be compared with what the old model had
@@ -53,8 +54,8 @@ whenever something visible changed.
   remembered used to sit in the middle of the assistant's description of
   itself, so one new memory made the model read everything after it again.
   They now travel with the question. Nothing was removed from what it is
-  told. For the `qwen` models the notes for a question are also sent with
-  that question and not above the conversation: measured with
+  told. For `qwen2.5-coder` and `qwen3` the notes for a question are also
+  sent with that question and not above the conversation: measured with
   `qwen2.5-coder:7b`, a turn offered the same tools as the one before read
   418 tokens where it read 2,565. `llama3.2` is sent its notes as before
   (in the new form two of eight answers came back malformed) and still reads

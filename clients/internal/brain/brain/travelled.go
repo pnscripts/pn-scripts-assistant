@@ -262,15 +262,16 @@ func (b *Brain) RepairJourney(ctx context.Context, j Journey) (changed, reEmbedd
 		return 0, 0, nil
 	}
 
+	// The memory does not change its model while these are asked for and
+	// stored. Held before the embedder is taken: one taken first would be
+	// the old model's if the change finished in between.
+	defer b.holdTheMemory()()
+
 	embedder, err := b.Router.Embedder()
 	if err != nil {
 		return len(rewritten), 0, fmt.Errorf(
 			"the paths were repaired but cannot be re-embedded yet: %w", err)
 	}
-
-	// The memory does not change its model while these are asked for and
-	// stored.
-	defer b.holdTheMemory()()
 
 	for _, r := range rewritten {
 		vec, embedErr := embedder.Embed(ctx, r.New)

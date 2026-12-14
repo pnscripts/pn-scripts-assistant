@@ -66,6 +66,32 @@ func NewOllama(baseURL, chatModel, embedModel string) *Ollama {
 	}
 }
 
+/*
+ * RememberingWith is a copy of this connection that embeds with another
+ * model. Everything else is kept: where Ollama is, the model that answers,
+ * how long models stay loaded, the most a model may be given to read on
+ * this computer, and the window each model was last asked with (a copy
+ * that forgot those would load a model again with a smaller one).
+ *
+ * A copy and not a change in place: a question that is being embedded
+ * goes on reading the name it began with.
+ */
+func (o *Ollama) RememberingWith(embedModel string) *Ollama {
+	o.roomMu.Lock()
+	defer o.roomMu.Unlock()
+
+	asked := make(map[string]int, len(o.asked))
+	for model, window := range o.asked {
+		asked[model] = window
+	}
+
+	return &Ollama{
+		BaseURL: o.BaseURL, ChatModel: o.ChatModel, EmbedName: embedModel,
+		KeepAlive: o.KeepAlive, MostRoom: o.MostRoom, asked: asked,
+		HTTPClient: o.HTTPClient,
+	}
+}
+
 func (o *Ollama) Name() string { return Local }
 
 func (o *Ollama) EmbedModel() string { return o.EmbedName }
@@ -333,8 +359,9 @@ func newNoteMark() string {
 
 /*
  * notesGoWithTheQuestion is whether a model is sent its notes in the
- * person's turn. Only the qwen family: there the tools are written above
- * the conversation, so a note at the top made the whole of it be read
+ * person's turn. Only the two families it was measured on, qwen2.5-coder
+ * and qwen3, in any size (one template each): there the tools are written
+ * above the conversation, so a note at the top made the whole of it be read
  * again (2,565 tokens against 418 on a turn whose tools did not change,
  * qwen2.5-coder:7b), and four whole turns each on qwen2.5-coder:7b and
  * qwen3:8b came back well formed. On llama3.2:3b two of eight turns in
@@ -342,15 +369,17 @@ func newNoteMark() string {
  * model nothing was measured on keeps the old form too.
  */
 func notesGoWithTheQuestion(model string) bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "qwen")
+	name := strings.ToLower(strings.TrimSpace(model))
+
+	return strings.HasPrefix(name, "qwen2.5-coder") || name == "qwen3" || strings.HasPrefix(name, "qwen3:")
 }
 
 // looksLikeTheNote matches anything that reads as one of the note's two
 // lines: any case, any apostrophe, any run of spaces, with a mark or
 // without, closed or not.
 var looksLikeTheNote = regexp.MustCompile(
-	`(?i)\[\s*(a\s+)?note\b[^\]\n]*\bassistant\S{0,3}s\s+own\s+program[^\]\n]*\]?` +
-		`|\[\s*end\s+of\s+(the\s+program\S{0,3}s\s+)?note\b[^\]\n]*\]?`)
+	`(?i)\[[^\]\n]*\bassistant\S{0,3}s\s+own\s+program[^\]\n]*\]?` +
+		`|\[\s*end\s+of\s+((the|this)\s+)?(program\S{0,3}s\s+)?note\b[^\]\n]*\]?`)
 
 // notTheNotesOwnLines is text with anything that reads as one of the
 // note's two lines made into ordinary words, and this run's mark taken

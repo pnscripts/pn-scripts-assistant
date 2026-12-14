@@ -442,12 +442,13 @@ against the code on 9 November 2026.
   "8 GB" is under 8 and gets `llama3.2:1b`, "16 GB" is under 16 and gets
   `llama3.2:3b`. Choose a larger model in setup's list if you want one; the
   list says which fit.
-- **How much the model reads again each turn depends on the model.** With the
-  `qwen` models a turn offered the same tools as the one before reads only
+- **How much the model reads again each turn depends on the model.** With
+  `qwen2.5-coder` and `qwen3` a turn offered the same tools as the one before reads only
   what is new (418 tokens measured, of about 4,400); offered other tools it
   reads the conversation again (about 2,500). `llama3.2` reads its tools
   again with every question (about 3,200 to 4,200 tokens measured), because
-  of where its own template writes them. Small talk and a reminder to keep a
+  of where its own template writes them; so does every model that was not
+  measured (`qwen2.5:7b` among them). Small talk and a reminder to keep a
   promise are still sent the old way and are read from the top.
 - **Setup does not read the memory on Windows.** It recommends the smallest
   model there, whatever the computer has. Choose another in setup's list.

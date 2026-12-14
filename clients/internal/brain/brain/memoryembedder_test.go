@@ -16,6 +16,7 @@ import (
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/modeldefaults"
+	"pn-scripts-assistant/internal/preflight"
 )
 
 // embedStandIn answers /api/embed and says which models were asked; it
@@ -572,5 +573,161 @@ func TestSomethingLearnedDuringTheChangeDoesNotKeepTheOldModelsVector(t *testing
 
 	if found, err := b.DB.Search([]float32{-1, 0.5, 0.25}, 10, 0.99); err != nil || len(found) != 2 {
 		t.Errorf("%d of the 2 facts in use carry the new model's vector: %v", len(found), err)
+	}
+}
+
+/*
+ * A path repaired while the memory changes its model is embedded by the
+ * new model.
+ *
+ * The repair took its embedder first and held the memory still afterwards.
+ * A change of model that finished between the two left it storing vectors
+ * of the old model beside the new ones. The test stands where the change
+ * stands: it holds the memory alone, lets the repair begin, makes the
+ * other model the one asked, and lets go.
+ */
+func TestARepairedPathIsNotEmbeddedByTheModelOfBeforeTheChange(t *testing.T) {
+	standIn := newEmbedStandIn(t)
+	root := t.TempDir()
+
+	cfg := config.Default()
+	cfg.OllamaURL = standIn.server.URL
+	cfg.EmbedModel = "first-model"
+
+	b := brainWith(t, root, cfg)
+
+	if _, err := b.DB.AddFact("note", "the plan is in /old/disk/plan.txt", []float32{1, 0.5, 0.25}); err != nil {
+		t.Fatal(err)
+	}
+
+	b.remembering.Lock()
+
+	repaired := make(chan error, 1)
+
+	go func() {
+		_, _, err := b.RepairJourney(context.Background(), Journey{OldPrefix: "/old/disk", NewPrefix: "/new/disk"})
+		repaired <- err
+	}()
+
+	// Long enough for the repair to have rewritten the text and to be
+	// waiting for the memory.
+	time.Sleep(500 * time.Millisecond)
+
+	b.askTheMemoryWith("another-model")
+	b.remembering.Unlock()
+
+	if err := <-repaired; err != nil {
+		t.Fatal(err)
+	}
+
+	asked := standIn.models()
+	if len(asked) == 0 {
+		t.Fatal("the repaired memory was not embedded at all")
+	}
+
+	for _, model := range asked {
+		if model != "another-model" {
+			t.Errorf("the repaired memory was embedded by %q after the memory had gone over to another-model", model)
+		}
+	}
+}
+
+/*
+ * A change of the memory's model keeps what the program knows of the
+ * model that answers: how large a window this computer may give it.
+ *
+ * The change made a new connection to Ollama from the settings alone, and
+ * the most a model may read fell back to the largest there is, whatever
+ * the memory of the computer.
+ */
+func TestAChangeOfTheMemorysModelKeepsTheWindowTheComputerAllows(t *testing.T) {
+	standIn := newEmbedStandIn(t)
+	root := t.TempDir()
+
+	cfg := config.Default()
+	cfg.OllamaURL = standIn.server.URL
+	cfg.EmbedModel = "first-model"
+
+	b := brainWith(t, root, cfg)
+
+	if _, err := b.DB.AddFact("note", "one", []float32{1, 0.5, 0.25}); err != nil {
+		t.Fatal(err)
+	}
+
+	b.ollama.MostRoom = 8192
+	b.ollama.KeepAlive = "7m"
+
+	if _, err := b.ReEmbed(context.Background(), "another-model", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := b.ollama.MostRoom; got != 8192 {
+		t.Errorf("after the change a model may read %d tokens; this computer allows 8192", got)
+	}
+
+	if got := b.ollama.KeepAlive; got != "7m" {
+		t.Errorf("after the change models are kept for %q", got)
+	}
+
+	if got := b.ollama.EmbedModel(); got != "another-model" {
+		t.Errorf("the memory is asked with %q", got)
+	}
+}
+
+/*
+ * The pages that list what this computer has ask for the model this
+ * brain's memory was made by.
+ *
+ * They were told the settings' name before the brain was opened, and not
+ * again: a brain whose memory was made by another model than its settings
+ * name was shown the settings' model as missing, with a button that
+ * downloads it.
+ */
+func TestThePartsAskForTheModelTheMemoryWasMadeBy(t *testing.T) {
+	t.Cleanup(func() { preflight.RememberWith("") })
+
+	asksFor := func() string {
+		for _, r := range preflight.Requirements() {
+			if r.Name == "Embedding model" {
+				if cmd := r.InstallCmd(); len(cmd) == 3 {
+					return cmd[2]
+				}
+			}
+		}
+
+		return ""
+	}
+
+	standIn := newEmbedStandIn(t)
+	root := t.TempDir()
+
+	cfg := config.Default()
+	cfg.OllamaURL = standIn.server.URL
+	cfg.EmbedModel = "first-model"
+
+	first := brainWith(t, root, cfg)
+
+	if _, err := first.DB.AddFact("note", "one", []float32{1, 0.5, 0.25}); err != nil {
+		t.Fatal(err)
+	}
+
+	first.DB.Close()
+
+	// The settings come to name another model; the memory stays with its own.
+	cfg.EmbedModel = "another-model"
+	preflight.RememberWith(cfg.EmbedModel)
+
+	second := brainWith(t, root, cfg)
+
+	if got := asksFor(); got != "first-model" {
+		t.Errorf("the parts ask for %q; the memory was made by first-model", got)
+	}
+
+	if _, err := second.ReEmbed(context.Background(), "another-model", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := asksFor(); got != "another-model" {
+		t.Errorf("after the memory went over to another-model the parts ask for %q", got)
 	}
 }
