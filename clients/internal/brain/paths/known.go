@@ -200,7 +200,13 @@ func numbersAgree(r Root) error {
 		return nil
 	}
 
-	return &AskError{Brains: []finder.Brain{finder.Inspect(r.Path, KeyFor)}, Why: v.Why}
+	// Its numbers were read, so it can be chosen whatever else a look in
+	// place could not read (review 6.6): the person must be able to pick
+	// their own brain, not only start again.
+	br := finder.Inspect(r.Path, KeyFor)
+	br.Trouble = ""
+
+	return &AskError{Brains: []finder.Brain{br}, Why: v.Why}
 }
 
 /*
