@@ -73,6 +73,11 @@ type Watch struct {
 
 	mu      sync.Mutex
 	pending map[string]bool
+
+	// The open brain's database file, by what it is (not its name): a
+	// brain renamed or moved within its drive keeps it.
+	open    fileKey
+	hasOpen bool
 }
 
 // Defaults for a Watch.
@@ -283,6 +288,14 @@ func (w *Watch) followTheOpenBrain(ctx context.Context) {
 	}
 
 	if _, err := os.Stat(filepath.Join(path, Marker)); err == nil {
+		if info, err := os.Stat(filepath.Join(path, Database)); err == nil {
+			if k, ok := keyOf(filepath.Join(path, Database), info); ok {
+				w.mu.Lock()
+				w.open, w.hasOpen = k, true
+				w.mu.Unlock()
+			}
+		}
+
 		return
 	}
 
@@ -300,6 +313,31 @@ func (w *Watch) followTheOpenBrain(ctx context.Context) {
 		if b.ID == id && b.Ordinary() && filepath.Clean(b.Path) != filepath.Clean(path) {
 			same = append(same, b)
 		}
+	}
+
+	// The same database file, moved or renamed: certainly this brain.
+	w.mu.Lock()
+	open, hasOpen := w.open, w.hasOpen
+	w.mu.Unlock()
+
+	for _, b := range same {
+		if info, err := os.Stat(filepath.Join(b.Path, Database)); err == nil && hasOpen {
+			if k, ok := keyOf(filepath.Join(b.Path, Database), info); ok && k == open {
+				w.Changes.BrainGone(path, b.Path)
+
+				return
+			}
+		}
+	}
+
+	/*
+	 * Otherwise only when the place it was in is still there (a folder
+	 * moved by hand, by copying): when that is gone too it is a drive
+	 * that left, wherever it was mounted, and a copy elsewhere is not
+	 * taken for it.
+	 */
+	if _, err := os.Stat(filepath.Dir(path)); err != nil {
+		return
 	}
 
 	if d, ok := oneOf(same); ok {

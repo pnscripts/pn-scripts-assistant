@@ -218,6 +218,71 @@ func TestTheOpenBrainMovedIsFoundWhereItWent(t *testing.T) {
 	}
 }
 
+/*
+ * Review 1: a drive mounted where this computer does not know drives
+ * leaves (the folder the brain was in is gone with it), and a backup and
+ * an older copy of the brain are in the home folder: neither is followed.
+ */
+func TestADriveThatLeftIsNotFollowedToACopy(t *testing.T) {
+	keptHere(t)
+
+	home := t.TempDir()
+	accountAt(t, home)
+	t.Setenv("PN_SCRIPTS_ASSISTANT_SEARCH_PATHS", "")
+
+	drive := filepath.Join(t.TempDir(), "elsewhere", "STICK")
+	open := filepath.Join(drive, "brain")
+	brainAt(t, open, "55", []string{"a"}, nil)
+	brainAt(t, filepath.Join(home, "Brain-backup"), "55", []string{"a"}, nil)
+	brainAt(t, filepath.Join(home, "Documents", "brain"), "55", []string{"a"}, nil)
+
+	var told [][2]string
+
+	w := &Watch{
+		Open:    func() (string, string) { return open, "55" },
+		Changes: Changes{BrainGone: func(a, b string) { told = append(told, [2]string{a, b}) }},
+	}
+	w.Refresh(context.Background())
+
+	// The drive leaves.
+	os.RemoveAll(filepath.Dir(drive))
+	w.Refresh(context.Background())
+
+	if len(told) != 0 {
+		t.Errorf("a drive that left was followed: %v", told)
+	}
+}
+
+// The same database file, renamed: followed even with a copy beside it.
+func TestABrainRenamedIsFollowedByItsFileNotByACopy(t *testing.T) {
+	keptHere(t)
+
+	home := t.TempDir()
+	accountAt(t, home)
+	t.Setenv("PN_SCRIPTS_ASSISTANT_SEARCH_PATHS", "")
+
+	open := filepath.Join(home, "brain")
+	brainAt(t, open, "55", []string{"a"}, nil)
+	brainAt(t, filepath.Join(home, "old", "brain"), "55", []string{"b"}, nil)
+
+	var told [][2]string
+
+	w := &Watch{
+		Open:    func() (string, string) { return open, "55" },
+		Changes: Changes{BrainGone: func(a, b string) { told = append(told, [2]string{a, b}) }},
+	}
+	w.Refresh(context.Background())
+
+	now := filepath.Join(home, "Documents", "brain")
+	os.MkdirAll(filepath.Dir(now), 0o700)
+	os.Rename(open, now)
+	w.Refresh(context.Background())
+
+	if len(told) != 1 || told[0] != [2]string{open, now} {
+		t.Errorf("told %v", told)
+	}
+}
+
 // inotify: a rename in a watched folder is an event for that folder.
 func TestARenameNextToAKnownBrainIsNoticed(t *testing.T) {
 	if runtime.GOOS != "linux" {

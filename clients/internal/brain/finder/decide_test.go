@@ -67,7 +67,7 @@ func TestTheRightBrainIsChosen(t *testing.T) {
 		{"the same brain in two places that grew apart: asked", Situation{
 			Pointer: &Pointer{Path: home, ID: "1"},
 			Found:   []Brain{full("/home/you/a", "1", old, "c1"), full("/home/you/b", "1", newer, "c2")},
-		}, Decision{Ask: []Brain{full("/home/you/a", "1", old, "c1"), full("/home/you/b", "1", newer, "c2")}, Why: "the same brain in two places that have grown apart"}},
+		}, Decision{Ask: []Brain{full("/home/you/b", "1", newer, "c2"), full("/home/you/a", "1", old, "c1")}, Why: "the same brain in two places that have grown apart"}},
 
 		{"its drive is not plugged in: away, nothing opened, nothing made", Situation{
 			Pointer: &Pointer{Path: drive, ID: "1"},
@@ -82,6 +82,25 @@ func TestTheRightBrainIsChosen(t *testing.T) {
 		{"no note, no history, one brain with things in it and an empty one", Situation{
 			Found: []Brain{empty(home, "5"), full(moved, "1", old, "c1")},
 		}, Decision{Open: moved, ID: "1", Why: "the only brain with anything in it", Repoint: true}},
+
+		{"review 1: its drive is pulled out and a backup of it is at home: away, the backup is never opened", Situation{
+			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},
+			Found:   []Brain{full("/home/you/Brain-backup", "abc", newer, "c9")},
+		}, Decision{Away: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", Why: "its drive is not plugged in"}},
+
+		{"review 1: only a backup of the brain the note names: asked, never opened by itself", Situation{
+			Pointer: &Pointer{Path: "/home/you/gone", ID: "abc"},
+			Found:   []Brain{full("/home/you/Brain-backup", "abc", newer, "c9")},
+		}, Decision{Ask: []Brain{full("/home/you/Brain-backup", "abc", newer, "c9")}, Why: "the same brain in two places that have grown apart"}},
+
+		{"review 2: a note of a test's folder, the brain opened last on a drive pulled out: away, no new brain", Situation{
+			Pointer: &Pointer{Path: "/tmp/TestX/001/brain", ID: "t"},
+			Opened:  []Opened{{ID: "abc", Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA"}},
+		}, Decision{Away: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", Why: "its drive is not plugged in"}},
+
+		{"review 2: no note, the brain opened last is nowhere: away, no new brain made over it", Situation{
+			Opened: []Opened{{ID: "abc", Path: "/home/you/brain"}},
+		}, Decision{Away: "/home/you/brain", Why: "the brain the note names is nowhere"}},
 
 		{"no note, one brain whose marker has no id (before ids): opened", Situation{
 			Found: []Brain{full(moved, "", old, "c1")},

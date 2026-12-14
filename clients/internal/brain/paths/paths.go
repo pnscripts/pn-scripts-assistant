@@ -775,6 +775,10 @@ func Forget() {
 	if legacy, err := legacyPointerFile(); err == nil {
 		_ = os.Remove(legacy)
 	}
+
+	// And the brains opened before: without this, a brain somebody said is
+	// gone would still be waited for, by what the index remembers.
+	_ = finder.UpdateIndex(func(ix *finder.Index) { ix.Opened = nil })
 }
 
 /*

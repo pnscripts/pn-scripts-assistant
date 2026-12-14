@@ -94,13 +94,14 @@ func Decide(s Situation) Decision {
 		}
 	}
 
-	// 2. The same brain, wherever it went.
+	// Where this computer last had its brain: the note, or (a note in a
+	// temporary folder, or none) the brain opened last.
 	want, wasAt := "", ""
-	if p := s.Pointer; p != nil && p.ID != "" && !Temporary(p.Path) {
+	if p := s.Pointer; p != nil && !Temporary(p.Path) {
 		want, wasAt = p.ID, p.Path
 	} else {
 		for _, o := range s.Opened {
-			if o.ID != "" && !Temporary(o.Path) {
+			if !Temporary(o.Path) {
 				want, wasAt = o.ID, o.Path
 
 				break
@@ -108,6 +109,17 @@ func Decide(s Situation) Decision {
 		}
 	}
 
+	/*
+	 * 2. A drive that is not plugged in: nothing else is opened in its
+	 *    place, not even the same brain found elsewhere (a copy or a
+	 *    backup of it would be taken for it, and what the drive holds
+	 *    since is the person's).
+	 */
+	if wasAt != "" && OnADriveThatIsAway(wasAt) {
+		return Decision{Away: wasAt, Why: "its drive is not plugged in"}
+	}
+
+	// 3. The same brain, wherever it went; never a backup of it by itself.
 	if want != "" {
 		var same []Brain
 
@@ -119,21 +131,16 @@ func Decide(s Situation) Decision {
 
 		if d, ok := oneOf(same); ok {
 			d.Why = "the same brain, moved"
-			if wasAt != "" && filepath.Clean(wasAt) != filepath.Clean(d.Open) {
+			if filepath.Clean(wasAt) != filepath.Clean(d.Open) {
 				d.MovedFrom = wasAt
 			}
 
 			d.Repoint = true
 
 			return d
-		} else if len(same) > 1 {
-			return Decision{Ask: same, Why: "the same brain in two places that have grown apart"}
+		} else if len(same) > 0 {
+			return Decision{Ask: sortedByChange(same), Why: "the same brain in two places that have grown apart"}
 		}
-	}
-
-	// 3. A drive that is not plugged in.
-	if p := s.Pointer; p != nil && !Temporary(p.Path) && OnADriveThatIsAway(p.Path) {
-		return Decision{Away: p.Path, Why: "its drive is not plugged in"}
 	}
 
 	// 4. Ordinary brains with something in them.
@@ -198,9 +205,9 @@ func Decide(s Situation) Decision {
 	 *    made: the window says where it was, and the person says whether
 	 *    it is gone for good.
 	 */
-	if p := s.Pointer; p != nil && !Temporary(p.Path) {
-		if b, ok := byPath[filepath.Clean(p.Path)]; !ok || (p.ID != "" && b.ID != p.ID) {
-			return Decision{Away: p.Path, Why: "the brain the note names is nowhere"}
+	if wasAt != "" {
+		if b, ok := byPath[filepath.Clean(wasAt)]; !ok || (want != "" && b.ID != want) {
+			return Decision{Away: wasAt, Why: "the brain the note names is nowhere"}
 		}
 	}
 
@@ -226,10 +233,6 @@ func oneOf(same []Brain) (Decision, bool) {
 		return Decision{}, false
 	}
 
-	if len(same) == 1 {
-		return Decision{Open: same[0].Path, ID: same[0].ID}, true
-	}
-
 	var live []Brain
 
 	for _, b := range same {
@@ -242,8 +245,9 @@ func oneOf(same []Brain) (Decision, bool) {
 		return Decision{Open: live[0].Path, ID: live[0].ID}, true
 	}
 
+	// Only backups: none of them is the brain by itself.
 	if len(live) == 0 {
-		live = same
+		return Decision{}, false
 	}
 
 	for _, b := range live[1:] {
