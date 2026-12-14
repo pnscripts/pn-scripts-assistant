@@ -53,7 +53,7 @@ jobs:
       - name: There is no unzstd for setup to lean on
         run: |
           if command -v unzstd; then sudo mv "$(command -v unzstd)" /tmp/unzstd.away; fi
-          ! command -v unzstd
+          if command -v unzstd; then echo "unzstd is still here"; exit 1; fi
 
       # qwen3:0.6b: the smallest model in the Ollama library that is offered
       # tools (about 520MB), so the job tests the release, not a big download.
