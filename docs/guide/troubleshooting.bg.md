@@ -37,9 +37,14 @@ English: [troubleshooting.md](troubleshooting.md)
 Две настройки на Ollama имат по-голямо значение от всичко останало:
 
 ```
-OLLAMA_MAX_LOADED_MODELS=2    # or every reply evicts the chat model
+OLLAMA_MAX_LOADED_MODELS      # unset, or 2 or more: at 1 every reply evicts the chat model
 OLLAMA_HOST=127.0.0.1:11434   # not 0.0.0.0
 ```
+
+Когато първата не е зададена, Ollama 0.34.0 държи заредени едновременно модела
+за разговор и модела за паметта (измерено за 1.6 на този компютър, накаран да
+показва паметта на компютър, продаден като 8 GB и като 16 GB), а Ollama,
+което асистентът стартира сам, получава място за три модела.
 
 ## Казва, че няма модел
 

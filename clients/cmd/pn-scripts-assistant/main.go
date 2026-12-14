@@ -1039,6 +1039,10 @@ func runApp(args []string) error {
 	// whether a model is here.
 	keepOllama(ctx, cfg.OllamaURL, logger)
 
+	// Setup asks for the model this brain remembers with, by name: the
+	// one its settings name (for a brain from before 1.6, the model of then).
+	preflight.RememberWith(cfg.EmbedModel)
+
 	if !*skipSetup && (missingEssentials(cfg) || !cfg.SetupDone) {
 		finished, err := runFirstRunSetup(config.Path(root.Path), cfg.Name)
 		if err != nil {
@@ -1257,7 +1261,9 @@ func runApp(args []string) error {
 
 		// Fetched only within its owner's policy for installing models: see
 		// orchestrator.Policy and ADR 0005.
-		chosen, err := models.EnsureAllowed(ctx, client, cfg.OllamaModel, cfg.EmbedModel,
+		// The memory's model as the brain settled it: the one that made the
+		// memory, which is not always the one the settings file names.
+		chosen, err := models.EnsureAllowed(ctx, client, cfg.OllamaModel, b.Settings().EmbedModel,
 			b.MayInstallModel(ctx), func(note string) { progress.Set("model", note) })
 
 		progress.Done()
@@ -1549,6 +1555,8 @@ func missingEssentials(cfg config.Config) bool {
 // cannot serve a page explaining that Ollama is missing while Ollama being
 // missing is what stops the brain from starting.
 func runFirstRunSetup(settingsPath, name string) (bool, error) {
+	setupRemembersWith(settingsPath)
+
 	srv, err := setup.New(settingsPath)
 	if err != nil {
 		return false, fmt.Errorf("could not start setup: %w", err)
@@ -2883,4 +2891,19 @@ func parkedBecause(last machinecare.LastStop) string {
 	}
 
 	return "PN Scripts Assistant was closed while this was running"
+}
+
+/*
+ * setupRemembersWith tells setup which model this brain remembers with, as
+ * its settings name it (for a brain from before 1.6 that names none, the
+ * model of then). Setup asks for that one by name, in its own pages and
+ * where the program asks whether anything essential is missing.
+ */
+func setupRemembersWith(settingsPath string) {
+	cfg, err := config.LoadFrom(settingsPath)
+	if err != nil {
+		return
+	}
+
+	preflight.RememberWith(cfg.EmbedModel)
 }

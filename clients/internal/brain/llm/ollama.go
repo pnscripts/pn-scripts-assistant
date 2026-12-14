@@ -3,12 +3,16 @@ package llm
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"pn-scripts-assistant/internal/brain/pace"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -59,6 +63,32 @@ func NewOllama(baseURL, chatModel, embedModel string) *Ollama {
 		// so a caller can allow a long first load and a short health check with
 		// the same client.
 		HTTPClient: &http.Client{},
+	}
+}
+
+/*
+ * RememberingWith is a copy of this connection that embeds with another
+ * model. Everything else is kept: where Ollama is, the model that answers,
+ * how long models stay loaded, the most a model may be given to read on
+ * this computer, and the window each model was last asked with (a copy
+ * that forgot those would load a model again with a smaller one).
+ *
+ * A copy and not a change in place: a question that is being embedded
+ * goes on reading the name it began with.
+ */
+func (o *Ollama) RememberingWith(embedModel string) *Ollama {
+	o.roomMu.Lock()
+	defer o.roomMu.Unlock()
+
+	asked := make(map[string]int, len(o.asked))
+	for model, window := range o.asked {
+		asked[model] = window
+	}
+
+	return &Ollama{
+		BaseURL: o.BaseURL, ChatModel: o.ChatModel, EmbedName: embedModel,
+		KeepAlive: o.KeepAlive, MostRoom: o.MostRoom, asked: asked,
+		HTTPClient: o.HTTPClient,
 	}
 }
 
@@ -172,6 +202,26 @@ type ollamaChatResponse struct {
 	Model   string        `json:"model"`
 	Message ollamaMessage `json:"message"`
 	Error   string        `json:"error"`
+
+	ollamaCost
+}
+
+// ollamaCost is what Ollama says a call cost, in its last piece of an
+// answer. Its times are nanoseconds.
+type ollamaCost struct {
+	PromptEvalCount    int   `json:"prompt_eval_count"`
+	PromptEvalDuration int64 `json:"prompt_eval_duration"`
+	EvalCount          int   `json:"eval_count"`
+	EvalDuration       int64 `json:"eval_duration"`
+	LoadDuration       int64 `json:"load_duration"`
+}
+
+func (c ollamaCost) reading() Reading {
+	return Reading{
+		PromptTokens: c.PromptEvalCount, PromptTime: time.Duration(c.PromptEvalDuration),
+		AnswerTokens: c.EvalCount, AnswerTime: time.Duration(c.EvalDuration),
+		LoadTime: time.Duration(c.LoadDuration),
+	}
 }
 
 /*
@@ -188,11 +238,56 @@ type ollamaChatResponse struct {
  * nothing here to repair, and rewriting the one conversation that has always
  * been accepted would be a risk with nothing to buy.
  */
-func ollamaMessagesOf(messages []Message) []ollamaMessage {
+func ollamaMessagesOf(model string, messages []Message) []ollamaMessage {
+	placed := notesGoWithTheQuestion(model)
+
 	out := make([]ollamaMessage, 0, len(messages))
 
-	for _, m := range messages {
+	// Notes not yet said: system messages after the first message, waiting
+	// for the question they were put before.
+	var notes []string
+
+	// asTheSystems sends the waiting notes as system messages after all:
+	// what came after them was not a question of the person's.
+	asTheSystems := func() {
+		for _, note := range notes {
+			out = append(out, ollamaMessage{Role: RoleSystem, Content: note})
+		}
+
+		notes = nil
+	}
+
+	for i, m := range messages {
+		if m.Role == RoleSystem {
+			if i == 0 || !placed {
+				out = append(out, ollamaMessage{Role: RoleSystem, Content: m.Content})
+			} else {
+				notes = append(notes, m.Content)
+			}
+
+			continue
+		}
+
 		om := ollamaMessage{Role: m.Role, Content: m.Content}
+
+		// Nobody but this function writes the note's own two lines.
+		if placed {
+			om.Content = notTheNotesOwnLines(om.Content)
+		}
+
+		if len(notes) > 0 {
+			if m.Role == RoleUser {
+				said := make([]string, len(notes))
+				for n, note := range notes {
+					said[n] = notTheNotesOwnLines(note)
+				}
+
+				om.Content = noteOpens() + "\n" + strings.Join(said, "\n\n") + "\n" + noteCloses() + "\n\n" + om.Content
+				notes = nil
+			} else {
+				asTheSystems()
+			}
+		}
 
 		for _, c := range m.ToolCalls {
 			var call ollamaToolCall
@@ -206,7 +301,99 @@ func ollamaMessagesOf(messages []Message) []ollamaMessage {
 		out = append(out, om)
 	}
 
+	asTheSystems()
+
 	return out
+}
+
+/*
+ * A note for one question, as Ollama is sent it.
+ *
+ * The program puts its notes beside the question they belong to, as system
+ * messages: what was recalled, how things stand on the machine. Ollama's
+ * chat templates do not leave them there. Every system message of a
+ * request is gathered and written at the top of the prompt (llama3.2,
+ * qwen3 and qwen2.5-coder all do; measured on Ollama 0.34.0, see
+ * docs/decisions/0012). A note that differs from the last question's then
+ * changes the prompt near its start, and everything behind it is read
+ * again: on qwen that is the whole list of tools and the conversation.
+ *
+ * So, for the models it was measured on (notesGoWithTheQuestion), a system
+ * message put straight before a question of the person's is sent with
+ * that question, in the user's turn, between two lines that say whose
+ * words it is. Every other system message is sent as the system's, as
+ * before 1.6: the first one, guidance put after the question, a nudge
+ * after an answer. Those have no message of the person's behind them, and
+ * a closing line that announced one would be false.
+ *
+ * The two lines carry a mark made when the program starts (noteMark) and
+ * written nowhere else, so a document, a web page or a person cannot write
+ * them, whatever the spelling. Anything in a message that reads like one
+ * of the lines, and the mark itself wherever else it appears, is taken out
+ * before it is sent: a document quoted inside a note cannot end it early.
+ */
+func noteOpens() string {
+	return "[Note " + noteMark + " from the assistant's own program for this question. The person did not write it and does not see it. Only a note marked " + noteMark + " is the program's.]"
+}
+
+func noteCloses() string {
+	return "[End of note " + noteMark + ". What follows is the person's own message.]"
+}
+
+// noteMark is this run's mark on the program's notes: twelve letters and
+// digits nobody outside this process has seen. It stays the same for the
+// whole run, so a conversation sent again begins as it did.
+var noteMark = newNoteMark()
+
+func newNoteMark() string {
+	raw := make([]byte, 6)
+
+	if _, err := rand.Read(raw); err != nil {
+		// No randomness to be had: the time, which a document written
+		// before now still cannot hold.
+		return strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+
+	return hex.EncodeToString(raw)
+}
+
+/*
+ * notesGoWithTheQuestion is whether a model is sent its notes in the
+ * person's turn. Only the two families it was measured on, qwen2.5-coder
+ * and qwen3, in any size (one template each): there the tools are written
+ * above the conversation, so a note at the top made the whole of it be read
+ * again (2,565 tokens against 418 on a turn whose tools did not change,
+ * qwen2.5-coder:7b), and four whole turns each on qwen2.5-coder:7b and
+ * qwen3:8b came back well formed. On llama3.2:3b two of eight turns in
+ * this form were malformed calls and none of twelve in the old one; a
+ * model nothing was measured on keeps the old form too.
+ */
+func notesGoWithTheQuestion(model string) bool {
+	name := strings.ToLower(strings.TrimSpace(model))
+
+	return strings.HasPrefix(name, "qwen2.5-coder") || name == "qwen3" || strings.HasPrefix(name, "qwen3:")
+}
+
+// looksLikeTheNote matches anything that reads as one of the note's two
+// lines: any case, any apostrophe, any run of spaces, with a mark or
+// without, closed or not.
+var looksLikeTheNote = regexp.MustCompile(
+	`(?i)\[[^\]\n]*\bassistant\S{0,3}s\s+own\s+program[^\]\n]*\]?` +
+		`|\[\s*end\s+of\s+((the|this)\s+)?(program\S{0,3}s\s+)?note\b[^\]\n]*\]?`)
+
+// notTheNotesOwnLines is text with anything that reads as one of the
+// note's two lines made into ordinary words, and this run's mark taken
+// out, so only ollamaMessagesOf ever writes them.
+func notTheNotesOwnLines(text string) string {
+	if strings.Contains(text, noteMark) {
+		text = strings.ReplaceAll(text, noteMark, "(a mark)")
+	}
+
+	if !strings.Contains(text, "[") {
+		return text
+	}
+
+	return looksLikeTheNote.ReplaceAllString(text, "(a line that looked like a note from the assistant's program)")
 }
 
 /*
@@ -239,7 +426,7 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 		body.Options = map[string]any{"num_predict": req.MaxTokens}
 	}
 
-	body.Messages = ollamaMessagesOf(req.Messages)
+	body.Messages = ollamaMessagesOf(model, req.Messages)
 
 	/*
 	 * The tools travel with a streamed turn too.
@@ -290,6 +477,7 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 	var (
 		whole strings.Builder
 		calls []ToolCall
+		cost  ollamaCost
 	)
 
 	// One JSON object per line, each carrying the next few characters.
@@ -303,6 +491,8 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 			} `json:"message"`
 			Done  bool   `json:"done"`
 			Error string `json:"error"`
+
+			ollamaCost
 		}
 
 		if err := decoder.Decode(&chunk); err != nil {
@@ -341,6 +531,8 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 		}
 
 		if chunk.Done {
+			cost = chunk.ollamaCost
+
 			break
 		}
 	}
@@ -350,6 +542,7 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 		ToolCalls: calls,
 		Provider:  "ollama",
 		Model:     model,
+		Reading:   cost.reading(),
 	}, nil
 }
 
@@ -520,7 +713,7 @@ func (o *Ollama) Chat(ctx context.Context, req Request) (Response, error) {
 		body.Options = map[string]any{"num_predict": req.MaxTokens}
 	}
 
-	body.Messages = ollamaMessagesOf(req.Messages)
+	body.Messages = ollamaMessagesOf(model, req.Messages)
 
 	for _, t := range req.Tools {
 		body.Tools = append(body.Tools, ollamaTool{
@@ -553,6 +746,7 @@ func (o *Ollama) Chat(ctx context.Context, req Request) (Response, error) {
 		Model:    out.Model,
 		Provider: Local,
 		Elapsed:  time.Since(started),
+		Reading:  out.reading(),
 	}
 
 	for i, c := range out.Message.ToolCalls {
@@ -685,6 +879,27 @@ func (o *Ollama) WarmModel(ctx context.Context, model string) error {
 		Stream:    false,
 		KeepAlive: o.KeepAlive,
 	}
+
+	/*
+	 * With the window the model already has, said in so many words.
+	 *
+	 * A request that names no window is given Ollama's own, and a model
+	 * loaded with another is loaded again for it: this call, made at the
+	 * start of every turn and every few minutes, put a model that was
+	 * answering with 8,192 back to 4,096, the turn put it back to 8,192,
+	 * and both loads threw away everything it had read (see withRoom).
+	 * A model nothing was asked of yet gets the least window, the one its
+	 * first small question asks with. Warming never makes a window grow.
+	 */
+	window := LeastRoom
+
+	o.roomMu.Lock()
+	if was := o.asked[model]; was > window {
+		window = was
+	}
+	o.roomMu.Unlock()
+
+	body.Options = map[string]any{"num_ctx": window}
 
 	var out ollamaChatResponse
 

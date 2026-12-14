@@ -270,6 +270,10 @@ const DuplicateThreshold = 0.95
 type Curator struct {
 	DB       *store.DB
 	Embedder llm.Embedder
+
+	// Hold, when set, is taken for as long as a vector is asked for and
+	// stored; the function it returns lets go (see Brain.holdTheMemory).
+	Hold func() func()
 }
 
 // Promote stores a lesson as a fact, unless the brain already knows it.
@@ -302,6 +306,12 @@ type Promotion struct {
 
 // PromoteFor is Promote, saying why a lesson was not kept.
 func (c Curator) PromoteFor(ctx context.Context, lesson store.Lesson) (Promotion, error) {
+	// From the question to the stored vector in one hold, so the memory
+	// does not change its model in between.
+	if c.Hold != nil {
+		defer c.Hold()()
+	}
+
 	vec, err := c.Embedder.Embed(ctx, lesson.Content)
 	if err != nil {
 		return Promotion{}, fmt.Errorf("embedding lesson %d: %w", lesson.ID, err)

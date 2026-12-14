@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
+
+	"pn-scripts-assistant/internal/modeldefaults"
 )
 
 // requirements is the full list of what PN Scripts Assistant needs, in the order a person
@@ -123,21 +126,38 @@ func Requirements() []Requirement {
 			OnlyForLocalBrain: true,
 			Why:               "turns memories into vectors so they can be recalled by meaning",
 			Consequence:       "the brain cannot learn or recall anything",
-			Size:              "274MB",
+			Size:              defaultMemoryModelSize(),
+
+			/*
+			 * The model this brain remembers with, by name (RememberWith):
+			 * a brain from before 1.6 is asked for the model of then, a
+			 * new one for the model of the one table. Any embedding model
+			 * would not do: a new brain beside the older model would be
+			 * told it is ready, and fetch its own at the first start.
+			 */
 			Check: func() (State, string) {
 				if !ollamaHere() {
 					return Unknown, "needs Ollama first"
 				}
 
-				if !ollamaHasModel("nomic-embed-text") {
-					return Missing, ""
+				if found := theMemoryModelHere(); found != "" {
+					return OK, found
 				}
 
-				return OK, "nomic-embed-text"
+				return Missing, ""
 			},
-			Where:      func() string { return ollamaModelDir() },
-			InstallCmd: func() []string { return []string{"ollama", "pull", "nomic-embed-text"} },
-			RemoveFunc: removeOllamaModel("nomic-embed-text"),
+			Where: func() string { return ollamaModelDir() },
+
+			InstallCmd: func() []string {
+				model, _ := memoryModelWanted()
+
+				return []string{"ollama", "pull", model}
+			},
+			RemoveFunc: func(w io.Writer) error {
+				model, _ := memoryModelWanted()
+
+				return removeOllamaModel(model)(w)
+			},
 		},
 	}
 
@@ -598,7 +618,7 @@ func aChatModelHere() string {
 	for _, name := range installedModels() {
 		// An embedding model cannot hold a conversation, and counting one
 		// would report a machine as ready to talk when it is not.
-		if strings.Contains(name, "embed") {
+		if modeldefaults.Embeds(name) {
 			continue
 		}
 
@@ -639,8 +659,103 @@ func installedModels() []string {
 	return names
 }
 
+// rememberedWith is the model the brain being set up remembers with, as
+// its settings name it; empty until the program has read them.
+var rememberedWith atomic.Pointer[string]
+
+/*
+ * RememberWith tells setup which model this brain remembers with: the one
+ * its settings name. The program says so as soon as it has read them.
+ * Until then, and for a brain that names none, it is the model of the one
+ * table for this machine.
+ */
+func RememberWith(model string) {
+	model = strings.TrimSpace(model)
+	rememberedWith.Store(&model)
+}
+
+// memoryModelWanted is the model the memory requirement asks for, and what
+// it costs to download where that is known.
+func memoryModelWanted() (model, size string) {
+	table, tableSize := RecommendMemoryModel(DetectHardware())
+
+	named := rememberedWith.Load()
+	if named == nil || *named == "" || *named == anyMemoryModel || strings.TrimSuffix(*named, ":latest") == table {
+		return table, tableSize
+	}
+
+	for _, class := range modeldefaults.Classes() {
+		if d := modeldefaults.For(class); d.Embedder == *named {
+			return *named, d.EmbedderSize
+		}
+	}
+
+	if *named == modeldefaults.EmbedderBefore16 {
+		return *named, modeldefaults.EmbedderBefore16Size
+	}
+
+	return *named, ""
+}
+
+// theMemoryModelHere is the model this brain remembers with as Ollama
+// lists it, or "" when it is not installed.
+func theMemoryModelHere() string {
+	wanted, _ := memoryModelWanted()
+	wanted = strings.TrimSuffix(wanted, ":latest")
+
+	other := ""
+
+	for _, name := range installedModels() {
+		if name == wanted || strings.TrimSuffix(name, ":latest") == wanted {
+			return name
+		}
+
+		if other == "" && modeldefaults.Embeds(name) {
+			other = name
+		}
+	}
+
+	// The brain cannot be read: any model for memory counts.
+	if AnyMemoryModelCounts() {
+		return other
+	}
+
+	return ""
+}
+
+// defaultMemoryModelSize is what the memory model chosen for this machine
+// costs to download.
+func defaultMemoryModelSize() string {
+	_, size := memoryModelWanted()
+
+	return strings.TrimPrefix(size, "~")
+}
+
 // defaultChatModelSize is what the model chosen for this machine costs, said
 // before it is downloaded rather than as a number typed here once.
 func defaultChatModelSize() string {
 	return strings.TrimPrefix(RecommendModel(DetectHardware()).SizeNote, "~")
+}
+
+// anyMemoryModel stands in rememberedWith for "the brain cannot be read".
+const anyMemoryModel = "\x00any"
+
+/*
+ * RememberWithAny says the brain of this computer cannot be read (its
+ * drive is away), so which model its memory was made by is not known.
+ * Any model for memory that is installed then counts: asked for the model
+ * of a new brain, an older install would be told its own is missing and
+ * be made to download one it will never use. With none installed, the
+ * model of the one table is the one to install.
+ */
+func RememberWithAny() {
+	any := anyMemoryModel
+	rememberedWith.Store(&any)
+}
+
+// AnyMemoryModelCounts is whether RememberWithAny is in force.
+func AnyMemoryModelCounts() bool {
+	named := rememberedWith.Load()
+
+	return named != nil && *named == anyMemoryModel
 }

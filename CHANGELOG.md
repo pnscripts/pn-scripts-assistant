@@ -11,6 +11,59 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Default models, measured, from one table.** The models setup installs
+  were measured on four processor threads without a graphics card, against
+  the newer `qwen3:4b` and `qwen3:8b`, and stay as they were: `llama3.2:3b`
+  where the system reports 8 GB to under 16 GB of memory and
+  `qwen2.5-coder:7b` from 16 GB. `qwen3:4b` answered every Bulgarian question
+  with its own reasoning in English. `qwen3:8b` asks for its tools in the
+  proper form, which the program does not need, and was not shown better in
+  anything else; it is now in setup's list as a choice. What is new: one
+  model for memory and documents on a new install, `bge-m3` (memory used
+  `nomic-embed-text`), and one table that setup's recommendation, its list,
+  what it downloads and what the Settings page recommends all read. A start
+  that knows nothing of the computer now fetches `llama3.2:3b` (2.0 GB)
+  where it fetched `qwen2.5-coder:7b` (4.7 GB). The notes under the models
+  in setup's list say what was measured. README has the table of what it
+  needs; the method and every number are in
+  `docs/decisions/0012-default-models-for-1.6.md`.
+- **An update keeps your models.** An install from before 1.6 goes on
+  answering with the model it had and remembering with the model its memory
+  was made with. The update downloads nothing and changes nothing; a test
+  holds it to that. Setup asks for the memory model your own brain uses, so
+  an older install is not sent back to setup for the new one; the `doctor`
+  command and the pages that list what the computer has ask the same way.
+  The `doctor` only reads the settings to learn that, and when the
+  assistant's data is on a drive that is not connected it says so and counts
+  any installed model for memory, instead of asking for a new one.
+- **Fixed: memory compared with vectors of another model.** Memory vectors
+  were told apart by their length only, so a settings file that named another
+  memory model made every question be compared with what the old model had
+  written, or skipped without a word. The brain now writes down which model
+  made its memory and asks that one, whatever the settings name; a memory
+  with nothing in it yet follows the settings. Moving to another model
+  replaces every vector together or none, waits for anything that is being
+  learned at that moment, and what is learned afterwards is written by the
+  new model (it used to be written by the one the program started with).
+- **Fixed: the model was loaded twice on every turn.** The call that gets the
+  model ready at the start of a turn named no window, which Ollama reads as
+  its smallest; a model answering with a larger one was loaded again small,
+  then again large by the turn itself, and each load threw away everything it
+  had read. Measured on four processor threads with `llama3.2:3b` and 15 to
+  18 tools offered: the second to fourth question of a conversation made the
+  model read 20,438 tokens before this fix and 15,806 with it.
+- **The start of what the model reads no longer changes between turns.**
+  Where things are on the computer, what is installed and how much is
+  remembered used to sit in the middle of the assistant's description of
+  itself, so one new memory made the model read everything after it again.
+  They now travel with the question. Nothing was removed from what it is
+  told. For `qwen2.5-coder` and `qwen3` the notes for a question are also
+  sent with that question and not above the conversation: measured with
+  `qwen2.5-coder:7b`, a turn offered the same tools as the one before read
+  418 tokens where it read 2,565. `llama3.2` is sent its notes as before
+  (in the new form two of eight answers came back malformed) and still reads
+  its tools with every question: 14,670 tokens over the same three questions.
+
 - **Private by default, a first run with no password, and its own Ollama.**
   A new install is private: the model answers on this computer, the web is
   not read, and your profile and memory go to no service. Setup recommends

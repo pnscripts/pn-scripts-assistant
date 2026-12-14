@@ -4,13 +4,22 @@
 
 The assistant talks to [Ollama](https://ollama.com) on `127.0.0.1:11434`. Two
 models are used for different things: one that answers and does the work, and a
-small one (`nomic-embed-text`) that turns text into vectors so that memory can
-be searched by meaning rather than by keyword.
+small one (`bge-m3` on a new install) that turns text into vectors so that
+memory and documents can be searched by meaning rather than by keyword.
 
-What it chooses depends on what it measured about the machine: cores, memory,
-whether there is a graphics card. On four cores with no card it picks a 7B
-model and tells you it will be slow, rather than picking something large and
-leaving you to discover it.
+Which model answers depends on the computer, and the choice is written in one
+table (`clients/internal/modeldefaults`) that setup, the first start and the
+Settings page all read: `llama3.2:1b` under 8 GB of memory, `llama3.2:3b` up
+to 16 GB, `qwen2.5-coder:7b` from 16 GB without a graphics card, `qwen2.5:7b`
+with one. The two in the middle were measured on four processor threads; how, and
+what came out, is in
+[the decision record](../decisions/0012-default-models-for-1.6.md). Without a
+card the program says an answer will be slow rather than leaving you to
+discover it.
+
+An install from before 1.6 keeps the model it answered with, and its memory
+is searched with the model that made it (`nomic-embed-text` then), whatever
+the settings name: vectors of two models are never compared.
 
 ## How much it is given to read
 

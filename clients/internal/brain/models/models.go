@@ -25,6 +25,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"pn-scripts-assistant/internal/modeldefaults"
 )
 
 // Model is one model Ollama has.
@@ -371,16 +373,14 @@ func readableSize(b int64) string {
 	}
 }
 
-// Recommended is what to install when there is nothing usable here.
-//
-// Chosen from measurement on this project's own machine rather than from
-// reputation. Asked to use a tool, on four processor cores with no graphics
-// acceleration: llama3.2:3b answered in 24 seconds and asked for the tool
-// properly; qwen2.5-coder:7b took 41 seconds and wrote the call out as text;
-// qwen3 at 8B took 106 seconds. The smallest of the three was both the fastest
-// and the only one of the larger pair that used its tools correctly, which is
-// the opposite of what picking by parameter count would suggest.
-const Recommended = "llama3.2:3b"
+// RecommendedHere is what to install when there is nothing usable here
+// and what the settings name could not be had: the model of the one table
+// (package modeldefaults) for a computer nothing is known of, the smallest
+// download that runs wherever a model runs at all. It was the same model
+// before 1.6. Setup, which reads the memory, installs the class's own.
+func RecommendedHere() string {
+	return modeldefaults.Unknown().Chat
+}
 
 // Ensure makes sure the brain has models to run on.
 //
@@ -459,15 +459,17 @@ func EnsureAllowed(ctx context.Context, c *Client, chat, embed string, allow fun
 		}
 	}
 
+	recommended := RecommendedHere()
+
 	if note != nil {
-		note("No model installed, fetching " + Recommended)
+		note("No model installed, fetching " + recommended)
 	}
 
-	if err := pull(Recommended); err != nil {
+	if err := pull(recommended); err != nil {
 		return chat, err
 	}
 
-	return Recommended, nil
+	return recommended, nil
 }
 
 func has(installed []Model, name string) bool {
@@ -482,11 +484,7 @@ func has(installed []Model, name string) bool {
 
 // isEmbedding keeps an embedding model from being chosen to hold a
 // conversation, which it cannot do.
-func isEmbedding(name string) bool {
-	lower := strings.ToLower(name)
-
-	return strings.Contains(lower, "embed") || strings.Contains(lower, "bge")
-}
+func isEmbedding(name string) bool { return modeldefaults.Embeds(name) }
 
 // ReadableSize is a number of bytes as a person reads it.
 func ReadableSize(b int64) string { return readableSize(b) }

@@ -39,11 +39,12 @@ import (
 	"pn-scripts-assistant/internal/brain/learning"
 	"pn-scripts-assistant/internal/brain/passages"
 	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/modeldefaults"
 )
 
 // Model is the embedder chosen for passages (milestone 2 of 1.6: best on the
 // Bulgarian checks, MIT licence, 1024 numbers a vector, no prefixes needed).
-const Model = "bge-m3"
+const Model = modeldefaults.DocumentEmbedder
 
 // Embedder turns text into a vector.
 type Embedder interface {

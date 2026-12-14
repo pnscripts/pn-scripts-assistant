@@ -13,6 +13,8 @@ import (
 	"os"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/release"
 	"pn-scripts-assistant/internal/preflight"
 )
@@ -133,6 +135,8 @@ func main() {
 		return
 	}
 
+	away := sayWhichBrainThisIs()
+
 	results := preflight.Check()
 
 	if preflight.BlockingCount(results) == 0 && *quiet && !*autoInstall {
@@ -140,6 +144,10 @@ func main() {
 	}
 
 	blocking, fixable := report(results)
+
+	if away != "" {
+		fmt.Printf("\n  %s%s%s\n", yellow, away, reset)
+	}
 
 	if blocking == 0 {
 		fmt.Printf("\n%s✓ Ready.%s\n\n", green, reset)
@@ -197,4 +205,47 @@ func main() {
 	}
 
 	fmt.Printf("\n%s✓ Ready.%s\n\n", green, reset)
+}
+
+/*
+ * sayWhichBrainThisIs tells the checks which model the brain on this
+ * computer remembers with, and returns what there is to tell the person.
+ */
+func sayWhichBrainThisIs() string {
+	return sayWhichBrain(paths.Find, paths.LastKnown)
+}
+
+/*
+ * sayWhichBrain is sayWhichBrainThisIs with the two questions it asks of
+ * the computer handed in.
+ *
+ * A brain that is here: the model its settings name (for a brain from
+ * before 1.6 that names none, the model of then), read without changing
+ * the file. No brain was ever here: nothing is said, and the checks ask
+ * for the model of a new one. A brain that was here and is away (its
+ * drive is not connected): nothing says which model its memory was made
+ * by, so any model for memory that is installed counts, and the person is
+ * told why.
+ */
+func sayWhichBrain(find func() (paths.Root, error), lastKnown func() (string, bool)) string {
+	root, err := find()
+	if err != nil {
+		if was, ok := lastKnown(); ok {
+			preflight.RememberWithAny()
+
+			return "The assistant's data was last at " + was + " and is not there now (a drive that is not connected?). " +
+				"Which model its memory was made with cannot be read, so any installed model for memory is counted."
+		}
+
+		return ""
+	}
+
+	model, err := config.MemoryModelNamed(root.Path)
+	if err != nil {
+		return ""
+	}
+
+	preflight.RememberWith(model)
+
+	return ""
 }

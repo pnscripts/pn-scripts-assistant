@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"pn-scripts-assistant/internal/modeldefaults"
 )
 
 // Hardware is what the machine can realistically run.
@@ -109,37 +111,20 @@ type ModelChoice struct {
 // answers, and someone evaluating a new assistant will judge it on the first
 // exchange.
 func RecommendModel(hw Hardware) ModelChoice {
-	switch {
-	case hw.RAMGB >= 16 && hw.HasGPU:
-		return ModelChoice{
-			Model:     "qwen2.5:7b",
-			SizeNote:  "~4.7GB",
-			SpeedNote: "fast on your GPU",
-		}
-	case hw.RAMGB >= 16:
-		// Not the smallest model that fits, but the smallest that uses tools
-		// sensibly. Given tool definitions and asked to say a word, llama3.2:3b
-		// called write_file instead; asked for arithmetic it emitted JSON naming
-		// a tool that does not exist. A model that mishandles tools is worse
-		// than no tools at all, and the size difference costs little here.
-		return ModelChoice{
-			Model:     "qwen2.5-coder:7b",
-			SizeNote:  "~4.7GB",
-			SpeedNote: "usable on CPU, several seconds per reply",
-		}
-	case hw.RAMGB >= 8:
-		return ModelChoice{
-			Model:     "llama3.2:3b",
-			SizeNote:  "~2GB",
-			SpeedNote: "slow on CPU, but workable",
-		}
-	default:
-		return ModelChoice{
-			Model:     "llama3.2:1b",
-			SizeNote:  "~1.3GB",
-			SpeedNote: "the only size that fits comfortably here",
-		}
-	}
+	// One table for the settings, setup and the running program
+	// (modeldefaults); the reasons and the measurements are there and in
+	// docs/decisions/0012-default-models-for-1.6.md.
+	d := modeldefaults.For(modeldefaults.ClassOf(hw.RAMGB, hw.HasGPU))
+
+	return ModelChoice{Model: d.Chat, SizeNote: d.ChatSize, SpeedNote: d.Speed}
+}
+
+// RecommendMemoryModel is the model setup downloads for memory and for
+// documents on this machine, and what it costs to download.
+func RecommendMemoryModel(hw Hardware) (model, size string) {
+	d := modeldefaults.For(modeldefaults.ClassOf(hw.RAMGB, hw.HasGPU))
+
+	return d.Embedder, d.EmbedderSize
 }
 
 // canRunLocalModels reports whether local inference is worth suggesting at all.
@@ -223,9 +208,11 @@ func ModelOptions(hw Hardware) []ModelOption {
 		{"Smallest", "llama3.2:1b", "~1.3GB",
 			"answers immediately, and is easily confused", 4},
 		{"Quickest", "llama3.2:3b", "~2GB",
-			"answers in a few seconds on a processor", 8},
+			"the quickest to load and to start writing, and weaker in Bulgarian", 8},
 		{"Balanced", "qwen2.5-coder:7b", "~4.7GB",
-			"slower, and noticeably better at using tools", 16},
+			"slower to load, and better in Bulgarian", 16},
+		{"Newer", "qwen3:8b", "~5.2GB",
+			"asks for its tools in the proper form, and takes about 1 GB more memory", 16},
 		{"General", "qwen2.5:7b", "~4.7GB",
 			"the same size, tuned for conversation rather than code", 16},
 		{"Mistral", "mistral:7b", "~4.1GB",
