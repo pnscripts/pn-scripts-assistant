@@ -285,7 +285,9 @@ func (t MailDigest) Execute(ctx context.Context, raw json.RawMessage) (string, e
 		Hours int `json:"hours"`
 	}
 
-	_ = json.Unmarshal(raw, &a)
+	if err := someArgsOf(raw, &a); err != nil {
+		return "", err
+	}
 
 	d, source, err := t.Desk.Digest(ctx, a.Hours)
 	if err != nil {

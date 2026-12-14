@@ -8,6 +8,7 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -312,3 +313,26 @@ func argsOf(raw json.RawMessage, v any) error {
  * one more thing to clean up after an assistant.
  */
 var Root string
+
+/*
+ * someArgsOf is argsOf for a tool whose every argument may be left out: a
+ * call with nothing is a call, and one that cannot be read is still said.
+ *
+ * Eleven tools used to drop the error instead (found 14.12.2026 by calling
+ * every tool with arguments of the wrong kind): asked to switch a setting
+ * with a number where its name goes, the assistant read the settings out
+ * as if that had been the question, and three of them went to the mail
+ * server and the calendar server with a call they could not read. The
+ * model was never told its call meant nothing.
+ */
+func someArgsOf(raw json.RawMessage, v any) error {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil
+	}
+
+	if err := json.Unmarshal(raw, v); err != nil {
+		return fmt.Errorf("those arguments could not be read: %w", err)
+	}
+
+	return nil
+}

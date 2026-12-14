@@ -85,7 +85,9 @@ func (t PutBack) Execute(_ context.Context, raw json.RawMessage) (string, error)
 		List bool   `json:"list"`
 	}
 
-	json.Unmarshal(raw, &a)
+	if err := someArgsOf(raw, &a); err != nil {
+		return "", err
+	}
 
 	root := t.Root
 	if root == "" {

@@ -129,7 +129,9 @@ type placesArgs struct {
 func (t Places) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
 	var args placesArgs
 
-	json.Unmarshal(raw, &args)
+	if err := someArgsOf(raw, &args); err != nil {
+		return "", err
+	}
 
 	if start := strings.TrimSpace(args.StartLearning); start != "" {
 		line, err := t.startLearning(start)

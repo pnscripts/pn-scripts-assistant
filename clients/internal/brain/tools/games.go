@@ -151,7 +151,7 @@ func (GameDocs) Parameters() json.RawMessage {
 		"type": "object",
 		"properties": {
 			"project": {"type": "string", "description": "The project folder, so the engine and version are the project's."},
-			"engine": {"type": "string", "description": "Or an engine by name — godot, threejs, unity, unreal — when there is no project yet."},
+			"engine": {"type": "string", "description": "Or an engine by name (godot, threejs, unity, unreal) when there is no project yet."},
 			"topic": {"type": "string", "description": "A class or API name, exactly: CharacterBody2D, PerspectiveCamera, MonoBehaviour."}
 		},
 		"additionalProperties": false

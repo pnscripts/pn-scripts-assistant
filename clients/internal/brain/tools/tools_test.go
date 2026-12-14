@@ -288,6 +288,70 @@ func TestEveryToolDeclaresValidSchema(t *testing.T) {
 		if tool.Description() == "" {
 			t.Errorf("%s has no description", tool.Name())
 		}
+
+		for _, fault := range SchemaFaults(tool) {
+			t.Errorf("%s: %s", tool.Name(), fault)
+		}
+	}
+}
+
+// described is a tool that describes itself as a test says.
+type described struct {
+	ReadFile
+	name, description, parameters string
+}
+
+func (d described) Name() string                { return d.name }
+func (d described) Description() string         { return d.description }
+func (d described) Parameters() json.RawMessage { return json.RawMessage(d.parameters) }
+
+/*
+ * What SchemaFaults is for: each of these is a way a tool has described
+ * itself wrongly, or could, and each is found. Every tool of the program
+ * is held to it in package brain (TestEveryToolDeclaresValidSchema there).
+ */
+func TestSchemaFaultsAreFound(t *testing.T) {
+	good := described{name: "read_file", description: "Read a file.", parameters: `{"type":"object","properties":{
+		"path":{"type":"string","description":"Where it is."},
+		"lines":{"type":"array","items":{"type":"integer"}},
+		"how":{"type":"string","enum":["whole","start"]},
+		"values":{"type":"object","additionalProperties":{"type":"string"}}},
+		"required":["path"]}`}
+
+	if faults := SchemaFaults(good); len(faults) != 0 {
+		t.Fatalf("a tool that describes itself well has faults: %v", faults)
+	}
+
+	for what, c := range map[string]struct {
+		tool described
+		says string
+	}{
+		"a name with a capital":          {described{name: "ReadFile", description: "x", parameters: `{"type":"object","properties":{}}`}, "name"},
+		"no description":                 {described{name: "a", description: " ", parameters: `{"type":"object","properties":{}}`}, "no description"},
+		"a dash in the description":      {described{name: "a", description: "Read \u2014 a file", parameters: `{"type":"object","properties":{}}`}, "dash"},
+		"not JSON":                       {described{name: "a", description: "x", parameters: `{"type":`}, "not a JSON object"},
+		"not an object":                  {described{name: "a", description: "x", parameters: `{"type":"string","properties":{}}`}, `"object"`},
+		"no properties":                  {described{name: "a", description: "x", parameters: `{"type":"object"}`}, `"properties"`},
+		"required and not there":         {described{name: "a", description: "x", parameters: `{"type":"object","properties":{"a":{"type":"string"}},"required":["b"]}`}, "not among its properties"},
+		"required twice":                 {described{name: "a", description: "x", parameters: `{"type":"object","properties":{"a":{"type":"string"}},"required":["a","a"]}`}, "twice"},
+		"an argument with no type":       {described{name: "a", description: "x", parameters: `{"type":"object","properties":{"a":{"description":"something"}}}`}, "no single type"},
+		"two types":                      {described{name: "a", description: "x", parameters: `{"type":"object","properties":{"a":{"type":["string","null"]}}}`}, "no single type"},
+		"an empty description inside":    {described{name: "a", description: "x", parameters: `{"type":"object","properties":{"a":{"type":"string","description":""}}}`}, "empty description"},
+		"a dash inside":                  {described{name: "a", description: "x", parameters: `{"type":"object","properties":{"a":{"type":"string","description":"this \u2013 that"}}}`}, "dash"},
+		"an enum of numbers":             {described{name: "a", description: "x", parameters: `{"type":"object","properties":{"a":{"type":"string","enum":[1,2]}}}`}, "enum"},
+		"an enum on a number":            {described{name: "a", description: "x", parameters: `{"type":"object","properties":{"a":{"type":"integer","enum":["one"]}}}`}, "not a string"},
+		"an enum that repeats":           {described{name: "a", description: "x", parameters: `{"type":"object","properties":{"a":{"type":"string","enum":["one","one"]}}}`}, "twice"},
+		"a list of nothing":              {described{name: "a", description: "x", parameters: `{"type":"object","properties":{"a":{"type":"array"}}}`}, "items"},
+		"a reference":                    {described{name: "a", description: "x", parameters: `{"type":"object","properties":{"a":{"type":"string","$ref":"#/x"}}}`}, "not every model reads"},
+		"alternatives":                   {described{name: "a", description: "x", parameters: `{"type":"object","properties":{},"oneOf":[]}`}, "not every model reads"},
+		"required and not there, inside": {described{name: "a", description: "x", parameters: `{"type":"object","properties":{"a":{"type":"object","properties":{},"required":["b"]}}}`}, "not among its properties"},
+		"a fault in what a list holds":   {described{name: "a", description: "x", parameters: `{"type":"object","properties":{"a":{"type":"array","items":{"type":"thing"}}}}`}, "no single type"},
+	} {
+		faults := strings.Join(SchemaFaults(c.tool), "; ")
+
+		if !strings.Contains(faults, c.says) {
+			t.Errorf("%s: the faults found are %q, which does not say %q", what, faults, c.says)
+		}
 	}
 }
 

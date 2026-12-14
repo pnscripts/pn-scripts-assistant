@@ -347,7 +347,9 @@ func (t ListTodos) Execute(_ context.Context, raw json.RawMessage) (string, erro
 		WithDone bool   `json:"with_done"`
 	}
 
-	_ = json.Unmarshal(raw, &a)
+	if err := someArgsOf(raw, &a); err != nil {
+		return "", err
+	}
 
 	if t.Plan.Todos == nil {
 		return "", errors.New("there are no to-do lists here")
@@ -536,7 +538,9 @@ func (t WhatIsNext) Execute(ctx context.Context, raw json.RawMessage) (string, e
 		Days int `json:"days"`
 	}
 
-	_ = json.Unmarshal(raw, &a)
+	if err := someArgsOf(raw, &a); err != nil {
+		return "", err
+	}
 
 	agenda := t.Plan.Ahead(ctx, a.Days)
 	now := t.Plan.now()
@@ -670,7 +674,9 @@ func (t ReadCalendar) Execute(ctx context.Context, raw json.RawMessage) (string,
 		Days int    `json:"days"`
 	}
 
-	_ = json.Unmarshal(raw, &a)
+	if err := someArgsOf(raw, &a); err != nil {
+		return "", err
+	}
 
 	cal, ok := t.Plan.online()
 	if !ok {

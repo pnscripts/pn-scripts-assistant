@@ -364,7 +364,9 @@ func (t BusinessAnswers) Execute(ctx context.Context, raw json.RawMessage) (stri
 		Query string `json:"query"`
 	}
 
-	_ = json.Unmarshal(raw, &a)
+	if err := someArgsOf(raw, &a); err != nil {
+		return "", err
+	}
 
 	p := t.With.Profile()
 

@@ -83,7 +83,9 @@ func (t ReadEmail) Execute(_ context.Context, raw json.RawMessage) (string, erro
 
 	var a emailArgs
 
-	_ = json.Unmarshal(raw, &a)
+	if err := someArgsOf(raw, &a); err != nil {
+		return "", err
+	}
 
 	account := t.Account()
 

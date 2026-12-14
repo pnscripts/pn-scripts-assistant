@@ -148,7 +148,9 @@ type settingArgs struct {
 func (t Settings) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
 	var a settingArgs
 
-	json.Unmarshal(raw, &a)
+	if err := someArgsOf(raw, &a); err != nil {
+		return "", err
+	}
 
 	if which := strings.TrimSpace(strings.ToLower(a.Voice)); which != "" {
 		if t.Voice == nil {

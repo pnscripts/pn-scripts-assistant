@@ -82,7 +82,9 @@ func (t Copies) Execute(ctx context.Context, raw json.RawMessage) (string, error
 		CopyNow bool `json:"copy_now"`
 	}
 
-	json.Unmarshal(raw, &args)
+	if err := someArgsOf(raw, &args); err != nil {
+		return "", err
+	}
 
 	var made []copies.Copy
 

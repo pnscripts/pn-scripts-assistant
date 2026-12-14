@@ -182,7 +182,9 @@ func (t FilmsWithoutSubtitles) Execute(ctx context.Context, args json.RawMessage
 		Folder string `json:"folder"`
 	}
 
-	json.Unmarshal(args, &a)
+	if err := someArgsOf(args, &a); err != nil {
+		return "", err
+	}
 
 	roots := []string{}
 
