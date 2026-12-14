@@ -90,6 +90,13 @@ func TestADownloadThatGoesSilentIsStopped(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "nothing has arrived") {
 			t.Errorf("a stalled download ended with %v", err)
 		}
+
+		// How long it waited depends on what it was waiting for (a line,
+		// or Ollama's own work), so the reason names no length it may
+		// not have waited.
+		if err != nil && strings.ContainsAny(err.Error(), "0123456789") {
+			t.Errorf("the reason names a length of time: %v", err)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("a download that sends nothing is still waited for after five seconds")
 	}

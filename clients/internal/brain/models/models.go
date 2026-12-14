@@ -213,7 +213,7 @@ func (c *Client) PullCounted(ctx context.Context, name string, onUpdate func(Pul
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 
-	errStalled := fmt.Errorf("pulling %s: nothing has arrived for %s", name, silentFor.Round(time.Second))
+	errStalled := fmt.Errorf("pulling %s: nothing has arrived for a long time, so it was stopped", name)
 
 	silence := time.AfterFunc(silentFor, func() { stop(errStalled) })
 	defer silence.Stop()
