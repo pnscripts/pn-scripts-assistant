@@ -72,7 +72,9 @@ var (
  * ParseMarker reads a brain's marker. Strict where it matters (an id that
  * is a short run of letters, digits, dashes and underscores, because the
  * id is compared, written into a file name of the keyring and shown) and
- * lenient where an older release wrote less (no schema, no date).
+ * lenient where an older release wrote less (no schema, no date, and no
+ * id at all: a marker of "{}" is still a brain, as it always was to the
+ * program; it is told apart from others by its place, never by an id).
  */
 func ParseMarker(raw []byte) (BrainMark, error) {
 	fields, err := object(raw)
@@ -82,16 +84,18 @@ func ParseMarker(raw []byte) (BrainMark, error) {
 
 	var m BrainMark
 
-	id, ok := fields["id"].(string)
-	if !ok {
-		return BrainMark{}, errors.New("the marker has no id")
-	}
+	if raw, named := fields["id"]; named {
+		id, ok := raw.(string)
+		if !ok {
+			return BrainMark{}, errors.New("the marker's id is not text")
+		}
 
-	if err := checkID(id); err != nil {
-		return BrainMark{}, err
-	}
+		if err := checkID(id); err != nil {
+			return BrainMark{}, err
+		}
 
-	m.ID = id
+		m.ID = id
+	}
 
 	if s, ok := fields["schema"]; ok && s != nil {
 		n, ok := s.(json.Number)

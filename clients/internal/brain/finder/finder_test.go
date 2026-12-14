@@ -104,7 +104,7 @@ func TestMarkersAreReadByTheirRules(t *testing.T) {
 	}
 
 	for _, raw := range []string{
-		``, `null`, `[]`, `"id"`, `{}`, `{"id":""}`, `{"id":7}`, `{"id":"a b"}`, `{"id":"../x"}`,
+		``, `null`, `[]`, `"id"`, `{"id":""}`, `{"id":7}`, `{"id":"a b"}`, `{"id":"../x"}`,
 		`{"id":"` + strings.Repeat("9", 65) + `"}`, `{"id":"7","schema":"1"}`, `{"id":"7","schema":1.5}`,
 		`{"id":"7","schema":-1}`, `{"id":"7"}{"id":"8"}`, `{"id":"7"`, "{\"id\":\"7\xff\"}",
 		`{"id":"7","pad":"` + strings.Repeat("x", MostMarkerBytes) + `"}`,
@@ -145,8 +145,12 @@ func FuzzParseMarker(f *testing.F) {
 
 		// Whatever is accepted is an id that can be compared, shown and
 		// used as a file name, and reads back the same.
-		if checkID(m.ID) != nil || m.Schema < 0 {
+		if (m.ID != "" && checkID(m.ID) != nil) || m.Schema < 0 {
 			t.Fatalf("accepted %q as %+v", raw, m)
+		}
+
+		if m.ID == "" {
+			return
 		}
 
 		again, err := ParseMarker([]byte(fmt.Sprintf(`{"id":%q,"schema":%d}`, m.ID, m.Schema)))
@@ -597,5 +601,23 @@ func TestDrivesNamedForARunReplaceTheComputersOwn(t *testing.T) {
 
 	if got := Drives(); len(got) != 0 {
 		t.Errorf("none named, drives %q", got)
+	}
+}
+
+// A marker of "{}" (no id: a release before ids, a brain made by hand) is
+// a brain as it always was to the program, not a damaged one.
+func TestAMarkerWithNoIDIsStillABrain(t *testing.T) {
+	keptHere(t)
+
+	dir := filepath.Join(t.TempDir(), "old-brain")
+	brainAt(t, dir, "7", nil, []string{"user: hello"})
+
+	if err := os.WriteFile(filepath.Join(dir, Marker), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	b := Inspect(dir, nil)
+	if b.Trouble != "" || b.ID != "" || !b.Ordinary() || b.Empty() {
+		t.Errorf("%+v", b)
 	}
 }

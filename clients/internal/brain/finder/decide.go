@@ -148,9 +148,16 @@ func Decide(s Situation) Decision {
 		}
 	}
 
+	// Brains by id; one whose marker has none (written by a release
+	// before ids, or by hand) is a brain of its own, by its place.
 	ids := map[string][]Brain{}
 	for _, b := range full {
-		ids[b.ID] = append(ids[b.ID], b)
+		key := b.ID
+		if key == "" {
+			key = "\x00" + b.Path
+		}
+
+		ids[key] = append(ids[key], b)
 	}
 
 	switch len(ids) {

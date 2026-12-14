@@ -83,6 +83,14 @@ func TestTheRightBrainIsChosen(t *testing.T) {
 			Found: []Brain{empty(home, "5"), full(moved, "1", old, "c1")},
 		}, Decision{Open: moved, ID: "1", Why: "the only brain with anything in it", Repoint: true}},
 
+		{"no note, one brain whose marker has no id (before ids): opened", Situation{
+			Found: []Brain{full(moved, "", old, "c1")},
+		}, Decision{Open: moved, Why: "the only brain with anything in it", Repoint: true}},
+
+		{"no note, two brains whose markers have no id: asked, never taken for one", Situation{
+			Found: []Brain{full(moved, "", old, "c1"), full("/home/you/x", "", newer, "c2")},
+		}, Decision{Ask: []Brain{full("/home/you/x", "", newer, "c2"), full(moved, "", old, "c1")}, Why: "more than one brain"}},
+
 		{"no note, two different brains with things in them: asked", Situation{
 			Found: []Brain{full(moved, "1", old, "c1"), full("/home/you/x", "2", newer, "c2")},
 		}, Decision{Ask: []Brain{full("/home/you/x", "2", newer, "c2"), full(moved, "1", old, "c1")}, Why: "more than one brain"}},
