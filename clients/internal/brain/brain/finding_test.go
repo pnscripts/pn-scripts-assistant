@@ -339,3 +339,51 @@ func TestADriveBackBetweenTwoLooksIsOpenedAgain(t *testing.T) {
 		t.Error("what was said after went into the file that left")
 	}
 }
+
+/*
+ * Review 4.1: while the program runs, another stick plugged in at the
+ * place of the brain's drive (the same drive name, a brain in the same
+ * folder) was opened as the brain, and what was said while the drive was
+ * out was written into it. The brain at the place must be this brain: a
+ * marker with another id, or one that cannot be read, is the drive still
+ * away, and nothing is opened or written there.
+ */
+func TestAnotherBrainAtTheDrivesPlaceIsNotOpened(t *testing.T) {
+	for _, marker := range []string{`{"id":"someone-else"}`, `not a marker`} {
+		b := testBrain(t)
+		b.Finding.ID = "this-brain"
+
+		place := filepath.Join(b.Root, ".brain-root.json")
+		if err := os.WriteFile(place, []byte(`{"id":"this-brain"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		b.lookAtTheDrive()
+
+		if gone, _ := b.DriveGone(); gone {
+			t.Fatalf("the brain's own marker counts as gone")
+		}
+
+		// The drive leaves; another stick comes at its place.
+		b.DB.NewConversation("Before")
+
+		file := filepath.Join(b.Root, "brain.sqlite")
+		os.Rename(file, file+".left")
+		os.Remove(place)
+		b.lookAtTheDrive()
+
+		if err := os.WriteFile(place, []byte(marker), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		b.lookAtTheDrive()
+
+		if gone, _ := b.DriveGone(); !gone {
+			t.Errorf("%s: another brain at the place was taken for the drive back", marker)
+		}
+
+		if _, err := os.Stat(file); err == nil {
+			t.Errorf("%s: a database was opened at the other brain's place", marker)
+		}
+	}
+}

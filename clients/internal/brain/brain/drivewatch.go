@@ -2,10 +2,13 @@ package brain
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"pn-scripts-assistant/internal/brain/finder"
 )
 
 /*
@@ -34,6 +37,12 @@ type driveState struct {
 	mu    sync.Mutex
 	gone  bool
 	since time.Time
+
+	// marker is the brain's own marker as last read, so it is read again
+	// only when another file is at its place; other: another brain was
+	// seen at the place (said once in the log, not every look).
+	marker os.FileInfo
+	other  bool
 }
 
 // DriveGone reports whether the place the brain keeps everything has stopped
@@ -58,9 +67,72 @@ func (b *Brain) rootIsThere() bool {
 		return true
 	}
 
-	_, err := os.Stat(filepath.Join(b.Root, ".brain-root.json"))
+	place := filepath.Join(b.Root, finder.Marker)
 
-	return err == nil
+	info, err := os.Stat(place)
+	if err != nil {
+		return false
+	}
+
+	/*
+	 * And it is this brain (review 4.1). Another stick with the same
+	 * drive name comes at the same place, and a brain in the same folder
+	 * on it has a marker too: opened, it would be taken for this brain and
+	 * given what was said while the drive was out. A marker naming another
+	 * brain, or one that is not a marker, is the drive still away. Read
+	 * only while the drive is missed or the file at the place is another
+	 * one, so the look every few seconds stays one stat.
+	 */
+	if b.Finding.ID == "" {
+		return true
+	}
+
+	b.drive.mu.Lock()
+	seen := b.drive.marker
+	gone := b.drive.gone
+	b.drive.mu.Unlock()
+
+	if !gone && seen != nil && os.SameFile(seen, info) && !b.DB.Replaced() {
+		return true
+	}
+
+	ok := b.ourMarker(place)
+	if ok {
+		b.drive.mu.Lock()
+		b.drive.marker = info
+		b.drive.mu.Unlock()
+	}
+
+	return ok
+}
+
+// ourMarker reports whether the marker at place names the open brain.
+func (b *Brain) ourMarker(place string) bool {
+	f, err := os.Open(place)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+
+	raw, err := io.ReadAll(io.LimitReader(f, finder.MostMarkerBytes+1))
+	if err != nil || len(raw) > finder.MostMarkerBytes {
+		return false
+	}
+
+	mark, err := finder.ParseMarker(raw)
+	ours := err == nil && mark.ID == b.Finding.ID
+
+	b.drive.mu.Lock()
+	first := !ours && !b.drive.other
+	b.drive.other = !ours
+	b.drive.mu.Unlock()
+
+	if first {
+		b.Log.Warn("another brain is where the brain's drive was; waiting for the drive",
+			"root", b.Root, "id", mark.ID, "error", err)
+	}
+
+	return ours
 }
 
 func (b *Brain) watchTheDrive(ctx context.Context) {
