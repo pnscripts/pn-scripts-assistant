@@ -547,6 +547,13 @@ and 150 folders a second, and only while you are not using it. Drives are
 noticed through the system's mount table, not through UDisks, so nothing
 else has to be running.
 
+What it costs, measured on 14.12.2026 on four threads with a home folder of
+57 600 files: a start whose note is believed reads one small file and adds
+nothing that can be measured (`status` took 0.13 s either way); a start that
+has to look adds 0.4 s and 0.4 s of processor time, reading no more from the
+disk than the cache already held. The daily look is held to its budget by a
+test that fails when it takes more.
+
 ## Talking to it
 
 Type in the box, or use your voice. Three controls appear in the Engine panel,
