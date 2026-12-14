@@ -42,6 +42,20 @@ type tick struct {
 	// State is "yes", "no", "checking" or "skip".
 	State string `json:"state"`
 	Note  string `json:"note,omitempty"`
+
+	// Groups is the same note split by reason, for a tick that has several
+	// things behind it (who cannot work here, and why).
+	Groups []group `json:"groups,omitempty"`
+}
+
+// A group is one reason, how many it holds back, the one action that fixes
+// it (a step id, or "" when nothing in setup can) and who, for the details.
+type group struct {
+	Key    string   `json:"key"`
+	Says   string   `json:"says"`
+	Count  int      `json:"count"`
+	Action string   `json:"action,omitempty"`
+	Who    []string `json:"who"`
 }
 
 type readiness struct {

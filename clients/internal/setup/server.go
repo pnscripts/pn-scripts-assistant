@@ -130,10 +130,7 @@ func (s *Server) URL() string {
 func (s *Server) Serve(onReady func()) {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprint(w, setupPage)
-	})
+	mux.HandleFunc("/", s.handlePage)
 
 	// The world the steps stand in, shared with the program's own page.
 	mux.Handle(stage.Prefix, stage.Handler())

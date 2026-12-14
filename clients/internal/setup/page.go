@@ -18,25 +18,28 @@ const setupPage = `<!doctype html>
 <meta charset="utf-8">
 <title>PN Scripts Assistant: Setup</title>
 <style>
-:root{--bg:#070a0f;--raised:#0d1219;--input:#111823;--line:#1b2634;--text:#d6dee8;
---dim:#7d8b9c;--faint:#4a5769;--accent:#4dd0e1;--warn:#f0b26b;--danger:#e06c75;--ok:#7bc47f;
-/* Three of these were used and never defined, which is why the service picker
-   came out as a white native control on a black page: an undefined variable
-   makes the whole declaration invalid, so the background was never set at all
-   and WebKit drew its own. --fg is the bright end of --text, --card the panel
-   the picker sits on, --accent-dim the accent at rest. */
---fg:#eaf1f8;--card:#0d1219;--accent-dim:#1f6b75;
-
-/* The half of a select that CSS cannot reach.
-   appearance:none and a background colour dress the closed box, and the list
-   that drops out of it is not part of the page at all — WebKit asks GTK for a
-   real menu, and GTK draws it in the system theme. So the picker looked right
-   until it was opened, and then a white list appeared over a black page.
-   option{} rules do not touch it either; they style a DOM element that is not
-   what gets drawn. color-scheme is the one thing that does: it tells the
-   engine which theme to ask for, and it covers the other native furniture —
-   scrollbars, the focus ring, the text cursor — for the same reason. */
-color-scheme:dark}
+:root,:root[data-theme="dark"]{
+/* Interface 2.0 (73CM): the same colours as the program's own page,
+   console.css, dark and light. TestSetupWearsTheInterface20Colours keeps the
+   two in step. The old names below are the same colours under the names the
+   rest of this page was written with. */
+color-scheme:dark;
+--bg:#070B10;--panel:#0C131B;--line:#1C2A36;--line-strong:#2A3B4A;
+--text:#E6EEF5;--text-2:#B6C3CF;--text-dim:#93A4B4;--text-faint:#8494A4;
+--accent:#5EE6D3;--accent-rgb:94 230 211;--on-accent:#04110F;
+--ok:#4ADE80;--warn:#F5B14C;--warn-bg:rgba(245, 177, 76, 0.08);--danger:#FCA5A5;--chip:#121D28;
+--page-glow:radial-gradient(1200px 600px at 0% 0%, rgb(var(--accent-rgb) / 0.07), transparent 60%);
+--font:"Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+--font-head:"Manrope", "Inter", ui-sans-serif, system-ui, sans-serif;
+--mono:"JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+--raised:var(--panel);--input:var(--panel);--card:var(--panel);
+--dim:var(--text-dim);--faint:var(--text-faint);--fg:var(--text);--accent-dim:#2C7F75}
+:root[data-theme="light"]{
+color-scheme:light;
+--bg:#F3F5F4;--panel:#FFFFFF;--line:#D5DDDA;--line-strong:#C9D6D2;
+--text:#10171C;--text-2:#2E3A43;--text-dim:#4E5B66;--text-faint:#56636D;
+--accent:#0E7C6B;--accent-rgb:14 124 107;--on-accent:#FFFFFF;
+--ok:#15803D;--warn:#7A3E06;--warn-bg:#FFF6E9;--danger:#9A3412;--chip:#EEF3F1;--accent-dim:#7FB8AE}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 -webkit-font-smoothing:antialiased}
@@ -347,65 +350,95 @@ html.has-stage .wrap{position:relative;z-index:1}
 .status{color:var(--dim);font-size:12.5px}
 .status.bad{color:var(--danger)}
 .err{color:var(--danger);font-size:12.5px;margin-top:6px}
+
+/* ---------- Interface 2.0 (73CM, board FirstRun) ----------
+   One step at a time: the name and the switches at the top, where you are
+   as "Step 3 of 9" and a bar, a large heading, plain words, readable sizes
+   (15px text, nothing under 13px), and the two buttons at the bottom. */
+[hidden]{display:none !important}
+body{background:var(--bg);background-image:var(--page-glow);font:16px/1.55 var(--font)}
+.wrap{max-width:760px;padding:28px 28px 48px}
+.top{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-bottom:26px}
+.fp-brand{display:inline-flex;align-items:center;gap:12px;color:var(--text);font:800 18px var(--font-head)}
+.fp-mark{width:40px;height:40px;border-radius:10px;border:1px solid var(--accent);color:var(--accent);
+display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;
+box-shadow:0 0 12px rgb(var(--accent-rgb) / 0.25);flex:none}
+.switches{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:10px;overflow:hidden}
+.seg button{background:transparent;color:var(--text-dim);border:0;border-radius:0;min-height:40px;min-width:44px;padding:0 12px;font:600 14px var(--font)}
+.seg button[aria-pressed="true"]{background:rgb(var(--accent-rgb) / 0.12);color:var(--text)}
+.sub{color:var(--text-dim);font-size:16px;margin:0 0 16px}
+.machine{font:14px var(--font);color:var(--text-dim);background:var(--panel);border-color:var(--line)}
+.steps{display:block;border:0;margin:0 0 22px;overflow:visible}
+.steps li{padding:0;border:0;list-style:none;opacity:1}
+.steps .st-count{font:500 14px var(--mono);color:var(--text-dim);display:flex;justify-content:space-between;gap:12px}
+.steps .st-title{color:var(--text)}
+.steps .st-track{height:4px;border-radius:2px;background:var(--line);margin-top:8px;overflow:hidden}
+.steps .st-track i{display:block;height:100%;background:var(--accent);border-radius:2px}
+h2{font:800 30px/1.2 var(--font-head);letter-spacing:-0.3px;text-transform:none;color:var(--text);margin:8px 0 12px}
+h3.group{font:700 18px var(--font-head);color:var(--text)}
+.card{background:var(--panel);border-color:var(--line);border-radius:14px;padding:16px 18px}
+.name{font-size:16px}
+.detail{font:13px var(--font);color:var(--text-faint)}
+.why,.hint,.consequence,.group-note,.ov-note{font-size:15px}
+.models button span,.tick-note,.ov-what,.ov-where{font-size:14px}
+button{font:600 15px var(--font);min-height:44px;border-radius:10px;padding:0 18px;background:var(--accent);color:var(--on-accent)}
+button.ghost{border-color:var(--line-strong);color:var(--text)}
+.models button{min-height:44px;padding:12px 16px}
+input,select,textarea{font:16px var(--font)}
+.footer{position:sticky;bottom:0;background:var(--bg);padding:14px 0;border-top:1px solid var(--line);margin-top:28px}
+.footer .status{font-size:15px;color:var(--text-dim)}
+.tick-row{grid-template-columns:18px minmax(0,1fr);padding:12px 0;font-size:16px}
+.tick-row .tick-note{grid-column:2;text-align:left;font-size:14px;color:var(--text-dim)}
+.tick-row .mark{font-size:16px}
+.groups{grid-column:2;display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.grp{background:var(--warn-bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.grp p{margin:0 0 8px;font-size:15px;color:var(--text)}
+.grp .grp-act{min-height:40px}
+.grp details,.paths{margin-top:8px}
+details>summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:32px;font-size:15px}
+.grp .who{font-size:14px;color:var(--text-dim);margin:6px 0 0}
+.tick-fix{grid-column:2;justify-self:start;margin-top:8px}
+.paths .overview{margin-top:10px}
+.where-fold{margin-top:4px}
+.tag{font-size:12px;letter-spacing:.06em;color:var(--on-accent);background:var(--accent);padding:2px 8px}
+.pros,.gate,.folder-h{font-size:15px}
+.choice h3{font-size:17px}
+.model-row button{flex:0 0 auto;width:auto;min-width:96px}
+.model-row .model-name{font-size:16px}
+.where-fold .where{font:13px var(--mono);color:var(--text-dim);overflow-wrap:anywhere}
+.ov-where{font-family:var(--mono)}
+@media (max-width:600px){
+  .wrap{padding:18px 16px 32px}
+  h2{font-size:24px}
+  .top{flex-wrap:wrap}
+  .fp-brand{font-size:16px}
+  .ov-row{flex-direction:column;gap:2px}
+  .ov-what{flex:none}
+  .footer button{flex:1}
+  .card .row{flex-wrap:wrap}
+  .card .row>button,.card .row>.status-word,.card .row>span:last-child:not(.mark){flex:1 0 calc(100% - 26px);max-width:calc(100% - 26px);margin-left:26px;text-align:left}
+}
+.cost{font-size:14px;color:var(--text-dim)}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <!--
-      The core, rather than the program's name written out.
-
-      This is the same eye the assistant watches from, drawn the same way: five
-      rings of decreasing radius around a dark middle, each a little brighter
-      than the last, turning slowly and not together. The dark centre is the
-      part that makes it an eye — without it this is a target, and with it the
-      light has somewhere to be coming from.
-
-      In SVG rather than the real one. The real core is WebGL with bloom, and
-      setup runs on a machine that has nothing installed yet and may have no
-      working graphics drivers at all — which is the worst possible moment to
-      meet a blank rectangle where the program's face should be. Flat shapes
-      and two CSS animations cannot fail that way.
-  -->
-  <div class="core" aria-label="PN Scripts Assistant">
-    <svg viewBox="0 0 120 120" role="img" aria-hidden="true">
-      <defs>
-        <radialGradient id="halo">
-          <stop offset="0%" stop-color="var(--accent)" stop-opacity=".33"/>
-          <stop offset="55%" stop-color="var(--accent)" stop-opacity=".07"/>
-          <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-
-      <circle cx="60" cy="60" r="58" fill="url(#halo)"/>
-
-      <!-- Gapped rings, so that turning is visible at all: a full circle
-           rotating looks exactly like a full circle standing still. -->
-      <g class="ring r1"><circle cx="60" cy="60" r="52"/></g>
-      <g class="ring r2"><circle cx="60" cy="60" r="43"/></g>
-      <g class="ring r3"><circle cx="60" cy="60" r="34"/></g>
-      <g class="ring r4"><circle cx="60" cy="60" r="26"/></g>
-      <g class="ring r5"><circle cx="60" cy="60" r="19"/></g>
-
-      <circle class="pupil" cx="60" cy="60" r="13"/>
-      <circle class="rim" cx="60" cy="60" r="13"/>
-    </svg>
-    <h1>PN Scripts Assistant</h1>
+  <!-- The program's mark and name, the language and the theme (73CM,
+       FirstRun): the same top as the first run inside the program. -->
+  <div class="top">
+    <span class="fp-brand"><span class="fp-mark" aria-hidden="true">PN</span>PN Scripts Assistant</span>
+    <div class="switches">
+      <div class="seg" role="group" aria-label="Language" id="lang-switch">
+        <button type="button" data-lang="bg">БГ</button><button type="button" data-lang="en">EN</button>
+      </div>
+      <div class="seg" role="group" aria-label="Theme" id="theme-switch">
+        <button type="button" data-theme-choice="light">Light</button><button type="button" data-theme-choice="dark">Dark</button>
+      </div>
+    </div>
   </div>
 
-  <!--
-      A greeting, and nothing else.
-
-      This line has been wrong twice by trying to carry more than a greeting.
-      It promised setup "only happens once", which stopped being true when it
-      became reopenable, and then explained at length that nothing would be
-      installed yet — a claim that describes the next few minutes and hides
-      what the whole page is for.
-
-      The last step says all of that where it applies, next to the list of what
-      will actually be installed and how large it is. Said here as well it was
-      only length in front of the first question.
-  -->
-  <p class="sub">Let's get your machine ready. It takes a few minutes.</p>
+  <p class="sub" id="greeting">Let's get your machine ready. It takes a few minutes.</p>
 
   <div class="machine" id="machine">checking your machine…</div>
 
@@ -493,12 +526,10 @@ html.has-stage .wrap{position:relative;z-index:1}
   </div>
 
   <div class="step" id="step-privacy" hidden>
-    <h2>What it asks you about, and what may leave</h2>
-    <p class="sub">Two separate settings. The first is how much it stops to
-      ask before doing something on this machine; it is the same setting as
-      under Permissions. The second is what may leave this machine; it is the
-      same setting as Privacy under System. Neither changes the other, and you
-      can change both later.</p>
+    <h2>What it asks you about</h2>
+    <p class="sub">How often it stops to ask before doing something on this
+      machine. It is the same setting as under Permissions, and you can change
+      it later. What may leave this machine is the next step.</p>
 
     <!-- How much it asks first, because the files listed underneath depend on
          the answer: set to act freely they are recorded rather than asked
@@ -532,8 +563,8 @@ html.has-stage .wrap{position:relative;z-index:1}
          its own things now, so by the time somebody arrives here it has all
          happened — and the useful thing to show is what is on the machine,
          not a promise about what might be. -->
-    <p class="sub">This is what is on your machine now, and where each piece
-      of it lives.</p>
+    <p class="sub">This is what was checked. Where each piece lives is under
+      Details.</p>
     <div id="ready-ticks"></div>
     <div id="overview"></div>
     <div id="plan"></div>
@@ -561,6 +592,7 @@ html.has-stage .wrap{position:relative;z-index:1}
   </div>
 </div>
 
+<!--WORDS-->
 <script>
 const el = id => document.getElementById(id);
 let busy = false;
@@ -775,6 +807,8 @@ function sizeInGB(text){
   }
 }
 
+const whereOpen = new Set();
+
 function requirementCard(r, state){
   [r].forEach(r => {
     const ok = r.state === "ok";
@@ -817,11 +851,25 @@ function requirementCard(r, state){
      * supposed to answer from inside itself rather than send somebody to a
      * terminal to work out.
      */
+    // The path only behind Details (owner 15.12.2026): somebody choosing
+    // what to install decides by what it does, not by where it lands.
     if (r.where){
+      const fold = document.createElement("details");
+      fold.className = "where-fold";
+
+      // Kept open across the poll that rebuilds the card.
+      fold.open = whereOpen.has(r.name);
+      fold.ontoggle = () => { fold.open ? whereOpen.add(r.name) : whereOpen.delete(r.name); };
+
+      const sum = document.createElement("summary");
+      sum.textContent = "Details";
+      fold.appendChild(sum);
+
       const wh = document.createElement("div");
       wh.className = "where";
       wh.textContent = (ok ? "Installed at " : "Will go to ") + r.where;
-      body.appendChild(wh);
+      fold.appendChild(wh);
+      body.appendChild(fold);
     }
 
     /*
@@ -1518,10 +1566,20 @@ function renderModelList(state){
   const room = (state.requirements || []).find(r => r.name === "Chat model");
 
   if (room && (room.where || room.free_gb)){
-    const where = document.createElement("p");
-    where.className = "sub group-note models-room";
-    where.textContent = "They go to " + (room.where || "ollama's own folder")
-      + (room.free_gb ? ", " + room.free_gb + "GB free there" : "");
+    // The room in plain words; the folder behind Details.
+    const where = document.createElement("details");
+    where.className = "sub group-note models-room where-fold";
+    where.open = whereOpen.has("models-room");
+    where.ontoggle = () => { where.open ? whereOpen.add("models-room") : whereOpen.delete("models-room"); };
+
+    const sum = document.createElement("summary");
+    sum.textContent = room.free_gb ? room.free_gb + "GB free where they go" : "Where they go";
+    where.appendChild(sum);
+
+    const path = document.createElement("div");
+    path.className = "where";
+    path.textContent = room.where || "ollama's own folder";
+    where.appendChild(path);
     box.appendChild(where);
   }
 
@@ -2361,23 +2419,38 @@ function renderSteps(state){
   if (step >= shown.length) step = shown.length - 1;
   if (step < 0) step = 0;
 
+  /*
+   * Where you are, not every step at once (owner 15.12.2026: two rows of
+   * small tabs). "Step 3 of 9", the step's name and a bar, as on the first
+   * run's board; Back goes back, so the earlier steps need no tabs of their
+   * own.
+   */
   const bar = el("steps");
   bar.textContent = "";
 
-  shown.forEach((s, i) => {
-    const li = document.createElement("li");
-    li.textContent = s.title;
-    li.dataset.state = i === step ? "now" : (i < step ? "done" : "later");
+  const li = document.createElement("li");
+  const count = document.createElement("div");
+  count.className = "st-count";
 
-    // Going back is allowed; skipping ahead is not, because a later step
-    // depends on the answer to an earlier one.
-    if (i < step){
-      li.onclick = () => { step = i; refresh(); };
-      li.style.cursor = "pointer";
-    }
+  const where = document.createElement("span");
+  where.textContent = "Step " + (step + 1) + " of " + shown.length;
 
-    bar.appendChild(li);
-  });
+  const title = document.createElement("span");
+  title.className = "st-title";
+  title.textContent = shown[step] ? shown[step].title : "";
+
+  count.append(where, title);
+
+  const track = document.createElement("div");
+  track.className = "st-track";
+
+  const fill = document.createElement("i");
+  fill.style.width = Math.round((step + 1) / Math.max(1, shown.length) * 100) + "%";
+  track.appendChild(fill);
+
+  li.append(count, track);
+  li.dataset.state = "now";
+  bar.appendChild(li);
 
   STEPS.forEach(s => {
     const box = el("step-" + s.id);
@@ -2385,6 +2458,12 @@ function renderSteps(state){
 
     box.hidden = !at || at.id !== s.id;
   });
+
+  // The greeting belongs to the first step and the machine's figures to the
+  // choice of a brain, which is the only step they help with.
+  const now = shown[step] ? shown[step].id : "";
+  el("greeting").hidden = now !== "welcome";
+  el("machine").hidden = now !== "brain";
 
   const back = el("back");
   const next = el("next");
@@ -2572,6 +2651,8 @@ function renderFootProgress(state){
   box.appendChild(progressBlock(state));
 }
 
+let pathsOpen = false;
+
 function renderOverview(state){
   const box = el("overview");
   box.textContent = "";
@@ -2614,7 +2695,20 @@ function renderOverview(state){
     table.appendChild(line);
   });
 
-  box.appendChild(table);
+  /*
+   * Paths only behind Details (owner 15.12.2026: a long table of raw paths
+   * was the first thing on the last step). Open or shut is kept across the
+   * poll that redraws it.
+   */
+  const fold = document.createElement("details");
+  fold.className = "paths";
+  fold.open = pathsOpen;
+  fold.ontoggle = () => { pathsOpen = fold.open; };
+
+  const sum = document.createElement("summary");
+  sum.textContent = "Where everything is";
+  fold.append(sum, table);
+  box.appendChild(fold);
 
   if (skipped.length){
     const note = document.createElement("p");
@@ -2654,6 +2748,29 @@ function renderReadyTicks(state){
   drawTicks();
 }
 
+// The step that fixes a check, and what its button says.
+const TICK_FIX = {
+  home: {step: "where", label: "Choose a folder"},
+  think: {step: "brain", label: "Choose a model"},
+  remember: {step: "brain", label: "Choose a model"},
+  hear: {step: "needs", label: "Install the voice"},
+};
+
+const ACTION_LABEL = {leave: "Allow the web", brain: "Choose a model", needs: "Install it"};
+
+// goTo is a button that opens the step with that id.
+function goTo(id, label){
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "ghost grp-act";
+  b.textContent = label;
+  b.onclick = () => {
+    const i = visibleSteps(lastState || {}).findIndex(s => s.id === id);
+    if (i >= 0){ step = i; refresh(); window.scrollTo(0, 0); }
+  };
+  return b;
+}
+
 function drawTicks(){
   const box = el("ready-ticks");
   if (!box || !readyTicks) return;
@@ -2681,10 +2798,57 @@ function drawTicks(){
     what.textContent = t.what;
     row.appendChild(what);
 
-    const note = document.createElement("span");
-    note.className = "tick-note";
-    note.textContent = t.note || "";
-    row.appendChild(note);
+    /*
+     * Several things behind one tick are said one group at a time: one
+     * plain sentence, the one action that fixes it, and who, under Details
+     * (owner 15.12.2026: one reason repeated for fifteen specialists).
+     */
+    if (t.groups && t.groups.length){
+      const groups = document.createElement("div");
+      groups.className = "groups";
+
+      t.groups.forEach(g => {
+        const card = document.createElement("div");
+        card.className = "grp";
+
+        const said = document.createElement("p");
+        said.dataset.keep = "";
+        said.textContent = pnLanguage() === "bg" && typeof BG_GROUPS !== "undefined" && BG_GROUPS[g.key]
+          ? BG_GROUPS[g.key](g.count) : g.says;
+        card.appendChild(said);
+
+        if (g.action) card.appendChild(goTo(g.action, ACTION_LABEL[g.action] || "Next"));
+
+        const more = document.createElement("details");
+        const sum = document.createElement("summary");
+        sum.textContent = "Details";
+        more.appendChild(sum);
+
+        const who = document.createElement("p");
+        who.className = "who";
+        who.dataset.keep = "";
+        who.textContent = (g.who || []).map(n => pnLanguage() === "bg" && BG[n] ? BG[n] : n).join(", ");
+        more.appendChild(who);
+        card.appendChild(more);
+
+        groups.appendChild(card);
+      });
+
+      row.appendChild(groups);
+    } else {
+      const note = document.createElement("span");
+      note.className = "tick-note";
+      note.textContent = t.note || "";
+      row.appendChild(note);
+
+      // One action for a check that did not pass, where a step can fix it.
+      const fix = TICK_FIX[t.id];
+      if (fix && t.state !== "yes" && t.state !== "checking"){
+        const b = goTo(fix.step, fix.label);
+        b.classList.add("tick-fix");
+        row.appendChild(b);
+      }
+    }
 
     box.appendChild(row);
   });
@@ -3028,26 +3192,106 @@ el("continue").onclick = async () => {
 refresh();
 setInterval(refresh, 2000);
 </script>
-<!--
-    The steps, put into the world.
+<script>
+/*
+ * The page in the reader's language (BG or EN), light or dark.
+ *
+ * The server opens the page in the system's language (<html lang>); the
+ * switch at the top wins and is remembered on this machine. In Bulgarian
+ * every text node and every placeholder the page shows is looked up in BG,
+ * then in BG_PATTERNS for lines with numbers or paths; a line found in
+ * neither stays as it is. The observer catches what the two-second poll and
+ * the late checks draw, so nothing has to remember to call it.
+ */
+(function(){
+  const root = document.documentElement;
+  // The system's language as the server read it, or as the window's engine
+  // reports it when the server's environment had none.
+  let lang = root.lang === "bg" || /^bg/i.test(navigator.language || "") ? "bg" : "en";
+  let theme = "";
+  try { lang = localStorage.getItem("pn-setup-language") || lang; theme = localStorage.getItem("pn-setup-theme") || ""; } catch(e) {}
 
-    In the order setup goes through them rather than the order they are
-    written in, so the next step is the one beside this one and going on is a
-    short turn. A module on its own, after everything else: the page works
-    completely without it, and a machine with no WebGL simply never gets past
-    the first line of it.
--->
-<script type="module">
-import { startStage } from "/stage/stage.js";
+  const media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  function applyTheme(){
+    root.dataset.theme = theme || (media && media.matches ? "dark" : "light");
+    document.querySelectorAll("[data-theme-choice]").forEach(b =>
+      b.setAttribute("aria-pressed", String(b.dataset.themeChoice === root.dataset.theme)));
+  }
+  if (media && media.addEventListener) media.addEventListener("change", applyTheme);
 
-const titles = new Map((typeof STEPS === "undefined" ? [] : STEPS)
-  .map(s => [document.getElementById("step-" + s.id), s.title]));
+  const english = new WeakMap();
+  const attrs = ["placeholder", "title", "aria-label"];
 
-startStage({
-  frame: document.getElementById("step-stage"),
-  panels: [...titles.keys()],
-  title: box => titles.get(box) || "",
-});
+  function say(text){
+    if (typeof BG === "undefined") return null;
+    const flat = text.replace(/\s+/g, " ").trim();
+    if (!flat) return null;
+    if (Object.prototype.hasOwnProperty.call(BG, flat)) return BG[flat];
+    for (const [re, fn] of BG_PATTERNS){
+      const m = flat.match(re);
+      if (m) return fn(m);
+    }
+    return null;
+  }
+
+  function node(n){
+    if (n.nodeType === 3){
+      const p = n.parentElement;
+      if (!p || p.closest("script,style,pre,input,textarea,.ov-where,[data-keep]")) return;
+      const was = english.get(n);
+      const en = was && (n.nodeValue === was.bg) ? was.en : n.nodeValue;
+      if (lang === "bg"){
+        const bg = say(en);
+        if (bg !== null && bg !== n.nodeValue){ english.set(n, {en, bg}); n.nodeValue = bg; }
+      } else if (was && n.nodeValue === was.bg){
+        n.nodeValue = was.en; english.delete(n);
+      }
+      return;
+    }
+    if (n.nodeType !== 1) return;
+    attrs.forEach(a => {
+      if (!n.hasAttribute(a)) return;
+      const key = "data-en-" + a;
+      if (!n.hasAttribute(key)) n.setAttribute(key, n.getAttribute(a));
+      const en = n.getAttribute(key);
+      const want = lang === "bg" ? (say(en) ?? en) : en;
+      if (n.getAttribute(a) !== want) n.setAttribute(a, want);
+    });
+    n.childNodes.forEach(node);
+  }
+
+  window.pnSay = function(){ node(document.body); document.title = lang === "bg" ? (say("PN Scripts Assistant: Setup") || document.title) : "PN Scripts Assistant: Setup"; };
+  window.pnLanguage = () => lang;
+
+  function applyLang(){
+    root.lang = lang;
+    document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+    window.pnSay();
+    if (typeof refresh === "function") refresh();
+  }
+
+  new MutationObserver(list => {
+    if (lang !== "bg") return;
+    list.forEach(m => {
+      if (m.type === "characterData") node(m.target);
+      m.addedNodes.forEach(node);
+    });
+  }).observe(document.body, {childList: true, subtree: true, characterData: true});
+
+  document.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => {
+    lang = b.dataset.lang;
+    try { localStorage.setItem("pn-setup-language", lang); } catch(e) {}
+    applyLang();
+  });
+  document.querySelectorAll("[data-theme-choice]").forEach(b => b.onclick = () => {
+    theme = b.dataset.themeChoice;
+    try { localStorage.setItem("pn-setup-theme", theme); } catch(e) {}
+    applyTheme();
+  });
+
+  applyTheme();
+  applyLang();
+})();
 </script>
 </body>
 </html>`

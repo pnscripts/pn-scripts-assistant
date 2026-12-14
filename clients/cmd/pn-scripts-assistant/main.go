@@ -1698,7 +1698,7 @@ func runFirstRunSetup(settingsPath, name string) (bool, error) {
 		window.Close()
 	}()
 
-	if err := window.Open(srv.URL(), name+": Setup", 900, 700); err != nil {
+	if err := window.Open(srv.URL(), setup.WindowTitle(name), 900, 700); err != nil {
 		return false, err
 	}
 

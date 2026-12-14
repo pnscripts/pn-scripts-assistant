@@ -212,6 +212,22 @@ func godotHere() bool {
 type need struct {
 	tools   []string
 	missing func(here) string
+
+	// key names the reason for the page (setup.i18n "work.web"), action the
+	// step whose answer fixes it ("" when nothing in setup can), says the
+	// English sentence for n specialists held back by it.
+	key    string
+	action string
+	says   func(n int) string
+}
+
+// specialists is "1 specialist" or "n specialists".
+func specialists(n int) string {
+	if n == 1 {
+		return "1 specialist"
+	}
+
+	return fmt.Sprintf("%d specialists", n)
 }
 
 var needs = []need{
@@ -224,6 +240,11 @@ var needs = []need{
 
 			return "the web is closed while privacy is private"
 		},
+		key:    "work.web",
+		action: "leave",
+		says: func(n int) string {
+			return specialists(n) + " cannot look things up on the web, because nothing may leave this machine."
+		},
 	},
 	{
 		tools: []string{"godot_status", "godot_docs", "godot_build"},
@@ -233,6 +254,10 @@ var needs = []need{
 			}
 
 			return "Godot is not installed"
+		},
+		key: "work.godot",
+		says: func(n int) string {
+			return specialists(n) + " cannot make games: Godot is not installed."
 		},
 	},
 	{
@@ -251,6 +276,10 @@ var needs = []need{
 
 			return "nothing here can make a picture"
 		},
+		key: "work.pictures",
+		says: func(n int) string {
+			return specialists(n) + " cannot make pictures yet: nothing on this machine can draw one."
+		},
 	},
 }
 
@@ -266,7 +295,7 @@ var needs = []need{
 func canWorkHere(chart []org.Unit, roster []team.Agent, jobs shippedJobs, machine here) tick {
 	t := tick{ID: "work", What: "Everyone can do their job on this machine"}
 
-	held := []string{}
+	byNeed := make([][]string, len(needs))
 
 	for _, agent := range roster {
 		if !agent.Working() {
@@ -279,30 +308,44 @@ func canWorkHere(chart []org.Unit, roster []team.Agent, jobs shippedJobs, machin
 			continue
 		}
 
-		reasons := []string{}
-
-		for _, n := range needs {
+		for i, n := range needs {
 			if !usesAny(fit.Tools, n.tools) {
 				continue
 			}
 
-			if why := n.missing(machine); why != "" {
-				reasons = append(reasons, why)
+			if n.missing(machine) != "" {
+				byNeed[i] = append(byNeed[i], orTitle(agent))
 			}
-		}
-
-		if len(reasons) > 0 {
-			held = append(held, orTitle(agent)+": "+strings.Join(reasons, ", "))
 		}
 	}
 
-	if len(held) == 0 {
+	/*
+	 * One group per reason, never one line per person (owner 15.12.2026):
+	 * fifteen specialists behind a closed web is one fact with one fix, and
+	 * said fifteen times it was a wall nobody could act on. The names are
+	 * kept for the details.
+	 */
+	says := []string{}
+
+	for i, who := range byNeed {
+		if len(who) == 0 {
+			continue
+		}
+
+		g := group{Key: needs[i].key, Count: len(who), Who: who, Action: needs[i].action,
+			Says: needs[i].says(len(who))}
+
+		t.Groups = append(t.Groups, g)
+		says = append(says, g.Says)
+	}
+
+	if len(t.Groups) == 0 {
 		t.State = "yes"
 
 		return t
 	}
 
-	t.State, t.Note = "skip", strings.Join(held, " · ")
+	t.State, t.Note = "skip", strings.Join(says, " ")
 
 	return t
 }
