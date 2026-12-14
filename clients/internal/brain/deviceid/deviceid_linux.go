@@ -111,7 +111,7 @@ func ofLinux(root, path string, mnt int) ID {
 
 	shared := sharedSerials(byID)
 
-	var names []string
+	var names, models []string
 
 	for _, name := range namesPointingTo(byID, disk) {
 		switch {
@@ -121,7 +121,11 @@ func ofLinux(root, path string, mnt int) ID {
 			}
 		case madeUp(serialOf(name)) || shared[serialOf(name)]:
 			// A bridge's or a cheap stick's made-up serial, or one two
-			// disks present now share: no number of this disk.
+			// disks present now share: no number of this disk. What
+			// is left of the name is the enclosure it is in.
+			if model := modelOf(name); model != "" {
+				models = append(models, model)
+			}
 		default:
 			names = append(names, name)
 		}
@@ -129,6 +133,16 @@ func ofLinux(root, path string, mnt int) ID {
 
 	sort.Strings(names)
 	id.Disk = strings.Join(names, ",")
+
+	// Only for a disk with no number of its own: one with a serial is
+	// told apart by it.
+	if id.Disk == "" && id.WWN == "" {
+		sort.Strings(models)
+		id.Model = strings.Join(models, ",")
+	}
+
+	id.Size = readNumber(filepath.Join(dev, "size"))
+	id.Start = readNumber(filepath.Join(dev, "start"))
 
 	return id
 }
@@ -314,4 +328,34 @@ func unescape(s string) string {
 	}
 
 	return b.String()
+}
+
+// modelOf is a by-id name without its serial: "usb-JMicron_Generic_0123-0:0"
+// gives "usb-JMicron_Generic".
+func modelOf(name string) string {
+	if i := strings.LastIndex(name, "-0:"); i > 0 && strings.HasPrefix(name, "usb-") {
+		name = name[:i]
+	}
+
+	if i := strings.LastIndexByte(name, '_'); i > 0 {
+		return name[:i]
+	}
+
+	return ""
+}
+
+// readNumber is a whole number the kernel shows in a file, as text; empty
+// when there is none.
+func readNumber(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+
+	s := strings.TrimSpace(string(raw))
+	if _, err := strconv.ParseUint(s, 10, 64); err != nil {
+		return ""
+	}
+
+	return s
 }

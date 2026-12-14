@@ -117,6 +117,15 @@ func writeBook(book knownBook) error {
 // CheckKnown says whether the brain whose numbers are id, on the storage
 // dev, may be opened as what this computer knows of it.
 func CheckKnown(brain string, id store.Identity, dev deviceid.ID) Verdict {
+	return checkKnown(brain, id, dev, "")
+}
+
+/*
+ * checkKnown is CheckKnown with the storage the brain's own marker names
+ * (marked): compared when this computer has no record of the copy, so a
+ * clone of its drive is told apart on a computer that never saw it.
+ */
+func checkKnown(brain string, id store.Identity, dev deviceid.ID, marked string) Verdict {
 	if brain == "" || id.Copy == "" {
 		return Verdict{OK: true}
 	}
@@ -126,6 +135,10 @@ func CheckKnown(brain string, id store.Identity, dev deviceid.ID) Verdict {
 	knownMu.Unlock()
 
 	if !ok {
+		if same, known := deviceid.Same(deviceid.Parse(marked), dev); known && !same {
+			return Verdict{Why: WhyAnotherStorage}
+		}
+
 		return Verdict{OK: true}
 	}
 
@@ -187,7 +200,7 @@ func numbersAgree(r Root) error {
 		return nil
 	}
 
-	v := CheckKnown(r.ID, id, deviceOf(r.Path))
+	v := checkKnown(r.ID, id, deviceOf(r.Path), r.Device)
 
 	knownMu.Lock()
 	waiting := readBook().NewCopy[filepath.Clean(r.Path)] == id.Copy
@@ -287,7 +300,7 @@ func acceptAt(dir string) {
 		return
 	}
 
-	v := CheckKnown(r.ID, id, dev)
+	v := checkKnown(r.ID, id, dev, r.Device)
 	if v.OK {
 		return
 	}
@@ -377,7 +390,10 @@ func NoteOpened(r Root, identity func() (store.Identity, error), newCopy func() 
 		}
 	}
 
-	_ = RecordKnown(r.ID, id, deviceOf(r.Path), r.Path)
+	dev := deviceOf(r.Path)
+
+	_ = RecordKnown(r.ID, id, dev, r.Path)
+	markDevice(r, dev)
 
 	// Opened, by whichever way it was accepted (the ask window at start,
 	// the drive back while running): what was told about holding it back
@@ -399,5 +415,51 @@ func CheckAt(brain, path string) Verdict {
 		return Verdict{OK: true}
 	}
 
-	return CheckKnown(brain, id, deviceOf(path))
+	marked := ""
+	if r, err := read(path); err == nil {
+		marked = r.Device
+	}
+
+	return checkKnown(brain, id, deviceOf(path), marked)
+}
+
+/*
+ * markDevice writes into the brain's own marker the storage it is open on
+ * (Root.Device), when that is strongly known and another than the marker
+ * says: whole and atomically, every other field as it was, and only when
+ * the marker still names this brain.
+ */
+func markDevice(r Root, dev deviceid.ID) {
+	if !dev.Strong() {
+		return
+	}
+
+	place := filepath.Join(r.Path, Marker)
+
+	raw, err := os.ReadFile(place)
+	if err != nil {
+		return
+	}
+
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return
+	}
+
+	if id, _ := m["id"].(string); id != r.ID {
+		return
+	}
+
+	if was, _ := m["device"].(string); was == dev.String() {
+		return
+	}
+
+	m["device"] = dev.String()
+
+	out, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return
+	}
+
+	_ = finder.WriteFileAtomic(place, out, 0o644)
 }

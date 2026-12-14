@@ -110,6 +110,11 @@ type Root struct {
 	Schema  int    `json:"schema"`
 	Created string `json:"created"`
 
+	// Device is the storage the brain was last opened on, as its marker
+	// says (deviceid.ID.String; coordinator 14.12.2026 (b)): written by
+	// NoteOpened only, compared when this computer has no record of it.
+	Device string `json:"device,omitempty"`
+
 	// Borrowed marks a root that was named by PN_SCRIPTS_ASSISTANT_DATA_ROOT for this run
 	// only. It must never become what this machine remembers. See Find.
 	Borrowed bool `json:"-"`
