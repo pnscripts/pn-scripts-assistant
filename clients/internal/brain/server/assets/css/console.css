@@ -11256,3 +11256,34 @@ html[data-theme],
     .dl-acts .day-btn { flex: 1 1 auto; }
     .fp-phone .day-btn { white-space: normal; text-align: center; padding: 8px 14px; align-self: stretch; }
 }
+
+/* ---------- readable sizes (audit 15.12.2026) ----------
+ * The views not yet redrawn for 2.0 still wrote their headings at 11.5px,
+ * their notes and labels at 12.5px and their buttons at 11px. The owner
+ * reads this on a desktop at arm's length: body text 14px, nothing a person
+ * must read under 13px, buttons at least 40px high. Only sizes change here.
+ */
+[data-theme] .card > h2, [data-theme] .study-head h2 { font-size: 14px; }
+[data-theme] p.note, [data-theme] .activity-empty, [data-theme] .insight-note,
+[data-theme] label.field > span, [data-theme] .field > span,
+[data-theme] .prof-card-what, [data-theme] .org-agent, [data-theme] .org-held,
+[data-theme] .agent-title, [data-theme] .permit-name, [data-theme] .permit-what,
+[data-theme] .prof-count, [data-theme] .prof-group-title, [data-theme] .hint { font-size: 14px; }
+[data-theme] p.note.tiny, [data-theme] th, [data-theme] figcaption, [data-theme] details > summary,
+[data-theme] .org-kind, [data-theme] .org-rank, [data-theme] .ops-bar-label, [data-theme] .ops-chip span,
+[data-theme] .prof-card-count, [data-theme] .prof-card-gives, [data-theme] .agent-for, [data-theme] .agent-note,
+[data-theme] .permit-reading, [data-theme] .row-state, [data-theme] label.switch > span,
+[data-theme] label.goal-auto > span { font-size: 13px; }
+[data-theme] button.model-action, [data-theme] button.task-button { font-size: 14px; min-height: 40px; }
+[data-theme] .view details > summary, [data-theme] .tr-sub, [data-theme] span.note, [data-theme] .field-note,
+[data-theme] .control-summary, [data-theme] .permit-leaves { font-size: 13px; }
+[data-theme] a.model-action { font-size: 14px; }
+[data-theme] #goal-new summary, [data-theme] #skill-new summary, [data-theme] .task-step summary,
+[data-theme] .sources > summary, [data-theme] .deed > summary, [data-theme] .view .card details > summary { font-size: 13px; }
+
+/* "Why?" in the status pill is 22px high: on a phone its touch area reaches
+   44px without the pill growing (audit 15.12.2026). */
+@media (max-width: 600px) {
+    [data-theme] .pill-why { position: relative; }
+    [data-theme] .pill-why::after { content: ""; position: absolute; inset: -11px -2px; }
+}

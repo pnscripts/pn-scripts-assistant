@@ -74,7 +74,7 @@ func Running() State {
 
 	info, readable := debug.ReadBuildInfo()
 	if !readable {
-		s.Why = "this build carries no version information"
+		s.Why = WhyNoVersion
 
 		return s
 	}
@@ -97,8 +97,7 @@ func Running() State {
 	}
 
 	if s.Running == "" {
-		s.Why = "this copy was built from a folder that is not a checkout, " +
-			"so there is nothing to compare against"
+		s.Why = WhyNoCheckout
 	}
 
 	return s
@@ -133,8 +132,7 @@ func Check(ctx context.Context, client *http.Client) State {
 	s.Latest = latest
 
 	if s.Dirty {
-		s.Why = "this copy has changes that are not in any commit, so it is " +
-			"ahead of what is published rather than behind it"
+		s.Why = WhyOwnChanges
 
 		return s
 	}
@@ -371,3 +369,11 @@ func lastLines(out string) string {
 
 	return strings.Join(lines, "\n")
 }
+
+// The reasons a copy built by hand cannot be compared, said the same way
+// every time so the window can say them in Bulgarian (server.selfWhyKeys).
+const (
+	WhyNoVersion  = "this build carries no version information"
+	WhyNoCheckout = "this copy was built from a folder that is not a checkout, so there is nothing to compare against"
+	WhyOwnChanges = "this copy has changes that are not in any commit, so it is ahead of what is published rather than behind it"
+)
