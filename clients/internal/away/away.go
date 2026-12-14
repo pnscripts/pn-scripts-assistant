@@ -23,6 +23,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/finder"
 )
@@ -53,6 +55,18 @@ type Server struct {
 	fresh    bool
 	chosen   string
 	answered bool
+
+	// beat is when the page last said it is open (unix nanoseconds).
+	beat atomic.Int64
+}
+
+// LastBeat is when the page last said it is still open; zero if never.
+func (s *Server) LastBeat() time.Time {
+	if n := s.beat.Load(); n != 0 {
+		return time.Unix(0, n)
+	}
+
+	return time.Time{}
 }
 
 // Close stops the window's server: its address answers nothing after.
@@ -201,6 +215,18 @@ func (s *Server) Handler(onDone func()) http.Handler {
 		}
 
 		s.answer(w, "", true, onDone)
+	})
+
+	// The page says it is still open (a browser tab closed tells nobody).
+	mux.HandleFunc(s.at()+"beat", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || !s.fromThePage(r) {
+			http.Error(w, "not this window", http.StatusForbidden)
+
+			return
+		}
+
+		s.beat.Store(time.Now().UnixNano())
+		w.WriteHeader(http.StatusOK)
 	})
 
 	// Only a brain from the list can be chosen, by its place in it.
@@ -394,6 +420,12 @@ async function post(path, body) {
   document.querySelectorAll("button").forEach(b => b.disabled = true);
   document.getElementById("said").hidden = false;
 }
+function beat() {
+  const token = document.querySelector('meta[name="pn-away"]').content;
+  fetch("beat", {method: "POST", headers: {"X-PN-Away": token}}).catch(() => {});
+}
+beat();
+setInterval(beat, 10000);
 document.querySelectorAll("[data-post]").forEach(b => b.onclick = () => post(b.dataset.post));
 document.querySelectorAll("[data-choose]").forEach(b => b.onclick = () => post("choose", {index: Number(b.dataset.choose)}));
 </script>

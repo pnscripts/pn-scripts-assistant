@@ -531,6 +531,10 @@ func Open(url, title string, width, height int) error {
 // The main loop owns the process: until it returns, nothing else does, and a
 // program that has stopped serving but has not exited is worse than one still
 // running — it holds its data root and stops the next copy from starting.
+// InBrowser reports whether the page is shown in the system browser
+// rather than a window of the program's own: never, here.
+func InBrowser() bool { return false }
+
 func Close() {
 	C.pnassistant_request_quit()
 }

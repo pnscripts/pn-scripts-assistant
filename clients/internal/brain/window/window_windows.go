@@ -848,6 +848,10 @@ func wndProc(h, message, wParam, lParam uintptr) uintptr {
 
 // Close asks the window to shut, so the program can exit. With no window but
 // a page in the browser instead, it ends the wait that stands for one.
+// InBrowser reports whether the page is shown in the system browser
+// (no working WebView2) rather than a window of the program's own.
+func InBrowser() bool { return falling.Load() }
+
 func Close() {
 	if h := hwnd.Load(); h != 0 {
 		procPostMessageW.Call(h, wmClose, 0, 0)

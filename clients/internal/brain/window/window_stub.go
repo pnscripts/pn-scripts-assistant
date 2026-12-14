@@ -10,6 +10,10 @@ import (
 )
 
 // Close does nothing in a build with no window to shut.
+// InBrowser reports whether the page is shown in the system browser
+// rather than a window of the program's own: there is no window here.
+func InBrowser() bool { return false }
+
 func Close() {}
 
 // Present does nothing in a build with no window to bring forward.

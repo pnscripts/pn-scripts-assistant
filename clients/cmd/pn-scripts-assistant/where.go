@@ -377,6 +377,14 @@ var (
 	windowOpen    = window.Open
 	windowClose   = window.Close
 	answeredPause = 4 * time.Second
+
+	// windowInBrowser: the page is in the system browser, not a window
+	// of the program's own. beatsLost: how long the page may be silent
+	// there before its tab counts as closed (a hidden tab's timers are
+	// slowed to about one a minute); beatsLooked: how often that is seen.
+	windowInBrowser = window.InBrowser
+	beatsLost       = 3 * time.Minute
+	beatsLooked     = 5 * time.Second
 )
 
 /*
@@ -385,10 +393,15 @@ var (
  * window is then ended by the program. Waiting for the person to close it
  * left "it opens now" on the screen while nothing opened, and where the
  * page is in the system browser (Windows without a working WebView2) a
- * closed tab tells nobody, so the program waited for ever. The window's
- * server stops with it, so its address answers nothing after.
+ * closed tab tells nobody, so the program waited for ever. There, a page
+ * silent for beatsLost (its tab closed without an answer) ends the window
+ * too, as closing it would. The window's server stops with it, so its
+ * address answers nothing after.
  */
 func showAway(srv *away.Server, width, height int) {
+	open, end, inBrowser := windowOpen, windowClose, windowInBrowser
+	pause, lost, looked := answeredPause, beatsLost, beatsLooked
+
 	done := make(chan struct{})
 	ended := make(chan struct{})
 
@@ -398,17 +411,45 @@ func showAway(srv *away.Server, width, height int) {
 		select {
 		case <-done:
 			select {
-			case <-time.After(answeredPause):
+			case <-time.After(pause):
 			case <-ended:
 				return
 			}
 
-			windowClose()
+			end()
 		case <-ended:
 		}
 	}()
 
-	_ = windowOpen(srv.URL(), "PN Scripts Assistant", width, height)
+	// In the system browser, a tab closed without an answer: the page
+	// has stopped saying it is open. Ended as if closed: nothing chosen.
+	go func() {
+		since := time.Now()
+		tick := time.NewTicker(looked)
+		defer tick.Stop()
+
+		for {
+			select {
+			case <-ended:
+				return
+			case <-done:
+				return
+			case <-tick.C:
+				last := srv.LastBeat()
+				if last.Before(since) {
+					last = since
+				}
+
+				if inBrowser() && time.Since(last) > lost {
+					end()
+
+					return
+				}
+			}
+		}
+	}()
+
+	_ = open(srv.URL(), "PN Scripts Assistant", width, height)
 
 	close(ended)
 	srv.Close()

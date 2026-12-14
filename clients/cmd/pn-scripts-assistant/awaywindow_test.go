@@ -107,3 +107,79 @@ func between(s, from, to string) string {
 
 	return s
 }
+
+/*
+ * Review 4.3: where the page is in the system browser, a tab closed
+ * without an answer tells nobody, and the program waited for ever with
+ * nothing on the screen. The page says it is still open every few
+ * seconds; when it has stopped saying so for long enough, the window is
+ * ended as if closed (no answer: nothing chosen, nothing changed). A
+ * window of the program's own is closed only by the person.
+ */
+func TestAClosedBrowserTabEndsTheWindow(t *testing.T) {
+	for _, inBrowser := range []bool{true, false} {
+		srv, err := away.NewAsk([]finder.Brain{{Path: "/home/you/brain", ID: "1", Facts: 3}}, "x")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		closed := make(chan struct{})
+		wasOpen, wasClose, wasIn, wasLost, wasTick := windowOpen, windowClose, windowInBrowser, beatsLost, beatsLooked
+		t.Cleanup(func() {
+			windowOpen, windowClose, windowInBrowser, beatsLost, beatsLooked = wasOpen, wasClose, wasIn, wasLost, wasTick
+		})
+
+		beatsLost, beatsLooked = 300*time.Millisecond, 20*time.Millisecond
+		windowInBrowser = func() bool { return inBrowser }
+
+		var once bool
+		windowClose = func() {
+			if !once {
+				once = true
+				close(closed)
+			}
+		}
+
+		// The page loads, beats once, and the tab is closed.
+		windowOpen = func(url, _ string, _, _ int) error {
+			page, err := http.Get(url)
+			if err != nil {
+				return err
+			}
+
+			body := make([]byte, 64<<10)
+			n, _ := page.Body.Read(body)
+			page.Body.Close()
+
+			req, _ := http.NewRequest("POST", url+"beat", nil)
+			req.Header.Set("X-PN-Away", between(string(body[:n]), `name="pn-away" content="`, `"`))
+
+			if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusOK {
+				t.Errorf("the beat was not taken: %v %v", err, resp)
+			}
+
+			select {
+			case <-closed:
+			case <-time.After(3 * time.Second):
+			}
+
+			return nil
+		}
+
+		start := time.Now()
+		showAway(srv, 720, 560)
+
+		took := time.Since(start)
+		if inBrowser && took > 2*time.Second {
+			t.Errorf("in the browser, a closed tab kept the window %v", took)
+		}
+
+		if !inBrowser && took < 2*time.Second {
+			t.Errorf("a window of its own was ended by the program after %v", took)
+		}
+
+		if srv.Chosen() != "" || srv.StartAgain() {
+			t.Error("a closed tab chose something")
+		}
+	}
+}
