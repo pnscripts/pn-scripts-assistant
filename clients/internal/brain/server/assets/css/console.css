@@ -3499,6 +3499,10 @@ select { font-size: 13.5px; }
 }
 
 .found .model-action[hidden] { display: none; }
+
+@media (max-width: 600px) {
+    .found .model-action { min-height: 44px; }
+}
 .found .model-action:hover:not(:disabled) { background: rgb(var(--surface-rgb) / 0.22); }
 #storage-outlook { margin-top: 10px; }
 

@@ -92,7 +92,8 @@ func TestTheNoteIsPutBackFromTheBrainThatIsOpen(t *testing.T) {
 		t.Errorf("the note names %q, want %q", got, b.Root)
 	}
 
-	if n := b.Notices(); len(n) != 1 || n[0].What != "note" || !n[0].Undo {
+	// A note that was missing leaves nothing to put back.
+	if n := b.Notices(); len(n) != 1 || n[0].What != "note" || n[0].Undo {
 		t.Errorf("told %+v", n)
 	}
 
@@ -111,6 +112,11 @@ func TestTheNoteIsPutBackFromTheBrainThatIsOpen(t *testing.T) {
 	// Said once, however often it is put right.
 	if n := b.Notices(); len(n) != 1 {
 		t.Errorf("told %d times", len(n))
+	}
+
+	// The wrong note it replaced is kept, and can be put back.
+	if k, err := paths.Undo(); err != nil || k.Path != "/tmp/TestSomething123/001/brain" {
+		t.Errorf("undo: %+v %v", k, err)
 	}
 }
 

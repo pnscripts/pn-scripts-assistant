@@ -11,6 +11,31 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **It finds your brain, and never opens the wrong one.** A note of where
+  the brain is that names a temporary folder, a copy, the trash or nothing
+  at all is no longer believed: the program looks through the home folder,
+  the drives plugged in and the folders you named, follows a brain you
+  moved by hand (by its id and its contents, never a backup of it), waits
+  for a drive that is not plugged in, and when it cannot tell which brain
+  is yours it asks in a window that lists each one, instead of opening one
+  or making an empty brain over one that is lost. `where` says which brain
+  opens and why and lists every brain found; `where --undo` puts the
+  earlier note back (each one is kept for 30 days); `where --compare`
+  compares two brains by what they mean, not by their bytes.
+- **Nothing is lost when the drive is pulled out mid-conversation.** What
+  you say is written to a journal on this computer first and then into the
+  brain; while the brain cannot be written the conversation goes on, one
+  line at the top says so, and everything is written into the brain once
+  when the drive is back or the program starts again, never over anything.
+- **It keeps track of where things went, quietly.** A brain or a skills
+  folder moved while the program runs is followed (the program starts
+  again on the brain between answers, never in one), the note of where the
+  brain is is put back when something deletes or breaks it, and each of
+  these is said in one line, once, with a way to put the note back. Once a
+  day it looks through the computer for brains and skills at the lowest
+  priority, within 5 % of one processor core, and stops while you use it,
+  on battery or when the computer is busy.
+
 - **Lighter to open from a phone, and tools that say when a call cannot be
   read.** The page, its styles and its scripts are sent through gzip to a
   browser elsewhere that reads it, and each script is asked for by an

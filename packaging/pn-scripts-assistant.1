@@ -31,6 +31,22 @@ Serve only, without a window. The address is printed when it starts.
 Where the data lives, how large it is, how much has been learned, and where the
 log file is.
 .TP
+.B where
+Which brain opens and why, and every brain found on this computer.
+.B \-\-undo
+puts back the note of where the brain is from before the last change (each
+is kept for 30 days),
+.B \-\-history
+lists them,
+.BI \-\-open " FOLDER"
+opens that brain from now on,
+.B \-\-new
+begins a new one, and
+.BI \-\-compare " BEFORE AFTER"
+compares two brains, or meanings kept with
+.BR \-\-save\-meaning ,
+by what they mean.
+.TP
 .BI ingest " DIRECTORY..."
 Read the projects and documents in a folder and remember what is in them.
 .TP
@@ -92,7 +108,16 @@ to another drive with
 .BR "pn-scripts-assistant move" .
 .TP
 .I ~/.config/pn-scripts-assistant/last-root.json
-Which brain was opened last.
+Which brain was opened last. Believed only when it names that brain outside a
+temporary folder; the notes it replaced are kept in
+.I where-before
+beside it for 30 days.
+.TP
+.I ~/.config/pn-scripts-assistant/found.json
+Every brain and skills folder found, kept so a start looks only at those.
+.TP
+.I ~/.local/share/pn-scripts-assistant/journal
+What was said, kept on this computer until the brain holds it.
 .TP
 .I ~/.local/state/pn-scripts-assistant/logs/pn-scripts-assistant.log
 What happened, including why it did not start. Rotated at five megabytes,
@@ -101,6 +126,13 @@ three kept.
 .TP
 .B PN_SCRIPTS_ASSISTANT_DATA_ROOT
 Use this folder as the brain instead of the remembered one.
+.TP
+.B PN_SCRIPTS_ASSISTANT_SEARCH_PATHS
+More folders to look for a brain in, separated by colons.
+.TP
+.B PN_SCRIPTS_ASSISTANT_DRIVES
+The folders where drives appear, in place of the system's own, or
+.IR none .
 .TP
 .B PN_SCRIPTS_ASSISTANT_ADDR
 The address to serve on, for example

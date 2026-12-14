@@ -524,6 +524,29 @@ still found there.
 Settings live beside the data in `brain.conf`, not beside the program, because
 they describe *this brain* rather than this installation.
 
+It writes down where the brain was (`last-root.json` in your settings
+folder) and believes that note only when it names the brain it says,
+somewhere that is not a temporary folder, a copy or the trash. Otherwise it
+looks: the home folder, every drive plugged in and the folders in
+`PN_SCRIPTS_ASSISTANT_SEARCH_PATHS`, to a bounded depth, never through a
+link and without changing anything it looks into. It follows a brain you
+moved by its id and contents (never a backup of it), waits for a drive that
+is not plugged in, and when two brains could be yours it asks, with each
+one listed, rather than guess or make an empty one. `pn-scripts-assistant
+where` shows what it would open and why; every note it replaces is kept for
+30 days and `where --undo` puts the last one back.
+
+What you say goes first to a journal on this computer
+(`~/.local/share/pn-scripts-assistant/journal`), flushed to the disk, and
+then into the brain, so a drive pulled out mid-conversation loses nothing:
+the conversation goes on and the journal is written into the brain when the
+drive is back. The journal holds conversations and messages; anything else
+the brain learns while its drive is away is not kept. Once a day it looks
+for moved brains and skills at the lowest priority, within 5 % of one core
+and 150 folders a second, and only while you are not using it. Drives are
+noticed through the system's mount table, not through UDisks, so nothing
+else has to be running.
+
 ## Talking to it
 
 Type in the box, or use your voice. Three controls appear in the Engine panel,
@@ -579,6 +602,7 @@ The interface does everything; these exist for people who prefer a terminal.
 pn-scripts-assistant                    run the app: serve, and open the window
 pn-scripts-assistant serve              serve only, without a window
 pn-scripts-assistant status             where the data lives and what is in it
+pn-scripts-assistant where              which brain opens and why, and every brain found  (--undo, --history, --compare)
 pn-scripts-assistant ingest <dir>...    learn about the projects and documents in a folder
 pn-scripts-assistant ingest --browser   learn which websites you use (domains only, never URLs)
 pn-scripts-assistant promote            turn validated lessons into durable knowledge

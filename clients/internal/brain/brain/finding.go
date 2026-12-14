@@ -228,8 +228,12 @@ func (b *Brain) mendTheNote() bool {
 		return false
 	}
 
+	// Put it back is offered only when there is a note to put back: one
+	// that was missing leaves nothing.
+	before := len(paths.History())
+
 	paths.Remember(paths.Root{Path: b.Root, ID: b.Finding.ID})
-	b.tell(Notice{What: "note", Now: b.Root, Undo: true})
+	b.tell(Notice{What: "note", Now: b.Root, Undo: len(paths.History()) > before})
 
 	return true
 }
@@ -291,11 +295,13 @@ func (b *Brain) brainGone(was, now string) {
 	}
 
 	write := !b.Finding.Borrowed && !finder.Temporary(now)
+	before := len(paths.History())
+
 	if write {
 		paths.Remember(paths.Root{Path: now, ID: b.Finding.ID})
 	}
 
-	b.tell(Notice{What: "moved", Was: was, Now: now, Undo: write})
+	b.tell(Notice{What: "moved", Was: was, Now: now, Undo: write && len(paths.History()) > before})
 
 	b.found.mu.Lock()
 	first := b.found.reopen == ""

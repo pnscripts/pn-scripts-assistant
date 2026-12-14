@@ -91,6 +91,10 @@ function wire() {
                 note.textContent = T('sys.found.undone');
                 note.dataset.undone = '1';
                 undo.hidden = true;
+            } else {
+                // Nothing to put back (it was put back already): no button
+                // that does nothing.
+                undo.hidden = true;
             }
 
             undo.disabled = false;
