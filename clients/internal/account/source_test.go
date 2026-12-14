@@ -45,6 +45,9 @@ var allowedByAName = map[string]int{
 	"internal/brain/config/config.go": 4,
 	"cmd/cli/main.go":                 1,
 
+	// The desktop's language, LC_MESSAGES then LANG, for the setup page.
+	"internal/setup/i18n.go": 1,
+
 	// What a program closed in is told: its user, its language, its Go
 	// caches. The account's own folders among them go through account.Env.
 	"internal/brain/sandbox/sandbox.go": 1,

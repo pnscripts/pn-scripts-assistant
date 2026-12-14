@@ -387,7 +387,8 @@ button.ghost{border-color:var(--line-strong);color:var(--text)}
 .models button{min-height:44px;padding:12px 16px}
 input,select,textarea{font:16px var(--font)}
 .footer{position:sticky;bottom:0;background:var(--bg);padding:14px 0;border-top:1px solid var(--line);margin-top:28px}
-.footer .status{font-size:15px;color:var(--text-dim)}
+.footer .status{font-size:15px;color:var(--text-dim);flex:1;min-width:0}
+.footer button{white-space:nowrap;flex:none}
 .tick-row{grid-template-columns:18px minmax(0,1fr);padding:12px 0;font-size:16px}
 .tick-row .tick-note{grid-column:2;text-align:left;font-size:14px;color:var(--text-dim)}
 .tick-row .mark{font-size:16px}
@@ -2741,7 +2742,7 @@ function renderReadyTicks(state){
   if (readyFetchedFor !== key){
     readyFetchedFor = key;
 
-    get("/ready").then(got => { readyTicks = got.ticks || []; drawTicks(); })
+    get("/ready").then(got => { readyTicks = got.ticks || []; drawTicks(); if (lastState) refresh(); })
       .catch(() => {});
   }
 
@@ -2753,7 +2754,7 @@ const TICK_FIX = {
   home: {step: "where", label: "Choose a folder"},
   think: {step: "brain", label: "Choose a model"},
   remember: {step: "brain", label: "Choose a model"},
-  hear: {step: "needs", label: "Install the voice"},
+  hear: {step: "needs", label: "Install the voice", note: "No speech recogniser is installed yet."},
 };
 
 const ACTION_LABEL = {leave: "Allow the web", brain: "Choose a model", needs: "Install it"};
@@ -2779,7 +2780,7 @@ function drawTicks(){
 
   const h = document.createElement("h3");
   h.className = "group";
-  h.textContent = "Checked, not assumed";
+  h.textContent = "What was checked";
   box.appendChild(h);
 
   readyTicks.forEach(t => {
@@ -2844,6 +2845,8 @@ function drawTicks(){
       // One action for a check that did not pass, where a step can fix it.
       const fix = TICK_FIX[t.id];
       if (fix && t.state !== "yes" && t.state !== "checking"){
+        // The button says what to do; the note only what is missing.
+        if (fix.note) note.textContent = fix.note;
         const b = goTo(fix.step, fix.label);
         b.classList.add("tick-fix");
         row.appendChild(b);
@@ -3174,12 +3177,31 @@ async function refresh(){
     ? "Working…"
     : (state.apply_failed
         ? "That did not finish. See the log above."
-        : (ready ? "Everything is ready."
+        : (ready ? startWording().status
             : (state.blocking === 0 && state.paid_held
                 ? "The paid service is not used while what may leave is not set to open. Choose open on the step before, or install a model to run here."
                 : (state.blocking + " requirement(s) still needed"))));
 
   el("status").classList.toggle("bad", !busy && !!state.apply_failed);
+  el("continue").textContent = ready ? startWording().button : "Start the program";
+}
+
+/*
+ * What the end says, by what was checked (owner 15.12.2026: "Everything is
+ * ready" beside red crosses). A check that did not pass is counted, and the
+ * button says it starts anyway; warnings are things it can live without.
+ */
+function startWording(){
+  const failed = (readyTicks || []).filter(t => t.state === "no").length;
+
+  if (!failed) return {status: "Everything is ready.", button: "Start the program"};
+
+  return {
+    status: failed === 1
+      ? "1 check did not pass. Fix it with its button above, or start anyway."
+      : failed + " checks did not pass. Fix them with their buttons above, or start anyway.",
+    button: "Start anyway",
+  };
 }
 
 

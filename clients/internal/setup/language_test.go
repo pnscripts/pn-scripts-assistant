@@ -58,7 +58,7 @@ func TestEveryFixedLineHasBulgarian(t *testing.T) {
 		}
 	}
 
-	for _, want := range []string{"Back", "Next", "Start the program", "Check again", "Checked, not assumed",
+	for _, want := range []string{"Back", "Next", "Start the program", "Check again", "What was checked", "Start anyway", "with the built-in synthetic voice",
 		"Everyone can do their job on this machine", "It can think", "It has somewhere to keep what it learns",
 		"Details", "Where everything is"} {
 		if !keys[want] {
@@ -107,5 +107,24 @@ func TestTheWindowTitleSpeaksTheSystemLanguage(t *testing.T) {
 
 	if got := WindowTitle("Assistant"); got != "Assistant: Setup" {
 		t.Errorf("English desktop: %q", got)
+	}
+}
+
+func TestTheNoBrowserAlertSpeaksTheSystemLanguage(t *testing.T) {
+	t.Setenv("LANGUAGE", "")
+	t.Setenv("LC_ALL", "")
+	t.Setenv("LC_MESSAGES", "")
+	t.Setenv("LANG", "bg_BG.UTF-8")
+
+	title, text := NoBrowser("http://127.0.0.1:1")
+	if !strings.Contains(title, "настройка") || !strings.Contains(text, "браузърът") ||
+		!strings.HasSuffix(text, "http://127.0.0.1:1") {
+		t.Errorf("Bulgarian desktop: %q / %q", title, text)
+	}
+
+	t.Setenv("LANG", "en_US.UTF-8")
+
+	if _, text := NoBrowser("x"); !strings.HasPrefix(text, "Setup is ready") {
+		t.Errorf("English desktop: %q", text)
 	}
 }

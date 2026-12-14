@@ -141,7 +141,7 @@ func (s *Server) quickTicks(cfg config.Config) []tick {
 
 	if speech.Available() != nil {
 		speak.State = "yes"
-		speak.Note = speech.VoiceKind(cfg.Voice)
+		speak.Note = voiceSaid(speech.VoiceKind(cfg.Voice))
 	} else {
 		speak.State = "no"
 		speak.Note = "no voice is installed"
@@ -310,4 +310,19 @@ func plainly(err error) string {
 	}
 
 	return text
+}
+
+// voiceSaid is which voice speaks, in words a person uses. No voice chosen
+// is the built-in one, which is what speaks then.
+func voiceSaid(kind string) string {
+	switch kind {
+	case "", "robot":
+		return "with the built-in synthetic voice"
+	case "man":
+		return "with a man's voice"
+	case "woman":
+		return "with a woman's voice"
+	}
+
+	return "with the " + kind + " voice"
 }

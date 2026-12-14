@@ -66,3 +66,17 @@ func WindowTitle(name string) string {
 
 	return name + ": Setup"
 }
+
+// NoBrowser is the alert shown when setup could not open a browser, in the
+// system's language: the title and the words, with the address to open.
+func NoBrowser(address string) (title, text string) {
+	if systemLanguage() == "bg" {
+		return "PN Scripts Assistant: настройка",
+			"Настройката е готова, но браузърът не можа да се отвори.\n\n" +
+				"Отворете този адрес сами, за да продължите:\n" + address
+	}
+
+	return "PN Scripts Assistant: Setup",
+		"Setup is ready but the browser could not be opened.\n\n" +
+			"Open this address yourself to continue:\n" + address
+}
