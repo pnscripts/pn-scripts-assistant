@@ -1,6 +1,7 @@
 package brain
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -81,6 +82,28 @@ func newBenchWith(t *testing.T, privacy string) *bench {
 			io.WriteString(w, `{"models":[]}`)
 
 			return
+		}
+
+		// The calendar server: one appointment the day after tomorrow,
+		// and whatever is put there is taken.
+		if strings.HasPrefix(r.URL.Path, "/dav/") {
+			_, _ = io.Copy(io.Discard, r.Body)
+
+			switch r.Method {
+			case "REPORT":
+				w.WriteHeader(http.StatusMultiStatus)
+				io.WriteString(w, `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:propstat><d:prop><c:calendar-data>`+
+					"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:board\r\nSUMMARY:Board meeting\r\nDTSTART:"+
+					time.Now().Add(48*time.Hour).UTC().Format("20060102T150405Z")+"\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"+
+					`</c:calendar-data></d:prop></d:propstat></d:response></d:multistatus>`)
+
+				return
+
+			case http.MethodPut:
+				w.WriteHeader(http.StatusCreated)
+
+				return
+			}
 		}
 
 		http.NotFound(w, r)
@@ -164,6 +187,10 @@ func someFiles(t *testing.T) string {
 		}
 	}
 
+	if err := os.WriteFile(filepath.Join(dir, "form.pdf"), aSmallForm(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	for name, shade := range map[string]uint8{"one.png": 40, "two.png": 200} {
 		img := image.NewRGBA(image.Rect(0, 0, 32, 32))
 
@@ -186,6 +213,40 @@ func someFiles(t *testing.T) string {
 	}
 
 	return dir
+}
+
+// aSmallForm is a one-page PDF form with a name and a checkbox.
+func aSmallForm() []byte {
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R] /DA (/Helv 0 Tf 0 g) >> >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [4 0 R 5 0 R] >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Tx /T (full_name) /Rect [50 700 300 720] /P 3 0 R >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Btn /T (married) /V /Off /AS /Off /Rect [50 670 64 684] /P 3 0 R /AP << /N << /On 6 0 R /Off 6 0 R >> >> >>",
+		"<< /Length 0 >>\nstream\n\nendstream",
+	}
+
+	var b bytes.Buffer
+
+	b.WriteString("%PDF-1.4\n")
+
+	var offsets []int
+
+	for i, o := range objs {
+		offsets = append(offsets, b.Len())
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, o)
+	}
+
+	at := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(objs)+1)
+
+	for _, o := range offsets {
+		fmt.Fprintf(&b, "%010d 00000 n \n", o)
+	}
+
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, at)
+
+	return b.Bytes()
 }
 
 // own is every tool the program itself has that can run, by the name it
@@ -320,8 +381,9 @@ func wrongly(schema json.RawMessage) (json.RawMessage, bool) {
  */
 type toolRow struct {
 	// call is the arguments of a call that works; says is something its
-	// answer must contain.
-	call, says string
+	// answer must contain, or varies why no words of it can be written
+	// here.
+	call, says, varies string
 
 	// first are calls made before it, for what it needs to be there:
 	// tool name and arguments.
@@ -337,10 +399,9 @@ const (
 	needsAModel     = "needs a language model"
 	needsTheScreen  = "works the screen, through a program this test does not have"
 	needsAProgram   = "starts another program"
-	needsMail       = "needs a mail server; its own tests run it against the stand-in server (tools/mailbox_test.go, mail/fakemail)"
-	needsTheCalDAV  = "needs a calendar server; its own tests run it against a stand-in (tools/calendar_test.go)"
+	needsMail       = "needs a mail server with a certificate this computer trusts, which the settings cannot name; its own tests hand it one (tools/mailbox_test.go, tools/mailscreen_test.go)"
 	needsDownloads  = "downloads and installs software"
-	needsTheLoop    = "is answered by the loop, which ends the turn with the question; its Execute is never reached (agent/ask_test.go)"
+	needsTheLoop    = "is answered by the loop, which ends the turn with the question; its Execute is never reached (agent/agent_test.go)"
 	needsAnEngine   = "needs a game engine installed"
 	needsAnAnswerTo = "answers a question of a quiz, which a language model writes"
 )
@@ -351,127 +412,127 @@ var toolRows = map[string]toolRow{
 	"ask_claude":                {cannot: needsAModel, card: `{"question":"Is this sentence clear?"}`},
 	"ask_coding_agent":          {cannot: needsAProgram, card: `{"folder":"{W}","task":"Say what is in notes.txt."}`},
 	"ask_first":                 {cannot: needsTheLoop},
-	"audit_originality":         {call: `{"folder":"{W}"}`},
+	"audit_originality":         {call: `{"folder":"{W}"}`, says: "Report saved"},
 	"brain_copies":              {call: `{}`, says: "no copies"},
 	"business_answers":          {call: `{}`, says: "no entries"},
 	"calculate_table":           {cannot: needsAModel},
 	"can_i_restart":             {call: `{}`, says: "restart"},
-	"change_a_setting":          {call: `{"setting":"keep_quiet","on":true}`},
-	"change_business_answers":   {call: `{"action":"add","question":"When are you open?","answer":"From nine to five on weekdays."}`},
-	"change_glossary":           {call: `{"source":"invoice","to":"bg","target":"фактура"}`},
-	"change_the_diary":          {call: `{"id":1,"place":"The surgery"}`, first: [][2]string{{"put_in_the_diary", `{"title":"Dentist","starts":"2031-03-04 10:00"}`}}},
+	"change_a_setting":          {call: `{"setting":"keep_quiet","on":true}`, says: "drop while I speak"},
+	"change_business_answers":   {call: `{"action":"add","question":"When are you open?","answer":"From nine to five on weekdays."}`, says: "Added to the answer book"},
+	"change_glossary":           {call: `{"source":"invoice","to":"bg","target":"фактура"}`, says: "фактура"},
+	"change_the_diary":          {call: `{"id":1,"place":"The surgery"}`, says: "The surgery", first: [][2]string{{"put_in_the_diary", `{"title":"Dentist","starts":"2031-03-04 10:00"}`}}},
 	"change_this_conversation":  {cannot: "changes the conversation it is called in, and there is none outside a turn (tools/revise_test.go)", card: `{"action":"rename_this_conversation","title":"The trip"}`},
 	"check_answer":              {cannot: needsAnAnswerTo},
-	"check_claims":              {call: `{"text":"Water boils at 100 degrees Celsius at sea level.","sources":["{W}/notes.txt"]}`},
+	"check_claims":              {call: `{"text":"Water boils at 100 degrees Celsius at sea level.","sources":["{W}/notes.txt"]}`, says: "1 claims checked"},
 	"check_name":                {cannot: needsTheWeb},
-	"check_requirements":        {call: `{"recipe":"ffmpeg"}`},
+	"check_requirements":        {call: `{"recipe":"ffmpeg"}`, says: "ffmpeg: missing"},
 	"click":                     {cannot: needsTheScreen, card: `{"what":"the OK button","x":10,"y":10}`},
 	"closest_titles":            {cannot: needsTheWeb},
 	"compare_melody":            {call: `{"files":["{W}/notes.txt"]}`, says: "No melodies"},
-	"compare_pictures":          {call: `{"pictures":["{W}/one.png"],"references":["{W}/two.png"]}`},
-	"compare_versions":          {call: `{"before":"one two three","after":"one two four"}`},
+	"compare_pictures":          {call: `{"pictures":["{W}/one.png"],"references":["{W}/two.png"]}`, says: "one.png looks like"},
+	"compare_versions":          {call: `{"before":"one two three","after":"one two four"}`, says: "[-three-]{+four+}"},
 	"confirm_hire":              {call: `{"proposal":{N},"permanence":"task","goal":"file the December invoices"}`, says: "Hired", first: [][2]string{{"hire_agent", `{"request":"a bookkeeper"}`}}},
 	"customer_reply":            {cannot: needsAModel},
-	"decide_waiting":            {call: `{"decision":"reject","kind":"everything"}`},
-	"do_in_background":          {call: `{"tool":"list_directory","arguments":{"path":"{W}"},"what":"list the folder"}`},
-	"draft_reply":               {call: `{"to":"somebody@example.com","subject":"Opening hours","body":"Thank you for your message. We are open from nine to five."}`},
+	"decide_waiting":            {call: `{"decision":"reject","kind":"everything"}`, says: "Nothing was waiting"},
+	"do_in_background":          {call: `{"tool":"list_directory","arguments":{"path":"{W}"},"what":"list the folder"}`, says: "Started"},
+	"draft_reply":               {call: `{"to":"somebody@example.com","subject":"Opening hours","body":"Thank you for your message. We are open from nine to five."}`, says: "Nothing has been sent"},
 	"drive_browser":             {cannot: needsAProgram, card: `{"action":"tabs"}`},
-	"edit_document":             {call: `{"path":"{W}/edit.docx","find":"Sir","replace":"Madam"}`, first: [][2]string{{"write_document", `{"path":"{W}/edit.docx","text":"Dear Sir, thank you."}`}}},
-	"edit_file":                 {call: `{"path":"{W}/draft.txt","old":"first","new":"second"}`},
+	"edit_document":             {call: `{"path":"{W}/edit.docx","find":"Sir","replace":"Madam"}`, says: "Changed one occurrence", first: [][2]string{{"write_document", `{"path":"{W}/edit.docx","text":"Dear Sir, thank you."}`}}},
+	"edit_file":                 {call: `{"path":"{W}/draft.txt","old":"first","new":"second"}`, says: "17 bytes became 18"},
 	"fetch_url":                 {cannot: needsTheWeb},
-	"fill_pdf_form":             {cannot: "needs a PDF with a form in it; its own tests make one (tools/pdfform_test.go)", card: `{"path":"{W}/form.pdf","values":{"name":"Alex"}}`},
-	"films_without_subtitles":   {call: `{"folder":"{W}"}`},
-	"forget_how_to_do_this":     {call: `{"name":"weekly_report"}`, first: [][2]string{{"remember_how_to_do_this", `{"name":"weekly_report","when":"asked for the weekly report","how":"Collect the numbers and write one page."}`}}},
-	"forget_reminder":           {call: `{"id":1}`, first: [][2]string{{"remind_me", `{"what":"call the dentist","when":"tomorrow at 10:00"}`}}},
+	"fill_pdf_form":             {call: `{"path":"{W}/form.pdf","values":{"full_name":"Alex"}}`, says: "Filled 1 fields"},
+	"films_without_subtitles":   {call: `{"folder":"{W}"}`, says: "already has subtitles"},
+	"forget_how_to_do_this":     {call: `{"name":"weekly_report"}`, says: "Forgotten", first: [][2]string{{"remember_how_to_do_this", `{"name":"weekly_report","when":"asked for the weekly report","how":"Collect the numbers and write one page."}`}}},
+	"forget_reminder":           {call: `{"id":1}`, says: "cancelled", first: [][2]string{{"remind_me", `{"what":"call the dentist","when":"tomorrow at 10:00"}`}}},
 	"game_build":                {cannot: needsAnEngine, card: `{"project":"{W}","what":"build"}`},
 	"game_check":                {cannot: needsAnEngine, card: `{"project":"{W}"}`},
 	"game_docs":                 {cannot: needsTheWeb},
 	"game_engines":              {call: `{}`, says: "Engines"},
-	"glossary":                  {call: `{}`},
+	"glossary":                  {call: `{}`, says: "фактура"},
 	"godot_build":               {cannot: needsAnEngine, card: `{"project":"{W}","what":"check"}`},
 	"godot_docs":                {cannot: needsTheWeb},
 	"godot_status":              {call: `{}`, says: "Godot"},
 	"hire_agent":                {call: `{"request":"a bookkeeper","permanence":"task","goal":"file the December invoices"}`, says: "Proposed hire"},
-	"how_fast_can_you_answer":   {call: `{}`},
-	"import_invoices":           {call: `{"kind":"sale","path":"{W}/invoices.csv"}`},
-	"inspect_project":           {call: `{"path":"{W}"}`},
+	"how_fast_can_you_answer":   {call: `{}`, says: "Nothing has been timed yet"},
+	"import_invoices":           {call: `{"kind":"sale","path":"{W}/invoices.csv"}`, says: "1 invoices added"},
+	"inspect_project":           {call: `{"path":"{W}"}`, says: "It exists and holds"},
 	"install_a_model":           {cannot: needsDownloads, card: `{"name":"llama3.2:3b"}`},
 	"install_a_part":            {cannot: needsDownloads, card: `{"name":"Voice (listening)"}`},
 	"install_requirement":       {cannot: needsDownloads, card: `{"recipe":"ffmpeg"}`},
-	"keep_a_rule":               {call: `{"rule":"Never send mail after ten in the evening."}`},
-	"learn_from_folder":         {call: `{"path":"{W}"}`},
-	"leftover_processes":        {call: `{}`},
+	"keep_a_rule":               {call: `{"rule":"Never send mail after ten in the evening."}`, says: "Kept as rule 1"},
+	"learn_from_folder":         {call: `{"path":"{W}"}`, says: "Nothing in"},
+	"leftover_processes":        {call: `{}`, varies: "reads the processes of the computer the test runs on"},
 	"lesson":                    {cannot: needsAModel},
-	"list_background":           {call: `{}`},
+	"list_background":           {call: `{}`, says: "list the folder"},
 	"list_directory":            {call: `{"path":"{W}"}`, says: "notes.txt"},
-	"list_drives":               {call: `{}`},
-	"list_integrations":         {call: `{}`},
-	"list_models":               {call: `{}`},
-	"list_programs":             {call: `{}`},
-	"list_reminders":            {call: `{}`},
-	"list_todos":                {call: `{}`},
-	"list_waiting":              {call: `{}`},
+	"list_drives":               {call: `{}`, varies: "reads the drives of the computer the test runs on"},
+	"list_integrations":         {call: `{}`, says: "in the catalogue"},
+	"list_models":               {call: `{}`, says: "No models are installed"},
+	"list_programs":             {call: `{}`, varies: "says the programs or that they are not read yet, by how far the reading got"},
+	"list_reminders":            {call: `{}`, says: "Nothing is coming up"},
+	"list_todos":                {call: `{}`, says: "The to-do lists are empty"},
+	"list_waiting":              {call: `{}`, says: "Nothing is waiting"},
 	"list_windows":              {cannot: needsTheScreen},
 	"look_at_screen":            {cannot: needsTheScreen},
 	"mail_digest":               {cannot: needsMail},
 	"make_a_picture":            {cannot: needsAModel, card: `{"what":"a red kite over a field"}`},
 	"make_a_video":              {cannot: needsAProgram, card: `{"pictures":["{W}/one.png","{W}/two.png"]}`},
 	"make_subtitles":            {cannot: needsAModel, card: `{"film":"{W}/film.mp4"}`},
-	"my_rules":                  {call: `{}`},
+	"my_rules":                  {call: `{}`, says: "Never send mail after ten"},
 	"open_app":                  {cannot: needsAProgram, card: `{"name":"Files"}`},
-	"pdf_form_fields":           {cannot: "needs a PDF with a form in it; its own tests make one (tools/pdfform_test.go)"},
-	"places_it_learns_from":     {call: `{}`},
-	"plan_project":              {call: `{"request":"a small website for a bakery","folder":"{W}/bakery"}`},
-	"polish_text":               {call: `{"text":"Hello there. This is the offer we spoke about."}`},
-	"proofread":                 {call: `{"text":"This are a sentence with a mistake."}`},
-	"put_in_the_diary":          {call: `{"title":"Dentist","starts":"2031-03-04 10:00"}`},
-	"put_it_back":               {call: `{"list":true}`},
+	"pdf_form_fields":           {call: `{"path":"{W}/form.pdf"}`, says: "full_name"},
+	"places_it_learns_from":     {call: `{}`, says: "knowledge"},
+	"plan_project":              {call: `{"request":"a small website for a bakery","folder":"{W}/bakery"}`, says: "Proposed: a new project"},
+	"polish_text":               {call: `{"text":"Hello there. This is the offer we spoke about."}`, says: "Nothing to change"},
+	"proofread":                 {call: `{"text":"This are a sentence with a mistake."}`, says: "No slips found"},
+	"put_in_the_diary":          {call: `{"title":"Dentist","starts":"2031-03-04 10:00"}`, says: "In the diary"},
+	"put_it_back":               {call: `{"list":true}`, says: "draft.txt"},
 	"quiz":                      {call: `{"review":true}`, says: "review"},
 	"read_a_page":               {cannot: needsTheWeb},
-	"read_calendar":             {cannot: needsTheCalDAV},
+	"read_calendar":             {call: `{}`, says: "Board meeting"},
 	"read_document":             {call: `{"path":"{W}/read.docx"}`, says: "thank you", first: [][2]string{{"write_document", `{"path":"{W}/read.docx","text":"Dear Sir, thank you."}`}}},
 	"read_email":                {cannot: needsMail},
 	"read_file":                 {call: `{"path":"{W}/notes.txt"}`, says: "quick brown fox"},
 	"read_integration":          {cannot: "needs an integration, which is another program"},
 	"read_mailbox":              {cannot: needsMail},
-	"record_invoice":            {call: `{"kind":"sale","number":"2","date":"2026-12-01","party":"ACME","net":"100.00","rate":"20"}`},
-	"remember_how_to_do_this":   {call: `{"name":"weekly_report","when":"asked for the weekly report","how":"Collect the numbers and write one page."}`},
-	"remind_me":                 {call: `{"what":"call the dentist","when":"tomorrow at 10:00"}`},
+	"record_invoice":            {call: `{"kind":"sale","number":"2","date":"2026-12-01","party":"ACME","net":"100.00","rate":"20"}`, says: "Kept in the register"},
+	"remember_how_to_do_this":   {call: `{"name":"weekly_report","when":"asked for the weekly report","how":"Collect the numbers and write one page."}`, says: "Written down as"},
+	"remind_me":                 {call: `{"what":"call the dentist","when":"tomorrow at 10:00"}`, says: "call the dentist"},
 	"remove_a_part":             {cannot: "removes installed software", card: `{"name":"Godot (making games)"}`},
 	"research":                  {cannot: needsTheWeb},
 	"run_as_admin":              {cannot: "asks for the administrator's password", card: `{"argv":["apt","install","poppler-utils"],"why":"to read PDF files"}`},
-	"run_command":               {call: `{"argv":["{TRUE}"]}`},
+	"run_command":               {call: `{"argv":["{TRUE}"]}`, varies: "is what the program printed, which differs by system"},
 	"scroll":                    {cannot: needsTheScreen},
 	"search_files":              {call: `{"dir":"{W}","text":"quick"}`, says: "notes.txt"},
 	"send_draft":                {cannot: needsMail, card: `{"id":1}`},
 	"send_email":                {cannot: needsMail, card: `{"to":"somebody@example.com","subject":"Hello","body":"A line."}`},
-	"set_appearance":            {call: `{"part":"idle","colour":"#336699"}`},
-	"set_wake_word":             {call: `{"word":"assistant"}`},
+	"set_appearance":            {call: `{"part":"idle","colour":"#336699"}`, says: "#336699"},
+	"set_wake_word":             {call: `{"word":"assistant"}`, says: "assistant"},
 	"start_project":             {cannot: "sets the project up, which downloads what the project needs", card: `{"proposal":{N}}`, first: [][2]string{{"plan_project", `{"request":"a small website for a florist","folder":"{W}/florist"}`}}},
 	"stop_background":           {cannot: "stops a job that is still running, and every job a test can start here is over at once"},
 	"stop_hearing_this_machine": {cannot: "reroutes sound in the audio server", card: `{}`},
-	"stop_leftover":             {cannot: "stops a process of this computer; its own tests stop one they started (tools/leftover_test.go)", card: `{"pid":999999,"command":"sleep 600"}`},
-	"study_progress":            {call: `{}`},
-	"table_summary":             {call: `{"path":"{W}/table.csv"}`},
-	"todo":                      {call: `{"action":"add","text":"Buy milk"}`},
+	"stop_leftover":             {cannot: "stops a process of this computer; its own tests stop one they started (tools/machinecare_test.go)", card: `{"pid":999999,"command":"sleep 600"}`},
+	"study_progress":            {call: `{}`, says: "Nothing has been studied"},
+	"table_summary":             {call: `{"path":"{W}/table.csv"}`, says: "sum 3"},
+	"todo":                      {call: `{"action":"add","text":"Buy milk"}`, says: "Buy milk"},
 	"translate":                 {cannot: needsAModel},
 	"translate_document":        {cannot: needsAModel, card: `{"path":"{W}/notes.txt","to":"bg"}`},
 	"type_text":                 {cannot: needsTheScreen, card: `{"text":"hello"}`},
 	"use_program":               {cannot: needsAProgram, card: `{"program":"ffmpeg","action":"convert_audio","values":{"input":"{W}/sound.wav","output":"{W}/sound.mp3"}}`},
-	"vat_summary":               {call: `{"period":"2026-12"}`},
-	"watch_for_restart":         {call: `{"stop":true}`},
+	"vat_summary":               {call: `{"period":"2026-12"}`, says: "2 invoices"},
+	"watch_for_restart":         {call: `{"stop":true}`, says: "No restart was being watched"},
 	"web_search":                {cannot: needsTheWeb},
-	"what_am_i_hearing":         {call: `{}`},
-	"what_can_you_do":           {call: `{}`},
-	"what_is_next":              {call: `{}`},
-	"what_is_on":                {call: `{}`},
-	"what_ive_been_taught":      {call: `{}`},
-	"what_this_machine_needs":   {call: `{}`},
-	"what_you_know":             {call: `{}`},
-	"write_calendar":            {cannot: needsTheCalDAV, card: `{"title":"Dentist","starts":"2031-03-04 10:00"}`},
-	"write_document":            {call: `{"path":"{W}/letter.docx","text":"Dear Sir, thank you."}`},
-	"write_file":                {call: `{"path":"{W}/new.txt","content":"a line\n"}`},
-	"write_originality_report":  {call: `{"findings":[]}`},
+	"what_am_i_hearing":         {call: `{}`, says: "assistant"},
+	"what_can_you_do":           {call: `{}`, says: "TOOLS I HAVE"},
+	"what_is_next":              {call: `{}`, says: "Board meeting"},
+	"what_is_on":                {call: `{}`, says: "Nothing in the diary today"},
+	"what_ive_been_taught":      {call: `{}`, says: "weekly_report"},
+	"what_this_machine_needs":   {call: `{}`, says: "Ollama: missing"},
+	"what_you_know":             {call: `{}`, says: "Nothing has been learned yet"},
+	"write_calendar":            {call: `{"title":"Dentist","starts":"2031-03-04 10:00"}`, says: "In the online calendar"},
+	"write_document":            {call: `{"path":"{W}/letter.docx","text":"Dear Sir, thank you."}`, says: "letter.docx"},
+	"write_file":                {call: `{"path":"{W}/new.txt","content":"a line\n"}`, says: "Wrote 7 bytes"},
+	"write_originality_report":  {call: `{"findings":[]}`, says: "Report saved"},
 }
 
 // aProgramThatDoesNothing is one this system has at a fixed place.
@@ -529,8 +590,11 @@ func (e *bench) ready(t *testing.T, name string) json.RawMessage {
 // Written down so that adding to either is a line somebody reads.
 const (
 	ownTools        = 126
-	toolsThatCannot = 53
+	toolsThatCannot = 49
 	toolsThatChange = 45
+
+	// Of those that change things, how many have a call that works here.
+	toolsThatChangeAndCanRun = 18
 )
 
 func TestEveryToolHasARow(t *testing.T) {
@@ -889,6 +953,106 @@ func TestNoToolThatChangesThingsRunsWithoutAYes(t *testing.T) {
 		if waited+len(refused)+len(cannot) != toolsThatChange {
 			t.Errorf("privacy %q: %d tools that change things waited, %d were refused and %d could not be done, of %d",
 				mode.privacy, waited, len(refused), len(cannot), toolsThatChange)
+		}
+	}
+}
+
+// whatIsIn is every file under a folder with its size and when it
+// changed.
+func whatIsIn(t *testing.T, dir string) string {
+	t.Helper()
+
+	var lines []string
+
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+
+		lines = append(lines, fmt.Sprintf("%s %d %d", path, info.Size(), info.ModTime().UnixNano()))
+
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sort.Strings(lines)
+
+	return strings.Join(lines, "\n")
+}
+
+/*
+ * What "without a yes" covers, said exactly. A tool that says of itself
+ * that it changes things (Risk Mutating) waits for a yes: the test
+ * above. Every other tool runs when a model asks, with no card, and
+ * that is meant: it reads, or it writes the assistant's own records
+ * (a to-do, a reminder, a draft that is not sent, a report in the
+ * brain's own folder).
+ *
+ * So the other half is held here: called with arguments that work, a
+ * tool that asks nobody leaves the person's own files exactly as they
+ * were. One that began writing there without saying it changes things
+ * would fail this on the day it was written.
+ */
+func TestAToolThatAsksNobodyLeavesThePersonsFilesAsTheyAre(t *testing.T) {
+	e := newBench(t)
+
+	ran := 0
+
+	for _, tool := range e.own() {
+		row := toolRows[tool.Name()]
+		if row.call == "" || tool.Risk() == tools.Mutating {
+			continue
+		}
+
+		args := e.ready(t, tool.Name())
+		there := whatIsIn(t, e.work)
+
+		if _, err, fell := run(tool, args); err != nil || fell != nil {
+			t.Errorf("%s %s: %v %v", tool.Name(), row.call, err, fell)
+		}
+
+		if now := whatIsIn(t, e.work); now != there {
+			t.Errorf("%s asks nobody and changed the person's files:\nbefore\n%s\nafter\n%s", tool.Name(), there, now)
+		}
+
+		ran++
+	}
+
+	if want := ownTools - toolsThatCannot - toolsThatChangeAndCanRun; ran != want {
+		t.Errorf("%d tools that ask nobody were called, want %d", ran, want)
+	}
+}
+
+// Every reason a tool cannot be called here that names a test names one
+// that is there, and every call says what its answer must hold.
+func TestEveryRowSaysWhatItRestsOn(t *testing.T) {
+	named := regexp.MustCompile(`[a-z]+/[a-z_]+_test\.go`)
+
+	for name, row := range toolRows {
+		for _, file := range named.FindAllString(row.cannot, -1) {
+			if _, err := os.Stat(filepath.Join("..", filepath.FromSlash(file))); err != nil {
+				t.Errorf("%s: its reason names %s, which is not there", name, file)
+			}
+		}
+
+		switch {
+		case row.call == "":
+			if row.says != "" || row.varies != "" {
+				t.Errorf("%s cannot be called and says what its answer holds", name)
+			}
+
+		case row.says == "" && row.varies == "":
+			t.Errorf("%s is called and nothing is asked of its answer: write says, or in varies why no words can be", name)
+
+		case row.says != "" && row.varies != "":
+			t.Errorf("%s has both says and varies", name)
 		}
 	}
 }
