@@ -29,6 +29,73 @@ sends is marked. One button accepts them, and until then it does nothing.
 After an update that changes them it asks again. They stay readable on the
 *What it runs on* page.
 
+After the terms, once, the window asks three short things. Each can be
+skipped, and it does not ask again once you finished or skipped it:
+
+1. **What it should help with.** Eight large cards with one line each, a
+   search over all thirty profiles and *Show all 30 profiles*. A profile
+   switches on the groups of tools its work needs; *I will choose later*
+   starts with the smallest set. The Profiles page changes this at any
+   time.
+2. **A first task.** A few examples that fit what you chose. Pressing one
+   puts it in the conversation's box for you to read, change and send;
+   nothing is sent by itself.
+3. **A phone, if you like.** See the next part.
+
+A language switch is at the top of all three.
+
+While a model is being downloaded, a card says how far it is, in percent.
+A time is shown only when the speed has been measured for a few seconds,
+never guessed. *Pause* stops the download and keeps what has arrived;
+*Continue* carries on from there. *Details* shows the model's name and how
+much has arrived. The card is in Settings too, under the models.
+
+## Connecting a phone
+
+A phone in the same home network can see the assistant and ask it. The
+assistant stays on the computer, and so does its memory.
+
+1. In the window, open Settings, find *Phone*, press *Connect* and then
+   *Pair a device* (the first run's third step has *Show the pairing
+   code* for the same). A QR code and a short code appear, with the time
+   the code still works (three minutes from when it was asked for).
+2. Point the phone's camera at the QR code and open the link. Or type the
+   address written beside it into the phone's browser. When the computer
+   has several network addresses, choose the one of the network your phone
+   is on; the home network is offered first.
+3. The phone's browser warns that it does not know this address, because
+   the assistant made its own certificate and no authority signed it.
+   Compare the fingerprint the browser shows with the one in the window,
+   then go on. A firewall on the computer may ask whether to let the
+   program be reached; without that the phone finds nothing.
+4. The phone's page has the code filled in when you came by the QR code,
+   or you type it. Give the phone a name and press *Pair it*. Nothing is
+   paired until you press.
+5. On the computer, allow the home network (one button, in the same
+   place). Until then the phone is paired but the assistant answers only
+   on the computer, and the phone's page says so.
+
+What to know about the code and the link:
+
+- The code travels in the part of the link after `#`, which a browser
+  keeps to itself: it is not sent to the assistant as part of the address
+  and does not appear in its log. The page takes it out of the address bar
+  at once.
+- While a code is on the screen, and only then, the assistant listens on
+  the network for the pairing page alone. Everything else is refused to a
+  device that is not paired. When the code is used, taken back or runs
+  out, it stops listening again, unless you allowed the network.
+- Anyone who can see the screen, or a photo of it, in those three minutes
+  can pair a device from your network. Hide the code when you are done; a
+  paired device you do not know can be removed in the same place.
+- A phone paired from the first run may read and ask, and cannot change
+  settings. Settings pairs with the rights you choose.
+
+Not there yet, and the phone's page says so: notifications and approving
+from the lock screen, the phone's own microphone, scanning the code from
+inside the page, and working without the computer. To have the page on the
+home screen, use your browser's *Add to Home screen*.
+
 ## Afterwards
 
 `pn-scripts-assistant setup` opens the same wizard. Or use the System tab in

@@ -931,6 +931,8 @@
                         <span class="prefs-machine" id="prefs-machine"></span>
                         <button type="button" class="day-btn" id="prefs-model-toggle" aria-expanded="false" aria-controls="prefs-model-more" data-i18n="prefs.details">Details</button>
                     </div>
+                    <!-- A model being downloaded: how far, pause, continue (downloads.js). -->
+                    <div class="prefs-downloads" id="prefs-downloads" hidden></div>
                     <p class="sys-note" id="prefs-model-note" hidden></p>
                     <ul class="prefs-models" id="prefs-models" aria-labelledby="prefs-model-label"></ul>
                     <p class="sys-said" id="prefs-model-said" role="status" aria-live="polite" hidden></p>
@@ -1087,7 +1089,7 @@
                         <div class="prefs-row">
                             <span class="prefs-text">
                                 <span class="prefs-name" data-i18n="prefs.connect">Connect a phone</span>
-                                <span class="prefs-sub" data-i18n="prefs.connectSub">With a short code shown here, typed on the phone.</span>
+                                <span class="prefs-sub" data-i18n="prefs.connectSub">With a picture the phone's camera reads, or a short code typed on the phone.</span>
                             </span>
                             <button type="button" class="day-btn day-btn-main" id="prefs-connect" data-i18n="prefs.connectGo">Connect</button>
                         </div>
@@ -2653,6 +2655,9 @@
                         and typed into a phone.
                     -->
                     <div id="pair-code-box" hidden>
+                        <!-- The same code in a link, as a picture a phone's
+                             camera opens (pairbox.js). -->
+                        <div class="pair-qr-box" id="pair-qr" hidden></div>
                         <p class="pair-code" id="pair-code">…</p>
                         <p class="note" id="pair-how"></p>
                         <button type="button" class="task-button" id="pair-stop" data-i18n="reach.stop">Never mind</button>
@@ -2666,7 +2671,8 @@
                     <p class="note" data-i18n="reach.netOff">
                         Off. Turning it on lets paired devices on your own network reach
                         it, over an encrypted connection, and nothing else. It takes
-                        effect the next time the program starts.
+                        effect at once; when the program cannot do that, it says so
+                        and does it the next time it starts.
                     </p>
                     <p class="note" data-i18n="reach.netWarn">
                         This is the one change here that cannot be taken back by changing
@@ -4851,18 +4857,52 @@
 <div class="first-profiles" id="first-profiles" role="dialog" aria-modal="true" aria-labelledby="fp-title" hidden>
     <div class="fp-inner">
         <div class="fp-top">
-            <span class="fp-brand">PN Scripts Assistant</span>
+            <span class="fp-brand"><span class="fp-mark" aria-hidden="true">PN</span><span>PN Scripts Assistant</span></span>
             <div class="fp-lang" role="group" aria-label="Language" data-i18n-label="first.language">
                 <button type="button" id="fp-lang-bg" lang="bg" aria-pressed="false">БГ</button>
                 <button type="button" id="fp-lang-en" lang="en" aria-pressed="false">EN</button>
             </div>
         </div>
+        <ol class="fp-steps" id="fp-steps" aria-label="Steps" data-i18n-label="first.steps">
+            <li data-step="1" aria-current="step"><span class="fp-step-n" aria-hidden="true">1</span><span data-i18n="first.step1">WHAT FOR</span></li>
+            <li class="fp-step-line" aria-hidden="true"></li>
+            <li data-step="2"><span class="fp-step-n" aria-hidden="true">2</span><span data-i18n="first.step2">FIRST TASK</span></li>
+            <li class="fp-step-line" aria-hidden="true"></li>
+            <li data-step="3"><span class="fp-step-n" aria-hidden="true">3</span><span data-i18n="first.step3">PHONE, IF YOU LIKE</span></li>
+        </ol>
         <div class="fp-intro">
-            <h1 id="fp-title" data-i18n="first.title">What will you use it for?</h1>
-            <p data-i18n="first.lead">Choose your profiles. Each brings the skills and tools for its work, and the rest stay out of the way.</p>
+            <h1 id="fp-title" tabindex="-1" data-i18n="first.title">What shall I help you with?</h1>
+            <p id="fp-lead" data-i18n="first.lead">Choose one or more. You can change them at any time.</p>
         </div>
-        <div class="fp-box" id="fp-groups"></div>
-        <p class="fp-gives" id="fp-gives" aria-live="polite"></p>
+
+        <!-- Step 1: what it is used for (profiles.js). -->
+        <div class="fp-step" id="fp-step-1">
+            <div class="fp-cards" id="fp-groups" role="group" aria-label="Profiles" data-i18n-label="first.cards"></div>
+            <p class="fp-none" id="fp-none" hidden data-i18n="first.none">No profile matches that.</p>
+            <div class="fp-tools">
+                <label class="sr-only" for="fp-search" data-i18n="first.searchLabel">Search the profiles</label>
+                <input type="search" id="fp-search" class="fp-search" autocomplete="off" spellcheck="false"
+                       placeholder="Search a profile, for example car" data-i18n-placeholder="first.search">
+                <button type="button" class="fp-all" id="fp-all" aria-expanded="false" aria-controls="fp-groups">Show all profiles</button>
+                <span class="fp-count" id="fp-count" aria-live="polite"></span>
+            </div>
+            <p class="fp-gives" id="fp-gives" aria-live="polite"></p>
+        </div>
+
+        <!-- Step 2: a first task (firstrun.js). -->
+        <div class="fp-step" id="fp-step-2" hidden>
+            <div class="fp-examples" id="fp-examples" role="group" aria-label="Examples" data-i18n-label="first.examples"></div>
+            <p class="fp-gives" data-i18n="first.taskNote">Pressing one puts it in the box of the conversation. Nothing is sent until you send it.</p>
+        </div>
+
+        <!-- Step 3: a phone, if wanted (firstrun.js, pairbox.js). -->
+        <div class="fp-step" id="fp-step-3" hidden>
+            <div class="fp-phone" id="fp-phone"></div>
+        </div>
+
+        <!-- A model being downloaded, only while one really is (downloads.js). -->
+        <div class="fp-prep" id="fp-prep" hidden></div>
+
         <p class="fp-said" id="fp-said" role="alert" hidden></p>
         <div class="fp-actions">
             <button type="button" class="fp-go" id="fp-go" data-i18n="first.go">Continue</button>
@@ -4925,6 +4965,7 @@
 <script src="/js/team.js"></script>
 <script src="/js/room.js"></script>
 <script src="/js/diary.js"></script>
+<script src="/js/pairbox.js"></script>
 <script src="/js/devices.js"></script>
 <script src="/js/settings.js"></script>
 <script src="/js/permissions.js"></script>
@@ -4947,6 +4988,8 @@
 <script src="/js/install.js"></script>
 <script src="/js/upkeep.js"></script>
 <script src="/js/extras.js"></script>
+<script src="/js/downloads.js"></script>
+<script src="/js/firstrun.js"></script>
 <script src="/js/profiles.js"></script>
 <script src="/js/shell.js"></script>
 <script src="/js/palette.js"></script>

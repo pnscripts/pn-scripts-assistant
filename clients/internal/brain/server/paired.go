@@ -47,7 +47,26 @@ func (s *Server) handlePaired(w http.ResponseWriter, r *http.Request) {
 
 	port := pair.NetworkPort(local)
 
+	/*
+	 * And with the code, the address a phone opens with the code in it,
+	 * as a link and as a picture (pairdoor.go): for the window alone, for
+	 * the same reason.
+	 */
+	var pairing any
+
+	if code != "" {
+		door, why := s.doorState()
+
+		pairing = map[string]any{
+			"links":    pairLinks(pairAddresses(port), code),
+			"door":     door,
+			"door_why": why,
+			"lasts":    int(pair.HowLongACodeLasts.Seconds()),
+		}
+	}
+
 	ok(w, map[string]any{
+		"pairing": pairing,
 		"devices": s.paired.List(),
 		"reach":   s.brain.Cfg.Reach,
 		"open":    s.brain.Settings().OpenToNetwork(),
@@ -59,7 +78,7 @@ func (s *Server) handlePaired(w http.ResponseWriter, r *http.Request) {
 		"code_can":   can,
 
 		// Where to go and what to check, for somebody holding a phone.
-		"addresses":   pair.Addresses(port),
+		"addresses":   homeFirst(pairAddresses(port)),
 		"fingerprint": pair.Fingerprint(certificate),
 	})
 }
@@ -80,7 +99,34 @@ func (s *Server) handleOfferCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ok(w, map[string]any{"code": code, "until": until, "for": HowLongToType(until)})
+	/*
+	 * A phone has to be able to reach the page that takes the code, so
+	 * for as long as the code is on the screen the program answers on the
+	 * network with that page and nothing else (pairdoor.go). When it
+	 * cannot (the port is taken), the code is still good at this
+	 * computer's own address, and the answer says why.
+	 */
+	if err := s.openDoor(); err != nil {
+		s.log.Warn("could not answer on the network for a pairing code", "error", err)
+	}
+
+	s.settleDoorAt(until)
+
+	door, why := s.doorState()
+
+	ok(w, map[string]any{"code": code, "until": until, "for": HowLongToType(until), "door": door, "door_why": why})
+}
+
+// pairAddresses is where a device is told to go; a variable so a test can
+// say what this computer's addresses are.
+var pairAddresses = pair.Addresses
+
+// servesTheNetwork notes that the program answers on the network itself,
+// because it was started open to it: no door is opened beside that.
+func (s *Server) servesTheNetwork() {
+	s.door.mu.Lock()
+	s.door.served = true
+	s.door.mu.Unlock()
 }
 
 // HowLongToType is the time left, in words, so a screen can say it rather than
@@ -116,6 +162,7 @@ func itoaMinutes(n int) string {
 
 func (s *Server) handleStopOffering(w http.ResponseWriter, r *http.Request) {
 	s.paired.StopOffering()
+	s.settleDoor()
 
 	ok(w, map[string]any{"stopped": true})
 }
@@ -165,6 +212,10 @@ func (s *Server) handleClaim(w http.ResponseWriter, r *http.Request) {
 
 	device, token, err := accept(body.Code, body.Name, fromAddress(r))
 
+	// The code was used or spent, or is as it was: the door for it is
+	// looked at again either way (pairdoor.go).
+	defer s.settleDoor()
+
 	// With a word of its own, so that whoever reads the refusal can tell
 	// it from a code that was spent.
 	said := ""
@@ -212,7 +263,12 @@ func (s *Server) handleClaim(w http.ResponseWriter, r *http.Request) {
 		Expires:  time.Now().AddDate(1, 0, 0),
 	})
 
-	ok(w, map[string]any{"device": device.ID, "name": device.Name, "can": device.Can})
+	// What it is connected to, and whether the computer answers it on the
+	// network yet: the page says what is left to do (pairing.js).
+	ok(w, map[string]any{
+		"device": device.ID, "name": device.Name, "can": device.Can,
+		"computer": thisComputersName(), "open": s.brain.Settings().OpenToNetwork(),
+	})
 }
 
 // interfaceAddrs is this computer's addresses; a variable so a test can
@@ -343,12 +399,28 @@ func (s *Server) handleReach(w http.ResponseWriter, r *http.Request) {
 
 	s.log.Info("how far the assistant answers was changed", "reach", wanted)
 
-	said := "It will answer only on this computer from the next time it starts."
+	/*
+	 * At once where it can be (pairdoor.go). Closing is at once always:
+	 * the guard refuses everything from elsewhere from this moment, and
+	 * the door this server opened is shut. Opening is at once when the
+	 * door opens; a program started open keeps the listener it has.
+	 */
+	now := true
+	said := "It answers only on this computer from now on."
 
 	if wanted == config.ReachNetwork {
-		said = "From the next time it starts, paired devices on your network can reach " +
-			"it. Nothing else can."
+		said = "Paired devices on your network can reach it now. Nothing else can."
+
+		if err := s.openDoor(); err != nil {
+			s.log.Warn("could not answer on the network yet", "error", err)
+
+			now = false
+			said = "From the next time it starts, paired devices on your network can reach " +
+				"it. Nothing else can."
+		}
+	} else {
+		s.settleDoor()
 	}
 
-	ok(w, map[string]any{"reach": wanted, "said": said})
+	ok(w, map[string]any{"reach": wanted, "said": said, "now": now})
 }

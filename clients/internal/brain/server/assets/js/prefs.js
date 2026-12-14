@@ -243,6 +243,9 @@
 
         await load();
 
+        // And its card with how far it is, at once (downloads.js).
+        if (window.pnDownloads) window.pnDownloads.look();
+
         // Said only while it comes: one that failed at once says so on its card.
         if (coming()) say('prefs-model-said', T('prefs.m.pullSaid'));
     }

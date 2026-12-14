@@ -152,6 +152,42 @@ func (c *Client) Delete(ctx context.Context, name string) error {
 // something a person can read rather than the raw status, because "pulling
 // 3.2GB, 41%" answers the question somebody staring at it actually has.
 func (c *Client) Pull(ctx context.Context, name string, onProgress func(string)) error {
+	return c.PullCounted(ctx, name, func(u PullUpdate) {
+		if onProgress == nil {
+			return
+		}
+
+		if u.Total > 0 && u.Completed > 0 {
+			onProgress(fmt.Sprintf("Downloading %s: %s of %s",
+				name, readableSize(u.Completed), readableSize(u.Total)))
+
+			return
+		}
+
+		onProgress(fmt.Sprintf("%s: %s", name, u.Status))
+	})
+}
+
+// PullUpdate is one line of a download's progress as Ollama says it: what
+// it is doing, and for a part being fetched, which part (its digest) and
+// how much of it has arrived.
+type PullUpdate struct {
+	Status    string `json:"status"`
+	Digest    string `json:"digest"`
+	Total     int64  `json:"total"`
+	Completed int64  `json:"completed"`
+	Error     string `json:"error"`
+}
+
+/*
+ * PullCounted is Pull with the numbers: every update as Ollama sent it.
+ *
+ * Cancelling ctx stops the download. Ollama keeps what has arrived (whole
+ * parts, and the part under way as far as it got), so asking for the same
+ * model again carries on from there instead of starting over: that is how
+ * a download is paused and continued.
+ */
+func (c *Client) PullCounted(ctx context.Context, name string, onUpdate func(PullUpdate)) error {
 	body, err := json.Marshal(map[string]any{"name": name, "stream": true})
 	if err != nil {
 		return err
@@ -174,12 +210,7 @@ func (c *Client) Pull(ctx context.Context, name string, onProgress func(string))
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 
 	for scanner.Scan() {
-		var update struct {
-			Status    string `json:"status"`
-			Total     int64  `json:"total"`
-			Completed int64  `json:"completed"`
-			Error     string `json:"error"`
-		}
+		var update PullUpdate
 
 		if err := json.Unmarshal(scanner.Bytes(), &update); err != nil {
 			continue
@@ -189,18 +220,9 @@ func (c *Client) Pull(ctx context.Context, name string, onProgress func(string))
 			return fmt.Errorf("pulling %s: %s", name, update.Error)
 		}
 
-		if onProgress == nil {
-			continue
+		if onUpdate != nil {
+			onUpdate(update)
 		}
-
-		if update.Total > 0 && update.Completed > 0 {
-			onProgress(fmt.Sprintf("Downloading %s: %s of %s",
-				name, readableSize(update.Completed), readableSize(update.Total)))
-
-			continue
-		}
-
-		onProgress(fmt.Sprintf("%s: %s", name, update.Status))
 	}
 
 	return scanner.Err()
@@ -410,3 +432,6 @@ func isEmbedding(name string) bool {
 
 	return strings.Contains(lower, "embed") || strings.Contains(lower, "bge")
 }
+
+// ReadableSize is a number of bytes as a person reads it.
+func ReadableSize(b int64) string { return readableSize(b) }

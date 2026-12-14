@@ -11,6 +11,33 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **The first run, and connecting a phone (interface 2.0).** After the
+  terms the window asks three short things, once: what it should help with
+  (eight large cards, a search over all thirty profiles, *Show all 30
+  profiles*), a first task (examples that fit what you chose; a press puts
+  one in the conversation's box and sends nothing), and a phone, if you
+  like. Each can be skipped and none is asked again.
+  A phone is now connected by a QR code: *Pair a device* under Settings, Phone, or *Show the pairing
+  code* in the third step, shows the code as a picture with the
+  address in it, the typed code under it and the minutes it still works.
+  The phone's camera opens the link, its page has the code filled in, and
+  nothing is paired until you press *Pair it*. The code is in the part of
+  the link a browser keeps to itself and leaves the address bar at once.
+  When the computer has several network addresses you choose which one
+  the picture holds. After pairing, the phone's page says which computer
+  it is connected to and what is left to do.
+  This also mends something: a first phone could not be paired from
+  another device at all, because the assistant listened on the network
+  only after a device was paired. It now listens for the pairing page, and
+  nothing else, for as long as a code is on the screen, and stops when the
+  code is used, taken back or runs out. Allowing the home network and
+  closing it again take effect at once; no restart.
+  A model being downloaded has a card with its real percent, a time only
+  when the speed was measured, *Pause* and *Continue* (what has arrived is
+  kept) and *Details*; it is in Settings and in the first run.
+  Not there yet, and said on the phone's page: notifications and approving
+  from the lock screen, the phone's microphone, scanning inside the page,
+  and working without the computer.
 - **The conversation screen, finished (interface 2.0).** Under every
   finished answer there are three buttons: *Copy* puts the answer on the
   clipboard, *Repeat* asks the same question again (not while another answer

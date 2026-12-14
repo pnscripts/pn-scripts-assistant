@@ -11036,3 +11036,186 @@ html[data-theme],
     [data-theme] .shell.menu-open .menu-device-note { display: block; margin: 0; font-size: 14px; color: var(--text-dim); }
 
 }
+
+/* ---------- interface 2.0 step 12: the first run's guide, pairing by a
+ * picture, the phone's own pages, a download's card ----------
+ *
+ * One screen with three steps (firstrun.js, profiles.js), to the board
+ * FirstRun: the name and the language at the top, the steps, a heading,
+ * eight large cards, a search, and the two buttons at the bottom.
+ */
+.fp-brand { display: inline-flex; align-items: center; gap: 12px; color: var(--text); font-family: var(--font-head, var(--font)); letter-spacing: 0; }
+.fp-mark {
+    width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--accent); color: var(--accent);
+    display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px;
+    box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.25); flex: none;
+}
+.fp-steps {
+    list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center;
+    font: 500 13px var(--mono); color: var(--text-dim);
+}
+.fp-steps li { display: flex; align-items: center; gap: 8px; }
+.fp-steps .fp-step-line { width: 40px; height: 1px; background: var(--line-strong, var(--line)); }
+.fp-step-n {
+    width: 24px; height: 24px; border-radius: 12px; border: 1px solid var(--line-strong, var(--line)); box-sizing: border-box;
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+}
+.fp-steps li[aria-current="step"] { color: var(--text); }
+.fp-steps li[aria-current="step"] .fp-step-n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.fp-steps li.is-done .fp-step-n { border-color: var(--accent); color: var(--accent); }
+.fp-intro h1 { font-family: var(--font-head, var(--font)); font-size: 34px; font-weight: 800; letter-spacing: -0.5px; outline: none; }
+.fp-intro p { font-size: 17px; }
+.fp-step { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.fp-step[hidden] { display: none; }
+.fp-cards { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.fp-card {
+    min-height: 108px; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-raised);
+    color: var(--text); cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 6px;
+    font: 400 15px var(--font); min-width: 0;
+}
+.fp-card:hover { border-color: var(--accent); }
+.fp-card[aria-pressed="true"] {
+    border-color: var(--accent); background: rgb(var(--accent-rgb) / 0.10); box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.18);
+}
+.fp-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
+.fp-card-name { font: 700 17px var(--font-head, var(--font)); overflow-wrap: anywhere; }
+.fp-card-mark {
+    flex: none; width: 26px; height: 26px; border-radius: 13px; border: 1px solid var(--line-strong, var(--line)); box-sizing: border-box;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700;
+}
+.fp-card[aria-pressed="true"] .fp-card-mark { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.fp-card-what { font-size: 14px; color: var(--text-dim); }
+.fp-none { margin: 0; color: var(--text-dim); }
+.fp-none[hidden] { display: none; }
+.fp-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; }
+.fp-search {
+    width: 300px; max-width: 100%; height: 44px; box-sizing: border-box; border: 1px solid var(--line-strong, var(--line));
+    border-radius: 10px; padding: 0 14px; font: 400 15px var(--font); background: var(--bg-input); color: var(--text);
+}
+.fp-all {
+    min-height: 44px; padding: 0 18px; border: 1px solid var(--line-strong, var(--line)); border-radius: 10px;
+    background: var(--bg-raised); color: var(--text); font: 600 15px var(--font); cursor: pointer;
+}
+.fp-count { font-size: 15px; color: var(--text-dim); }
+.fp-card:focus-visible, .fp-search:focus-visible, .fp-all:focus-visible, .fp-example:focus-visible,
+.pair-qr-address input:focus-visible, .pairing-go:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.fp-go[hidden], .fp-later[hidden] { display: none; }
+.fp-go { padding: 0 40px; font-size: 17px; }
+
+/* Step 2: a first task. */
+.fp-examples { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 10px; }
+.fp-example { min-height: 56px; padding: 10px 16px; font-size: 16px; }
+
+/* Step 3: a phone. */
+.fp-phone { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.fp-phone-note, .fp-phone-quiet, .fp-phone-said, .fp-phone-done { margin: 0; }
+.fp-phone-note { color: var(--text); }
+.fp-phone-quiet { color: var(--text-dim); font-size: 14px; }
+.fp-phone-done { font: 700 18px var(--font-head, var(--font)); color: var(--ok); }
+.fp-phone-said { color: var(--text-dim); }
+.fp-phone-said.is-bad { color: var(--danger); }
+.fp-phone-said[hidden] { display: none; }
+.fp-pair { width: 100%; }
+
+/*
+ * The pairing code as a picture (pairbox.js): dark on white in both
+ * themes, with the empty border inside the picture itself and a white
+ * frame around it, so a camera finds its corners on a dark page too.
+ */
+.pair-qr-box, .fp-pair { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 18px; align-items: start; margin: 6px 0 12px; }
+.pair-qr-box[hidden] { display: none; }
+.pair-qr-frame { background: #ffffff; border: 1px solid var(--line); border-radius: 12px; padding: 6px; width: 232px; box-sizing: border-box; line-height: 0; }
+.pair-qr { width: 100%; height: auto; display: block; }
+.pair-qr-words { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pair-qr-words p, .pair-qr-box > p, .fp-pair > p { margin: 0; }
+.pair-qr-how { color: var(--text); }
+.pair-qr-code { font: 600 17px var(--mono); color: var(--text); letter-spacing: 0.04em; }
+.pair-qr-type, .pair-qr-warn { color: var(--text-dim); font-size: 14px; overflow-wrap: anywhere; }
+.pair-qr-print { font: 500 12.5px var(--mono); color: var(--text-dim); overflow-wrap: anywhere; }
+.pair-qr-bad { color: var(--danger); grid-column: 1 / -1; }
+.pair-qr-box > .pair-qr-code, .fp-pair > .pair-qr-code { grid-column: 1 / -1; }
+.pair-qr-which { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pair-qr-which legend { font-size: 14px; color: var(--text-dim); padding: 0 4px; }
+.pair-qr-address { display: flex; align-items: center; gap: 10px; min-height: 44px; font: 500 14px var(--mono); cursor: pointer; overflow-wrap: anywhere; }
+.pair-qr-address input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+
+/* A model being downloaded (downloads.js), to the board's card. */
+.fp-prep, .prefs-downloads { width: 100%; display: flex; flex-direction: column; gap: 10px; }
+.fp-prep[hidden], .prefs-downloads[hidden] { display: none; }
+.dl-card {
+    box-sizing: border-box; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 16px; padding: 14px 18px;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; align-items: center;
+}
+.dl-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dl-title { font-weight: 600; font-size: 16px; overflow-wrap: anywhere; }
+.dl-state { font-size: 14px; color: var(--text-dim); }
+.dl-bar { height: 10px; border-radius: 5px; background: rgb(var(--accent-rgb) / 0.14); overflow: hidden; }
+.dl-fill { height: 10px; border-radius: 5px; background: var(--accent); }
+.dl-fill.is-still { background: var(--text-faint, var(--text-dim)); }
+.dl-note { font-size: 14px; color: var(--text-dim); }
+.dl-acts { display: flex; gap: 8px; align-items: center; }
+.dl-details { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--text-dim); overflow-wrap: anywhere; }
+.dl-said { margin: 0; color: var(--danger); }
+
+/*
+ * The phone's own pages before it is let in (pairing.js), to the boards
+ * PairingPhoneLight and FirstRunPhoneLight.
+ */
+/* It scrolls by itself: the page under it has the window's height and does not. */
+.pairing { flex-direction: column; justify-content: flex-start; gap: 16px; box-sizing: border-box; height: 100%; min-height: 0; overflow-y: auto; }
+.pairing-top { width: 100%; max-width: 460px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pairing-brand { display: inline-flex; align-items: center; gap: 10px; font: 700 17px var(--font-head, var(--font)); color: var(--text); }
+.pairing-mark {
+    width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--accent); color: var(--accent);
+    display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; flex: none;
+}
+.pairing .pairing-card { max-width: 460px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; }
+[data-theme] .pairing-card h2 {
+    margin: 0; font: 800 24px/1.25 var(--font-head, var(--font)); color: var(--text); outline: none;
+    letter-spacing: 0; text-transform: none; display: block;
+}
+.pairing-card h2::before { display: none; }
+.pairing-card .note { margin: 0; font-size: 15px; }
+.pairing-step { margin: 0; font: 500 12.5px var(--mono); letter-spacing: 0.06em; color: var(--accent); }
+.pairing-card .field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--text-dim); }
+.pairing .pairing-card input[type="text"] { min-height: 48px; font-size: 17px; box-sizing: border-box; }
+[data-theme] .pairing-go {
+    min-height: 52px; font-size: 17px; font-weight: 600; border-radius: 12px;
+    background: var(--accent); border-color: var(--accent); color: var(--on-accent);
+}
+.pairing-quiet { color: var(--text-dim); font-size: 14px; }
+.pairing-said:empty { display: none; }
+.pairing-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 12px 14px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--bg-raised);
+}
+.pairing-row[hidden] { display: none; }
+.pairing-row-name { grid-column: 1; font-size: 16px; color: var(--text); overflow-wrap: anywhere; }
+.pairing-row-sub { grid-column: 1; font-size: 14px; color: var(--text-dim); }
+.pairing-done { grid-column: 2; grid-row: 1 / span 2; align-self: center; font: 600 14px var(--font); color: var(--ok); white-space: nowrap; }
+.pairing-row.is-left { border-color: var(--warn-line, var(--warn)); background: var(--warn-bg, transparent); }
+
+@media (max-width: 1100px) {
+    .fp-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+    .fp-intro h1 { font-size: 24px; }
+    .fp-intro p { font-size: 15px; }
+    .fp-steps { gap: 6px; font-size: 12px; }
+    .fp-steps .fp-step-line { width: 14px; }
+    .fp-cards { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .fp-card { min-height: 72px; padding: 12px 14px; }
+    .fp-tools { flex-direction: column; align-items: stretch; gap: 8px; width: 100%; }
+    .fp-search { width: 100%; }
+    .fp-count { text-align: center; }
+    .pair-qr-box, .fp-pair { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+    .pair-qr-words { width: 100%; }
+    .dl-card { grid-template-columns: minmax(0, 1fr); }
+    .dl-acts { flex-wrap: wrap; }
+    .dl-acts .day-btn { flex: 1 1 auto; }
+    .fp-phone .day-btn { white-space: normal; text-align: center; padding: 8px 14px; align-self: stretch; }
+}
