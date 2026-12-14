@@ -82,6 +82,9 @@ const DocumentEmbedder = "bge-m3"
 // Documents were never embedded with it (see docindex.Model).
 const EmbedderBefore16 = "nomic-embed-text"
 
+// EmbedderBefore16Size is what that model costs to download.
+const EmbedderBefore16Size = "274MB"
+
 // ChatBefore16 is the settings' default before 1.6.
 const ChatBefore16 = "qwen2.5-coder:7b"
 
@@ -147,4 +150,33 @@ func Embeds(name string) bool {
 	}
 
 	return false
+}
+
+/*
+ * vectorLengths is how many numbers each embedding model this program has
+ * ever named by default writes for a text. The only thing a stored vector
+ * says about the model that made it is its length, so this is what an old
+ * memory with no name written beside it can be told by.
+ */
+var vectorLengths = map[string]int{
+	EmbedderBefore16: 768,
+	DocumentEmbedder: 1024,
+}
+
+// VectorLength is how long the vectors of an embedding model are, or 0 for
+// a model this program does not know.
+func VectorLength(model string) int {
+	return vectorLengths[strings.TrimSuffix(strings.TrimSpace(model), ":latest")]
+}
+
+// EmbedderOfLength is the embedding model of this program's own that
+// writes vectors of that length, or "" when there is none.
+func EmbedderOfLength(length int) string {
+	for _, name := range []string{EmbedderBefore16, DocumentEmbedder} {
+		if vectorLengths[name] == length {
+			return name
+		}
+	}
+
+	return ""
 }

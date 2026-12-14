@@ -16,7 +16,7 @@ import (
  * A question is compared with every remembered thing at once, so all of
  * them must come from one model. The settings name the model to ask; this
  * names the model that answered, and where the two differ the store is
- * right (see Brain.settleMemoryEmbedder).
+ * right once there are vectors (see memoryModel in package brain).
  */
 func (d *DB) MemoryEmbedder() (string, error) {
 	var model string
@@ -47,6 +47,42 @@ func (d *DB) SetMemoryEmbedder(model string) error {
 	}
 
 	return nil
+}
+
+/*
+ * MemoryVectors is how many facts carry a vector (in use, retired or
+ * replaced) and how long those vectors are: the length most of them have.
+ * A memory of one model has one length; where an older fault left two,
+ * the larger group is the memory.
+ */
+func (d *DB) MemoryVectors() (count, length int, err error) {
+	rows, err := d.sql().Query(`
+		SELECT COALESCE(dimensions, 0), COUNT(*)
+		FROM knowledge_facts
+		WHERE embedding IS NOT NULL
+		GROUP BY COALESCE(dimensions, 0)`)
+	if err != nil {
+		return 0, 0, fmt.Errorf("counting the memory's vectors: %w", err)
+	}
+	defer rows.Close()
+
+	most := 0
+
+	for rows.Next() {
+		var dimensions, n int
+
+		if err := rows.Scan(&dimensions, &n); err != nil {
+			return 0, 0, err
+		}
+
+		count += n
+
+		if n > most {
+			most, length = n, dimensions
+		}
+	}
+
+	return count, length, rows.Err()
 }
 
 // ErrMemoryChanged says a change of the memory's model was handed vectors

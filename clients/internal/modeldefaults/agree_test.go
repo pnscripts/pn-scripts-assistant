@@ -141,8 +141,15 @@ func TestTheSettingsAndTheDocumentsAskTheTable(t *testing.T) {
 		t.Errorf("documents are embedded with %s; the table says %s", docindex.Model, modeldefaults.DocumentEmbedder)
 	}
 
-	if got := models.RecommendedHere(); !oneOfTheTable(got) {
-		t.Errorf("with nothing installed the program would fetch %s, which the table does not name", got)
+	/*
+	 * The last resort (nothing installed, and what the settings name could
+	 * not be had) is the model for a computer nothing is known of, as it
+	 * was before 1.6, whatever this computer is: on 16 GB the class's own
+	 * model is more than twice the download, and where it is also what the
+	 * settings name it is the pull that has just failed.
+	 */
+	if got, want := models.RecommendedHere(), modeldefaults.Unknown().Chat; got != want {
+		t.Errorf("with nothing installed the program would fetch %s; before 1.6 it fetched %s", got, want)
 	}
 
 	if config.ChatModelBefore16 != modeldefaults.ChatBefore16 || config.EmbedModelBefore16 != modeldefaults.EmbedderBefore16 {

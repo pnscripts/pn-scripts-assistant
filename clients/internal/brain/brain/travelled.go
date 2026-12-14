@@ -268,6 +268,10 @@ func (b *Brain) RepairJourney(ctx context.Context, j Journey) (changed, reEmbedd
 			"the paths were repaired but cannot be re-embedded yet: %w", err)
 	}
 
+	// The memory does not change its model while these are asked for and
+	// stored.
+	defer b.holdTheMemory()()
+
 	for _, r := range rewritten {
 		vec, embedErr := embedder.Embed(ctx, r.New)
 		if embedErr != nil {

@@ -42,7 +42,8 @@ OLLAMA_HOST=127.0.0.1:11434   # not 0.0.0.0
 ```
 
 Left unset, Ollama 0.34.0 kept the chat model and the memory model loaded
-together (measured for 1.6 on this computer made to report 8 GB and 16 GB),
+together (measured for 1.6 on this computer made to report the memory of one
+sold as 8 GB and as 16 GB),
 and the Ollama the assistant starts itself is given room for three.
 
 ## It says it has no model

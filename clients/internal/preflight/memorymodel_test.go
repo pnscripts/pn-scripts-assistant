@@ -82,54 +82,84 @@ func TestTheMemoryModelIsNotCountedAsAChatModel(t *testing.T) {
 }
 
 /*
- * A brain that was set up before 1.6 is not sent back to setup.
+ * The model asked for is the one this brain remembers with.
  *
- * Its memory model is the one of then. The requirement is that the
- * assistant can remember, and any embedding model lets it: asked for the
- * new default by name, the program would open setup at the next start over
- * a download nobody needs. What setup installs where there is none is the
- * default of the one table.
+ * A brain set up before 1.6 remembers with the model of then: asked for
+ * the new default by name it would be sent back to setup at the next start
+ * over a download it does not need. A new brain remembers with the model
+ * of the one table: told that the older model already on the computer will
+ * do, setup downloaded nothing, and the first start then fetched 1.2 GB by
+ * itself, or, where it may not, remembered nothing.
  */
-func TestAnyEmbeddingModelLetsItRemember(t *testing.T) {
-	anOllamaWith(t, "qwen2.5-coder:7b", "nomic-embed-text:latest")
+func TestTheMemoryModelAskedForIsTheOneThisBrainRemembersWith(t *testing.T) {
+	t.Cleanup(func() { RememberWith("") })
 
-	if state, detail := stateOf(t, "Embedding model"); state != OK || detail != "nomic-embed-text:latest" {
-		t.Errorf("with the memory model of before 1.6: %s (%s)", state.Label(), detail)
+	table, size := RecommendMemoryModel(DetectHardware())
+
+	installs := func() string {
+		for _, r := range Requirements() {
+			if r.Name == "Embedding model" {
+				if cmd := r.InstallCmd(); len(cmd) == 3 && cmd[0] == "ollama" && cmd[1] == "pull" {
+					return cmd[2]
+				}
+			}
+		}
+
+		return ""
 	}
 
-	if blocking := Blocking(Check()); len(blocking) > 0 {
-		for _, b := range blocking {
-			if b.Requirement.Name == "Embedding model" || b.Requirement.Name == "Chat model" {
-				t.Errorf("a brain set up before 1.6 is told %s is missing", b.Requirement.Name)
-			}
+	// A new brain: nothing has named a model, so it is the table's.
+	RememberWith("")
+	anOllamaWith(t, "qwen2.5-coder:7b", "nomic-embed-text:latest")
+
+	if state, detail := stateOf(t, "Embedding model"); state != Missing {
+		t.Errorf("a new brain with only the model of before 1.6 installed: %s (%s); it remembers with %s", state.Label(), detail, table)
+	}
+
+	if got := installs(); got != table {
+		t.Errorf("setup installs %q for a new brain's memory; the table says %s", got, table)
+	}
+
+	anOllamaWith(t, "qwen2.5-coder:7b", "nomic-embed-text:latest", table+":latest")
+
+	if state, detail := stateOf(t, "Embedding model"); state != OK || detail != table+":latest" {
+		t.Errorf("with the table's model installed: %s (%s)", state.Label(), detail)
+	}
+
+	for _, r := range Requirements() {
+		if r.Name == "Embedding model" && r.Size != size {
+			t.Errorf("the download is said to be %q; the table says %q", r.Size, size)
 		}
 	}
 
-	want, size := RecommendMemoryModel(DetectHardware())
+	// A brain from before: its settings name the model of then.
+	RememberWith(modeldefaults.EmbedderBefore16)
+	anOllamaWith(t, "qwen2.5-coder:7b", "nomic-embed-text:latest")
 
-	anOllamaWith(t, "qwen2.5-coder:7b", "nomic-embed-text:latest", want+":latest")
+	if state, detail := stateOf(t, "Embedding model"); state != OK || detail != "nomic-embed-text:latest" {
+		t.Errorf("a brain set up before 1.6, its own model installed: %s (%s)", state.Label(), detail)
+	}
 
-	if state, detail := stateOf(t, "Embedding model"); state != OK || detail != want+":latest" {
-		t.Errorf("with the default installed as well it names %q (%s)", detail, state.Label())
+	for _, b := range Blocking(Check()) {
+		if b.Requirement.Name == "Embedding model" || b.Requirement.Name == "Chat model" {
+			t.Errorf("a brain set up before 1.6 is told %s is missing", b.Requirement.Name)
+		}
+	}
+
+	if got := installs(); got != modeldefaults.EmbedderBefore16 {
+		t.Errorf("for a brain that remembers with %s setup would install %q", modeldefaults.EmbedderBefore16, got)
+	}
+
+	// Its own model gone, and the new one there for documents: not the same.
+	anOllamaWith(t, "qwen2.5-coder:7b", table+":latest")
+
+	if state, detail := stateOf(t, "Embedding model"); state != Missing {
+		t.Errorf("a brain that remembers with %s, only %s installed: %s (%s)", modeldefaults.EmbedderBefore16, table, state.Label(), detail)
 	}
 
 	anOllamaWith(t, "qwen2.5-coder:7b")
 
 	if state, _ := stateOf(t, "Embedding model"); state != Missing {
 		t.Errorf("with no embedding model it reads as %s", state.Label())
-	}
-
-	for _, r := range Requirements() {
-		if r.Name != "Embedding model" {
-			continue
-		}
-
-		if cmd := r.InstallCmd(); len(cmd) != 3 || cmd[0] != "ollama" || cmd[1] != "pull" || cmd[2] != want {
-			t.Errorf("setup installs %v for memory; the table says %s", cmd, want)
-		}
-
-		if r.Size == "" || "~"+r.Size != size && r.Size != size {
-			t.Errorf("the download is said to be %q; the table says %q", r.Size, size)
-		}
 	}
 }

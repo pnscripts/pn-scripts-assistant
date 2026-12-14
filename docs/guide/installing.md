@@ -101,7 +101,9 @@ with it. Everything else is optional and checked on the first run:
 - **[Ollama](https://ollama.com)** with a model that answers and a model for
   memory: without it the assistant starts, says it has no model, and offers to
   install one. Setup picks the model that answers by the memory the computer
-  reports: `llama3.2:3b` (2.0 GB to download) from 8 GB to under 16 GB,
+  reports (a little less than it was sold with, so a "16 GB" computer is
+  under 16 and an "8 GB" one under 8): `llama3.2:3b` (2.0 GB to download)
+  from 8 GB to under 16 GB,
   `qwen2.5-coder:7b` (4.7 GB) from 16 GB without a graphics card,
   `llama3.2:1b` (1.3 GB) under 8 GB and `qwen2.5:7b` (4.7 GB) with a graphics
   card; and `bge-m3` (1.2 GB) for memory and documents on all of them. The

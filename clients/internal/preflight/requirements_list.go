@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 
 	"pn-scripts-assistant/internal/modeldefaults"
 )
@@ -128,18 +129,18 @@ func Requirements() []Requirement {
 			Size:              defaultMemoryModelSize(),
 
 			/*
-			 * Satisfied by any embedding model, like the chat model above
-			 * by any chat model: a brain from before 1.6 remembers with
-			 * the model it was set up with, and asking for the new default
-			 * by name would send it back to setup for a download it does
-			 * not need.
+			 * The model this brain remembers with, by name (RememberWith):
+			 * a brain from before 1.6 is asked for the model of then, a
+			 * new one for the model of the one table. Any embedding model
+			 * would not do: a new brain beside the older model would be
+			 * told it is ready, and fetch its own at the first start.
 			 */
 			Check: func() (State, string) {
 				if !ollamaHere() {
 					return Unknown, "needs Ollama first"
 				}
 
-				if found := anEmbeddingModelHere(); found != "" {
+				if found := theMemoryModelHere(); found != "" {
 					return OK, found
 				}
 
@@ -147,15 +148,13 @@ func Requirements() []Requirement {
 			},
 			Where: func() string { return ollamaModelDir() },
 
-			// The one it installs is the default for this machine, from
-			// the same table as the chat model (modeldefaults).
 			InstallCmd: func() []string {
-				model, _ := RecommendMemoryModel(DetectHardware())
+				model, _ := memoryModelWanted()
 
 				return []string{"ollama", "pull", model}
 			},
 			RemoveFunc: func(w io.Writer) error {
-				model, _ := RecommendMemoryModel(DetectHardware())
+				model, _ := memoryModelWanted()
 
 				return removeOllamaModel(model)(w)
 			},
@@ -660,33 +659,63 @@ func installedModels() []string {
 	return names
 }
 
-// anEmbeddingModelHere is an installed model that turns text into vectors,
-// the default for this machine first when it is among them.
-func anEmbeddingModelHere() string {
-	wanted, _ := RecommendMemoryModel(DetectHardware())
-	found := ""
+// rememberedWith is the model the brain being set up remembers with, as
+// its settings name it; empty until the program has read them.
+var rememberedWith atomic.Pointer[string]
 
-	for _, name := range installedModels() {
-		if !modeldefaults.Embeds(name) {
-			continue
-		}
+/*
+ * RememberWith tells setup which model this brain remembers with: the one
+ * its settings name. The program says so as soon as it has read them.
+ * Until then, and for a brain that names none, it is the model of the one
+ * table for this machine.
+ */
+func RememberWith(model string) {
+	model = strings.TrimSpace(model)
+	rememberedWith.Store(&model)
+}
 
-		if name == wanted || strings.TrimSuffix(name, ":latest") == wanted {
-			return name
-		}
+// memoryModelWanted is the model the memory requirement asks for, and what
+// it costs to download where that is known.
+func memoryModelWanted() (model, size string) {
+	table, tableSize := RecommendMemoryModel(DetectHardware())
 
-		if found == "" {
-			found = name
+	named := rememberedWith.Load()
+	if named == nil || *named == "" || strings.TrimSuffix(*named, ":latest") == table {
+		return table, tableSize
+	}
+
+	for _, class := range modeldefaults.Classes() {
+		if d := modeldefaults.For(class); d.Embedder == *named {
+			return *named, d.EmbedderSize
 		}
 	}
 
-	return found
+	if *named == modeldefaults.EmbedderBefore16 {
+		return *named, modeldefaults.EmbedderBefore16Size
+	}
+
+	return *named, ""
+}
+
+// theMemoryModelHere is the model this brain remembers with as Ollama
+// lists it, or "" when it is not installed.
+func theMemoryModelHere() string {
+	wanted, _ := memoryModelWanted()
+	wanted = strings.TrimSuffix(wanted, ":latest")
+
+	for _, name := range installedModels() {
+		if name == wanted || strings.TrimSuffix(name, ":latest") == wanted {
+			return name
+		}
+	}
+
+	return ""
 }
 
 // defaultMemoryModelSize is what the memory model chosen for this machine
 // costs to download.
 func defaultMemoryModelSize() string {
-	_, size := RecommendMemoryModel(DetectHardware())
+	_, size := memoryModelWanted()
 
 	return strings.TrimPrefix(size, "~")
 }

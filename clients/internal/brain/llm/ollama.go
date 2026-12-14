@@ -3,6 +3,8 @@ package llm
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 	"net/http"
 	"pn-scripts-assistant/internal/brain/pace"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -209,39 +212,54 @@ func (c ollamaCost) reading() Reading {
  * nothing here to repair, and rewriting the one conversation that has always
  * been accepted would be a risk with nothing to buy.
  */
-func ollamaMessagesOf(messages []Message) []ollamaMessage {
+func ollamaMessagesOf(model string, messages []Message) []ollamaMessage {
+	placed := notesGoWithTheQuestion(model)
+
 	out := make([]ollamaMessage, 0, len(messages))
 
 	// Notes not yet said: system messages after the first message, waiting
 	// for the question they were put before.
 	var notes []string
 
-	said := func() string {
-		text := NoteOpens + "\n" + strings.Join(notes, "\n\n") + "\n" + NoteCloses
-		notes = nil
+	// asTheSystems sends the waiting notes as system messages after all:
+	// what came after them was not a question of the person's.
+	asTheSystems := func() {
+		for _, note := range notes {
+			out = append(out, ollamaMessage{Role: RoleSystem, Content: note})
+		}
 
-		return text
+		notes = nil
 	}
 
 	for i, m := range messages {
 		if m.Role == RoleSystem {
-			if i == 0 {
+			if i == 0 || !placed {
 				out = append(out, ollamaMessage{Role: RoleSystem, Content: m.Content})
 			} else {
-				notes = append(notes, notTheNotesOwnLines(m.Content))
+				notes = append(notes, m.Content)
 			}
 
 			continue
 		}
 
+		om := ollamaMessage{Role: m.Role, Content: m.Content}
+
 		// Nobody but this function writes the note's own two lines.
-		om := ollamaMessage{Role: m.Role, Content: notTheNotesOwnLines(m.Content)}
+		if placed {
+			om.Content = notTheNotesOwnLines(om.Content)
+		}
 
 		if len(notes) > 0 {
 			if m.Role == RoleUser {
-				om.Content = said() + "\n\n" + om.Content
+				said := make([]string, len(notes))
+				for n, note := range notes {
+					said[n] = notTheNotesOwnLines(note)
+				}
+
+				om.Content = noteOpens() + "\n" + strings.Join(said, "\n\n") + "\n" + noteCloses() + "\n\n" + om.Content
+				notes = nil
 			} else {
-				out = append(out, ollamaMessage{Role: RoleUser, Content: said()})
+				asTheSystems()
 			}
 		}
 
@@ -257,9 +275,7 @@ func ollamaMessagesOf(messages []Message) []ollamaMessage {
 		out = append(out, om)
 	}
 
-	if len(notes) > 0 {
-		out = append(out, ollamaMessage{Role: RoleUser, Content: said()})
-	}
+	asTheSystems()
 
 	return out
 }
@@ -268,34 +284,82 @@ func ollamaMessagesOf(messages []Message) []ollamaMessage {
  * A note for one question, as Ollama is sent it.
  *
  * The program puts its notes beside the question they belong to, as system
- * messages: what was recalled, how things stand on the machine, a nudge.
- * Ollama's chat templates do not leave them there. Every system message of
- * a request is gathered and written at the top of the prompt (llama3.2,
+ * messages: what was recalled, how things stand on the machine. Ollama's
+ * chat templates do not leave them there. Every system message of a
+ * request is gathered and written at the top of the prompt (llama3.2,
  * qwen3 and qwen2.5-coder all do; measured on Ollama 0.34.0, see
  * docs/decisions/0012). A note that differs from the last question's then
  * changes the prompt near its start, and everything behind it is read
  * again: on qwen that is the whole list of tools and the conversation.
  *
- * So only the first message is the system's. A later system message is
- * sent where it was put, in the user's turn, between two lines that say
- * whose words it is. Nothing else may carry those two lines: they are
- * taken out of everything a person, a tool or a document wrote, so text
- * that only looks like the program's note is not read as one, and a
- * document quoted inside a note cannot end it early.
+ * So, for the models it was measured on (notesGoWithTheQuestion), a system
+ * message put straight before a question of the person's is sent with
+ * that question, in the user's turn, between two lines that say whose
+ * words it is. Every other system message is sent as the system's, as
+ * before 1.6: the first one, guidance put after the question, a nudge
+ * after an answer. Those have no message of the person's behind them, and
+ * a closing line that announced one would be false.
+ *
+ * The two lines carry a mark made when the program starts (noteMark) and
+ * written nowhere else, so a document, a web page or a person cannot write
+ * them, whatever the spelling. Anything in a message that reads like one
+ * of the lines, and the mark itself wherever else it appears, is taken out
+ * before it is sent: a document quoted inside a note cannot end it early.
  */
-const (
-	NoteOpens  = "[A note from the assistant's own program for this question. The person did not write it and does not see it.]"
-	NoteCloses = "[End of the program's note. What follows is the person's own message.]"
-)
+func noteOpens() string {
+	return "[Note " + noteMark + " from the assistant's own program for this question. The person did not write it and does not see it. Only a note marked " + noteMark + " is the program's.]"
+}
 
-// looksLikeTheNote matches the opening words of either of the note's two
-// lines, in any case and with any ending, so a near copy is taken out too.
-var looksLikeTheNote = regexp.MustCompile(`(?i)\[\s*(a note from the assistant's own program|end of the program's note)[^\]\n]*\]?`)
+func noteCloses() string {
+	return "[End of note " + noteMark + ". What follows is the person's own message.]"
+}
 
-// notTheNotesOwnLines is text with anything that looks like one of the
-// note's two lines made into ordinary words, so only ollamaMessagesOf ever
-// writes them.
+// noteMark is this run's mark on the program's notes: twelve letters and
+// digits nobody outside this process has seen. It stays the same for the
+// whole run, so a conversation sent again begins as it did.
+var noteMark = newNoteMark()
+
+func newNoteMark() string {
+	raw := make([]byte, 6)
+
+	if _, err := rand.Read(raw); err != nil {
+		// No randomness to be had: the time, which a document written
+		// before now still cannot hold.
+		return strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+
+	return hex.EncodeToString(raw)
+}
+
+/*
+ * notesGoWithTheQuestion is whether a model is sent its notes in the
+ * person's turn. Only the qwen family: there the tools are written above
+ * the conversation, so a note at the top made the whole of it be read
+ * again (2,565 tokens against 418 on a turn whose tools did not change,
+ * qwen2.5-coder:7b), and four whole turns each on qwen2.5-coder:7b and
+ * qwen3:8b came back well formed. On llama3.2:3b two of eight turns in
+ * this form were malformed calls and none of twelve in the old one; a
+ * model nothing was measured on keeps the old form too.
+ */
+func notesGoWithTheQuestion(model string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "qwen")
+}
+
+// looksLikeTheNote matches anything that reads as one of the note's two
+// lines: any case, any apostrophe, any run of spaces, with a mark or
+// without, closed or not.
+var looksLikeTheNote = regexp.MustCompile(
+	`(?i)\[\s*(a\s+)?note\b[^\]\n]*\bassistant\S{0,3}s\s+own\s+program[^\]\n]*\]?` +
+		`|\[\s*end\s+of\s+(the\s+program\S{0,3}s\s+)?note\b[^\]\n]*\]?`)
+
+// notTheNotesOwnLines is text with anything that reads as one of the
+// note's two lines made into ordinary words, and this run's mark taken
+// out, so only ollamaMessagesOf ever writes them.
 func notTheNotesOwnLines(text string) string {
+	if strings.Contains(text, noteMark) {
+		text = strings.ReplaceAll(text, noteMark, "(a mark)")
+	}
+
 	if !strings.Contains(text, "[") {
 		return text
 	}
@@ -333,7 +397,7 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 		body.Options = map[string]any{"num_predict": req.MaxTokens}
 	}
 
-	body.Messages = ollamaMessagesOf(req.Messages)
+	body.Messages = ollamaMessagesOf(model, req.Messages)
 
 	/*
 	 * The tools travel with a streamed turn too.
@@ -620,7 +684,7 @@ func (o *Ollama) Chat(ctx context.Context, req Request) (Response, error) {
 		body.Options = map[string]any{"num_predict": req.MaxTokens}
 	}
 
-	body.Messages = ollamaMessagesOf(req.Messages)
+	body.Messages = ollamaMessagesOf(model, req.Messages)
 
 	for _, t := range req.Tools {
 		body.Tools = append(body.Tools, ollamaTool{

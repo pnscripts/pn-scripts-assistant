@@ -317,33 +317,39 @@ Measured on 14.12.2026 on four processor threads with no graphics card and
 31 GB of memory (Ollama 0.34.0; the method and every number are in
 [ADR 0012](docs/decisions/0012-default-models-for-1.6.md)):
 
-| | 8 GB to under 16 GB of memory | 16 GB or more, no graphics card |
+| | The system reports 8 GB to under 16 GB (sold as 12 or 16 GB) | It reports 16 GB or more (sold as 24 GB or more), no graphics card |
 |---|---|---|
 | The program | 10 MB (the `.deb`; 11 MB the Windows installer) | the same |
 | The model that answers | `llama3.2:3b`, 2.0 GB | `qwen2.5-coder:7b`, 4.7 GB |
 | The model for memory and documents | `bge-m3`, 1.2 GB | the same |
-| Memory the two models hold while it works | 4.1 GB | 6.4 GB |
-| Reads / writes a short prompt, tokens a second | 205 / 5.1 | 92 / 5.7 |
-| Tool turns right (12 need a tool, 6 need none) | 17 of 18 | 18 of 18, every call written out as text, which the program reads |
-| Bulgarian answers right | 22 of 30 | 27 of 30 |
+| Memory the two models hold while it works (a window of 8,192 tokens) | 4.1 GB | 6.4 GB |
+| Reads / writes a short prompt, tokens a second | 205 / 5.1, and 113 / 6.7 measured again | 92 / 5.7 |
+| Tool turns right (12 need a tool, 6 need none) | 17 of 18, and 15 measured again | 18 of 18: it writes its 12 calls out as text, and the program reads each back into the call |
+| Bulgarian answers right | 22 of 30, and 21 measured again | 27 of 30 |
+
+The two measurements of `llama3.2:3b` show how far these numbers move from
+one run to the next on a computer that is doing other things as well.
 
 A question with tools offered is about 4,000 tokens to read the first time,
 so on this computer the first answer of a conversation takes minutes
-(2 minutes 22 seconds measured with `llama3.2:3b`, 3 minutes 57 seconds with
-`qwen2.5-coder:7b`, other work running beside both), and a later one as long
-as the part of it that changed takes to read: from half a minute to a little
-over two minutes with the 7B model. A graphics card, or a hosted
-model, are what change the order of magnitude: see *Speed, honestly* below.
+(2 minutes 57 seconds measured with `llama3.2:3b`, 5 minutes 16 seconds with
+`qwen2.5-coder:7b`, 79 seconds of that loading the model from a USB disk;
+other work was running beside both), and a later one as long
+as the part of it that changed takes to read: from half a minute to two and a half minutes with the 7B model,
+two to three minutes with `llama3.2:3b`, which reads its tools again with
+every question. A graphics card, or a hosted model, are what change the
+order of magnitude: see *Speed, honestly* below.
 
-Setup picks the column from the memory the system reports (a computer sold
-as 16 GB reports a little less and gets the first column) and lists the other
-models with their sizes. Under 8 GB it installs `llama3.2:1b` (1.3 GB), and
-with a graphics card `qwen2.5:7b` (4.7 GB); neither was measured here. These
-are the models earlier releases installed too: the newer ones measured
-(`qwen3:4b`, `qwen3:8b`) were not clearly better on this computer, and
-`qwen3:8b` is in setup's list for whoever wants it. An install from before
-1.6 keeps the models it has: the update downloads nothing and changes
-nothing.
+Setup picks the column from the memory the system reports, which is a
+little less than the computer was sold with: one sold as 16 GB gets the
+first column, and one sold as 8 GB reports under 8 and gets `llama3.2:1b`
+(1.3 GB). With a graphics card it installs `qwen2.5:7b` (4.7 GB). Neither of
+those two was measured here. Setup lists the other models with their sizes
+and says which fit. These are the models earlier releases installed too: the
+newer ones measured (`qwen3:4b`, `qwen3:8b`) were not clearly better on this
+computer, and `qwen3:8b` is in setup's list for whoever wants it. An install
+from before 1.6 keeps the models it has: the update downloads nothing and
+changes nothing.
 
 ### One Ollama setting worth checking
 
@@ -358,8 +364,8 @@ careful part.
 
 Earlier versions of this page asked for `OLLAMA_MAX_LOADED_MODELS=2`, so that
 embedding a question would not put the chat model out of memory. Measured on
-Ollama 0.34.0 with its defaults, on this computer made to report 8 GB and
-16 GB: the chat model and `bge-m3` stay loaded together and the chat model is
+Ollama 0.34.0 with its defaults, on this computer made to report the memory
+of one sold as 8 GB and as 16 GB: the chat model and `bge-m3` stay loaded together and the chat model is
 not loaded again. The assistant's own Ollama is started with room for three.
 
 ## Installing it
@@ -551,8 +557,8 @@ On a CPU with no GPU this is slow, and the shape of the slowness is worth
 knowing. Measured on four cores for 1.6 (the table under *What it needs*): a
 typed question with tools offered is about 4,000 tokens, some 2,600 of them
 the descriptions of 15 to 18 tools, and inside a prompt that long
-`llama3.2:3b` read 39 tokens a second and wrote 4.5, a fifth of what it reads
-on a short one. Prompt size is therefore very nearly the whole reply time,
+`llama3.2:3b` read about 40 tokens a second and wrote 4.5, well under what
+it reads on a short one. Prompt size is therefore very nearly the whole reply time,
 which is why the program keeps the start of the prompt the same from turn to
 turn: what the model has already read it does not read again.
 

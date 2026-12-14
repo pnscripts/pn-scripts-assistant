@@ -37,6 +37,12 @@ func TestOllamaCountsWhenItAnswersWithoutItsCommand(t *testing.T) {
 	t.Setenv("OLLAMA_BASE_URL", server.URL)
 	t.Setenv("PATH", t.TempDir()) // no ollama command anywhere
 
+	// The brain of this machine is one from before 1.6: it remembers with
+	// the model the service lists, and since 1.6 the requirement asks for
+	// the model the brain remembers with (memorymodel_test.go).
+	RememberWith("nomic-embed-text")
+	t.Cleanup(func() { RememberWith("") })
+
 	if !ollamaAnswering() {
 		t.Fatal("it did not see an Ollama that answered")
 	}

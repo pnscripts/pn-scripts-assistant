@@ -26,7 +26,6 @@ import (
 	"strings"
 	"time"
 
-	"pn-scripts-assistant/internal/brain/machine"
 	"pn-scripts-assistant/internal/modeldefaults"
 )
 
@@ -374,18 +373,13 @@ func readableSize(b int64) string {
 	}
 }
 
-// RecommendedHere is what to install when there is nothing usable here:
-// the model of the one table (package modeldefaults) for a computer with
-// this much memory. Whether there is a graphics card cannot be known before
-// a model has run, so it is counted as none; memory that cannot be read
-// names the model for a computer nothing is known of.
+// RecommendedHere is what to install when there is nothing usable here
+// and what the settings name could not be had: the model of the one table
+// (package modeldefaults) for a computer nothing is known of, the smallest
+// download that runs wherever a model runs at all. It was the same model
+// before 1.6. Setup, which reads the memory, installs the class's own.
 func RecommendedHere() string {
-	memory := machine.Current().MemoryTotalBytes
-	if memory == 0 {
-		return modeldefaults.Unknown().Chat
-	}
-
-	return modeldefaults.For(modeldefaults.ClassOf(int(memory>>30), false)).Chat
+	return modeldefaults.Unknown().Chat
 }
 
 // Ensure makes sure the brain has models to run on.

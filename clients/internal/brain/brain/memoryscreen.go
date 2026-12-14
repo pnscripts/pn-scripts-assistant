@@ -185,6 +185,10 @@ func (b *Brain) CorrectFact(ctx context.Context, id int64, text string) (int64, 
 		return 0, ErrNoMeaningModel
 	}
 
+	// Asked and stored in one hold: the memory does not change its model
+	// between the two.
+	defer b.holdTheMemory()()
+
 	vec, err := b.Learner.Curator.Embedder.Embed(ctx, text)
 	if err != nil || len(vec) == 0 {
 		return 0, ErrNoMeaningModel

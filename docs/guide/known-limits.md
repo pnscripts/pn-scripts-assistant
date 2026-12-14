@@ -425,14 +425,30 @@ against the code on 9 November 2026.
   model, pick it on the Models page.
 - **Memory is searched with the model that made it.** Whatever the settings
   name, a question is compared only with vectors of the same model, so the
-  model a memory was made with has to stay installed. Moving a memory to
-  another model means working every vector out again; the program can do it
-  (all of them together, or none), but no page offers it yet.
+  model a memory was made with has to stay installed. A memory with nothing
+  in it yet follows the settings. Moving a memory to another model means
+  working every vector out again; the program can do it (all of them
+  together, or none), but no page offers it yet.
 - **The default models were measured on one computer.** Four processor
   threads, no graphics card, 31 GB of memory, Ollama 0.34.0, with other work
-  running on it. Nothing was measured under 8 GB or with a graphics card;
-  the figures for 8 GB and 16 GB come from that computer made to report less
-  memory. Method and numbers: `docs/decisions/0012-default-models-for-1.6.md`.
+  running on it. Nothing was measured with a graphics card, and the model
+  for a computer that reports under 8 GB (`llama3.2:1b`) was not measured at
+  all; the figures for smaller computers come from that one computer made to
+  report less memory. Method and numbers:
+  `docs/decisions/0012-default-models-for-1.6.md`.
+- **A computer sold as 8 GB gets the smallest model, one sold as 16 GB the
+  second.** Setup counts the memory the system reports in whole gigabytes,
+  rounded down, and a computer reports a little less than it was sold with:
+  "8 GB" is under 8 and gets `llama3.2:1b`, "16 GB" is under 16 and gets
+  `llama3.2:3b`. Choose a larger model in setup's list if you want one; the
+  list says which fit.
+- **How much the model reads again each turn depends on the model.** With the
+  `qwen` models a turn offered the same tools as the one before reads only
+  what is new (418 tokens measured, of about 4,400); offered other tools it
+  reads the conversation again (about 2,500). `llama3.2` reads its tools
+  again with every question (about 3,200 to 4,200 tokens measured), because
+  of where its own template writes them. Small talk and a reminder to keep a
+  promise are still sent the old way and are read from the top.
 - **Setup does not read the memory on Windows.** It recommends the smallest
   model there, whatever the computer has. Choose another in setup's list.
 - **Hosted providers have only been tested against stand-ins.** All twelve

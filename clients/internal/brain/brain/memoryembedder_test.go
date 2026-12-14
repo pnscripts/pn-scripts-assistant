@@ -11,9 +11,11 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/modeldefaults"
 )
 
 // embedStandIn answers /api/embed and says which models were asked; it
@@ -300,5 +302,275 @@ func TestReindexingReachesWhatWasRetiredAndWhatWasLearnedMeanwhile(t *testing.T)
 		if model != "another-model" {
 			t.Errorf("%q was asked during re-indexing", model)
 		}
+	}
+}
+
+/*
+ * A memory nobody wrote a name for is asked with the model that can have
+ * made it, not with whatever the settings name today.
+ *
+ * A brain made by a build of 1.6 before the store wrote the name down has
+ * vectors of nomic-embed-text (768 numbers) and settings that, with no
+ * line of their own, now say bge-m3 (1,024). Believed, the settings would
+ * have every old memory skipped at recall as the wrong length, new ones
+ * written beside them by another model, and 1.2 GB fetched for it.
+ */
+func TestAMemoryWithNoNameIsAskedWithTheModelThatCanHaveMadeIt(t *testing.T) {
+	root := t.TempDir()
+
+	db, err := store.Open(filepath.Join(root, "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.AddFact("note", "the office is on Lipa street", make([]float32, 768)); err != nil {
+		t.Fatal(err)
+	}
+
+	db.Close()
+
+	cfg := config.Default()
+	cfg.EmbedModel = modeldefaults.DocumentEmbedder
+
+	b := brainWith(t, root, cfg)
+
+	if got := b.ollama.EmbedName; got != modeldefaults.EmbedderBefore16 {
+		t.Errorf("a memory of 768 numbers is asked with %q", got)
+	}
+
+	if made, err := b.DB.MemoryEmbedder(); err != nil || made != modeldefaults.EmbedderBefore16 {
+		t.Errorf("the store names %q: %v", made, err)
+	}
+
+	if got := b.Settings().EmbedModel; got != modeldefaults.EmbedderBefore16 {
+		t.Errorf("the settings in use name %q, so that one would be fetched", got)
+	}
+}
+
+// The other way round too: vectors of 1,024 numbers and settings that
+// name the older model.
+func TestAMemoryOfTheNewLengthIsNotAskedWithTheOlderModel(t *testing.T) {
+	root := t.TempDir()
+
+	db, err := store.Open(filepath.Join(root, "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.AddFact("note", "the office is on Lipa street", make([]float32, 1024)); err != nil {
+		t.Fatal(err)
+	}
+
+	db.Close()
+
+	cfg := config.Default()
+	cfg.EmbedModel = modeldefaults.EmbedderBefore16
+
+	b := brainWith(t, root, cfg)
+
+	if got := b.ollama.EmbedName; got != modeldefaults.DocumentEmbedder {
+		t.Errorf("a memory of 1,024 numbers is asked with %q", got)
+	}
+}
+
+// A model this program knows nothing of is believed, as it always was:
+// there is nothing to tell it by.
+func TestAMemoryWithNoNameAndAModelNotKnownBelievesTheSettings(t *testing.T) {
+	root := t.TempDir()
+
+	db, err := store.Open(filepath.Join(root, "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.AddFact("note", "the office is on Lipa street", make([]float32, 768)); err != nil {
+		t.Fatal(err)
+	}
+
+	db.Close()
+
+	cfg := config.Default()
+	cfg.EmbedModel = "somebody-elses-embedder"
+
+	if got := brainWith(t, root, cfg).ollama.EmbedName; got != "somebody-elses-embedder" {
+		t.Errorf("asked with %q", got)
+	}
+}
+
+/*
+ * A memory with nothing in it follows the settings.
+ *
+ * The name written down protects vectors. Where there are none it protects
+ * nothing, and holding to it meant a new brain was tied for good to the
+ * model named on the day it first started: a line in the settings naming
+ * another was ignored, with only a line in the log to say so.
+ */
+func TestAnEmptyMemoryFollowsTheSettings(t *testing.T) {
+	root := t.TempDir()
+
+	cfg := config.Default()
+	cfg.EmbedModel = "first-model"
+
+	first := brainWith(t, root, cfg)
+	first.DB.Close()
+
+	cfg.EmbedModel = "another-model"
+
+	second := brainWith(t, root, cfg)
+
+	if got := second.ollama.EmbedName; got != "another-model" {
+		t.Errorf("nothing is remembered yet and it embeds with %q; the settings name another-model", got)
+	}
+
+	if made, _ := second.DB.MemoryEmbedder(); made != "another-model" {
+		t.Errorf("the store names %q", made)
+	}
+}
+
+/*
+ * What is learned after the memory changed its model is embedded by the
+ * new one.
+ *
+ * Learning and corrections kept the embedder they were given when the
+ * brain started. After the memory was worked out again with another model
+ * (and after any settings change that rebuilt the providers) they went on
+ * asking the old one, and wrote its vectors beside the new ones.
+ */
+func TestWhatIsLearnedAfterTheMemoryChangedIsEmbeddedByTheNewModel(t *testing.T) {
+	standIn := newEmbedStandIn(t)
+	root := t.TempDir()
+
+	cfg := config.Default()
+	cfg.OllamaURL = standIn.server.URL
+	cfg.EmbedModel = "first-model"
+
+	b := brainWith(t, root, cfg)
+
+	id, err := b.DB.AddFact("note", "the office is on Lipa street", []float32{1, 0.5, 0.25})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b.ReloadProviders()
+
+	if _, err := b.ReEmbed(context.Background(), "another-model", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	before := len(standIn.models())
+
+	if _, err := b.CorrectFact(context.Background(), id, "the office is on Dub street"); err != nil {
+		t.Fatal(err)
+	}
+
+	asked := standIn.models()[before:]
+	if len(asked) == 0 {
+		t.Fatal("the correction was not embedded at all")
+	}
+
+	for _, model := range asked {
+		if model != "another-model" {
+			t.Errorf("the correction was embedded by %q; the memory is made by another-model", model)
+		}
+	}
+
+	if found, err := b.DB.Search([]float32{1, 0.5, 0.25}, 10, 0.99); err != nil || len(found) != 0 {
+		t.Errorf("%d facts in use carry a vector of the old model: %v", len(found), err)
+	}
+
+	// And a change of the providers alone does not move the memory's
+	// model either way.
+	b.ReloadProviders()
+
+	if got := b.ollama.EmbedModel(); got != "another-model" {
+		t.Errorf("after the providers were rebuilt the memory is asked with %q", got)
+	}
+}
+
+/*
+ * Something being learned while the memory changes its model does not land
+ * beside the new vectors with a vector of the old model.
+ *
+ * A correction asks the old model for its vector, and stores it when the
+ * answer comes. Where the change of model finished in between, the store
+ * held one vector of the old model among the new ones, and nothing said
+ * so. The change now waits for what is being stored, and takes it along.
+ */
+func TestSomethingLearnedDuringTheChangeDoesNotKeepTheOldModelsVector(t *testing.T) {
+	standIn := newEmbedStandIn(t)
+	root := t.TempDir()
+
+	cfg := config.Default()
+	cfg.OllamaURL = standIn.server.URL
+	cfg.EmbedModel = "first-model"
+
+	b := brainWith(t, root, cfg)
+
+	old := []float32{1, 0.5, 0.25}
+
+	var ids []int64
+
+	for _, text := range []string{"one", "two"} {
+		id, err := b.DB.AddFact("note", text, old)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		ids = append(ids, id)
+	}
+
+	// The first question (the correction's, to the old model) is held
+	// until the change of model is over, or has plainly stopped to wait.
+	asking := make(chan struct{})
+	changed := make(chan struct{})
+
+	var once sync.Once
+
+	standIn.mu.Lock()
+	standIn.before = func(n int) {
+		if n == 1 {
+			once.Do(func() {
+				close(asking)
+
+				select {
+				case <-changed:
+				case <-time.After(1500 * time.Millisecond):
+				}
+			})
+		}
+	}
+	standIn.mu.Unlock()
+
+	corrected := make(chan error, 1)
+
+	go func() {
+		_, err := b.CorrectFact(context.Background(), ids[0], "one, said better")
+		corrected <- err
+	}()
+
+	<-asking
+
+	reindexed := make(chan error, 1)
+
+	go func() {
+		_, err := b.ReEmbed(context.Background(), "another-model", nil)
+		close(changed)
+		reindexed <- err
+	}()
+
+	if err := <-corrected; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := <-reindexed; err != nil {
+		t.Fatal(err)
+	}
+
+	if found, err := b.DB.Search(old, 10, 0.99); err != nil || len(found) != 0 {
+		t.Errorf("%d facts in use carry a vector of the old model after the change: %v", len(found), err)
+	}
+
+	if found, err := b.DB.Search([]float32{-1, 0.5, 0.25}, 10, 0.99); err != nil || len(found) != 2 {
+		t.Errorf("%d of the 2 facts in use carry the new model's vector: %v", len(found), err)
 	}
 }

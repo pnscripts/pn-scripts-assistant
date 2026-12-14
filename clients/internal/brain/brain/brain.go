@@ -180,7 +180,13 @@ type Brain struct {
 
 	// modelsResident is whether both models are held in memory at once, which
 	// is what makes switching between them free rather than a reload.
-	mu             sync.Mutex
+	mu sync.Mutex
+
+	// remembering is held (shared) by whatever asks for a vector in order
+	// to store it in the memory, and (alone) by a change of the memory's
+	// model: see holdTheMemory in memoryembedder.go.
+	remembering sync.RWMutex
+
 	modelsResident bool
 
 	// tier is what this machine can run — modest, capable, generous — once
@@ -1258,7 +1264,9 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 			Owner:    cfg.Owner,
 			Name:     cfg.Name,
 		},
-		Curator: learning.Curator{DB: db, Embedder: ollama},
+		// The embedder of this moment and not the one of the start, and
+		// held still while the memory changes its model (memoryembedder.go).
+		Curator: learning.Curator{DB: db, Embedder: memoryOfNow{b}, Hold: b.holdTheMemory},
 	}
 
 	/*
@@ -2592,10 +2600,12 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 		warm := context.WithoutCancel(ctx)
 
 		go func() {
-			// The model that answers turns, which is the one the settings
-			// name only where somebody chose it: loading the settings' own
-			// beside the one that answers was memory and processor taken
-			// from the turn it was meant to help.
+			// The model that does the work of a turn on this computer,
+			// which is the one the settings name only where somebody chose
+			// it: loading the settings' own beside it was memory and
+			// processor taken from the turn it was meant to help. A turn
+			// the quick model for conversation answers, or a hosted
+			// service, is not helped by this and loads what it needs.
 			if err := b.ollama.WarmModel(warm, b.modelRoles().Work); err != nil {
 				b.Log.Debug("could not warm the chat model", "error", err)
 			}
@@ -3212,10 +3222,16 @@ func (b *Brain) ReEmbed(ctx context.Context, model string, note func(done, total
 			}
 		}
 
-		// Every vector and the name of the model that made them, together
-		// or not at all (1.6.0: one at a time, a failure half way left a
-		// memory made by two models).
-		err = b.DB.ReplaceEmbeddings(model, vectors)
+		/*
+		 * Every vector and the name of the model that made them, together
+		 * or not at all (1.6.0: one at a time, a failure half way left a
+		 * memory made by two models), and the model asked from here on
+		 * changed in the same held moment: whatever was being embedded
+		 * for the memory has been stored by now (and is found missing
+		 * from the list, so the list is read again), and nothing new is
+		 * embedded until the new model is the one asked.
+		 */
+		err = b.changeTheMemory(model, vectors)
 		if err == nil {
 			break
 		}
@@ -3226,20 +3242,6 @@ func (b *Brain) ReEmbed(ctx context.Context, model string, note func(done, total
 	}
 
 	count := len(vectors)
-
-	/*
-	 * Written down as well (1.6.0): before, only the next save of some other
-	 * setting wrote it, so a restart before one came back on the old model
-	 * with every memory embedded by the new one. The store names the model
-	 * too now, and is the one believed at the next start.
-	 */
-	b.mu.Lock()
-	b.ollama.EmbedName = model
-	b.mu.Unlock()
-
-	if _, err := b.ChangeConfigForThisRun(func(cfg *config.Config) { cfg.EmbedModel = model }); err != nil {
-		b.Log.Warn("memories re-indexed and in use, but the model could not be written down", "model", model, "error", err)
-	}
 
 	b.Log.Info("memories re-indexed", "model", model, "facts", count)
 
@@ -3620,7 +3622,9 @@ func (b *Brain) ReloadProviders() {
 	cfg := b.Cfg
 	b.mu.Unlock()
 
-	ollama := llm.NewOllama(cfg.OllamaURL, cfg.OllamaModel, cfg.EmbedModel)
+	// The memory's own model, whatever the settings have come to name
+	// (memoryembedder.go): only working every vector out again changes it.
+	ollama := llm.NewOllama(cfg.OllamaURL, cfg.OllamaModel, memoryModel(b.DB, cfg.EmbedModel, b.Log))
 
 	router := llm.NewRouter(b.Router.Mode(), cfg.DefaultProvider, providersFor(cfg, ollama)...)
 
