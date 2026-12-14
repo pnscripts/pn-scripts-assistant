@@ -55,6 +55,15 @@ type Decision struct {
 }
 
 /*
+ * WhyOnAnotherDrive is the ask when the same brain is at the same place on
+ * another drive while the drive it was on is out: the drive back under a
+ * new name, or a spare cloned from it. Decide cannot tell the two apart;
+ * the numbers of the storage can (paths: opened by itself only when they
+ * agree with what this computer knows of the brain, strongly).
+ */
+const WhyOnAnotherDrive = "the same brain on another drive, while the drive it was on is not plugged in"
+
+/*
  * Decide chooses the brain to open. The rules, in order:
  *
  *  1. The note names a brain that is there, is the brain the note says
@@ -137,7 +146,7 @@ func Decide(s Situation) Decision {
 		 * (review 3.1): asked, never opened by itself.
 		 */
 		if away && len(same) > 0 {
-			return Decision{Ask: sortedByChange(same), Why: "the same brain on another drive, while the drive it was on is not plugged in"}
+			return Decision{Ask: sortedByChange(same), Why: WhyOnAnotherDrive}
 		}
 
 		if d, ok := oneOf(same); ok {

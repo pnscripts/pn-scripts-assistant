@@ -415,6 +415,31 @@ func recoverRoot(note *finder.Pointer, trouble string) (Root, error) {
 		return Root{}, &AwayError{Path: d.Away}
 
 	case len(d.Ask) > 0:
+		/*
+		 * The same brain at the same place on another drive, the drive it
+		 * was on out: the drive back under a new name, or a spare cloned
+		 * from it. Where the storage's own numbers say which (this
+		 * computer's record of the brain, or its marker, strongly the
+		 * same storage), that one is opened; otherwise the person is asked
+		 * (owner 15.12.2026: found, never guessed).
+		 */
+		if d.Why == finder.WhyOnAnotherDrive && note != nil {
+			var ours []Root
+
+			for _, b := range d.Ask {
+				if r, err := read(b.Path); err == nil && sameStorageAsKnown(r) {
+					ours = append(ours, r)
+				}
+			}
+
+			if len(ours) == 1 {
+				ours[0].MovedFrom = note.Path
+				ours[0].Chosen = d.Why
+
+				return ours[0], nil
+			}
+		}
+
 		return Root{}, &AskError{Brains: d.Ask, Why: d.Why}
 	}
 

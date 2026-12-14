@@ -463,3 +463,35 @@ func markDevice(r Root, dev deviceid.ID) {
 
 	_ = finder.WriteFileAtomic(place, out, 0o644)
 }
+
+/*
+ * sameStorageAsKnown reports whether the brain at r is, by the storage's
+ * own numbers, on the storage this computer last opened that copy on (or,
+ * with no record, the one its marker names): strongly the same, and
+ * written at least as far as was seen. Weak or unknown numbers are not.
+ */
+func sameStorageAsKnown(r Root) bool {
+	id, err := store.IdentityOf(r.DatabasePath())
+	if err != nil || id.Copy == "" || r.ID == "" {
+		return false
+	}
+
+	dev := deviceOf(r.Path)
+
+	knownMu.Lock()
+	k, ok := readKnown()[r.ID+"/"+id.Copy]
+	knownMu.Unlock()
+
+	marked := r.Device
+	if ok {
+		if id.Generation < k.Generation {
+			return false
+		}
+
+		marked = k.Device
+	}
+
+	same, known := deviceid.Same(deviceid.Parse(marked), dev)
+
+	return same && known
+}
