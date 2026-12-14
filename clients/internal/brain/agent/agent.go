@@ -287,6 +287,30 @@ const (
  */
 var NotForAnotherProgram = []string{"decide_waiting"}
 
+/*
+ * OnlyInThePersonsWords are tools that run only in a turn whose own
+ * words ask for them: decide_waiting, which says yes to what is waiting.
+ *
+ * "The sentence that asks for it is the approval" was true of when the
+ * tool is offered and of nothing else. A model could name it in a turn
+ * where the person had said nothing of the kind (it had been offered
+ * earlier in the conversation, or it had only read of it), and the
+ * change that waited for a yes was made: a page or a file a model reads
+ * can tell it to do exactly that. Found on 14.12.2026 by the test of
+ * every tool. So it is refused as well as hidden, like everything else
+ * here: the person's last words must ask for it, by the same words it
+ * is offered on, or by its name.
+ */
+var OnlyInThePersonsWords = []string{"decide_waiting"}
+
+// askedInWords reports whether what the person said this turn asks for
+// the tool: its cues, or its name.
+func askedInWords(name, words string) bool {
+	text := strings.ToLower(words)
+
+	return mentions(text, housekeeping[name]) || mentions(text, []string{name, strings.ReplaceAll(name, "_", " ")})
+}
+
 // Deed is one call as Did hears of it.
 type Deed struct {
 	ConversationID int64
@@ -1180,6 +1204,16 @@ func (l *Loop) RunBrief(
 				messages = append(messages, toolResult(call,
 					"That is the owner's own decision to make, not this job's. "+
 						"Say what needs deciding and leave it to them."))
+
+				continue
+			}
+
+			// And what only the person's own words start, in a turn whose
+			// words do not: see OnlyInThePersonsWords.
+			if listed(OnlyInThePersonsWords, call.Name) && !askedInWords(call.Name, lastUserMessage(messages)) {
+				messages = append(messages, toolResult(call,
+					"Refused: the person did not ask for this in what they just said. "+
+						"What is waiting is decided by them: say what is waiting and leave it to them."))
 
 				continue
 			}

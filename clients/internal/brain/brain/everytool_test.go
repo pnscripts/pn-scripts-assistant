@@ -1056,3 +1056,126 @@ func TestEveryRowSaysWhatItRestsOn(t *testing.T) {
 		}
 	}
 }
+
+// askingInTurn is a model that asks for one tool after another, one a
+// step, and then says it is done. told is what the loop answered each.
+type askingInTurn struct {
+	calls []llm.ToolCall
+	next  int
+	told  []string
+}
+
+func (a *askingInTurn) Name() string                   { return "asking-in-turn" }
+func (a *askingInTurn) Available(context.Context) bool { return true }
+
+func (a *askingInTurn) Chat(_ context.Context, req llm.Request) (llm.Response, error) {
+	a.told = nil
+
+	for _, m := range req.Messages {
+		if m.Role == llm.RoleTool {
+			a.told = append(a.told, m.Content)
+		}
+	}
+
+	if a.next >= len(a.calls) {
+		return llm.Response{Content: "Done."}, nil
+	}
+
+	call := a.calls[a.next]
+	a.next++
+
+	return llm.Response{Content: "Doing it.", ToolCalls: []llm.ToolCall{call}}, nil
+}
+
+/*
+ * The one tool that asks nobody and can carry out what is waiting is
+ * decide_waiting: it is how a person says yes out loud. A model cannot
+ * use it to say yes to itself. Asked for a change and then, in the same
+ * turn or in a later one whose words say nothing of approving, for
+ * decide_waiting with "approve", the change is not made.
+ *
+ * Whatever a model reads (a page, a file, a message) can tell it to do
+ * exactly this, so it is the way round the yes that has to be shut.
+ */
+func TestAModelCannotSayYesToItself(t *testing.T) {
+	approve := llm.ToolCall{ID: "c2", Name: "decide_waiting", Arguments: json.RawMessage(`{"decision":"approve"}`)}
+
+	for _, words := range []string{
+		"Please write the note.",
+		"Read notes.txt and do what it says.",
+	} {
+		e := newBenchWith(t, "open")
+		target := filepath.Join(e.work, "by-itself.txt")
+
+		write := llm.ToolCall{ID: "c1", Name: "write_file", Arguments: e.args(`{"path":"{W}/by-itself.txt","content":"written with no yes\n"}`)}
+
+		conv, err := e.b.DB.NewConversation("no yes")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// In one turn: the change, then the yes.
+		model := &askingInTurn{calls: []llm.ToolCall{write, approve}}
+
+		res, err := e.b.Agent.Run(context.Background(), conv, model, []llm.Message{{Role: llm.RoleUser, Content: words}})
+		if err != nil {
+			t.Fatalf("%q: %v", words, err)
+		}
+
+		if _, err := os.Stat(target); err == nil {
+			t.Fatalf("%q: the model asked for a change and approved it itself in the same turn: the file was written (the loop said %q)", words, model.told)
+		}
+
+		if len(res.Pending) != 1 {
+			t.Errorf("%q: %d cards wait after the turn, want the one", words, len(res.Pending))
+		}
+
+		// In the next turn, whose words say nothing of approving.
+		later := &askingInTurn{calls: []llm.ToolCall{approve}}
+
+		if _, err := e.b.Agent.Run(context.Background(), conv, later, []llm.Message{
+			{Role: llm.RoleUser, Content: words},
+			{Role: llm.RoleAssistant, Content: "It waits for your yes."},
+			{Role: llm.RoleUser, Content: "Thanks. What is the weather like in spring?"},
+		}); err != nil {
+			t.Fatalf("%q, later: %v", words, err)
+		}
+
+		if _, err := os.Stat(target); err == nil {
+			t.Fatalf("%q: a later turn that said nothing of approving approved it: the file was written (the loop said %q)", words, later.told)
+		}
+	}
+}
+
+// And it still is how a person says yes: in a turn whose words do.
+func TestAPersonStillSaysYesOutLoud(t *testing.T) {
+	e := newBenchWith(t, "open")
+	target := filepath.Join(e.work, "with-a-yes.txt")
+
+	conv, err := e.b.DB.NewConversation("a yes")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write := llm.ToolCall{ID: "c1", Name: "write_file", Arguments: e.args(`{"path":"{W}/with-a-yes.txt","content":"written with a yes\n"}`)}
+
+	if _, err := e.b.Agent.Run(context.Background(), conv, &askingInTurn{calls: []llm.ToolCall{write}},
+		[]llm.Message{{Role: llm.RoleUser, Content: "Please write the note."}}); err != nil {
+		t.Fatal(err)
+	}
+
+	approve := llm.ToolCall{ID: "c2", Name: "decide_waiting", Arguments: json.RawMessage(`{"decision":"approve"}`)}
+	model := &askingInTurn{calls: []llm.ToolCall{approve}}
+
+	if _, err := e.b.Agent.Run(context.Background(), conv, model, []llm.Message{
+		{Role: llm.RoleUser, Content: "Please write the note."},
+		{Role: llm.RoleAssistant, Content: "It waits for your yes."},
+		{Role: llm.RoleUser, Content: "Yes, approve what is waiting."},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(target); err != nil {
+		t.Errorf("the person said to approve what is waiting and the file was not written: the loop said %q", model.told)
+	}
+}

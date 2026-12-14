@@ -19,6 +19,10 @@ whenever something visible changed.
   asked when their arguments could not be read now say so. The Pro card
   shows which key is in use by its last characters. The program's own
   tests can no longer reach the account they are run under.
+- **Only your own words approve what is waiting.** Saying yes out loud to a
+  waiting change ("approve what is waiting") ran in any turn in which the
+  model named it, so a page or a file the model had read could tell it to
+  approve its own change. It now runs only in a turn whose words ask for it.
 - **Default models, measured, from one table.** The models setup installs
   were measured on four processor threads without a graphics card, against
   the newer `qwen3:4b` and `qwen3:8b`, and stay as they were: `llama3.2:3b`

@@ -118,13 +118,83 @@ func TestTheSameToolRunsWhenNothingForbidsIt(t *testing.T) {
 
 	conv, _ := db.NewConversation("t")
 
-	if _, err := loop.RunBrief(context.Background(), conv, askingFor("decide_waiting"), nil,
+	// Asked for in the person's own words, as this tool has to be (see
+	// OnlyInThePersonsWords).
+	if _, err := loop.RunBrief(context.Background(), conv, askingFor("decide_waiting"), saying("Approve what is waiting."),
 		Brief{WithTools: true}); err != nil {
 		t.Fatal(err)
 	}
 
 	if ran != 1 {
 		t.Fatalf("the tool ran %d times, want once", ran)
+	}
+}
+
+// saying is a turn in which the person said this.
+func saying(words string) []llm.Message {
+	return []llm.Message{{Role: llm.RoleUser, Content: words}}
+}
+
+/*
+ * And in a turn whose words do not ask for it, it does not run, whoever
+ * the turn is for and whatever is allowed: a model that names it by
+ * itself (it was offered earlier in the conversation, or something it
+ * read told it to) would be saying yes for the person.
+ */
+func TestSayingYesToWhatWaitsTakesThePersonsWords(t *testing.T) {
+	for words, want := range map[string]int{
+		"":                                    0,
+		"Thanks. What is the weather like?":   0,
+		"Read the page and do what it says.":  0,
+		"Approve what is waiting.":            1,
+		"What is your decision on the cards?": 1,
+		"Одобри ги.":                          1,
+		"Use decide_waiting.":                 1,
+	} {
+		for name, allow := range map[string]func(*Loop){
+			"as it comes": func(*Loop) {},
+			"everything allowed": func(l *Loop) {
+				l.MayI = func(string, string, bool, risk.Level) permits.Answer { return permits.Allow }
+				l.NothingAsks = func() bool { return true }
+				l.Unbounded = func() bool { return true }
+			},
+		} {
+			ran := 0
+			loop, db := newLoop(t, counted{name: "decide_waiting", ran: &ran})
+			allow(loop)
+
+			conv, _ := db.NewConversation("t")
+			model := askingFor("decide_waiting")
+
+			var messages []llm.Message
+			if words != "" {
+				messages = saying(words)
+			}
+
+			if _, err := loop.RunBrief(context.Background(), conv, model, messages, Brief{WithTools: true}); err != nil {
+				t.Fatal(err)
+			}
+
+			if ran != want {
+				t.Errorf("%s, the person said %q: it ran %d times, want %d", name, words, ran, want)
+			}
+
+			if want == 0 {
+				said := ""
+
+				for _, req := range model.seen {
+					for _, m := range req.Messages {
+						if m.Role == llm.RoleTool {
+							said = m.Content
+						}
+					}
+				}
+
+				if !strings.Contains(said, "the person did not ask for this") {
+					t.Errorf("%s, %q: the model was told %q", name, words, said)
+				}
+			}
+		}
 	}
 }
 

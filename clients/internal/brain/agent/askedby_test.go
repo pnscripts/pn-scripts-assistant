@@ -267,7 +267,7 @@ func TestAnotherProgramCannotApproveWhatIsWaiting(t *testing.T) {
 	loop, db := newLoop(t, counted{name: "decide_waiting", ran: &ran})
 	conv, _ := db.NewConversation("t")
 
-	if _, err := loop.RunBrief(context.Background(), conv, askingFor("decide_waiting"), nil, Brief{WithTools: true}); err != nil || ran != 1 {
+	if _, err := loop.RunBrief(context.Background(), conv, askingFor("decide_waiting"), saying("Approve what is waiting."), Brief{WithTools: true}); err != nil || ran != 1 {
 		t.Errorf("from the desk: ran %d times (%v)", ran, err)
 	}
 
