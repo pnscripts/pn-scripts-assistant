@@ -24,6 +24,12 @@ import (
  */
 func (b *Brain) importSkills() bool {
 	if b.Root != "" {
+		// Not at a place the brain has left (moved, its drive out): the
+		// folders made there would be a ghost of it (found by the soak).
+		if _, err := os.Stat(b.Root); err != nil {
+			return false
+		}
+
 		_ = os.MkdirAll(filepath.Join(b.Root, MySkillsFolder), 0o755)
 	}
 

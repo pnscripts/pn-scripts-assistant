@@ -535,3 +535,26 @@ func TestWhatWasWrittenIsNotedOnThisComputer(t *testing.T) {
 		t.Error("a copy one generation behind is not known to be older")
 	}
 }
+
+/*
+ * Found by the soak: the brain was moved while the program ran, and the
+ * next import of skills made its folders again at the old place (and the
+ * session's last note went into them), leaving a ghost of the brain where
+ * it was. Nothing is written at a place the brain has left.
+ */
+func TestNothingIsMadeAgainWhereTheBrainWas(t *testing.T) {
+	b := testBrain(t)
+
+	old := b.Root
+	moved := old + "-moved"
+
+	if err := os.Rename(old, moved); err != nil {
+		t.Fatal(err)
+	}
+
+	b.importSkills()
+
+	if _, err := os.Stat(old); err == nil {
+		t.Error("the folder the brain left was made again")
+	}
+}
