@@ -175,7 +175,8 @@ const shown = (id) => !byId[id].hidden;
     await settle();
     const out = {};
     out.free = { state: byId['pro-state'].textContent, buy: shown('pro-buy-box'), ways: byId['pro-buy'].querySelectorAll('button').map((b) => b.textContent),
-        key: shown('pro-key-form'), manage: shown('pro-manage'), badge: shown('pro-badge'), away: shown('pro-away') };
+        key: shown('pro-key-form'), manage: shown('pro-manage'), badge: shown('pro-badge'), away: shown('pro-away'),
+        end: shown('pro-key-end'), endSays: byId['pro-key-end'].textContent };
 
     // Yearly opens the checkout through the server, in the window.
     byId['pro-buy'].querySelectorAll('button')[0].click();
@@ -195,7 +196,8 @@ const shown = (id) => !byId[id].hidden;
     fire(byId['pro-key-form'], 'submit');
     await settle();
     out.active = { state: byId['pro-state'].textContent, buy: shown('pro-buy-box'), key: shown('pro-key-form'), manage: shown('pro-manage'),
-        badge: shown('pro-badge'), said: byId['pro-said'].textContent, cleared: byId['pro-key'].value };
+        badge: shown('pro-badge'), said: byId['pro-said'].textContent, cleared: byId['pro-key'].value,
+        end: shown('pro-key-end'), endSays: byId['pro-key-end'].textContent };
 
     // Remove without the internet: asks, then offers to remove here anyway.
     byId['pro-remove'].click();
@@ -208,6 +210,7 @@ const shown = (id) => !byId[id].hidden;
     byId['pro-forget'].click();
     await settle();
     out.forgotten = byId['pro-said'].textContent;
+    out.forgottenEnd = { end: shown('pro-key-end'), endSays: byId['pro-key-end'].textContent };
 
     // Lifetime, offline and paused cards.
     view = Object.assign({}, base, { pro: true, state: 'active', lifetime: true, key_end: 'MNOP' });
@@ -218,10 +221,20 @@ const shown = (id) => !byId[id].hidden;
     out.offlineCard = byId['pro-state'].textContent;
     view = Object.assign({}, base, { pro: false, state: 'check', why: 'clock', key_end: 'MNOP' });
     await window.pnPro.load();
-    out.clock = { state: byId['pro-state'].textContent, manage: shown('pro-manage'), key: shown('pro-key-form'), buy: shown('pro-buy-box') };
+    out.clock = { state: byId['pro-state'].textContent, manage: shown('pro-manage'), key: shown('pro-key-form'), buy: shown('pro-buy-box'),
+        end: shown('pro-key-end'), endSays: byId['pro-key-end'].textContent };
+    // A key file that cannot be read and names no key: there is no end to show.
+    view = Object.assign({}, base, { pro: false, state: 'check', why: 'damaged' });
+    await window.pnPro.load();
+    out.damaged = { end: shown('pro-key-end'), endSays: byId['pro-key-end'].textContent, key: shown('pro-key-form') };
+    // The end of a key is drawn as text, whatever it holds.
+    view = Object.assign({}, base, { pro: true, state: 'active', expires: end, key_end: '<b>x' });
+    await window.pnPro.load();
+    out.markup = { end: shown('pro-key-end'), endSays: byId['pro-key-end'].textContent, kids: byId['pro-key-end'].children.length };
     view = Object.assign({}, base, { pro: false, state: 'ended', why: 'cancelled', key_end: 'MNOP' });
     await window.pnPro.load();
-    out.ended = { state: byId['pro-state'].textContent, key: shown('pro-key-form'), check: shown('pro-check') };
+    out.ended = { state: byId['pro-state'].textContent, key: shown('pro-key-form'), check: shown('pro-check'),
+        end: shown('pro-key-end'), endSays: byId['pro-key-end'].textContent };
 
     // A device elsewhere: the checkout in its own browser, no key field.
     inWindow = false;
@@ -230,7 +243,12 @@ const shown = (id) => !byId[id].hidden;
     const before = posted.length;
     byId['pro-buy'].querySelectorAll('button')[1].click();
     await settle();
-    out.away = { key: shown('pro-key-form'), note: shown('pro-away'), posted: posted.length - before, opened };
+    out.away = { key: shown('pro-key-form'), note: shown('pro-away'), posted: posted.length - before, opened,
+        end: shown('pro-key-end'), endSays: byId['pro-key-end'].textContent };
+    // And the same device where Pro is active: it is told which key, as the window is.
+    view = Object.assign({}, base, { pro: true, state: 'active', expires: end, key_end: 'MNOP', here: false });
+    await window.pnPro.load();
+    out.awayActive = { end: shown('pro-key-end'), endSays: byId['pro-key-end'].textContent, manage: shown('pro-manage') };
     out.posted = posted;
     console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
@@ -257,10 +275,17 @@ const shown = (id) => !byId[id].hidden;
 		Forget, Check, Note           bool
 		Ways, Opened                  []string
 		Posted                        int
+
+		// The line that says which key this is, by its end.
+		End     bool
+		EndSays string
+		Kids    int
 	}
 
 	var out struct {
 		Free, Active, Offline, Clock, Ended, Away state
+
+		ForgottenEnd, Damaged, Markup, AwayActive state
 		Said, Used, Forgotten, Lifetime           string
 		OfflineCard                               string
 		Asks                                      bool
@@ -294,6 +319,27 @@ const shown = (id) => !byId[id].hidden;
 	expect("a refund", out.Ended.State == words["pro.ended.cancelled"] && out.Ended.Key && !out.Ended.Check, out.Ended)
 	expect("a device elsewhere", !out.Away.Key && out.Away.Note && out.Away.Posted == 0 &&
 		len(out.Away.Opened) == 1 && out.Away.Opened[0] == pro.CheckoutLink(pro.Monthly), out.Away)
+
+	/*
+	 * Which key this is, by its end and never the key (the head of pro.js
+	 * always said so and nothing drew it): where a key is in force or
+	 * needs a check, and nowhere else.
+	 */
+	const endOfKey = "Ключ, завършващ на MNOP"
+
+	if words["pro.keyEnd"] != "Ключ, завършващ на {end}" {
+		t.Errorf("the Bulgarian for the end of a key is %q", words["pro.keyEnd"])
+	}
+
+	expect("a free card names no key", !out.Free.End && out.Free.EndSays == "", out.Free)
+	expect("an active card names its key by its end", out.Active.End && out.Active.EndSays == endOfKey, out.Active)
+	expect("a key that needs a check is named by its end", out.Clock.End && out.Clock.EndSays == endOfKey, out.Clock)
+	expect("a key that ended is named by its end", out.Ended.End && out.Ended.EndSays == endOfKey, out.Ended)
+	expect("a removed key is named no more", !out.ForgottenEnd.End && out.ForgottenEnd.EndSays == "", out.ForgottenEnd)
+	expect("a key file that names no key shows no end", !out.Damaged.End && out.Damaged.EndSays == "" && out.Damaged.Key, out.Damaged)
+	expect("the end of a key is text", out.Markup.End && out.Markup.EndSays == "Ключ, завършващ на <b>x" && out.Markup.Kids == 0, out.Markup)
+	expect("a device elsewhere with no key names none", !out.Away.End && out.Away.EndSays == "", out.Away)
+	expect("a device elsewhere is told which key is active", out.AwayActive.End && out.AwayActive.EndSays == endOfKey && !out.AwayActive.Manage, out.AwayActive)
 
 	posted := strings.Join(out.Posted, "\n")
 

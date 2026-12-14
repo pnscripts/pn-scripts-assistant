@@ -72,6 +72,13 @@
         el('pro-state').textContent = stateLine(v) + (v.test ? ' ' + T('pro.s.test') : '');
         el('pro-state').classList.toggle('is-on', !!v.pro);
 
+        // Which key this is, by its end: where one is in force or needs a
+        // check. Never the key, which the server does not send.
+        const end = hasKey && v.key_end ? T('pro.keyEnd', { end: v.key_end }) : '';
+
+        el('pro-key-end').textContent = end;
+        el('pro-key-end').hidden = !end;
+
         // Buying: whenever Pro is not active here.
         el('pro-buy-box').hidden = !!v.pro;
         el('pro-buy').replaceChildren(...(v.buy || []).map((b) => {

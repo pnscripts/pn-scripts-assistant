@@ -732,6 +732,7 @@
         'pro.s.offline': ['Pro is active. The last check did not get through; Pro keeps working without the internet until {date}.', 'Pro е активен. Последната проверка не стигна до Freemius; Pro работи без интернет до {date}.'],
         'pro.s.elsewhere': ['This licence was activated on another computer. Type the key to activate it here.', 'Този лиценз е активиран на друг компютър. Въведете ключа, за да го активирате тук.'],
         'pro.s.test': ['(test licence)', '(тестов лиценз)'],
+        'pro.keyEnd': ['Key ending in {end}', 'Ключ, завършващ на {end}'],
         'pro.why.stale': ['Pro is paused: the licence has not been checked for two weeks. Connect to the internet and press Check now.', 'Pro е на пауза: лицензът не е проверяван от две седмици. Свържете се с интернет и натиснете „Провери сега“.'],
         'pro.why.clock': ['Pro is paused: the clock of this computer looks wrong. Set the date and time right, then press Check now.', 'Pro е на пауза: часовникът на компютъра изглежда сгрешен. Поправете датата и часа и натиснете „Провери сега“.'],
         'pro.why.expired': ['Pro is paused: the subscription has ended. If it was renewed, press Check now.', 'Pro е на пауза: абонаментът е изтекъл. Ако е подновен, натиснете „Провери сега“.'],
