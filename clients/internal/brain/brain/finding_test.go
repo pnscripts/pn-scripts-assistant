@@ -457,6 +457,55 @@ func TestWhileRunningAnOlderCopyAtThePlaceIsNotOpened(t *testing.T) {
 	if asks != 1 {
 		t.Errorf("the person was told %d times, want once", asks)
 	}
+
+	/*
+	 * Review 6.4: the brain's own drive comes back and is opened; another
+	 * day the older copy is there again. Told again: what was told once
+	 * is not told for ever.
+	 */
+	// The brain's own file was written as far as noted (generation 9).
+	if _, err := b.DB.SQL().Exec(`INSERT INTO brain_identity (name, value) VALUES ('generation', '9')
+		ON CONFLICT(name) DO UPDATE SET value = '9'`); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.DB.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Rename(file+".left", file); err != nil {
+		t.Fatal(err)
+	}
+
+	b.lookAtTheDrive()
+
+	if gone, _ := b.DriveGone(); gone {
+		t.Fatal("the brain's own file back is not opened")
+	}
+
+	os.Rename(file, file+".left")
+	os.Remove(place)
+	b.lookAtTheDrive()
+	os.WriteFile(file, older, 0o600)
+	os.WriteFile(place, []byte(`{"id":"this-brain"}`), 0o600)
+
+	if err := paths.RecordKnown("this-brain", store.Identity{Copy: id.Copy, Generation: 9}, deviceid.ID{}, b.Root); err != nil {
+		t.Fatal(err)
+	}
+
+	b.lookAtTheDrive()
+
+	asks = 0
+
+	for _, n := range b.Notices() {
+		if n.What == "ask" {
+			asks++
+		}
+	}
+
+	if asks != 2 {
+		t.Errorf("held back a second time, the person was told %d times in all, want 2", asks)
+	}
 }
 
 // While running, each generation seen written onto the drive is noted on

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"pn-scripts-assistant/internal/account"
@@ -290,4 +291,18 @@ func WithFileLock(path string, fn func() error) error {
 	defer unlockFile(lock)
 
 	return fn()
+}
+
+// Untell forgets every line told whose key starts with prefix, so it is
+// told again the next time (a drive held back, accepted, held back again).
+func (ix *Index) Untell(prefix string) {
+	kept := ix.Told[:0]
+
+	for _, t := range ix.Told {
+		if !strings.HasPrefix(t.What, prefix) {
+			kept = append(kept, t)
+		}
+	}
+
+	ix.Told = kept
 }

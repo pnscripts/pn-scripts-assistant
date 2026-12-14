@@ -222,6 +222,10 @@ func (b *Brain) lookAtTheDrive() {
 
 		b.Log.Info("the drive is back", "root", b.Root)
 
+		// Held back before and opened now: told again if it is held back
+		// another time (review 6.4).
+		_ = finder.UpdateIndex(func(ix *finder.Index) { ix.Untell("ask\x00" + b.Root + "\x00") })
+
 		// What was said while it was away is in the journal on this
 		// computer: written into the brain now, once.
 		b.replayAndSettle()
