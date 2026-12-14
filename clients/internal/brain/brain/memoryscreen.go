@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"strings"
 	"time"
@@ -339,12 +340,12 @@ func factLine(r MemoryRow, lang string) string {
  * folder itself.
  */
 func DocumentsFolder() string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil || home == "" {
 		return os.TempDir()
 	}
 
-	config := os.Getenv("XDG_CONFIG_HOME")
+	config := account.Env("XDG_CONFIG_HOME")
 	if config == "" {
 		config = filepath.Join(home, ".config")
 	}

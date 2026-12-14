@@ -2,12 +2,12 @@ package bootstrap
 
 import (
 	"fmt"
-	"os"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 )
 
 func homeDir() string {
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	return home
 }

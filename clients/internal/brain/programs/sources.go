@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"sort"
 	"strings"
 	"time"
@@ -58,9 +59,9 @@ type Scanner struct {
 
 // FromEnvironment is the Scanner for this computer and this user.
 func FromEnvironment() Scanner {
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
-	dataHome := os.Getenv("XDG_DATA_HOME")
+	dataHome := account.Env("XDG_DATA_HOME")
 	if dataHome == "" && home != "" {
 		dataHome = filepath.Join(home, ".local", "share")
 	}

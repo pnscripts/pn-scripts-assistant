@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"regexp"
 	"sort"
 	"strconv"
@@ -66,7 +67,7 @@ func DefaultSkillFolders() []string {
 		return nil
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil || home == "" {
 		return nil
 	}
@@ -419,7 +420,7 @@ func sourceFor(root, dir string) string {
 	}
 
 	// Written the way people say it, so the header names no account.
-	if home, err := os.UserHomeDir(); err == nil && home != "" && inside(dir, home) {
+	if home, err := account.Home(); err == nil && home != "" && inside(dir, home) {
 		if rel, err := filepath.Rel(home, dir); err == nil {
 			return "~" + string(filepath.Separator) + rel
 		}

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"time"
 )
@@ -56,7 +57,7 @@ func Env(name string) string {
  * brain can be moved to a drive and carried away, and these stay.
  */
 func MachineFolder() string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return filepath.Join(os.TempDir(), Name)
 	}
@@ -91,7 +92,7 @@ func HomeRootHere() string {
 // LegacyHomeRoot is where that was before the rename, and where a brain made
 // then still is.
 func LegacyHomeRoot() string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return ""
 	}
@@ -142,7 +143,7 @@ func SearchPaths() []string {
 
 	// The home folder under the current name, then under the old one — where
 	// every brain made on this machine before the rename still lives.
-	if _, err := os.UserHomeDir(); err == nil {
+	if _, err := account.Home(); err == nil {
 		out = append(out, HomeRoot(), LegacyHomeRoot())
 	}
 
@@ -170,7 +171,22 @@ func SearchPaths() []string {
  * machine's own /media and passes or fails for reasons that have nothing to do
  * with what it is checking.
  */
-var mounts = removableMounts
+var mounts = drivesHere
+
+/*
+ * drivesHere is removableMounts, except in a test, which is shown none.
+ *
+ * A test that looks for a brain without saying where would otherwise find
+ * the real one on a drive plugged into the computer it runs on, and go on
+ * to open it and to write down that it is there.
+ */
+func drivesHere() []string {
+	if _, test := account.InATest(); test {
+		return nil
+	}
+
+	return removableMounts()
+}
 
 /*
  * removableMounts is where each system shows a drive that was plugged in.
@@ -428,7 +444,7 @@ func FindOrCreate() (Root, error) {
 		return Root{}, &AwayError{Path: away}
 	}
 
-	if _, err := os.UserHomeDir(); err != nil {
+	if _, err := account.Home(); err != nil {
 		return Root{}, err
 	}
 
@@ -455,7 +471,7 @@ func (e *AwayError) Error() string {
 
 // pointerFile records the last root that was actually used on this machine.
 func pointerFile() (string, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := account.ConfigDir()
 	if err != nil {
 		return "", err
 	}
@@ -466,7 +482,7 @@ func pointerFile() (string, error) {
 // legacyPointerFile is where that was written before the rename. Still read,
 // because it is the only record of which drive somebody's brain is on.
 func legacyPointerFile() (string, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := account.ConfigDir()
 	if err != nil {
 		return "", err
 	}

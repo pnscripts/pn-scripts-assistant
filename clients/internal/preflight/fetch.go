@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"time"
 
@@ -686,7 +687,7 @@ func ClearHalfFinished() (removed int, freed int64) {
 		}
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return removed, freed
 	}

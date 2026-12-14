@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/places"
@@ -108,7 +109,7 @@ func placesToLearnFrom(root string) []map[string]any {
 		})
 	}
 
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
+	if home, err := account.Home(); err == nil && home != "" {
 		out = append(out, map[string]any{
 			"mount_point": home,
 			"home":        true,

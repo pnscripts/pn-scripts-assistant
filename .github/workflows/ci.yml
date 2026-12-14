@@ -97,11 +97,23 @@ jobs:
       # server's tests took 560 of the 600 seconds here at 1.2.0 and the next
       # eight took the run over, red with no fault in it. The limit still
       # stops a test that hangs.
+      # What the account the tests run under holds, written down before them
+      # and compared after: the tests must leave it as it was. On 08.12.2026
+      # a test run overwrote the file in which the owner's computer remembers
+      # where his brain is (see clients/internal/account, which now moves
+      # every test binary away; this is the same promise checked from outside).
+      - name: Write down the account before the tests
+        run: bash scripts/account-untouched.sh before "$RUNNER_TEMP/account-before.txt"
+
       - name: Tests, with the race detector
         working-directory: clients
         env:
           CGO_ENABLED: '1'
         run: go test -race -timeout 20m ./... -p 2
+
+      - name: The tests left the account as it was
+        if: always()
+        run: bash scripts/account-untouched.sh after "$RUNNER_TEMP/account-before.txt"
 
   # It builds for every system it claims to build for.
   #
@@ -433,9 +445,25 @@ jobs:
           }
           Write-Output "WebView2 runtime: $pv"
 
+      # The same check as on Linux (job "Tests"): what the runner's own
+      # settings and data folders hold before the tests of this job, compared
+      # after the last of them, before the program itself is installed and
+      # run below (which writes there, as it should).
+      - name: Write down the account before the tests
+        shell: bash
+        run: bash scripts/account-untouched.sh before "$RUNNER_TEMP/account-before.txt"
+
       - name: Test the window package
         working-directory: clients
         run: go test ./internal/brain/window/
+
+      # Package account moves every test binary away from the account: its
+      # own tests run here too, where the folders are named by APPDATA and
+      # LOCALAPPDATA and not by HOME, and the guard that a test binary doing
+      # what the program does leaves the account as it was.
+      - name: A test binary stays out of the account on Windows
+        working-directory: clients
+        run: go test -count=1 -v ./internal/account/ ./internal/staysaway/ ./internal/brain/paths/ ./internal/brain/storage/
 
       # A sign-in address goes to the person's browser through the opener the
       # program uses (rundll32's URL handler; "cmd /c start" would cut it at
@@ -489,6 +517,13 @@ jobs:
           )) {
             if (-not (Select-String -Path $proof[0] -Pattern $proof[1] -SimpleMatch -Quiet)) { Write-Output "the proof was skipped: $($proof[1])"; exit 1 }
           }
+
+      # The last of this job's tests is above. From here on the program
+      # itself is installed and run, and writes where it should.
+      - name: The tests left the account as it was
+        if: always()
+        shell: bash
+        run: bash scripts/account-untouched.sh after "$RUNNER_TEMP/account-before.txt"
 
       # So the build makes the installer too, which the steps after the window
       # install, run and remove.

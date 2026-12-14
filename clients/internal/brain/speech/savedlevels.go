@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strconv"
 	"strings"
 	"time"
@@ -191,10 +192,10 @@ func unescapeStateKey(s string) string {
 
 // wireplumberState is where WirePlumber keeps the levels it restores.
 func wireplumberState() string {
-	base := os.Getenv("XDG_STATE_HOME")
+	base := account.Env("XDG_STATE_HOME")
 
 	if base == "" {
-		home, err := os.UserHomeDir()
+		home, err := account.Home()
 		if err != nil {
 			return ""
 		}
@@ -254,7 +255,7 @@ func PutBackAnythingLeftDown() []string {
 	// The note the old way kept, which described levels it could not finish
 	// putting back and was wrong as often as it was right. What it was for is
 	// done below, from what WirePlumber actually saved.
-	if home, err := os.UserHomeDir(); err == nil {
+	if home, err := account.Home(); err == nil {
 		os.Remove(filepath.Join(home, ".pn-brain", "turned-down.json"))
 
 		// And the folder it was kept in, which held nothing else that is still

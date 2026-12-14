@@ -84,7 +84,7 @@ import "C"
 import (
 	"encoding/hex"
 	"errors"
-	"os"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"sync"
 	"time"
@@ -102,7 +102,7 @@ type secretService struct{}
 var loadSecret = sync.OnceValue(func() bool { return C.pn_load() != 0 })
 
 func platformKeyring() (Keyring, bool) {
-	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" && os.Getenv("XDG_RUNTIME_DIR") == "" {
+	if account.Env("DBUS_SESSION_BUS_ADDRESS") == "" && account.Env("XDG_RUNTIME_DIR") == "" {
 		return nil, false
 	}
 

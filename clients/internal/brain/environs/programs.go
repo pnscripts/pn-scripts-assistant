@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"regexp"
 	"strings"
 	"sync"
@@ -249,7 +250,7 @@ func versionOf(ctx context.Context, path string, args []string) string {
 }
 
 func homeDir() string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return ""
 	}

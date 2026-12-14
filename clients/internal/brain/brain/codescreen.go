@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"sort"
 	"strconv"
 	"strings"
@@ -207,7 +208,7 @@ func (b *Brain) CodeScreenNow(ctx context.Context) CodeScreen {
 		}
 	}
 
-	if home, err := os.UserHomeDir(); err == nil {
+	if home, err := account.Home(); err == nil {
 		if real, err := filepath.EvalSymlinks(home); err == nil {
 			home = real
 		}

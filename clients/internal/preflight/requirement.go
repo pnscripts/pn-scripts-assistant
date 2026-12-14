@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 )
 
@@ -208,7 +209,7 @@ func ollamaModelDir() string {
 		return set
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return "~/.ollama/models"
 	}

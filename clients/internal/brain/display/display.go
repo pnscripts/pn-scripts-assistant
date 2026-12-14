@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/sandbox"
 	"strings"
 	"sync"
@@ -225,7 +226,7 @@ func (v *Virtual) Stop() {
 // base is the environment the display's own programs run with: nothing of
 // this program's, and a runtime folder of their own.
 func base(runtime string) []string {
-	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"),
+	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + account.Env("HOME"),
 		"LANG=C.UTF-8", "XDG_RUNTIME_DIR=" + runtime}
 }
 

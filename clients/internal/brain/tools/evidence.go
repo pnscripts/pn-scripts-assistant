@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"regexp"
 	"strconv"
 	"strings"
@@ -157,7 +158,7 @@ func (RunCommand) Touches(raw json.RawMessage) ([]string, []string) {
 
 	var writes []string
 
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	for i, arg := range a.Argv {
 		if i == 0 {

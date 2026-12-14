@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"regexp"
 	"sort"
 	"strconv"
@@ -94,7 +95,7 @@ func FindAll() []Engine {
 		}
 	}
 
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	for _, dir := range places {
 		if strings.HasPrefix(dir, "~/") {

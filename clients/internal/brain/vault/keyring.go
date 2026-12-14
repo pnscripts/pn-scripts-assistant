@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"sync"
 )
@@ -42,6 +43,13 @@ func System() Keyring {
 		return file
 	}
 
+	// A test never reaches the keyring of the account it runs under: a
+	// key written there stays after the test, and the folder it would
+	// otherwise use is a scratch one.
+	if _, test := account.InATest(); test {
+		return file
+	}
+
 	if system, ok := platformKeyring(); ok {
 		return &chain{first: system, then: file}
 	}
@@ -50,7 +58,7 @@ func System() Keyring {
 }
 
 func keyFolder() string {
-	dir, err := os.UserConfigDir()
+	dir, err := account.ConfigDir()
 	if err != nil {
 		dir = os.TempDir()
 	}

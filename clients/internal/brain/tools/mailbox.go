@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/scam"
 	"regexp"
 
@@ -204,7 +205,7 @@ func (m ReadMailbox) Execute(ctx context.Context, raw json.RawMessage) (string, 
 func (m ReadMailbox) profiles() []string {
 	home := m.Home
 	if home == "" {
-		home, _ = os.UserHomeDir()
+		home, _ = account.Home()
 	}
 
 	var out []string

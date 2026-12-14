@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strconv"
 	"strings"
 	"syscall"
@@ -21,7 +22,7 @@ func windowsHere(s *Scanner) {
 	s.Windows = true
 	s.Registry = readRegistry
 
-	if d := os.Getenv("APPDATA"); d != "" {
+	if d := account.Env("APPDATA"); d != "" {
 		s.StartMenus = append(s.StartMenus, filepath.Join(d, "Microsoft", "Windows", "Start Menu", "Programs"))
 	}
 
@@ -29,7 +30,7 @@ func windowsHere(s *Scanner) {
 		s.StartMenus = append(s.StartMenus, filepath.Join(d, "Microsoft", "Windows", "Start Menu", "Programs"))
 	}
 
-	s.LocalAppData = os.Getenv("LOCALAPPDATA")
+	s.LocalAppData = account.Env("LOCALAPPDATA")
 }
 
 // noWindow: PowerShell is a console program; started from the window

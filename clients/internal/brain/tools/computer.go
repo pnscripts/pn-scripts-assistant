@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strconv"
 	"strings"
 	"time"
@@ -265,7 +266,7 @@ func givenByPlace(name string) bool {
 // file's name first ("files", "demo notes" for demo-notes.desktop), then by
 // the name the menu shows ("Demo Notes").
 func desktopEntryFor(name string) (string, bool) {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return "", false
 	}

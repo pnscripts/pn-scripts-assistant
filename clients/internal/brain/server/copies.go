@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"time"
 
@@ -122,7 +123,7 @@ func placesForACopy(root string) []map[string]any {
  * drive being lost, which are the things it is for.
  */
 func homeAsAPlace(drives []storage.Drive) []map[string]any {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil || home == "" {
 		return nil
 	}

@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"pn-scripts-assistant/internal/account"
 	"strconv"
 	"strings"
 	"time"
@@ -106,7 +107,7 @@ func Page(ctx context.Context, url string) (string, error) {
 		"HOME=" + os.TempDir(),
 		"DISPLAY=" + os.Getenv("DISPLAY"),
 		"WAYLAND_DISPLAY=" + os.Getenv("WAYLAND_DISPLAY"),
-		"XDG_RUNTIME_DIR=" + os.Getenv("XDG_RUNTIME_DIR"),
+		"XDG_RUNTIME_DIR=" + account.Env("XDG_RUNTIME_DIR"),
 		"XAUTHORITY=" + os.Getenv("XAUTHORITY"),
 	}
 

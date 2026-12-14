@@ -31,11 +31,17 @@ const MinimumUsableBytes = 5 << 30 // 5GB
 // written to, and mounting it needs root — so it is left out rather than
 // offered as something that will fail.
 func Drives(currentRoot string) ([]Drive, error) {
-	mounts, err := mountPoints()
+	mounts, err := mountsToOffer()
 	if err != nil {
 		return nil, err
 	}
 
+	return drivesAmong(mounts, currentRoot, canWrite), nil
+}
+
+// drivesAmong is Drives over the mounts it is given, asking writable
+// whether each can be written.
+func drivesAmong(mounts []mount, currentRoot string, writable func(dir string) bool) []Drive {
 	currentDevice := deviceOf(currentRoot)
 
 	// One entry per filesystem, not per mount point. Bind mounts and snap
@@ -57,7 +63,7 @@ func Drives(currentRoot string) ([]Drive, error) {
 			FreeBytes:  free,
 			Removable:  isRemovable(m.Path),
 			Current:    deviceOf(m.Path) == currentDevice && currentDevice != "",
-			Writable:   canWrite(m.Path),
+			Writable:   writable(m.Path),
 		}
 
 		if d.TotalBytes < MinimumUsableBytes {
@@ -94,7 +100,7 @@ func Drives(currentRoot string) ([]Drive, error) {
 		return out[i].FreeBytes > out[j].FreeBytes
 	})
 
-	return out, nil
+	return out
 }
 
 // mount is one filesystem the system has mounted.

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/storage"
@@ -50,8 +50,12 @@ func (ListDrives) SummarizeIn(_ json.RawMessage, lang string) string {
 	return Say(lang, "List the drives on this machine", "Списък на дисковете на този компютър")
 }
 
+// drivesHere lists the drives; a variable so a test can describe a
+// computer other than the one it runs on.
+var drivesHere = storage.Drives
+
 func (t ListDrives) Execute(_ context.Context, _ json.RawMessage) (string, error) {
-	found, err := storage.Drives(t.Root)
+	found, err := drivesHere(t.Root)
 	if err != nil {
 		return "", fmt.Errorf("could not read the drives: %w", err)
 	}
@@ -104,7 +108,7 @@ func (t ListDrives) Execute(_ context.Context, _ json.RawMessage) (string, error
 	 * And the home folder, because it is where somebody's own work usually is
 	 * and it is not a drive, so nothing above would have mentioned it.
 	 */
-	if home, err := os.UserHomeDir(); err == nil {
+	if home, err := account.Home(); err == nil {
 		fmt.Fprintf(&b, "%s: the home folder\n", home)
 	}
 

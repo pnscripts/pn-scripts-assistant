@@ -26,6 +26,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"regexp"
 	"sort"
 	"strconv"
@@ -284,7 +285,7 @@ func existing(dirs []string) []string {
  * has pointed them elsewhere. No display, no bus, no SSH agent, no keys.
  */
 func Clean(extra ...string) []string {
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	path := os.Getenv("PATH")
 	if path == "" {
@@ -376,7 +377,7 @@ func orElse(v, fallback string) string {
  * caches. Not the home folder itself, not another project, not the brain.
  */
 func ForWork(project ...string) []string {
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	dirs := append([]string{}, project...)
 	dirs = append(dirs, os.TempDir(), "/dev", "/var/tmp")
@@ -396,7 +397,7 @@ func ForWork(project ...string) []string {
 		}
 	}
 
-	if d := os.Getenv("XDG_CACHE_HOME"); d != "" {
+	if d := account.Env("XDG_CACHE_HOME"); d != "" {
 		dirs = append(dirs, d)
 	}
 

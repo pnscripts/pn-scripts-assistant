@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"strconv"
 	"strings"
@@ -61,7 +62,7 @@ func ReadMachine(brainRoot string) Machine {
 	m.RAM, m.RAMFree = memory()
 	m.GPU = gpus()
 
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	for _, d := range []struct{ what, path string }{
 		{"home and local models", filepath.Join(home, ".ollama")},

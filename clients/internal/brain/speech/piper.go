@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/exe"
 	"pn-scripts-assistant/internal/brain/pace"
 	"pn-scripts-assistant/internal/preflight"
@@ -75,7 +76,7 @@ func FindPiper() *Piper {
 	defer piperMu.Unlock()
 
 	piperOnce.Do(func() {
-		home, err := os.UserHomeDir()
+		home, err := account.Home()
 		if err != nil {
 			home = ""
 		}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"sort"
 	"strings"
 	"time"
@@ -80,7 +81,7 @@ func refused(dir string, own []string) string {
 		}
 	}
 
-	if home, err := os.UserHomeDir(); err == nil {
+	if home, err := account.Home(); err == nil {
 		home = real(home)
 
 		if clean == home {

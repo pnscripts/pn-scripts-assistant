@@ -2,9 +2,9 @@ package programs
 
 import (
 	"context"
-	"os"
 	pathpkg "path"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"sort"
 	"strings"
@@ -370,9 +370,9 @@ func snapOfPath(path string) string {
 var flatpakHomes = func() []string {
 	homes := []string{"/var/lib/flatpak"}
 
-	if data := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(data) {
+	if data := account.Env("XDG_DATA_HOME"); filepath.IsAbs(data) {
 		homes = append(homes, filepath.Join(data, "flatpak"))
-	} else if home, err := os.UserHomeDir(); err == nil && home != "" {
+	} else if home, err := account.Home(); err == nil && home != "" {
 		homes = append(homes, filepath.Join(home, ".local", "share", "flatpak"))
 	}
 

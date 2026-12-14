@@ -8,6 +8,7 @@ package brain
 
 import (
 	"encoding/json"
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/redact"
 
 	"context"
@@ -2188,7 +2189,7 @@ func (b *Brain) worldRead() bool { return b.World().Ready() }
 func (b *Brain) whereThingsAre() string {
 	var lines []string
 
-	if home, err := os.UserHomeDir(); err == nil {
+	if home, err := account.Home(); err == nil {
 		lines = append(lines, "Home folder: "+home)
 	}
 

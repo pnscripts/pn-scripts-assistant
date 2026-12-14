@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/askclaude"
@@ -156,7 +157,7 @@ func (t AskClaude) home() string {
 		return t.Home
 	}
 
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	return home
 }

@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 )
 
 /*
@@ -26,7 +27,7 @@ import (
  * properly installed copy still wins.
  */
 func alsoLook() []string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return nil
 	}

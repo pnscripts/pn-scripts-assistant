@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/places"
 	"pn-scripts-assistant/internal/brain/storage"
@@ -172,7 +173,7 @@ func (b *Brain) somewhereToStart() []tools.Candidate {
 	 * dotfiles and a Trash, and offering somebody their own .cache is not an
 	 * offer anybody wants.
 	 */
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
+	if home, err := account.Home(); err == nil && home != "" {
 		for _, kind := range []struct{ dir, name string }{
 			{"Documents", "your documents"},
 			{"Desktop", "your desktop"},

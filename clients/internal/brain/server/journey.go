@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/copies"
@@ -204,7 +205,7 @@ func (s *Server) handleWhereItCouldLive(w http.ResponseWriter, r *http.Request) 
 	 * user cannot write to. A move offered nowhere at all, on a machine with
 	 * room to spare in the owner's own folder.
 	 */
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
+	if home, err := account.Home(); err == nil && home != "" {
 		var on storage.Drive
 
 		for _, d := range drives {

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"time"
 
@@ -97,7 +98,7 @@ func modelsFolder() string {
 		return dir
 	}
 
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	for _, dir := range []string{filepath.Join(home, ".ollama", "models"), "/usr/share/ollama/.ollama/models", home} {
 		if _, err := os.Stat(dir); err == nil {
@@ -198,7 +199,7 @@ func (b *Brain) provideRecipeWanting(recipe, want, forWhom string, w io.Writer) 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	free, err := storage.FreeOn(home)
 	if err != nil {

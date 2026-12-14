@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"strings"
 	"sync"
@@ -31,7 +32,7 @@ import (
 
 // localBin is where a program installed for one person goes.
 func localBin() string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return "/tmp"
 	}
@@ -40,7 +41,7 @@ func localBin() string {
 }
 
 func localShare(name string) string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return filepath.Join("/tmp", name)
 	}
@@ -116,7 +117,7 @@ func installOllama(w io.Writer) error {
 
 	fmt.Fprintln(w, "Unpacking.")
 
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return err
 	}
@@ -364,7 +365,7 @@ var userService = func(args ...string) ([]byte, error) {
 }
 
 func ollamaUnit() string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return ""
 	}
@@ -639,7 +640,7 @@ func hasCurrentVoices(dir string) bool {
  * directory.
  */
 func installWhisper(w io.Writer) error {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return err
 	}

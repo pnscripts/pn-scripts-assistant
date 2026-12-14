@@ -477,6 +477,7 @@ import "C"
 import (
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/paths"
 	"runtime"
 	"unsafe"
@@ -566,7 +567,7 @@ func iconPath() string {
 		}
 	}
 
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	return findIcon(os.Getenv("APPDIR"), exe, home, func(path string) bool {
 		info, err := os.Stat(path)

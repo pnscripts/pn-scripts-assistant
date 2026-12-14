@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/llm"
@@ -178,7 +179,7 @@ func (Validator) IsMachineVerifiable(source string) bool {
 
 // homeDir is separated so the Validator stays testable without a real home.
 func homeDir() string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return ""
 	}

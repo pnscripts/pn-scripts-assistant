@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"regexp"
 	"sort"
 	"strconv"
@@ -452,7 +453,7 @@ func InstallModel(ctx context.Context, baseURL string, p ModelPlan, progress fun
 		note = func(store.Evidence) {}
 	}
 
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 	where := filepath.Join(home, ".ollama")
 
 	if env := os.Getenv("OLLAMA_MODELS"); env != "" {

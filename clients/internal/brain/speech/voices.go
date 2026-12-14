@@ -3,6 +3,7 @@ package speech
 import (
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/exe"
 	"pn-scripts-assistant/internal/preflight"
 	"sort"
@@ -404,7 +405,7 @@ func piperVoiceFiles(p *Piper) []string {
 		dirs = append(dirs, filepath.Join(filepath.Dir(real), "voices"), filepath.Dir(real))
 	}
 
-	if home, err := os.UserHomeDir(); err == nil {
+	if home, err := account.Home(); err == nil {
 		for _, dir := range piperSearch(home) {
 			dirs = append(dirs, filepath.Join(dir, "voices"), dir)
 		}

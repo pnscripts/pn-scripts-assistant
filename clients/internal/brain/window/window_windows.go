@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"strings"
 	"sync"
@@ -439,7 +440,7 @@ func dataFolder() string {
 		return filepath.Join(filepath.Dir(root), "PN-SCRIPTS-ASSISTANT-WEBVIEW")
 	}
 
-	if local, err := os.UserCacheDir(); err == nil {
+	if local, err := account.CacheDir(); err == nil {
 		return filepath.Join(local, paths.Name, "webview") // %LOCALAPPDATA%
 	}
 

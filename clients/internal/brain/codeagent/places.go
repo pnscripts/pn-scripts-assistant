@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 )
 
@@ -16,7 +17,7 @@ import (
  * own data).
  */
 func ToolPlaces(protect []string) []string {
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 	if real, err := filepath.EvalSymlinks(home); err == nil {
 		home = real
 	}

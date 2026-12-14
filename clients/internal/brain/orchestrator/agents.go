@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/environs"
 	"regexp"
 	"sort"
@@ -79,7 +80,7 @@ func versionOf(path string, args ...string) string {
 // ClaudeCode is Claude Code as installed for the terminal, and whether it is
 // signed in — which `claude auth status` says, as JSON.
 func ClaudeCode(db *store.DB) Resource {
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	r := Resource{ID: "claude-code", Kind: Agent, Title: "Claude Code", Tier: Subscription,
 		Can:      map[string]int{Code: 9, Edit: 9, Plan: 9, Reason: 9, Write: 8, Vision: 7, "tools": 1},
@@ -155,7 +156,7 @@ func claudePlan(home string) string {
 // the ChatGPT desktop app, and how much of its allowance is left — which its
 // own session log records.
 func Codex(db *store.DB) Resource {
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	r := Resource{ID: "codex", Kind: Agent, Title: "Codex", Tier: Subscription,
 		Can:      map[string]int{Code: 8, Edit: 8, Plan: 8, Reason: 8, Write: 7, "tools": 1},
@@ -205,7 +206,7 @@ func Codex(db *store.DB) Resource {
 // handed to it — a goal cannot stop to find out — but it can be asked in a
 // conversation (ask_coding_agent), where not being signed in is said.
 func CursorAgent() Resource {
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	r := Resource{ID: "cursor-agent", Kind: Agent, Title: "Cursor agent", Tier: Subscription,
 		Can: map[string]int{Code: 8, Edit: 8, Plan: 7, Reason: 7, Write: 7}, Evidence: Reported, Observed: time.Now()}

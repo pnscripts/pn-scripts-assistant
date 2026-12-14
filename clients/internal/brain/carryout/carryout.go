@@ -41,6 +41,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"regexp"
 	"strconv"
 	"strings"
@@ -197,7 +198,7 @@ const kept = 6 * time.Hour
 func NewScratch() (string, error) {
 	base := ""
 
-	if cache, err := os.UserCacheDir(); err == nil && plain.MatchString(cache) {
+	if cache, err := account.CacheDir(); err == nil && plain.MatchString(cache) {
 		base = filepath.Join(cache, "pn-scripts-assistant", "use")
 	} else {
 		// A home written in other letters: the temporary folder, in a

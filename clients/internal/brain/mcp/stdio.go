@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"sync"
 	"time"
@@ -74,7 +75,7 @@ func StartStdio(argv []string, env []string, dir string) (*Stdio, error) {
 	 * also rewrite a shell profile. In a process group of its own, so
 	 * closing it closes whatever it started.
 	 */
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	writable := []string{dir, os.TempDir(), "/dev"}
 	if home != "" {

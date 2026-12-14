@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"strings"
 
@@ -68,7 +69,7 @@ func ollamaPaths() []string {
 		return nil
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return nil
 	}
@@ -81,7 +82,7 @@ func ollamaPaths() []string {
 }
 
 func voicePaths() []string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return nil
 	}
@@ -94,7 +95,7 @@ func voicePaths() []string {
 }
 
 func listeningPaths() []string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return nil
 	}
@@ -107,7 +108,7 @@ func listeningPaths() []string {
 }
 
 func godotPaths() []string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return nil
 	}
@@ -120,7 +121,7 @@ func godotPaths() []string {
 }
 
 func removeOllama(w io.Writer) error {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return err
 	}

@@ -2,8 +2,8 @@ package brain
 
 import (
 	"context"
-	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"sync"
 
@@ -217,7 +217,7 @@ func (b *Brain) turnedOff(id string) bool {
  * model file beside piper, and anything else is espeak.
  */
 func neuralVoiceHere() bool {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return false
 	}

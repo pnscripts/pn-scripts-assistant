@@ -155,10 +155,7 @@ func TestMoveReportsProgress(t *testing.T) {
 // Every drive offered is big enough to use, and the one holding the brain is
 // marked as the one in use.
 func TestDrivesOfferedAreUsableAndOneIsCurrent(t *testing.T) {
-	drives, err := Drives("/")
-	if err != nil {
-		t.Fatal(err)
-	}
+	drives := drivesOfThisComputer(t)
 
 	if len(drives) == 0 {
 		t.Fatal("no drives found at all")
@@ -190,10 +187,7 @@ func TestDrivesOfferedAreUsableAndOneIsCurrent(t *testing.T) {
 // Offering it twice invites somebody to "move to another drive" that is the
 // drive they are already on.
 func TestDrivesAreListedOncePerFilesystem(t *testing.T) {
-	drives, err := Drives("/")
-	if err != nil {
-		t.Fatal(err)
-	}
+	drives := drivesOfThisComputer(t)
 
 	seen := map[string]string{}
 
@@ -206,4 +200,22 @@ func TestDrivesAreListedOncePerFilesystem(t *testing.T) {
 
 		seen[device] = d.MountPoint
 	}
+}
+
+/*
+ * drivesOfThisComputer is Drives("/") over what this computer really has
+ * mounted, as these tests always read it, without the one thing Drives
+ * does besides reading: writing a small file at the top of every drive to
+ * see whether it can. A test binary is not shown the computer's drives by
+ * Drives itself (see given.go), so nothing is written on them.
+ */
+func drivesOfThisComputer(t *testing.T) []Drive {
+	t.Helper()
+
+	mounts, err := mountPoints()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return drivesAmong(mounts, "/", func(string) bool { return false })
 }

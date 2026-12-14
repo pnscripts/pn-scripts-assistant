@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/paths"
 	"strings"
@@ -386,11 +387,11 @@ func self() (string, error) {
 
 // dataHome is where a user's own applications and icons live.
 func dataHome() string {
-	if dir := os.Getenv("XDG_DATA_HOME"); dir != "" {
+	if dir := account.Env("XDG_DATA_HOME"); dir != "" {
 		return dir
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return ".local/share"
 	}

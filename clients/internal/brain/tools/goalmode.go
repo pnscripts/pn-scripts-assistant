@@ -2,8 +2,8 @@ package tools
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 )
 
@@ -167,7 +167,7 @@ func commandAsks(a commandArgs, inside func(string) bool) string {
 
 		// "~" is the home folder to the shell, not a folder called "~" here.
 		if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
-			home, err := os.UserHomeDir()
+			home, err := account.Home()
 			if err != nil {
 				return AskDeleting
 			}

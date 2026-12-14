@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"regexp"
 	"strings"
 	"time"
@@ -639,7 +640,7 @@ func UnderASkippedFolder(path string) bool {
  * distance between "read my documents" and "read nothing at all".
  */
 func aPlaceSomebodyLives(dir string) bool {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil || home == "" {
 		return dir == "/"
 	}

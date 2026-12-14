@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/latest"
 	"sort"
 
@@ -1346,7 +1347,7 @@ func runIngest(args []string) error {
 	var observations learning.Observations
 
 	if *browser {
-		home, err := os.UserHomeDir()
+		home, err := account.Home()
 		if err != nil {
 			return err
 		}

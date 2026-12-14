@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"regexp"
 	"sort"
 	"strconv"
@@ -463,9 +464,9 @@ func (g Godot) Build(ctx context.Context, p Project, into string) Run {
 // templatesFor is where Godot looks for its export templates: under
 // XDG_DATA_HOME when that is set, as Godot itself does.
 func templatesFor(version string) string {
-	data := os.Getenv("XDG_DATA_HOME")
+	data := account.Env("XDG_DATA_HOME")
 	if data == "" {
-		home, _ := os.UserHomeDir()
+		home, _ := account.Home()
 		data = filepath.Join(home, ".local", "share")
 	}
 

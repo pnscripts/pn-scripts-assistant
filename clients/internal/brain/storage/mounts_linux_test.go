@@ -6,10 +6,7 @@ import "testing"
 // is never offered as a place for the brain. The list of them is read from
 // /proc/mounts and exists on Linux only, so the check lives beside it.
 func TestDrivesExcludePseudoFilesystems(t *testing.T) {
-	drives, err := Drives("/")
-	if err != nil {
-		t.Fatal(err)
-	}
+	drives := drivesOfThisComputer(t)
 
 	for _, d := range drives {
 		if pseudoFilesystems[d.Filesystem] {

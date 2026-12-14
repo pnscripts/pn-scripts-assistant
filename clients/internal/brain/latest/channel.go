@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"strings"
 	"sync"
@@ -172,7 +173,7 @@ func runInstaller(ctx context.Context, rel Release, dir string, args []string) e
 	// Installed for this account or for everyone, said outright: with neither,
 	// the installer may stop to ask, and a silent install that asks waits for
 	// ever (winget's did, on a Windows runner).
-	args = append(append([]string{}, args...), scopeArg(exePath(), os.Getenv("LOCALAPPDATA")))
+	args = append(append([]string{}, args...), scopeArg(exePath(), account.Env("LOCALAPPDATA")))
 
 	pendingMu.Lock()
 	pending = append([]string{path}, args...)

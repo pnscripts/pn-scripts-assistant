@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -205,7 +206,7 @@ func Requirements() []Requirement {
 					// piper first: it is a neural voice and sounds like one,
 					// where espeak-ng is formant synthesis and sounds like
 					// that. Reported by name so it is obvious which is in use.
-					if home, err := os.UserHomeDir(); err == nil {
+					if home, err := account.Home(); err == nil {
 						var folders []string
 						for _, dir := range []string{
 							filepath.Join(home, ".local", "src", "piper"),
@@ -265,7 +266,7 @@ func Requirements() []Requirement {
 				 * for a better one.
 				 */
 				Where: func() string {
-					if home, err := os.UserHomeDir(); err == nil {
+					if home, err := account.Home(); err == nil {
 						for _, dir := range []string{
 							filepath.Join(home, ".local", "src", "piper"),
 							filepath.Join(home, ".local", "share", "piper"),
@@ -282,7 +283,7 @@ func Requirements() []Requirement {
 						}
 					}
 
-					if home, err := os.UserHomeDir(); err == nil {
+					if home, err := account.Home(); err == nil {
 						return filepath.Join(home, ".local", "src", "piper")
 					}
 
@@ -536,7 +537,7 @@ func Requirements() []Requirement {
 						}
 					}
 
-					if home, err := os.UserHomeDir(); err == nil {
+					if home, err := account.Home(); err == nil {
 						return filepath.Join(home, ".local", "src", "whisper.cpp")
 					}
 
@@ -567,7 +568,7 @@ func Requirements() []Requirement {
  * is one of those rather than a model.
  */
 func speechModelHere() string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return ""
 	}

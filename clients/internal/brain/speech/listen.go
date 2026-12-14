@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/exe"
 	"strings"
 	"sync"
@@ -139,7 +140,7 @@ func FindRecogniser() (*Recogniser, string) {
 			"it downloads both and needs nothing from you but a moment."
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		home = ""
 	}

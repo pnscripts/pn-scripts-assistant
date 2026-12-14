@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"sync"
 	"time"
@@ -88,13 +89,13 @@ func (b *Brain) mcpEnv() mcpimport.Env {
 		return *b.mcpImports.env
 	}
 
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	return mcpimport.Env{
 		GOOS:            runtime.GOOS,
 		Home:            home,
-		ConfigHome:      os.Getenv("XDG_CONFIG_HOME"),
-		AppData:         os.Getenv("APPDATA"),
+		ConfigHome:      account.Env("XDG_CONFIG_HOME"),
+		AppData:         account.Env("APPDATA"),
 		ClaudeConfigDir: os.Getenv("CLAUDE_CONFIG_DIR"),
 	}
 }

@@ -3,6 +3,7 @@ package speech
 import (
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 )
 
@@ -47,7 +48,7 @@ var vadModelNames = []string{
  * answer when spoken to.
  */
 func FindVADModel() string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		home = ""
 	}

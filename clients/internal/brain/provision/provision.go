@@ -28,6 +28,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"regexp"
 	"sort"
 	"strings"
@@ -304,7 +305,7 @@ func (r Recipe) locate() string {
 
 // folders are the Places with ~ meaning this user's home.
 func (r Recipe) folders() []string {
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	dirs := make([]string, 0, len(r.Places))
 

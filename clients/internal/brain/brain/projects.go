@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"time"
 
@@ -118,7 +118,7 @@ func (b *Brain) InspectProject(dir string) string {
 
 func expandHome(dir string) string {
 	if strings.HasPrefix(dir, "~/") {
-		if home, err := os.UserHomeDir(); err == nil {
+		if home, err := account.Home(); err == nil {
 			return filepath.Join(home, dir[2:])
 		}
 	}

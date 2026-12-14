@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/paths"
@@ -265,7 +266,7 @@ func (s *Server) Serve(onReady func()) {
 			return
 		}
 
-		if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(path, "~/") {
+		if home, err := account.Home(); err == nil && strings.HasPrefix(path, "~/") {
 			path = filepath.Join(home, strings.TrimPrefix(path, "~/"))
 		}
 
@@ -1281,7 +1282,7 @@ func (s *Server) drives() []map[string]any {
  * that drive into another machine would go looking for.
  */
 func brainFolderOn(mount string) string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err == nil && onSameFilesystem(home, mount) {
 		return paths.HomeRootHere()
 	}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"time"
 
@@ -380,7 +381,7 @@ func Use(dir string) error {
 
 // Short is a path with the home folder written the way people say it.
 func Short(path string) string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil || home == "" || !strings.HasPrefix(path, home) {
 		return path
 	}

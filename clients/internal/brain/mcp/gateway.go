@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"sort"
 	"strings"
 	"sync"
@@ -564,7 +565,7 @@ func (g *Gateway) Activate(ctx context.Context, id string) (View, error) {
 // environment is what a server program is given: enough to run, its own
 // settings, its own secrets — and nothing else of this program's.
 func (g *Gateway) environment(s Server) []string {
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	path := os.Getenv("PATH")
 	if home != "" {

@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"sort"
 	"strings"
 	"time"
@@ -290,7 +291,7 @@ func sensible(root, path string) error {
 		return errors.New("the whole disk is too much to look after; pick the folders that matter")
 	}
 
-	if home, err := os.UserHomeDir(); err == nil && path == filepath.Clean(home) {
+	if home, err := account.Home(); err == nil && path == filepath.Clean(home) {
 		return errors.New("the whole home folder is too much; pick the folders inside it that matter")
 	}
 
@@ -422,7 +423,7 @@ func Note(root string, done Place) error {
 
 // Short is a path with the home folder written the way people say it.
 func Short(path string) string {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil || home == "" || !strings.HasPrefix(path, home) {
 		return path
 	}

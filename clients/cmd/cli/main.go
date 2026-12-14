@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/release"
@@ -118,7 +119,7 @@ func getInfo(url string) (assistantInfo, error) {
 }
 
 func statePath() (string, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := account.ConfigDir()
 	if err != nil {
 		return "", err
 	}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 )
 
@@ -40,7 +41,7 @@ func legacyEchoCancelConfig() (string, error) {
 }
 
 func pipewireConfig(name string) (string, error) {
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return "", err
 	}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"regexp"
 	"sort"
 	"strings"
@@ -200,7 +201,7 @@ func godotRecipe() Recipe {
  * templates beside a 4.3 engine.
  */
 func templatesFolder(version string) string {
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	return filepath.Join(home, ".local", "share", "godot", "export_templates", version+".stable")
 }
@@ -382,7 +383,7 @@ func unityRecipe() Recipe {
 
 // UnityEditorsIn is where the Hub puts editors, one folder per version.
 func UnityEditorsIn() []string {
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	return []string{
 		filepath.Join(home, "Unity", "Hub", "Editor"),
@@ -431,7 +432,7 @@ func unrealRecipe() Recipe {
 
 // UnrealRoots are where an engine is looked for.
 func UnrealRoots() []string {
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	return []string{
 		filepath.Join(home, "UnrealEngine"),

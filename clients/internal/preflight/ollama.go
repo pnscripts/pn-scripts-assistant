@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"strings"
 	"time"
@@ -159,7 +160,7 @@ func ourOllama() string {
 		return filepath.Join(dir, "ollama.exe")
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return ""
 	}
@@ -174,9 +175,9 @@ func ourOllama() string {
  * administrator, and removed whole when Ollama is removed here.
  */
 func ownOllamaFolder() string {
-	local := strings.TrimSpace(os.Getenv("LOCALAPPDATA"))
+	local := strings.TrimSpace(account.Env("LOCALAPPDATA"))
 	if local == "" {
-		cache, err := os.UserCacheDir()
+		cache, err := account.CacheDir()
 		if err != nil {
 			return ""
 		}
@@ -284,7 +285,7 @@ func PutOwnProgramsOnPath() {
 
 	if runtime.GOOS == "windows" {
 		dir = ownOllamaFolder()
-	} else if home, err := os.UserHomeDir(); err == nil {
+	} else if home, err := account.Home(); err == nil {
 		dir = filepath.Join(home, ".local", "bin")
 	}
 

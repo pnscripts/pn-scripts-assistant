@@ -24,6 +24,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/vault"
@@ -40,11 +41,11 @@ const (
 // Folder is where the logs live: $XDG_STATE_HOME/pn-scripts-assistant/logs,
 // or ~/.local/state/pn-scripts-assistant/logs when that is not set.
 func Folder() string {
-	if state := os.Getenv("XDG_STATE_HOME"); state != "" {
+	if state := account.Env("XDG_STATE_HOME"); state != "" {
 		return filepath.Join(state, paths.Name, "logs")
 	}
 
-	home, err := os.UserHomeDir()
+	home, err := account.Home()
 	if err != nil {
 		return filepath.Join(os.TempDir(), paths.Name, "logs")
 	}

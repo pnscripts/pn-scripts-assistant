@@ -51,6 +51,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"strconv"
 	"strings"
@@ -92,7 +93,7 @@ var ErrNoKey = errors.New("this computer holds no key to tell PN Scripts Assista
 
 // Place is where the key is kept for the account this runs under.
 func Place() (string, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := account.ConfigDir()
 	if err != nil {
 		return "", err
 	}

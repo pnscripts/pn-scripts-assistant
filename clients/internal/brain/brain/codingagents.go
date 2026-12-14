@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"sync"
 	"time"
@@ -169,7 +170,7 @@ func (b *Brain) AskCodingAgent(ctx context.Context, id, folder, task, access str
 func (b *Brain) agentFolder(folder, access string) (string, error) {
 	folder = strings.TrimSpace(folder)
 
-	home, _ := os.UserHomeDir()
+	home, _ := account.Home()
 
 	if folder == "~" || strings.HasPrefix(folder, "~/") {
 		folder = filepath.Join(home, strings.TrimPrefix(folder, "~"))

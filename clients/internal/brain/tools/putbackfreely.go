@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"strings"
 
@@ -186,7 +187,7 @@ func actsLater(path string) bool {
 	}
 
 	// ~/bin, on PATH on most systems.
-	if home, err := os.UserHomeDir(); err == nil && within(filepath.Join(home, "bin"), path) {
+	if home, err := account.Home(); err == nil && within(filepath.Join(home, "bin"), path) {
 		return true
 	}
 
