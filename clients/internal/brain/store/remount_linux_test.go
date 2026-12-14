@@ -65,7 +65,9 @@ func TestAFileUnderAnotherMountIsReplaced(t *testing.T) {
 func aFileUnderAnotherMount(t *testing.T) {
 	// Mounts made here stay here.
 	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
-		if errors.Is(err, unix.EPERM) {
+		// EPERM, or EACCES where AppArmor restricts user namespaces
+		// (the CI's Ubuntu runners): no mount can be made here at all.
+		if errors.Is(err, unix.EPERM) || errors.Is(err, unix.EACCES) {
 			t.Skipf("no mounts in this user namespace: %v", err)
 		}
 

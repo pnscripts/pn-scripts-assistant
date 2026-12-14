@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"testing"
 )
 
@@ -443,17 +444,17 @@ func TestThePointerFromBeforeTheRenameIsReadAndMoved(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := os.WriteFile(old, []byte(`{"path":"/media/drive/PN-BRAIN-DATA","id":"42"}`), 0o600); err != nil {
+	if err := os.WriteFile(old, []byte(`{"path":`+strconv.Quote(native("/media/drive/PN-BRAIN-DATA"))+`,"id":"42"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	path, id, ok := lastKnown()
 
-	if !ok || path != "/media/drive/PN-BRAIN-DATA" || id != "42" {
+	if !ok || path != native("/media/drive/PN-BRAIN-DATA") || id != "42" {
 		t.Fatalf("the old pointer read as %q %q %v", path, id, ok)
 	}
 
-	Remember(Root{Path: "/media/drive/PN-BRAIN-DATA", ID: "42"})
+	Remember(Root{Path: native("/media/drive/PN-BRAIN-DATA"), ID: "42"})
 
 	if _, err := os.Stat(filepath.Join(config, Name, "last-root.json")); err != nil {
 		t.Errorf("nothing was written under the new name: %v", err)

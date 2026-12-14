@@ -3,7 +3,6 @@ package paths
 import (
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"testing"
@@ -12,17 +11,32 @@ import (
 	"pn-scripts-assistant/internal/brain/store"
 )
 
-// twinOf makes at to a byte copy of the brain at dir (a clone of its
-// drive, or the folder copied by hand), whole: the database flushed first.
+// twinOf makes at a byte copy of the brain at dir (a clone of its drive,
+// or the folder copied by hand), whole: the database flushed first.
 func twinOf(t *testing.T, dir, at string) {
 	t.Helper()
 
-	if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
 
-	if out, err := exec.Command("cp", "-a", dir, at).CombinedOutput(); err != nil {
-		t.Skipf("cannot copy a folder here: %v %s", err, out)
+		rel, _ := filepath.Rel(dir, path)
+		to := filepath.Join(at, rel)
+
+		if d.IsDir() {
+			return os.MkdirAll(to, 0o700)
+		}
+
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+
+		return os.WriteFile(to, raw, 0o600)
+	})
+	if err != nil {
+		t.Fatalf("copying the brain: %v", err)
 	}
 }
 
