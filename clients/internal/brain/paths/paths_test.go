@@ -31,7 +31,7 @@ func TestEverySystemLooksWhereItsDrivesAppear(t *testing.T) {
 
 	// Isolated from whatever this machine has chosen for itself: a remembered
 	// root now outranks the search, so the real one would answer instead.
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	settingsAt(t, t.TempDir())
 	setEnv(t, "SEARCH_PATHS", drive)
 	setEnv(t, "DATA_ROOT", "")
 
@@ -66,7 +66,9 @@ func TestAMissingDriveIsNotAFirstRun(t *testing.T) {
 
 	home := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("APPDATA", home)
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	setEnv(t, "DATA_ROOT", "")
 	setEnv(t, "SEARCH_PATHS", drive)
 
@@ -130,8 +132,9 @@ func TestTheChosenPlaceWinsOverTheNearestOne(t *testing.T) {
 	home := t.TempDir()
 	drive := t.TempDir()
 
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	settingsAt(t, t.TempDir())
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	setEnv(t, "DATA_ROOT", "")
 
 	// A brain already in the home folder, as on any machine that has run this.
@@ -190,7 +193,9 @@ func TestABorrowedRootDoesNotBecomeTheMachinesOwn(t *testing.T) {
 
 	home := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("APPDATA", home)
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	setEnv(t, "SEARCH_PATHS", "")
 
 	drive := t.TempDir()
@@ -260,7 +265,9 @@ func TestACopyOnADriveIsNotFoundAsTheBrain(t *testing.T) {
 
 	home := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("APPDATA", home)
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	setEnv(t, "DATA_ROOT", "")
 
 	drive := t.TempDir()
@@ -301,7 +308,9 @@ func TestTheSameBrainFoundElsewhereIsNoticed(t *testing.T) {
 
 	home := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("APPDATA", home)
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	setEnv(t, "DATA_ROOT", "")
 
 	// Where it was, on the machine it came from.
@@ -426,6 +435,7 @@ func TestTheOldVariableNamesStillWork(t *testing.T) {
 func TestThePointerFromBeforeTheRenameIsReadAndMoved(t *testing.T) {
 	config := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv("APPDATA", config)
 
 	old := filepath.Join(config, LegacyName, "last-root.json")
 
@@ -460,7 +470,8 @@ func TestTheHomeFolderUnderBothNames(t *testing.T) {
 	home := t.TempDir()
 
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("USERPROFILE", home)
+	settingsAt(t, t.TempDir())
 	setEnv(t, "DATA_ROOT", "")
 	setEnv(t, "SEARCH_PATHS", "")
 
@@ -491,4 +502,14 @@ func TestTheHomeFolderUnderBothNames(t *testing.T) {
 	if want := filepath.Join(home, ".local", "share", "pn-scripts-assistant", "data"); created.Path != want {
 		t.Errorf("a new brain was made at %q, want %q", created.Path, want)
 	}
+}
+
+// settingsAt puts the account's settings folder at dir for one test, under
+// the name each system reads it by (XDG_CONFIG_HOME here, APPDATA on
+// Windows).
+func settingsAt(t *testing.T, dir string) {
+	t.Helper()
+
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("APPDATA", dir)
 }
