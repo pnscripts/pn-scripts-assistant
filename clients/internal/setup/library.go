@@ -65,7 +65,7 @@ func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, map[string]any{
 			"ok": false,
 			"error": "I could not reach ollama's library just now. " +
-				"The eight above are installable without it.",
+				"The models above are installable without it.",
 		})
 
 		return

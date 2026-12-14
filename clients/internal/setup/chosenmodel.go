@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
-
-	"pn-scripts-assistant/internal/brain/config"
 )
 
 /*
@@ -86,7 +84,7 @@ func (s *Server) rememberModel(name string, deliberate bool) error {
  * the interface still says the program picked it.
  */
 func (s *Server) noteFirstModel(name string) {
-	cfg, err := config.LoadFrom(s.envPath)
+	cfg, err := s.loadSettings()
 	if err == nil && strings.TrimSpace(cfg.OllamaModel) != "" && cfg.ModelChosen {
 		return
 	}

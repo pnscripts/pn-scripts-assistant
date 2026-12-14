@@ -55,7 +55,7 @@ func spokenLanguages() []Language {
 }
 
 func (s *Server) identity() map[string]any {
-	cfg, _ := config.LoadFrom(s.envPath)
+	cfg, _ := s.loadSettings()
 
 	name := strings.TrimSpace(cfg.Name)
 	if name == "" {
@@ -122,7 +122,7 @@ func (s *Server) saveName(name string) error {
 		return fmt.Errorf("that is a long name, keep it under 40 letters")
 	}
 
-	cfg, _ := config.LoadFrom(s.envPath)
+	cfg, _ := s.loadSettings()
 
 	if err := s.writeSetting("BRAIN_NAME", name, 0o600); err != nil {
 		return err

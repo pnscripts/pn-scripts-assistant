@@ -81,7 +81,11 @@ func (s *Server) writeWelcome() {
 }
 
 func (s *Server) welcomeInWords(ctx context.Context) string {
+	// The same file as loadSettings reads, so under the same lock.
+	s.settingsMu.Lock()
 	cfg, err := config.Load(s.root)
+	s.settingsMu.Unlock()
+
 	if err != nil {
 		cfg = config.Default()
 	}

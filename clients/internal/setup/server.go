@@ -34,6 +34,10 @@ import (
 // the brain needs to start. So the app carries just enough of a web server to
 // explain the situation and fix it, then hands the window over to the brain.
 type Server struct {
+	// settingsMu keeps a reading of the settings file and a save apart
+	// (loadSettings, writeSettings).
+	settingsMu sync.Mutex
+
 	mu       sync.Mutex
 	log      bytes.Buffer
 	busy     bool
@@ -493,7 +497,11 @@ func (s *Server) Serve(onReady func()) {
 		s.writeJSON(w, map[string]any{"ok": true})
 	})
 
+	mux.HandleFunc("/language", s.handleLanguage)
+
 	mux.HandleFunc("/done", func(w http.ResponseWriter, r *http.Request) {
+		s.languageAtTheEnd(r)
+
 		s.mu.Lock()
 		s.finished = true
 		s.mu.Unlock()
@@ -607,7 +615,7 @@ func (s *Server) state() map[string]any {
 	// says so where the choice is made.
 	paidHeld := false
 
-	if cfg, err := config.LoadFrom(s.envPath); err == nil {
+	if cfg, err := s.loadSettings(); err == nil {
 		paidBrain = cfg.HasPaidProvider()
 		paidHeld = cfg.HasPaidProvider() && !cfg.PaidProviderUsable()
 		chosenModel = cfg.OllamaModel
@@ -646,6 +654,10 @@ func (s *Server) state() map[string]any {
 
 	return map[string]any{
 		"requirements": views,
+
+		// The language the settings name for the pages, when they name
+		// one: the page follows it where nothing was chosen on the page.
+		"language": s.wizardLanguage(),
 
 		// How much it asks, as the file has it. See /freedom.
 		"freedom": freedom,
@@ -1026,6 +1038,10 @@ func namesSetting(settings [][2]string, key string) bool {
 // one write, so the file is never read with one of them changed and not the
 // other.
 func (s *Server) writeSettings(mode os.FileMode, settings ...[2]string) error {
+	// One at a time, and never beside a reading (loadSettings).
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+
 	/*
 	 * An older file is opened up first (ADR 0007), and every file setup
 	 * writes says it already was — otherwise a choice made here, "ask" for
@@ -1115,7 +1131,76 @@ func (s *Server) writeSettings(mode os.FileMode, settings ...[2]string) error {
 		}
 	}
 
-	return os.WriteFile(s.envPath, []byte(strings.Join(lines, "\n")), mode)
+	return writeWhole(s.envPath, []byte(strings.Join(lines, "\n")), mode)
+}
+
+/*
+ * loadSettings reads the settings file, never beside a save.
+ *
+ * Reading is not only reading: config.LoadFrom brings an older file up to
+ * date, and a file without the mark of ADR 0007 is "opened up" (its freedom
+ * written as "everything"). The page asks how things stand every second or
+ * two, so a reading used to fall now and then between a save emptying the
+ * file and filling it, took the empty file for an old one and wrote
+ * "everything" into a new install (settingsrace_test.go). Every reading in
+ * this package comes through here; writeSettings holds the same lock.
+ */
+func (s *Server) loadSettings() (config.Config, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+
+	return config.LoadFrom(s.envPath)
+}
+
+/*
+ * writeWhole puts a file in place whole: written beside it and renamed, so
+ * another program reading at that moment (the assistant itself, started
+ * while setup is open) sees the old file or the new one and never half of
+ * one. An existing file keeps its mode, as writing into it did.
+ *
+ * Where a file cannot be made beside it (a folder that allows writing the
+ * file and nothing else), it is written into, as before.
+ */
+func writeWhole(path string, data []byte, mode os.FileMode) error {
+	target := path
+
+	// A link stays a link: what it points at is replaced.
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		target = resolved
+	}
+
+	if info, err := os.Stat(target); err == nil {
+		mode = info.Mode().Perm()
+	}
+
+	temp, err := os.CreateTemp(filepath.Dir(target), filepath.Base(target)+".*.new")
+	if err != nil {
+		return os.WriteFile(target, data, mode)
+	}
+
+	name := temp.Name()
+
+	_, err = temp.Write(data)
+
+	if closed := temp.Close(); err == nil {
+		err = closed
+	}
+
+	if err == nil {
+		err = os.Chmod(name, mode)
+	}
+
+	if err == nil {
+		err = os.Rename(name, target)
+	}
+
+	if err != nil {
+		os.Remove(name)
+
+		return os.WriteFile(target, data, mode)
+	}
+
+	return nil
 }
 
 /*
@@ -1134,7 +1219,7 @@ func (s *Server) writeSettings(mode os.FileMode, settings ...[2]string) error {
  * and where the running program asks it too.
  */
 func (s *Server) hasAPIKey() bool {
-	cfg, err := config.LoadFrom(s.envPath)
+	cfg, err := s.loadSettings()
 	if err != nil {
 		return len(s.keysHeld()) > 0
 	}

@@ -511,6 +511,16 @@ type Config struct {
 	Language string
 
 	/*
+	 * InterfaceLanguage is the language the pages are shown in, bg or en,
+	 * when somebody chose one in setup. Empty means nobody did, and the
+	 * pages follow the spoken language and then the system's own.
+	 *
+	 * Apart from Language on purpose: somebody may speak to it in one
+	 * language and read it in another, and setup asks the two separately.
+	 */
+	InterfaceLanguage string
+
+	/*
 	 * The owner's mailbox.
 	 *
 	 * Filled in by the person who owns it, in Settings, and never by the
@@ -590,6 +600,10 @@ const AddrEnv = "PN_SCRIPTS_ASSISTANT_ADDR"
 
 // assignInt sets a number from a setting, leaving it alone when unset or
 // unreadable — a typo should not silently become port zero.
+// InterfaceLanguageSetting is the line of the settings file that names the
+// language the pages are shown in.
+const InterfaceLanguageSetting = "BRAIN_INTERFACE_LANGUAGE"
+
 func assignInt(target *int, text string) {
 	if text == "" {
 		return
@@ -1240,6 +1254,7 @@ func LoadFrom(path string) (Config, error) {
 	}
 	assign(&cfg.Voice, "BRAIN_VOICE")
 	assign(&cfg.Language, "BRAIN_LANGUAGE")
+	assign(&cfg.InterfaceLanguage, InterfaceLanguageSetting)
 	assign(&cfg.BraveKey, "BRAVE_SEARCH_KEY")
 	assign(&cfg.HomeAssistantURL, "HOME_ASSISTANT_URL")
 	assign(&cfg.HomeAssistantToken, "HOME_ASSISTANT_TOKEN")
@@ -1430,6 +1445,9 @@ func (c Config) Save(root string) error {
 	b.WriteString("# The language you speak, as an ISO code (bg, en, de...). Empty lets\n")
 	b.WriteString("# whisper guess, which sometimes translates instead of transcribing.\n")
 	b.WriteString("BRAIN_LANGUAGE=" + c.Language + "\n\n")
+	b.WriteString("# The language the pages are shown in (bg or en), as chosen in setup.\n")
+	b.WriteString("# Empty follows the spoken language, then the system's own.\n")
+	b.WriteString(InterfaceLanguageSetting + "=" + c.InterfaceLanguage + "\n\n")
 	b.WriteString("# Optional: a Brave Search API key. Without one, DuckDuckGo is scraped.\n")
 	b.WriteString("BRAVE_SEARCH_KEY=" + c.toWrite("BRAVE_SEARCH_KEY", c.BraveKey) + "\n\n")
 	b.WriteString("# Smart home. A long-lived access token from your Home Assistant profile.\n")

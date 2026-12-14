@@ -125,7 +125,24 @@ func (s *Server) handleCiteSources(w http.ResponseWriter, r *http.Request) {
  * The page asks once and falls back to the browser's own language.
  */
 func (s *Server) handleUILanguage(w http.ResponseWriter, r *http.Request) {
-	ok(w, map[string]any{"language": uiLanguage(s.brain.Cfg.Language)})
+	ok(w, map[string]any{"language": pageLanguage(s.brain.Cfg.InterfaceLanguage, s.brain.Cfg.Language)})
+}
+
+/*
+ * pageLanguage is the language chosen for the pages in setup when one was,
+ * and what the spoken language says otherwise. The choice made on a device
+ * (its own storage) still wins there: the page asks this only when it has
+ * none.
+ */
+func pageLanguage(chosen, spoken string) string {
+	switch strings.ToLower(strings.TrimSpace(chosen)) {
+	case "bg":
+		return "bg"
+	case "en":
+		return "en"
+	}
+
+	return uiLanguage(spoken)
 }
 
 func uiLanguage(spoken string) string {

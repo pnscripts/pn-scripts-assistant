@@ -4098,7 +4098,7 @@
         ],
         'parts.without.reading_pdfs': [
             'every PDF is recorded as a document it could not open',
-            'всеки PDF файл се записва като документ, който не е успяло да отвори',
+            'всеки PDF файл се записва като документ, който не е успял да отвори',
         ],
         'parts.hint.reading_pdfs': ['sudo apt install poppler-utils', 'Изпълнете: sudo apt install poppler-utils'],
         'parts.name.sound_from_films': ['Sound from films', 'Звук от филми'],
@@ -4116,7 +4116,7 @@
             'lets a phone reach the assistant from anywhere, through a tunnel into your own home network',
             'позволява на телефон да достига асистента отвсякъде, през тунел към домашната ви мрежа',
         ],
-        'parts.without.reaching_it_from_outside': ['it can only be reached on your own network, at home', 'достъпно е само във вашата мрежа, у дома'],
+        'parts.without.reaching_it_from_outside': ['it can only be reached on your own network, at home', 'достъпен е само във вашата мрежа, у дома'],
         'parts.hint.reaching_it_from_outside': ['sudo apt install wireguard-tools', 'Изпълнете: sudo apt install wireguard-tools'],
         'parts.name.turning_the_music_down': ['Turning the music down', 'Намаляване на музиката'],
         'parts.why.turning_the_music_down': [

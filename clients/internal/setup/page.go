@@ -12,11 +12,11 @@ package setup
 // honest answer depends on hardware they may never have thought about. So the
 // page states what their machine can actually do, recommends accordingly, and
 // says what each choice costs.
-const setupPage = `<!doctype html>
+const pageSource = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>PN Scripts Assistant: Setup</title>
+<title>PN Scripts Assistant</title>
 <style>
 :root{--bg:#070a0f;--raised:#0d1219;--input:#111823;--line:#1b2634;--text:#d6dee8;
 --dim:#7d8b9c;--faint:#4a5769;--accent:#4dd0e1;--warn:#f0b26b;--danger:#e06c75;--ok:#7bc47f;
@@ -46,6 +46,12 @@ h1{font-size:22px;letter-spacing:.05em;margin:0;color:var(--accent)}
 /* ---------- the core ---------- */
 .core{display:flex;align-items:center;gap:15px;margin:0 0 4px}
 .core svg{width:58px;height:58px;flex:0 0 58px;overflow:visible}
+
+/* The switch between the two languages, on every step: it stands beside the
+   name, above the steps, and never moves. */
+.lang{margin-left:auto;display:flex;gap:6px;flex:0 0 auto}
+.lang button{padding:6px 0;width:46px;min-height:34px}
+.lang button[aria-pressed="true"]{border-color:var(--accent);color:var(--fg)}
 
 /*
  * Each ring a little brighter than the one outside it, which is what gives the
@@ -265,11 +271,11 @@ h3.group{margin:26px 0 2px;font-size:13px}
 .model-body{flex:1 1 auto;min-width:0}
 .model-name{font-weight:600;font-size:13px;display:flex;align-items:center;gap:7px}
 .model-detail{font-size:11.5px;color:var(--dim);margin-top:2px}
-.model-row button{flex:0 0 84px;width:84px}
-.model-here{flex:0 0 84px;width:84px;text-align:center;font-size:11.5px;color:var(--ok)}
+.model-row button{flex:0 0 124px;width:124px}
+.model-here{flex:0 0 124px;width:124px;text-align:center;font-size:11.5px;color:var(--ok)}
 /* Said, not offered. Same width as the button it stands in place of, so the
    column of them does not wander. */
-.req-done{flex:0 0 84px;width:84px;text-align:center;font-size:11.5px;color:var(--ok)}
+.req-done{flex:0 0 124px;width:124px;text-align:center;font-size:11.5px;color:var(--ok)}
 /* One line per check. The mark column is fixed so the ticks line up as a
    column rather than wandering with the length of each sentence.
 
@@ -347,6 +353,24 @@ html.has-stage .wrap{position:relative;z-index:1}
 .status{color:var(--dim);font-size:12.5px}
 .status.bad{color:var(--danger)}
 .err{color:var(--danger);font-size:12.5px;margin-top:6px}
+
+/* A narrow window: everything pressed is at least 44px tall, and a long
+   Bulgarian word wraps rather than widening the page. */
+@media (max-width:520px){
+  .wrap{padding:24px 14px 44px}
+  h1{font-size:17px}
+  .core svg{width:44px;height:44px;flex-basis:44px}
+  button,select,input[type=text],input[type=password]{min-height:44px}
+  .lang button{min-height:44px}
+  .steps li{min-height:44px;display:flex;align-items:center}
+  .log-wrap>summary{min-height:44px;display:flex;align-items:center}
+  .field-check{min-height:44px}
+  .field-check input{width:22px;height:22px}
+  .linky{min-height:44px;min-width:44px}
+  .footer{flex-wrap:wrap}
+  .model-row,.voice-row{flex-wrap:wrap}
+}
+.wrap{overflow-wrap:break-word}
 </style>
 </head>
 <body>
@@ -389,7 +413,15 @@ html.has-stage .wrap{position:relative;z-index:1}
       <circle class="pupil" cx="60" cy="60" r="13"/>
       <circle class="rim" cx="60" cy="60" r="13"/>
     </svg>
-    <h1>PN Scripts Assistant</h1>
+        <h1>PN Scripts Assistant</h1>
+    <!-- Both languages, by their own short names, so the one somebody is
+         looking for can be read whichever is showing. -->
+    <div class="lang" role="group" data-i18n-label="w.lang.label">
+      <button type="button" class="ghost" data-language-choice="bg" lang="bg"
+              data-i18n-title="w.lang.bg" data-i18n-label="w.lang.bg">БГ</button>
+      <button type="button" class="ghost" data-language-choice="en" lang="en"
+              data-i18n-title="w.lang.en" data-i18n-label="w.lang.en">EN</button>
+    </div>
   </div>
 
   <!--
@@ -405,9 +437,9 @@ html.has-stage .wrap{position:relative;z-index:1}
       will actually be installed and how large it is. Said here as well it was
       only length in front of the first question.
   -->
-  <p class="sub">Let's get your machine ready. It takes a few minutes.</p>
+  <p class="sub" data-i18n="w.sub"></p>
 
-  <div class="machine" id="machine">checking your machine…</div>
+  <div class="machine" id="machine"></div>
 
   <!-- Setup as steps, in the order the decisions actually depend on each
        other: where it lives, what it thinks with, what has to be installed,
@@ -422,30 +454,18 @@ html.has-stage .wrap{position:relative;z-index:1}
   <div class="step-stage" id="step-stage">
 
   <div class="step" id="step-welcome">
-    <h2>A private assistant, on your own computer</h2>
+    <h2 data-i18n="w.welcome.h"></h2>
     <!-- Written for this machine when there is a model here to write it, and
          these words when there is not — which is the run this wizard exists
          for. See welcome.go. -->
-    <div id="welcome-said">
-    <p class="sub">It listens, answers, remembers what you tell it, and reads
-      the files you point it at. All of that happens here. Nothing you say
-      leaves this machine unless you choose to use a paid service, and it goes
-      on working with the network unplugged.</p>
-    <p class="sub">Setting it up takes a few minutes and one large download.
-      This will say what each piece is for, how big it is and where it goes,
-      before it fetches anything.</p>
-    </div>
+    <div id="welcome-said"></div>
     <div id="welcome-cost"></div>
   </div>
 
   <div class="step" id="step-where" hidden>
-    <h2>Where to keep it</h2>
-    <p class="sub">Everything the assistant learns (what you tell it, what it reads,
-      every conversation) lives in one folder. Nothing else on your computer is
-      touched, and deleting that folder removes the brain completely.</p>
-    <p class="sub">Choosing now is free. Moving it later copies the lot and
-      deletes the original, which takes a while and is risky on a drive that
-      might be unplugged.</p>
+    <h2 data-i18n="w.where.h"></h2>
+    <p class="sub" data-i18n="w.where.p1"></p>
+    <p class="sub" data-i18n="w.where.p2"></p>
     <div id="drive-section"></div>
     <div id="folder-section"></div>
   </div>
@@ -465,40 +485,36 @@ html.has-stage .wrap{position:relative;z-index:1}
   </div>
 
   <div class="step" id="step-needs" hidden>
-    <h2>What it needs</h2>
-    <p class="sub">These are the pieces the assistant runs on. Each one says what it
-      is for, what stops working without it, and where it goes on this machine.
-      Setup installs them for you, and nothing here needs a terminal.</p>
+    <h2 data-i18n="w.needs.h"></h2>
+    <p class="sub" data-i18n="w.needs.p"></p>
     <div id="reqs"></div>
   </div>
 
   <div class="step" id="step-name" hidden>
-    <h2>What to call it</h2>
-    <p class="sub">It answers to its name, so this is both what it is called
-      and the word that wakes it when you speak.</p>
+    <h2 data-i18n="w.name.h"></h2>
+    <p class="sub" data-i18n="w.name.p"></p>
 
     <!-- Only the typed fields are inside the form. The voice picker below
          redraws on every poll — it has to, because the human voices appear
          partway through an install — and wrapping it here would freeze it.
          See identityBeingEdited. -->
     <div id="name-form"></div>
+    <!-- What saving said, outside the form: the form is not drawn again
+         while somebody is in it, and a refusal that waited for them to
+         leave was a refusal nobody saw. -->
+    <p class="sub" id="name-said" role="status" hidden></p>
   </div>
 
   <!-- The voice, a screen of its own: one question at a time. -->
   <div class="step" id="step-voice" hidden>
-    <h2>How it sounds</h2>
-    <p class="sub">Pick the voice it answers in. You can listen to each one
-      first, and change it later.</p>
+    <h2 data-i18n="w.voice.h"></h2>
+    <p class="sub" data-i18n="w.voice.p"></p>
     <div id="voice-pick"></div>
   </div>
 
   <div class="step" id="step-privacy" hidden>
-    <h2>What it asks you about, and what may leave</h2>
-    <p class="sub">Two separate settings. The first is how much it stops to
-      ask before doing something on this machine; it is the same setting as
-      under Permissions. The second is what may leave this machine; it is the
-      same setting as Privacy under System. Neither changes the other, and you
-      can change both later.</p>
+    <h2 data-i18n="w.privacy.h"></h2>
+    <p class="sub" data-i18n="w.privacy.p"></p>
 
     <!-- How much it asks first, because the files listed underneath depend on
          the answer: set to act freely they are recorded rather than asked
@@ -509,9 +525,9 @@ html.has-stage .wrap{position:relative;z-index:1}
 
     <div id="privacy-rules"></div>
     <label class="field">
-      <span>Anything else it should ask about</span>
+      <span data-i18n="w.privacy.more"></span>
       <input id="privacy-add" type="text" autocomplete="off"
-             placeholder="/a/folder/  or  a-file-name.txt">
+             data-i18n-placeholder="w.privacy.ph" data-i18n-label="w.privacy.more">
     </label>
     <div id="privacy-yours"></div>
   </div>
@@ -519,21 +535,19 @@ html.has-stage .wrap{position:relative;z-index:1}
   <!-- What may leave, a screen of its own: one question at a time, so it
        cannot be read as a consequence of how much it asks. -->
   <div class="step" id="step-leave" hidden>
-    <h2>What may leave this machine</h2>
-    <p class="sub">One choice. The recommended one is first; you can change it
-      later under System.</p>
+    <h2 data-i18n="w.leave.h"></h2>
+    <p class="sub" data-i18n="w.leave.p"></p>
     <p class="sub held" id="leave-held" role="status" hidden></p>
     <div id="privacy-pick" class="models"></div>
   </div>
 
   <div class="step" id="step-apply" hidden>
-    <h2>Ready</h2>
+    <h2 data-i18n="w.ready.h"></h2>
     <!-- It used to describe what pressing Apply would do. Each step installs
          its own things now, so by the time somebody arrives here it has all
          happened — and the useful thing to show is what is on the machine,
          not a promise about what might be. -->
-    <p class="sub">This is what is on your machine now, and where each piece
-      of it lives.</p>
+    <p class="sub" data-i18n="w.ready.p"></p>
     <div id="ready-ticks"></div>
     <div id="overview"></div>
     <div id="plan"></div>
@@ -553,17 +567,210 @@ html.has-stage .wrap{position:relative;z-index:1}
   <p class="gate" id="gate" hidden></p>
 
   <div class="footer">
-    <button id="back" class="ghost" hidden>Back</button>
+    <button id="back" class="ghost" hidden data-i18n="w.back"></button>
     <span class="status" id="status"></span>
     <span class="spacer"></span>
-    <button id="next" hidden>Next</button>
-    <button id="continue" hidden disabled>Start the program</button>
+    <button id="next" hidden data-i18n="w.next"></button>
+    <button id="continue" hidden disabled data-i18n="w.start"></button>
   </div>
 </div>
 
 <script>
 const el = id => document.getElementById(id);
 let busy = false;
+
+/*
+ * The wizard in two languages.
+ *
+ * The table is written into the page by the program (strings.go): what the
+ * page says by name, and what the program says to it in English with the
+ * Bulgarian beside it. Which language: the one chosen with the switch on
+ * this page; with no choice, the one the program's settings name; with
+ * neither, the system's own, read the way the main page reads it.
+ */
+const TABLE = /*WIZARD-STRINGS*/null;
+const LANGUAGE_KEY = "pn-language";
+
+function chosenLanguage(){
+  try {
+    const said = window.localStorage.getItem(LANGUAGE_KEY);
+
+    return said === "bg" || said === "en" ? said : "";
+  } catch {
+    return "";
+  }
+}
+
+function guessLanguage(){
+  return (navigator.language || "").toLowerCase().startsWith("bg") ? "bg" : "en";
+}
+
+let lang = chosenLanguage() || guessLanguage();
+
+function fill(text, vars){
+  if (!vars) return text;
+
+  for (const [name, value] of Object.entries(vars)){
+    text = text.split("{" + name + "}").join(String(value));
+  }
+
+  return text;
+}
+
+// [words] (the tests run from here to the mark below in node)
+// T is a sentence of the page's own, by its name.
+function T(key, vars){
+  const pair = TABLE.keys[key];
+
+  return fill(pair ? pair[lang === "bg" ? 1 : 0] : key, vars);
+}
+
+// A sentence with a value in it is known by its shape: "answering at {url}".
+const SHAPES = TABLE.shaped.map(([en, bg]) => {
+  const names = [];
+  const source = en.split(/\{([a-z]+)\}/).map((part, i) => {
+    if (i % 2){
+      names.push(part);
+
+      // How much has arrived and of how much: an amount, never words.
+      return part === "done" || part === "total" ? "([0-9][0-9.,]*\\s?[KMGT]?i?B)" : "(.+?)";
+    }
+
+    return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }).join("");
+
+  return {shape: new RegExp("^" + source + "$", "s"), names, bg};
+});
+
+/*
+ * S is what the program said, in the language of the page.
+ *
+ * The program writes English. In Bulgarian the page says the sentence it
+ * knows whole, then the one it knows by shape, and a value that is itself a
+ * sentence is said in Bulgarian too. What it does not know is shown as it
+ * came: a path, a version, a line a tool printed.
+ */
+function known(text, depth){
+  text = String(text == null ? "" : text).trim();
+
+  if (!text || depth > 3) return null;
+
+  if (Object.prototype.hasOwnProperty.call(TABLE.whole, text)) return TABLE.whole[text];
+
+  // Several things said in one line, each said on its own.
+  for (const between of [" · ", ", "]){
+    const parts = text.split(between);
+    if (parts.length < 2) continue;
+
+    const said = parts.map(part => known(part, depth + 1));
+
+    if (said.every(one => one !== null)) return said.join(between);
+  }
+
+  for (const {shape, names, bg} of SHAPES){
+    const found = shape.exec(text);
+    if (!found) continue;
+
+    let said = bg;
+
+    names.forEach((name, i) => {
+      const inner = known(found[i + 1], depth + 1);
+
+      said = said.split("{" + name + "}").join(inner === null ? found[i + 1] : inner);
+    });
+
+    return said;
+  }
+
+  return null;
+}
+
+function S(text){
+  if (lang !== "bg" || text == null || text === "") return text || "";
+
+  const said = known(text, 0);
+
+  return said === null ? String(text) : said;
+}
+
+// [/words]
+
+// A size as a reader of the page writes it: "4,7 GB" in Bulgarian.
+function sized(text){
+  if (lang !== "bg") return String(text || "");
+
+  return String(text || "")
+    .replace(/(\d)\.(\d)/g, "$1,$2")
+    .replace(/(\d)\s*(KB|MB|GB|TB)\b/g, "$1 $2");
+}
+
+// Fills every element that names its sentence, in the language now chosen.
+function applyLanguage(){
+  document.documentElement.lang = lang;
+  document.title = T("w.title");
+
+  document.querySelectorAll("[data-i18n]").forEach(node => {
+    node.textContent = T(node.dataset.i18n);
+  });
+
+  document.querySelectorAll("[data-i18n-title]").forEach(node => {
+    node.title = T(node.dataset.i18nTitle);
+  });
+
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(node => {
+    node.placeholder = T(node.dataset.i18nPlaceholder);
+  });
+
+  document.querySelectorAll("[data-i18n-label]").forEach(node => {
+    node.setAttribute("aria-label", T(node.dataset.i18nLabel));
+  });
+
+  document.querySelectorAll("button[data-language-choice]").forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.languageChoice === lang));
+  });
+
+  drawWelcomeWords();
+}
+
+/*
+ * setLanguage turns the whole wizard to one language.
+ *
+ * Chosen with the switch, it is kept on this page and told to the program,
+ * which writes it into the settings: the main page then opens in the same
+ * language. The parts of the page that are drawn once are drawn again.
+ */
+function setLanguage(next, chosen){
+  if (next !== "bg" && next !== "en") return;
+
+  if (chosen){
+    try { window.localStorage.setItem(LANGUAGE_KEY, next); } catch { /* it holds until the page closes */ }
+
+    post("/language", {language: next}).catch(() => {});
+  }
+
+  if (next === lang){ applyLanguage(); return; }
+
+  lang = next;
+  applyLanguage();
+
+  for (const id of ["folder-section", "api-section"]){
+    const box = el(id);
+    if (box){ delete box.dataset.ready; box.textContent = ""; }
+  }
+
+  identityTouched = false;
+
+  if (window.wizardStage) window.wizardStage.retitle();
+
+  if (lastState) draw(lastState);
+}
+
+document.addEventListener("click", e => {
+  const button = e.target && e.target.closest
+    ? e.target.closest("button[data-language-choice]") : null;
+
+  if (button) setLanguage(button.dataset.languageChoice, true);
+});
 
 /*
  * Closing the window in the middle of an install asks first.
@@ -584,7 +791,7 @@ window.addEventListener("beforeunload", (e) => {
   e.preventDefault();
 
   // Old browsers want a returned string; current ones want preventDefault.
-  e.returnValue = "Something is still installing. Closing now stops it.";
+  e.returnValue = T("w.closing");
 
   return e.returnValue;
 });
@@ -603,8 +810,8 @@ async function post(p, body){
 }
 
 function machineLine(h){
-  const bits = [h.cores + " cores", h.ram_gb + "GB RAM"];
-  bits.push(h.has_gpu ? "GPU: " + h.gpu : "no discrete GPU");
+    const bits = [T("w.m.cores", {n: h.cores}), T("w.m.ram", {n: h.ram_gb})];
+  bits.push(h.has_gpu ? T("w.m.gpu", {name: h.gpu}) : T("w.m.nogpu"));
   return bits.join("  ·  ");
 }
 
@@ -642,14 +849,8 @@ function renderRequirements(state){
 
   const onPaid = brainWay === "paid";
 
-  heading("reqs", onPaid ? "For a brain on this machine" : "Needed to run",
-    onPaid
-      ? "You chose a paid service, so none of these are required: it can "
-        + "answer without them. Install them if you also want it to work "
-        + "offline and to remember things: the embedding model is what "
-        + "memory is made of."
-      : "Without these it cannot answer at all. Install anything marked "
-        + "missing before going on.");
+  heading("reqs", onPaid ? T("w.req.local.h") : T("w.req.need.h"),
+    onPaid ? T("w.req.local.note") : T("w.req.need.note"));
 
   /*
    * The escape hatch that used to be here is gone, along with what it escaped.
@@ -660,17 +861,14 @@ function renderRequirements(state){
    * whether anything here is required — so there is nothing left to escape.
    */
 
-  installAllButton("reqs", needed, "Install what's needed");
+  installAllButton("reqs", needed, T("w.req.installNeeded"));
 
   needed.forEach(r => requirementCard(r, state));
 
   if (extras.length){
-    heading("reqs", "Add when you want them",
-      "None of these are needed to start. Install any you want now, or add "
-      + "them later from inside the program, and you will not have to come back "
-      + "here.");
+    heading("reqs", T("w.req.extras.h"), T("w.req.extras.note"));
 
-    installAllButton("reqs", extras, "Install the extras");
+    installAllButton("reqs", extras, T("w.req.installExtras"));
 
     extras.forEach(r => requirementCard(r, state));
   }
@@ -710,13 +908,13 @@ function installAllButton(into, group, label){
   const b = document.createElement("button");
   b.className = "ghost linky-btn";
   b.disabled = busy;
-  b.textContent = label + " · " + ordered.length + " things"
+  b.textContent = T("w.all.things", {label, n: ordered.length})
     + (total > 0
-      ? ", about " + (total < 1
+      ? T("w.all.about", {size: sized(total < 1
         ? Math.round(total * 1024) + "MB"
-        : total.toFixed(1) + "GB")
+        : total.toFixed(1) + "GB")})
       : "")
-    + (ordered.some(r => r.needs_password) ? " · some need the administrator password" : "");
+    + (ordered.some(r => r.needs_password) ? T("w.all.password") : "");
 
   b.onclick = () => installAll(ordered.map(r => r.name));
 
@@ -788,24 +986,26 @@ function requirementCard(r, state){
     const mark = document.createElement("span");
     mark.className = "mark";
     mark.textContent = ok ? "✓" : (r.optional ? "!" : "✗");
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", T(ok ? "w.mark.ok" : (r.optional ? "w.mark.optional" : "w.mark.missing")));
 
     const body = document.createElement("div");
     body.style.flex = "1";
 
     const name = document.createElement("div");
     name.className = "name";
-    name.textContent = r.name;
+    name.textContent = S(r.name);
     if (r.detail){
       const d = document.createElement("span");
       d.className = "detail";
-      d.textContent = r.detail;
+      d.textContent = S(r.detail);
       name.appendChild(d);
     }
     body.appendChild(name);
 
     const why = document.createElement("div");
     why.className = "why";
-    why.textContent = r.why;
+    why.textContent = S(r.why);
     body.appendChild(why);
 
     /*
@@ -820,7 +1020,7 @@ function requirementCard(r, state){
     if (r.where){
       const wh = document.createElement("div");
       wh.className = "where";
-      wh.textContent = (ok ? "Installed at " : "Will go to ") + r.where;
+      wh.textContent = T(ok ? "w.card.at" : "w.card.will", {where: S(r.where)});
       body.appendChild(wh);
     }
 
@@ -841,8 +1041,8 @@ function requirementCard(r, state){
 
       const parts = [];
 
-      if (r.size) parts.push(r.size + " to download");
-      if (r.free_gb) parts.push(r.free_gb + "GB free where it goes");
+      if (r.size) parts.push(T("w.card.download", {size: sized(S(r.size))}));
+      if (r.free_gb) parts.push(T("w.card.free", {n: r.free_gb}));
 
       cost.textContent = parts.join(" · ");
 
@@ -860,7 +1060,7 @@ function requirementCard(r, state){
     if (!ok){
       const c = document.createElement("div");
       c.className = "consequence";
-      c.textContent = "Without this: " + r.consequence;
+      c.textContent = T("w.card.without", {what: S(r.consequence)});
       body.appendChild(c);
 
       /*
@@ -873,15 +1073,14 @@ function requirementCard(r, state){
       if (r.needs_password && r.installable){
         const p = document.createElement("div");
         p.className = "hint";
-        p.textContent = "Optional. Installing it needs the administrator password, "
-          + "which your system asks for in its own window.";
+        p.textContent = T("w.card.password");
         body.appendChild(p);
       }
 
       if (!r.installable && r.manual_hint){
         const h = document.createElement("div");
         h.className = "hint";
-        h.textContent = r.manual_hint;
+        h.textContent = S(r.manual_hint);
         body.appendChild(h);
       }
     }
@@ -904,7 +1103,7 @@ function requirementCard(r, state){
     if (ok){
       const done = document.createElement("span");
       done.className = "req-done";
-      done.textContent = "installed";
+      done.textContent = T("w.installed");
       row.appendChild(done);
     } else if (r.installable){
       /*
@@ -927,7 +1126,7 @@ function requirementCard(r, state){
        * same and neither was true yet.
        */
       const b = document.createElement("button");
-      b.textContent = r.state === "outdated" ? "Update" : "Install";
+      b.textContent = r.state === "outdated" ? T("w.update") : T("w.install");
       b.className = "ghost";
       b.disabled = busy;
       b.onclick = () => install(r.name);
@@ -984,22 +1183,22 @@ function renderDriveChoice(state){
         body: JSON.stringify({path: d.path}),
       }).then(r => r.json());
 
-      if (!res.ok){ alert(res.error); return; }
+      if (!res.ok){ alert(S(res.error)); return; }
 
       refresh();
     };
 
     const name = document.createElement("strong");
-    name.textContent = d.mount === "/" ? "This computer" : d.mount;
+    name.textContent = d.mount === "/" ? T("w.drive.this") : d.mount;
     if (d.removable){
       // Worth saying plainly: a brain on a drive that gets unplugged is a
       // brain that is missing, and nothing else on this page would warn them.
-      name.textContent += " (removable)";
+      name.textContent += T("w.drive.removable");
     }
     b.appendChild(name);
 
     const detail = document.createElement("span");
-    detail.textContent = d.free_gb + "GB free of " + d.total_gb + "GB · " + d.path;
+    detail.textContent = T("w.drive.free", {free: d.free_gb, total: d.total_gb, path: d.path});
     b.appendChild(detail);
 
     list.appendChild(b);
@@ -1050,7 +1249,7 @@ function renderLibrary(){
   if (libraryModels === null){
     const wait = document.createElement("p");
     wait.className = "sub";
-    wait.textContent = "Reading ollama's library…";
+    wait.textContent = T("w.lib.reading");
     box.appendChild(wait);
 
     return;
@@ -1059,7 +1258,7 @@ function renderLibrary(){
   if (libraryError){
     const err = document.createElement("p");
     err.className = "sub";
-    err.textContent = libraryError;
+    err.textContent = S(libraryError);
     box.appendChild(err);
 
     return;
@@ -1067,18 +1266,18 @@ function renderLibrary(){
 
   const head = document.createElement("h3");
   head.className = "group";
-  head.textContent = "Every model there is";
+  head.textContent = T("w.lib.h");
   box.appendChild(head);
 
   const note = document.createElement("p");
   note.className = "sub group-note";
-  note.textContent = libraryModels.length + " to choose from, the ones this "
-    + "machine can run first. Anything here installs the same way.";
+  note.textContent = T("w.lib.note", {n: libraryModels.length});
   box.appendChild(note);
 
   const find = document.createElement("input");
   find.type = "text";
-  find.placeholder = "Search by name: llama, qwen, vision, code…";
+  find.placeholder = T("w.lib.search");
+  find.setAttribute("aria-label", T("w.lib.search"));
   find.value = librarySearch;
   find.oninput = () => { librarySearch = find.value; renderLibrary(); find.focus(); };
   box.appendChild(find);
@@ -1102,14 +1301,14 @@ function renderLibrary(){
   if (shown.length > 60){
     const cut = document.createElement("p");
     cut.className = "sub";
-    cut.textContent = "Showing 60 of " + shown.length + ". Search to narrow it.";
+    cut.textContent = T("w.lib.showing", {n: shown.length});
     box.appendChild(cut);
   }
 
   if (!shown.length){
     const none = document.createElement("p");
     none.className = "sub";
-    none.textContent = "Nothing matches that.";
+    none.textContent = T("w.lib.none");
     box.appendChild(none);
   }
 }
@@ -1135,7 +1334,7 @@ function libraryRow(m){
   if (!m.fits && m.needs_gb){
     const warn = document.createElement("span");
     warn.className = "tag warn";
-    warn.textContent = "wants " + m.needs_gb + "GB";
+    warn.textContent = T("w.wants", {n: m.needs_gb});
     name.appendChild(warn);
   }
 
@@ -1143,7 +1342,7 @@ function libraryRow(m){
 
   const detail = document.createElement("div");
   detail.className = "model-detail";
-  detail.textContent = [m.what, m.pulls ? m.pulls + " pulls" : ""]
+  detail.textContent = [m.what, m.pulls ? T("w.pulls", {n: m.pulls}) : ""]
     .filter(Boolean).join(" · ");
   body.appendChild(detail);
 
@@ -1152,12 +1351,12 @@ function libraryRow(m){
   if (m.installed){
     const here = document.createElement("span");
     here.className = "model-here";
-    here.textContent = "installed";
+    here.textContent = T("w.installed");
     row.appendChild(here);
   } else {
     const b = document.createElement("button");
     b.className = "ghost";
-    b.textContent = "Install";
+    b.textContent = T("w.install");
     b.disabled = busy;
     b.onclick = () => pullModel(m.name);
     row.appendChild(b);
@@ -1197,14 +1396,12 @@ function renderFolderChoice(state){
 
   const h = document.createElement("h3");
   h.className = "folder-h";
-  h.textContent = "Or somewhere else entirely";
+  h.textContent = T("w.folder.h");
   box.appendChild(h);
 
   const note = document.createElement("p");
   note.className = "sub";
-  note.textContent = "Give a full path. It is checked before it is accepted, so a "
-    + "folder that cannot be written to is refused here rather than half way "
-    + "through installing.";
+  note.textContent = T("w.folder.note");
   box.appendChild(note);
 
   const now = document.createElement("p");
@@ -1219,12 +1416,13 @@ function renderFolderChoice(state){
   const field = document.createElement("input");
   field.type = "text";
   field.id = "folder-input";
-  field.placeholder = state.chosen_drive || "/path/to/a/folder";
+  field.placeholder = state.chosen_drive || T("w.folder.ph");
+  field.setAttribute("aria-label", T("w.folder.field"));
   field.autocomplete = "off";
 
   const use = document.createElement("button");
   use.className = "ghost";
-  use.textContent = "Use this folder";
+  use.textContent = T("w.folder.use");
 
   const err = document.createElement("p");
   err.className = "err";
@@ -1245,7 +1443,7 @@ function renderFolderChoice(state){
     use.disabled = false;
 
     if (!res.ok){
-      err.textContent = res.error;
+      err.textContent = S(res.error);
       err.hidden = false;
 
       return;
@@ -1296,14 +1494,12 @@ function renderBrainChoice(state){
   }
 
   const h = document.createElement("h2");
-  h.textContent = "Choose a brain";
+  h.textContent = T("w.brain.h");
   box.appendChild(h);
 
   const note = document.createElement("p");
   note.className = "sub";
-  note.textContent = "It needs a language model to think with. Run one on this "
-    + "machine, or send your messages to a paid service. You can change this "
-    + "later, or have both.";
+  note.textContent = T("w.brain.note");
   box.appendChild(note);
 
   const pick = document.createElement("div");
@@ -1311,17 +1507,14 @@ function renderBrainChoice(state){
 
   [
     {
-      id: "local", title: "Run one here",
+      id: "local", title: T("w.brain.local"),
       why: state.hardware.can_local
-        ? "Free and private. Nothing you say leaves this computer, and it "
-          + "keeps working with the network unplugged."
-        : "Free and private, but this machine has " + state.hardware.ram_gb
-          + "GB of RAM: enough to work, slowly enough to be frustrating.",
+        ? T("w.brain.local.why")
+        : T("w.brain.local.slow", {n: state.hardware.ram_gb}),
     },
     {
-      id: "paid", title: "Use a paid API",
-      why: "Stronger answers and fast on any machine. It costs per use, and "
-        + "your messages go to whichever company you choose.",
+      id: "paid", title: T("w.brain.paid"),
+      why: T("w.brain.paid.why"),
     },
   ].forEach(o => {
     const b = document.createElement("button");
@@ -1334,7 +1527,7 @@ function renderBrainChoice(state){
     if (o.id === "local" && state.hardware.can_local){
       const tag = document.createElement("span");
       tag.className = "tag";
-      tag.textContent = "private";
+      tag.textContent = T("w.tag.private");
       name.appendChild(tag);
     }
 
@@ -1417,12 +1610,30 @@ async function askForTheWelcome(){
 
   if (!said) return;
 
+  welcomeWritten = said;
+  drawWelcomeWords();
+}
+
+/*
+ * The opening words: the page's own, or the ones written for this machine.
+ *
+ * A model on this machine writes its opening in English, so that one is
+ * shown on the English page only. In Bulgarian the page keeps its own two
+ * paragraphs, which are the ones somebody proofread.
+ */
+let welcomeWritten = "";
+
+function drawWelcomeWords(){
   const box = el("welcome-said");
   if (!box) return;
 
   box.textContent = "";
 
-  for (const part of said.split(/\n\n+/)) {
+  const parts = lang === "en" && welcomeWritten
+    ? welcomeWritten.split(/\n\n+/)
+    : [T("w.welcome.p1"), T("w.welcome.p2")];
+
+  for (const part of parts) {
     const p = document.createElement("p");
     p.className = "sub";
     p.textContent = part.trim();
@@ -1462,10 +1673,8 @@ function renderWelcome(state){
 
   const cost = document.createElement("p");
   cost.className = "sub";
-  cost.textContent = "On this machine that is about "
-    + (total < 1 ? Math.round(total * 1024) + "MB" : total.toFixed(1) + "GB")
-    + " to download. You can choose a smaller brain, or use a paid service and "
-    + "download almost nothing.";
+  cost.textContent = T("w.welcome.cost", {size: sized(total < 1
+    ? Math.round(total * 1024) + "MB" : total.toFixed(1) + "GB")});
   box.appendChild(cost);
 }
 
@@ -1501,8 +1710,7 @@ function renderModelList(state){
    */
   const note = document.createElement("p");
   note.className = "sub group-note";
-  note.textContent = "Install as many as you like. You choose which one "
-    + "answers later, and can add any of the others from inside the program.";
+  note.textContent = T("w.models.note");
   box.appendChild(note);
 
   /*
@@ -1520,8 +1728,8 @@ function renderModelList(state){
   if (room && (room.where || room.free_gb)){
     const where = document.createElement("p");
     where.className = "sub group-note models-room";
-    where.textContent = "They go to " + (room.where || "ollama's own folder")
-      + (room.free_gb ? ", " + room.free_gb + "GB free there" : "");
+    where.textContent = T("w.models.room", {where: room.where || T("w.models.ollamaFolder")})
+      + (room.free_gb ? T("w.models.freeThere", {n: room.free_gb}) : "");
     box.appendChild(where);
   }
 
@@ -1537,12 +1745,12 @@ function renderModelList(state){
 
     const name = document.createElement("div");
     name.className = "model-name";
-    name.textContent = o.label;
+    name.textContent = S(o.label);
 
     if (o.recommended){
       const tag = document.createElement("span");
       tag.className = "tag";
-      tag.textContent = "recommended";
+      tag.textContent = T("w.tag.recommended");
       name.appendChild(tag);
     }
 
@@ -1556,7 +1764,7 @@ function renderModelList(state){
        */
       const warn = document.createElement("span");
       warn.className = "tag warn";
-      warn.textContent = "wants " + o.needs_gb + "GB";
+      warn.textContent = T("w.wants", {n: o.needs_gb});
       name.appendChild(warn);
     }
 
@@ -1564,7 +1772,7 @@ function renderModelList(state){
 
     const detail = document.createElement("div");
     detail.className = "model-detail";
-    detail.textContent = o.model + " · " + o.size + " · " + o.speed;
+    detail.textContent = o.model + " · " + sized(o.size) + " · " + S(o.speed);
     body.appendChild(detail);
 
     row.appendChild(body);
@@ -1585,14 +1793,14 @@ function renderModelList(state){
       if (!several){
         const here = document.createElement("span");
         here.className = "model-here";
-        here.textContent = answering ? "answers" : "installed";
+        here.textContent = answering ? T("w.answers") : T("w.installed");
         row.appendChild(here);
       } else {
         const b = document.createElement("button");
         b.className = "ghost pick" + (answering ? " chosen" : "");
-        b.style.flex = "0 0 84px";
-        b.style.width = "84px";
-        b.textContent = answering ? "answers" : "use this";
+        b.style.flex = "0 0 124px";
+        b.style.width = "124px";
+        b.textContent = answering ? T("w.answers") : T("w.useThis");
         b.disabled = busy;
         b.onclick = async () => {
           await post("/chosen-model", {model: o.model});
@@ -1603,7 +1811,7 @@ function renderModelList(state){
     } else {
       const b = document.createElement("button");
       b.className = "ghost";
-      b.textContent = "Install";
+      b.textContent = T("w.install");
       b.disabled = busy;
       b.onclick = () => pullModel(o.model);
       row.appendChild(b);
@@ -1649,7 +1857,7 @@ function renderModelList(state){
   if (!libraryShown){
     const open = document.createElement("button");
     open.className = "ghost linky-btn";
-    open.textContent = "Show every model there is";
+    open.textContent = T("w.lib.show");
     open.onclick = () => { libraryShown = true; loadLibrary(); };
     more.appendChild(open);
 
@@ -1680,15 +1888,13 @@ function renderSavedKeys(state){
   held.forEach(id => {
     const row = document.createElement("div");
     row.className = "api-held";
-    row.textContent = (names[id] || id) + ": key saved";
+    row.textContent = T("w.key.saved", {name: names[id] || id});
     box.appendChild(row);
   });
 
   const more = document.createElement("p");
   more.className = "sub";
-  more.textContent = held.length === 1
-    ? "You can add another company below. It keeps one key for each."
-    : "Choose which one answers in Settings, at any time.";
+  more.textContent = held.length === 1 ? T("w.key.another") : T("w.key.choose");
   box.appendChild(more);
 }
 
@@ -1758,7 +1964,7 @@ function renderApiChoice(state){
    */
   const ap = document.createElement("p");
   ap.className = "sub group-note";
-  ap.textContent = "The key is stored only on this computer.";
+  ap.textContent = T("w.key.stored");
   api.appendChild(ap);
 
   /*
@@ -1787,7 +1993,7 @@ function renderApiChoice(state){
   services.forEach(sv => {
     const opt = document.createElement("option");
     opt.value = sv.id;
-    opt.textContent = sv.name;
+    opt.textContent = S(sv.name);
     choose.appendChild(opt);
 
   });
@@ -1815,6 +2021,9 @@ function renderApiChoice(state){
   const addr = document.createElement("input");
   addr.type = "text";
   addr.placeholder = "http://localhost:1234/v1";
+  addr.setAttribute("aria-label", T("w.key.address"));
+  input.setAttribute("aria-label", T("w.key.field"));
+  choose.setAttribute("aria-label", T("w.key.service"));
   addr.hidden = true;
   api.insertBefore(addr, input);
 
@@ -1828,11 +2037,10 @@ function renderApiChoice(state){
     // The prefix as the hint, where the company commits to one. Several do
     // not, and inventing an example would teach somebody to distrust a key
     // that is perfectly good.
-    input.placeholder = sv.prefix ? sv.prefix + "…" : "your key";
-
+    input.placeholder = sv.prefix ? sv.prefix + "…" : T("w.key.yours");
     where.textContent = sv.custom
-      ? sv.note + " Give its address above; most need no key."
-      : "Get a key at " + sv.where + (sv.note ? ". " + sv.note : "");
+      ? T("w.key.custom", {note: S(sv.note)})
+      : T("w.key.get", {where: sv.where}) + (sv.note ? ". " + S(sv.note) : "");
   };
 
   choose.onchange = describe;
@@ -1845,7 +2053,7 @@ function renderApiChoice(state){
 
   const ab = document.createElement("button");
   ab.className = "ghost";
-  ab.textContent = "Save key";
+  ab.textContent = T("w.key.save");
   ab.onclick = async () => {
     err.hidden = true;
     const res = await fetch("/api-key", {
@@ -1857,7 +2065,7 @@ function renderApiChoice(state){
         base_url: addr.hidden ? "" : addr.value,
       })
     }).then(r => r.json());
-    if (!res.ok){ err.textContent = res.error; err.hidden = false; return; }
+    if (!res.ok){ err.textContent = S(res.error); err.hidden = false; return; }
 
     // The key goes, the company stays: somebody saving a second key is more
     // likely to want the picker where they left it than reset to the first.
@@ -1949,9 +2157,9 @@ async function pullModel(model){
  * said it should think, and nothing irrelevant is ever demanded.
  */
 const STEPS = [
-  {id: "welcome", title: "Welcome", shown: () => true, blocks: () => ""},
+  {id: "welcome", shown: () => true, blocks: () => ""},
 
-  {id: "brain", title: "How it thinks", shown: () => true,
+  {id: "brain", shown: () => true,
    blocks: st => {
      // Something to think with, and it has to be here rather than chosen:
      // this step installs what it lists.
@@ -1960,10 +2168,10 @@ const STEPS = [
 
      if (localHere || st.has_api_key) return "";
 
-     return "Install a model to run here, or save a key for a paid API.";
+     return T("w.block.brain");
    }},
 
-  {id: "where", title: "Where it lives",
+  {id: "where",
    shown: st => (st.drives || []).length > 1,
    /*
     * Never blocks: there is always a sensible default, and the step exists to
@@ -1972,7 +2180,7 @@ const STEPS = [
     */
    blocks: () => ""},
 
-  {id: "needs", title: "What it needs", shown: () => true,
+  {id: "needs", shown: () => true,
    blocks: st => {
      /*
       * Required is a consequence of the answer two steps back.
@@ -1996,7 +2204,7 @@ const STEPS = [
 
      if (!missing.length) return "";
 
-     return "Still to install: " + missing.join(", ") + ".";
+     return T("w.block.needs", {names: missing.map(S).join(", ")});
    }},
 
   /*
@@ -2009,12 +2217,12 @@ const STEPS = [
    * Never blocks: it has a name already, and keeping the one it came with is
    * a perfectly good answer from somebody who does not want to give it another.
    */
-  {id: "name", title: "Name", shown: () => true, blocks: () => ""},
+  {id: "name", shown: () => true, blocks: () => ""},
 
   // One question per screen: the voice after the name.
-  {id: "voice", title: "Voice", shown: () => true, blocks: () => ""},
+  {id: "voice", shown: () => true, blocks: () => ""},
 
-  {id: "privacy", title: "What it asks you about", shown: () => true,
+  {id: "privacy", shown: () => true,
    /*
     * Never blocks. Every rule starts switched on, so somebody who reads none
     * of it and presses Next has the protective answer — which is the only
@@ -2023,9 +2231,9 @@ const STEPS = [
    blocks: () => ""},
 
   // One question per screen: what may leave comes after how much it asks.
-  {id: "leave", title: "What may leave", shown: () => true, blocks: () => ""},
+  {id: "leave", shown: () => true, blocks: () => ""},
 
-  {id: "apply", title: "Ready", shown: () => true, blocks: () => ""},
+  {id: "apply", shown: () => true, blocks: () => ""},
 ];
 
 // Which step is on screen. Moved by Back and Next, and once at the start by
@@ -2107,17 +2315,11 @@ const FREEDOM = [
   {level: "ask", name: "About everything",
    means: "It asks before anything that changes something. Every action is recorded."},
   {level: "granted", name: "About anything new",
-   means: "It does what you have already allowed and asks about the rest, so nothing new "
-     + "happens without your yes. Sending, installing and deleting are asked every time. "
-     + "Every action is recorded."},
+   means: "It does what you have already allowed and asks about the rest, so nothing new happens without your yes. Sending, installing and deleting are asked every time. Every action is recorded."},
   {level: "important", name: "Only about what matters",
-   means: "Files it writes or edits are written without asking, and their earlier version is "
-     + "kept so it can be put back. Everything else that changes something asks unless you "
-     + "have allowed it, and sending, installing and deleting are asked every time. Every "
-     + "action is recorded."},
+   means: "Files it writes or edits are written without asking, and their earlier version is kept so it can be put back. Everything else that changes something asks unless you have allowed it, and sending, installing and deleting are asked every time. Every action is recorded."},
   {level: "everything", name: "Never, just record everything",
-   means: "It does anything it can without asking. Every action is recorded, "
-     + "and files it overwrites are kept so they can be put back."},
+   means: "It does anything it can without asking. Every action is recorded, and files it overwrites are kept so they can be put back."},
 ];
 
 // Set while a choice is on its way, so a poll landing in between does not
@@ -2138,7 +2340,7 @@ function recommendedFirst(list, key, value){
 function markRecommended(name){
   const tag = document.createElement("span");
   tag.className = "tag";
-  tag.textContent = "recommended";
+  tag.textContent = T("w.tag.recommended");
   name.appendChild(tag);
 }
 
@@ -2157,11 +2359,11 @@ function renderFreedomChoice(state){
     pick.disabled = freedomSaving !== "";
 
     const name = document.createElement("strong");
-    name.textContent = f.name;
+    name.textContent = S(f.name);
     if (f.level === RECOMMENDED.freedom) markRecommended(name);
 
     const means = document.createElement("span");
-    means.textContent = f.means;
+    means.textContent = S(f.means);
 
     pick.append(name, means);
 
@@ -2183,13 +2385,7 @@ function renderFreedomChoice(state){
   const files = el("freedom-files");
 
   if (files){
-    files.textContent = chosen === "everything"
-      ? "Set to act freely, it is not stopped by these files either. Reading "
-        + "one is written down with the reason it would have asked, and nothing waits "
-        + "for you."
-      : "These are the files where it stops and puts the request to you first, "
-        + "whatever else you have allowed, and it remembers what you answer, so it "
-        + "asks once rather than every time.";
+    files.textContent = chosen === "everything" ? T("w.files.free") : T("w.files.ask");
   }
 }
 
@@ -2218,9 +2414,7 @@ function renderPrivacyModeChoice(state){
   if (held){
     held.hidden = !state.paid_held;
     held.textContent = state.paid_held
-      ? "You saved a key for a paid service. It is not used while this is set to "
-        + chosen + ": only the model on this computer answers. Choose open to let "
-        + "the paid service answer, or keep it and install a model to run here."
+      ? T("w.leave.held", {mode: T("w.mode." + chosen)})
       : "";
   }
 
@@ -2233,11 +2427,11 @@ function renderPrivacyModeChoice(state){
     pick.disabled = privacySaving !== "";
 
     const name = document.createElement("strong");
-    name.textContent = p.mode + " · " + p.summary;
+    name.textContent = T("w.mode." + p.mode) + " · " + S(p.summary);
     if (p.mode === RECOMMENDED.privacy) markRecommended(name);
 
     const means = document.createElement("span");
-    means.textContent = p.detail;
+    means.textContent = S(p.detail);
 
     pick.append(name, means);
 
@@ -2279,9 +2473,23 @@ function renderPrivacyChoice(state){
     tick.disabled = rule.fixed;
 
     const text = document.createElement("span");
-    text.innerHTML = "<b>" + rule.what + "</b>" +
-      (rule.fixed ? " <span class=\"muted\">always</span>" : "") +
-      "<br><span class=\"muted\">" + rule.why + "</span>";
+    const what = document.createElement("b");
+    what.textContent = S(rule.what);
+    text.appendChild(what);
+
+    if (rule.fixed){
+      const always = document.createElement("span");
+      always.className = "muted";
+      always.textContent = " " + T("w.always");
+      text.appendChild(always);
+    }
+
+    text.appendChild(document.createElement("br"));
+
+    const ruleWhy = document.createElement("span");
+    ruleWhy.className = "muted";
+    ruleWhy.textContent = S(rule.why);
+    text.appendChild(ruleWhy);
 
     tick.onchange = async () => {
       /*
@@ -2320,7 +2528,7 @@ function renderPrivacyChoice(state){
       const drop = document.createElement("button");
       drop.type = "button";
       drop.className = "linky";
-      drop.textContent = "remove";
+      drop.textContent = T("w.remove");
       drop.onclick = async () => {
         await post("/protection", {
           yours: (state.protection.yours || []).filter(y => y !== own),
@@ -2366,7 +2574,7 @@ function renderSteps(state){
 
   shown.forEach((s, i) => {
     const li = document.createElement("li");
-    li.textContent = s.title;
+    li.textContent = T("step." + s.id);
     li.dataset.state = i === step ? "now" : (i < step ? "done" : "later");
 
     // Going back is allowed; skipping ahead is not, because a later step
@@ -2455,8 +2663,8 @@ function progressBlock(state){
   what.id = "";
   what.className = "prog-what";
   what.textContent = done
-    ? (state.apply_failed ? "Stopped part way" : "Done")
-    : (state.step_name || "Working…");
+    ? (state.apply_failed ? T("w.prog.stopped") : T("w.prog.done"))
+    : (S(state.step_name) || T("w.prog.working"));
   head.appendChild(what);
 
   const pct = document.createElement("span");
@@ -2467,6 +2675,8 @@ function progressBlock(state){
 
   const track = document.createElement("div");
   track.className = "prog-track";
+  track.setAttribute("role", "img");
+  track.setAttribute("aria-label", T("w.prog.bar"));
 
   const bar = document.createElement("div");
   bar.className = "prog-bar";
@@ -2500,7 +2710,7 @@ function progressBlock(state){
   if (!done && lines.length){
     const note = document.createElement("p");
     note.className = "sub prog-note";
-    note.textContent = lines[lines.length - 1];
+    note.textContent = S(lines[lines.length - 1]);
     box.appendChild(note);
   }
 
@@ -2510,7 +2720,7 @@ function progressBlock(state){
   fold.ontoggle = () => { logOpen = fold.open; };
 
   const sum = document.createElement("summary");
-  sum.textContent = "Show the technical details";
+  sum.textContent = T("w.prog.details");
   fold.appendChild(sum);
 
   const pre = document.createElement("pre");
@@ -2578,7 +2788,7 @@ function renderOverview(state){
 
   const rows = [];
 
-  rows.push(["Everything it learns", state.chosen_drive || "the default folder", true]);
+  rows.push([T("w.ov.learns"), state.chosen_drive || T("w.ov.default"), true]);
 
   /*
    * What is here, and what is not.
@@ -2593,7 +2803,7 @@ function renderOverview(state){
   const here = (state.requirements || []).filter(r => r.state === "ok");
   const skipped = (state.requirements || []).filter(r => r.state !== "ok");
 
-  here.forEach(r => rows.push([r.name, r.where || "—", false]));
+  here.forEach(r => rows.push([S(r.name), S(r.where) || "…", false]));
 
   const table = document.createElement("div");
   table.className = "overview";
@@ -2619,8 +2829,7 @@ function renderOverview(state){
   if (skipped.length){
     const note = document.createElement("p");
     note.className = "ov-note";
-    note.textContent = "Not installed: " + skipped.map(r => r.name).join(", ")
-      + ". You can add any of them later from inside the program.";
+    note.textContent = T("w.ov.not", {names: skipped.map(r => S(r.name)).join(", ")});
     box.appendChild(note);
   }
 }
@@ -2662,7 +2871,7 @@ function drawTicks(){
 
   const h = document.createElement("h3");
   h.className = "group";
-  h.textContent = "Checked, not assumed";
+  h.textContent = T("w.ticks.h");
   box.appendChild(h);
 
   readyTicks.forEach(t => {
@@ -2674,16 +2883,18 @@ function drawTicks(){
     mark.textContent = t.state === "yes" ? "✓"
       : t.state === "no" ? "✗"
       : t.state === "checking" ? "…" : "!";
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", T("w.tick." + (["yes", "no", "checking"].includes(t.state) ? t.state : "skip")));
     row.appendChild(mark);
 
     const what = document.createElement("span");
     what.className = "tick-what";
-    what.textContent = t.what;
+    what.textContent = S(t.what);
     row.appendChild(what);
 
     const note = document.createElement("span");
     note.className = "tick-note";
-    note.textContent = t.note || "";
+    note.textContent = S(t.note || "");
     row.appendChild(note);
 
     box.appendChild(row);
@@ -2691,7 +2902,7 @@ function drawTicks(){
 
   const again = document.createElement("button");
   again.className = "ghost linky-btn";
-  again.textContent = "Check again";
+  again.textContent = T("w.ticks.again");
   again.onclick = async () => {
     readyTicks = null;
     readyFetchedFor = "";
@@ -2754,13 +2965,14 @@ function renderIdentity(state){
   name.id = "identity-name";
   name.value = identity.name || identity.default_name || "";
   name.placeholder = identity.default_name || "Assistant";
+  name.setAttribute("aria-label", T("w.name.field"));
   name.oninput = () => { identityTouched = true; };
   name.onkeydown = e => { if (e.key === "Enter") saveIdentity(); };
   nameRow.appendChild(name);
 
   const save = document.createElement("button");
   save.className = "ghost";
-  save.textContent = "Save";
+  save.textContent = T("w.save");
   save.onclick = () => saveIdentity();
   nameRow.appendChild(save);
 
@@ -2768,20 +2980,17 @@ function renderIdentity(state){
 
   const wake = document.createElement("p");
   wake.className = "sub";
-  wake.textContent = "Say this word and it starts listening. "
-    + "You can add other things it answers to later.";
+  wake.textContent = T("w.id.wake");
   box.appendChild(wake);
 
   const lh = document.createElement("h3");
   lh.className = "group";
-  lh.textContent = "The language you speak";
+  lh.textContent = T("w.id.lang.h");
   box.appendChild(lh);
 
   const ln = document.createElement("p");
   ln.className = "sub group-note";
-  ln.textContent = "Told rather than guessed. Left to guess at a language it "
-    + "is unsure of, it translates instead of writing down what you said, so "
-    + "you get an answer in English about something you did not ask.";
+  ln.textContent = T("w.id.lang.note");
   box.appendChild(ln);
 
   const pick = document.createElement("select");
@@ -2789,11 +2998,12 @@ function renderIdentity(state){
   identity.languages.forEach(l => {
     const o = document.createElement("option");
     o.value = l.code;
-    o.textContent = l.name;
+    o.textContent = S(l.name);
     pick.appendChild(o);
   });
 
   pick.value = identity.language || "";
+  pick.setAttribute("aria-label", T("w.id.lang.h"));
   pick.onchange = () => {
     identity.language = pick.value;
     saveIdentity();
@@ -2801,12 +3011,16 @@ function renderIdentity(state){
 
   box.appendChild(pick);
 
-  if (identitySaid){
-    const said = document.createElement("p");
-    said.className = "sub";
-    said.textContent = identitySaid;
-    box.appendChild(said);
-  }
+  drawIdentitySaid();
+}
+
+// What the last save said, shown at once and in the language of the page.
+function drawIdentitySaid(){
+  const said = el("name-said");
+  if (!said) return;
+
+  said.textContent = S(identitySaid);
+  said.hidden = !identitySaid;
 }
 
 async function saveIdentity(){
@@ -2829,6 +3043,7 @@ async function saveIdentity(){
     identity = null;
   }
 
+  drawIdentitySaid();
   refresh();
 }
 
@@ -2867,13 +3082,12 @@ function drawVoices(){
   if (!voices.length) return;
 
   const h = document.createElement("h3");
-  h.textContent = "How it will sound";
+  h.textContent = T("w.voice.h3");
   box.appendChild(h);
 
   const p = document.createElement("p");
   p.className = "sub";
-  p.textContent = "Press Hear it to listen to each one, then pick the one you want. "
-    + "You can change this later in Settings.";
+  p.textContent = T("w.voice.p2");
   box.appendChild(p);
 
   voices.forEach(v => {
@@ -2886,19 +3100,19 @@ function drawVoices(){
     pick.onclick = () => chooseVoice(v.kind);
 
     const name = document.createElement("strong");
-    name.textContent = v.name;
+    name.textContent = S(v.name);
     pick.appendChild(name);
 
     const detail = document.createElement("span");
-    detail.textContent = v.detail;
+    detail.textContent = S(v.detail);
     pick.appendChild(detail);
 
     row.appendChild(pick);
 
     const hear = document.createElement("button");
     hear.className = "ghost hear";
-    hear.textContent = voiceSpeaking === v.kind ? "speaking…"
-      : (v.available ? "▶ Hear it" : "not yet");
+    hear.textContent = voiceSpeaking === v.kind ? T("w.voice.speaking")
+      : (v.available ? T("w.voice.hear") : T("w.voice.notYet"));
     hear.disabled = !v.available || voiceSpeaking !== "";
     hear.onclick = () => hearVoice(v.kind);
     row.appendChild(hear);
@@ -2909,7 +3123,7 @@ function drawVoices(){
   if (voiceNote){
     const n = document.createElement("p");
     n.className = "sub";
-    n.textContent = voiceNote;
+    n.textContent = S(voiceNote);
     box.appendChild(n);
   }
 }
@@ -2964,8 +3178,28 @@ async function chooseVoice(kind){
  */
 let lastState = null;
 
+let languageAsked = false;
+
 async function refresh(){
   const state = await get("/state");
+
+  // The language the settings name, once, and only where nothing was
+  // chosen on this page: a wizard opened again reads as the program does.
+  if (!languageAsked){
+    languageAsked = true;
+
+    if (!chosenLanguage() && (state.language === "bg" || state.language === "en")
+        && state.language !== lang){
+      lang = state.language;
+      applyLanguage();
+      if (window.wizardStage) window.wizardStage.retitle();
+    }
+  }
+
+  draw(state);
+}
+
+function draw(state){
   lastState = state;
   busy = state.busy;
 
@@ -3007,13 +3241,13 @@ async function refresh(){
    * the page said everything was ready immediately below the word "Failed".
    */
   el("status").textContent = busy
-    ? "Working…"
+    ? T("w.st.working")
     : (state.apply_failed
-        ? "That did not finish. See the log above."
-        : (ready ? "Everything is ready."
+        ? T("w.st.failed")
+        : (ready ? T("w.st.ready")
             : (state.blocking === 0 && state.paid_held
-                ? "The paid service is not used while what may leave is not set to open. Choose open on the step before, or install a model to run here."
-                : (state.blocking + " requirement(s) still needed"))));
+                ? T("w.st.held")
+                : T("w.st.needed", {n: state.blocking}))));
 
   el("status").classList.toggle("bad", !busy && !!state.apply_failed);
 }
@@ -3021,10 +3255,12 @@ async function refresh(){
 
 el("continue").onclick = async () => {
   el("continue").disabled = true;
-  el("status").textContent = "Starting your assistant…";
-  await fetch("/done", {method: "POST"});
+  el("status").textContent = T("w.st.starting");
+  await post("/done", {language: lang});
 };
 
+el("machine").textContent = T("w.checking");
+applyLanguage();
 refresh();
 setInterval(refresh, 2000);
 </script>
@@ -3040,13 +3276,15 @@ setInterval(refresh, 2000);
 <script type="module">
 import { startStage } from "/stage/stage.js";
 
-const titles = new Map((typeof STEPS === "undefined" ? [] : STEPS)
-  .map(s => [document.getElementById("step-" + s.id), s.title]));
+const names = new Map((typeof STEPS === "undefined" ? [] : STEPS)
+  .map(s => [document.getElementById("step-" + s.id), "step." + s.id]));
 
-startStage({
+// Kept where the page can reach it: the name of the step in front is said
+// again when the language changes.
+window.wizardStage = startStage({
   frame: document.getElementById("step-stage"),
-  panels: [...titles.keys()],
-  title: box => titles.get(box) || "",
+  panels: [...names.keys()],
+  title: box => (names.has(box) ? T(names.get(box)) : ""),
 });
 </script>
 </body>

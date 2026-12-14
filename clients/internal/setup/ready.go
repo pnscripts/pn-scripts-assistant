@@ -59,7 +59,7 @@ func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
 		s.ready.mu.Unlock()
 	}
 
-	cfg, _ := config.LoadFrom(s.envPath)
+	cfg, _ := s.loadSettings()
 
 	out := s.quickTicks(cfg)
 
