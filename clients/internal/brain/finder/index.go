@@ -269,3 +269,25 @@ func (ix *Index) WasTold(what string) bool {
 
 	return false
 }
+
+// WithFileLock runs fn holding the exclusive lock of path's ".lock" file,
+// across processes as well as within this one (the same lock the index
+// is written under).
+func WithFileLock(path string, fn func() error) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+
+	if err := lockFile(lock); err != nil {
+		return err
+	}
+	defer unlockFile(lock)
+
+	return fn()
+}

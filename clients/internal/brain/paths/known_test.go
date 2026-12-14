@@ -2,6 +2,9 @@ package paths
 
 import (
 	"errors"
+	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -211,5 +214,49 @@ func TestAtStartAnOlderCopyIsAskedAndChosenItIsTheBrain(t *testing.T) {
 
 	if TakeNewCopy(dir, id.Copy) {
 		t.Error("an older copy chosen as the brain was given a new copy number")
+	}
+}
+
+/*
+ * The record is written by more than one process (the running program,
+ * `where`, the program started again): two writing at once must not lose
+ * what the other wrote. Two processes each note twenty copies at the same
+ * time; all forty are there after.
+ */
+func TestTwoProcessesNotingAtOnceLoseNothing(t *testing.T) {
+	if os.Getenv("PN_KNOWN_WRITER") != "" {
+		for i := 0; i < 20; i++ {
+			c := fmt.Sprintf("%s-%02d", os.Getenv("PN_KNOWN_WRITER"), i)
+			if err := RecordKnown(brainA, store.Identity{Copy: c, Generation: 1}, stick, "/x"); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		return
+	}
+
+	machine(t)
+
+	var cmds []*exec.Cmd
+
+	for _, w := range []string{"a", "b"} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestTwoProcessesNotingAtOnceLoseNothing$", "-test.count=1")
+		cmd.Env = append(os.Environ(), "PN_KNOWN_WRITER="+w)
+
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+
+		cmds = append(cmds, cmd)
+	}
+
+	for _, cmd := range cmds {
+		if err := cmd.Wait(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if n := len(readKnown()); n != 40 {
+		t.Errorf("%d copies noted, want 40", n)
 	}
 }

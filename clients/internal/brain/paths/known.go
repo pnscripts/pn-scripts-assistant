@@ -81,6 +81,26 @@ func readBook() knownBook {
 
 func readKnown() map[string]Known { return readBook().Brains }
 
+/*
+ * changeBook reads the record, lets change alter it, and writes it back
+ * when change says so: under this process's lock and the file's own lock,
+ * so the running program, `where` and a program started again never lose
+ * what another wrote.
+ */
+func changeBook(change func(*knownBook) bool) error {
+	knownMu.Lock()
+	defer knownMu.Unlock()
+
+	return finder.WithFileLock(knownFile(), func() error {
+		book := readBook()
+		if !change(&book) {
+			return nil
+		}
+
+		return writeBook(book)
+	})
+}
+
 func writeBook(book knownBook) error {
 	raw, err := json.MarshalIndent(book, "", "  ")
 	if err != nil {
@@ -130,26 +150,24 @@ func RecordKnown(brain string, id store.Identity, dev deviceid.ID, path string) 
 		return nil
 	}
 
-	knownMu.Lock()
-	defer knownMu.Unlock()
+	return changeBook(func(book *knownBook) bool {
+		key := brain + "/" + id.Copy
+		k := book.Brains[key]
 
-	book := readBook()
-	key := brain + "/" + id.Copy
-	k := book.Brains[key]
+		k.Brain, k.Copy, k.Path, k.Seen = brain, id.Copy, path, time.Now().UTC()
 
-	k.Brain, k.Copy, k.Path, k.Seen = brain, id.Copy, path, time.Now().UTC()
+		if dev.Strong() {
+			k.Device = dev.String()
+		}
 
-	if dev.Strong() {
-		k.Device = dev.String()
-	}
+		if id.Generation > k.Generation {
+			k.Generation = id.Generation
+		}
 
-	if id.Generation > k.Generation {
-		k.Generation = id.Generation
-	}
+		book.Brains[key] = k
 
-	book.Brains[key] = k
-
-	return writeBook(book)
+		return true
+	})
 }
 
 /*
@@ -211,60 +229,61 @@ func acceptAt(dir string) {
 		return
 	}
 
-	knownMu.Lock()
-	defer knownMu.Unlock()
+	_ = changeBook(func(book *knownBook) bool {
+		key := r.ID + "/" + id.Copy
+		k := book.Brains[key]
 
-	book := readBook()
-	key := r.ID + "/" + id.Copy
-	k := book.Brains[key]
+		if v.Why == WhyAnotherStorage && k.Path != "" && filepath.Clean(k.Path) != filepath.Clean(dir) {
+			if there, err := store.IdentityOf(filepath.Join(k.Path, "brain.sqlite")); err == nil && there.Copy == id.Copy {
+				if same, known := deviceid.Same(deviceid.Parse(k.Device), deviceOf(k.Path)); same && known {
+					book.NewCopy[filepath.Clean(dir)] = id.Copy
 
-	if v.Why == WhyAnotherStorage && k.Path != "" && filepath.Clean(k.Path) != filepath.Clean(dir) {
-		if there, err := store.IdentityOf(filepath.Join(k.Path, "brain.sqlite")); err == nil && there.Copy == id.Copy {
-			if same, known := deviceid.Same(deviceid.Parse(k.Device), deviceOf(k.Path)); same && known {
-				book.NewCopy[filepath.Clean(dir)] = id.Copy
-				_ = writeBook(book)
-
-				return
+					return true
+				}
 			}
 		}
-	}
 
-	// A clone at the very place the brain was (its drive out, the clone in
-	// under the same name): the brain's drive cannot be looked at, so the
-	// clone is kept as a copy of its own, never as the brain.
-	if v.Why == WhyAnotherStorage && filepath.Clean(k.Path) == filepath.Clean(dir) {
-		book.NewCopy[filepath.Clean(dir)] = id.Copy
-		_ = writeBook(book)
+		// A clone at the very place the brain was (its drive out, the
+		// clone in under the same name): the brain's drive cannot be
+		// looked at, so the clone is kept as a copy of its own, never as
+		// the brain.
+		if v.Why == WhyAnotherStorage && filepath.Clean(k.Path) == filepath.Clean(dir) {
+			book.NewCopy[filepath.Clean(dir)] = id.Copy
 
-		return
-	}
+			return true
+		}
 
-	k.Brain, k.Copy, k.Path, k.Seen = r.ID, id.Copy, dir, time.Now().UTC()
-	k.Device, k.Generation = "", id.Generation
+		k.Brain, k.Copy, k.Path, k.Seen = r.ID, id.Copy, dir, time.Now().UTC()
+		k.Device, k.Generation = "", id.Generation
 
-	if dev.Strong() {
-		k.Device = dev.String()
-	}
+		if dev.Strong() {
+			k.Device = dev.String()
+		}
 
-	book.Brains[key] = k
-	_ = writeBook(book)
+		book.Brains[key] = k
+
+		return true
+	})
 }
 
 // TakeNewCopy reports, once, whether the brain at dir (carrying the copy
 // number copy) was chosen as a copy of its own and is to be given a new
 // copy number now that it is open.
 func TakeNewCopy(dir, copy string) bool {
-	knownMu.Lock()
-	defer knownMu.Unlock()
+	taken := false
 
-	book := readBook()
-	if book.NewCopy[filepath.Clean(dir)] != copy || copy == "" {
-		return false
-	}
+	err := changeBook(func(book *knownBook) bool {
+		if copy == "" || book.NewCopy[filepath.Clean(dir)] != copy {
+			return false
+		}
 
-	delete(book.NewCopy, filepath.Clean(dir))
+		delete(book.NewCopy, filepath.Clean(dir))
+		taken = true
 
-	return writeBook(book) == nil
+		return true
+	})
+
+	return taken && err == nil
 }
 
 /*
