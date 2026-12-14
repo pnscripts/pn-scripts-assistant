@@ -42,7 +42,7 @@ func OllamaURL() string {
 		return strings.TrimSuffix(set, "/")
 	}
 
-	return "http://127.0.0.1:11434"
+	return account.UsualOllama()
 }
 
 // ollamaAnswering reports whether something is there to talk to.

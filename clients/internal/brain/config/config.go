@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/profiles"
 	"pn-scripts-assistant/internal/brain/quiethours"
@@ -766,7 +767,7 @@ func Default() Config {
 		UpdateNotice: true,
 
 		DefaultProvider: "ollama",
-		OllamaURL:       "http://127.0.0.1:11434",
+		OllamaURL:       account.UsualOllama(),
 		WakeWord:        DefaultWakeWord,
 		AlwaysName:      true,
 

@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"time"
 
@@ -58,7 +59,7 @@ type Client struct {
 // a processor: a pull is a download and a measurement runs a model.
 func New(baseURL string) *Client {
 	if baseURL == "" {
-		baseURL = "http://127.0.0.1:11434"
+		baseURL = account.UsualOllama()
 	}
 
 	return &Client{

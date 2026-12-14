@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/pace"
 	"regexp"
 	"strconv"
@@ -48,7 +49,7 @@ type Ollama struct {
 // NewOllama builds a client with defaults suited to local inference.
 func NewOllama(baseURL, chatModel, embedModel string) *Ollama {
 	if baseURL == "" {
-		baseURL = "http://127.0.0.1:11434"
+		baseURL = account.UsualOllama()
 	}
 
 	return &Ollama{

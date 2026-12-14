@@ -204,6 +204,8 @@ func (m *moved) leave() {
 		os.Unsetenv(name)
 	}
 
+	m.leaveServices()
+
 	if runtime.GOOS == "windows" {
 		os.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 		os.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))

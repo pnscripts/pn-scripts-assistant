@@ -36,8 +36,9 @@ var readsByAName = regexp.MustCompile(`\bos\.(Getenv|LookupEnv)\([^")]|\bsyscall
 var allowedByAName = map[string]int{
 	// The variable asked for, after it was checked to be one of them; the
 	// mark a moved test binary leaves; what the account was, to refuse it.
-	"internal/account/account.go": 1,
-	"internal/account/away.go":    2,
+	"internal/account/account.go":  1,
+	"internal/account/away.go":     2,
+	"internal/account/services.go": 1,
 
 	// The program's settings by their names (BRAIN_..., the address it
 	// serves at), each a key of the settings file.
@@ -257,5 +258,57 @@ func TestOnlyTheKeyringTestTakesTheSessionBack(t *testing.T) {
 		if found[file] == 0 {
 			t.Errorf("%s is allowed to and does not: take it off the list", file)
 		}
+	}
+}
+
+/*
+ * Where Ollama usually answers on this computer is written in one place,
+ * package account, which gives a test an address where nothing answers:
+ * the Ollama that is really running is its person's, with their models
+ * loaded, and a test asks nothing of it. Found on 14.12.2026: a test of
+ * every tool was answered by the Ollama of the account it ran under.
+ */
+func TestTheUsualOllamaAddressIsWrittenInOnePlace(t *testing.T) {
+	usual := "127.0.0.1:" + "11434"
+	root := filepath.Join("..", "..")
+
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+
+		// A stand-in program of a test is not the program.
+		if strings.Contains(rel, "/testdata/") {
+			return nil
+		}
+
+		for _, line := range strings.Split(string(raw), "\n") {
+			code := strings.TrimSpace(line)
+
+			if strings.HasPrefix(code, "//") || strings.HasPrefix(code, "*") || strings.HasPrefix(code, "/*") {
+				continue
+			}
+
+			if strings.Contains(line, usual) && rel != "internal/account/services.go" {
+				t.Errorf("%s names the address Ollama usually answers at. Use account.UsualOllama(): a test is given one where nothing answers", rel)
+			}
+		}
+
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

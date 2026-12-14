@@ -1,6 +1,7 @@
 package account
 
 import (
+	"net"
 	"os"
 	"os/exec"
 	"os/user"
@@ -8,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // listedHome is the home folder the system's own list of accounts names,
@@ -226,6 +228,9 @@ func TestATestBinaryIsATestRunHoweverItWasStarted(t *testing.T) {
 
 const helperEnv = "PN_ACCOUNT_TEST_HELPER"
 
+// servicesEnv makes it say what it was told of the account's services.
+const servicesEnv = "PN_ACCOUNT_TEST_SERVICES"
+
 /*
  * TestMain makes this test binary, started again by the tests below, say
  * where it finds the account and end there, whatever it was started with.
@@ -235,6 +240,18 @@ const helperEnv = "PN_ACCOUNT_TEST_HELPER"
  * test runs: the tests below would start it again, and that again.
  */
 func TestMain(m *testing.M) {
+	if said := os.Getenv(servicesEnv); said != "" {
+		told := ""
+		for _, name := range Services() {
+			told += os.Getenv(name)
+		}
+
+		_ = os.WriteFile(said, []byte(told), 0o600)
+		_ = os.WriteFile(said+".usual", []byte(UsualOllama()), 0o600)
+
+		os.Exit(0)
+	}
+
 	said := os.Getenv(helperEnv)
 	if said == "" {
 		os.Exit(m.Run())
@@ -428,5 +445,81 @@ func TestATestIsNotToldWhereTheAccountsOtherFoldersAre(t *testing.T) {
 
 	if len(Named()) < 4 {
 		t.Errorf("only %d such variables are taken away", len(Named()))
+	}
+}
+
+/*
+ * A test is told that Ollama usually answers where nothing does, and the
+ * program is told where it does. What a shell says of another Ollama is
+ * not said to a test either.
+ */
+func TestATestIsNotToldWhereOllamaReallyAnswers(t *testing.T) {
+	if got := UsualOllama(); strings.HasSuffix(got, ":11434") || !strings.HasPrefix(got, "http://127.0.0.1:") {
+		t.Errorf("in a test Ollama is said to answer at %s", got)
+	}
+
+	if got := usualOllama(false); got != "http://127.0.0.1:11434" {
+		t.Errorf("the program is told Ollama usually answers at %s", got)
+	}
+
+	// Nothing answers there: asked, it is refused at once.
+	conn, err := net.DialTimeout("tcp", strings.TrimPrefix(UsualOllama(), "http://"), 2*time.Second)
+	if err == nil {
+		conn.Close()
+		t.Errorf("something answers at %s", UsualOllama())
+	}
+
+	started := t.TempDir()
+	env := append(startedIn(started), "OLLAMA_BASE_URL=http://127.0.0.1:11434", "OLLAMA_HOST=127.0.0.1:11434")
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestNone$")
+	cmd.Env = append(env, servicesEnv+"="+filepath.Join(started, "said"))
+
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the test binary started again: %v\n%s", err, out)
+	}
+
+	if raw, _ := os.ReadFile(filepath.Join(started, "said")); string(raw) != "" {
+		t.Errorf("a test binary was told of Ollama: %q", raw)
+	}
+}
+
+/*
+ * The program itself, started by a test that moved away, is told the
+ * same as the test. Started by anybody else it is told where Ollama is,
+ * whatever a variable says by itself.
+ */
+func TestTheProgramStartedByATestIsNotToldEither(t *testing.T) {
+	mark, test := InATest()
+	if !test {
+		t.Fatal("this test binary has not moved away")
+	}
+
+	for what, c := range map[string]struct {
+		mark string
+		want string
+	}{
+		"started by a test":                   {mark, "http://127.0.0.1:1"},
+		"started by a person":                 {"", "http://127.0.0.1:11434"},
+		"the variable names any other folder": {t.TempDir(), "http://127.0.0.1:11434"},
+	} {
+		said := filepath.Join(t.TempDir(), "said")
+
+		// The launcher's word first: a test binary that is not a test
+		// run, which is the nearest thing here to the program.
+		cmd := exec.Command(os.Args[0], StandInWord+"program")
+		cmd.Env = append(without(os.Environ(), TestMark), servicesEnv+"="+said)
+
+		if c.mark != "" {
+			cmd.Env = append(cmd.Env, TestMark+"="+c.mark)
+		}
+
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v\n%s", what, err, out)
+		}
+
+		if raw, _ := os.ReadFile(said + ".usual"); string(raw) != c.want {
+			t.Errorf("%s: Ollama is said to answer at %q, want %s", what, raw, c.want)
+		}
 	}
 }
