@@ -28,6 +28,9 @@ import (
  * kill, a drive pulled out at the end) is written into the brain first.
  */
 func keepFinding(b *brain.Brain, db *store.DB, root paths.Root, logger *slog.Logger, quit func()) {
+	// Copies of brains a look was killed in the middle of.
+	store.CleanLooks()
+
 	if j, err := store.OpenJournal(journalPath(root)); err != nil {
 		logger.Error("the journal on this computer could not be opened; what is said goes to the brain only", "error", err)
 	} else {

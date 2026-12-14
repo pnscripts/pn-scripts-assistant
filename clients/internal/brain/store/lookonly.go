@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/vault"
 )
 
@@ -58,30 +59,101 @@ func OpenToLook(path string, key *vault.Key) (*DB, error) {
 	return db, nil
 }
 
+/*
+ * MostLookCopy is as large as a brain is copied to be looked at. A larger
+ * one is read in place as it was last closed: its newest writes are not
+ * seen, and nothing the size of a brain is copied for a look.
+ */
+const MostLookCopy = 1 << 30
+
+// LookFolder is where private copies are made: the program's own cache
+// folder, never the system's temporary folder (which may be memory, and
+// which a copy of a sealed brain killed midway would be left in).
+func LookFolder() string {
+	if dir, err := account.CacheDir(); err == nil && dir != "" {
+		return filepath.Join(dir, "pn-scripts-assistant", "looking")
+	}
+
+	return ""
+}
+
+// CleanLooks removes copies a look killed midway left behind.
+func CleanLooks() {
+	dir := LookFolder()
+	if dir == "" {
+		return
+	}
+
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "pn-look-") {
+			_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
+type fileState struct {
+	size int64
+	mod  int64
+}
+
+func stateOf(path string) fileState {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fileState{-1, 0}
+	}
+
+	return fileState{info.Size(), info.ModTime().UnixNano()}
+}
+
 // lookable is the file to read: the brain's own, or a private copy of it
-// and its write-ahead file when that holds writes.
+// and its write-ahead file when that holds writes. A copy is taken again
+// when the brain changed while it was made (it would mix two moments), up
+// to three times; then the brain is read in place as last closed.
 func lookable(path string) (source, scratch string, err error) {
 	wal, err := os.Stat(path + "-wal")
 	if err != nil || wal.Size() == 0 {
 		return path, "", nil
 	}
 
-	scratch, err = os.MkdirTemp("", "pn-look-")
-	if err != nil {
-		return "", "", err
+	if db, err := os.Stat(path); err != nil || db.Size()+wal.Size() > MostLookCopy {
+		return path, "", nil
 	}
 
-	copyOf := filepath.Join(scratch, "brain.sqlite")
-
-	for _, suffix := range []string{"", "-wal"} {
-		if err := copyPlain(path+suffix, copyOf+suffix); err != nil {
-			removeScratch(scratch)
-
-			return "", "", err
+	base := LookFolder()
+	if base != "" {
+		if err := os.MkdirAll(base, 0o700); err != nil {
+			base = ""
 		}
 	}
 
-	return copyOf, scratch, nil
+	for try := 0; try < 3; try++ {
+		before := [2]fileState{stateOf(path), stateOf(path + "-wal")}
+
+		scratch, err = os.MkdirTemp(base, "pn-look-")
+		if err != nil {
+			return "", "", err
+		}
+
+		copyOf := filepath.Join(scratch, "brain.sqlite")
+		failed := false
+
+		for _, suffix := range []string{"", "-wal"} {
+			if err := copyPlain(path+suffix, copyOf+suffix); err != nil {
+				failed = true
+
+				break
+			}
+		}
+
+		if !failed && [2]fileState{stateOf(path), stateOf(path + "-wal")} == before {
+			return copyOf, scratch, nil
+		}
+
+		removeScratch(scratch)
+	}
+
+	return path, "", nil
 }
 
 func copyPlain(from, to string) error {

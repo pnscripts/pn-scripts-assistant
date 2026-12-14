@@ -414,7 +414,7 @@ func TestAnOpenBrainsNewestWritesAreSeenAndNotTouched(t *testing.T) {
 	}
 
 	// And nothing of the private copy is left behind.
-	if left, _ := filepath.Glob(filepath.Join(os.TempDir(), "pn-look-*")); len(left) > 0 {
+	if left, _ := filepath.Glob(filepath.Join(store.LookFolder(), "pn-look-*")); len(left) > 0 {
 		t.Errorf("left behind: %v", left)
 	}
 }
