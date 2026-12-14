@@ -102,6 +102,20 @@ if [ -n "$old_terms" ]; then
 fi
 curl -fs -m 5 -X POST -H 'Content-Type: application/json' -d '{"provider":"openai","model":"zz-old-model"}' \
     "http://127.0.0.1:$PORT/api/providers/connect" > /dev/null || { echo "  FAIL  the old program did not save a model"; exit 1; }
+# What the older release lets leave this computer, as it says itself: this
+# tree must say the same after the upgrade (a new brain is private from
+# 1.6.0, and an upgrade changes nothing about what may leave).
+privacy_of() {
+    curl -s -m 5 "http://127.0.0.1:$PORT/api/status" | python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+data = data.get("data", data)
+privacy = data.get("privacy", "")
+print(privacy.get("mode", "") if isinstance(privacy, dict) else privacy)
+' 2>/dev/null || true
+}
+old_privacy="$(privacy_of)"
+[ -n "$old_privacy" ] || { echo "  FAIL  $OLD does not say what may leave"; exit 1; }
 stop
 # A Gemini key typed in setup, written as setup writes it: this tree must
 # keep it through every save (it used to be dropped by the first one).
@@ -178,6 +192,17 @@ fi
 
 curl -fs -m 5 -X POST -H 'Content-Type: application/json' -d '{"provider":"openrouter","model":"zz-new-model"}' \
     "http://127.0.0.1:$PORT/api/providers/connect" > /dev/null || { echo "  FAIL  saving a model"; missing=$((missing + 1)); }
+
+# After a save by this tree too (the model above): what may leave is what the
+# older release had, in what the program says and in the file it reads.
+new_privacy="$(privacy_of)"
+kept_privacy="$(grep '^BRAIN_PRIVACY=' "$WORK/DATA/brain.conf" | tail -1 | cut -d= -f2)"
+if [ "$new_privacy" = "$old_privacy" ] && [ "$kept_privacy" = "$old_privacy" ] && grep -q '^BRAIN_PRIVATE_BY_DEFAULT=1' "$WORK/DATA/brain.conf"; then
+    echo "  ok    what may leave is as $OLD had it ($old_privacy)"
+else
+    echo "  FAIL  $OLD had privacy '$old_privacy'; this tree says '$new_privacy' and its file '$kept_privacy'"
+    missing=$((missing + 1))
+fi
 
 for route in conversations conversations/1 mail/drafts todos study research care books goals deeds; do
     if ! curl -s -m 5 "http://127.0.0.1:$PORT/api/$route" | grep -q ZZUPGRADEMARK; then
