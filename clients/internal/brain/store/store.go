@@ -46,6 +46,11 @@ type DB struct {
 	// Where it was opened from, so it can be opened again.
 	path string
 
+	// opened is the file at path when it was opened (an os.FileInfo): a
+	// drive that left and came back before anyone noticed puts another
+	// file at path, and the open one is then on nothing (Settle).
+	opened atomic.Value
+
 	// key seals what is personal in it (sealed.go), or nil.
 	key *vault.Key
 
@@ -109,8 +114,37 @@ func OpenSealed(path string, key *vault.Key) (*DB, error) {
 	}
 
 	ours(path)
+	db.noteTheFile()
 
 	return db, nil
+}
+
+// noteTheFile notes which file is at the brain's place now.
+func (d *DB) noteTheFile() {
+	if info, err := os.Stat(d.path); err == nil {
+		d.opened.Store(info)
+	}
+}
+
+// Replaced reports whether another file is at the brain's place than the
+// one open: a drive that left and came back between two looks.
+func (d *DB) Replaced() bool {
+	same, err := d.stillTheFileOpened()
+
+	return err == nil && !same
+}
+
+// stillTheFileOpened reports whether the file at the brain's place is the
+// one opened. Not known (no note) counts as yes.
+func (d *DB) stillTheFileOpened() (bool, error) {
+	now, err := os.Stat(d.path)
+	if err != nil {
+		return false, err
+	}
+
+	was, ok := d.opened.Load().(os.FileInfo)
+
+	return !ok || os.SameFile(was, now), nil
 }
 
 /*
@@ -163,6 +197,9 @@ func (d *DB) Reopen() error {
 	}
 
 	old := d.pool.Swap(fresh.pool.Load())
+	if info, ok := fresh.opened.Load().(os.FileInfo); ok {
+		d.opened.Store(info)
+	}
 
 	if old != nil {
 		old.Close()

@@ -65,7 +65,9 @@ type Decision struct {
  *     folders holding it, one whose name says backup is never taken for
  *     the brain; of two that hold the same thing, the newer; of two that
  *     have grown apart, neither: asked.
- *  3. The note names a place on a drive that is not plugged in: away.
+ *  3. The note names a place on a drive that is not plugged in: away,
+ *     unless the same brain is at the same place on another drive (the
+ *     drive back under a new name).
  *     Nothing is opened and nothing made while it is (the window says
  *     so, and lists the other brains found).
  *  4. Of the ordinary brains with something in them: one brain (copies of
@@ -110,21 +112,20 @@ func Decide(s Situation) Decision {
 	}
 
 	/*
-	 * 2. A drive that is not plugged in: nothing else is opened in its
-	 *    place, not even the same brain found elsewhere (a copy or a
-	 *    backup of it would be taken for it, and what the drive holds
-	 *    since is the person's).
+	 * 2. and 3. The same brain, wherever it went; never a backup of it by
+	 *    itself. When the drive it was on is not plugged in, only the same
+	 *    place on another drive is it (the drive back under a new name:
+	 *    USB1 for USB, F: for E:); a copy or a backup of it elsewhere
+	 *    would be taken for it, and what the drive holds since is the
+	 *    person's, so nothing else is opened in its place: away.
 	 */
-	if wasAt != "" && OnADriveThatIsAway(wasAt) {
-		return Decision{Away: wasAt, Why: "its drive is not plugged in"}
-	}
+	away := wasAt != "" && OnADriveThatIsAway(wasAt)
 
-	// 3. The same brain, wherever it went; never a backup of it by itself.
 	if want != "" {
 		var same []Brain
 
 		for _, b := range s.Found {
-			if b.ID == want && b.Ordinary() {
+			if b.ID == want && b.Ordinary() && (!away || samePlaceOnADrive(b.Path, wasAt)) {
 				same = append(same, b)
 			}
 		}
@@ -138,9 +139,13 @@ func Decide(s Situation) Decision {
 			d.Repoint = true
 
 			return d
-		} else if len(same) > 0 {
-			return Decision{Ask: sortedByChange(same), Why: "the same brain in two places that have grown apart"}
+		} else if len(same) > 0 && !away {
+			return Decision{Ask: sortedByChange(same), Why: whyNotOne(same)}
 		}
+	}
+
+	if away {
+		return Decision{Away: wasAt, Why: "its drive is not plugged in"}
 	}
 
 	// 4. Ordinary brains with something in them.
@@ -184,7 +189,7 @@ func Decide(s Situation) Decision {
 				return d
 			}
 
-			return Decision{Ask: same, Why: "the same brain in two places that have grown apart"}
+			return Decision{Ask: same, Why: whyNotOne(same)}
 		}
 
 	default:
@@ -259,6 +264,35 @@ func oneOf(same []Brain) (Decision, bool) {
 	newest := sortedByChange(live)[0]
 
 	return Decision{Open: newest.Path, ID: newest.ID}, true
+}
+
+// whyNotOne says why folders holding one brain were not opened.
+func whyNotOne(same []Brain) string {
+	for _, b := range same {
+		if !b.Backup {
+			return "the same brain in two places that have grown apart"
+		}
+	}
+
+	return "only a folder named as a backup holds the brain"
+}
+
+/*
+ * samePlaceOnADrive reports whether path is where was would be on another
+ * drive: both on removable drives, at the same place inside each.
+ */
+func samePlaceOnADrive(path, was string) bool {
+	d1, ok1 := DriveOf(path)
+	d2, ok2 := DriveOf(was)
+
+	if !ok1 || !ok2 {
+		return false
+	}
+
+	r1, err1 := filepath.Rel(d1, filepath.Clean(path))
+	r2, err2 := filepath.Rel(d2, filepath.Clean(was))
+
+	return err1 == nil && err2 == nil && filepath.ToSlash(r1) == filepath.ToSlash(r2)
 }
 
 func sortedByChange(list []Brain) []Brain {

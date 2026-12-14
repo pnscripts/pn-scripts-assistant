@@ -83,17 +83,50 @@ func InTrash(path string) bool {
  * LooksLikeABackup reports whether a folder's name says it is a backup or
  * an old copy somebody made by hand: of two folders holding the same
  * brain with the same contents, the other one is the brain.
+ *
+ * The brain's own folder counts with every word (data.bak, brain-old); a
+ * folder on the way to it only when it plainly says backup or copy, and
+ * never a drive's own folder: a drive labelled Backup, or a brain kept in
+ * ~/old, is still the person's brain (review 2.2).
  */
 func LooksLikeABackup(path string) bool {
-	for _, p := range strings.Split(filepath.ToSlash(filepath.Clean(path)), "/") {
-		low := strings.ToLower(p)
+	path = filepath.Clean(path)
 
-		for _, word := range []string{"backup", "back-up", "bak", "copy", "copies", "old", "архив", "копие", "резерв"} {
-			if low == word || strings.HasSuffix(low, "."+word) || strings.HasSuffix(low, "-"+word) ||
-				strings.HasSuffix(low, "_"+word) || strings.HasPrefix(low, word+"-") || strings.HasPrefix(low, word+"_") ||
-				strings.HasPrefix(low, word+" ") || strings.HasSuffix(low, " "+word) {
-				return true
-			}
+	if namedAsBackup(filepath.Base(path), backupWords) {
+		return true
+	}
+
+	from := ""
+	if drive, ok := DriveOf(path); ok {
+		from = drive
+	}
+
+	for dir := filepath.Dir(path); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		if from != "" && !within(dir, from) || dir == from {
+			break
+		}
+
+		if namedAsBackup(filepath.Base(dir), plainBackupWords) {
+			return true
+		}
+	}
+
+	return false
+}
+
+var (
+	backupWords      = []string{"backup", "backups", "back-up", "bak", "copy", "copies", "old", "архив", "копие", "резерв"}
+	plainBackupWords = []string{"backup", "backups", "back-up", "bak", "copies", "архив", "резерв"}
+)
+
+func namedAsBackup(name string, words []string) bool {
+	low := strings.ToLower(name)
+
+	for _, word := range words {
+		if low == word || strings.HasSuffix(low, "."+word) || strings.HasSuffix(low, "-"+word) ||
+			strings.HasSuffix(low, "_"+word) || strings.HasPrefix(low, word+"-") || strings.HasPrefix(low, word+"_") ||
+			strings.HasPrefix(low, word+" ") || strings.HasSuffix(low, " "+word) {
+			return true
 		}
 	}
 

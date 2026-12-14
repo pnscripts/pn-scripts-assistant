@@ -91,7 +91,23 @@ func TestTheRightBrainIsChosen(t *testing.T) {
 		{"review 1: only a backup of the brain the note names: asked, never opened by itself", Situation{
 			Pointer: &Pointer{Path: "/home/you/gone", ID: "abc"},
 			Found:   []Brain{full("/home/you/Brain-backup", "abc", newer, "c9")},
-		}, Decision{Ask: []Brain{full("/home/you/Brain-backup", "abc", newer, "c9")}, Why: "the same brain in two places that have grown apart"}},
+		}, Decision{Ask: []Brain{full("/home/you/Brain-backup", "abc", newer, "c9")}, Why: "only a folder named as a backup holds the brain"}},
+
+		{"review 2.1: the same drive back at a new place (USB1 for USB): followed, not waited for", Situation{
+			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},
+			Found:   []Brain{full("/media/nobody-here/USB1/PN-SCRIPTS-ASSISTANT-DATA", "abc", old, "c1")},
+		}, Decision{Open: "/media/nobody-here/USB1/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc", Why: "the same brain, moved",
+			MovedFrom: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", Repoint: true}},
+
+		{"review 2.1: its drive is pulled out and a plain copy of it is at home: away, the copy is not taken for it", Situation{
+			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},
+			Found:   []Brain{full("/home/you/PN-SCRIPTS-ASSISTANT-DATA", "abc", newer, "c9")},
+		}, Decision{Away: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", Why: "its drive is not plugged in"}},
+
+		{"review 2.1: its drive is pulled out and the same brain is elsewhere on another drive: away", Situation{
+			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},
+			Found:   []Brain{full("/media/nobody-here/BIG/saved/PN-SCRIPTS-ASSISTANT-DATA", "abc", newer, "c9")},
+		}, Decision{Away: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", Why: "its drive is not plugged in"}},
 
 		{"review 2: a note of a test's folder, the brain opened last on a drive pulled out: away, no new brain", Situation{
 			Pointer: &Pointer{Path: "/tmp/TestX/001/brain", ID: "t"},

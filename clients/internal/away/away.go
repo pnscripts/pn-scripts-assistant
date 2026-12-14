@@ -34,8 +34,14 @@ type Server struct {
 	why      string
 	bg       bool
 
-	// token is in the page and must come back with every post: a program
-	// or a web page that found the port cannot choose for the person.
+	/*
+	 * token is the window's secret place (/<token>/, the only address the
+	 * window is opened at) and must come back with every post: a web page
+	 * or a program that found the port sees nothing at / and cannot
+	 * choose for the person (review 2.4). A program of the person's own
+	 * account could still read the browser's command line; it could as
+	 * well write the note itself, so the token is not meant to stop it.
+	 */
 	token string
 
 	mu     sync.Mutex
@@ -65,7 +71,7 @@ func (s *Server) fromThePage(r *http.Request) bool {
 		return false
 	}
 
-	if o := r.Header.Get("Origin"); o != "" && o != s.URL() {
+	if o := r.Header.Get("Origin"); o != "" && o != s.origin() {
 		return false
 	}
 
@@ -107,7 +113,13 @@ func Bulgarian() bool {
 	return false
 }
 
-func (s *Server) URL() string { return "http://" + s.listener.Addr().String() }
+// URL is the window's address: its secret place.
+func (s *Server) URL() string { return s.origin() + s.at() }
+
+func (s *Server) origin() string { return "http://" + s.listener.Addr().String() }
+
+// at is the window's secret place, the root of all its paths.
+func (s *Server) at() string { return "/" + s.token + "/" }
 
 // StartAgain reports whether the person chose to stop waiting for the old
 // place, or to begin a new brain rather than choose one of those listed.
@@ -131,13 +143,19 @@ func (s *Server) Chosen() string {
 func (s *Server) Handler(onDone func()) http.Handler {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(s.at(), func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != s.at() {
+			http.NotFound(w, r)
+
+			return
+		}
+
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'")
 		fmt.Fprint(w, s.page())
 	})
 
-	mux.HandleFunc("/start-again", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(s.at()+"start-again", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "post", http.StatusMethodNotAllowed)
 
@@ -160,7 +178,7 @@ func (s *Server) Handler(onDone func()) http.Handler {
 	})
 
 	// Only a brain from the list can be chosen, by its place in it.
-	mux.HandleFunc("/choose", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(s.at()+"choose", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Index *int `json:"index"`
 		}
@@ -235,7 +253,7 @@ func (s *Server) awayBody() string {
 			"Нищо не е изгубено. Намира се, щом е там, а не защото е запомнено.") + "</p>\n" +
 		"<p class=\"dim\">" + s.say("PN Scripts Assistant will not make a new brain on its own while it knows about that one, because a new one would be empty and would look exactly like having forgotten you.",
 		"PN Scripts Assistant няма сам да направи нов мозък, докато знае за този, защото новият би бил празен и би изглеждал точно като да ви е забравил.") + "</p>\n" +
-		"<div class=\"row\">\n  <button id=\"again\" data-post=\"/start-again\">" +
+		"<div class=\"row\">\n  <button id=\"again\" data-post=\"start-again\">" +
 		s.say("That place is gone, begin again", "Мястото го няма, започни отначало") + "</button>\n  <span class=\"dim\">" +
 		s.say("or close this window and plug the drive in", "или затворете прозореца и включете диска") + "</span>\n</div>\n" +
 		"<p class=\"said\" id=\"said\" hidden>" + s.say("PN Scripts Assistant will stop waiting for it. Start the program again to make a new, empty brain. Nothing at the old place is deleted.",
@@ -298,7 +316,7 @@ func (s *Server) askBody() string {
 		}
 	}
 
-	b.WriteString("</ul>\n<div class=\"row\">\n  <button id=\"again\" data-post=\"/start-again\">" +
+	b.WriteString("</ul>\n<div class=\"row\">\n  <button id=\"again\" data-post=\"start-again\">" +
 		s.say("None of these, begin a new brain", "Никой от тях, започни нов мозък") + "</button>\n</div>\n")
 	b.WriteString("<p class=\"said\" id=\"said\" hidden>" + s.say("Noted. PN Scripts Assistant opens it now. Nothing listed here is changed or deleted.",
 		"Записано. PN Scripts Assistant го отваря сега. Нищо от изброеното не се променя и не се изтрива.") + "</p>\n")
@@ -357,6 +375,6 @@ async function post(path, body) {
   document.getElementById("said").hidden = false;
 }
 document.querySelectorAll("[data-post]").forEach(b => b.onclick = () => post(b.dataset.post));
-document.querySelectorAll("[data-choose]").forEach(b => b.onclick = () => post("/choose", {index: Number(b.dataset.choose)}));
+document.querySelectorAll("[data-choose]").forEach(b => b.onclick = () => post("choose", {index: Number(b.dataset.choose)}));
 </script>
 `

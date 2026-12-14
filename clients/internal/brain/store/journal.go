@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -93,7 +94,64 @@ func OpenJournal(path string) (*Journal, error) {
 		return nil, err
 	}
 
+	if err := cutToTheLastWholeLine(path, f); err != nil {
+		f.Close()
+
+		return nil, err
+	}
+
 	return &Journal{path: path, f: f}, nil
+}
+
+/*
+ * cutToTheLastWholeLine leaves out a last line a power cut or a kill cut
+ * short: the next entry appended after it would be glued onto it, and the
+ * joined line left out with the entry in it (review 2.3). Only the cut
+ * line goes: it was never a whole entry, and ParseJournal left it out.
+ */
+func cutToTheLastWholeLine(path string, f *os.File) error {
+	info, err := f.Stat()
+	if err != nil || info.Size() == 0 {
+		return err
+	}
+
+	r, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+
+	last := make([]byte, 1)
+	if _, err := r.ReadAt(last, info.Size()-1); err != nil {
+		return err
+	}
+
+	if last[0] == '\n' {
+		return nil
+	}
+
+	// Back from the end, a block at a time, to the last line end.
+	buf := make([]byte, 64<<10)
+
+	for end := info.Size(); end > 0; {
+		start := end - int64(len(buf))
+		if start < 0 {
+			start = 0
+		}
+
+		n, err := r.ReadAt(buf[:end-start], start)
+		if err != nil && n != int(end-start) {
+			return err
+		}
+
+		if i := bytes.LastIndexByte(buf[:n], '\n'); i >= 0 {
+			return f.Truncate(start + int64(i) + 1)
+		}
+
+		end = start
+	}
+
+	return f.Truncate(0)
 }
 
 // Path is where the journal is.
@@ -759,8 +817,16 @@ func (d *DB) Settle() (kept int, err error) {
 	// The database file must still be where the brain is: a connection
 	// to a drive that left goes on answering from a file that is on no
 	// disk, and what it says it holds is not held.
-	if _, err := os.Stat(d.path); err != nil {
+	same, err := d.stillTheFileOpened()
+	if err != nil {
 		return 0, fmt.Errorf("the brain's file is not there: %w", err)
+	}
+
+	// A drive that left and came back before it was missed: the open
+	// file is the one that left, and what it holds is not what the file
+	// at the brain's place holds. Settled once it is opened again.
+	if !same {
+		return 0, errors.New("the brain's file was replaced; settled once it is opened again")
 	}
 
 	var busy, logged, folded int
@@ -965,6 +1031,34 @@ func (j *Journal) sync() error {
 }
 
 // keysOf is the journal keys of the rows a query names.
+/*
+ * journalOnlyOf is the keys of the journal's messages of a conversation:
+ * by its number, unless the message names its conversation by a key that
+ * is another's (a conversation renumbered by a replay may carry a number
+ * this one had).
+ */
+func (d *DB) journalOnlyOf(conversation int64, own []string) []string {
+	j := d.theJournal()
+	if j == nil {
+		return nil
+	}
+
+	entries, err := j.Entries()
+	if err != nil {
+		return nil
+	}
+
+	var out []string
+
+	for _, e := range entries {
+		if e.Kind == "message" && e.Conversation == conversation && (e.ConversationKey == "" || slices.Contains(own, e.ConversationKey)) {
+			out = append(out, e.Key)
+		}
+	}
+
+	return out
+}
+
 func (d *DB) keysOf(query string, args ...any) []string {
 	rows, err := d.sql().Query(query, args...)
 	if err != nil {

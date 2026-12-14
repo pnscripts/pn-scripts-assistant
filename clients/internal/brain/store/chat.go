@@ -96,15 +96,24 @@ func (d *DB) DeleteConversation(id int64) error {
 		return fmt.Errorf("forgetting what was said in conversation %d: %w", id, err)
 	}
 
-	// What the journal holds of it is not to come back by a replay.
-	gone := d.keysOf(`SELECT journal_key FROM conversations WHERE id = ? UNION ALL SELECT journal_key FROM messages WHERE conversation_id = ?`, id, id)
+	/*
+	 * What the journal holds of it is not to come back by a replay, and
+	 * goes at the next settling. The rows' own keys are marked before the
+	 * rows go, so no replay in between brings them back (a mark of a row
+	 * that stays, should the delete fail, changes nothing: a replay never
+	 * writes what is there). Messages the brain never took (only in the
+	 * journal) are marked once the conversation is gone: until then they
+	 * are still the person's.
+	 */
+	own := d.keysOf(`SELECT journal_key FROM conversations WHERE id = ?`, id)
+	d.forgetInJournal(append(append([]string{}, own...), d.keysOf(`SELECT journal_key FROM messages WHERE conversation_id = ?`, id)...))
 
 	res, err := d.sql().Exec(`DELETE FROM conversations WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("deleting conversation %d: %w", id, err)
 	}
 
-	d.forgetInJournal(gone)
+	d.forgetInJournal(d.journalOnlyOf(id, own))
 
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("there is no conversation %d", id)

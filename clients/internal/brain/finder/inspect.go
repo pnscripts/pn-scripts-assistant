@@ -136,11 +136,49 @@ func Inspect(dir string, keys Keys) Brain {
 		key = keys(dir)
 	}
 
+	/*
+	 * A brain written while it is looked at may be read half old and half
+	 * new (review 2.6): looked at again, up to three times, until nothing
+	 * changed during the look.
+	 */
+	for try := 0; ; try++ {
+		before := filesOf(db)
+		looked := b
+
+		if !lookInto(&looked, db, key) || try == 2 {
+			return looked
+		}
+
+		lookedAt(dir)
+
+		if filesOf(db) == before {
+			return looked
+		}
+	}
+}
+
+// lookedAt is called after each look into a brain, for tests.
+var lookedAt = func(string) {}
+
+// filesOf is the size and time of a brain's database and write-ahead file.
+func filesOf(db string) (state [4]int64) {
+	for i, f := range []string{db, db + "-wal"} {
+		if info, err := os.Stat(f); err == nil {
+			state[2*i], state[2*i+1] = info.Size(), info.ModTime().UnixNano()
+		}
+	}
+
+	return state
+}
+
+// lookInto reads what is in a brain into b; false when it cannot be read
+// (Trouble says why).
+func lookInto(b *Brain, db string, key *vault.Key) bool {
 	look, err := store.OpenToLook(db, key)
 	if err != nil {
 		b.Trouble = "database: " + err.Error()
 
-		return b
+		return false
 	}
 	defer look.Close()
 
@@ -169,7 +207,7 @@ func Inspect(dir string, keys Keys) Brain {
 		}
 	}
 
-	return b
+	return true
 }
 
 // count is one number, or -1 when the table is not there (an older brain).

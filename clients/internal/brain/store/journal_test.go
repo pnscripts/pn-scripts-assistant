@@ -523,3 +523,133 @@ func TestALineCutShortDoesNotSpoilTheNext(t *testing.T) {
 		t.Errorf("settle: %d %v", kept, err)
 	}
 }
+
+/*
+ * Review 2.3: a power cut leaves the journal's last line cut short, and
+ * the clean-up at start does not run (the brain could not be written).
+ * Opening the journal again cuts it back to its last whole line, so the
+ * next entry is not glued onto the cut one and lost with it.
+ */
+func TestAJournalOpenedAfterAPowerCutDoesNotGlueOntoTheCutLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "j", "brain.journal")
+
+	j, err := OpenJournal(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := j.add(JournalEntry{Key: newKey(), Kind: "conversation", Text: "A", At: "2026-12-14T00:00:00Z"}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	j.Close()
+
+	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	f.WriteString(`{"k":"0123456789abcdef0123`)
+	f.Close()
+
+	j, err = OpenJournal(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer j.Close()
+
+	if err := j.add(JournalEntry{Key: newKey(), Kind: "conversation", Text: "B", At: "2026-12-14T00:00:01Z"}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := j.Entries()
+	if err != nil || len(got) != 2 || got[1].Text != "B" {
+		t.Fatalf("after the cut line: %+v %v, want A and B", got, err)
+	}
+}
+
+/*
+ * Review 2.5: a message the brain never took (it is only in the journal)
+ * of a conversation the person deletes goes with it: the next settling
+ * leaves nothing of it on the disk, not even sealed.
+ */
+func TestADeletedConversationLeavesNothingInTheJournal(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "brain")
+	db, j := journaled(t, dir, mustKey(t))
+
+	c, _ := db.NewConversation("A")
+	db.Settle()
+
+	j.add(JournalEntry{Key: newKey(), Kind: "message", Conversation: c, Role: "user", Text: "only in the journal", At: "2026-12-14T10:00:00Z"}, true)
+
+	if err := db.DeleteConversation(c); err != nil {
+		t.Fatal(err)
+	}
+
+	if kept, err := db.Settle(); err != nil || kept != 0 {
+		t.Errorf("settle: %d kept, %v", kept, err)
+	}
+
+	raw, _ := os.ReadFile(j.Path())
+	if strings.Contains(string(raw), `"kind":"message"`) {
+		t.Errorf("the deleted conversation's message is still in the journal:\n%s", raw)
+	}
+}
+
+/*
+ * Review 2.7: the drive leaves and comes back between two looks of the
+ * drive check (4 s), so the brain is never opened again. The file at its
+ * place is then another than the one open: settling against the open one
+ * would let go of words the file at its place does not hold. Settling
+ * waits for the brain to be opened again, and the words come back.
+ */
+func TestADriveBackBeforeItWasMissedIsNotSettledAgainstTheOldFile(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "drive", "brain")
+	db, j := journaled(t, dir, mustKey(t))
+
+	conv, _ := db.NewConversation("Trip")
+	db.AddMessage(conv, "user", "", "", "Book the train.")
+	db.Settle()
+
+	if _, err := db.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+
+	kept := filepath.Join(root, "kept")
+	copyDir(t, dir, kept)
+
+	if err := os.Rename(dir, filepath.Join(root, "gone")); err != nil {
+		t.Fatal(err)
+	}
+
+	db.AddMessage(conv, "user", "", "", "And a hotel.")
+
+	os.RemoveAll(filepath.Join(root, "gone"))
+
+	if err := os.Rename(kept, dir); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.Settle(); err == nil {
+		t.Error("settled against a file that is no longer at the brain's place")
+	}
+
+	if n, _, _ := ParseJournalFile(j.Path()); n == 0 {
+		t.Fatal("the journal let go of a word the brain at its place does not hold")
+	}
+
+	if err := db.Reopen(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.Replay(); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"Trip: user: And a hotel.", "Trip: user: Book the train."}
+	if got := said(t, db); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("after the drive came back: %q", got)
+	}
+
+	if kept, err := db.Settle(); err != nil || kept != 0 {
+		t.Errorf("settling after reopening: %d %v", kept, err)
+	}
+}

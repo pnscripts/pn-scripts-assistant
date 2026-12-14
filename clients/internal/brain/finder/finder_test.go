@@ -225,6 +225,11 @@ func TestWhatIsTemporaryIsTemporary(t *testing.T) {
 	for path, want := range map[string]bool{
 		"/home/you/backup/data": true, "/home/you/data.bak": true, "/home/you/brain-old": true,
 		"/home/you/Резерв копие": true, "/home/you/data": false, "/home/you/bold": false, "/home/you/oldest": false,
+		// Review 2.2: a drive labelled Backup, or a brain kept in a folder
+		// named old, is still the brain; only its own name, or a folder
+		// on the way plainly saying backup, makes it one.
+		"/media/you/Backup/PN-SCRIPTS-ASSISTANT-DATA": false, "/run/media/you/BACKUP/data": false,
+		"/home/you/old/PN-SCRIPTS-ASSISTANT-DATA": false, "/media/you/Backup/backups/data": true,
 	} {
 		if got := LooksLikeABackup(path); got != want {
 			t.Errorf("LooksLikeABackup(%q) = %v, want %v", path, got, want)
@@ -619,5 +624,40 @@ func TestAMarkerWithNoIDIsStillABrain(t *testing.T) {
 	b := Inspect(dir, nil)
 	if b.Trouble != "" || b.ID != "" || !b.Ordinary() || b.Empty() {
 		t.Errorf("%+v", b)
+	}
+}
+
+/*
+ * Review 2.6: a brain written while it is looked at (read in place, it
+ * can be read half old and half new) is looked at again, so what is said
+ * of it is one moment of it.
+ */
+func TestABrainWrittenWhileLookedAtIsLookedAtAgain(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "brain")
+	key := brainAt(t, dir, "1", nil, []string{"a"})
+
+	looks := 0
+	was := lookedAt
+	lookedAt = func(string) {
+		looks++
+		if looks > 1 {
+			return
+		}
+
+		db, err := store.OpenSealed(filepath.Join(dir, Database), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+
+		conv, _ := db.NewConversation("later")
+		db.AddMessage(conv, "user", "", "", "said while looked at")
+	}
+	t.Cleanup(func() { lookedAt = was })
+
+	b := Inspect(dir, func(string) *vault.Key { return key })
+
+	if looks != 2 || b.Messages != 2 {
+		t.Errorf("looked %d times, %d messages; want 2 and 2", looks, b.Messages)
 	}
 }

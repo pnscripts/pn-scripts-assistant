@@ -77,9 +77,12 @@ func LookFolder() string {
 	return ""
 }
 
+// lookFolder is LookFolder, for tests.
+var lookFolder = LookFolder
+
 // CleanLooks removes copies a look killed midway left behind.
 func CleanLooks() {
-	dir := LookFolder()
+	dir := lookFolder()
 	if dir == "" {
 		return
 	}
@@ -120,11 +123,15 @@ func lookable(path string) (source, scratch string, err error) {
 		return path, "", nil
 	}
 
-	base := LookFolder()
-	if base != "" {
-		if err := os.MkdirAll(base, 0o700); err != nil {
-			base = ""
-		}
+	// No folder of its own: read in place as last closed, never a copy in
+	// the system's temporary folder (review 2.6).
+	base := lookFolder()
+	if base == "" {
+		return path, "", nil
+	}
+
+	if err := os.MkdirAll(base, 0o700); err != nil {
+		return path, "", nil
 	}
 
 	for try := 0; try < 3; try++ {

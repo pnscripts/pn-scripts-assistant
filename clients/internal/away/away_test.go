@@ -20,11 +20,11 @@ func listed() []finder.Brain {
 	}
 }
 
-func get(t *testing.T, h http.Handler) string {
+func get(t *testing.T, s *Server, h http.Handler) string {
 	t.Helper()
 
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/"+s.token+"/", nil))
 
 	return rec.Body.String()
 }
@@ -44,7 +44,7 @@ func TestTheListSaysWhatAPersonChoosesBy(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		page := get(t, s.Handler(func() {}))
+		page := get(t, s, s.Handler(func() {}))
 
 		for _, w := range lang.want {
 			if !strings.Contains(page, w) {
@@ -87,7 +87,7 @@ func TestOnlyABrainFromTheListCanBeChosen(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/choose", nil))
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/"+s.token+"/choose", nil))
 
 	if rec.Code == http.StatusOK {
 		t.Error("a GET chose a brain")
@@ -96,8 +96,8 @@ func TestOnlyABrainFromTheListCanBeChosen(t *testing.T) {
 	// Review 7: a post without the page's token, or from another page,
 	// chooses nothing and starts nothing.
 	for _, r := range []*http.Request{
-		httptest.NewRequest("POST", "/choose", strings.NewReader(`{"index":0}`)),
-		httptest.NewRequest("POST", "/start-again", nil),
+		httptest.NewRequest("POST", "/"+s.token+"/choose", strings.NewReader(`{"index":0}`)),
+		httptest.NewRequest("POST", "/"+s.token+"/start-again", nil),
 		func() *http.Request {
 			r := fromThePage(s, "/choose", `{"index":0}`)
 			r.Header.Set("Origin", "http://evil.example")
@@ -127,7 +127,7 @@ func TestTheAwayWindowInBothLanguages(t *testing.T) {
 	t.Setenv("LC_ALL", "bg_BG.UTF-8")
 
 	s, _ := New("/media/you/DRIVE/PN-SCRIPTS-ASSISTANT-DATA")
-	page := get(t, s.Handler(func() {}))
+	page := get(t, s, s.Handler(func() {}))
 
 	if !strings.Contains(page, "Мястото го няма, започни отначало") || strings.Contains(page, "plug it in") {
 		t.Error("the Bulgarian away window is not in Bulgarian")
@@ -138,16 +138,16 @@ func TestTheAwayWindowInBothLanguages(t *testing.T) {
 	t.Setenv("LANG", "C")
 
 	s, _ = New("/x")
-	if page := get(t, s.Handler(func() {})); !strings.Contains(page, "That place is gone, begin again") {
+	if page := get(t, s, s.Handler(func() {})); !strings.Contains(page, "That place is gone, begin again") {
 		t.Error("the English away window")
 	}
 }
 
 // fromThePage is a post as the window's own page makes it.
 func fromThePage(s *Server, path, body string) *http.Request {
-	r := httptest.NewRequest("POST", path, strings.NewReader(body))
+	r := httptest.NewRequest("POST", "/"+s.token+path, strings.NewReader(body))
 	r.Header.Set("X-PN-Away", s.token)
-	r.Header.Set("Origin", s.URL())
+	r.Header.Set("Origin", "http://"+s.listener.Addr().String())
 
 	return r
 }
@@ -166,10 +166,7 @@ func TestABrainThatCannotBeOpenedAsItIsIsNotChosen(t *testing.T) {
 	s, _ := NewAsk(brains, "x")
 	h := s.Handler(func() {})
 
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
-
-	if strings.Contains(rec.Body.String(), "<button data-choose") {
+	if strings.Contains(get(t, s, h), "<button data-choose") {
 		t.Error("a brain that cannot be opened as it is has a button")
 	}
 
@@ -180,5 +177,47 @@ func TestABrainThatCannotBeOpenedAsItIsIsNotChosen(t *testing.T) {
 		if rec.Code == http.StatusOK || s.Chosen() != "" {
 			t.Errorf("%s was chosen", brains[i].Path)
 		}
+	}
+}
+
+/*
+ * Review 2.4: the token was in the page at /, so any program that found
+ * the port could read it and choose. The window lives at a secret path
+ * now: / and any other path say nothing, and a post under a wrong path
+ * chooses nothing even with the token.
+ */
+func TestTheWindowIsOnlyAtItsSecretPlace(t *testing.T) {
+	s, err := NewAsk([]finder.Brain{{Path: "/home/you/brain", ID: "1", Messages: 3}}, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	h := s.Handler(func() {})
+
+	if !strings.HasSuffix(s.URL(), "/"+s.token+"/") {
+		t.Fatalf("the window's address %q is not its secret place", s.URL())
+	}
+
+	for _, path := range []string{"/", "/choose", "/start-again", "/x/", "/" + s.token[:8] + "/"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+
+		if rec.Code == http.StatusOK || strings.Contains(rec.Body.String(), s.token) {
+			t.Errorf("GET %s: %d, the token shown: %v", path, rec.Code, strings.Contains(rec.Body.String(), s.token))
+		}
+	}
+
+	r := httptest.NewRequest("POST", "/choose", strings.NewReader(`{"index":0}`))
+	r.Header.Set("X-PN-Away", s.token)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+
+	if rec.Code == http.StatusOK || s.Chosen() != "" {
+		t.Errorf("a post outside the secret place chose: %d %q", rec.Code, s.Chosen())
+	}
+
+	if !strings.Contains(get(t, s, h), s.token) {
+		t.Error("the window's own page has no token")
 	}
 }

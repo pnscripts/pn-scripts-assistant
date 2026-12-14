@@ -14,6 +14,7 @@ import (
 	"pn-scripts-assistant/internal/brain/finder"
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/progress"
+	"pn-scripts-assistant/internal/brain/store"
 )
 
 // placed is a test brain kept where a person keeps one (not a temporary
@@ -281,5 +282,60 @@ func TestSayingSomethingIsUsingTheProgram(t *testing.T) {
 
 	if b.InUse() {
 		t.Error("still in use four minutes later")
+	}
+}
+
+/*
+ * Review 2.7: a drive pulled out and plugged back between two looks of
+ * the drive check is never seen gone, so the brain was never opened
+ * again and went on writing into the file that left. The look sees the
+ * file at the brain's place is another, and opens it again.
+ */
+func TestADriveBackBetweenTwoLooksIsOpenedAgain(t *testing.T) {
+	b := testBrain(t)
+
+	if err := os.WriteFile(filepath.Join(b.Root, ".brain-root.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	b.DB.NewConversation("Before")
+
+	if _, err := b.DB.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+
+	// The same drive back: the same bytes, another file.
+	file := filepath.Join(b.Root, "brain.sqlite")
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	os.Rename(file, file+".left")
+
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	b.lookAtTheDrive()
+
+	if b.DB.Replaced() {
+		t.Fatal("the brain was not opened again")
+	}
+
+	c, _ := b.DB.NewConversation("After")
+
+	if _, err := b.DB.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+
+	back, err := store.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer back.Close()
+
+	if ok, _ := back.ConversationExists(c); !ok {
+		t.Error("what was said after went into the file that left")
 	}
 }
