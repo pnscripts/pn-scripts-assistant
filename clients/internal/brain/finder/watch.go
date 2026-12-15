@@ -66,6 +66,14 @@ type Watch struct {
 	Keys    Keys
 	Changes Changes
 
+	/*
+	 * AnotherDrive reports that the drive a path is on is plugged in and
+	 * known by its numbers to be another storage than the brain's (a
+	 * stick with the same name): the brain's drive is then away (review
+	 * 17.2). Nil: never known.
+	 */
+	AnotherDrive func(path string) bool
+
 	// Every is how often the watch wakes to look at its clock and its
 	// events; DayEvery how long between two sweeps.
 	Every    time.Duration
@@ -301,7 +309,7 @@ func (w *Watch) followTheOpenBrain(ctx context.Context) {
 
 	// A drive pulled out is not a move: the drive watch says so and the
 	// journal keeps the conversation (brain/journal.go).
-	if OnADriveThatIsAway(path) {
+	if OnADriveThatIsAway(path) || (w.AnotherDrive != nil && w.AnotherDrive(path)) {
 		return
 	}
 
