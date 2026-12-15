@@ -10,7 +10,9 @@
 // Each file is the family's variable font from the Google Fonts repository
 // (github.com/google/fonts, ofl/inter, ofl/manrope, ofl/jetbrainsmono, as of
 // 15.12.2026), cut by scripts/build-fonts.py to the weights the pages use and
-// to Latin and Cyrillic, and kept as WOFF2. Every family is under the SIL Open
+// to Latin and Cyrillic, and kept as WOFF2. Manrope is cut without its
+// Bulgarian letter forms (locl): on a page in Bulgarian they replaced the
+// common Cyrillic в, г, д… the boards are drawn with. Every family is under the SIL Open
 // Font License 1.1, which travels with it here (OFL-*.txt, served beside the
 // fonts) and is named in THIRD-PARTY-NOTICES.md.
 package fonts
