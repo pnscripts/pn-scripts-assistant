@@ -548,6 +548,8 @@
         'docs.again': ['Read again', 'Прочети отново'],
         'docs.loading': ['Looking at the documents…', 'Преглеждам документите…'],
         'docs.empty': ['No documents yet. Drop files above or add a folder, and they are read while the computer is free.', 'Още няма документи. Пуснете файлове горе или добавете папка и те ще се прочетат, докато компютърът е свободен.'],
+        // A narrow window and a phone have no drop zone to point at.
+        'docs.emptyNarrow': ['No documents yet. Add a folder, and they are read while the computer is free.', 'Още няма документи. Добавете папка и документите в нея ще се прочетат, докато компютърът е свободен.'],
         'docs.noName': ['No document has that in its name. Press Enter to search inside them.', 'Няма документ с това в името. Натиснете Enter, за да търсите в текста им.'],
         'docs.more': ['Show {n} more', 'Покажи още {n}'],
         'docs.pages': ['{n} p.', '{n} стр.'],

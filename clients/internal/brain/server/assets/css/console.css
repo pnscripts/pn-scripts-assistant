@@ -8566,6 +8566,7 @@ html[data-theme],
 .docs-folder-row { display: flex; flex-direction: column; gap: 8px; }
 .docs-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-dim); }
 .docs-row-btns, .docs-bar-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.docs-bar-btns[hidden] { display: none; }
 
 .docs-field input,
 .docs-search,
@@ -8775,6 +8776,8 @@ html[data-theme],
     .docs-text { font-size: 16px; line-height: 1.6; }
     .docs-mark { min-height: 44px; padding: 0 14px; font-size: 14px; border-radius: 10px; margin: 4px 2px; }
     .docs-pick { margin: 16px; }
+    /* No document chosen: the list is the whole screen (audit 15.12.2026). */
+    .docs-view:has(> #docs-pick:not([hidden])) { display: none; }
     /* The phone's head already names the screen, and the question box is
        right under the document's name. */
     .docs-title { display: none; }
@@ -11280,6 +11283,23 @@ html[data-theme],
 [data-theme] a.model-action { font-size: 14px; }
 [data-theme] #goal-new summary, [data-theme] #skill-new summary, [data-theme] .task-step summary,
 [data-theme] .sources > summary, [data-theme] .deed > summary, [data-theme] .view .card details > summary { font-size: 13px; }
+/* What the first walk missed: these views fill only when opened through
+   their menu entry (Programs, Operations, Updates, Skills, Rules, Plan). */
+[data-theme] .programs-stop-said, [data-theme] .programs-keeping li, [data-theme] .outside-label,
+[data-theme] .outside-state, [data-theme] .outside-switch span, [data-theme] .outside-means,
+[data-theme] .ops-chip, [data-theme] .ops-chip b, [data-theme] .ops-gpu-name, [data-theme] .ops-gpu-figures,
+[data-theme] .ops-bar-value, [data-theme] .ops-legend span, [data-theme] .ops-table td,
+[data-theme] .study-stats, [data-theme] .study-meta, [data-theme] .sk-badge, [data-theme] .deeds-counts { font-size: 13px; }
+/* Operations was the one view drawn against the window's edge. */
+[data-theme] .view-operations { padding: 16px 18px; }
+/* The process table's figures at 13px need a quarter more room; the table
+   scrolls sideways inside its own box on a phone. */
+[data-theme] .ops-table th:nth-child(1), [data-theme] .ops-table td:nth-child(1) { width: 72px; }
+[data-theme] .ops-table th:nth-child(2), [data-theme] .ops-table td:nth-child(2) { width: 92px; }
+[data-theme] .ops-table th:nth-child(3), [data-theme] .ops-table td:nth-child(3) { width: 68px; }
+[data-theme] .ops-table th:nth-child(4), [data-theme] .ops-table td:nth-child(4) { width: 62px; }
+[data-theme] .ops-table th:nth-child(5), [data-theme] .ops-table td:nth-child(5) { width: 80px; }
+[data-theme] .ops-table th:nth-child(6), [data-theme] .ops-table td:nth-child(6) { width: 92px; }
 
 /* "Why?" in the status pill is 22px high: on a phone its touch area reaches
    44px without the pill growing (audit 15.12.2026). */
