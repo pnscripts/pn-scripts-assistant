@@ -421,10 +421,74 @@ details>summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:32
   .card .row>button,.card .row>.status-word,.card .row>span:last-child:not(.mark){flex:1 0 calc(100% - 26px);max-width:calc(100% - 26px);margin-left:26px;text-align:left}
 }
 .cost{font-size:14px;color:var(--text-dim)}
+/* The first run's front (73CM, FirstRun): the board's sizes and words. */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.wrap.wide{max-width:1200px;padding:24px 40px 32px}
+.details-area{max-width:760px;margin:22px auto 0}
+html{background:var(--bg)}
+body{min-height:100vh}
+.front{display:flex;flex-direction:column;align-items:center;gap:14px;min-height:calc(100vh - 130px);box-sizing:border-box}
+.fr-steps{list-style:none;margin:-14px 0 0;padding:0;display:flex;gap:10px;align-items:center;font:500 13px var(--font);text-transform:uppercase;color:var(--text-dim);flex-wrap:wrap;justify-content:center}
+.fr-steps li{display:flex;align-items:center;gap:8px}
+.fr-steps .fr-num{width:24px;height:24px;border-radius:12px;border:1px solid var(--line-strong);display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+.fr-steps li[aria-current="step"] .fr-num{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.fr-steps li[aria-current="step"] .fr-name{color:var(--text)}
+.fr-steps .fr-line{width:40px;height:1px;background:var(--line-strong)}
+.fr-head{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;margin-top:auto}
+.fr-head h1{margin:0;font:800 34px/1.2 var(--font-head);letter-spacing:-0.5px;color:var(--text);outline:none}
+.fr-lead{margin:0;color:var(--text-dim);font-size:17px}
+.fr-cards{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.fr-card{min-height:108px;padding:16px 18px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);text-align:left;display:flex;flex-direction:column;gap:6px;font:400 15px var(--font);cursor:pointer}
+.fr-card:hover:not(:disabled){filter:none;border-color:var(--accent)}
+.fr-card[aria-pressed="true"]{border-color:var(--accent);background:rgb(var(--accent-rgb) / 0.10);box-shadow:0 0 12px rgb(var(--accent-rgb) / 0.18)}
+.fr-card .fr-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%}
+.fr-card .fr-card-name{font:700 17px var(--font-head)}
+.fr-card .fr-card-what{font-size:14px;color:var(--text-dim)}
+.fr-card .fr-tick{flex:none;width:24px;height:24px;border-radius:13px;border:1px solid var(--accent-dim);display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+.fr-card[aria-pressed="true"] .fr-tick{width:26px;height:26px;background:var(--accent);border-color:var(--accent)}
+.fr-card .fr-tick svg{display:none}
+.fr-card[aria-pressed="true"] .fr-tick svg{display:block}
+.fr-tools{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center}
+.fr-tools input{width:300px;height:44px;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:10px;padding:0 14px;font:400 15px var(--font);background:var(--panel);color:var(--text)}
+.fr-tools #fr-all{min-height:44px;background:var(--panel);border:1px solid var(--line-strong);color:var(--text);font-size:15px}
+.fr-count{font-size:15px;color:var(--text-dim)}
+.fr-every{width:100%;display:flex;flex-direction:column;gap:14px}
+.fr-every h3{margin:4px 0 0;font:700 16px var(--font-head);color:var(--text)}
+.fr-every .fr-cards .fr-card{min-height:88px}
+.fr-none{margin:0;color:var(--text-dim);font-size:15px}
+.fr-prep{width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;align-items:center;margin-top:auto}
+.fr-prep-main{display:flex;flex-direction:column;gap:8px;min-width:0}
+.fr-prep-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-weight:600;font-size:16px}
+#fr-prep-pct{font-weight:400;font-size:14px;color:var(--text-dim);white-space:nowrap}
+.fr-bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.fr-bar i{display:block;height:100%;width:0;border-radius:5px;background:var(--accent);box-shadow:0 0 10px rgb(var(--accent-rgb) / 0.25)}
+.fr-prep-note{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text-dim)}
+.fr-dot{flex:none;width:8px;height:8px;border-radius:4px;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.fr-prep.held .fr-dot{background:var(--warn);box-shadow:none}
+.fr-prep-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fr-prep-acts button{min-height:44px;background:var(--panel);border:1px solid var(--line-strong);color:var(--text);font-size:14px;white-space:nowrap}
+.fr-go{display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:center}
+#fr-continue{min-height:52px;padding:0 40px;border-radius:12px;font-size:17px;white-space:nowrap}
+#fr-later{font-weight:600;font-size:15px;min-height:44px;display:flex;align-items:center;color:var(--accent)}
+.fr-said{margin:0;min-height:1.5em;color:var(--text-dim);font-size:15px;text-align:center}
+.fr-said.bad{color:var(--danger)}
+@media (max-width:1000px){.fr-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){
+  .wrap.wide{padding:16px 16px 28px}
+  .fr-head h1{font-size:26px}
+  .fr-cards{grid-template-columns:minmax(0,1fr)}
+  .fr-card{min-height:0}
+  .fr-tools input{width:100%}
+  .fr-tools #fr-all{flex:1}
+  .fr-prep{grid-template-columns:minmax(0,1fr)}
+  .fr-prep-acts button{flex:1}
+  .fr-steps .fr-line{width:16px}
+  #fr-continue{width:100%}
+}
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap wide">
   <!-- The program's mark and name, the language and the theme (73CM,
        FirstRun): the same top as the first run inside the program. -->
   <div class="top">
@@ -438,6 +502,55 @@ details>summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:32
       </div>
     </div>
   </div>
+
+  <!-- The first run as its boards draw it (73CM, FirstRun, light and dark,
+       desktop and phone): what the assistant is for, while it is prepared
+       for this computer in the background. Steps 2 and 3 are the program's
+       guide, which goes on from here (BRAIN_FIRST_RUN_FROM). Every check,
+       choice and fix of the steps below is behind Details. -->
+  <section id="front" class="front" aria-labelledby="fr-title">
+    <ol class="fr-steps" aria-label="Steps">
+      <li aria-current="step"><span class="fr-num">1</span><span class="fr-name">What for</span></li>
+      <li class="fr-line" aria-hidden="true"></li>
+      <li><span class="fr-num">2</span><span class="fr-name">A first task</span></li>
+      <li class="fr-line" aria-hidden="true"></li>
+      <li><span class="fr-num">3</span><span class="fr-name">A phone, if you like</span></li>
+    </ol>
+    <div class="fr-head">
+      <h1 id="fr-title" tabindex="-1">How can I help you?</h1>
+      <p class="fr-lead">Choose one or more. You can change them at any time.</p>
+    </div>
+    <div id="fr-cards" class="fr-cards" role="group" aria-label="Most often chosen profiles"></div>
+    <div class="fr-tools">
+      <label for="fr-search" class="vh">Search for a profile</label>
+      <input id="fr-search" type="search" autocomplete="off" placeholder="Search for a profile, for example “car”">
+      <button type="button" id="fr-all" class="ghost" aria-expanded="false" aria-controls="fr-every">Show all profiles</button>
+      <span id="fr-count" class="fr-count" aria-live="polite">Chosen: 0</span>
+    </div>
+    <div id="fr-every" class="fr-every" hidden></div>
+    <p id="fr-none" class="fr-none" hidden>No profile has that word. Try another, or show all profiles.</p>
+    <section id="fr-prep" class="fr-prep" aria-label="Preparing">
+      <div class="fr-prep-main">
+        <div class="fr-prep-head"><span id="fr-prep-what">Preparing the assistant for this computer</span><span id="fr-prep-pct"></span></div>
+        <div id="fr-prep-bar" class="fr-bar" role="progressbar" aria-label="Preparing" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+        <span class="fr-prep-note"><span class="fr-dot" aria-hidden="true"></span><span id="fr-prep-note">Downloaded once. After that it works without the internet and nothing leaves the computer.</span></span>
+      </div>
+      <div class="fr-prep-acts">
+        <button type="button" id="fr-ask" class="ghost" hidden>Install</button>
+        <button type="button" id="fr-pause" class="ghost">Pause</button>
+        <button type="button" id="fr-details" class="ghost" aria-expanded="false" aria-controls="details-area">Details</button>
+      </div>
+    </section>
+    <div class="fr-go">
+      <button type="button" id="fr-continue">Continue</button>
+      <a href="#" id="fr-later">I will choose later</a>
+    </div>
+    <p id="fr-said" class="fr-said" role="status"></p>
+  </section>
+
+  <!-- Everything technical, behind Details: the checks, the choices and the
+       fixes of the steps, the log, and where everything is kept. -->
+  <div id="details-area" class="details-area" hidden>
 
   <p class="sub" id="greeting">Let's get your machine ready. It takes a few minutes.</p>
 
@@ -590,6 +703,7 @@ details>summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:32
     <span class="spacer"></span>
     <button id="next" hidden>Next</button>
     <button id="continue" hidden disabled>Start the program</button>
+  </div>
   </div>
 </div>
 
@@ -3192,6 +3306,8 @@ async function refresh(){
 
   el("status").classList.toggle("bad", !busy && !!state.apply_failed);
   el("continue").textContent = ready ? startWording().button : "Start the program";
+
+  renderFront(state, ready);
 }
 
 /*
@@ -3202,6 +3318,11 @@ async function refresh(){
 function startWording(){
   const failed = (readyTicks || []).filter(t => t.state === "no").length;
 
+  // Marked „!“: it works without them, and "everything" would not be true.
+  const better = (readyTicks || []).filter(t => t.state !== "yes" && t.state !== "no" && t.state !== "checking").length;
+
+  if (!failed && better === 1) return {status: "Ready. 1 thing above can be better; it works without it.", button: "Start the program"};
+  if (!failed && better > 1) return {status: "Ready. " + better + " things above can be better; it works without them.", button: "Start the program"};
   if (!failed) return {status: "Everything is ready.", button: "Start the program"};
 
   return {
@@ -3217,6 +3338,359 @@ el("continue").onclick = async () => {
   el("continue").disabled = true;
   el("status").textContent = "Starting your assistant…";
   await fetch("/done", {method: "POST"});
+};
+
+/* ================= the first run's front (73CM, FirstRun) =================
+ *
+ * Step 1 of three: what the assistant is for, as the program's profiles,
+ * while it is prepared for this computer in the background. Continue keeps
+ * the choice where the program reads it and starts the program once the
+ * preparing is done; its guide goes on at step 2, a first task, and 3, a
+ * phone. Everything technical is behind Details (the steps below).
+ */
+const front = {
+  catalogue: null,   // /profiles: the eight cards, every group, the count
+  chosen: [],
+  everyOpen: false,
+  asked: false,      // /prepare was asked once
+  samples: [],       // [time, fraction] for "about N minutes"
+  wantStart: false,  // Continue was pressed, waiting for the preparing
+  starting: false,
+};
+
+function frLang(){ return window.pnLanguage ? window.pnLanguage() : "en"; }
+
+// A profile's name and line in the page's language, kept from the word
+// table (they are the catalogue's own words).
+function frWords(p){
+  const bg = frLang() === "bg";
+
+  return {name: bg ? p.bg : p.en, what: bg ? p.what_bg : p.what_en};
+}
+
+function frCard(p){
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "fr-card";
+  b.dataset.profile = p.key;
+  b.dataset.keep = "";
+  b.setAttribute("aria-pressed", String(front.chosen.includes(p.key)));
+
+  const w = frWords(p);
+  const top = document.createElement("span");
+  top.className = "fr-card-top";
+
+  const name = document.createElement("span");
+  name.className = "fr-card-name";
+  name.textContent = w.name;
+
+  const tick = document.createElement("span");
+  tick.className = "fr-tick";
+  tick.setAttribute("aria-hidden", "true");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "3");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.style.color = "var(--on-accent)";
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M5 12l5 5 9-10");
+  svg.appendChild(path);
+  tick.appendChild(svg);
+
+  top.append(name, tick);
+
+  const what = document.createElement("span");
+  what.className = "fr-card-what";
+  what.textContent = w.what;
+
+  b.append(top, what);
+  b.onclick = () => {
+    const i = front.chosen.indexOf(p.key);
+
+    if (i >= 0) front.chosen.splice(i, 1);
+    else front.chosen.push(p.key);
+
+    drawProfiles();
+  };
+
+  return b;
+}
+
+// Search in both languages, the names and the lines (owner 23.11: tags in
+// EN and BG).
+function frMatches(p, words){
+  const hay = [p.en, p.bg, p.what_en, p.what_bg].join(" ").toLowerCase();
+
+  return words.every(w => hay.includes(w));
+}
+
+function drawProfiles(){
+  const c = front.catalogue;
+  if (!c) return;
+
+  front.drawnIn = frLang();
+
+  const words = el("fr-search").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const searching = words.length > 0;
+
+  const cards = el("fr-cards");
+  cards.textContent = "";
+  cards.hidden = searching;
+  c.cards.forEach(p => cards.appendChild(frCard(p)));
+
+  const every = el("fr-every");
+  every.textContent = "";
+  let found = 0;
+
+  if (front.everyOpen || searching){
+    c.groups.forEach(g => {
+      const list = g.profiles.filter(p => !searching || frMatches(p, words));
+      if (!list.length) return;
+
+      found += list.length;
+
+      const h = document.createElement("h3");
+      h.dataset.keep = "";
+      h.textContent = frLang() === "bg" ? g.bg : g.en;
+
+      const grid = document.createElement("div");
+      grid.className = "fr-cards";
+      list.forEach(p => grid.appendChild(frCard(p)));
+
+      every.append(h, grid);
+    });
+  }
+
+  every.hidden = !(front.everyOpen || searching) || (searching && !found);
+  el("fr-none").hidden = !(searching && !found);
+
+  const all = el("fr-all");
+  all.textContent = front.everyOpen ? "Show fewer profiles" : "Show all " + c.total + " profiles";
+  all.setAttribute("aria-expanded", String(front.everyOpen));
+  el("fr-count").textContent = "Chosen: " + front.chosen.length;
+
+  if (window.pnSay) window.pnSay();
+}
+
+async function loadProfiles(){
+  try {
+    front.catalogue = await get("/profiles");
+  } catch (e) {
+    front.catalogue = null;
+  }
+
+  drawProfiles();
+}
+
+/*
+ * How far the preparing is, as one number for the whole plan: each piece
+ * weighs what it downloads, the one under way counts by its own percent.
+ * Pure, so a test can hold it to the board's card.
+ */
+function prepFraction(state){
+  const prep = state.prepare || {};
+  const plan = prep.plan || [];
+
+  if (!plan.length) return null;
+
+  const weigh = name => {
+    if (name === "model:"){
+      const pick = (state.model_options || []).find(m => m.recommended);
+
+      return Math.max(0.05, sizeInGB(pick ? pick.size : (state.recommended_model || {}).size));
+    }
+
+    const r = (state.requirements || []).find(x => x.name === name);
+
+    return Math.max(0.05, r ? sizeInGB(r.size) : 0.05);
+  };
+
+  const weights = plan.map(weigh);
+  const total = weights.reduce((a, b) => a + b, 0);
+  const ours = state.step_total === plan.length;
+
+  if (!state.busy){
+    if (!state.apply_failed && !prep.paused && ours && state.step_now === plan.length) return 1;
+  }
+
+  // Something started under Details: its own percent.
+  if (!ours || !state.step_now) return state.busy ? Math.max(0, state.percent) / 100 : null;
+
+  let done = 0;
+  for (let i = 0; i < state.step_now - 1; i++) done += weights[i];
+
+  const pct = state.percent > 0 ? state.percent : 0;
+  done += weights[state.step_now - 1] * pct / 100;
+
+  return Math.min(1, done / total);
+}
+
+// "about N minutes", from how fast the last minute went.
+function prepLeft(samples){
+  if (samples.length < 2) return "";
+
+  const [t0, f0] = samples[0];
+  const [t1, f1] = samples[samples.length - 1];
+  const seconds = (t1 - t0) / 1000;
+
+  if (seconds < 10 || f1 <= f0) return "";
+
+  const left = (1 - f1) / ((f1 - f0) / seconds);
+  const minutes = Math.ceil(left / 60);
+
+  if (minutes <= 1) return "under a minute";
+  if (minutes > 180) return "";
+
+  return "about " + minutes + " minutes";
+}
+
+function renderFront(state, ready){
+  if (!front.catalogue && !front.loading){
+    front.loading = true;
+    loadProfiles();
+  }
+
+  // The profiles' own words follow the language switch.
+  if (front.catalogue && front.drawnIn !== frLang()) drawProfiles();
+
+  const prep = state.prepare || {};
+  const asks = prep.asks || [];
+
+  // Prepared by itself once: what it cannot answer without, never a
+  // password box (those are the Install button).
+  if (!front.asked && !state.busy && !prep.paused && !state.apply_failed && !(prep.plan || []).length){
+    front.asked = true;
+    post("/prepare").then(refresh);
+  }
+
+  const card = el("fr-prep");
+  const what = el("fr-prep-what");
+  const pct = el("fr-prep-pct");
+  const note = el("fr-prep-note");
+  const bar = el("fr-prep-bar");
+  const pause = el("fr-pause");
+  const ask = el("fr-ask");
+
+  let f = prepFraction(state);
+
+  if (f === null && ready) f = 1;
+
+  if (f !== null && state.busy){
+    front.samples.push([Date.now(), f]);
+    front.samples = front.samples.filter(x => Date.now() - x[0] < 60000);
+  } else {
+    front.samples = [];
+  }
+
+  const percent = f === null ? 0 : Math.round(f * 100);
+  bar.firstElementChild.style.width = percent + "%";
+  bar.setAttribute("aria-valuenow", String(percent));
+
+  pause.hidden = !state.busy && !prep.paused;
+  pause.textContent = prep.paused ? "Go on preparing" : "Pause";
+  ask.hidden = !asks.length || state.busy;
+  card.classList.toggle("held", !!prep.paused || !!state.apply_failed || (!!asks.length && !state.busy));
+
+  note.textContent = "Downloaded once. After that it works without the internet and nothing leaves the computer.";
+
+  if (prep.paused){
+    what.textContent = "Preparing is paused";
+    pct.textContent = percent + " %";
+  } else if (state.busy){
+    what.textContent = "Preparing the assistant for this computer";
+    const left = prepLeft(front.samples);
+    pct.textContent = percent + " %" + (left ? ", " + left : "");
+  } else if (state.apply_failed){
+    what.textContent = "Preparing stopped";
+    pct.textContent = "";
+    note.textContent = "What went wrong and how to fix it is under Details.";
+  } else if (asks.length){
+    what.textContent = asks.length === 1
+      ? "One part needs the administrator password"
+      : asks.length + " parts need the administrator password";
+    pct.textContent = "";
+    note.textContent = asks.join(", ");
+  } else if (ready){
+    what.textContent = "The assistant is ready on this computer";
+    pct.textContent = "100 %";
+  } else {
+    what.textContent = "Preparing the assistant for this computer";
+    pct.textContent = "";
+  }
+
+  // Continue was pressed: start as soon as it can answer.
+  if (front.wantStart && ready && !front.starting) frStart();
+  else if (front.wantStart && !front.starting) frSay(waitingWords(state, asks), false);
+}
+
+function waitingWords(state, asks){
+  if (state.busy) return "I will start as soon as the preparing is done.";
+  if ((state.prepare || {}).paused) return "Preparing is paused. Go on preparing, and I will start when it is done.";
+  if (asks.length) return "It needs the administrator password first: press Install.";
+  if (state.apply_failed) return "Preparing stopped. Open Details to see why and fix it.";
+
+  return "It cannot answer yet. Open Details to see what is missing.";
+}
+
+function frSay(text, bad){
+  const p = el("fr-said");
+  p.textContent = text;
+  p.classList.toggle("bad", !!bad);
+}
+
+async function frChoose(list){
+  const out = await post("/profiles", {chosen: list});
+
+  if (!out.ok){
+    frSay(out.error ? "That could not be saved: " + out.error : "That could not be saved.", true);
+
+    return false;
+  }
+
+  return true;
+}
+
+async function frStart(){
+  front.starting = true;
+  frSay("Starting your assistant…", false);
+  el("fr-continue").disabled = true;
+  await fetch("/done", {method: "POST"});
+}
+
+async function frContinue(list){
+  if (front.starting) return;
+  if (!(await frChoose(list))) return;
+
+  front.wantStart = true;
+  refresh();
+}
+
+el("fr-continue").onclick = () => frContinue(front.chosen.slice());
+el("fr-later").onclick = (e) => { e.preventDefault(); frContinue([]); };
+el("fr-search").addEventListener("input", drawProfiles);
+el("fr-all").onclick = () => { front.everyOpen = !front.everyOpen; drawProfiles(); };
+el("fr-pause").onclick = async () => {
+  if ((lastState && lastState.prepare || {}).paused){
+    front.asked = true;
+    await post("/prepare");
+  } else {
+    await post("/pause");
+  }
+
+  refresh();
+};
+el("fr-ask").onclick = () => installAll(((lastState && lastState.prepare) || {}).asks || []);
+el("fr-details").onclick = () => {
+  const area = el("details-area");
+  area.hidden = !area.hidden;
+  el("fr-details").setAttribute("aria-expanded", String(!area.hidden));
+
+  if (!area.hidden) area.scrollIntoView({behavior: "smooth", block: "start"});
 };
 
 refresh();
