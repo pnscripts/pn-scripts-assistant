@@ -62,10 +62,10 @@ func Behind(copy, brain string) (bool, error) {
 	}
 
 	for table, rows := range theirs.rows {
-		// The later of the table's own and the copy's newest shared row
-		// (review 14.1): what is written on a copy elsewhere is made after
-		// both, what the brain held when the copy was taken before.
-		taken := max(shared[table], newest)
+		// The copy's newest shared row of any table (review 14.1): what is
+		// written on a copy elsewhere is made after it, what the brain held
+		// when the copy was taken before.
+		taken := newest
 
 		for id, row := range rows {
 			mine, ok := ours.rows[table][id]
