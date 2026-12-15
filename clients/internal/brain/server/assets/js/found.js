@@ -24,6 +24,7 @@ const SAYS = {
     skills: 'sys.found.skills',
     journal: 'sys.found.journal',
     ask: 'sys.found.ask',
+    left: 'sys.found.left',
 };
 
 function draw() {

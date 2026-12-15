@@ -34,6 +34,8 @@ import (
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
+
+	"pn-scripts-assistant/internal/brain/inroot"
 )
 
 // FolderName is where a roster somebody has changed lives, inside the brain's
@@ -832,7 +834,7 @@ func Save(root string, agent Agent) error {
 		}
 	}
 
-	if err := os.MkdirAll(Folder(root), 0o700); err != nil {
+	if err := inroot.MkdirAll(root, Folder(root), 0o700); err != nil {
 		return fmt.Errorf("making the agents folder: %w", err)
 	}
 

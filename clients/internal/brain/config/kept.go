@@ -6,6 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"pn-scripts-assistant/internal/brain/inroot"
+
+	"pn-scripts-assistant/internal/account"
 )
 
 /*
@@ -24,13 +28,15 @@ const KeepCopiesFor = 30 * 24 * time.Hour
 // KeepACopy keeps the settings as they are now. Best effort: the change
 // is not stopped by a copy that could not be kept, and the log says so.
 func KeepACopy(root, why string) string {
+	account.Guard(root)
+
 	raw, err := os.ReadFile(Path(root))
 	if err != nil {
 		return ""
 	}
 
 	dir := filepath.Join(root, KeptFolder)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := inroot.MkdirAll(root, dir, 0o700); err != nil {
 		return ""
 	}
 

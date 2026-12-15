@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"pn-scripts-assistant/internal/account"
 )
 
 /*
@@ -18,6 +20,8 @@ import (
  * a note that names nothing.
  */
 func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
+	account.Guard(path)
+
 	dir := filepath.Dir(path)
 
 	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")

@@ -1,7 +1,10 @@
 package paths
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -50,6 +53,10 @@ type Known struct {
 type knownBook struct {
 	Brains  map[string]Known  `json:"brains"`
 	NewCopy map[string]string `json:"new_copy,omitempty"`
+
+	// NewCopySince is when each wait in NewCopy began: a wait for a place
+	// not seen again is let go after KeepNotes (review 10.3).
+	NewCopySince map[string]time.Time `json:"new_copy_since,omitempty"`
 }
 
 var (
@@ -93,12 +100,63 @@ func changeBook(change func(*knownBook) bool) error {
 
 	return finder.WithFileLock(knownFile(), func() error {
 		book := readBook()
-		if !change(&book) {
+		changed := change(&book)
+
+		changed = letGoOfWaits(&book, time.Now()) || changed
+
+		if !changed {
 			return nil
 		}
 
 		return writeBook(book)
 	})
+}
+
+/*
+ * letGoOfWaits keeps NewCopySince beside NewCopy and lets go of a wait
+ * whose folder is there and holds no brain any more (a backup emptied),
+ * or that began more than KeepNotes ago (review 10.3). A place not there
+ * at all is kept until then: its drive may only be taken out, and the
+ * person's answer is not lost with it.
+ */
+func letGoOfWaits(book *knownBook, now time.Time) bool {
+	changed := false
+
+	if book.NewCopySince == nil {
+		book.NewCopySince = map[string]time.Time{}
+	}
+
+	for at := range book.NewCopy {
+		since, ok := book.NewCopySince[at]
+		if !ok {
+			book.NewCopySince[at], since, changed = now, now, true
+		}
+
+		// An empty folder may be where a drive is mounted while it is out
+		// (/mnt/stick): kept like a place not there.
+		emptied := false
+		if entries, err := os.ReadDir(at); err == nil && len(entries) > 0 {
+			_, err := os.Lstat(filepath.Join(at, Marker))
+			emptied = errors.Is(err, fs.ErrNotExist)
+		}
+
+		if emptied || now.Sub(since) > KeepNotes {
+			delete(book.NewCopy, at)
+			delete(book.NewCopySince, at)
+
+			changed = true
+		}
+	}
+
+	for at := range book.NewCopySince {
+		if _, ok := book.NewCopy[at]; !ok {
+			delete(book.NewCopySince, at)
+
+			changed = true
+		}
+	}
+
+	return changed
 }
 
 func writeBook(book knownBook) error {
@@ -117,6 +175,15 @@ func writeBook(book knownBook) error {
 // CheckKnown says whether the brain whose numbers are id, on the storage
 // dev, may be opened as what this computer knows of it.
 func CheckKnown(brain string, id store.Identity, dev deviceid.ID) Verdict {
+	return checkKnown(brain, id, dev, "")
+}
+
+/*
+ * checkKnown is CheckKnown with the storage the brain's own marker names
+ * (marked): compared when this computer has no record of the copy, so a
+ * clone of its drive is told apart on a computer that never saw it.
+ */
+func checkKnown(brain string, id store.Identity, dev deviceid.ID, marked string) Verdict {
 	if brain == "" || id.Copy == "" {
 		return Verdict{OK: true}
 	}
@@ -126,6 +193,10 @@ func CheckKnown(brain string, id store.Identity, dev deviceid.ID) Verdict {
 	knownMu.Unlock()
 
 	if !ok {
+		if same, known := deviceid.Same(deviceid.Parse(marked), dev); known && !same {
+			return Verdict{Why: WhyAnotherStorage}
+		}
+
 		return Verdict{OK: true}
 	}
 
@@ -187,16 +258,35 @@ func numbersAgree(r Root) error {
 		return nil
 	}
 
-	v := CheckKnown(r.ID, id, deviceOf(r.Path))
-	if v.OK {
-		return nil
-	}
+	v := checkKnown(r.ID, id, deviceOf(r.Path), r.Device)
 
 	knownMu.Lock()
 	waiting := readBook().NewCopy[filepath.Clean(r.Path)] == id.Copy
 	knownMu.Unlock()
 
 	if waiting {
+		return nil
+	}
+
+	/*
+	 * Another place with the very same numbers is there too: neither is
+	 * opened by itself, both are listed (coordinator 14.12.2026 (a)).
+	 */
+	if twins := Twins(r.ID, id.Copy, r.Path, true); len(twins) > 0 {
+		brains := []finder.Brain{finder.Inspect(r.Path, KeyFor)}
+
+		for _, at := range twins {
+			brains = append(brains, finder.Inspect(at, KeyFor))
+		}
+
+		for i := range brains {
+			brains[i].Trouble = ""
+		}
+
+		return &AskError{Brains: brains, Why: WhyTwin}
+	}
+
+	if v.OK {
 		return nil
 	}
 
@@ -232,7 +322,43 @@ func acceptAt(dir string) {
 
 	dev := deviceOf(dir)
 
-	v := CheckKnown(r.ID, id, dev)
+	/*
+	 * Chosen among places with the very same numbers: the one chosen keeps
+	 * them and is what this computer knows of the brain; every other one is
+	 * given a copy number of its own when it is opened (TakeNewCopy), so the
+	 * two are never alike again. Not written now: it may be on a drive that
+	 * is not to be written at all.
+	 */
+	if twins := Twins(r.ID, id.Copy, dir, true); len(twins) > 0 {
+		_ = changeBook(func(book *knownBook) bool {
+			for _, at := range twins {
+				book.NewCopy[at] = id.Copy
+			}
+
+			delete(book.NewCopy, filepath.Clean(dir))
+
+			key := r.ID + "/" + id.Copy
+			k := book.Brains[key]
+			k.Brain, k.Copy, k.Path, k.Seen = r.ID, id.Copy, dir, time.Now().UTC()
+			k.Device = ""
+
+			if dev.Strong() {
+				k.Device = dev.String()
+			}
+
+			if id.Generation > k.Generation {
+				k.Generation = id.Generation
+			}
+
+			book.Brains[key] = k
+
+			return true
+		})
+
+		return
+	}
+
+	v := checkKnown(r.ID, id, dev, r.Device)
 	if v.OK {
 		return
 	}
@@ -322,7 +448,10 @@ func NoteOpened(r Root, identity func() (store.Identity, error), newCopy func() 
 		}
 	}
 
-	_ = RecordKnown(r.ID, id, deviceOf(r.Path), r.Path)
+	dev := deviceOf(r.Path)
+
+	_ = RecordKnown(r.ID, id, dev, r.Path)
+	markDevice(r, dev)
 
 	// Opened, by whichever way it was accepted (the ask window at start,
 	// the drive back while running): what was told about holding it back
@@ -344,5 +473,87 @@ func CheckAt(brain, path string) Verdict {
 		return Verdict{OK: true}
 	}
 
-	return CheckKnown(brain, id, deviceOf(path))
+	marked := ""
+	if r, err := read(path); err == nil {
+		marked = r.Device
+	}
+
+	return checkKnown(brain, id, deviceOf(path), marked)
+}
+
+/*
+ * markDevice writes into the brain's own marker the storage it is open on
+ * (Root.Device), when that is strongly known and another than the marker
+ * says: whole and atomically, every other field as it was, and only when
+ * the marker still names this brain.
+ */
+func markDevice(r Root, dev deviceid.ID) {
+	if !dev.Strong() {
+		return
+	}
+
+	place := filepath.Join(r.Path, Marker)
+
+	raw, err := os.ReadFile(place)
+	if err != nil {
+		return
+	}
+
+	// Numbers kept as they were written (review 8.6), not made floats.
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+
+	var m map[string]any
+	if err := dec.Decode(&m); err != nil {
+		return
+	}
+
+	if id, _ := m["id"].(string); id != r.ID {
+		return
+	}
+
+	if was, _ := m["device"].(string); was == dev.String() {
+		return
+	}
+
+	m["device"] = dev.String()
+
+	out, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return
+	}
+
+	_ = finder.WriteFileAtomic(place, out, 0o644)
+}
+
+/*
+ * sameStorageAsKnown reports whether the brain at r is, by the storage's
+ * own numbers, on the storage this computer last opened that copy on (or,
+ * with no record, the one its marker names): strongly the same, and
+ * written at least as far as was seen. Weak or unknown numbers are not.
+ */
+func sameStorageAsKnown(r Root) bool {
+	id, err := store.IdentityOf(r.DatabasePath())
+	if err != nil || id.Copy == "" || r.ID == "" {
+		return false
+	}
+
+	dev := deviceOf(r.Path)
+
+	knownMu.Lock()
+	k, ok := readKnown()[r.ID+"/"+id.Copy]
+	knownMu.Unlock()
+
+	marked := r.Device
+	if ok {
+		if id.Generation < k.Generation {
+			return false
+		}
+
+		marked = k.Device
+	}
+
+	same, known := deviceid.Same(deviceid.Parse(marked), dev)
+
+	return same && known
 }

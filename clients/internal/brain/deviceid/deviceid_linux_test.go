@@ -240,3 +240,86 @@ func TestASerialTwoDisksShareIsNoNumber(t *testing.T) {
 		t.Errorf("a shared serial was kept as the disk's number: %q", id.Disk)
 	}
 }
+
+// geometry gives the partition its size and start, in sectors, as the
+// kernel shows them under /sys.
+func (f *fakeSystem) geometry(name, part, size, start string) {
+	f.file("sys/devices/pci0000:00/usb1/"+name+"/"+part+"/size", size+"\n")
+	f.file("sys/devices/pci0000:00/usb1/"+name+"/"+part+"/start", start+"\n")
+}
+
+/*
+ * Coordinator 14.12.2026 (b): a clone of a stick whose serial is made up
+ * carries the partition's and the filesystem's numbers and no number of
+ * its own. What still tells it apart is the enclosure it is in (the by-id
+ * name with the made-up serial taken off) and the partition's size and
+ * start: where both looks carry one and they differ, it is another
+ * storage. Only a clone in the same model of enclosure with the same
+ * partition is not told apart (the known limit, docs/known-limits).
+ */
+func TestACloneWithoutASerialIsToldApartByEnclosureAndPartition(t *testing.T) {
+	stickOf := func(byID, size, start string) ID {
+		f := newFake(t)
+		f.disk("sdb", "sdb1", "8:17", byID, "", "1a2b-01", "6A1F-22B0")
+		f.geometry("sdb", "sdb1", size, start)
+		f.mounts(stickLine)
+
+		return f.of("/media/u/STICK/Brain", 90)
+	}
+
+	brain := stickOf("usb-JMicron_Generic_0123456789ABCDEF-0:0", "62521344", "2048")
+
+	if brain.Model != "usb-JMicron_Generic" || brain.Size != "62521344" || brain.Start != "2048" {
+		t.Fatalf("enclosure and partition not read: %+v", brain)
+	}
+
+	if back := Parse(brain.String()); back != brain {
+		t.Errorf("written and read back: %+v, was %+v", back, brain)
+	}
+
+	for what, other := range map[string]ID{
+		"in another enclosure":         stickOf("usb-Realtek_RTL9210_0123456789ABCDEF-0:0", "62521344", "2048"),
+		"with another partition size":  stickOf("usb-JMicron_Generic_0123456789ABCDEF-0:0", "61000000", "2048"),
+		"with its partition elsewhere": stickOf("usb-JMicron_Generic_0123456789ABCDEF-0:0", "62521344", "4096"),
+	} {
+		if same, known := Same(brain, other); same || !known {
+			t.Errorf("a clone %s: same %v known %v", what, same, known)
+		}
+	}
+
+	if same, known := Same(brain, stickOf("usb-JMicron_Generic_0123456789ABCDEF-0:0", "62521344", "2048")); !same || !known {
+		t.Errorf("the same stick again: same %v known %v", same, known)
+	}
+
+	// Read on a system that shows no size (an older record): not compared.
+	if same, known := Same(brain, ID{PartUUID: "1a2b-01", FSUUID: "6A1F-22B0"}); !same || !known {
+		t.Errorf("a record without enclosure and partition: same %v known %v", same, known)
+	}
+}
+
+// A disk with a serial of its own keeps its names as its number; its
+// model is not another one, and the bridge case stays the same disk.
+func TestADiskWithItsOwnSerialHasNoEnclosureName(t *testing.T) {
+	f := newFake(t)
+	f.disk("sdb", "sdb1", "8:17", "usb-SanDisk_Cruzer_4C5300011-0:0", "", "1a2b3c4d-01", "6A1F-22B0")
+	f.mounts(stickLine)
+
+	if id := f.of("/media/u/STICK/Brain", 90); id.Model != "" {
+		t.Errorf("a disk with its own serial was given an enclosure name: %+v", id)
+	}
+
+	g := newFake(t)
+	g.disk("sdb", "sdb1", "8:17", "ata-ST1000LM024_HN-M101MBB_S2ZWJ9JGA03761", "0x50004cf210d77520", "cce4-05", "c8fc-uuid")
+	g.link("dev/disk/by-id/usb-JMicron_Generic_0123456789ABCDEF-0:0", "../../sdb")
+	g.geometry("sdb", "sdb1", "1953521664", "2048")
+	g.mounts("90 29 8:17 / /media/u/HDD rw - ext4 /dev/sdb1 rw\n")
+
+	h := newFake(t)
+	h.disk("sdc", "sdc1", "8:33", "usb-JMicron_Generic_0123456789ABCDEF-0:0", "", "cce4-05", "c8fc-uuid")
+	h.geometry("sdc", "sdc1", "1953521664", "2048")
+	h.mounts("91 29 8:33 / /media/u/HDD rw - ext4 /dev/sdc1 rw\n")
+
+	if same, known := Same(g.of("/media/u/HDD/Brain", 90), h.of("/media/u/HDD/Brain", 91)); !same || !known {
+		t.Errorf("the same disk behind its bridge: same %v known %v", same, known)
+	}
+}

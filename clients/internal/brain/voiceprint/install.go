@@ -16,6 +16,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"pn-scripts-assistant/internal/account"
 )
 
 /*
@@ -536,6 +538,8 @@ func fetchVerified(ctx context.Context, what, from, want, to string, most int64,
 // writeAtomically writes beside the destination and renames, so an
 // interrupted write never looks like a finished one.
 func writeAtomically(to string, from io.Reader) error {
+	account.Guard(to)
+
 	file, err := os.CreateTemp(filepath.Dir(to), "."+filepath.Base(to)+".*.part")
 	if err != nil {
 		return err

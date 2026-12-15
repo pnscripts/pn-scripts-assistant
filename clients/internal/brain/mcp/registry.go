@@ -20,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"pn-scripts-assistant/internal/brain/inroot"
 )
 
 /*
@@ -310,7 +312,7 @@ func (b *Book) save(list []Server) error {
 		return err
 	}
 
-	if err := os.MkdirAll(filepath.Join(b.root, FolderName), 0o700); err != nil {
+	if err := inroot.MkdirAll(b.root, filepath.Join(b.root, FolderName), 0o700); err != nil {
 		return err
 	}
 
@@ -458,7 +460,7 @@ func (b *Book) saveSecrets(all map[string]map[string]string) error {
 		return err
 	}
 
-	if err := os.MkdirAll(filepath.Join(b.root, FolderName), 0o700); err != nil {
+	if err := inroot.MkdirAll(b.root, filepath.Join(b.root, FolderName), 0o700); err != nil {
 		return err
 	}
 

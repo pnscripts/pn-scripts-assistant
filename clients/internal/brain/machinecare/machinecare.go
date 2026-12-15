@@ -17,6 +17,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"pn-scripts-assistant/internal/account"
 )
 
 // SessionName is the file that says a session is running on a data root.
@@ -53,6 +55,8 @@ type LastStop struct {
  * written — the database's journal, the log — is when it was last seen.
  */
 func Begin(root string, now time.Time) (LastStop, error) {
+	account.Guard(root)
+
 	path := filepath.Join(root, SessionName)
 
 	var last LastStop
@@ -78,6 +82,8 @@ func Begin(root string, now time.Time) (LastStop, error) {
 
 // End marks the session stopped properly.
 func End(root string, now time.Time) error {
+	account.Guard(root)
+
 	// Only where the brain is (review 7.1): a folder made again at a place
 	// the brain left is not given a closing note, which kept it as a ghost.
 	if _, err := os.Stat(filepath.Join(root, ".brain-root.json")); err != nil {
@@ -103,6 +109,8 @@ func End(root string, now time.Time) error {
 }
 
 func write(path string, s session) error {
+	account.Guard(path)
+
 	raw, err := json.Marshal(s)
 	if err != nil {
 		return err

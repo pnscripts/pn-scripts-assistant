@@ -4232,6 +4232,10 @@
             'What is at {was} now is not the brain as this computer left it (another drive with the same name, or an older copy). It is not opened or written. Plug the brain\'s own drive back in, or start the program again to choose.',
             'Това, което е в {was} сега, не е мозъкът, какъвто този компютър го остави (друг диск със същото име или по-старо копие). Не се отваря и не се записва в него. Върнете диска на мозъка или пуснете програмата отново, за да изберете.',
         ],
+        'sys.found.left': [
+            'The folder at {was}, where the brain was, holds files the assistant did not write there. They are left exactly as they are; the brain is at {now}.',
+            'Папката {was}, където беше мозъкът, съдържа файлове, които асистентът не е записал там. Оставени са точно както са; мозъкът е в {now}.',
+        ],
         'sys.found.undone': [
             'Put back. It takes effect at the next start.',
             'Върнато е. Важи от следващото пускане.',

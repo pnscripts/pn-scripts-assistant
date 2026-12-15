@@ -722,17 +722,57 @@ against the code on 9 November 2026.
   no numbers of its own (a RAM disk, some overlays), only the brain's and
   the copy's numbers and how far it was written are compared. A card
   cloned whole in the same card reader carries every number of the first
-  card, and is told apart only when it is older. A computer this brain was
-  never opened on has nothing to compare with, and opens it.
+  card, and is told apart only when it is older. The brain's own marker
+  names the storage it was last opened on, so a computer that never saw
+  it compares that; a brain last opened by a version before 1.6.0 carries
+  no storage in its marker, and such a computer opens it as before. A
+  brain folder copied by hand to a new computer carries the old one's
+  storage in its marker: the first start there asks once whether it is
+  the brain, and remembers the answer.
   On Windows a clone written byte for byte keeps the disk's signature, and
   Windows may give it the same volume GUID and serial: it is then told
   apart only when it is older. A cheap stick that ignores the request to
   write its cache and is pulled out straight after a save can come back
   one step behind: you are asked once whether it is the brain.
-  A stick or disk in an enclosure that gives no real serial, cloned whole
-  onto another one of the same model and size while the original is not
-  plugged in, carries every number the first one has: it is told apart
-  only by being older, and a clone made just now is not.
+  A stick or disk in an enclosure that gives no real serial is told apart
+  from its clone by the enclosure's model and by the partition's size and
+  start. Cloned whole onto another one of the same model, with the same
+  partition, while the original is not plugged in, it carries every number
+  the first one has and is taken for it: it holds what the first one held,
+  so nothing is lost, and when the first one comes back it is the older
+  one and you are asked; it is never written or merged by itself.
+  A copy of the brain somewhere else with the very same numbers, written
+  no further than the brain and holding nothing the brain does not (the
+  folder copied by hand, a dated backup made each day, a backup stick, a
+  clone of its drive), is its backup: it is never asked about and never
+  holds the brain back. A copy written further than the brain, or holding
+  anything written elsewhere (used on a laptop, say, however often; what
+  the brain let go of since, a lesson tidied or a fact deleted, does not
+  count; the newest things forgotten after a backup was taken, such as
+  the last exchange, cannot be told from things said on the copy under
+  the same numbers, so that backup is asked about once; and a copy
+  written on a computer whose clock is behind, under numbers the brain
+  forgot, can pass for a backup), is asked about at start, and holds the brain back while the
+  assistant runs until you choose; the one chosen keeps its numbers, the other is given a copy
+  number of its own when it is next opened. What was remembered for a
+  folder is kept while its drive is out, and let go when the folder is
+  there without a brain, or after 30 days. At start such
+  a copy is looked for where this computer knew the brain and two folders
+  down on every drive plugged in; one further down is found by the daily
+  look or when its drive is plugged in, and the brain is then held back
+  until you choose.
+- **A brain moved while the assistant is open.** Nothing it saves makes the
+  brain's folder again at the old place. If a folder was made there all the
+  same (by a version before 1.6.0), the next start where the brain is now
+  takes it in: what only it holds goes into the brain, and what it holds
+  differently is kept in the brain's folder `.left-behind`, never over
+  what the brain has. Only a folder holding nothing but what the assistant writes in a
+  brain, all of it written after the brain moved away from there, is
+  taken in; a folder with anything else (your own files, a link, a file
+  from before the move) is left exactly as it is, and you are told. A
+  folder made again by a version before 1.6.0 is, in practice, from before
+  the move as far as 1.6.0 knows: it is reported, not taken in, and its
+  files can be moved into the brain by hand.
 - **A drive taken out and put back unnoticed.** On Linux 5.8 and later the
   brain's file is known by its device, its file number and the mount it was
   reached through, so the same drive put back, or a stick cloned from it,

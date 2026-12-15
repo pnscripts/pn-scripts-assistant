@@ -558,3 +558,229 @@ func TestNothingIsMadeAgainWhereTheBrainWas(t *testing.T) {
 		t.Error("the folder the brain left was made again")
 	}
 }
+
+/*
+ * The same for everything the person can do while the brain is away: a
+ * document added, a skill or a specialist saved, the skills folder
+ * followed (review 7.1). What a writer makes in the brain it makes
+ * through inroot, so none of them can.
+ */
+func TestNothingThePersonDoesMakesAgainWhereTheBrainWas(t *testing.T) {
+	b := testBrain(t)
+
+	old := b.Root
+
+	if err := os.Rename(old, old+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.AddDocument("notes.md", strings.NewReader("# Notes\nThe garden is dug in spring.\n")); err == nil {
+		t.Error("a document was said to be kept where the brain is not")
+	}
+
+	b.importSkills()
+	b.skillsMoved(filepath.Join(old, "skills-a"), filepath.Join(old, "skills-b"))
+
+	if _, err := os.Stat(old); err == nil {
+		t.Error("the folder the brain left was made again")
+	}
+}
+
+/*
+ * And whatever made the folder again at a place the brain was (a version
+ * before inroot, a writer it does not stand in front of), the opening
+ * where the brain is now folds it in: the place the note said it was
+ * (MovedFrom), and the places the kept notes name for the same brain.
+ */
+func TestTheOpeningFoldsInAGhostWhereTheBrainWas(t *testing.T) {
+	b := testBrain(t)
+	b.Finding.ID = "4242"
+
+	saw := filepath.Join(t.TempDir(), "Brain")
+	noted := filepath.Join(t.TempDir(), "Brain")
+
+	/*
+	 * The kept notes: it was at saw, then at noted, then here; each note
+	 * replaced when the brain was found moved away (brainGone, or a start
+	 * finding it elsewhere). The ghosts are written after that, as by a
+	 * run saving while it was away (review 10.1).
+	 */
+	paths.Remember(paths.Root{Path: saw, ID: "4242"})
+	paths.Remember(paths.Root{Path: noted, ID: "4242"})
+	paths.Remember(paths.Root{Path: b.Root, ID: "4242"})
+
+	os.MkdirAll(filepath.Join(saw, "skills"), 0o700)
+	os.WriteFile(filepath.Join(saw, "skills", "travel.md"), []byte("saved while it was away"), 0o600)
+
+	os.MkdirAll(filepath.Join(noted, "agents"), 0o700)
+	os.WriteFile(filepath.Join(noted, "agents", "alex.md"), []byte("alex"), 0o600)
+
+	// What was at a place before the brain moved away is no ghost: a
+	// folder holding such a file is left as it is.
+	before := filepath.Join(t.TempDir(), "Brain")
+	os.MkdirAll(filepath.Join(before, "skills"), 0o700)
+	os.WriteFile(filepath.Join(before, "skills", "mine.md"), []byte("from before"), 0o600)
+	long := time.Now().Add(-48 * time.Hour)
+	os.Chtimes(filepath.Join(before, "skills", "mine.md"), long, long)
+	paths.Remember(paths.Root{Path: before, ID: "4242"})
+	paths.Remember(paths.Root{Path: b.Root, ID: "4242"})
+
+	// Another brain's old place is not this brain's ghost.
+	other := filepath.Join(t.TempDir(), "Other")
+	os.MkdirAll(filepath.Join(other, "skills"), 0o700)
+	os.WriteFile(filepath.Join(other, "skills", "x.md"), []byte("theirs"), 0o600)
+	paths.Remember(paths.Root{Path: other, ID: "77"})
+	paths.Remember(paths.Root{Path: b.Root, ID: "4242"})
+
+	b.FoldInWhereItWas(saw)
+
+	for _, ghost := range []string{saw, noted} {
+		if _, err := os.Stat(ghost); err == nil {
+			t.Errorf("the ghost at %s is still there", ghost)
+		}
+	}
+
+	for rel, want := range map[string]string{"skills/travel.md": "saved while it was away", "agents/alex.md": "alex"} {
+		if raw, _ := os.ReadFile(filepath.Join(b.Root, rel)); string(raw) != want {
+			t.Errorf("%s in the brain is %q", rel, raw)
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(other, "skills", "x.md")); err != nil {
+		t.Error("another brain's old place was folded in")
+	}
+
+	if raw, _ := os.ReadFile(filepath.Join(before, "skills", "mine.md")); string(raw) != "from before" {
+		t.Error("a file from before the brain moved away was taken")
+	}
+}
+
+// A folder where the brain was holding the person's own files is left as
+// it is, and the person is told once (coordinator 15.12.2026).
+func TestAFolderWhereTheBrainWasWithThePersonsFilesIsToldAbout(t *testing.T) {
+	b := testBrain(t)
+	b.Finding.ID = "4242"
+
+	stick := filepath.Join(t.TempDir(), "USB")
+	os.MkdirAll(filepath.Join(stick, "Photos"), 0o700)
+	os.WriteFile(filepath.Join(stick, "Photos", "sea.jpg"), []byte("a photo"), 0o600)
+
+	b.FoldInWhereItWas(stick)
+	b.FoldInWhereItWas(stick)
+
+	if raw, _ := os.ReadFile(filepath.Join(stick, "Photos", "sea.jpg")); string(raw) != "a photo" {
+		t.Error("the person's photo was touched")
+	}
+
+	left := 0
+	for _, n := range b.Notices() {
+		if n.What == "left" && n.Was == stick && n.Now == b.Root {
+			left++
+		}
+	}
+
+	if left != 1 {
+		t.Errorf("told %d times about a folder left as it is: %+v", left, b.Notices())
+	}
+}
+
+/*
+ * Coordinator 14.12.2026 (a), while running: a place with the very same
+ * brain and copy numbers as the open brain appears (its drive cloned and
+ * plugged in, its folder copied by hand), and this computer sees it (the
+ * index of the drives plugged in and of its looks). Which one is the
+ * brain cannot be told by the numbers: neither is written, what is said
+ * is kept on this computer as while the drive is away, and the person is
+ * told once to choose (starting again asks which). Gone again, the brain
+ * is written as before.
+ */
+func TestWhileRunningATwinHoldsTheBrainBack(t *testing.T) {
+	b := testBrain(t)
+	b.Finding.ID = "this-brain"
+
+	place := filepath.Join(b.Root, ".brain-root.json")
+	if err := os.WriteFile(place, []byte(`{"id":"this-brain"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.DB.Identity(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.DB.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+
+	b.lookAtTheDrive()
+
+	if gone, _ := b.DriveGone(); gone {
+		t.Fatal("the brain alone is held back")
+	}
+
+	twin := filepath.Join(t.TempDir(), "Brain")
+	os.MkdirAll(twin, 0o700)
+
+	for _, name := range []string{".brain-root.json", "brain.sqlite"} {
+		raw, err := os.ReadFile(filepath.Join(b.Root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		os.WriteFile(filepath.Join(twin, name), raw, 0o600)
+	}
+
+	if err := finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: twin, ID: "this-brain"}) }); err != nil {
+		t.Fatal(err)
+	}
+
+	b.lookAtTheDrive()
+	b.lookAtTheDrive()
+
+	// Review 8.2: as far as the brain and no further (a copy made by hand
+	// just now): told, not held back; the brain's next write makes it
+	// the older copy.
+	if gone, _ := b.DriveGone(); gone {
+		t.Fatal("a twin no further than the brain held it back")
+	}
+
+	// Written further than the brain since: it has been the brain there.
+	look, err := store.Open(filepath.Join(twin, "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := look.SQL().Exec(`INSERT INTO brain_identity (name, value) VALUES ('generation', '99')
+		ON CONFLICT(name) DO UPDATE SET value = '99'`); err != nil {
+		t.Fatal(err)
+	}
+
+	look.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	look.Close()
+	finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: twin, ID: "this-brain"}) })
+
+	b.lookAtTheDrive()
+	b.lookAtTheDrive()
+
+	if gone, _ := b.DriveGone(); !gone {
+		t.Fatal("a twin written further did not hold the brain back")
+	}
+
+	asks := 0
+
+	for _, n := range b.Notices() {
+		if n.What == "ask" && n.Now == paths.WhyTwin {
+			asks++
+		}
+	}
+
+	if asks != 1 {
+		t.Errorf("the person was told %d times, want once", asks)
+	}
+
+	os.RemoveAll(twin)
+	b.lookAtTheDrive()
+
+	if gone, _ := b.DriveGone(); gone {
+		t.Error("the twin gone, the brain is still held back")
+	}
+}

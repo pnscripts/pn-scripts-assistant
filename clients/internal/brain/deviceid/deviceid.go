@@ -33,6 +33,17 @@ type ID struct {
 	Network      bool
 	Source       string
 	FSType       string
+
+	/*
+	 * What tells apart storage with no number of its own (coordinator
+	 * 14.12.2026 (b)): Model is the enclosure, the by-id names whose
+	 * serial is made up with the serial taken off (usb-JMicron_Generic);
+	 * Size and Start the partition's, in sectors. None names a storage by
+	 * itself; where two looks both carry one and it differs, they are two.
+	 */
+	Model string
+	Size  string
+	Start string
 }
 
 // Strong reports whether anything in the ID names this storage and no
@@ -56,6 +67,21 @@ func Same(a, b ID) (same, known bool) {
 		}
 
 		return a.Source == b.Source && a.FSType == b.FSType, a.Source != "" && b.Source != ""
+	}
+
+	/*
+	 * The enclosure and the partition: never a number of a storage, but
+	 * different where both are known is two (a clone without a serial).
+	 * Only where neither carries a number of its disk: a partition grown
+	 * or moved on a disk known by its serial or world wide name is the
+	 * same storage (review 8.3).
+	 */
+	if a.Disk == "" && a.WWN == "" && b.Disk == "" && b.WWN == "" {
+		for _, pair := range [][2]string{{a.Model, b.Model}, {a.Size, b.Size}, {a.Start, b.Start}} {
+			if pair[0] != "" && pair[1] != "" && pair[0] != pair[1] {
+				return false, a.Strong() && b.Strong()
+			}
+		}
 	}
 
 	shared := 0
@@ -125,6 +151,9 @@ func (a ID) String() string {
 	set("serial", a.VolumeSerial)
 	set("src", a.Source)
 	set("type", a.FSType)
+	set("model", a.Model)
+	set("size", a.Size)
+	set("start", a.Start)
 
 	if a.Network {
 		v.Set("net", "1")
@@ -144,6 +173,7 @@ func Parse(s string) ID {
 		Disk: v.Get("disk"), WWN: v.Get("wwn"), PartUUID: v.Get("part"), FSUUID: v.Get("fs"),
 		Volume: v.Get("vol"), VolumeSerial: v.Get("serial"), Source: v.Get("src"), FSType: v.Get("type"),
 		Network: v.Get("net") == "1",
+		Model:   v.Get("model"), Size: v.Get("size"), Start: v.Get("start"),
 	}
 }
 

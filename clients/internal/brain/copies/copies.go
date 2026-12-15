@@ -30,6 +30,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"pn-scripts-assistant/internal/account"
 )
 
 // ListFile records where the copies are kept. It lives in the brain's own
@@ -103,6 +105,8 @@ func Places(root string) ([]string, error) {
 }
 
 func savePlaces(root string, places []string) error {
+	account.Guard(root)
+
 	sort.Strings(places)
 
 	raw, err := json.MarshalIndent(places, "", "  ")
@@ -120,6 +124,9 @@ func savePlaces(root string, places []string) error {
  * not a copy of anything useful.
  */
 func Keep(root, dir string) error {
+	account.Guard(root)
+	account.Guard(dir)
+
 	dir = strings.TrimSpace(dir)
 
 	if dir == "" {

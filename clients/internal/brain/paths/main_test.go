@@ -2,6 +2,8 @@ package paths
 
 import (
 	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"pn-scripts-assistant/internal/brain/finder"
@@ -28,4 +30,17 @@ func asTemporary(t *testing.T, dir string) {
 	finder.TemporaryBases = func() []string { return []string{dir} }
 
 	t.Cleanup(func() { finder.TemporaryBases = was })
+}
+
+/*
+ * native is a whole path written the Unix way, as this system writes a
+ * whole path: on Windows on drive C:. A note is believed only when it
+ * names a whole path, and "/media/..." is not one on Windows.
+ */
+func native(unix string) string {
+	if runtime.GOOS == "windows" {
+		return `C:` + filepath.FromSlash(unix)
+	}
+
+	return unix
 }

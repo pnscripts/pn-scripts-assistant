@@ -13,6 +13,8 @@ import (
 	"unicode/utf8"
 
 	"pn-scripts-assistant/internal/brain/places"
+
+	"pn-scripts-assistant/internal/brain/inroot"
 )
 
 /*
@@ -232,7 +234,7 @@ func SetEnabled(root, name string, on bool) error {
 
 	sort.Strings(names)
 
-	if err := os.MkdirAll(Folder(root), 0o755); err != nil {
+	if err := inroot.MkdirAll(root, Folder(root), 0o755); err != nil {
 		return err
 	}
 

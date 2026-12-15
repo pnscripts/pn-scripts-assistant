@@ -2,9 +2,11 @@ package brain
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/brain/store"
 	"sync"
 	"time"
 
@@ -44,6 +46,15 @@ type driveState struct {
 	// seen at the place (said once in the log, not every look).
 	marker os.FileInfo
 	other  bool
+
+	// twins are the places with the very same numbers seen with the brain
+	// (paths.Twins), looked for again only when the index of what was found
+	// changed (twinIndex) or a twin seen goes; copy is the brain's copy
+	// number, read once.
+	twins     []string
+	twinIndex string
+	copy      string
+	twinAhead bool
 }
 
 // DriveGone reports whether the place the brain keeps everything has stopped
@@ -176,6 +187,27 @@ func (b *Brain) lookAtTheDrive() {
 		}
 	}
 
+	/*
+	 * Coordinator 14.12.2026 (a): another place with the very same
+	 * numbers is there with it. Neither is written: the brain is held
+	 * back as while its drive is away, and the person told once.
+	 */
+	if there && b.Finding.ID != "" && !b.Finding.Borrowed {
+		if twins, ahead := b.twinsNow(); len(twins) > 0 {
+			/*
+			 * Held back only by one written further than the brain (it
+			 * has been the brain there since, review 8.2); one as far as
+			 * the brain is told about, and the brain's next write makes
+			 * it the older copy, asked about if it is ever opened.
+			 */
+			if ahead {
+				there = false
+			}
+
+			b.tell(Notice{What: "ask", Was: b.Root, Now: paths.WhyTwin})
+		}
+	}
+
 	b.drive.mu.Lock()
 	was := b.drive.gone
 	b.drive.gone = !there
@@ -230,4 +262,62 @@ func (b *Brain) lookAtTheDrive() {
 		// computer: written into the brain now, once.
 		b.replayAndSettle()
 	}
+}
+
+/*
+ * twinsNow is the places with the very same numbers as the open brain,
+ * kept light for a look every few seconds: a twin seen is looked at again
+ * (two stats) until it goes; otherwise the index of what this computer
+ * found is read only when it changed (one stat), which is where a drive
+ * plugged in or a look's find comes in.
+ */
+func (b *Brain) twinsNow() (twins []string, ahead bool) {
+	b.drive.mu.Lock()
+	held := b.drive.twins
+	seenIndex := b.drive.twinIndex
+	copy := b.drive.copy
+	b.drive.mu.Unlock()
+
+	var still []string
+
+	for _, at := range held {
+		if _, err := os.Stat(filepath.Join(at, finder.Marker)); err != nil {
+			continue
+		}
+
+		if _, err := os.Stat(filepath.Join(at, "brain.sqlite")); err == nil {
+			still = append(still, at)
+		}
+	}
+
+	index := "none"
+	if path, err := finder.IndexPath(); err == nil {
+		if info, err := os.Stat(path); err == nil {
+			index = fmt.Sprintf("%d/%d", info.ModTime().UnixNano(), info.Size())
+		}
+	}
+
+	if len(still) == len(held) && index == seenIndex && seenIndex != "" {
+		b.drive.mu.Lock()
+		ahead = b.drive.twinAhead
+		b.drive.mu.Unlock()
+
+		return still, ahead && len(still) > 0
+	}
+
+	// Read in place, never written from here (review 8.6).
+	if copy == "" {
+		if id, err := store.IdentityOf(filepath.Join(b.Root, "brain.sqlite")); err == nil {
+			copy = id.Copy
+		}
+	}
+
+	twins = paths.Twins(b.Finding.ID, copy, b.Root, false)
+	ahead = len(twins) > 0 && len(paths.TwinsAhead(b.Finding.ID, copy, b.Root)) > 0
+
+	b.drive.mu.Lock()
+	b.drive.twins, b.drive.twinIndex, b.drive.copy, b.drive.twinAhead = twins, index, copy, ahead
+	b.drive.mu.Unlock()
+
+	return twins, ahead
 }

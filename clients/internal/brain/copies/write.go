@@ -50,6 +50,8 @@ type Source interface {
  * out during the write is the thing this feature exists to prevent.
  */
 func Write(ctx context.Context, src Source, root, dir string) (Copy, error) {
+	account.Guard(dir)
+
 	dir = filepath.Clean(dir)
 
 	if err := checkDestination(root, dir); err != nil {
@@ -137,6 +139,8 @@ func Write(ctx context.Context, src Source, root, dir string) (Copy, error) {
 
 // note records what this copy holds, in the copy itself.
 func note(src Source, root, dir string) (Copy, error) {
+	account.Guard(dir)
+
 	facts, _ := src.CountFacts()
 
 	c := Copy{
@@ -311,6 +315,8 @@ func copyFile(from, to string, mode os.FileMode) error {
  * this package must not decide that a running brain stops being the brain.
  */
 func Use(dir string) error {
+	account.Guard(dir)
+
 	dir = filepath.Clean(dir)
 
 	if _, err := os.Stat(filepath.Join(dir, "brain.sqlite")); err != nil {

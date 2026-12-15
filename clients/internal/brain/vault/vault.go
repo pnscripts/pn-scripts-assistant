@@ -30,6 +30,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+
+	"pn-scripts-assistant/internal/account"
 )
 
 // KeySize is the data key's length: AES-256.
@@ -311,6 +313,8 @@ func WriteFile(path string, data []byte, perm os.FileMode) error {
 
 // WriteAtomic writes bytes as they are: temp file, sync, rename, sync folder.
 func WriteAtomic(path string, data []byte, perm os.FileMode) error {
+	account.Guard(path)
+
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}

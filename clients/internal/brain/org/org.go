@@ -27,6 +27,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"pn-scripts-assistant/internal/brain/inroot"
 )
 
 // FolderName is where a chart somebody has changed lives, inside the brain's
@@ -385,7 +387,7 @@ func Save(root string, unit Unit) error {
 		}
 	}
 
-	if err := os.MkdirAll(Folder(root), 0o700); err != nil {
+	if err := inroot.MkdirAll(root, Folder(root), 0o700); err != nil {
 		return fmt.Errorf("making the organisation folder: %w", err)
 	}
 

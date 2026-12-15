@@ -294,11 +294,11 @@ func TestOldNotesAreLetGoAfterThirtyDays(t *testing.T) {
 	os.MkdirAll(dir, 0o700)
 
 	old := time.Now().Add(-KeepNotes - time.Hour).UTC()
-	os.WriteFile(filepath.Join(dir, "1.json"), []byte(fmt.Sprintf(`{"path":"/a","id":"1","at":%q}`, old.Format(time.RFC3339Nano))), 0o600)
-	os.WriteFile(filepath.Join(dir, "2.json"), []byte(fmt.Sprintf(`{"path":"/b","id":"2","at":%q}`, time.Now().UTC().Format(time.RFC3339Nano))), 0o600)
+	os.WriteFile(filepath.Join(dir, "1.json"), []byte(fmt.Sprintf(`{"path":%q,"id":"1","at":%q}`, native("/a"), old.Format(time.RFC3339Nano))), 0o600)
+	os.WriteFile(filepath.Join(dir, "2.json"), []byte(fmt.Sprintf(`{"path":%q,"id":"2","at":%q}`, native("/b"), time.Now().UTC().Format(time.RFC3339Nano))), 0o600)
 
 	list := History()
-	if len(list) != 1 || list[0].Path != "/b" {
+	if len(list) != 1 || list[0].Path != native("/b") {
 		t.Errorf("kept %+v", list)
 	}
 

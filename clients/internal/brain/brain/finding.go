@@ -13,6 +13,16 @@ import (
 	"pn-scripts-assistant/internal/brain/finder"
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/progress"
+
+	"pn-scripts-assistant/internal/brain/capability"
+	"pn-scripts-assistant/internal/brain/inroot"
+	"pn-scripts-assistant/internal/brain/mcp"
+	"pn-scripts-assistant/internal/brain/org"
+	"pn-scripts-assistant/internal/brain/places"
+	"pn-scripts-assistant/internal/brain/skills"
+	"pn-scripts-assistant/internal/brain/team"
+	"pn-scripts-assistant/internal/brain/undo"
+	"pn-scripts-assistant/internal/brain/voiceprint"
 )
 
 /*
@@ -49,6 +59,8 @@ type Finding struct {
 
 // Notice is one line the person is told about where things are.
 type Notice struct {
+	// "left" (a folder where the brain was holds what the program did
+	// not write there, and is left as it is).
 	// What: "moved" (the brain was found elsewhere and is reopened there),
 	// "gone" (its folder is gone and it was not found), "note" (the note
 	// of where the brain is was rewritten), "skills" (a skills folder
@@ -304,6 +316,108 @@ func (b *Brain) noteWritten() {
 	id.Generation = gen
 	paths.NoteWritten(b.Finding.ID, id, b.Root)
 	b.found.notedGeneration.Store(gen)
+}
+
+/*
+ * FoldInWhereItWas folds into the brain a ghost of it at a place it was
+ * (inroot.FoldIn): where the note said it was when it was found elsewhere
+ * (movedFrom), and every place the kept notes of the last 30 days name
+ * for this same brain. A folder with any mark of a brain at such a place
+ * is left as it is; what a ghost held differently is kept in the brain's
+ * AsideFolder, and said in the log.
+ */
+func (b *Brain) FoldInWhereItWas(movedFrom string) {
+	if b.Root == "" || b.Finding.Borrowed {
+		return
+	}
+
+	/*
+	 * Each place with the moment the brain moved away from it: when the
+	 * kept note that named it for this brain was replaced (the newest such
+	 * note), never now (coordinator 15.12.2026 on review 10.1). A ghost is
+	 * what was written there after that; with no such note, no moment is
+	 * known and nothing there is folded in. MoveSlack allows for the few
+	 * seconds between the move and the drive look noticing it.
+	 */
+	type place struct {
+		at    string
+		since time.Time
+	}
+
+	left := map[string]time.Time{}
+
+	if b.Finding.ID != "" {
+		for _, k := range paths.History() {
+			if k.ID == b.Finding.ID && k.At.After(left[filepath.Clean(k.Path)]) {
+				left[filepath.Clean(k.Path)] = k.At
+			}
+		}
+	}
+
+	since := func(at string) time.Time {
+		if t, ok := left[filepath.Clean(at)]; ok {
+			return t.Add(-MoveSlack)
+		}
+
+		return time.Time{}
+	}
+
+	places := []place{{movedFrom, since(movedFrom)}}
+	for at := range left {
+		places = append(places, place{at, since(at)})
+	}
+
+	seen := map[string]bool{}
+
+	for _, p := range places {
+		at := p.at
+		if at == "" || seen[filepath.Clean(at)] {
+			continue
+		}
+
+		seen[filepath.Clean(at)] = true
+
+		folded, err := inroot.FoldIn(at, b.Root, madeInABrain(), p.since)
+		if err != nil {
+			b.Log.Warn("a ghost of the brain where it was could not be folded in whole", "at", at, "error", err)
+		}
+
+		if folded.Foreign != "" {
+			b.Log.Warn("a folder where the brain was holds files of the person's own, and is left as it is",
+				"at", at, "for_example", folded.Foreign)
+
+			// Told once, as the other lines of where things are.
+			if b.leftTold == nil {
+				b.leftTold = map[string]bool{}
+			}
+
+			if !b.leftTold[at] {
+				b.leftTold[at] = true
+				b.tell(Notice{What: "left", Was: at, Now: b.Root})
+			}
+		}
+
+		if folded.Folded() {
+			b.Log.Info("folded in a ghost of the brain where it was", "at", at,
+				"moved", len(folded.Moved), "same", len(folded.Same), "kept_aside", len(folded.Kept), "aside", folded.Aside)
+		}
+	}
+}
+
+// MoveSlack is how long before the note was replaced the brain may have
+// moved away: the drive look notices within seconds (lookAtTheDrive).
+const MoveSlack = time.Minute
+
+/*
+ * madeInABrain are the names the program's writers make at the top of a
+ * brain's folder (inroot.FoldIn folds in only those).
+ */
+func madeInABrain() []string {
+	return []string{
+		skills.FolderName, MySkillsFolder, team.FolderName, org.FolderName, voiceprint.FolderName,
+		mcp.FolderName, config.KeptFolder, config.FileName, config.BornFile, places.KnowledgeFolder,
+		capability.FolderName, undo.FolderName, JourneyFile, IntroducedFile,
+	}
 }
 
 /*

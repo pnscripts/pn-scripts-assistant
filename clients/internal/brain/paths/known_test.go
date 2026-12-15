@@ -272,7 +272,7 @@ func TestTwoProcessesNotingAtOnceLoseNothing(t *testing.T) {
 func TestAWaitForANewCopyNumberEndsWhenTheBrainIsOpened(t *testing.T) {
 	machine(t)
 
-	dir := "/media/u/STICK/Brain"
+	dir := native("/media/u/STICK/Brain")
 
 	if err := changeBook(func(b *knownBook) bool { b.NewCopy[dir] = "old"; return true }); err != nil {
 		t.Fatal(err)

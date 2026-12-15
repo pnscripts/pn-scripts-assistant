@@ -21,6 +21,8 @@ import (
 	"pn-scripts-assistant/internal/brain/seed"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
+
+	"pn-scripts-assistant/internal/brain/inroot"
 )
 
 /*
@@ -239,7 +241,7 @@ func (b *Brain) AddDocument(name string, r io.Reader) (string, error) {
 	}
 
 	folder := places.Knowledge(b.Root)
-	if err := os.MkdirAll(folder, 0o700); err != nil {
+	if err := inroot.MkdirAll(b.Root, folder, 0o700); err != nil {
 		return "", err
 	}
 

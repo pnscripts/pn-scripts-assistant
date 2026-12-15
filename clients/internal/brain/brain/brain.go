@@ -136,6 +136,10 @@ type Brain struct {
 	// drive notices the disk the brain lives on going away. See drivewatch.go.
 	drive driveState
 
+	// leftTold are the folders where the brain was, holding what the
+	// program did not write there, already told about (FoldInWhereItWas).
+	leftTold map[string]bool
+
 	// Finding is set by the program before Start (finding.go); found is
 	// what it knows meanwhile.
 	Finding Finding
