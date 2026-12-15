@@ -31,3 +31,15 @@ func TestProfilesIsNamedOnceOnAPhone(t *testing.T) {
 		t.Error("on a phone Profiles is named in the head and again under it")
 	}
 }
+
+// On a phone the head of every 2.0 screen but the conversation is the menu,
+// the name and its one button (the boards); Details, which holds the
+// conversation's technical figures, pushed "Automatic tasks" onto two lines
+// (audit 15.12.2026). It stays on the conversation and on a wide window.
+func TestDetailsStaysWithTheConversationOnAPhone(t *testing.T) {
+	css, _ := assets.ReadFile("assets/css/console.css")
+
+	if !strings.Contains(string(css), "@media (max-width: 760px) { [data-theme] .shell:not(.on-conversation) .topbar .details { display: none; } }") {
+		t.Error("on a phone Details stands in the head of screens that have no technical figures in it")
+	}
+}

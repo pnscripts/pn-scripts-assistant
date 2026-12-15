@@ -10498,6 +10498,8 @@ html[data-theme],
 /* Profiles is a 2.0 screen without the question box too (audit 15.12.2026). */
 [data-theme] .shell[data-view="profiles"] .talkbar { display: none; }
 @media (max-width: 760px) { [data-theme] .prof-title { display: none; } }
+/* Details belongs to the conversation; on a phone the other 2.0 heads are the menu, the name and one button. */
+@media (max-width: 760px) { [data-theme] .shell:not(.on-conversation) .topbar .details { display: none; } }
 
 .prefs {
     display: flex;
