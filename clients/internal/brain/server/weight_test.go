@@ -33,7 +33,11 @@ import (
  */
 
 // weightBudgets is every budget, in one table. Measured on 14.12.2026, with
-// room for about three in a hundred more.
+// room for about three in a hundred more. On 15.12.2026 the three faces of
+// the boards (package fonts: three addresses, 146 620 bytes that gzip cannot
+// make smaller) joined what the first screen fetches, by the owner's choice
+// („Изтегли и вгради“): the count of addresses and both first-screen sizes
+// are measured again with them, with the same room of three in a hundred.
 var weightBudgets = []struct {
 	what     string
 	measured int // on 14.12.2026
@@ -45,9 +49,9 @@ var weightBudgets = []struct {
 	{"js/i18n.js, bytes", 626_972, 646_000, func(t *testing.T) int { return sizeOf(t, "js/i18n.js") }},
 	{"every script under js/, bytes", 1_905_301, 1_962_000, func(t *testing.T) int { return sizeOfAll(t, ".js") }},
 	{"scripts the page names plainly, loaded before the first click, count", 72, 74, func(t *testing.T) int { return len(upFront(t)) }},
-	{"addresses fetched to show the page (the page, styles, scripts, modules and what they import), count", 87, 90, func(t *testing.T) int { return len(fetchedFirst(t)) }},
-	{"the first screen as it is, bytes", 3_295_961, 3_394_000, func(t *testing.T) int { return firstScreen(t, false) }},
-	{"the first screen as it is sent to a phone that reads gzip, bytes", 866_199, 892_000, func(t *testing.T) int { return firstScreen(t, true) }},
+	{"addresses fetched to show the page (the page, styles, scripts, modules and what they import), count", 92, 95, func(t *testing.T) int { return len(fetchedFirst(t)) }},
+	{"the first screen as it is, bytes", 3_474_502, 3_579_000, func(t *testing.T) int { return firstScreen(t, false) }},
+	{"the first screen as it is sent to a phone that reads gzip, bytes", 1_022_510, 1_053_000, func(t *testing.T) int { return firstScreen(t, true) }},
 	{"every file of the interface compiled into the program, bytes", 2_615_944, 2_694_000, func(t *testing.T) int { return everythingBuiltIn(t) }},
 }
 
