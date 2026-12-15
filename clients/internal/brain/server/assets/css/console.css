@@ -10495,6 +10495,9 @@ html[data-theme],
    the window: how it looks there, what is set on the computer (read only)
    and, on a paired device, taking itself away. */
 [data-theme] .shell[data-view="models"] .talkbar { display: none; }
+/* Profiles is a 2.0 screen without the question box too (audit 15.12.2026). */
+[data-theme] .shell[data-view="profiles"] .talkbar { display: none; }
+@media (max-width: 760px) { [data-theme] .prof-title { display: none; } }
 
 .prefs {
     display: flex;
