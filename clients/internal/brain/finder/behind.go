@@ -44,9 +44,8 @@ func Behind(copy, brain string) (bool, error) {
 	 * The newest the copy and the brain still share in each table: the
 	 * copy was taken after it. A row the brain does not have, made after
 	 * that, was written on the copy, even under a number the brain gave
-	 * out and forgot since (review 12.1). A table where the brain let go
-	 * of every row the copy holds takes what the other tables share
-	 * (review 13.1).
+	 * out and forgot since (review 12.1). The newest shared in any table
+	 * counts for every table (reviews 13.1 and 14.1).
 	 */
 	shared, newest := map[string]string{}, ""
 
@@ -63,10 +62,10 @@ func Behind(copy, brain string) (bool, error) {
 	}
 
 	for table, rows := range theirs.rows {
-		taken := shared[table]
-		if taken == "" {
-			taken = newest
-		}
+		// The later of the table's own and the copy's newest shared row
+		// (review 14.1): what is written on a copy elsewhere is made after
+		// both, what the brain held when the copy was taken before.
+		taken := max(shared[table], newest)
 
 		for id, row := range rows {
 			mine, ok := ours.rows[table][id]

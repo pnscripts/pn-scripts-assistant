@@ -221,3 +221,38 @@ func TestABackupWhoseWholeTableTheBrainLetGoOfIsBehind(t *testing.T) {
 		t.Errorf("a backup whose facts the brain all let go of: behind %v %v", behind, err)
 	}
 }
+
+// Review 14.1: lessons the brain tidied away, newer than the newest lesson
+// it still shares with a backup but older than the newest thing they
+// share at all, were in the brain when the backup was taken.
+func TestTheCopysNewestSharedRowOfAnyTableSaysWhenItWasTaken(t *testing.T) {
+	dir := t.TempDir()
+	brain := brainWith(t, dir)
+
+	at := func(s int) string { return time.Date(2026, 12, 15, 9, 0, s, 0, time.UTC).Format(time.RFC3339) }
+
+	db, _ := store.Open(brain)
+	db.SQL().Exec(`INSERT INTO conversations (id, title, created_at, updated_at) VALUES (1, 't', ?, ?)`, at(0), at(0))
+	for i, s := range []int{1, 2, 3} {
+		db.SQL().Exec(`INSERT INTO lessons (id, content, created_at, updated_at, status) VALUES (?, 'a lesson', ?, ?, 'new')`, i+1, at(s), at(s))
+	}
+	if _, err := db.SQL().Exec(`INSERT INTO messages (id, conversation_id, role, content, created_at, updated_at) VALUES (1, 1, 'user', 'hello', ?, ?)`, at(9), at(9)); err != nil {
+		t.Fatal(err)
+	}
+	db.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	db.Close()
+
+	raw, _ := os.ReadFile(brain)
+	backup := filepath.Join(t.TempDir(), "brain.sqlite")
+	os.WriteFile(backup, raw, 0o600)
+
+	// Lessons 2 and 3 tidied away; lesson 1 still shared.
+	db, _ = store.Open(brain)
+	db.SQL().Exec(`DELETE FROM lessons WHERE id IN (2, 3)`)
+	db.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	db.Close()
+
+	if behind, err := finder.Behind(backup, brain); err != nil || !behind {
+		t.Errorf("lessons tidied away from before the backup: behind %v %v", behind, err)
+	}
+}
