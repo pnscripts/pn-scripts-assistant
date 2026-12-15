@@ -91,8 +91,15 @@ func Guard(path string) {
  * it, is not given the whole account as its own.
  */
 func holdsAHome(dir string) bool {
+	/*
+	 * The home the system lists for the account, anywhere under dir; any
+	 * other home only when it is dir itself: a home a test made in the
+	 * temporary folder (and handed on, as package staysaway does) leaves
+	 * that folder the test's (CI 15.12.2026, Windows).
+	 */
 	for _, home := range away.realHomes {
-		if within(resolved(home), dir) {
+		h := resolved(home)
+		if h == dir || (home == away.listedHome || away.listedHome == "") && within(h, dir) {
 			return true
 		}
 	}

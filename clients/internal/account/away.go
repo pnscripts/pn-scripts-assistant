@@ -41,7 +41,10 @@ type moved struct {
 	// the process started with, and the folder it started in: for the
 	// tripwire (tripwire.go).
 	realHomes []string
-	startedIn string
+
+	// listedHome is the home the system lists for the account (user.Current).
+	listedHome string
+	startedIn  string
 
 	// What one test took back by name (BackIn).
 	mu        sync.RWMutex
@@ -161,6 +164,7 @@ func (m *moved) leave() {
 	if listed, err := user.Current(); err == nil && listed.HomeDir != "" {
 		m.refuse(listed.HomeDir)
 		m.realHomes = append(m.realHomes, listed.HomeDir)
+		m.listedHome = listed.HomeDir
 
 		for _, under := range foldersUnder(listed.HomeDir) {
 			m.refuse(under)

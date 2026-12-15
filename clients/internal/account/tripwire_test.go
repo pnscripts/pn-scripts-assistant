@@ -128,3 +128,45 @@ func TestOnWindowsEveryOtherLetterIsADrive(t *testing.T) {
 		}
 	}
 }
+
+/*
+ * CI 15.12.2026 (Windows): a test hands the program a home folder made in
+ * the temporary folder (the helper of package staysaway). That home is the
+ * test's, not the account's: the temporary folder it lies in stays the
+ * test's own. Only the home the system lists for the account, or a home
+ * that is the temporary folder itself, takes the temporary folder away.
+ */
+func TestAHomeATestMadeInTheTemporaryFolderLeavesItTheTests(t *testing.T) {
+	// As on Windows: the temporary folder lies in the account's home.
+	listed := filepath.Join(t.TempDir(), "listed-home")
+	temp := filepath.Join(listed, "AppData", "Local", "Temp")
+	os.MkdirAll(temp, 0o700)
+	t.Setenv("TMPDIR", temp)
+	t.Setenv("TMP", temp)
+	t.Setenv("TEMP", temp)
+
+	yes, listedWas, homesWas := away.yes, away.listedHome, away.realHomes
+	t.Cleanup(func() { away.yes, away.listedHome, away.realHomes = yes, listedWas, homesWas })
+
+	made := filepath.Join(temp, "TestSomething", "home")
+	os.MkdirAll(made, 0o700)
+
+	away.yes, away.listedHome, away.realHomes = true, listed, []string{listed, made}
+
+	if err := Refused(filepath.Join(temp, "TestSomething", "001", "x")); err != nil {
+		t.Errorf("a test's own temporary folder was refused: %v", err)
+	}
+
+	if err := Refused(filepath.Join(listed, ".config", "x")); !errors.Is(err, ErrTheAccounts) {
+		t.Errorf("the listed home was not refused: %v", err)
+	}
+
+	// The temporary folder set to the listed home: not the test's.
+	t.Setenv("TMPDIR", listed)
+	t.Setenv("TMP", listed)
+	t.Setenv("TEMP", listed)
+
+	if err := Refused(filepath.Join(listed, ".config", "x")); !errors.Is(err, ErrTheAccounts) {
+		t.Errorf("a temporary folder that is the home made the home the test's: %v", err)
+	}
+}
