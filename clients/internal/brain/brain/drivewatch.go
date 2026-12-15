@@ -2,6 +2,7 @@ package brain
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -55,6 +56,32 @@ type driveState struct {
 	twinIndex string
 	copy      string
 	twinAhead bool
+
+	// notWhole: the database back at the place was seen still being
+	// copied (said once in the log, not every look).
+	notWhole bool
+}
+
+// wasGone reports whether the drive was missed at the last look.
+func (b *Brain) wasGone() bool {
+	b.drive.mu.Lock()
+	defer b.drive.mu.Unlock()
+
+	return b.drive.gone
+}
+
+// notWholeOnce says once in the log that the database back at the
+// brain's place is not all there yet.
+func (b *Brain) notWholeOnce(err error) {
+	b.drive.mu.Lock()
+	first := !b.drive.notWhole
+	b.drive.notWhole = true
+	b.drive.mu.Unlock()
+
+	if first {
+		b.Log.Warn("the brain is back at its place but not all there yet; waiting for it to be whole",
+			"root", b.Root, "error", err)
+	}
 }
 
 // DriveGone reports whether the place the brain keeps everything has stopped
@@ -167,6 +194,20 @@ func (b *Brain) lookAtTheDrive() {
 	there := b.rootIsThere()
 
 	/*
+	 * Soak 12h-1: what is back at the brain's place is opened again only
+	 * when its database is all there. One still being copied back (the
+	 * marker first, the database half written) is the drive still away:
+	 * nothing is read from it for its numbers, and nothing written.
+	 */
+	if there && b.Root != "" && (b.wasGone() || b.DB.Replaced()) {
+		if err := store.LooksWhole(filepath.Join(b.Root, "brain.sqlite")); err != nil {
+			there = false
+
+			b.notWholeOnce(err)
+		}
+	}
+
+	/*
 	 * Owner 14.12.2026: what is back at the brain's place is opened again
 	 * only when its numbers agree with what this computer knows of the
 	 * brain: the storage it was on and how far it was written. A clone of
@@ -246,11 +287,35 @@ func (b *Brain) lookAtTheDrive() {
 
 	if there && (was || replaced) {
 		if err := b.DB.Reopen(); err != nil {
+			/*
+			 * Not opened: the drive still counts as away, so what is said
+			 * meanwhile goes to the journal and not to the file that
+			 * left, and the next look tries again.
+			 */
+			b.drive.mu.Lock()
+			if !b.drive.gone {
+				b.drive.gone = true
+				if b.drive.since.IsZero() || !was {
+					b.drive.since = time.Now()
+				}
+			}
+			b.drive.mu.Unlock()
+
+			if errors.Is(err, store.ErrNotWhole) {
+				b.notWholeOnce(err)
+
+				return
+			}
+
 			b.Log.Error("the drive is back but the database would not open",
 				"root", b.Root, "error", err)
 
 			return
 		}
+
+		b.drive.mu.Lock()
+		b.drive.notWhole = false
+		b.drive.mu.Unlock()
 
 		b.Log.Info("the drive is back", "root", b.Root)
 

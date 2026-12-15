@@ -236,6 +236,12 @@ func (d *DB) Reopen() error {
 		return ErrOnlyLooking
 	}
 
+	// Only a file that is all there: never one still being copied back
+	// (soak 12h-1, disk I/O error 522).
+	if err := Whole(d.path); err != nil {
+		return err
+	}
+
 	/*
 	 * Only a file that holds what the brain was left with (review 5.1). A
 	 * spare stick cloned from the brain's drive has the same id at the
