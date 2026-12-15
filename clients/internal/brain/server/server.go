@@ -560,6 +560,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/pro/check", s.handleProCheck)
 	s.mux.HandleFunc("POST /api/pro/remove", s.handleProRemove)
 	s.mux.HandleFunc("POST /api/profiles", s.handleProfilesSet)
+	s.mux.HandleFunc("POST /api/profiles/guide", s.handleGuideDone)
 	s.mux.HandleFunc("GET /api/upkeep/use", s.handleToolUse)
 	s.mux.HandleFunc("POST /api/upkeep/use/forget", s.handleToolUseForget)
 	s.mux.HandleFunc("POST /api/upkeep/self", s.handleSelfUpdate)

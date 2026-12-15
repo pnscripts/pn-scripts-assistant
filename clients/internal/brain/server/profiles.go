@@ -3,6 +3,8 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+
+	"pn-scripts-assistant/internal/brain/config"
 )
 
 /*
@@ -26,7 +28,23 @@ func (s *Server) profilesAnswer() map[string]any {
 		"catalogue": now.Catalogue,
 		"groups":    s.brain.ExtrasNow(),
 		"offered":   s.builtInOffered(),
+
+		// The step of the first-run guide the setup window left it at (2
+		// or 3), 0 when there is nothing to go on with (73CM, FirstRun).
+		"guide_from": s.brain.Settings().FirstRunFrom,
 	}
+}
+
+// handleGuideDone is the first-run guide finished or skipped after setup
+// asked its first step: it does not come back.
+func (s *Server) handleGuideDone(w http.ResponseWriter, _ *http.Request) {
+	if _, err := s.brain.ChangeConfig(func(c *config.Config) { c.FirstRunFrom = 0 }); err != nil {
+		fail(w, http.StatusInternalServerError, "that could not be saved: "+err.Error())
+
+		return
+	}
+
+	ok(w, map[string]any{"guide_from": 0})
 }
 
 func (s *Server) handleProfilesSet(w http.ResponseWriter, r *http.Request) {

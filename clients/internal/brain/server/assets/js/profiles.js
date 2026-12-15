@@ -462,6 +462,10 @@
 
             state = out;
             failed = false;
+
+            // Step 1 was asked in the setup window: the guide goes on.
+            if (out.answered && out.guide_from && guide()) guide().resume(out.chosen, out.guide_from);
+
             window.dispatchEvent(new CustomEvent('pn-profiles', { detail: out }));
         } catch (err) {
             failed = true;

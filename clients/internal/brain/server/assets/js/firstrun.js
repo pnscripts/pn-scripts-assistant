@@ -384,8 +384,18 @@
         }
 
         step = 0;
+
+        // Begun by setup: say it is finished, so it does not come back.
+        if (fromSetup) {
+            fromSetup = false;
+            fetch('/api/profiles/guide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
+        }
+
         redraw();
     }
+
+    // Whether the setup window asked step 1 and this goes on from there.
+    let fromSetup = false;
 
     window.pnFirstRun = {
         // Whether the guide is past the question and not yet done.
@@ -397,6 +407,17 @@
         answered(list) {
             chosen = (list || []).filter((key) => key !== 'all');
             goTo(2);
+        },
+
+        // Setup asked step 1 (73CM, FirstRun): on at the step it left.
+        resume(list, from) {
+            if (fromSetup || step !== 1 || (from !== 2 && from !== 3)) return;
+
+            fromSetup = true;
+            chosen = (list || []).filter((key) => key !== 'all');
+            goTo(from);
+
+            if (from === 3) readPaired().then(() => drawPhone(true));
         },
 
         // The main button and the quiet one, on steps 2 and 3.

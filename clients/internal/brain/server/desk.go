@@ -226,6 +226,9 @@ var fromTheWindowOnly = []string{
 	// And which profiles are chosen (1.6.0): each switches groups on.
 	"/api/profiles",
 
+	// And the first-run guide finished after setup (73CM, FirstRun).
+	"/api/profiles/guide",
+
 	/*
 	 * And the connections with other programs (integrations; interface
 	 * 2.0, step 8): approving one, starting or stopping it, bringing one

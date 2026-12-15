@@ -235,6 +235,9 @@ var onThisComputerOnly = []string{
 	// Which profiles are chosen (1.6.0): they switch the same groups on.
 	"/api/profiles",
 
+	// And the first-run guide finished after setup (73CM, FirstRun).
+	"/api/profiles/guide",
+
 	/*
 	 * A standing answer for what another program may be made to do, and
 	 * using other programs again after a Stop: both are about the programs
