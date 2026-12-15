@@ -77,7 +77,7 @@ func (f Folded) Folded() bool {
  * cannot be moved stays where it is, and so does the ghost, to be folded
  * at the next opening.
  */
-func FoldIn(ghost, into string, made []string, until time.Time) (Folded, error) {
+func FoldIn(ghost, into string, made []string, since time.Time) (Folded, error) {
 	account.Guard(ghost)
 	account.Guard(into)
 
@@ -128,19 +128,19 @@ func FoldIn(ghost, into string, made []string, until time.Time) (Folded, error) 
 	}
 
 	/*
-	 * And only what the place held by the moment the brain was found to
-	 * have moved away (coordinator 15.12.2026 on review 9.2): a file
-	 * written after it, or anything but a plain file or folder (a link, a
-	 * pipe), is not the program's ghost, and nothing is moved. No moment
-	 * known, no folder is taken for a ghost.
+	 * And only what was written there after the brain moved away (since;
+	 * coordinator 15.12.2026 on review 10.1): a ghost is by definition
+	 * written later. A file from before (the person's, the old brain's
+	 * leftovers), or anything but a plain file or folder (a link, a pipe),
+	 * and nothing is moved. No moment known, no folder is a ghost.
 	 */
-	if until.IsZero() {
+	if since.IsZero() {
 		done.Foreign = "."
 
 		return done, nil
 	}
 
-	if foreign := notTheProgramsSince(ghost, until); foreign != "" {
+	if foreign := notWrittenSince(ghost, since); foreign != "" {
 		done.Foreign = foreign
 
 		return done, nil
@@ -377,9 +377,9 @@ func inside(path, dir string) bool {
 	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// notTheProgramsSince is the first thing in ghost that is not a plain
-// file or folder, or was written after until; "" when there is none.
-func notTheProgramsSince(ghost string, until time.Time) string {
+// notWrittenSince is the first thing in ghost that is not a plain file or
+// folder, or was written before since; "" when there is none.
+func notWrittenSince(ghost string, since time.Time) string {
 	foreign := ""
 
 	err := filepath.WalkDir(ghost, func(path string, d fs.DirEntry, err error) error {
@@ -401,7 +401,7 @@ func notTheProgramsSince(ghost string, until time.Time) string {
 				return err
 			}
 
-			if info.ModTime().After(until) {
+			if info.ModTime().Before(since) {
 				foreign = rel
 
 				return fs.SkipAll

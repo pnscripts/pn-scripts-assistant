@@ -53,6 +53,10 @@ type Known struct {
 type knownBook struct {
 	Brains  map[string]Known  `json:"brains"`
 	NewCopy map[string]string `json:"new_copy,omitempty"`
+
+	// NewCopySince is when each wait in NewCopy began: a wait for a place
+	// not seen again is let go after KeepNotes (review 10.3).
+	NewCopySince map[string]time.Time `json:"new_copy_since,omitempty"`
 }
 
 var (
@@ -98,16 +102,7 @@ func changeBook(change func(*knownBook) bool) error {
 		book := readBook()
 		changed := change(&book)
 
-		// A wait for a copy number at a folder that is gone (a backup
-		// deleted) is let go: kept, the book would grow for ever
-		// (review 9.1).
-		for at := range book.NewCopy {
-			if _, err := os.Lstat(filepath.Join(at, Marker)); errors.Is(err, fs.ErrNotExist) {
-				delete(book.NewCopy, at)
-
-				changed = true
-			}
-		}
+		changed = letGoOfWaits(&book, time.Now()) || changed
 
 		if !changed {
 			return nil
@@ -115,6 +110,53 @@ func changeBook(change func(*knownBook) bool) error {
 
 		return writeBook(book)
 	})
+}
+
+/*
+ * letGoOfWaits keeps NewCopySince beside NewCopy and lets go of a wait
+ * whose folder is there and holds no brain any more (a backup emptied),
+ * or that began more than KeepNotes ago (review 10.3). A place not there
+ * at all is kept until then: its drive may only be taken out, and the
+ * person's answer is not lost with it.
+ */
+func letGoOfWaits(book *knownBook, now time.Time) bool {
+	changed := false
+
+	if book.NewCopySince == nil {
+		book.NewCopySince = map[string]time.Time{}
+	}
+
+	for at := range book.NewCopy {
+		since, ok := book.NewCopySince[at]
+		if !ok {
+			book.NewCopySince[at], since, changed = now, now, true
+		}
+
+		// An empty folder may be where a drive is mounted while it is out
+		// (/mnt/stick): kept like a place not there.
+		emptied := false
+		if entries, err := os.ReadDir(at); err == nil && len(entries) > 0 {
+			_, err := os.Lstat(filepath.Join(at, Marker))
+			emptied = errors.Is(err, fs.ErrNotExist)
+		}
+
+		if emptied || now.Sub(since) > KeepNotes {
+			delete(book.NewCopy, at)
+			delete(book.NewCopySince, at)
+
+			changed = true
+		}
+	}
+
+	for at := range book.NewCopySince {
+		if _, ok := book.NewCopy[at]; !ok {
+			delete(book.NewCopySince, at)
+
+			changed = true
+		}
+	}
+
+	return changed
 }
 
 func writeBook(book knownBook) error {

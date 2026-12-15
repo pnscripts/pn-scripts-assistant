@@ -332,24 +332,39 @@ func (b *Brain) FoldInWhereItWas(movedFrom string) {
 	}
 
 	/*
-	 * Each place with the moment the brain was found to have moved away
-	 * from it: for where it was found moved from now, this opening; for a
-	 * kept note, when it was replaced. What a place holds written after
-	 * that is not a ghost of the program's.
+	 * Each place with the moment the brain moved away from it: when the
+	 * kept note that named it for this brain was replaced (the newest such
+	 * note), never now (coordinator 15.12.2026 on review 10.1). A ghost is
+	 * what was written there after that; with no such note, no moment is
+	 * known and nothing there is folded in. MoveSlack allows for the few
+	 * seconds between the move and the drive look noticing it.
 	 */
 	type place struct {
 		at    string
-		until time.Time
+		since time.Time
 	}
 
-	places := []place{{movedFrom, time.Now()}}
+	left := map[string]time.Time{}
 
 	if b.Finding.ID != "" {
 		for _, k := range paths.History() {
-			if k.ID == b.Finding.ID {
-				places = append(places, place{k.Path, k.At})
+			if k.ID == b.Finding.ID && k.At.After(left[filepath.Clean(k.Path)]) {
+				left[filepath.Clean(k.Path)] = k.At
 			}
 		}
+	}
+
+	since := func(at string) time.Time {
+		if t, ok := left[filepath.Clean(at)]; ok {
+			return t.Add(-MoveSlack)
+		}
+
+		return time.Time{}
+	}
+
+	places := []place{{movedFrom, since(movedFrom)}}
+	for at := range left {
+		places = append(places, place{at, since(at)})
 	}
 
 	seen := map[string]bool{}
@@ -362,7 +377,7 @@ func (b *Brain) FoldInWhereItWas(movedFrom string) {
 
 		seen[filepath.Clean(at)] = true
 
-		folded, err := inroot.FoldIn(at, b.Root, madeInABrain(), p.until)
+		folded, err := inroot.FoldIn(at, b.Root, madeInABrain(), p.since)
 		if err != nil {
 			b.Log.Warn("a ghost of the brain where it was could not be folded in whole", "at", at, "error", err)
 		}
@@ -388,6 +403,10 @@ func (b *Brain) FoldInWhereItWas(movedFrom string) {
 		}
 	}
 }
+
+// MoveSlack is how long before the note was replaced the brain may have
+// moved away: the drive look notices within seconds (lookAtTheDrive).
+const MoveSlack = time.Minute
 
 /*
  * madeInABrain are the names the program's writers make at the top of a

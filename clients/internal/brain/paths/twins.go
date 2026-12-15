@@ -42,27 +42,21 @@ func Twins(brain, copy, path string, drives bool) []string {
 	return out
 }
 
+// grownApart reports whether the database at copy holds anything the
+// brain's does not; one that cannot be read is not taken for a backup.
+func grownApart(copy, brain string) bool {
+	behind, err := finder.Behind(copy, brain)
+
+	return err != nil || !behind
+}
+
 /*
- * TwinsAhead are the twins (index only, as while running) written further
- * than the brain at path: a place that has been the brain since. An equal
- * one is not: the brain's next write makes it the older copy, which is
- * asked about if it is ever opened (review 8.2).
+ * TwinsAhead are the twins the index knows, as while running: each one
+ * written further than the brain, or grown apart from it, holds the
+ * running brain back (a backup the brain holds all of never does).
  */
 func TwinsAhead(brain, copy, path string) []string {
-	own, err := store.IdentityOf(filepath.Join(path, "brain.sqlite"))
-	if err != nil {
-		return nil
-	}
-
-	var out []string
-
-	for _, tw := range twinsOf(brain, copy, path, false) {
-		if tw.generation > own.Generation {
-			out = append(out, tw.path)
-		}
-	}
-
-	return out
+	return Twins(brain, copy, path, false)
 }
 
 type twin struct {
@@ -71,12 +65,13 @@ type twin struct {
 }
 
 /*
- * twinsOf is Twins with how far each is written. Only a place written
- * further than the brain is one (coordinator 15.12.2026 on review 9.1):
- * one as far as the brain or less is its backup by definition (a dated
- * folder copied each day, a backup stick), never asked about and never
- * holding the brain back. Left out besides (review 8.2): a place named as
- * a backup and a copy package copies wrote.
+ * twinsOf is Twins with how far each is written. A place is one when it
+ * is written further than the brain, or holds anything the brain does not
+ * (grown apart: used elsewhere, whatever its count, review 10.2). One not
+ * ahead whose every row the brain holds is its backup (coordinator
+ * 15.12.2026: a dated folder copied each day, a backup stick), never
+ * asked about and never holding the brain back. Left out besides (review
+ * 8.2): a place named as a backup and a copy package copies wrote.
  */
 func twinsOf(brain, copy, path string, drives bool) []twin {
 	if brain == "" || copy == "" || path == "" {
@@ -181,7 +176,12 @@ func twinsOf(brain, copy, path string, drives bool) []twin {
 			continue
 		}
 
-		if id, err := store.IdentityOf(db); err == nil && id.Copy == copy && id.Generation > ownID.Generation {
+		id, err := store.IdentityOf(db)
+		if err != nil || id.Copy != copy {
+			continue
+		}
+
+		if id.Generation > ownID.Generation || grownApart(db, filepath.Join(path, "brain.sqlite")) {
 			out = append(out, twin{path: at, generation: id.Generation})
 		}
 	}

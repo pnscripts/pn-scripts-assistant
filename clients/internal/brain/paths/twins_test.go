@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"testing"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/finder"
 	"pn-scripts-assistant/internal/brain/store"
@@ -344,16 +345,122 @@ func TestADailyBackupAsFarAsTheBrainIsNeverAsked(t *testing.T) {
 		}
 	}
 
-	// A remembered answer: the other place waits for a copy number of its
-	// own. Its folder deleted, the wait is let go with the next change.
-	gone := filepath.Join(home, "Brain old laptop")
-	twinOf(t, dir, gone)
-	changeBook(func(b *knownBook) bool { b.NewCopy[gone] = id.Copy; return true })
-	os.RemoveAll(gone)
+	/*
+	 * Remembered answers (review 10.3): a place waits for a copy number of
+	 * its own. Kept while its drive is out; let go when its folder is there
+	 * and holds no brain any more, or after the 30 days notes are kept.
+	 */
+	out := filepath.Join(drives, "STICK", "Brain")
+	emptied := filepath.Join(home, "Brain emptied")
+	deleted := filepath.Join(home, "Brain deleted")
+
+	for _, at := range []string{out, emptied, deleted} {
+		twinOf(t, dir, at)
+		changeBook(func(b *knownBook) bool { b.NewCopy[at] = id.Copy; return true })
+	}
+
+	// The stick out: its folder gone, or an empty folder where it is
+	// mounted (/mnt/stick).
+	os.RemoveAll(filepath.Join(drives, "STICK"))
+	mountedAt := filepath.Join(home, "mnt", "stick")
+	os.MkdirAll(mountedAt, 0o700)
+	changeBook(func(b *knownBook) bool { b.NewCopy[mountedAt] = id.Copy; return true })
+	os.Remove(filepath.Join(emptied, Marker))
+	os.RemoveAll(deleted)
 
 	NoteWritten(r.ID, id, dir)
 
-	if _, waits := readBook().NewCopy[gone]; waits {
-		t.Error("a wait for a folder that is gone is kept for ever")
+	book := readBook()
+	if _, waits := book.NewCopy[out]; !waits {
+		t.Error("the answer for a drive taken out was let go")
+	}
+
+	if _, waits := book.NewCopy[mountedAt]; !waits {
+		t.Error("the answer for a drive out, its mount folder empty, was let go")
+	}
+
+	if _, waits := book.NewCopy[emptied]; waits {
+		t.Error("a wait for a folder that holds no brain any more is kept")
+	}
+
+	if _, waits := book.NewCopy[deleted]; !waits {
+		t.Error("a wait for a folder not there was let go before 30 days")
+	}
+
+	changeBook(func(b *knownBook) bool {
+		for at := range b.NewCopySince {
+			b.NewCopySince[at] = time.Now().Add(-KeepNotes - time.Hour)
+		}
+
+		return true
+	})
+
+	if book := readBook(); len(book.NewCopy) != 0 || len(book.NewCopySince) != 0 {
+		t.Errorf("waits older than 30 days are kept: %v %v", book.NewCopy, book.NewCopySince)
+	}
+}
+
+// said adds what was said to the brain at dir (a fact each), as a run
+// there would.
+func said(t *testing.T, dir string, facts ...string) {
+	t.Helper()
+
+	db, err := store.Open(filepath.Join(dir, "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	for _, f := range facts {
+		if _, err := db.AddFact("person", f, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	db.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+}
+
+/*
+ * Review 10.2, coordinator 15.12.2026: a copy is a backup only when it is
+ * not ahead and the brain holds all it holds. A clone used on a laptop
+ * holds what was said there: as many writes as the brain, or fewer, it
+ * has grown apart and is asked about, never hidden. A backup taken
+ * before the brain went on (as many writes, less said) stays a backup.
+ */
+func TestACopyThatGrewApartIsAskedWhateverItsCount(t *testing.T) {
+	home := machine(t)
+
+	dir := filepath.Join(home, "Brains", "Brain")
+	r := withFacts(t, dir, 3)
+	Remember(r)
+	id := withNumbers(t, r, 2, stick)
+	RecordKnown(r.ID, id, stick, dir)
+
+	backup := filepath.Join(home, "Brain 2026-12-15")
+	twinOf(t, dir, backup)
+	finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: backup, ID: r.ID}) })
+
+	laptop := filepath.Join(t.TempDir(), "Brain on the stick")
+	twinOf(t, dir, laptop)
+	finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: laptop, ID: r.ID}) })
+
+	// The brain goes on at home; the stick is used on the laptop.
+	said(t, dir, "said at home")
+	said(t, laptop, "said on the laptop, and more of it")
+
+	why, both := askedPaths(func() error { _, err := Find(); return err }())
+	if why != WhyTwin || len(both) != 2 || both[0] != dir || both[1] != laptop {
+		t.Fatalf("a copy grown apart at the same count: asked %q about %v", why, both)
+	}
+
+	if ahead := TwinsAhead(r.ID, id.Copy, dir); len(ahead) != 1 || ahead[0] != laptop {
+		t.Errorf("while running, a copy grown apart does not hold the brain back: %v", ahead)
+	}
+
+	// Fewer writes on the stick than at home: still grown apart.
+	withNumbers(t, r, 5, stick)
+
+	if twins := Twins(r.ID, id.Copy, dir, false); len(twins) != 1 || twins[0] != laptop {
+		t.Errorf("a copy grown apart with fewer writes is hidden: %v", twins)
 	}
 }

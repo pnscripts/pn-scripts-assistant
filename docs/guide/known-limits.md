@@ -742,14 +742,16 @@ against the code on 9 November 2026.
   so nothing is lost, and when the first one comes back it is the older
   one and you are asked; it is never written or merged by itself.
   A copy of the brain somewhere else with the very same numbers, written
-  no further than the brain (the folder copied by hand, a dated backup
-  made each day, a backup stick, a clone of its drive), is its backup: it
-  is never asked about and never holds the brain back. Only a copy written
-  further than the brain (it has been used as the brain since) is asked
-  about at start, and holds the brain back while the assistant runs until
-  you choose; the one chosen keeps its numbers, the other is given a copy
+  no further than the brain and holding nothing the brain does not (the
+  folder copied by hand, a dated backup made each day, a backup stick, a
+  clone of its drive), is its backup: it is never asked about and never
+  holds the brain back. A copy written further than the brain, or holding
+  anything the brain does not (used elsewhere, on a laptop say, however
+  often), is asked about at start, and holds the brain back while the
+  assistant runs until you choose; the one chosen keeps its numbers, the other is given a copy
   number of its own when it is next opened. What was remembered for a
-  folder that has since been deleted is let go. At start such
+  folder is kept while its drive is out, and let go when the folder is
+  there without a brain, or after 30 days. At start such
   a copy is looked for where this computer knew the brain and two folders
   down on every drive plugged in; one further down is found by the daily
   look or when its drive is plugged in, and the brain is then held back
@@ -760,9 +762,9 @@ against the code on 9 November 2026.
   takes it in: what only it holds goes into the brain, and what it holds
   differently is kept in the brain's folder `.left-behind`, never over
   what the brain has. Only a folder holding nothing but what the assistant writes in a
-  brain, all of it written before the brain was found moved, is taken in;
-  a folder with anything else (your own files, a link, a file written
-  later) is left exactly as it is, and you are told.
+  brain, all of it written after the brain moved away from there, is
+  taken in; a folder with anything else (your own files, a link, a file
+  from before the move) is left exactly as it is, and you are told.
 - **A drive taken out and put back unnoticed.** On Linux 5.8 and later the
   brain's file is known by its device, its file number and the mount it was
   reached through, so the same drive put back, or a stick cloned from it,

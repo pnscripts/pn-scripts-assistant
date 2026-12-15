@@ -597,15 +597,32 @@ func TestTheOpeningFoldsInAGhostWhereTheBrainWas(t *testing.T) {
 	b.Finding.ID = "4242"
 
 	saw := filepath.Join(t.TempDir(), "Brain")
+	noted := filepath.Join(t.TempDir(), "Brain")
+
+	/*
+	 * The kept notes: it was at saw, then at noted, then here; each note
+	 * replaced when the brain was found moved away (brainGone, or a start
+	 * finding it elsewhere). The ghosts are written after that, as by a
+	 * run saving while it was away (review 10.1).
+	 */
+	paths.Remember(paths.Root{Path: saw, ID: "4242"})
+	paths.Remember(paths.Root{Path: noted, ID: "4242"})
+	paths.Remember(paths.Root{Path: b.Root, ID: "4242"})
+
 	os.MkdirAll(filepath.Join(saw, "skills"), 0o700)
 	os.WriteFile(filepath.Join(saw, "skills", "travel.md"), []byte("saved while it was away"), 0o600)
 
-	noted := filepath.Join(t.TempDir(), "Brain")
 	os.MkdirAll(filepath.Join(noted, "agents"), 0o700)
 	os.WriteFile(filepath.Join(noted, "agents", "alex.md"), []byte("alex"), 0o600)
 
-	// The kept notes: it was at noted, then here.
-	paths.Remember(paths.Root{Path: noted, ID: "4242"})
+	// What was at a place before the brain moved away is no ghost: a
+	// folder holding such a file is left as it is.
+	before := filepath.Join(t.TempDir(), "Brain")
+	os.MkdirAll(filepath.Join(before, "skills"), 0o700)
+	os.WriteFile(filepath.Join(before, "skills", "mine.md"), []byte("from before"), 0o600)
+	long := time.Now().Add(-48 * time.Hour)
+	os.Chtimes(filepath.Join(before, "skills", "mine.md"), long, long)
+	paths.Remember(paths.Root{Path: before, ID: "4242"})
 	paths.Remember(paths.Root{Path: b.Root, ID: "4242"})
 
 	// Another brain's old place is not this brain's ghost.
@@ -631,6 +648,10 @@ func TestTheOpeningFoldsInAGhostWhereTheBrainWas(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(other, "skills", "x.md")); err != nil {
 		t.Error("another brain's old place was folded in")
+	}
+
+	if raw, _ := os.ReadFile(filepath.Join(before, "skills", "mine.md")); string(raw) != "from before" {
+		t.Error("a file from before the brain moved away was taken")
 	}
 }
 
