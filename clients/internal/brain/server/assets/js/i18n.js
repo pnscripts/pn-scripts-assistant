@@ -3141,6 +3141,7 @@
         'mail.nothing': ['Nothing new in this period.', 'Няма нищо ново за този период.'],
         'mail.none': ['There is no mailbox to read. Set up your mail account under Settings, or use Thunderbird on this computer.',
             'Няма пощенска кутия за четене. Настройте пощенския си акаунт в „Настройки“ или използвайте Thunderbird на този компютър.'],
+        'mail.setUp': ['Set up mail in Settings', 'Настройте пощата в „Настройки“'],
         'mail.suspicious': ['Suspicious: do not act on these without checking', 'Подозрителни: не действайте по тях без проверка'],
         'mail.reply': ['Needs a reply', 'Чака отговор'],
         'mail.people': ['From people', 'От хора'],

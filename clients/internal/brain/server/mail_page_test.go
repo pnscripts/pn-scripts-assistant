@@ -147,7 +147,8 @@ const document = { body, documentElement: h('html'), getElementById: (id) => byI
 const now = Date.now();
 const iso = (mins) => new Date(now - mins * 6e4).toISOString();
 let source = 'server';
-const digest = () => ({ source, hours: 24, checked_at: new Date(now).toISOString(), digest: {
+let nobox = false;
+const digest = () => nobox ? { none: true } : ({ source, hours: 24, checked_at: new Date(now).toISOString(), digest: {
     total: 6, unseen: 4,
     needs_reply: [ { ref: 'imap:INBOX:9', key: 'k-inv', from: 'Office Supply <office@supply.example>', subject: 'Invoice for December', when: iso(30), seen: true },
                    { ref: 'imap:INBOX:8', key: 'k-quote', from: 'Ivan Ltd <sales@ivan.example>', subject: 'Request for a quote', when: iso(90) } ],
@@ -236,6 +237,13 @@ global.Event = class { constructor(type) { this.type = type; } };
     out.local = byId['mail-suspects'].textContent;
     out.localButtons = byId['mail-suspects'].querySelectorAll('button').map((b) => b.textContent);
     out.posted = posted;
+    // Before any mailbox: the way to set one up, not only words about it.
+    out.setupHiddenWithMail = byId['mail-setup'].hidden;
+    nobox = true;
+    await window.pnMail.load();
+    await settle();
+    out.noneSaid = byId['mail-empty'].textContent;
+    out.setupShown = !byId['mail-setup'].hidden;
     process.stdout.write(JSON.stringify(out));
     process.exit(0);
 })().catch((e) => { process.stdout.write(JSON.stringify({ error: String(e.stack) })); });
@@ -270,6 +278,10 @@ global.Event = class { constructor(type) { this.type = type; } };
 		Local        string   `json:"local"`
 		LocalButtons []string `json:"localButtons"`
 		Posted       []string `json:"posted"`
+		SetupHidden  bool     `json:"setupHiddenWithMail"`
+		NoneSaid     string   `json:"noneSaid"`
+		SetupShown   bool     `json:"setupShown"`
+		SetupGoes    string   `json:"-"`
 	}
 
 	if err := json.Unmarshal(raw, &got); err != nil || got.Error != "" {
@@ -341,5 +353,17 @@ global.Event = class { constructor(type) { this.type = type; } };
 		if b == "mail.toSpam" {
 			t.Errorf("Move to spam offered for Thunderbird's mail: %v", got.LocalButtons)
 		}
+	}
+
+	// No mailbox: the line, and the button to Settings beside it (audit
+	// 15.12.2026: every empty place has a next step), hidden while mail is read.
+	page, _ = assets.ReadFile("assets/index.html")
+	if m := regexp.MustCompile(`id="mail-setup" data-view="([a-z]+)"`).FindSubmatch(page); m != nil {
+		got.SetupGoes = string(m[1])
+	}
+
+	if got.NoneSaid != "mail.none" || !got.SetupShown || got.SetupGoes != "models" || !got.SetupHidden {
+		t.Errorf("no mailbox: said %q, the way to Settings shown %v (going to %q), hidden with mail %v",
+			got.NoneSaid, got.SetupShown, got.SetupGoes, got.SetupHidden)
 	}
 }

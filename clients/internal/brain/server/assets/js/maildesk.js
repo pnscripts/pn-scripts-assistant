@@ -388,6 +388,8 @@
         ul.replaceChildren();
         suspects.replaceChildren();
 
+        el('mail-setup').hidden = !(digest && digest.none);
+
         if (!digest) {
             empty.hidden = true;
             return;

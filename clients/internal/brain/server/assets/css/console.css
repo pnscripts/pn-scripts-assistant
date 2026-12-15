@@ -9549,6 +9549,7 @@ html[data-theme],
 .mail-when { color: var(--text-dim); }
 
 .mail-empty, .mail-hint { margin: 0; font-size: 14px; color: var(--text-dim); overflow-wrap: anywhere; }
+.mail-setup { align-self: flex-start; white-space: normal; }
 .mail-hint { font-size: 13px; }
 .mail-said { margin: 0; font-size: 14px; color: var(--text-dim); overflow-wrap: anywhere; }
 .mail-said[data-kind="bad"] { color: var(--danger); }
