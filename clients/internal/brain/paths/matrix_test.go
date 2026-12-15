@@ -362,7 +362,17 @@ func matrixEvents() []event {
 		{"a clone plugged in beside the brain", func(w *world) (outcome, outcome) {
 			// On another drive of the kind, or for a brain in the home a
 			// drive plugged in that holds its clone.
-			twinOf(w.t, w.brain.Path, filepath.Join(w.drives, "CLONE", "Brain"))
+			twin := filepath.Join(w.drives, "CLONE", "Brain")
+			twinOf(w.t, w.brain.Path, twin)
+
+			// As far as the brain: its backup, the brain opened
+			// (coordinator 15.12.2026). Written further since: asked.
+			if got := start(w.t); got.String() != openAt(w, w.brain.Path).String() {
+				return got, openAt(w, w.brain.Path)
+			}
+
+			tr, _ := read(twin)
+			withNumbers(w.t, tr, w.generation()+1, w.kind.clone)
 
 			return start(w.t), outcome{ask: WhyTwin}
 		}},
@@ -376,7 +386,7 @@ func matrixEvents() []event {
  * back and asked about.
  */
 func running(w *world) outcome {
-	if twins := Twins(w.brain.ID, w.copy, w.brain.Path, false); len(twins) > 0 {
+	if twins := TwinsAhead(w.brain.ID, w.copy, w.brain.Path); len(twins) > 0 {
 		return outcome{ask: WhyTwin}
 	}
 
@@ -440,6 +450,15 @@ func runningEvents() []event {
 			if err := finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: twin, ID: w.brain.ID}) }); err != nil {
 				w.t.Fatal(err)
 			}
+
+			// As far as the brain: a backup, the brain goes on. Written
+			// further since: the brain is held back and asked about.
+			if got := running(w); got.String() != openAt(w, w.brain.Path).String() {
+				return got, openAt(w, w.brain.Path)
+			}
+
+			tr, _ := read(twin)
+			withNumbers(w.t, tr, w.generation()+1, w.kind.clone)
 
 			return running(w), outcome{ask: WhyTwin}
 		}},
@@ -507,4 +526,14 @@ func TestFindingIsWholeAcrossStorageEventsAndSystems(t *testing.T) {
 	if notFound != 0 || wrongBrain != 0 {
 		t.Errorf("must be 0: not found %d, wrong brain %d", notFound, wrongBrain)
 	}
+}
+
+// generation is how far the brain at its place is written.
+func (w *world) generation() int64 {
+	id, err := store.IdentityOf(filepath.Join(w.brain.Path, "brain.sqlite"))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+
+	return id.Generation
 }

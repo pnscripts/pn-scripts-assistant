@@ -3,6 +3,8 @@ package paths
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -94,7 +96,20 @@ func changeBook(change func(*knownBook) bool) error {
 
 	return finder.WithFileLock(knownFile(), func() error {
 		book := readBook()
-		if !change(&book) {
+		changed := change(&book)
+
+		// A wait for a copy number at a folder that is gone (a backup
+		// deleted) is let go: kept, the book would grow for ever
+		// (review 9.1).
+		for at := range book.NewCopy {
+			if _, err := os.Lstat(filepath.Join(at, Marker)); errors.Is(err, fs.ErrNotExist) {
+				delete(book.NewCopy, at)
+
+				changed = true
+			}
+		}
+
+		if !changed {
 			return nil
 		}
 

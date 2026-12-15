@@ -59,6 +59,8 @@ type Finding struct {
 
 // Notice is one line the person is told about where things are.
 type Notice struct {
+	// "left" (a folder where the brain was holds what the program did
+	// not write there, and is left as it is).
 	// What: "moved" (the brain was found elsewhere and is reopened there),
 	// "gone" (its folder is gone and it was not found), "note" (the note
 	// of where the brain is was rewritten), "skills" (a skills folder
@@ -329,26 +331,38 @@ func (b *Brain) FoldInWhereItWas(movedFrom string) {
 		return
 	}
 
-	places := []string{movedFrom}
+	/*
+	 * Each place with the moment the brain was found to have moved away
+	 * from it: for where it was found moved from now, this opening; for a
+	 * kept note, when it was replaced. What a place holds written after
+	 * that is not a ghost of the program's.
+	 */
+	type place struct {
+		at    string
+		until time.Time
+	}
+
+	places := []place{{movedFrom, time.Now()}}
 
 	if b.Finding.ID != "" {
 		for _, k := range paths.History() {
 			if k.ID == b.Finding.ID {
-				places = append(places, k.Path)
+				places = append(places, place{k.Path, k.At})
 			}
 		}
 	}
 
 	seen := map[string]bool{}
 
-	for _, at := range places {
+	for _, p := range places {
+		at := p.at
 		if at == "" || seen[filepath.Clean(at)] {
 			continue
 		}
 
 		seen[filepath.Clean(at)] = true
 
-		folded, err := inroot.FoldIn(at, b.Root, madeInABrain())
+		folded, err := inroot.FoldIn(at, b.Root, madeInABrain(), p.until)
 		if err != nil {
 			b.Log.Warn("a ghost of the brain where it was could not be folded in whole", "at", at, "error", err)
 		}
@@ -356,6 +370,16 @@ func (b *Brain) FoldInWhereItWas(movedFrom string) {
 		if folded.Foreign != "" {
 			b.Log.Warn("a folder where the brain was holds files of the person's own, and is left as it is",
 				"at", at, "for_example", folded.Foreign)
+
+			// Told once, as the other lines of where things are.
+			if b.leftTold == nil {
+				b.leftTold = map[string]bool{}
+			}
+
+			if !b.leftTold[at] {
+				b.leftTold[at] = true
+				b.tell(Notice{What: "left", Was: at, Now: b.Root})
+			}
 		}
 
 		if folded.Folded() {

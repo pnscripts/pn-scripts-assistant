@@ -71,10 +71,12 @@ type twin struct {
 }
 
 /*
- * twinsOf is Twins with how far each is written. Left out besides
- * (review 8.2): a place named as a backup, a copy package copies wrote,
- * and one written less far than the brain (a backup made before the
- * brain's last write): none of them can be the brain as it is now.
+ * twinsOf is Twins with how far each is written. Only a place written
+ * further than the brain is one (coordinator 15.12.2026 on review 9.1):
+ * one as far as the brain or less is its backup by definition (a dated
+ * folder copied each day, a backup stick), never asked about and never
+ * holding the brain back. Left out besides (review 8.2): a place named as
+ * a backup and a copy package copies wrote.
  */
 func twinsOf(brain, copy, path string, drives bool) []twin {
 	if brain == "" || copy == "" || path == "" {
@@ -179,7 +181,7 @@ func twinsOf(brain, copy, path string, drives bool) []twin {
 			continue
 		}
 
-		if id, err := store.IdentityOf(db); err == nil && id.Copy == copy && id.Generation >= ownID.Generation {
+		if id, err := store.IdentityOf(db); err == nil && id.Copy == copy && id.Generation > ownID.Generation {
 			out = append(out, twin{path: at, generation: id.Generation})
 		}
 	}

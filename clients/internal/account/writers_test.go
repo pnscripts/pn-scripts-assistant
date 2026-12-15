@@ -43,7 +43,7 @@ func TestEveryWriterOfABrainStopsATestInTheAccount(t *testing.T) {
 		"a session begun":        func() { machinecare.Begin(real, time.Now()) },
 		"a session ended":        func() { machinecare.End(real, time.Now()) },
 		"a folder in a brain":    func() { inroot.MkdirAll(real, filepath.Join(real, "skills"), 0o700) },
-		"a ghost folded in":      func() { inroot.FoldIn(filepath.Join(t.TempDir(), "ghost"), real, nil) },
+		"a ghost folded in":      func() { inroot.FoldIn(filepath.Join(t.TempDir(), "ghost"), real, nil, time.Now()) },
 	} {
 		func() {
 			defer func() {

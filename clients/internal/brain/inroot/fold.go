@@ -77,7 +77,7 @@ func (f Folded) Folded() bool {
  * cannot be moved stays where it is, and so does the ghost, to be folded
  * at the next opening.
  */
-func FoldIn(ghost, into string, made []string) (Folded, error) {
+func FoldIn(ghost, into string, made []string, until time.Time) (Folded, error) {
 	account.Guard(ghost)
 	account.Guard(into)
 
@@ -125,6 +125,25 @@ func FoldIn(ghost, into string, made []string) (Folded, error) {
 
 			return done, nil
 		}
+	}
+
+	/*
+	 * And only what the place held by the moment the brain was found to
+	 * have moved away (coordinator 15.12.2026 on review 9.2): a file
+	 * written after it, or anything but a plain file or folder (a link, a
+	 * pipe), is not the program's ghost, and nothing is moved. No moment
+	 * known, no folder is taken for a ghost.
+	 */
+	if until.IsZero() {
+		done.Foreign = "."
+
+		return done, nil
+	}
+
+	if foreign := notTheProgramsSince(ghost, until); foreign != "" {
+		done.Foreign = foreign
+
+		return done, nil
 	}
 
 	var files []string
@@ -356,4 +375,44 @@ func inside(path, dir string) bool {
 	rel, err := filepath.Rel(dir, path)
 
 	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// notTheProgramsSince is the first thing in ghost that is not a plain
+// file or folder, or was written after until; "" when there is none.
+func notTheProgramsSince(ghost string, until time.Time) string {
+	foreign := ""
+
+	err := filepath.WalkDir(ghost, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		rel, _ := filepath.Rel(ghost, path)
+
+		if !d.IsDir() && !d.Type().IsRegular() {
+			foreign = rel
+
+			return fs.SkipAll
+		}
+
+		if d.Type().IsRegular() {
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+
+			if info.ModTime().After(until) {
+				foreign = rel
+
+				return fs.SkipAll
+			}
+		}
+
+		return nil
+	})
+	if err != nil && foreign == "" {
+		return "."
+	}
+
+	return foreign
 }

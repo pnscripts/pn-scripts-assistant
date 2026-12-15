@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/inroot"
 )
@@ -11,6 +12,10 @@ import (
 // made is what the program's writers make in a brain, as the brain
 // package names it to FoldIn.
 var made = []string{"skills", "agents", "voice", "brain.conf"}
+
+// later is a moment after every file a test writes: the brain moved away
+// after them.
+var later = time.Now().Add(time.Hour)
 
 func put(t *testing.T, path, text string) {
 	t.Helper()
@@ -57,7 +62,7 @@ func TestAGhostWhereTheBrainWasIsFoldedIntoIt(t *testing.T) {
 	put(t, filepath.Join(ghost, ".brain-running"), "1")
 	os.MkdirAll(filepath.Join(ghost, "voice", "empty"), 0o700)
 
-	folded, err := inroot.FoldIn(ghost, into, made)
+	folded, err := inroot.FoldIn(ghost, into, made, later)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +110,7 @@ func TestABrainAtTheOldPlaceIsNoGhost(t *testing.T) {
 		put(t, filepath.Join(old, mark), "x")
 		put(t, filepath.Join(old, "skills", "travel.md"), "mine")
 
-		folded, err := inroot.FoldIn(old, into, made)
+		folded, err := inroot.FoldIn(old, into, made, later)
 		if err != nil || folded.Folded() {
 			t.Errorf("%s at the old place was folded in: %+v %v", name, folded, err)
 		}
@@ -123,7 +128,7 @@ func TestABrainAtTheOldPlaceIsNoGhost(t *testing.T) {
 	put(t, filepath.Join(into, "skills", "travel.md"), "mine")
 
 	for _, old := range []string{into, filepath.Join(into, "skills"), filepath.Dir(into)} {
-		if folded, _ := inroot.FoldIn(old, into, made); folded.Folded() {
+		if folded, _ := inroot.FoldIn(old, into, made, later); folded.Folded() {
 			t.Errorf("%s was folded into %s", old, into)
 		}
 	}
@@ -133,7 +138,7 @@ func TestABrainAtTheOldPlaceIsNoGhost(t *testing.T) {
 	}
 
 	// And a place that is not there is nothing to do.
-	if folded, err := inroot.FoldIn(filepath.Join(t.TempDir(), "nothing"), into, made); err != nil || folded.Folded() {
+	if folded, err := inroot.FoldIn(filepath.Join(t.TempDir(), "nothing"), into, made, later); err != nil || folded.Folded() {
 		t.Errorf("nothing at the old place: %+v %v", folded, err)
 	}
 }
@@ -154,7 +159,7 @@ func TestAGhostOnAnotherDriveIsFoldedInToo(t *testing.T) {
 		ghost := filepath.Join(other, "Brain")
 		put(t, filepath.Join(ghost, "skills", "travel.md"), "a skill saved while the brain was away")
 
-		folded, err := inroot.FoldIn(ghost, into, made)
+		folded, err := inroot.FoldIn(ghost, into, made, later)
 		if err != nil || len(folded.Moved) != 1 || !folded.Removed {
 			t.Fatalf("%+v %v", folded, err)
 		}
@@ -184,7 +189,7 @@ func TestAFolderWithThePersonsOwnFilesIsNoGhost(t *testing.T) {
 	put(t, filepath.Join(old, "skills", "travel.md"), "a skill")
 	put(t, filepath.Join(old, "notes.txt"), "mine")
 
-	folded, err := inroot.FoldIn(old, into, made)
+	folded, err := inroot.FoldIn(old, into, made, later)
 	if err != nil || folded.Folded() || folded.Foreign == "" {
 		t.Errorf("a folder with the person's files was taken for a ghost: %+v %v", folded, err)
 	}
@@ -206,7 +211,44 @@ func TestAFolderWithThePersonsOwnFilesIsNoGhost(t *testing.T) {
 	put(t, filepath.Join(ghost, ".session.json"), "{}")
 	put(t, filepath.Join(ghost, "skills", "a.md"), "a")
 
-	if folded, err := inroot.FoldIn(ghost, into, made); err != nil || !folded.Removed {
+	if folded, err := inroot.FoldIn(ghost, into, made, later); err != nil || !folded.Removed {
 		t.Errorf("a ghost of the program's own files was not folded: %+v %v", folded, err)
+	}
+}
+
+/*
+ * Coordinator 15.12.2026 on review 9.2: names alone are not enough (a
+ * person's own folder called skills on a stick). A ghost is what the
+ * program wrote there before the brain was found to have moved away: a
+ * file written after that moment, or anything not a plain file or folder
+ * (a link, a pipe), is not the program's, and the folder is left as it is.
+ */
+func TestAGhostIsOnlyWhatThePlaceHeldBeforeTheBrainMovedAway(t *testing.T) {
+	into := t.TempDir()
+	put(t, filepath.Join(into, ".brain-root.json"), `{"id":"1"}`)
+
+	newer := filepath.Join(t.TempDir(), "USB")
+	put(t, filepath.Join(newer, "skills", "mine.md"), "the person's, written after")
+
+	moved := time.Now().Add(-time.Hour)
+	if folded, err := inroot.FoldIn(newer, into, made, moved); err != nil || folded.Folded() || folded.Foreign == "" {
+		t.Errorf("a file written after the brain moved away was folded in: %+v %v", folded, err)
+	}
+
+	if read(filepath.Join(newer, "skills", "mine.md")) != "the person's, written after" {
+		t.Error("the person's file was touched")
+	}
+
+	linked := filepath.Join(t.TempDir(), "Brain")
+	put(t, filepath.Join(linked, "skills", "a.md"), "a")
+	os.Symlink(t.TempDir(), filepath.Join(linked, "agents"))
+
+	if folded, err := inroot.FoldIn(linked, into, made, later); err != nil || folded.Folded() || folded.Foreign == "" {
+		t.Errorf("a link was taken for the program's own: %+v %v", folded, err)
+	}
+
+	// Never a moment known: nothing is taken for a ghost.
+	if folded, _ := inroot.FoldIn(newer, into, made, time.Time{}); folded.Folded() {
+		t.Error("with no moment known, a folder was folded in")
 	}
 }

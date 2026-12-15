@@ -741,18 +741,16 @@ against the code on 9 November 2026.
   the first one has and is taken for it: it holds what the first one held,
   so nothing is lost, and when the first one comes back it is the older
   one and you are asked; it is never written or merged by itself.
-  Two places with the very same numbers seen at the same time (the folder
-  copied by hand, a clone plugged in beside its drive) are never opened by
-  themselves at start: you are asked which one is the brain, the other is
-  given a copy number of its own when it is next opened. A copy written
-  less far than the brain, one in a folder named as a backup (backup,
-  bak, copy, old, архив, резерв) and one made by the copies screen are
-  not asked about. While the assistant runs, a copy as far as the brain is
-  only told about (the brain's next write makes it the older one); one
-  written further than the brain holds the brain back until you choose.
-  A backup job that writes a new, differently named folder each day while
-  the assistant is closed is asked about once for each new folder. At start such
-  a twin is looked for where this computer knew the brain and two folders
+  A copy of the brain somewhere else with the very same numbers, written
+  no further than the brain (the folder copied by hand, a dated backup
+  made each day, a backup stick, a clone of its drive), is its backup: it
+  is never asked about and never holds the brain back. Only a copy written
+  further than the brain (it has been used as the brain since) is asked
+  about at start, and holds the brain back while the assistant runs until
+  you choose; the one chosen keeps its numbers, the other is given a copy
+  number of its own when it is next opened. What was remembered for a
+  folder that has since been deleted is let go. At start such
+  a copy is looked for where this computer knew the brain and two folders
   down on every drive plugged in; one further down is found by the daily
   look or when its drive is plugged in, and the brain is then held back
   until you choose.
@@ -761,7 +759,10 @@ against the code on 9 November 2026.
   same (by a version before 1.6.0), the next start where the brain is now
   takes it in: what only it holds goes into the brain, and what it holds
   differently is kept in the brain's folder `.left-behind`, never over
-  what the brain has.
+  what the brain has. Only a folder holding nothing but what the assistant writes in a
+  brain, all of it written before the brain was found moved, is taken in;
+  a folder with anything else (your own files, a link, a file written
+  later) is left exactly as it is, and you are told.
 - **A drive taken out and put back unnoticed.** On Linux 5.8 and later the
   brain's file is known by its device, its file number and the mount it was
   reached through, so the same drive put back, or a stick cloned from it,

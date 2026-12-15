@@ -93,6 +93,11 @@ func TestAtStartTwoPlacesWithTheSameNumbersAreAsked(t *testing.T) {
 	twinOf(t, dir, twin)
 	withDrives(t, drives)
 
+	// Written further than the brain since it was copied (coordinator
+	// 15.12.2026: one no further than the brain is its backup).
+	tr, _ := read(twin)
+	withNumbers(t, tr, id.Generation+1, stick)
+
 	why, both := askedPaths(func() error { _, err := Find(); return err }())
 	if why != WhyTwin || len(both) != 2 || both[0] != dir || both[1] != twin {
 		t.Fatalf("two alike at start: asked %q about %v", why, both)
@@ -131,6 +136,11 @@ func TestTheTwinChosenIsTheBrainAndTheOtherGetsANewNumber(t *testing.T) {
 	twinOf(t, dir, twin)
 	withDrives(t, drives)
 
+	// Written further than the brain since it was copied (coordinator
+	// 15.12.2026: one no further than the brain is its backup).
+	tr, _ := read(twin)
+	withNumbers(t, tr, id.Generation+1, stick)
+
 	if _, err := Choose(twin); err != nil {
 		t.Fatal(err)
 	}
@@ -139,8 +149,16 @@ func TestTheTwinChosenIsTheBrainAndTheOtherGetsANewNumber(t *testing.T) {
 		t.Fatalf("the twin chosen does not open: %v %v", got.Path, err)
 	}
 
-	if TakeNewCopy(twin, id.Copy) || !TakeNewCopy(dir, id.Copy) {
-		t.Error("the one chosen did not keep its numbers, or the other kept them too")
+	if TakeNewCopy(twin, id.Copy) {
+		t.Error("the one chosen did not keep its numbers")
+	}
+
+	// The other is behind the one chosen: never opened by itself once
+	// the chosen one's drive is out (waited for, or asked about).
+	os.RemoveAll(filepath.Join(drives, "STICK"))
+
+	if got, err := Find(); err == nil || got.Path == dir {
+		t.Errorf("the copy behind the one chosen was opened by itself: %q %v", got.Path, err)
 	}
 }
 
@@ -156,6 +174,8 @@ func TestATwinTheIndexKnowsIsAskedToo(t *testing.T) {
 
 	twin := filepath.Join(t.TempDir(), "Brain from the laptop")
 	twinOf(t, dir, twin)
+	tr, _ := read(twin)
+	withNumbers(t, tr, 2, stick)
 
 	if err := finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: twin, ID: r.ID}) }); err != nil {
 		t.Fatal(err)
@@ -276,8 +296,9 @@ func TestOnlyATwinWrittenFurtherIsAhead(t *testing.T) {
 		t.Errorf("an equal twin is said to be ahead: %v", ahead)
 	}
 
-	if twins := Twins(r.ID, id.Copy, dir, false); len(twins) != 1 {
-		t.Errorf("an equal twin is not a twin: %v", twins)
+	// Coordinator 15.12.2026: as far as the brain is its backup, no twin.
+	if twins := Twins(r.ID, id.Copy, dir, false); len(twins) != 0 {
+		t.Errorf("a copy as far as the brain is a twin: %v", twins)
 	}
 
 	tr, _ := read(twin)
@@ -285,5 +306,54 @@ func TestOnlyATwinWrittenFurtherIsAhead(t *testing.T) {
 
 	if ahead := TwinsAhead(r.ID, id.Copy, dir); len(ahead) != 1 || ahead[0] != twin {
 		t.Errorf("a twin written further is not ahead: %v", ahead)
+	}
+}
+
+/*
+ * Coordinator 15.12.2026 on review 9.1: a dated backup made by hand or by
+ * a job each day (Brain-2026-12-15, a backup stick's folder) carries the
+ * brain's numbers, no further: it is a backup by definition. Never asked,
+ * never holding the brain back. A remembered answer for a folder that is
+ * gone is let go.
+ */
+func TestADailyBackupAsFarAsTheBrainIsNeverAsked(t *testing.T) {
+	home := machine(t)
+
+	dir := filepath.Join(home, "Brains", "Brain")
+	r := withFacts(t, dir, 3)
+	Remember(r)
+	id := withNumbers(t, r, 2, stick)
+	RecordKnown(r.ID, id, stick, dir)
+
+	drives := filepath.Join(t.TempDir(), "drives")
+	withDrives(t, drives)
+
+	for _, at := range []string{
+		filepath.Join(home, "Brains", "Brain-2026-12-15"),
+		filepath.Join(drives, "BACKUP", "PN-SCRIPTS-ASSISTANT-DATA"),
+	} {
+		twinOf(t, dir, at)
+		finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: at, ID: r.ID}) })
+
+		if got, err := Find(); err != nil || got.Path != dir {
+			t.Fatalf("a backup as far as the brain at %s: %v %v", at, got.Path, err)
+		}
+
+		if twins := Twins(r.ID, id.Copy, dir, true); len(twins) != 0 {
+			t.Errorf("a backup as far as the brain is a twin: %v", twins)
+		}
+	}
+
+	// A remembered answer: the other place waits for a copy number of its
+	// own. Its folder deleted, the wait is let go with the next change.
+	gone := filepath.Join(home, "Brain old laptop")
+	twinOf(t, dir, gone)
+	changeBook(func(b *knownBook) bool { b.NewCopy[gone] = id.Copy; return true })
+	os.RemoveAll(gone)
+
+	NoteWritten(r.ID, id, dir)
+
+	if _, waits := readBook().NewCopy[gone]; waits {
+		t.Error("a wait for a folder that is gone is kept for ever")
 	}
 }

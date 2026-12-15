@@ -634,6 +634,35 @@ func TestTheOpeningFoldsInAGhostWhereTheBrainWas(t *testing.T) {
 	}
 }
 
+// A folder where the brain was holding the person's own files is left as
+// it is, and the person is told once (coordinator 15.12.2026).
+func TestAFolderWhereTheBrainWasWithThePersonsFilesIsToldAbout(t *testing.T) {
+	b := testBrain(t)
+	b.Finding.ID = "4242"
+
+	stick := filepath.Join(t.TempDir(), "USB")
+	os.MkdirAll(filepath.Join(stick, "Photos"), 0o700)
+	os.WriteFile(filepath.Join(stick, "Photos", "sea.jpg"), []byte("a photo"), 0o600)
+
+	b.FoldInWhereItWas(stick)
+	b.FoldInWhereItWas(stick)
+
+	if raw, _ := os.ReadFile(filepath.Join(stick, "Photos", "sea.jpg")); string(raw) != "a photo" {
+		t.Error("the person's photo was touched")
+	}
+
+	left := 0
+	for _, n := range b.Notices() {
+		if n.What == "left" && n.Was == stick && n.Now == b.Root {
+			left++
+		}
+	}
+
+	if left != 1 {
+		t.Errorf("told %d times about a folder left as it is: %+v", left, b.Notices())
+	}
+}
+
 /*
  * Coordinator 14.12.2026 (a), while running: a place with the very same
  * brain and copy numbers as the open brain appears (its drive cloned and
