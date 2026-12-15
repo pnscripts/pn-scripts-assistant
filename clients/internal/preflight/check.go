@@ -139,6 +139,12 @@ func InstallContext(ctx context.Context, r Requirement, w io.Writer) error {
 	cmd.Stderr = w
 
 	if err := cmd.Run(); err != nil {
+		// A command that could not be stopped (one running as root) and
+		// finished well is not paused: what it put here is real (review L1).
+		if cmd.ProcessState != nil && cmd.ProcessState.Success() {
+			return nil
+		}
+
 		if ctx.Err() != nil {
 			return ErrPaused
 		}

@@ -314,10 +314,12 @@ const BG = {
   "It needs the administrator password first: press Install.": "Първо е нужна паролата на администратора: натиснете „Инсталирай“.",
   "Preparing stopped. Open Details to see why and fix it.": "Подготовката спря. Отворете „Подробности“, за да видите защо и да го оправите.",
   "It cannot answer yet. Open Details to see what is missing.": "Още не може да отговаря. Отворете „Подробности“, за да видите какво липсва.",
-  "That could not be saved.": "Това не можа да се запази."
+  "This part is being installed as the administrator and cannot be stopped half way. Pause when it is done.": "Тази част се инсталира като администратор и не може да се спре по средата. Натиснете „Пауза“, когато свърши.",
+  "that could not be read": "това не можа да се прочете"
 };
 
 const BG_PATTERNS = [
+  [/^there is no profile called (.+)$/, (m) => "няма профил „" + m[1] + "“"],
   [/^Ready\. 1 thing above can be better; it works without it\.$/, () => "Готово. Едно нещо по-горе може да е по-добре, но работи и без него."],
   [/^Ready\. (\d+) things above can be better; it works without them\.$/, (m) => "Готово. " + m[1] + " неща по-горе могат да са по-добре, но работи и без тях."],
   [/^Show all (\d+) profiles$/, (m) => "Покажи всички " + m[1] + " профила"],

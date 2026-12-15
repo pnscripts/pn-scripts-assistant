@@ -119,6 +119,11 @@ type Server struct {
 	stop   context.CancelFunc
 	paused bool
 	plan   []string
+
+	// resume: „go on“ was pressed while a paused run was still finishing;
+	// prepareAgain stands in for starting the preparing in tests.
+	resume       bool
+	prepareAgain func()
 }
 
 func New(envPath string) (*Server, error) {
@@ -153,6 +158,7 @@ func (s *Server) Serve(onReady func()) {
 
 	mux.HandleFunc("/install", func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("name")
+		s.goOn()
 		go s.install(name)
 		s.writeJSON(w, map[string]any{"started": true})
 	})
@@ -194,6 +200,7 @@ func (s *Server) Serve(onReady func()) {
 
 		json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body)
 
+		s.goOn()
 		go s.install(modelRequest(body.Model))
 		s.writeJSON(w, map[string]any{"started": true})
 	})
@@ -229,6 +236,7 @@ func (s *Server) Serve(onReady func()) {
 			return
 		}
 
+		s.goOn()
 		go s.applyAll(body.Steps)
 		s.writeJSON(w, map[string]any{"started": true})
 	})
@@ -801,6 +809,8 @@ func (s *Server) install(name string) {
 		s.stepNow, s.stepTotal, s.stepName = 0, 0, ""
 		s.stepTarget = ""
 		s.mu.Unlock()
+
+		s.afterRun()
 	}()
 
 	/*
@@ -844,6 +854,11 @@ func (s *Server) install(name string) {
 		// Through runOne like everything else, so closing setup half way can
 		// still take it back off again.
 		if !s.runOne(ctx, "Ollama", w) {
+			// Paused: runOne said so, and nothing failed.
+			if ctx.Err() != nil {
+				return
+			}
+
 			fmt.Fprintln(w, "\nOllama could not be installed, so the model was not fetched.")
 
 			return
@@ -1461,6 +1476,8 @@ func (s *Server) applyAll(steps []string) {
 		s.mu.Lock()
 		s.busy = false
 		s.mu.Unlock()
+
+		s.afterRun()
 	}()
 
 	w := &syncWriter{s: s}

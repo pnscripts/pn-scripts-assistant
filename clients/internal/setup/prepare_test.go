@@ -151,14 +151,18 @@ func TestTheFirstRunOffersTheProgramsProfilesAndKeepsTheChoice(t *testing.T) {
 		t.Fatalf("kept %v (answered %v), guide at %d", cfg.Profiles, cfg.ProfilesChosen, cfg.FirstRunFrom)
 	}
 
-	// „Ще избера по-късно“ is an answer too: nothing chosen, not asked again.
-	if r := postJSON(t, server.URL()+"/profiles", `{"chosen":[]}`); r["ok"] != true {
+	// „Ще избера по-късно“ on a first run is an answer too: nothing chosen,
+	// not asked again, the guide goes on. (On a brain set up before it
+	// keeps what it has: TestSetupOpenedAgainKeepsTheProfilesAndTheGuide.)
+	fresh, freshEnv := startServer(t)
+
+	if r := postJSON(t, fresh.URL()+"/profiles", `{"chosen":[],"later":true}`); r["ok"] != true {
 		t.Fatalf("later was refused: %v", r)
 	}
 
-	data, _ := os.ReadFile(envPath)
-	if cfg, _ := config.LoadFrom(envPath); len(cfg.Profiles) != 0 || !cfg.ProfilesChosen {
-		t.Fatalf("later kept %v (answered %v) in %s", cfg.Profiles, cfg.ProfilesChosen, data)
+	data, _ := os.ReadFile(freshEnv)
+	if cfg, _ := config.LoadFrom(freshEnv); len(cfg.Profiles) != 0 || !cfg.ProfilesChosen || cfg.FirstRunFrom != 2 {
+		t.Fatalf("later kept %v (answered %v, guide at %d) in %s", cfg.Profiles, cfg.ProfilesChosen, cfg.FirstRunFrom, data)
 	}
 }
 

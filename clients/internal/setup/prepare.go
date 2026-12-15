@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/profiles"
 	"pn-scripts-assistant/internal/preflight"
 )
@@ -23,16 +24,26 @@ import (
 // work has to happen, and what it leaves for a button because it would ask
 // for the administrator's password. Nothing optional: those are a choice.
 func preparePlan(results []preflight.Result, paid bool) (plan, asks []string) {
-	held := false
 	chatHere := false
+	runner := false
 
 	for _, r := range results {
 		req := r.Requirement
+
+		// On the paid path nothing that only runs a model here is fetched
+		// (review 15.12.2026, C2): Ollama, the memory's model, a chat model.
+		if paid && req.OnlyForLocalBrain {
+			continue
+		}
 
 		if req.Name == "Chat model" {
 			chatHere = r.State == preflight.OK
 
 			continue
+		}
+
+		if req.Name == "Ollama" {
+			runner = r.State == preflight.OK
 		}
 
 		if req.Optional || r.State == preflight.OK || !req.Installable() {
@@ -42,19 +53,19 @@ func preparePlan(results []preflight.Result, paid bool) (plan, asks []string) {
 		if req.NeedsRoot {
 			asks = append(asks, req.Name)
 
-			// What runs models waits for the password, so no model yet.
-			if req.Name == "Ollama" {
-				held = true
-			}
-
 			continue
+		}
+
+		if req.Name == "Ollama" {
+			runner = true
 		}
 
 		plan = append(plan, req.Name)
 	}
 
-	// The model chosen for this machine (runOne reads an empty name so).
-	if !paid && !chatHere && !held {
+	// The model chosen for this machine (runOne reads an empty name so),
+	// once there is something here, or on its way, to run it.
+	if !paid && !chatHere && runner {
 		plan = append(plan, modelPrefix)
 	}
 
@@ -62,6 +73,9 @@ func preparePlan(results []preflight.Result, paid bool) (plan, asks []string) {
 }
 
 // newRun starts a run that Pause can stop, and stops any run before it.
+// A pause that landed before the run had its context stops it at once
+// (review N1); starting something on purpose clears the pause first
+// (goOn).
 func (s *Server) newRun() context.Context {
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -71,10 +85,79 @@ func (s *Server) newRun() context.Context {
 	}
 
 	s.stop = cancel
-	s.paused = false
+
+	if s.paused {
+		cancel()
+	}
 	s.mu.Unlock()
 
 	return ctx
+}
+
+// goOn clears a pause: somebody started something on purpose.
+func (s *Server) goOn() {
+	s.mu.Lock()
+	s.paused = false
+	s.mu.Unlock()
+}
+
+// afterRun is the end of every run: a „go on“ pressed while a paused run
+// was still finishing starts the preparing again (review L2).
+func (s *Server) afterRun() {
+	s.mu.Lock()
+	again := s.resume && !s.paused
+	s.resume = false
+	s.mu.Unlock()
+
+	if again {
+		if s.prepareAgain != nil {
+			s.prepareAgain()
+
+			return
+		}
+
+		s.startPrepare()
+	}
+}
+
+// startPrepare works out the plan now and runs it.
+func (s *Server) startPrepare() (plan, asks []string, started bool) {
+	plan, asks = preparePlan(preflight.Check(), s.paidBrain())
+
+	s.mu.Lock()
+	busy := s.busy
+	if !busy {
+		s.plan = plan
+	}
+	s.mu.Unlock()
+
+	if busy || len(plan) == 0 {
+		return plan, asks, false
+	}
+
+	go s.applyAll(plan)
+
+	return plan, asks, true
+}
+
+// rootNow is whether the piece being installed runs as the administrator:
+// once the password was given it cannot be stopped (review L1).
+func (s *Server) rootNow() bool {
+	s.mu.Lock()
+	target, busy := s.stepTarget, s.busy
+	s.mu.Unlock()
+
+	if !busy || target == "" {
+		return false
+	}
+
+	for _, r := range preflight.Check() {
+		if r.Requirement.Name == target {
+			return r.Requirement.NeedsRoot
+		}
+	}
+
+	return false
 }
 
 // handlePrepare starts the first run's background preparation.
@@ -85,20 +168,24 @@ func (s *Server) handlePrepare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	plan, asks := preparePlan(preflight.Check(), s.paidBrain())
-
+	// A paused run still finishing a download it lets end: go on when it
+	// ends, and say so now (review L2).
 	s.mu.Lock()
-	busy := s.busy
-	if !busy {
-		s.plan = plan
+	if s.busy && s.paused {
+		s.paused, s.resume = false, true
+		s.mu.Unlock()
+
+		s.writeJSON(w, map[string]any{"resumes": true})
+
+		return
 	}
 	s.mu.Unlock()
 
-	if !busy && len(plan) > 0 {
-		go s.applyAll(plan)
-	}
+	s.goOn()
 
-	s.writeJSON(w, map[string]any{"plan": plan, "asks": asks, "started": !busy && len(plan) > 0})
+	plan, asks, started := s.startPrepare()
+
+	s.writeJSON(w, map[string]any{"plan": plan, "asks": asks, "started": started})
 }
 
 // handlePause stops what is being prepared. ollama keeps what it fetched,
@@ -106,6 +193,13 @@ func (s *Server) handlePrepare(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handlePause(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "post", http.StatusMethodNotAllowed)
+
+		return
+	}
+
+	if s.rootNow() {
+		s.writeJSON(w, map[string]any{"paused": false,
+			"cannot": "This part is being installed as the administrator and cannot be stopped half way. Pause when it is done."})
 
 		return
 	}
@@ -125,14 +219,16 @@ func (s *Server) handlePause(w http.ResponseWriter, r *http.Request) {
 // what waits for the password.
 func (s *Server) prepareState(results []preflight.Result, paid bool) map[string]any {
 	_, asks := preparePlan(results, paid)
+	pausable := !s.rootNow()
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	return map[string]any{
-		"plan":   append([]string{}, s.plan...),
-		"paused": s.paused,
-		"asks":   asks,
+		"plan":     append([]string{}, s.plan...),
+		"paused":   s.paused,
+		"asks":     asks,
+		"pausable": pausable,
 	}
 }
 
@@ -186,7 +282,14 @@ func (s *Server) handleProfiles(w http.ResponseWriter, r *http.Request) {
 		groups = append(groups, map[string]any{"key": g.Key, "en": g.EN, "bg": g.BG, "profiles": list})
 	}
 
-	s.writeJSON(w, map[string]any{"cards": cards, "groups": groups, "total": total})
+	// Setup opened again (Settings, the setup command) starts from what is
+	// chosen (review C1).
+	chosen, answered := []string{}, false
+	if cfg, err := config.LoadFrom(s.envPath); err == nil {
+		chosen, answered = append(chosen, cfg.Profiles...), cfg.ProfilesChosen
+	}
+
+	s.writeJSON(w, map[string]any{"cards": cards, "groups": groups, "total": total, "chosen": chosen, "answered": answered})
 }
 
 // saveProfiles keeps step 1's answer where the program reads it, and sends
@@ -194,6 +297,7 @@ func (s *Server) handleProfiles(w http.ResponseWriter, r *http.Request) {
 func (s *Server) saveProfiles(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Chosen []string `json:"chosen"`
+		Later  bool     `json:"later"`
 	}
 
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&body); err != nil || len(body.Chosen) > 64 {
@@ -210,11 +314,29 @@ func (s *Server) saveProfiles(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	err := s.writeSettings(0o600,
-		[2]string{"BRAIN_PROFILES", strings.Join(profiles.Normalise(body.Chosen), ",")},
-		[2]string{"BRAIN_PROFILES_CHOSEN", "yes"},
-		[2]string{"BRAIN_FIRST_RUN_FROM", "2"},
-	)
+	/*
+	 * On a brain that was set up before (review C1): „later“ or nothing
+	 * ticked keeps what it has, and its guide, finished long ago, is not
+	 * started again. Only a first answer sends the guide on to step 2.
+	 */
+	before, _ := config.LoadFrom(s.envPath)
+
+	if before.ProfilesChosen && (body.Later || len(body.Chosen) == 0) {
+		s.writeJSON(w, map[string]any{"ok": true, "kept": true})
+
+		return
+	}
+
+	settings := [][2]string{
+		{"BRAIN_PROFILES", strings.Join(profiles.Normalise(body.Chosen), ",")},
+		{"BRAIN_PROFILES_CHOSEN", "yes"},
+	}
+
+	if !before.ProfilesChosen {
+		settings = append(settings, [2]string{"BRAIN_FIRST_RUN_FROM", "2"})
+	}
+
+	err := s.writeSettings(0o600, settings...)
 	if err != nil {
 		s.writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
 

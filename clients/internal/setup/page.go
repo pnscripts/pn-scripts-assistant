@@ -3481,6 +3481,8 @@ function drawProfiles(){
 async function loadProfiles(){
   try {
     front.catalogue = await get("/profiles");
+    // Setup opened again starts from what is chosen (review C1).
+    front.chosen = (front.catalogue.chosen || []).slice();
   } catch (e) {
     front.catalogue = null;
   }
@@ -3513,7 +3515,10 @@ function prepFraction(state){
 
   const weights = plan.map(weigh);
   const total = weights.reduce((a, b) => a + b, 0);
-  const ours = state.step_total === plan.length;
+  // This run is the plan's, not something started under Details (review N2).
+  const target = state.step_target || "";
+  const ours = state.step_total === plan.length
+    && (plan.includes(target) || (target.indexOf("model:") === 0 && plan.includes("model:")));
 
   if (!state.busy){
     if (!state.apply_failed && !prep.paused && ours && state.step_now === plan.length) return 1;
@@ -3592,7 +3597,9 @@ function renderFront(state, ready){
   bar.firstElementChild.style.width = percent + "%";
   bar.setAttribute("aria-valuenow", String(percent));
 
-  pause.hidden = !state.busy && !prep.paused;
+  // Not while a part is installed as the administrator: that cannot be
+  // stopped half way (review L1).
+  pause.hidden = (!state.busy && !prep.paused) || (state.busy && prep.pausable === false && !prep.paused);
   pause.textContent = prep.paused ? "Go on preparing" : "Pause";
   ask.hidden = !asks.length || state.busy;
   card.classList.toggle("held", !!prep.paused || !!state.apply_failed || (!!asks.length && !state.busy));
@@ -3644,8 +3651,8 @@ function frSay(text, bad){
   p.classList.toggle("bad", !!bad);
 }
 
-async function frChoose(list){
-  const out = await post("/profiles", {chosen: list});
+async function frChoose(list, later){
+  const out = await post("/profiles", {chosen: list, later: !!later});
 
   if (!out.ok){
     frSay(out.error ? "That could not be saved: " + out.error : "That could not be saved.", true);
@@ -3663,16 +3670,16 @@ async function frStart(){
   await fetch("/done", {method: "POST"});
 }
 
-async function frContinue(list){
+async function frContinue(list, later){
   if (front.starting) return;
-  if (!(await frChoose(list))) return;
+  if (!(await frChoose(list, later))) return;
 
   front.wantStart = true;
   refresh();
 }
 
 el("fr-continue").onclick = () => frContinue(front.chosen.slice());
-el("fr-later").onclick = (e) => { e.preventDefault(); frContinue([]); };
+el("fr-later").onclick = (e) => { e.preventDefault(); frContinue([], true); };
 el("fr-search").addEventListener("input", drawProfiles);
 el("fr-all").onclick = () => { front.everyOpen = !front.everyOpen; drawProfiles(); };
 el("fr-pause").onclick = async () => {
@@ -3680,7 +3687,8 @@ el("fr-pause").onclick = async () => {
     front.asked = true;
     await post("/prepare");
   } else {
-    await post("/pause");
+    const out = await post("/pause");
+    if (out.cannot) frSay(out.cannot, false);
   }
 
   refresh();

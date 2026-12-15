@@ -126,6 +126,7 @@ const st = (o) => Object.assign({
   requirements: [{ name: "Ollama", size: "1.0 GB" }, { name: "Embedding model", size: "1.0 GB" }],
   model_options: [{ recommended: true, size: "2.0 GB" }],
   step_total: 3,
+  step_target: ["", "Ollama", "Embedding model", "model:"][o.step_now || 0],
 }, o);
 const r = (f) => f === null ? null : Math.round(f * 100);
 console.log(JSON.stringify([
@@ -134,13 +135,15 @@ console.log(JSON.stringify([
   r(prepFraction(st({ busy: false, step_now: 3, percent: 100 }))),
   r(prepFraction(st({ busy: false, step_now: 2, prepare: { plan: ["Ollama", "Embedding model", "model:"], paused: true }, percent: 10 }))),
   r(prepFraction(st({ prepare: { plan: [] } }))),
+  // One piece installed under Details is not the plan's end (review N2).
+  r(prepFraction(st({ prepare: { plan: ["model:"] }, busy: false, step_total: 1, step_now: 1, step_target: "Voice (speaking)" }))),
   prepLeft([[0, 0.1], [60000, 0.2]]),
   prepLeft([[0, 0.9], [60000, 0.99]]),
   prepLeft([[0, 0.1], [5000, 0.2]]),
 ]));
 `)
 
-	if want := `[13,75,100,28,null,"about 8 minutes","under a minute",""]`; got != want {
+	if want := `[13,75,100,28,null,null,"about 8 minutes","under a minute",""]`; got != want {
 		t.Fatalf("the card says %s, want %s", got, want)
 	}
 }
