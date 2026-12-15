@@ -215,3 +215,32 @@ func TestARefusedStartKeepsThePause(t *testing.T) {
 		t.Fatal("a refused start took the pause away")
 	}
 }
+
+// Third review, N11: the run /prepare starts keeps a pause that landed
+// before it took the lock; a start the person pressed clears it.
+func TestPreparingKeepsAPauseThatCameFirst(t *testing.T) {
+	server, _ := startServer(t)
+
+	server.mu.Lock()
+	server.paused = true
+	server.mu.Unlock()
+	server.runSteps(nil, false)
+
+	server.mu.Lock()
+	kept := server.paused
+	server.mu.Unlock()
+
+	if !kept {
+		t.Fatal("preparing took away a pause that came before it")
+	}
+
+	server.applyAll(nil)
+
+	server.mu.Lock()
+	kept = server.paused
+	server.mu.Unlock()
+
+	if kept {
+		t.Fatal("a start the person pressed kept the old pause")
+	}
+}

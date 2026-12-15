@@ -135,7 +135,7 @@ func (s *Server) startPrepare() (plan, asks []string, started bool) {
 		return plan, asks, false
 	}
 
-	go s.applyAll(plan)
+	go s.runSteps(plan, false)
 
 	return plan, asks, true
 }

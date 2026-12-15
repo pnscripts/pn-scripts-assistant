@@ -1458,6 +1458,16 @@ func (s *Server) ChosenRoot() string {
  * write into would interleave into something nobody could read.
  */
 func (s *Server) applyAll(steps []string) {
+	s.runSteps(steps, true)
+}
+
+/*
+ * runSteps is applyAll with a choice about the pause. A start the person
+ * pressed clears it; the run /prepare starts does not, because /prepare has
+ * cleared it already and a /pause landing before this goroutine takes the
+ * lock must hold (third review, N11).
+ */
+func (s *Server) runSteps(steps []string, pressed bool) {
 	s.mu.Lock()
 
 	if s.busy {
@@ -1471,7 +1481,9 @@ func (s *Server) applyAll(steps []string) {
 	s.applyFailed = false
 
 	// Started on purpose, after the busy check (see install).
-	s.paused = false
+	if pressed {
+		s.paused = false
+	}
 	s.mu.Unlock()
 
 	ctx := s.newRun()
