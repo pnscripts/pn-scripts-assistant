@@ -11,6 +11,13 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Setup in Bulgarian.** The setup wizard has a БГ/EN switch on every step
+  and opens in Bulgarian on a Bulgarian system; the main page then opens in
+  the language setup was read in. README, the guides and a new
+  [comparison](docs/comparison.md) say what 1.6 does, losses included, and
+  [docs/benchmark-1.6.md](docs/benchmark-1.6.md) has what it costs, measured
+  by `scripts/benchmark.sh`. Fixed on the way: saving a setting in setup
+  could, rarely, leave a new install acting without asking.
 - **Default models, measured, from one table.** The models setup installs
   were measured on four processor threads without a graphics card, against
   the newer `qwen3:4b` and `qwen3:8b`, and stay as they were: `llama3.2:3b`
