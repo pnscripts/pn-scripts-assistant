@@ -312,6 +312,14 @@ func (s *Server) askBody() string {
 	b.WriteString("<h1>" + s.say("Which brain is yours?", "Кой мозък е вашият?") + "</h1>\n")
 	b.WriteString("<p>" + s.say("PN Scripts Assistant found more than one place that could hold what it knows, or one it opens only when you say so. Nothing has been opened, changed or made.",
 		"PN Scripts Assistant намери повече от едно място, в което може да е това, което знае, или място, което отваря само ако кажете. Нищо не е отворено, променено или създадено.") + "</p>\n")
+	// Review 19.3: never waited for in silence while the same brain is
+	// elsewhere.
+	driveAway := s.why == finder.WhyDriveAwayCopyElsewhere
+	if driveAway {
+		b.WriteString("<p><strong>" + s.say("The drive it was on is not plugged in, or another drive is in its place, and the same brain is here too. Choose one of them, or close this window, plug the drive in and start again.",
+			"Дискът, на който беше, не е включен, или на негово място има друг диск, а същият мозък е и тук. Изберете един от тях или затворете прозореца, включете диска и стартирайте отново.") + "</strong></p>\n")
+	}
+
 	b.WriteString("<ul class=\"brains\">\n")
 
 	for i, br := range s.brains {
@@ -362,8 +370,24 @@ func (s *Server) askBody() string {
 		}
 	}
 
-	b.WriteString("</ul>\n<div class=\"row\">\n  <button id=\"again\" data-post=\"start-again\">" +
-		s.say("None of these, begin a new brain", "Никой от тях, започни нов мозък") + "</button>\n</div>\n")
+	/*
+	 * Review 20.2: with the brain's drive away, the other way out is the
+	 * waiting window's: the place is gone, begin again. Only the note of
+	 * the drive is let go of (cmd brainAsk); nothing is made at once, so
+	 * the drive plugged in before the next start is still found, and
+	 * closing the window is waiting for it.
+	 */
+	if driveAway {
+		b.WriteString("</ul>\n<div class=\"row\">\n  <button id=\"again\" data-post=\"start-again\">" +
+			s.say("That place is gone, begin again", "Мястото го няма, започни отначало") + "</button>\n  <span class=\"dim\">" +
+			s.say("or close this window to wait for the drive", "или затворете прозореца, за да изчакате диска") + "</span>\n</div>\n")
+		b.WriteString("<p class=\"said\" id=\"said-again\" hidden>" + s.say("PN Scripts Assistant will stop waiting for the drive. Start the program again. Nothing listed here or at the old place is changed or deleted.",
+			"PN Scripts Assistant спира да чака диска. Стартирайте програмата отново. Нищо от изброеното и на старото място не се променя и не се изтрива.") + "</p>\n")
+	} else {
+		b.WriteString("</ul>\n<div class=\"row\">\n  <button id=\"again\" data-post=\"start-again\">" +
+			s.say("None of these, begin a new brain", "Никой от тях, започни нов мозък") + "</button>\n</div>\n")
+	}
+
 	b.WriteString("<p class=\"said\" id=\"said\" hidden>" + s.say("Noted. PN Scripts Assistant opens it now. Nothing listed here is changed or deleted.",
 		"Записано. PN Scripts Assistant го отваря сега. Нищо от изброеното не се променя и не се изтрива.") + "</p>\n")
 
@@ -418,7 +442,9 @@ async function post(path, body) {
   const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-PN-Away": token}, body: JSON.stringify(body || {})});
   if (!r.ok) return;
   document.querySelectorAll("button").forEach(b => b.disabled = true);
-  document.getElementById("said").hidden = false;
+  // What happens next, for the answer given: a way out of its own says
+  // its own (review 20.2), the others what choosing does.
+  (path === "start-again" && document.getElementById("said-again") || document.getElementById("said")).hidden = false;
 }
 function beat() {
   const token = document.querySelector('meta[name="pn-away"]').content;

@@ -39,7 +39,44 @@ func brainAsk(asked *paths.AskError) error {
 
 	showAway(srv, 720, 560)
 
-	return startOn(srv.Chosen(), srv.StartAgain())
+	return afterAsk(asked.Why, srv.Chosen(), srv.StartAgain())
+}
+
+/*
+ * afterAsk does what the person answered. With the brain's drive away and
+ * the same brain elsewhere, "the place is gone, begin again" is the
+ * waiting window's answer (review 20.2): only the note of the drive is let
+ * go of, and nothing is made or noted at once, so the drive plugged in
+ * before the next start is still found by being there.
+ */
+func afterAsk(why, chosen string, fresh bool) error {
+	if fresh && chosen == "" && why == finder.WhyDriveAwayCopyElsewhere {
+		paths.Forget()
+
+		fmt.Fprint(os.Stderr, "  Starting again. Run PN Scripts Assistant once more.\n\n")
+
+		return errNothingMore
+	}
+
+	return startOn(chosen, fresh)
+}
+
+// startAgainSelf starts the program again, as it was started; replaceable
+// so a test does not start itself.
+var startAgainSelf = func() error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+
+	again := exec.Command(self, os.Args[1:]...)
+	if err := again.Start(); err != nil {
+		return err
+	}
+
+	go func() { _ = again.Wait() }()
+
+	return nil
 }
 
 // startOn writes down the brain chosen in the window (or a new folder for
@@ -60,19 +97,7 @@ func startOn(chosen string, fresh bool) error {
 		return errNothingMore
 	}
 
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-
-	again := exec.Command(self, os.Args[1:]...)
-	if err := again.Start(); err != nil {
-		return err
-	}
-
-	go func() { _ = again.Wait() }()
-
-	return nil
+	return startAgainSelf()
 }
 
 /*
@@ -101,6 +126,15 @@ func askText(asked *paths.AskError) string {
 	}
 
 	b.WriteString("\n  Choose one with:  pn-scripts-assistant where --open <folder>\n")
+
+	// Review 20.2: the drive away, the waiting window's ways out.
+	if asked.Why == finder.WhyDriveAwayCopyElsewhere {
+		b.WriteString("  or plug the drive in and start PN Scripts Assistant again,\n")
+		b.WriteString("  or, if it is gone for good:  pn-scripts-assistant start-again\n\n")
+
+		return b.String()
+	}
+
 	b.WriteString("  or begin a new brain with:  pn-scripts-assistant where --new\n\n")
 
 	return b.String()
