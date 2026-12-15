@@ -25,6 +25,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -2169,18 +2170,49 @@ func runMove(args []string) error {
 
 	destination := fs.Arg(0)
 
+	/*
+	 * Held for the whole copy and check: the program cannot open the brain
+	 * meanwhile (it would write into what is then removed), and a copy of
+	 * it serving the brain now refuses the move. Let go just before the
+	 * original is removed: the lock is a file in it, and on Windows a file
+	 * held open is not removed (review 17.1). A source that cannot hold a
+	 * lock (a write-protected card) is only copied, never removed.
+	 */
+	var held func() error
+
+	lock, err := server.Claim(root.Path)
+
+	switch {
+	case err == nil:
+		var once sync.Once
+
+		held = func() (err error) {
+			once.Do(func() { err = lock.Release() })
+
+			return err
+		}
+
+		defer held()
+	case errors.Is(err, server.ErrAlreadyRunning):
+		return errors.New("the assistant is running on this brain; close it first, then move the brain")
+	case !*keep:
+		return fmt.Errorf("the brain cannot be held while it is moved, so it is not moved (with -keep-source it is only copied): %w", err)
+	}
+
 	fmt.Printf("\n  from  %s\n  to    %s\n\n", root.Path, destination)
 
 	last := 0
 
-	rep, err := storage.Move(root.Path, destination, *keep, func(_ string, done, total int) {
+	// Noted where it went (the note, the storage, how far it is written):
+	// the next start opens it there.
+	rep, err := paths.Move(root, destination, *keep, func(_ string, done, total int) {
 		// Percentage rather than filenames: a brain is thousands of small files
 		// and scrolling all of them tells nobody anything.
 		if pct := done * 100 / total; pct >= last+10 {
 			last = pct
 			fmt.Printf("  %d%%  (%d of %d files)\n", pct, done, total)
 		}
-	})
+	}, held)
 	if err != nil {
 		return err
 	}
@@ -2192,7 +2224,7 @@ func runMove(args []string) error {
 		fmt.Printf("  the original is still at %s\n", rep.From)
 	}
 
-	fmt.Printf("\n  The brain will find itself there on the next start.\n\n")
+	fmt.Printf("\n  The assistant opens it there on the next start.\n\n")
 
 	return nil
 }
