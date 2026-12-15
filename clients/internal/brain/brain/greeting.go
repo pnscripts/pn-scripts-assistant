@@ -202,7 +202,7 @@ func (b *Brain) Greet() Greeting {
 	 * somebody wants first on coming back to a conversation they were part way
 	 * through. What they were talking about is.
 	 */
-	if line := lastTopicLine(last, b.carryingOn(last)); line != "" {
+	if line := b.topicLine(last, b.carryingOn(last)); line != "" {
 		parts = append(parts, line)
 	}
 
@@ -600,6 +600,14 @@ func (b *Brain) cutShortLine() string {
 	n := b.cutShort
 	b.mu.Unlock()
 
+	if n > 0 && b.inBulgarian() {
+		if n == 1 {
+			return "Миналия път спрях по средата на един въпрос и той остана без отговор."
+		}
+
+		return fmt.Sprintf("Миналия път спрях по средата на %d въпроса и те останаха без отговор.", n)
+	}
+
 	switch {
 	case n <= 0:
 		return ""
@@ -631,6 +639,10 @@ func (b *Brain) timeOfDay() string {
 		greetings = []string{"Afternoon.", "Good afternoon."}
 	default:
 		greetings = []string{"Evening.", "Good evening."}
+	}
+
+	if b.inBulgarian() {
+		greetings = greetingsInBulgarian(hour)
 	}
 
 	line := greetings[rand.Intn(len(greetings))]
@@ -751,22 +763,22 @@ func (b *Brain) waitingLine() string {
 
 	approvals := b.actionsWaiting()
 
-	switch {
-	case len(approvals) > 0 && pending > 0:
-		return fmt.Sprintf("%s and %s are waiting for you.",
-			count(pending, "thing I want to remember", "things I want to remember"),
-			count(len(approvals), "action", "actions"))
-	case pending == 1:
-		return "There is one thing I would like to remember, when you have a moment."
-	default:
-		return fmt.Sprintf("There are %d things I would like to remember, when you have a moment.", pending)
-	}
+	return waitingWords(pending, len(approvals), b.inBulgarian())
 }
 
 // knowledgeLine is the fallback when nothing needs attention: how much the
 // brain has, which is the honest answer to what it is for.
 func (b *Brain) knowledgeLine() string {
 	facts, err := b.DB.CountFacts()
+
+	if b.inBulgarian() {
+		if err != nil || facts == 0 {
+			return "Още не знам нищо за работата ви. Покажете ми папка и ще науча какво има в нея."
+		}
+
+		return fmt.Sprintf("Знам %d неща за работата ви. Питайте каквото искате.", facts)
+	}
+
 	if err != nil || facts == 0 {
 		return "I do not know anything about your work yet. Point me at a folder and I will learn it."
 	}
@@ -776,12 +788,18 @@ func (b *Brain) knowledgeLine() string {
 
 // storageLine warns while there is still room to act on it.
 func (b *Brain) storageLine() string {
-	report := b.Storage()
+	return storageWords(b.Storage().Level, b.inBulgarian())
+}
 
-	switch report.Level {
-	case "critical":
+func storageWords(level string, bg bool) string {
+	switch {
+	case level == "critical" && bg:
+		return "Дискът е почти пълен и скоро няма да мога да уча."
+	case level == "critical":
 		return "This drive is nearly full, which will stop me learning."
-	case "warn":
+	case level == "warn" && bg:
+		return "Дискът се пълни."
+	case level == "warn":
 		return "This drive is filling up."
 	default:
 		return ""
