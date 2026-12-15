@@ -2136,7 +2136,8 @@ async function restoreConversation() {
         // which is a smaller fault than showing an empty screen.
         if (convo.id) {
             state.conversationId = convo.id;
-            state.keptIn = null;
+            // Where it is kept, sent back with it (review 21.2).
+            state.keptIn = convo.kept_in || null;
         }
 
         // Each answer with the question before it, so it can be asked again.
@@ -2183,7 +2184,7 @@ window.brainOpenConversation = async function (id) {
     if (window.pnShell) window.pnShell.sources([]);
 
     state.conversationId = convo.id;
-    state.keptIn = null;
+    state.keptIn = convo.kept_in || null;
 
     /*
      * What was said, and only that.

@@ -381,8 +381,8 @@ func (s *Server) askBody() string {
 		b.WriteString("</ul>\n<div class=\"row\">\n  <button id=\"again\" data-post=\"start-again\">" +
 			s.say("That place is gone, begin again", "Мястото го няма, започни отначало") + "</button>\n  <span class=\"dim\">" +
 			s.say("or close this window to wait for the drive", "или затворете прозореца, за да изчакате диска") + "</span>\n</div>\n")
-		b.WriteString("<p class=\"said\" id=\"said-again\" hidden>" + s.say("PN Scripts Assistant will stop waiting for the drive. Start the program again. Nothing listed here or at the old place is changed or deleted.",
-			"PN Scripts Assistant спира да чака диска. Стартирайте програмата отново. Нищо от изброеното и на старото място не се променя и не се изтрива.") + "</p>\n")
+		b.WriteString("<p class=\"said\" id=\"said-again\" hidden>" + s.say("PN Scripts Assistant will stop waiting for the drive. At the next start it opens the same brain if it is found elsewhere, or asks again; a new, empty brain is made only when none is found. Nothing listed here or at the old place is changed or deleted.",
+			"PN Scripts Assistant спира да чака диска. При следващото стартиране отваря същия мозък, ако е намерен другаде, или пита отново; нов, празен мозък се прави само ако не е намерен никакъв. Нищо от изброеното и на старото място не се променя и не се изтрива.") + "</p>\n")
 	} else {
 		b.WriteString("</ul>\n<div class=\"row\">\n  <button id=\"again\" data-post=\"start-again\">" +
 			s.say("None of these, begin a new brain", "Никой от тях, започни нов мозък") + "</button>\n</div>\n")

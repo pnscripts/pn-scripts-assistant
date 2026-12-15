@@ -288,6 +288,8 @@ func TestTheAskSaysTheDriveIsAwayAndTheSameBrainIsElsewhere(t *testing.T) {
  * place is gone, begin again: only the note is let go of, nothing made
  * at once), with closing the window named as waiting for the drive; and
  * in Bulgarian it asks to choose one of them, as there may be several.
+ * Review 21.3: what letting go of the drive leads to is said: the same
+ * brain found elsewhere is opened at the next start, or asked about.
  */
 func TestTheAskWithTheDriveAwayOffersWhatTheWaitingWindowDoes(t *testing.T) {
 	for _, lang := range []struct {
@@ -297,12 +299,12 @@ func TestTheAskWithTheDriveAwayOffersWhatTheWaitingWindowDoes(t *testing.T) {
 		{"en_US.UTF-8",
 			[]string{"That place is gone, begin again"},
 			[]string{"or close this window to wait for the drive"},
-			[]string{"PN Scripts Assistant will stop waiting for the drive. Start the program again. Nothing listed here or at the old place is changed or deleted."},
+			[]string{"PN Scripts Assistant will stop waiting for the drive. At the next start it opens the same brain if it is found elsewhere, or asks again; a new, empty brain is made only when none is found. Nothing listed here or at the old place is changed or deleted."},
 			[]string{"None of these, begin a new brain"}},
 		{"bg_BG.UTF-8",
 			[]string{"Мястото го няма, започни отначало", "Изберете един от тях"},
 			[]string{"или затворете прозореца, за да изчакате диска"},
-			[]string{"PN Scripts Assistant спира да чака диска. Стартирайте програмата отново. Нищо от изброеното и на старото място не се променя и не се изтрива."},
+			[]string{"PN Scripts Assistant спира да чака диска. При следващото стартиране отваря същия мозък, ако е намерен другаде, или пита отново; нов, празен мозък се прави само ако не е намерен никакъв. Нищо от изброеното и на старото място не се променя и не се изтрива."},
 			[]string{"Никой от тях, започни нов мозък", "Изберете го "}},
 	} {
 		t.Setenv("LC_ALL", lang.env)

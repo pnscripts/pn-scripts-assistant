@@ -1,7 +1,10 @@
 package server
 
 import (
+	"encoding/json"
+	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -61,3 +64,65 @@ func TestThePageSendsBackTheBrainItsConversationIsWith(t *testing.T) {
 		t.Error("the line said is not in both languages")
 	}
 }
+
+/*
+ * Review 21.2: a conversation the page restores or opens from the server
+ * was sent without the brain it is kept in until its first answer, so a
+ * brain opened meanwhile got the old refusal, or an unrelated conversation
+ * with the same number. The server says where each conversation it hands
+ * over is kept, and the page takes it with the conversation.
+ */
+func TestAConversationHandedOverSaysWhereItIsKept(t *testing.T) {
+	srv, db, b := newServer(t)
+	b.Finding.ID = "this-brain"
+
+	id, err := db.NewConversation("weather")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	db.AddMessage(id, "user", "", "", "what is the weather")
+	db.AddMessage(id, "assistant", "", "", "Cloudy.")
+
+	mark := b.BrainMark()
+	if !strings.HasPrefix(mark, "this-brain/") {
+		t.Fatalf("the brain's mark %q", mark)
+	}
+
+	for _, path := range []string{"/api/conversations/latest", "/api/conversations/" + jsonInt(id)} {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var got struct {
+			KeptIn string `json:"kept_in"`
+		}
+
+		json.NewDecoder(resp.Body).Decode(&got)
+		resp.Body.Close()
+
+		if got.KeptIn != mark {
+			t.Errorf("%s: kept_in %q, want %q", path, got.KeptIn, mark)
+		}
+	}
+
+	src := readAsset(t, filepath.Join("js", "console.js"))
+
+	got := inConsole(t, consoleFunction(t, src, "async function restoreConversation("), `
+    known.state = { conversationId: null, keptIn: 'old/1', brainName: 'Assistant' };
+    known.addMessage = () => ({});
+    known.answeredBy = (said) => said.map((m) => ({ message: m, yours: m.role === 'user', text: m.content }));
+    known.api = { get: async () => ({ id: 42, kept_in: 'abc/1', messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }] }) };
+    await made.restoreConversation();
+    out.now = { c: known.state.conversationId, k: known.state.keptIn };
+`)
+
+	want(t, got, map[string]string{"now": `{"c":42,"k":"abc/1"}`})
+
+	if !strings.Contains(src, "    state.keptIn = convo.kept_in || null;") {
+		t.Error("a conversation opened from the history does not take where it is kept")
+	}
+}
+
+func jsonInt(n int64) string { return strconv.FormatInt(n, 10) }

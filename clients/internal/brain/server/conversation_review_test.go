@@ -202,7 +202,7 @@ const scope = new Proxy(known, {
     has: (t, k) => typeof k === 'string' && k !== 'known' && k !== 'out',
     get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : k in globalThis ? globalThis[k] : stub),
 });
-const made = new Function('scope', 'with (scope) { ' + fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { send: typeof send === "function" ? send : null, shownAnswers: typeof shownAnswers === "function" ? shownAnswers : null, answeredBy: typeof answeredBy === "function" ? answeredBy : null, addMessage: typeof addMessage === "function" ? addMessage : null, NOT_ANSWERS: typeof NOT_ANSWERS === "undefined" ? null : NOT_ANSWERS }; }')(scope);
+const made = new Function('scope', 'with (scope) { ' + fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { send: typeof send === "function" ? send : null, shownAnswers: typeof shownAnswers === "function" ? shownAnswers : null, answeredBy: typeof answeredBy === "function" ? answeredBy : null, addMessage: typeof addMessage === "function" ? addMessage : null, NOT_ANSWERS: typeof NOT_ANSWERS === "undefined" ? null : NOT_ANSWERS, restoreConversation: typeof restoreConversation === "function" ? restoreConversation : null }; }')(scope);
 const out = {};
 (async () => {
 `+script+`
