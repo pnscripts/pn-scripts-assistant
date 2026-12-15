@@ -318,6 +318,7 @@ func entryText(name, exec string) string {
 		"Version=1.0\n" +
 		"Name=" + name + "\n" +
 		"Comment=A private assistant that runs entirely on this machine\n" +
+		"Comment[bg]=Личен асистент, който работи изцяло на този компютър\n" +
 		"Exec=" + exec + "\n" +
 		"Icon=" + EntryName + "\n" +
 		"Terminal=false\n" +
@@ -325,6 +326,7 @@ func entryText(name, exec string) string {
 		// twice, which desktop-file-validate warns about and a person notices.
 		"Categories=Utility;\n" +
 		"Keywords=assistant;brain;voice;memory;\n" +
+		"Keywords[bg]=асистент;мозък;глас;памет;\n" +
 		"StartupNotify=true\n" +
 		"StartupWMClass=" + EntryName + "\n" +
 		/*
@@ -338,6 +340,7 @@ func entryText(name, exec string) string {
 		"Actions=setup;\n" +
 		"\n[Desktop Action setup]\n" +
 		"Name=Set up again\n" +
+		"Name[bg]=Настрой отново\n" +
 		"Exec=" + exec + " setup\n"
 }
 
