@@ -14,6 +14,7 @@ import (
 	"path"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/compressed"
+	"pn-scripts-assistant/internal/fonts"
 	"pn-scripts-assistant/internal/stage"
 	"regexp"
 	"strings"
@@ -193,6 +194,7 @@ func assetHandler(logger *slog.Logger) http.Handler {
 
 	files := http.FileServer(http.FS(sub))
 	staged := stage.Handler()
+	faces := fonts.Handler()
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" || r.URL.Path == "/agreement.html" {
@@ -206,6 +208,13 @@ func assetHandler(logger *slog.Logger) http.Handler {
 		// The scene the panels stand in, which setup's page shares.
 		if strings.HasPrefix(r.URL.Path, stage.Prefix) {
 			staged.ServeHTTP(w, r)
+
+			return
+		}
+
+		// The faces both pages are drawn in, shared the same way.
+		if strings.HasPrefix(r.URL.Path, fonts.Prefix) {
+			faces.ServeHTTP(w, r)
 
 			return
 		}

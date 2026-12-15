@@ -15,6 +15,7 @@ import (
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/storage"
+	"pn-scripts-assistant/internal/fonts"
 	"sort"
 	"strings"
 	"sync"
@@ -134,6 +135,9 @@ func (s *Server) Serve(onReady func()) {
 
 	// The world the steps stand in, shared with the program's own page.
 	mux.Handle(stage.Prefix, stage.Handler())
+
+	// The faces the page is drawn in (package fonts).
+	mux.Handle(fonts.Prefix, fonts.Handler())
 
 	mux.HandleFunc("/state", func(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, s.state())

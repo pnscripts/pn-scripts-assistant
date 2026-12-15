@@ -19,6 +19,15 @@
  * person reading it to ignore all of them, including the true ones.
  */
 
+/*
+ * The faces of the Interface 2.0 boards (73CM), compiled into the program
+ * (package fonts, OFL 1.1). Kept as fonts.FaceRules() writes them:
+ * TestTheProgramWearsTheBoardsFaces compares.
+ */
+@font-face { font-family: "Inter"; src: url("/fonts/inter.woff2") format("woff2"); font-weight: 300 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Manrope"; src: url("/fonts/manrope.woff2") format("woff2"); font-weight: 500 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+
 :root {
     /* The half of a select that CSS cannot reach.
        appearance:none and a background colour dress the closed box; the list

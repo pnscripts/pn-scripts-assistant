@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"pn-scripts-assistant/internal/fonts"
 	"strings"
 )
 
@@ -52,6 +53,7 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 
 	page := strings.Replace(setupPage, `<html lang="en">`, `<html lang="`+systemLanguage()+`">`, 1)
+	page = strings.Replace(page, "<style>\n", "<style>\n"+fonts.FaceRules(), 1)
 	page = strings.Replace(page, "<!--WORDS-->", "<script>\n"+setupWords+"\n</script>", 1)
 
 	fmt.Fprint(w, page)
