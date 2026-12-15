@@ -169,3 +169,36 @@ func TestAWriteAheadFileStillBeingFilledIsWaitedFor(t *testing.T) {
 		t.Error("a write-ahead file left with zeros at its end is waited for for good")
 	}
 }
+
+// Review 24.1: the looks at a log still zeros are counted in a row; a look
+// that saw the copy go on starts the count again.
+func TestTheLooksAtZerosAreCountedInARow(t *testing.T) {
+	b, files, leave, back := backAgain(t)
+
+	leave()
+
+	filling := append([]byte(nil), files["wal"]...)
+	half := 32 + ((len(filling)-32)/(4096+24)/2)*(4096+24)
+
+	for i := half; i < len(filling); i++ {
+		filling[i] = 0
+	}
+
+	back(map[string][]byte{"main": files["main"], "wal": filling, "marker": files["marker"]})
+
+	for i := 0; i < zerosWaitedFor-2; i++ {
+		b.lookAtTheDrive()
+	}
+
+	// The copy goes on (another byte filled), and pauses again.
+	filling[half] = 1
+	back(map[string][]byte{"main": files["main"], "wal": filling, "marker": files["marker"]})
+
+	for i := 0; i < zerosWaitedFor-2; i++ {
+		b.lookAtTheDrive()
+	}
+
+	if gone, _ := b.DriveGone(); !gone {
+		t.Error("looks at zeros from two pauses of one copy were added up, and the log still being filled was opened")
+	}
+}

@@ -117,6 +117,11 @@ func (b *Brain) placeSettled(db string) bool {
 	settled := b.drive.lastLook == now
 	b.drive.lastLook = now
 
+	// The looks at a log still zeros are counted in a row (review 24.1).
+	if !settled {
+		b.drive.zeros = 0
+	}
+
 	return settled
 }
 
