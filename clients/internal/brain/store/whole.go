@@ -141,6 +141,49 @@ func walLooksWhole(wal string) error {
 	return nil
 }
 
+/*
+ * WALTailWritten reports whether the last whole frame of the write-ahead
+ * file beside the database names a page (review 23.2): a copier that set
+ * the file's whole size first and fills it after leaves zeros there, with
+ * the same size and time across looks. No write-ahead file, an empty one,
+ * or one too short to read: nothing to wait for here.
+ */
+func WALTailWritten(path string) bool {
+	f, err := os.Open(path + "-wal")
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil || info.Size() < 32 {
+		return true
+	}
+
+	var h [32]byte
+	if _, err := io.ReadFull(f, h[:]); err != nil {
+		return true
+	}
+
+	page := int64(binary.BigEndian.Uint32(h[8:12]))
+	if page < 512 || page > 65536 || page&(page-1) != 0 {
+		// Not a write-ahead header: zeros too, while being filled.
+		return binary.BigEndian.Uint32(h[0:4]) != 0
+	}
+
+	frames := (info.Size() - 32) / (page + 24)
+	if frames == 0 {
+		return true
+	}
+
+	var fh [24]byte
+	if _, err := f.ReadAt(fh[:], 32+(frames-1)*(page+24)); err != nil {
+		return true
+	}
+
+	return binary.BigEndian.Uint32(fh[0:4]) != 0
+}
+
 // sizeAndTime is what a file's being written changes, "" when it is not
 // there.
 func sizeAndTime(path string) string {

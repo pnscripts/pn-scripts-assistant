@@ -64,29 +64,46 @@ type driveState struct {
 	// lastLook is the sizes and times at the brain's place at the last
 	// look while it was back but not yet opened (placeSettled).
 	lastLook string
+
+	// zeros is how many settled looks saw the write-ahead file's last
+	// frame still zeros (review 23.2).
+	zeros int
+}
+
+var errStillFilling = errors.New("the brain's write-ahead file at its place is still being filled")
+
+// zerosSeen counts one more settled look at a write-ahead file whose last
+// frame is still zeros, and says how many there have been.
+func (b *Brain) zerosSeen() int {
+	b.drive.mu.Lock()
+	defer b.drive.mu.Unlock()
+
+	b.drive.zeros++
+
+	return b.drive.zeros
 }
 
 var errStillChanging = errors.New("the brain at its place is still changing")
 
-// fileSize is a file's size, 0 when it is not there.
-func fileSize(path string) int64 {
-	if info, err := os.Stat(path); err == nil {
-		return info.Size()
-	}
-
-	return 0
-}
+/*
+ * zerosWaitedFor is how many looks a write-ahead file whose last frame is
+ * still zeros is waited for (review 23.2: a copier that set the whole size
+ * first and fills it after); past it, the zeros are taken for what a power
+ * cut left, and SQLite drops them.
+ */
+const zerosWaitedFor = 15
 
 /*
- * placeSettled reports whether the database, its write-ahead file and the
- * marker have the same sizes and times as at the last look: nothing is
+ * placeSettled reports whether the database, its write-ahead and shared
+ * memory files and the marker have the same sizes and times as at the
+ * last look: nothing is
  * writing there any more. Looks are HowOftenToCheckTheDrive apart, more
  * than the 2 s a FAT stick keeps times to.
  */
 func (b *Brain) placeSettled(db string) bool {
 	now := ""
 
-	for _, p := range []string{db, db + "-wal", filepath.Join(b.Root, finder.Marker)} {
+	for _, p := range []string{db, db + "-wal", db + "-shm", filepath.Join(b.Root, finder.Marker)} {
 		if info, err := os.Stat(p); err == nil {
 			now += fmt.Sprintf("%d/%d ", info.Size(), info.ModTime().UnixNano())
 		} else {
@@ -241,11 +258,14 @@ func (b *Brain) lookAtTheDrive() {
 	 * nothing is read from it for its numbers, and nothing written.
 	 */
 	/*
-	 * Review 22.1: a shape that is not whole, or a write-ahead file with
-	 * anything in it, only waits for the place to stop changing: the same
-	 * sizes and times at two looks in a row. Then it is opened (a torn
-	 * tail left by a drive pulled out mid-write is SQLite's to drop), and
-	 * a copier that paused on a frame boundary is not taken for done.
+	 * Review 22.1 and 23.1: what is back is opened only once the place has
+	 * stopped changing: the same sizes and times at two looks in a row
+	 * (one look, a few seconds, on every plug-in). A copier that walks the
+	 * folder in its own order may finish the database, copy other files,
+	 * and write the write-ahead file last; one that paused on a frame
+	 * boundary looks whole. A shape that is not whole is a reason to wait,
+	 * never to refuse for good: a torn tail left by a drive pulled out
+	 * mid-write is SQLite's to drop.
 	 */
 	settled := false
 
@@ -255,7 +275,7 @@ func (b *Brain) lookAtTheDrive() {
 
 		err := store.LooksWhole(db)
 
-		if !settled && (err != nil || fileSize(db+"-wal") > 0) {
+		if !settled {
 			there = false
 
 			if err == nil {
@@ -263,6 +283,11 @@ func (b *Brain) lookAtTheDrive() {
 			}
 
 			b.notWholeOnce(err)
+		} else if !store.WALTailWritten(db) && b.zerosSeen() <= zerosWaitedFor {
+			// Review 23.2: its size set first, still being filled.
+			there = false
+
+			b.notWholeOnce(errStillFilling)
 		}
 	}
 
@@ -380,6 +405,7 @@ func (b *Brain) lookAtTheDrive() {
 		b.drive.mu.Lock()
 		b.drive.notWhole = false
 		b.drive.lastLook = ""
+		b.drive.zeros = 0
 		b.drive.mu.Unlock()
 
 		b.Log.Info("the drive is back", "root", b.Root)

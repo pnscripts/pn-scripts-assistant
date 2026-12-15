@@ -318,6 +318,8 @@ func TestADriveBackBetweenTwoLooksIsOpenedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Opened once two looks in a row see the place unchanged (review 23.1).
+	b.lookAtTheDrive()
 	b.lookAtTheDrive()
 
 	if b.DB.Replaced() {
@@ -477,6 +479,8 @@ func TestWhileRunningAnOlderCopyAtThePlaceIsNotOpened(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Opened once two looks in a row see the place unchanged (review 23.1).
+	b.lookAtTheDrive()
 	b.lookAtTheDrive()
 
 	if gone, _ := b.DriveGone(); gone {
@@ -493,6 +497,9 @@ func TestWhileRunningAnOlderCopyAtThePlaceIsNotOpened(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Its numbers are read once the place has stopped changing (two looks,
+	// review 23.1).
+	b.lookAtTheDrive()
 	b.lookAtTheDrive()
 
 	asks = 0
