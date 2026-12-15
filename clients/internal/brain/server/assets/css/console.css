@@ -19,6 +19,15 @@
  * person reading it to ignore all of them, including the true ones.
  */
 
+/*
+ * The faces of the Interface 2.0 boards (73CM), compiled into the program
+ * (package fonts, OFL 1.1). Kept as fonts.FaceRules() writes them:
+ * TestTheProgramWearsTheBoardsFaces compares.
+ */
+@font-face { font-family: "Inter"; src: url("/fonts/inter.woff2") format("woff2"); font-weight: 300 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Manrope"; src: url("/fonts/manrope.woff2") format("woff2"); font-weight: 500 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+
 :root {
     /* The half of a select that CSS cannot reach.
        appearance:none and a background colour dress the closed box; the list
@@ -8416,7 +8425,7 @@ html[data-theme], [data-theme] body { overflow: hidden; }
     [data-theme] .shell.menu-open .nav { align-items: stretch; }
     [data-theme] .shell.menu-open .nav > * { align-self: stretch; }
     [data-theme] .topbar .pill #conn-text { display: inline; }
-    [data-theme] .topbar .pill { border: 0; background: transparent; min-height: 24px; padding: 0 4px; }
+    [data-theme] .topbar .pill { border: 0; background: transparent; min-height: 24px; padding: 0 4px; clip-path: none; }
 }
 
 /* One account of the turn at work: the Steps card with Stop. The same
@@ -8566,6 +8575,7 @@ html[data-theme],
 .docs-folder-row { display: flex; flex-direction: column; gap: 8px; }
 .docs-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-dim); }
 .docs-row-btns, .docs-bar-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.docs-bar-btns[hidden] { display: none; }
 
 .docs-field input,
 .docs-search,
@@ -8775,6 +8785,8 @@ html[data-theme],
     .docs-text { font-size: 16px; line-height: 1.6; }
     .docs-mark { min-height: 44px; padding: 0 14px; font-size: 14px; border-radius: 10px; margin: 4px 2px; }
     .docs-pick { margin: 16px; }
+    /* No document chosen: the list is the whole screen (audit 15.12.2026). */
+    .docs-view:has(> #docs-pick:not([hidden])) { display: none; }
     /* The phone's head already names the screen, and the question box is
        right under the document's name. */
     .docs-title { display: none; }
@@ -9546,6 +9558,7 @@ html[data-theme],
 .mail-when { color: var(--text-dim); }
 
 .mail-empty, .mail-hint { margin: 0; font-size: 14px; color: var(--text-dim); overflow-wrap: anywhere; }
+.mail-setup { align-self: flex-start; white-space: normal; }
 .mail-hint { font-size: 13px; }
 .mail-said { margin: 0; font-size: 14px; color: var(--text-dim); overflow-wrap: anywhere; }
 .mail-said[data-kind="bad"] { color: var(--danger); }
@@ -10491,6 +10504,11 @@ html[data-theme],
    the window: how it looks there, what is set on the computer (read only)
    and, on a paired device, taking itself away. */
 [data-theme] .shell[data-view="models"] .talkbar { display: none; }
+/* Profiles is a 2.0 screen without the question box too (audit 15.12.2026). */
+[data-theme] .shell[data-view="profiles"] .talkbar { display: none; }
+@media (max-width: 760px) { [data-theme] .prof-title { display: none; } }
+/* Details belongs to the conversation; on a phone the other 2.0 heads are the menu, the name and one button. */
+@media (max-width: 760px) { [data-theme] .shell:not(.on-conversation) .topbar .details { display: none; } }
 
 .prefs {
     display: flex;
@@ -11255,4 +11273,68 @@ html[data-theme],
     .dl-acts { flex-wrap: wrap; }
     .dl-acts .day-btn { flex: 1 1 auto; }
     .fp-phone .day-btn { white-space: normal; text-align: center; padding: 8px 14px; align-self: stretch; }
+}
+
+/* ---------- readable sizes (audit 15.12.2026) ----------
+ * The views not yet redrawn for 2.0 still wrote their headings at 11.5px,
+ * their notes and labels at 12.5px and their buttons at 11px. The owner
+ * reads this on a desktop at arm's length: body text 14px, nothing a person
+ * must read under 13px, buttons at least 40px high. Only sizes change here.
+ */
+[data-theme] .card > h2, [data-theme] .study-head h2 { font-size: 14px; }
+[data-theme] p.note, [data-theme] .activity-empty, [data-theme] .insight-note,
+[data-theme] label.field > span, [data-theme] .field > span,
+[data-theme] .prof-card-what, [data-theme] .org-agent, [data-theme] .org-held,
+[data-theme] .agent-title, [data-theme] .permit-name, [data-theme] .permit-what,
+[data-theme] .prof-count, [data-theme] .prof-group-title, [data-theme] .hint { font-size: 14px; }
+[data-theme] p.note.tiny, [data-theme] th, [data-theme] figcaption, [data-theme] details > summary,
+[data-theme] .org-kind, [data-theme] .org-rank, [data-theme] .ops-bar-label, [data-theme] .ops-chip span,
+[data-theme] .prof-card-count, [data-theme] .prof-card-gives, [data-theme] .agent-for, [data-theme] .agent-note,
+[data-theme] .permit-reading, [data-theme] .row-state, [data-theme] label.switch > span,
+[data-theme] label.goal-auto > span { font-size: 13px; }
+[data-theme] button.model-action, [data-theme] button.task-button { font-size: 14px; min-height: 40px; }
+[data-theme] .view details > summary, [data-theme] .tr-sub, [data-theme] span.note, [data-theme] .field-note,
+[data-theme] .control-summary, [data-theme] .permit-leaves { font-size: 13px; }
+[data-theme] a.model-action { font-size: 14px; }
+[data-theme] #goal-new summary, [data-theme] #skill-new summary, [data-theme] .task-step summary,
+[data-theme] .sources > summary, [data-theme] .deed > summary, [data-theme] .view .card details > summary { font-size: 13px; }
+/* What the first walk missed: these views fill only when opened through
+   their menu entry (Programs, Operations, Updates, Skills, Rules, Plan). */
+[data-theme] .programs-stop-said, [data-theme] .programs-keeping li, [data-theme] .outside-label,
+[data-theme] .outside-state, [data-theme] .outside-switch span, [data-theme] .outside-means,
+[data-theme] .ops-chip, [data-theme] .ops-chip b, [data-theme] .ops-gpu-name, [data-theme] .ops-gpu-figures,
+[data-theme] .ops-bar-value, [data-theme] .ops-legend span, [data-theme] .ops-table td,
+[data-theme] .study-stats, [data-theme] .study-meta, [data-theme] .sk-badge, [data-theme] .deeds-counts { font-size: 13px; }
+/* Operations was the one view drawn against the window's edge. */
+[data-theme] .view-operations { padding: 16px 18px; }
+/* The process table's figures at 13px need a quarter more room; the table
+   scrolls sideways inside its own box on a phone. */
+[data-theme] .ops-table th:nth-child(1), [data-theme] .ops-table td:nth-child(1) { width: 72px; }
+[data-theme] .ops-table th:nth-child(2), [data-theme] .ops-table td:nth-child(2) { width: 92px; }
+[data-theme] .ops-table th:nth-child(3), [data-theme] .ops-table td:nth-child(3) { width: 68px; }
+[data-theme] .ops-table th:nth-child(4), [data-theme] .ops-table td:nth-child(4) { width: 62px; }
+[data-theme] .ops-table th:nth-child(5), [data-theme] .ops-table td:nth-child(5) { width: 80px; }
+[data-theme] .ops-table th:nth-child(6), [data-theme] .ops-table td:nth-child(6) { width: 92px; }
+
+/* "Why?" in the status pill is 22px high: on a phone its touch area reaches
+   44px without the pill growing (audit 15.12.2026). */
+@media (max-width: 600px) {
+    [data-theme] .pill-why { position: relative; }
+    [data-theme] .pill-why::after { content: ""; position: absolute; inset: -13px -2px; }
+    /* The pill clips long words on a phone, and a clipped area takes no
+       touch: while "Why?" shows, the text is hidden anyway (above). */
+    [data-theme] .topbar .pill:has(.pill-why:not([hidden])) { overflow: visible; }
+}
+[data-theme] #diary-new summary, [data-theme] #diary-move summary { font-size: 13px; }
+/* An inline link inside a sentence: a 44px touch area on a phone without
+   moving the line (audit 15.12.2026, "How much it asks" under Privacy). */
+@media (max-width: 600px) {
+    [data-theme] .note .link-button { position: relative; }
+    [data-theme] .note .link-button::after { content: ""; position: absolute; inset: -12px -2px; }
+}
+[data-theme] .rt-pro-badge { font-size: 13px; }
+/* The recovery key's banner: its link and button are pressed with a finger
+   on a phone (audit 15.12.2026: 141x20 and 93x28 before). */
+@media (max-width: 600px) {
+    [data-theme] .recovery a, [data-theme] .recovery button { display: inline-flex; align-items: center; min-height: 44px; }
 }

@@ -75,8 +75,8 @@ func TestTheResearcherIsHeldBackWhileNothingMayLeave(t *testing.T) {
 		t.Fatalf("state is %q, want the warning mark: %+v", got.State, got)
 	}
 
-	if !strings.Contains(got.Note, "Researcher") || !strings.Contains(got.Note, "web") {
-		t.Errorf("the note does not say who, or why: %q", got.Note)
+	if !strings.Contains(got.Note, "web") || !heldFor(got, "work.web", "Researcher") {
+		t.Errorf("the tick does not say who, or why: %+v", got)
 	}
 
 	machine.privacy = llm.ModeResearch
@@ -95,13 +95,13 @@ func TestTheGameDeveloperIsHeldBackWithoutGodot(t *testing.T) {
 
 	got := canWorkHere(org.BuiltIn(), team.BuiltIn(), jobsThatShip(), machine)
 
-	if !strings.Contains(got.Note, "Game developer: Godot") {
+	if !strings.Contains(got.Note, "Godot") || !heldFor(got, "work.godot", "Game developer") {
 		t.Fatalf("a game developer with no Godot went unmentioned: %+v", got)
 	}
 
 	// The generalist has every tool and is never the one named.
-	if strings.Contains(got.Note, "Assistant") {
-		t.Errorf("the generalist was named as held back: %q", got.Note)
+	if heldFor(got, "work.godot", "Assistant") || heldFor(got, "work.web", "Assistant") {
+		t.Errorf("the generalist was named as held back: %+v", got)
 	}
 }
 
@@ -219,4 +219,15 @@ func TestPrivacyIsItsOwnChoiceInSetup(t *testing.T) {
 	if bad := postJSON(t, server.URL()+"/privacy", `{"mode":"public"}`); bad["ok"] != false {
 		t.Errorf("a privacy that is not one of the three was accepted: %v", bad)
 	}
+}
+
+// heldFor is whether the tick names who as held back for the reason key.
+func heldFor(got tick, key, who string) bool {
+	for _, g := range got.Groups {
+		if g.Key == key && contains(g.Who, who) {
+			return true
+		}
+	}
+
+	return false
 }

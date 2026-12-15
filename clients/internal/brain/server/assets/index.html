@@ -2365,7 +2365,7 @@
                     <p class="docs-said" id="docs-drop-said" role="status" aria-live="polite" hidden></p>
                     <div class="docs-bar">
                         <span class="docs-count" id="docs-count" aria-live="polite"></span>
-                        <div class="docs-bar-btns">
+                        <div class="docs-bar-btns" id="docs-bar-btns">
                             <button type="button" class="docs-btn" id="docs-pause" aria-pressed="false" data-i18n="docs.pause">Pause</button>
                             <button type="button" class="docs-btn" id="docs-again" data-i18n="docs.again">Read again</button>
                         </div>
@@ -2621,8 +2621,8 @@
         <section class="view" data-view="devices" hidden>
             <div class="view-inner">
                 <div class="card">
-                    <h2>The house</h2>
-                    <p class="note" id="devices-why">Looking…</p>
+                    <h2 data-i18n="house.title">The house</h2>
+                    <p class="note" id="devices-why" role="status">Looking…</p>
 
                     <div class="provider-fields">
                         <input id="ha-url" type="text" placeholder="http://homeassistant.local:8123">
@@ -2630,12 +2630,12 @@
                     </div>
                     <div class="provider-actions">
                         <button type="button" class="model-action" id="ha-save">Connect</button>
-                        <button type="button" class="model-action danger" id="ha-forget" hidden>Disconnect</button>
+                        <button type="button" class="model-action danger" id="ha-forget" data-i18n="house.disconnect" hidden>Disconnect</button>
                     </div>
                 </div>
 
                 <div class="card" id="devices-card" hidden>
-                    <h2>What is connected <span class="badge" id="devices-count">0</span></h2>
+                    <h2><span data-i18n="house.connectedTitle">What is connected</span> <span class="badge" id="devices-count">0</span></h2>
                     <div id="devices-list"></div>
                 </div>
             </div>
@@ -3527,6 +3527,8 @@
                     </div>
                     <ul class="mail-list" id="mail-list" aria-labelledby="mail-title"></ul>
                     <p class="mail-empty" id="mail-empty" hidden></p>
+                    <!-- No mailbox yet: the next step, not only the words (audit 15.12.2026). -->
+                    <button type="button" class="mail-btn mail-btn-main mail-setup" id="mail-setup" data-view="models" data-i18n="mail.setUp" hidden>Set up mail in Settings</button>
                     <div class="mail-suspects" id="mail-suspects"></div>
                     <details class="mail-details" id="mail-details">
                         <summary data-i18n="mail.details">Details</summary>
@@ -4979,6 +4981,7 @@
 <script src="/js/diary.js"></script>
 <script src="/js/pairbox.js"></script>
 <script src="/js/devices.js"></script>
+<script src="/js/house.js"></script>
 <script src="/js/settings.js"></script>
 <script src="/js/permissions.js"></script>
 <script src="/js/deeds.js"></script>

@@ -304,11 +304,22 @@ func (b *Brain) RepairJourney(ctx context.Context, j Journey) (changed, reEmbedd
 func (b *Brain) clearJourney() { b.forgetJourney() }
 
 // JourneyLine is what the greeting says about it, or nothing.
-func (b *Brain) journeyLine() string {
+func (b *Brain) journeyLine() string { return b.journeyLineIn(false) }
+
+// journeyLineIn is journeyLine in Bulgarian or in English.
+func (b *Brain) journeyLineIn(bg bool) string {
 	j := b.Travelled()
 
 	if j == nil {
 		return ""
+	}
+
+	if bg {
+		return fmt.Sprintf(
+			"Този диск беше в %s, а сега е в %s. %d от нещата, които знам, още сочат старото "+
+				"място, затова не мога да отворя тези файлове, докато не бъдат поправени. "+
+				"Бутонът за това е в панела за съхранение.",
+			short(j.OldPrefix), short(j.NewPrefix), j.Affected)
 	}
 
 	return fmt.Sprintf(

@@ -46,6 +46,10 @@ func TestMain(m *testing.M) {
 	// program's own clients expect it to be.
 	http.DefaultClient.Transport = asTheWindow{plain: http.DefaultTransport}
 
+	// An English desktop, whatever the machine running the tests is: with
+	// no language set the greeting follows the desktop's (package syslang).
+	englishDesktop()
+
 	os.Exit(m.Run())
 }
 

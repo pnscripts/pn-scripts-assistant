@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -153,4 +154,37 @@ process.stdout.write(JSON.stringify(window.pnConnection(status)));
 	}
 
 	return got
+}
+
+// The pill's words in both languages (interface 2.0 audit, 15.12.2026). On
+// a phone the line above it already says where the assistant works
+// ("Works without the internet"), so a warning that opened with "online"
+// read as a contradiction; and the way to why named the view in English
+// ("Изгледът с моделите (Models)") instead of by its name in the menu.
+func TestThePillsWarningsSayOneThingInEachLanguage(t *testing.T) {
+	i18n, _ := assets.ReadFile("assets/js/i18n.js")
+	script, _ := assets.ReadFile("assets/js/connection.js")
+
+	for _, key := range []string{"conn.silent", "conn.forbidden", "conn.silentWhy", "conn.forbiddenWhy"} {
+		pair := regexp.MustCompile(`'` + regexp.QuoteMeta(key) + `': \[\s*'([^']+)',\s*'([^']+)'`).FindStringSubmatch(string(i18n))
+		if pair == nil {
+			t.Fatalf("i18n.js has no English and Bulgarian for %s", key)
+		}
+
+		en, bg := pair[1], pair[2]
+
+		if strings.HasPrefix(en, "online") || strings.HasPrefix(bg, "на линия") {
+			t.Errorf("%s opens with the program being online: %q / %q", key, en, bg)
+		}
+
+		if strings.HasSuffix(key, "Why") {
+			if !strings.Contains(en, "Settings") || !strings.Contains(bg, "„Настройки“") || strings.Contains(bg, "Models") {
+				t.Errorf("%s does not name the view by its name in the menu: %q / %q", key, en, bg)
+			}
+		}
+	}
+
+	if strings.Contains(string(script), "'online · the model") {
+		t.Error("connection.js's own English (before i18n.js loads) still opens with online")
+	}
 }

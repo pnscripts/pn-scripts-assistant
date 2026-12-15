@@ -177,6 +177,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
     const rows = byId['mem-facts'].querySelectorAll('li');
     out.facts = rows.map((r) => r.textContent);
     out.count = byId['mem-count'].textContent;
+    out.exportHidden = byId['mem-export'].hidden;
     out.waitingTitle = byId['mem-waiting-title'].textContent;
     out.waitingHidden = byId['mem-waiting'].hidden;
     out.lessons = byId['mem-waiting-list'].querySelectorAll('li').map((l) => l.textContent);
@@ -278,6 +279,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 		Count         string   `json:"count"`
 		WaitingTitle  string   `json:"waitingTitle"`
 		WaitingHidden bool     `json:"waitingHidden"`
+		ExportHidden  bool     `json:"exportHidden"`
 		Lessons       []string `json:"lessons"`
 		Actions       []struct {
 			Text    string   `json:"text"`
@@ -319,6 +321,10 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 
 	if got.Count != `mem.count{"n":2}` {
 		t.Errorf("count %q", got.Count)
+	}
+
+	if got.ExportHidden {
+		t.Error("with facts known, Write out the memory is hidden")
 	}
 
 	if got.WaitingHidden || got.WaitingTitle != `mem.waiting{"n":2}` || !strings.Contains(got.Lessons[1], `mem.fromDoc{"name":"Office Supply.xlsx"}`) ||

@@ -112,6 +112,7 @@ func (s *Server) programUpkeep(ctx context.Context, fresh bool) Upkeep {
 			Newer:   self.Newer,
 			How:     "self",
 			Why:     self.Why,
+			WhyKey:  selfWhyKeys[self.Why],
 			Channel: string(latest.Source),
 		}
 
@@ -416,3 +417,10 @@ func (s *Server) handleUpdateNotice(w http.ResponseWriter, r *http.Request) {
 
 // so encoding/json stays used if the shapes above change.
 var _ = json.Marshal
+
+// selfWhyKeys are the i18n.js keys of selfupdate's reasons.
+var selfWhyKeys = map[string]string{
+	selfupdate.WhyNoVersion:  "upd.why.noVersion",
+	selfupdate.WhyNoCheckout: "upd.why.noCheckout",
+	selfupdate.WhyOwnChanges: "upd.why.ownChanges",
+}

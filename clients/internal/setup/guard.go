@@ -3,6 +3,7 @@ package setup
 import (
 	"net"
 	"net/http"
+	"pn-scripts-assistant/internal/fonts"
 	"strings"
 
 	"pn-scripts-assistant/internal/stage"
@@ -47,7 +48,7 @@ func guard(next http.Handler) http.Handler {
 			return
 		}
 
-		page := r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, stage.Prefix)
+		page := r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, stage.Prefix) || strings.HasPrefix(r.URL.Path, fonts.Prefix)
 
 		// The page itself may be opened from anywhere — the program's own
 		// window, a link, an address typed in. Everything it then asks for

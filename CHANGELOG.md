@@ -11,6 +11,10 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Its own typefaces, on every computer.** Setup and the program are now
+  drawn in Inter, Manrope (headings) and JetBrains Mono (figures), compiled
+  into the program with their licences (SIL Open Font License 1.1), so they
+  look the same on Windows, macOS and Linux and never ask the web for a font.
 - **It finds your brain, and never opens the wrong one.** A note of where
   the brain is that names a temporary folder, a copy, the trash or nothing
   at all is no longer believed: the program looks through the home folder,

@@ -589,6 +589,10 @@
         else words = data.total === 1 ? T('mem.countOne') : T('mem.count', { n: data.total });
 
         el('mem-count').textContent = data.total || filtered ? words : '';
+
+        // Nothing known: nothing to write out (audit 15.12.2026). Here, so a
+        // forget that only takes its row away says it too (review 15.12.2026).
+        el('mem-export').hidden = !data.total && !filtered;
     }
 
     /* The facts waiting for a yes: the lessons the conversation also shows. */

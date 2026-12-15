@@ -482,7 +482,13 @@
     }
 
     function draw() {
-        if (!last) return;
+        // Before the first read, the phone's line already says what it
+        // knows (nothing chosen yet): never an empty button with no name.
+        if (!last) {
+            el('code-where').textContent = T('code.where', { path: T('code.noFolder'), model: T('code.noModelShort') });
+
+            return;
+        }
 
         drawControls(last);
         drawRun(last);
@@ -711,6 +717,8 @@
     document.querySelector('.nav-item[data-view="code"]')?.addEventListener('click', load);
 
     window.addEventListener('pn-language', draw);
+
+    draw();
 
     if (narrow.addEventListener) narrow.addEventListener('change', draw);
 

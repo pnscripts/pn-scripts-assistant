@@ -237,8 +237,11 @@
         const empty = el('docs-empty');
         const searching = (el('docs-search').value || '').trim() !== '';
 
+        // Nothing to pause or read again before there is a document.
+        el('docs-bar-btns').hidden = !!view && !view.total;
+
         if (view && !view.total) {
-            empty.textContent = T('docs.empty');
+            empty.textContent = T(narrow.matches ? 'docs.emptyNarrow' : 'docs.empty');
             empty.hidden = false;
         } else if (view && searching && !rows.length && !found) {
             empty.textContent = T('docs.noName');

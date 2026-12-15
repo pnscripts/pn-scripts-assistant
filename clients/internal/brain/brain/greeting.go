@@ -112,7 +112,10 @@ func (b *Brain) NoteCutShort(n int) {
 	b.mu.Unlock()
 }
 
-func (b *Brain) Greet() Greeting {
+func (b *Brain) Greet() Greeting { return b.greet(b.inBulgarian()) }
+
+// greet is Greet in Bulgarian or in English.
+func (b *Brain) greet(bg bool) Greeting {
 	var parts []string
 
 	last := b.lastConversation()
@@ -142,7 +145,7 @@ func (b *Brain) Greet() Greeting {
 	first := b.FirstMeeting()
 
 	if !backAlready && !first {
-		parts = append(parts, b.timeOfDay())
+		parts = append(parts, b.timeOfDay(bg))
 	}
 
 	/*
@@ -160,7 +163,7 @@ func (b *Brain) Greet() Greeting {
 	 */
 	loaded := b.loadedTools()
 
-	introduction := introductionLine(b.Root, loaded)
+	introduction := introductionLineIn(b.Root, loaded, bg)
 	if first {
 		introduction = ""
 	}
@@ -178,7 +181,7 @@ func (b *Brain) Greet() Greeting {
 	 * is also the first thing worth knowing on opening it again, which is why
 	 * it comes before what is waiting.
 	 */
-	if cut := b.cutShortLine(); cut != "" {
+	if cut := b.cutShortLine(bg); cut != "" {
 		parts = append(parts, cut)
 	}
 
@@ -190,7 +193,7 @@ func (b *Brain) Greet() Greeting {
 	 * large part of what it knows cannot be acted on: every path it learned
 	 * names a place that does not exist on this machine.
 	 */
-	if moved := b.journeyLine(); moved != "" {
+	if moved := b.journeyLineIn(bg); moved != "" {
 		parts = append(parts, moved)
 	}
 
@@ -202,13 +205,13 @@ func (b *Brain) Greet() Greeting {
 	 * somebody wants first on coming back to a conversation they were part way
 	 * through. What they were talking about is.
 	 */
-	if line := lastTopicLine(last, b.carryingOn(last)); line != "" {
+	if line := b.topicLine(last, b.carryingOn(last), bg); line != "" {
 		parts = append(parts, line)
 	}
 
-	if waiting := b.waitingLine(); waiting != "" {
+	if waiting := b.waitingLine(bg); waiting != "" {
 		parts = append(parts, waiting)
-	} else if known := b.knowledgeLine(); known != "" && !backAlready && !first {
+	} else if known := b.knowledgeLine(bg); known != "" && !backAlready && !first {
 		/*
 		 * "I know 1042 things about your work. Ask me anything."
 		 *
@@ -220,7 +223,7 @@ func (b *Brain) Greet() Greeting {
 		parts = append(parts, known)
 	}
 
-	if warning := b.storageLine(); warning != "" {
+	if warning := b.storageLine(bg); warning != "" {
 		parts = append(parts, warning)
 	}
 
@@ -306,8 +309,31 @@ func (b *Brain) inOwnWords(ctx context.Context, brief string, facts any, plain s
  * seconds of each other, and on this machine that would be three of the same
  * answer at half a minute each.
  */
-func (b *Brain) GreetInWords(ctx context.Context) Greeting {
-	g := b.Greet()
+func (b *Brain) GreetInWords(ctx context.Context) Greeting { return b.GreetInWordsIn(ctx, "") }
+
+/*
+ * GreetInWordsIn is GreetInWords in the language the window asking is in,
+ * "bg" or "en"; "" is the assistant's own (see inBulgarian).
+ *
+ * The assistant's own words are written in its own language and kept for
+ * everybody, so a window in the other language gets the plain greeting in
+ * its language rather than the kept one in the wrong one.
+ */
+func (b *Brain) GreetInWordsIn(ctx context.Context, lang string) Greeting {
+	bg := b.inBulgarian()
+
+	switch lang {
+	case "bg":
+		bg = true
+	case "en":
+		bg = false
+	}
+
+	if bg != b.inBulgarian() {
+		return b.greet(bg)
+	}
+
+	g := b.greet(bg)
 
 	// A first meeting opens in the model's own words or not at all.
 	if b.FirstMeeting() {
@@ -595,10 +621,18 @@ func (b *Brain) carryingOn(last *LastTalk) bool {
  * Plural handled properly: "1 questions" in the first sentence somebody hears
  * is a small thing that makes everything after it sound automatic.
  */
-func (b *Brain) cutShortLine() string {
+func (b *Brain) cutShortLine(bg bool) string {
 	b.mu.Lock()
 	n := b.cutShort
 	b.mu.Unlock()
+
+	if n > 0 && bg {
+		if n == 1 {
+			return "Миналия път спрях по средата на един въпрос и той остана без отговор."
+		}
+
+		return fmt.Sprintf("Миналия път спрях по средата на %d въпроса и те останаха без отговор.", n)
+	}
 
 	switch {
 	case n <= 0:
@@ -615,7 +649,7 @@ func (b *Brain) cutShortLine() string {
 //
 // Varied deliberately: the same sentence every single time stops being a
 // greeting and becomes a startup message.
-func (b *Brain) timeOfDay() string {
+func (b *Brain) timeOfDay(bg bool) string {
 	owner := b.Cfg.Owner
 
 	hour := time.Now().Hour()
@@ -631,6 +665,10 @@ func (b *Brain) timeOfDay() string {
 		greetings = []string{"Afternoon.", "Good afternoon."}
 	default:
 		greetings = []string{"Evening.", "Good evening."}
+	}
+
+	if bg {
+		greetings = greetingsInBulgarian(hour)
 	}
 
 	line := greetings[rand.Intn(len(greetings))]
@@ -743,7 +781,7 @@ const JustCameBack = 30 * time.Minute
 
 // waitingLine mentions what needs the owner, which is the most useful thing to
 // open with when there is any.
-func (b *Brain) waitingLine() string {
+func (b *Brain) waitingLine(bg bool) string {
 	pending, err := b.DB.CountPendingLessons()
 	if err != nil || pending == 0 {
 		return ""
@@ -751,37 +789,52 @@ func (b *Brain) waitingLine() string {
 
 	approvals := b.actionsWaiting()
 
-	switch {
-	case len(approvals) > 0 && pending > 0:
-		return fmt.Sprintf("%s and %s are waiting for you.",
-			count(pending, "thing I want to remember", "things I want to remember"),
-			count(len(approvals), "action", "actions"))
-	case pending == 1:
-		return "There is one thing I would like to remember, when you have a moment."
-	default:
-		return fmt.Sprintf("There are %d things I would like to remember, when you have a moment.", pending)
-	}
+	return waitingWords(pending, len(approvals), bg)
 }
 
 // knowledgeLine is the fallback when nothing needs attention: how much the
 // brain has, which is the honest answer to what it is for.
-func (b *Brain) knowledgeLine() string {
+func (b *Brain) knowledgeLine(bg bool) string {
 	facts, err := b.DB.CountFacts()
-	if err != nil || facts == 0 {
+	if err != nil {
+		facts = 0
+	}
+
+	return knowledgeWords(facts, bg)
+}
+
+// knowledgeWords says how much it knows, one thing being one thing.
+func knowledgeWords(facts int, bg bool) string {
+	switch {
+	case bg && facts <= 0:
+		return "Още не знам нищо за работата ви. Покажете ми папка и ще науча какво има в нея."
+	case bg && facts == 1:
+		return "Знам едно нещо за работата ви. Питайте каквото искате."
+	case bg:
+		return fmt.Sprintf("Знам %d неща за работата ви. Питайте каквото искате.", facts)
+	case facts <= 0:
 		return "I do not know anything about your work yet. Point me at a folder and I will learn it."
+	case facts == 1:
+		return "I know one thing about your work. Ask me anything."
 	}
 
 	return fmt.Sprintf("I know %d things about your work. Ask me anything.", facts)
 }
 
 // storageLine warns while there is still room to act on it.
-func (b *Brain) storageLine() string {
-	report := b.Storage()
+func (b *Brain) storageLine(bg bool) string {
+	return storageWords(b.Storage().Level, bg)
+}
 
-	switch report.Level {
-	case "critical":
+func storageWords(level string, bg bool) string {
+	switch {
+	case level == "critical" && bg:
+		return "Дискът е почти пълен и скоро няма да мога да уча."
+	case level == "critical":
 		return "This drive is nearly full, which will stop me learning."
-	case "warn":
+	case level == "warn" && bg:
+		return "Дискът се пълни."
+	case level == "warn":
 		return "This drive is filling up."
 	default:
 		return ""

@@ -238,7 +238,7 @@ func TestThePageCarriesTheKeyBeforeAnythingElse(t *testing.T) {
 		t.Error("pace.js, which runs before the key's script, makes requests of its own now")
 	}
 
-	for _, script := range []string{"console.js", "room.js", "programs.js", "devices.js"} {
+	for _, script := range []string{"console.js", "room.js", "programs.js", "devices.js", "house.js"} {
 		if src := readAsset(t, filepath.Join("js", script)); strings.Contains(src, "XMLHttpRequest") || strings.Contains(src, "sendBeacon") {
 			t.Errorf("%s posts by something other than fetch, which would go without the key", script)
 		}
@@ -252,7 +252,7 @@ func TestThePageCarriesTheKeyBeforeAnythingElse(t *testing.T) {
 	// The devices page says its own (pairing and reach, not cards):
 	// TestTheDevicesPageSaysItsOwnRefusal.
 	for script, key := range map[string]string{"console.js": "desk.notHere", "room.js": "desk.notHere",
-		"programs.js": "desk.notHere", "devices.js": "desk.notHereDevices"} {
+		"programs.js": "desk.notHere", "devices.js": "desk.notHereDevices", "house.js": "desk.notHere"} {
 		if !strings.Contains(readAsset(t, filepath.Join("js", script)), "'"+key+"'") {
 			t.Errorf("%s does not say why an answer was refused", script)
 		}

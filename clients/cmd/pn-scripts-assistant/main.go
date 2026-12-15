@@ -1681,9 +1681,7 @@ func runFirstRunSetup(settingsPath, name string) (bool, error) {
 			 * would otherwise be a program that starts, shows nothing, and
 			 * exits — indistinguishable from one that does not work.
 			 */
-			window.Alert("PN Scripts Assistant: Setup",
-				"Setup is ready but the browser could not be opened.\n\n"+
-					"Open this address yourself to continue:\n"+srv.URL())
+			window.Alert(setup.NoBrowser(srv.URL()))
 		}
 
 		<-done
@@ -1705,7 +1703,7 @@ func runFirstRunSetup(settingsPath, name string) (bool, error) {
 		window.Close()
 	}()
 
-	if err := window.Open(srv.URL(), name+": Setup", 900, 700); err != nil {
+	if err := window.Open(srv.URL(), setup.WindowTitle(name), 900, 700); err != nil {
 		return false, err
 	}
 

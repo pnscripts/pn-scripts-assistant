@@ -42,6 +42,20 @@ type tick struct {
 	// State is "yes", "no", "checking" or "skip".
 	State string `json:"state"`
 	Note  string `json:"note,omitempty"`
+
+	// Groups is the same note split by reason, for a tick that has several
+	// things behind it (who cannot work here, and why).
+	Groups []group `json:"groups,omitempty"`
+}
+
+// A group is one reason, how many it holds back, the one action that fixes
+// it (a step id, or "" when nothing in setup can) and who, for the details.
+type group struct {
+	Key    string   `json:"key"`
+	Says   string   `json:"says"`
+	Count  int      `json:"count"`
+	Action string   `json:"action,omitempty"`
+	Who    []string `json:"who"`
 }
 
 type readiness struct {
@@ -127,7 +141,7 @@ func (s *Server) quickTicks(cfg config.Config) []tick {
 
 	if speech.Available() != nil {
 		speak.State = "yes"
-		speak.Note = speech.VoiceKind(cfg.Voice)
+		speak.Note = voiceSaid(speech.VoiceKind(cfg.Voice))
 	} else {
 		speak.State = "no"
 		speak.Note = "no voice is installed"
@@ -296,4 +310,19 @@ func plainly(err error) string {
 	}
 
 	return text
+}
+
+// voiceSaid is which voice speaks, in words a person uses. No voice chosen
+// is the built-in one, which is what speaks then.
+func voiceSaid(kind string) string {
+	switch kind {
+	case "", "robot":
+		return "with the built-in synthetic voice"
+	case "man":
+		return "with a man's voice"
+	case "woman":
+		return "with a woman's voice"
+	}
+
+	return "with the " + kind + " voice"
 }

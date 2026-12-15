@@ -2069,7 +2069,8 @@ func (s *Server) handleGreeting(w http.ResponseWriter, r *http.Request) {
 	said, stop := context.WithTimeout(r.Context(), greetingPatience)
 	defer stop()
 
-	greeting := s.brain.GreetInWords(said)
+	// In the language the window is drawn in, which it says.
+	greeting := s.brain.GreetInWordsIn(said, r.URL.Query().Get("lang"))
 
 	s.greeted.Do(func() {
 		go func() {

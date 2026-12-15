@@ -152,6 +152,9 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 (async () => {
     new Function('window', 'document', 'fetch', 'localStorage', code)(window, document, fetch, localStorage);
     const out = {};
+    // Before the first read the phone's one line already names itself: an
+    // empty button is a box with no name on a phone.
+    out.whereBefore = byId['code-where'].textContent;
     await window.pnCode.load();
     await settle();
     out.steps = byId['code-step-list'].querySelectorAll('li').map((li) => li.textContent);
@@ -238,6 +241,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 		Counted          []string `json:"counted"`
 		QuietSaid        string   `json:"quietSaid"`
 		LoudSaid         string   `json:"loudSaid"`
+		WhereBefore      string   `json:"whereBefore"`
 	}
 
 	if err := json.Unmarshal(out, &got); err != nil || got.Error != "" {
@@ -283,6 +287,10 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 
 	if strings.Join(got.Counted, ",") != "code:0,code:1" {
 		t.Errorf("the phone is told whether a command waits: %v", got.Counted)
+	}
+
+	if !strings.HasPrefix(got.WhereBefore, "code.where") || !strings.Contains(got.WhereBefore, "code.noFolder") {
+		t.Errorf("before the first read the phone's line (the button that opens the controls) says %q", got.WhereBefore)
 	}
 
 	if got.QuietSaid != "" || !strings.Contains(got.LoudSaid, "not answering") {

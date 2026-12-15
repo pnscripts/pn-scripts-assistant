@@ -461,3 +461,23 @@ func TestAPackagedEntryNamesTheProgramWithoutAPath(t *testing.T) {
 		t.Errorf("another copy's packaged entry was taken for mine: %s", at)
 	}
 }
+
+// The menu says what the program is, and what its right-click action does,
+// in Bulgarian on a Bulgarian desktop too (audit 15.12.2026).
+func TestTheMenuEntrySpeaksBulgarianToo(t *testing.T) {
+	text := entryText("Асистент", "/usr/bin/pn-scripts-assistant")
+
+	for _, want := range []string{
+		"Comment[bg]=Личен асистент, който работи изцяло на този компютър\n",
+		"Keywords[bg]=асистент;мозък;глас;памет;\n",
+		"Name[bg]=Настрой отново\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the menu entry lacks %q", want)
+		}
+	}
+
+	if strings.Index(text, "Name[bg]=Настрой отново") < strings.Index(text, "[Desktop Action setup]") {
+		t.Error("the Bulgarian action name is not inside the action's group")
+	}
+}
