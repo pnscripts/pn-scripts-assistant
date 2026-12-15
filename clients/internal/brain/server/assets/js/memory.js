@@ -574,6 +574,9 @@
         empty.hidden = !none || !filtered;
         empty.textContent = T('mem.emptyFound');
         el('mem-first').hidden = !none || filtered;
+
+        // Nothing known yet: nothing to write out (audit 15.12.2026).
+        el('mem-export').hidden = !data.total && !filtered;
     }
 
     function count(data, change) {

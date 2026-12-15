@@ -521,11 +521,14 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 (async () => {
     new Function('window', 'document', 'fetch', code)(window, document, fetch);
     const out = {};
+    byId['mem-export'].hidden = false; // on the page it is shown
     window.pnMemoryScreen.refresh();
     await settle();
     const seen = (id) => (byId[id].hidden ? '' : (byId[id].textContent || 'shown'));
     out.first = seen('mem-first');
     out.empty = seen('mem-empty');
+    // Nothing to write out yet (audit 15.12.2026).
+    out.exportEmpty = seen('mem-export');
     out.didFirst = seen('mem-actions-first');
     out.didEmpty = seen('mem-actions-empty');
     byId['mem-search'].value = 'lease';
@@ -572,6 +575,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 		"kindEmpty":   `"mem.noActionsKind"`,
 		"allFirst":    `"shown"`,
 		"failFirst":   `""`,
+		"exportEmpty": `""`,
 	} {
 		if string(got[k]) != v {
 			t.Errorf("%s = %s, want %s", k, got[k], v)
