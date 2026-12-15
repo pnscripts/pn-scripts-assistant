@@ -259,7 +259,21 @@
             for (const skill of found) list.appendChild(skillRow(skill));
         }
 
-        say('skill-folder', T('teach.folder', { folder: body.folder || '' }));
+        // The sentence in plain words, the folder itself under Details
+        // (audit 15.12.2026: a long path in the middle of a sentence).
+        const where = document.getElementById('skill-folder');
+        if (where) {
+            where.textContent = T('teach.folderPlain') + ' ';
+            if (body.folder) {
+                const more = document.createElement('details');
+                const sum = document.createElement('summary');
+                sum.textContent = T('teach.details');
+                const path = document.createElement('code');
+                path.textContent = body.folder;
+                more.append(sum, path);
+                where.appendChild(more);
+            }
+        }
     }
 
     // The two examples keep their line breaks, which an attribute in the

@@ -5097,10 +5097,8 @@
             'Saved. It can use it from your next message.',
             'Запазено. Може да го използва от следващото ви съобщение.',
         ],
-        'teach.folder': [
-            'They are files in {folder}. You can edit them there too.',
-            'Те са файлове в {folder}. Можете да ги редактирате и там.',
-        ],
+        'teach.folderPlain': ['They are files in the brain\'s folder. You can edit them there too.', 'Те са файлове в папката на асистента. Можете да ги редактирате и там.'],
+        'teach.details': ['Details', 'Подробности'],
         'teach.playbook.ask_one_question': ['ask one question', 'един въпрос наведнъж'],
         'teach.playbook.handle_email': ['handle email', 'работа с пощата'],
         'teach.playbook.plan_a_goal': ['plan a goal', 'планиране на цел'],

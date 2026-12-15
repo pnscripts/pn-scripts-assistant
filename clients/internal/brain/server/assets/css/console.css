@@ -11286,4 +11286,14 @@ html[data-theme],
 @media (max-width: 600px) {
     [data-theme] .pill-why { position: relative; }
     [data-theme] .pill-why::after { content: ""; position: absolute; inset: -11px -2px; }
+    /* The pill clips long words on a phone, and a clipped area takes no
+       touch: while "Why?" shows, the text is hidden anyway (above). */
+    [data-theme] .topbar .pill:has(.pill-why:not([hidden])) { overflow: visible; }
+}
+[data-theme] #diary-new summary, [data-theme] #diary-move summary { font-size: 13px; }
+/* An inline link inside a sentence: a 44px touch area on a phone without
+   moving the line (audit 15.12.2026, "How much it asks" under Privacy). */
+@media (max-width: 600px) {
+    [data-theme] .note .link-button { position: relative; }
+    [data-theme] .note .link-button::after { content: ""; position: absolute; inset: -12px -2px; }
 }
