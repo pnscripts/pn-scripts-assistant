@@ -60,6 +60,47 @@ type driveState struct {
 	// notWhole: the database back at the place was seen still being
 	// copied (said once in the log, not every look).
 	notWhole bool
+
+	// lastLook is the sizes and times at the brain's place at the last
+	// look while it was back but not yet opened (placeSettled).
+	lastLook string
+}
+
+var errStillChanging = errors.New("the brain at its place is still changing")
+
+// fileSize is a file's size, 0 when it is not there.
+func fileSize(path string) int64 {
+	if info, err := os.Stat(path); err == nil {
+		return info.Size()
+	}
+
+	return 0
+}
+
+/*
+ * placeSettled reports whether the database, its write-ahead file and the
+ * marker have the same sizes and times as at the last look: nothing is
+ * writing there any more. Looks are HowOftenToCheckTheDrive apart, more
+ * than the 2 s a FAT stick keeps times to.
+ */
+func (b *Brain) placeSettled(db string) bool {
+	now := ""
+
+	for _, p := range []string{db, db + "-wal", filepath.Join(b.Root, finder.Marker)} {
+		if info, err := os.Stat(p); err == nil {
+			now += fmt.Sprintf("%d/%d ", info.Size(), info.ModTime().UnixNano())
+		} else {
+			now += "- "
+		}
+	}
+
+	b.drive.mu.Lock()
+	defer b.drive.mu.Unlock()
+
+	settled := b.drive.lastLook == now
+	b.drive.lastLook = now
+
+	return settled
 }
 
 // wasGone reports whether the drive was missed at the last look.
@@ -199,9 +240,27 @@ func (b *Brain) lookAtTheDrive() {
 	 * marker first, the database half written) is the drive still away:
 	 * nothing is read from it for its numbers, and nothing written.
 	 */
+	/*
+	 * Review 22.1: a shape that is not whole, or a write-ahead file with
+	 * anything in it, only waits for the place to stop changing: the same
+	 * sizes and times at two looks in a row. Then it is opened (a torn
+	 * tail left by a drive pulled out mid-write is SQLite's to drop), and
+	 * a copier that paused on a frame boundary is not taken for done.
+	 */
+	settled := false
+
 	if there && b.Root != "" && (b.wasGone() || b.DB.Replaced()) {
-		if err := store.LooksWhole(filepath.Join(b.Root, "brain.sqlite")); err != nil {
+		db := filepath.Join(b.Root, "brain.sqlite")
+		settled = b.placeSettled(db)
+
+		err := store.LooksWhole(db)
+
+		if !settled && (err != nil || fileSize(db+"-wal") > 0) {
 			there = false
+
+			if err == nil {
+				err = errStillChanging
+			}
 
 			b.notWholeOnce(err)
 		}
@@ -286,7 +345,12 @@ func (b *Brain) lookAtTheDrive() {
 	replaced := there && !was && b.DB.Replaced()
 
 	if there && (was || replaced) {
-		if err := b.DB.Reopen(); err != nil {
+		reopen := b.DB.Reopen
+		if settled {
+			reopen = b.DB.ReopenSettled
+		}
+
+		if err := reopen(); err != nil {
 			/*
 			 * Not opened: the drive still counts as away, so what is said
 			 * meanwhile goes to the journal and not to the file that
@@ -315,6 +379,7 @@ func (b *Brain) lookAtTheDrive() {
 
 		b.drive.mu.Lock()
 		b.drive.notWhole = false
+		b.drive.lastLook = ""
 		b.drive.mu.Unlock()
 
 		b.Log.Info("the drive is back", "root", b.Root)

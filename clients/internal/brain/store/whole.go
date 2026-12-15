@@ -32,6 +32,15 @@ const sqliteMagic = "SQLite format 3\x00"
  * whole either.
  */
 func LooksWhole(path string) error {
+	if err := mainLooksWhole(path); err != nil {
+		return err
+	}
+
+	return walLooksWhole(path + "-wal")
+}
+
+// mainLooksWhole is LooksWhole of the database file alone.
+func mainLooksWhole(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -75,7 +84,7 @@ func LooksWhole(path string) error {
 		return ErrNotWhole
 	}
 
-	return walLooksWhole(path + "-wal")
+	return nil
 }
 
 /*
@@ -85,6 +94,10 @@ func LooksWhole(path string) error {
  * SQLite stops at the first torn frame, the newest changes are gone with
  * no error, and the program's writes race the copier on the same file. An
  * empty one (just made, or emptied by a checkpoint) is whole.
+ *
+ * A shape only defers (review 22.1): a drive pulled out mid-write leaves a
+ * torn tail for good, which SQLite drops by design. Whether the place has
+ * stopped changing is for the caller to see across looks (ReopenSettled).
  */
 func walLooksWhole(wal string) error {
 	f, err := os.Open(wal)
@@ -144,14 +157,26 @@ func sizeAndTime(path string) string {
  * and without a change, and the file and its write-ahead file the same
  * size and time after as before: one still being written is not whole.
  */
-func Whole(path string) error {
+func Whole(path string) error { return whole(path, true) }
+
+/*
+ * whole is Whole; with wal false the write-ahead file's shape is not
+ * looked at (a place seen unchanged across looks: a torn tail there is a
+ * write cut short, not a copy going on).
+ */
+func whole(path string, wal bool) error {
 	if _, err := os.Stat(path); err != nil {
 		return err
 	}
 
 	before := sizeAndTime(path) + " " + sizeAndTime(path+"-wal")
 
-	if err := LooksWhole(path); err != nil {
+	looks := mainLooksWhole
+	if wal {
+		looks = LooksWhole
+	}
+
+	if err := looks(path); err != nil {
 		return err
 	}
 

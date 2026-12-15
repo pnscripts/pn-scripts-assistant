@@ -231,14 +231,24 @@ func ours(path string) {
  * against the file they started with, which is the best available answer for
  * work that began before the disk moved.
  */
-func (d *DB) Reopen() error {
+func (d *DB) Reopen() error { return d.reopen(true) }
+
+/*
+ * ReopenSettled is Reopen for a place seen unchanged across two looks: the
+ * write-ahead file's shape is not held against it (review 22.1). A drive
+ * pulled out mid-write leaves a torn tail there for good, which SQLite
+ * drops by design; waiting for a whole one would wait for ever.
+ */
+func (d *DB) ReopenSettled() error { return d.reopen(false) }
+
+func (d *DB) reopen(walShape bool) error {
 	if d.looking {
 		return ErrOnlyLooking
 	}
 
 	// Only a file that is all there: never one still being copied back
 	// (soak 12h-1, disk I/O error 522).
-	if err := Whole(d.path); err != nil {
+	if err := whole(d.path, walShape); err != nil {
 		return err
 	}
 
