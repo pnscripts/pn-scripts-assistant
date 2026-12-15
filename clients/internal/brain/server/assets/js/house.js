@@ -161,8 +161,14 @@
             }
 
             // Once, after the switch: what the house says now, not what was
-            // asked for, drawn over the whole list.
+            // asked for, drawn over the whole list. When that read fails the
+            // list is not drawn again, so the button comes back as it was.
             await load();
+
+            if (button.isConnected !== false) {
+                button.textContent = T(d.state === 'on' ? 'house.turnOff' : 'house.turnOn');
+                button.disabled = false;
+            }
         };
         item.appendChild(button);
 

@@ -51,12 +51,14 @@ Object.defineProperty(El.prototype, 'onclick', { get() { return this._onclick; }
 const document = { body, activeElement: null, getElementById: (id) => byId[id] || null,
     querySelector: (s) => body.querySelector(s), querySelectorAll: (s) => body.querySelectorAll(s), createElement: (t) => h(t) };
 let lamp = 'off';
+let readFails = false;
 const gets = [];
 const posts = [];
 const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
 const fetch = async (url, init) => {
     if (init && init.method === 'POST') { posts.push(url + ' ' + init.body); const p = JSON.parse(init.body); if (p.state) lamp = p.state; return reply(200, {}); }
     gets.push(url);
+    if (readFails) throw new Error('the house is not answering');
     return reply(200, { connected: true, url: 'http://ha.invalid', has_token: true, devices: [
         { id: 'light.desk', domain: 'light', name: 'Desk lamp', state: lamp },
         { id: 'sensor.t', domain: 'sensor', name: 'Thermometer', state: '21.5', unit: '°C' },
@@ -84,9 +86,16 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
     byId['devices-list'].querySelectorAll('button')[0].click();
     await settle();
     out.afterSet = gets.length - before;
-    out.posts = posts;
+    out.posts = posts.slice();
     out.lampState = byId['devices-list'].querySelectorAll('.permit-what')[0].textContent;
     out.lampButton = byId['devices-list'].querySelectorAll('button')[0].textContent;
+    // The switch goes through, the read after it does not: the button
+    // comes back, not stuck on "one moment".
+    readFails = true;
+    const again = byId['devices-list'].querySelectorAll('button')[0];
+    again.click();
+    await settle();
+    out.stuck = again.disabled || again.textContent === 'house.moment';
     console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 `), 0o644)
@@ -100,6 +109,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 		First, InsidePresses, Opened, AfterSet int
 		Titles, States, Posts                  []string
 		LampState, LampButton                  string
+		Stuck                                  bool
 	}
 
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -124,6 +134,10 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 
 	if out.LampState != "house.state.on" || out.LampButton != "house.turnOff" {
 		t.Errorf("after turning on, the lamp says %q with %q", out.LampState, out.LampButton)
+	}
+
+	if out.Stuck {
+		t.Error("a switch whose read after it failed left its button on one moment")
 	}
 
 	want := []string{"house.kind.light", "house.kind.binary_sensor", "house.kind.sensor", "house.kind.vacuum", "house.kind.other"}

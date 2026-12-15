@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"sync"
 	"time"
 )
 
@@ -13,6 +14,19 @@ import (
 // macOS draws its menus in; a program started from the Dock has no LANG.
 // The locale variables only when they cannot be read.
 func fromSystem() string {
+	asked.Do(func() { said = askMac() })
+
+	return said
+}
+
+// Asked once a process: `defaults` takes a moment, and the greeting asks
+// several times.
+var (
+	asked sync.Once
+	said  string
+)
+
+func askMac() string {
 	ctx, stop := context.WithTimeout(context.Background(), 2*time.Second)
 	defer stop()
 

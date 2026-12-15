@@ -8,11 +8,22 @@
 // languages on macOS.
 package syslang
 
-import "strings"
+import (
+	"os"
+	"strings"
+)
+
+// Read is how the system is asked: the system's own way (fromSystem).
+// Tests that set the locale variables to choose a language set it to
+// FromEnv, so they mean the same on Windows and macOS as on Linux.
+var Read = fromSystem
+
+// FromEnv is the language the locale variables name, "" for none.
+func FromEnv() string { return fromEnv(os.Getenv) }
 
 // Language is "bg" or "en".
 func Language() string {
-	if lang := fromSystem(); lang != "" {
+	if lang := Read(); lang != "" {
 		return lang
 	}
 
@@ -38,7 +49,9 @@ func ours(tag string) string {
  *
  * The locale is the first of LC_ALL, LC_MESSAGES and LANG that is set. When
  * it is C or POSIX, LANGUAGE is ignored and the answer is English. Otherwise
- * LANGUAGE, a list, wins: its first entry that has words here. A locale of a
+ * LANGUAGE, a list, wins: its first entry that has words here. With no
+ * locale set at all LANGUAGE is still read (gettext would take that as C and
+ * ignore it): a desktop that names only LANGUAGE means it. A locale of a
  * language with no words here is English. Nothing set at all is "", for the
  * caller to decide.
  */
