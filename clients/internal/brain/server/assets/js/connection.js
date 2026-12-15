@@ -36,9 +36,9 @@
         if (inUse && !inUse.permitted) {
             return {
                 tone: 'warn',
-                text: T('conn.forbidden', null, 'online · the model in use is not allowed in this privacy mode'),
+                text: T('conn.forbidden', null, 'the model in use is not allowed in this privacy mode'),
                 title: T('conn.forbiddenWhy', { name: inUse.name },
-                    '{name} is not allowed by the privacy setting, so questions cannot be answered. Models shows what can be used.'),
+                    'The model ({name}) is not allowed by the privacy setting, so questions cannot be answered. Settings shows what can be used.'),
                 why: true,
             };
         }
@@ -46,9 +46,9 @@
         if (inUse && !inUse.reachable) {
             return {
                 tone: 'warn',
-                text: T('conn.silent', null, 'online · the model is not answering'),
+                text: T('conn.silent', null, 'the model is not answering'),
                 title: T('conn.silentWhy', { name: inUse.name },
-                    '{name} does not answer, so questions cannot be answered. Models shows what is wrong and what to do.'),
+                    'The model ({name}) is not answering, so questions cannot be answered. Settings shows what is wrong and what to do.'),
                 why: true,
             };
         }
