@@ -79,6 +79,10 @@ func (d *DB) NewCopy() error {
 // run; 0 when none was.
 func (d *DB) Confirmed() int64 { return d.confirmed.Load() }
 
+// IdentityRead is the brain's numbers as they are, read only: nothing is
+// written to give a brain a copy number it lacks (Identity does that).
+func (d *DB) IdentityRead() (Identity, error) { return readIdentity(d.sql()) }
+
 // raiseGeneration adds one to the generation and returns it.
 func (d *DB) raiseGeneration() (int64, error) {
 	if _, err := d.sql().Exec(`INSERT INTO brain_identity (name, value) VALUES ('generation', '1')

@@ -113,6 +113,11 @@ const el = (id) => document.getElementById(id);
 
 const state = {
     conversationId: null,
+    // The brain the conversation is with, as the last answer named it: sent
+    // back with the conversation, so a brain opened since (another, or a
+    // copy without it) begins a new conversation instead of refusing every
+    // message (soak 12h-1). Null when the conversation came from elsewhere.
+    keptIn: null,
     brainName: words('cc.assistant'),
     // What has to be said before it answers, or empty to answer everything.
     wakeWord: '',
@@ -679,11 +684,14 @@ async function send(text, { withAttached = false, asChoice = false } = {}) {
     try {
         const data = await api.post('/api/chat', {
             conversation_id: state.conversationId,
+            kept_in: state.keptIn || undefined,
             message: text,
             provider: el('provider').value || null,
         }, abandon.signal);
 
         state.conversationId = data.conversation_id;
+        state.keptIn = data.kept_in || null;
+        if (data.new_conversation) markThread(words('cc.anotherBrain'));
         placeholder.remove();
 
         // What this turn changed that can be put back (memory.js).
@@ -1289,6 +1297,7 @@ async function talkLoop() {
             try {
                 reply = await api.post('/api/chat', {
                     conversation_id: state.conversationId,
+                    kept_in: state.keptIn || undefined,
                     message: said,
                     provider: el('provider').value || '',
                     spoken: true,
@@ -1299,6 +1308,8 @@ async function talkLoop() {
             }
 
             state.conversationId = reply.conversation_id;
+            state.keptIn = reply.kept_in || null;
+            if (reply.new_conversation) markThread(words('cc.anotherBrain'));
             window.dispatchEvent(new Event('pn-answered'));
 
             // The draft goes as the real thing arrives, or the answer appears
@@ -2123,7 +2134,10 @@ async function restoreConversation() {
         // Only if there is one. A conversation restored without its identity
         // still reads correctly; carrying on from it would start a new one,
         // which is a smaller fault than showing an empty screen.
-        if (convo.id) state.conversationId = convo.id;
+        if (convo.id) {
+            state.conversationId = convo.id;
+            state.keptIn = null;
+        }
 
         // Each answer with the question before it, so it can be asked again.
         answeredBy(said).forEach(({ message: m, yours, answered, text }) => {
@@ -2169,6 +2183,7 @@ window.brainOpenConversation = async function (id) {
     if (window.pnShell) window.pnShell.sources([]);
 
     state.conversationId = convo.id;
+    state.keptIn = null;
 
     /*
      * What was said, and only that.

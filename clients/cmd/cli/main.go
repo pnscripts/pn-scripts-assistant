@@ -23,19 +23,27 @@ import (
 
 type cliState struct {
 	ConversationID *int `json:"conversation_id,omitempty"`
+
+	// KeptIn is where the conversation is kept, as the answer named it:
+	// sent back with it, so another opened since begins a new
+	// conversation instead of refusing every message (soak 12h-1).
+	KeptIn string `json:"kept_in,omitempty"`
 }
 
 type chatRequest struct {
 	ConversationID *int    `json:"conversation_id,omitempty"`
+	KeptIn         string  `json:"kept_in,omitempty"`
 	Message        string  `json:"message"`
 	Provider       *string `json:"provider,omitempty"`
 }
 
 type chatResponse struct {
-	ConversationID int    `json:"conversation_id"`
-	Reply          string `json:"reply"`
-	Provider       string `json:"provider"`
-	Model          string `json:"model"`
+	ConversationID  int    `json:"conversation_id"`
+	KeptIn          string `json:"kept_in"`
+	NewConversation bool   `json:"new_conversation"`
+	Reply           string `json:"reply"`
+	Provider        string `json:"provider"`
+	Model           string `json:"model"`
 }
 
 // program is how the client names what it talks to when that has no name of
@@ -158,7 +166,7 @@ func saveState(s cliState) {
 }
 
 func send(apiURL string, s cliState, provider, message string) (chatResponse, error) {
-	body := chatRequest{Message: message, ConversationID: s.ConversationID}
+	body := chatRequest{Message: message, ConversationID: s.ConversationID, KeptIn: s.KeptIn}
 	if provider != "" {
 		body.Provider = &provider
 	}
@@ -189,7 +197,13 @@ func runOne(apiURL string, s *cliState, provider, message, name string, stdout, 
 		return false
 	}
 	s.ConversationID = &cr.ConversationID
+	s.KeptIn = cr.KeptIn
 	saveState(*s)
+
+	if cr.NewConversation {
+		fmt.Fprintln(stderr, "(a new conversation: the one before is not in what the assistant has open now)")
+	}
+
 	fmt.Fprintf(stdout, "%s [%s/%s]> %s\n", strings.ToLower(name), cr.Provider, cr.Model, cr.Reply)
 	return true
 }
