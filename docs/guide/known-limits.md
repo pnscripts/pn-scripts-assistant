@@ -746,8 +746,9 @@ against the code on 9 November 2026.
   folder copied by hand, a dated backup made each day, a backup stick, a
   clone of its drive), is its backup: it is never asked about and never
   holds the brain back. A copy written further than the brain, or holding
-  anything the brain does not (used elsewhere, on a laptop say, however
-  often), is asked about at start, and holds the brain back while the
+  anything written elsewhere (used on a laptop, say, however often; what
+  the brain let go of since, a lesson tidied or a message forgotten, does
+  not count), is asked about at start, and holds the brain back while the
   assistant runs until you choose; the one chosen keeps its numbers, the other is given a copy
   number of its own when it is next opened. What was remembered for a
   folder is kept while its drive is out, and let go when the folder is
@@ -764,7 +765,10 @@ against the code on 9 November 2026.
   what the brain has. Only a folder holding nothing but what the assistant writes in a
   brain, all of it written after the brain moved away from there, is
   taken in; a folder with anything else (your own files, a link, a file
-  from before the move) is left exactly as it is, and you are told.
+  from before the move) is left exactly as it is, and you are told. A
+  folder made again by a version before 1.6.0 is, in practice, from before
+  the move as far as 1.6.0 knows: it is reported, not taken in, and its
+  files can be moved into the brain by hand.
 - **A drive taken out and put back unnoticed.** On Linux 5.8 and later the
   brain's file is known by its device, its file number and the mount it was
   reached through, so the same drive put back, or a stick cloned from it,

@@ -464,3 +464,53 @@ func TestACopyThatGrewApartIsAskedWhateverItsCount(t *testing.T) {
 		t.Errorf("a copy grown apart with fewer writes is hidden: %v", twins)
 	}
 }
+
+/*
+ * Reviews 11.2 and 11.3: whether a copy has grown apart is read once for
+ * each state of its files (a backup never written again is read once,
+ * however often the index changes), and a copy that cannot be read (half
+ * written by a backup job) is not taken for a twin: it neither holds the
+ * brain back nor is asked about, and is read again once its files change.
+ */
+func TestACopyIsReadOnceForEachStateAndAnUnreadableOneIsNoTwin(t *testing.T) {
+	home := machine(t)
+
+	dir := filepath.Join(home, "Brains", "Brain")
+	r := withFacts(t, dir, 2)
+	Remember(r)
+	id := withNumbers(t, r, 2, stick)
+
+	laptop := filepath.Join(t.TempDir(), "Brain on the stick")
+	twinOf(t, dir, laptop)
+	finder.UpdateIndex(func(ix *finder.Index) { ix.Note(finder.Brain{Path: laptop, ID: r.ID}) })
+
+	reads, broken := 0, true
+	was := behind
+	behind = func(copy, brain string) (bool, error) {
+		reads++
+		if broken {
+			return false, errors.New("database disk image is malformed")
+		}
+
+		return was(copy, brain)
+	}
+	t.Cleanup(func() { behind = was })
+
+	if twins := Twins(r.ID, id.Copy, dir, false); len(twins) != 0 {
+		t.Errorf("a copy that cannot be read is a twin: %v", twins)
+	}
+
+	// Copied whole now, and written on the laptop: read again, a twin.
+	broken = false
+	said(t, laptop, "said on the laptop")
+
+	for range 3 {
+		if twins := Twins(r.ID, id.Copy, dir, false); len(twins) != 1 {
+			t.Fatalf("a copy grown apart: %v", twins)
+		}
+	}
+
+	if reads != 2 {
+		t.Errorf("read %d times for two states of the copy", reads)
+	}
+}

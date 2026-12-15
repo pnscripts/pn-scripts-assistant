@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/finder"
 	"pn-scripts-assistant/internal/brain/store"
@@ -77,5 +78,54 @@ func TestACopyIsBehindOnlyWhenTheBrainHoldsAllItHolds(t *testing.T) {
 
 	if _, err := finder.Behind(filepath.Join(t.TempDir(), "none.sqlite"), brain); err == nil {
 		t.Error("a database that is not there is said to be behind")
+	}
+}
+
+/*
+ * Review 11.1: the brain lets go of rows by itself (lessons tidied, a
+ * message forgotten, a fact deleted or retired). A backup taken before
+ * still holds them; it is behind all the same: only a row the brain never
+ * had (a number past every one it gave out, or the same number made at
+ * another time) or one changed later on the copy is written elsewhere.
+ */
+func TestABackupStaysBehindWhenTheBrainLetsGoOfThings(t *testing.T) {
+	dir := t.TempDir()
+	brain := brainWith(t, dir, "the sea", "the hills", "the last one")
+
+	raw, _ := os.ReadFile(brain)
+	backup := filepath.Join(t.TempDir(), "brain.sqlite")
+	os.WriteFile(backup, raw, 0o600)
+
+	db, err := store.Open(brain)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The newest thing deleted (its number not given out again), another
+	// retired, and the brain goes on.
+	if err := db.DeleteFact(3); err != nil {
+		t.Fatal(err)
+	}
+
+	soon := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	db.SQL().Exec(`UPDATE knowledge_facts SET retired_at = ?, updated_at = ? WHERE id = 2`, soon, soon)
+	// A text rewritten in the brain (RewritePaths): longer, changed later.
+	db.SQL().Exec(`UPDATE knowledge_facts SET content = content || ' rewritten', updated_at = ? WHERE id = 1`, soon)
+	db.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	db.Close()
+	brainWith(t, dir, "said later")
+
+	if behind, err := finder.Behind(backup, brain); err != nil || !behind {
+		t.Errorf("a backup from before the brain let go of things: behind %v %v", behind, err)
+	}
+
+	// Changed later on the copy: written elsewhere.
+	look, _ := store.Open(backup)
+	look.SQL().Exec(`UPDATE knowledge_facts SET updated_at = '2099-01-01T00:00:00Z' WHERE id = 1`)
+	look.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	look.Close()
+
+	if behind, _ := finder.Behind(backup, brain); behind {
+		t.Error("a copy changed later than the brain is said to be behind")
 	}
 }

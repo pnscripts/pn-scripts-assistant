@@ -1,9 +1,11 @@
 package paths
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"sync"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/finder"
@@ -42,12 +44,58 @@ func Twins(brain, copy, path string, drives bool) []string {
 	return out
 }
 
-// grownApart reports whether the database at copy holds anything the
-// brain's does not; one that cannot be read is not taken for a backup.
+/*
+ * grownApart reports whether the database at copy holds anything written
+ * elsewhere than in the brain (finder.Behind). Read once for each state of
+ * the copy's files (reviews 11.2): the brain only ever goes on, so a copy
+ * behind it stays behind until the copy itself is written, and one grown
+ * apart stays so. A copy that cannot be read (half written by a backup
+ * job, review 11.3) is not one, and is read again when its files change.
+ */
 func grownApart(copy, brain string) bool {
-	behind, err := finder.Behind(copy, brain)
+	state := fileState(copy) + "|" + fileState(copy+"-wal")
 
-	return err != nil || !behind
+	apartMu.Lock()
+	seen, ok := apartSeen[copy]
+	apartMu.Unlock()
+
+	if ok && seen.state == state {
+		return seen.apart
+	}
+
+	isBehind, err := behind(copy, brain)
+	if err != nil {
+		return false
+	}
+
+	apartMu.Lock()
+	apartSeen[copy] = apartState{state: state, apart: !isBehind}
+	apartMu.Unlock()
+
+	return !isBehind
+}
+
+// behind is finder.Behind; tests count and break the reads.
+var behind = finder.Behind
+
+type apartState struct {
+	state string
+	apart bool
+}
+
+var (
+	apartMu   sync.Mutex
+	apartSeen = map[string]apartState{}
+)
+
+// fileState is a file's size and time of writing, "" when it is not there.
+func fileState(path string) string {
+	info, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+
+	return fmt.Sprintf("%d:%d", info.Size(), info.ModTime().UnixNano())
 }
 
 /*
