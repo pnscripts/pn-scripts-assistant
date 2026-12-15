@@ -509,6 +509,12 @@ func (s *Server) Serve(onReady func()) {
 	mux.HandleFunc("/pause", s.handlePause)
 	mux.HandleFunc("/profiles", s.handleProfiles)
 
+	// The program's icon, for the window's tab.
+	mux.HandleFunc("/favicon.svg", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/svg+xml")
+		w.Write(desktop.Favicon())
+	})
+
 	mux.HandleFunc("/done", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		s.finished = true

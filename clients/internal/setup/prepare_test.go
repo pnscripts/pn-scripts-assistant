@@ -1,6 +1,8 @@
 package setup
 
 import (
+	"io"
+	"net/http"
 	"os"
 	"reflect"
 	"strings"
@@ -157,5 +159,26 @@ func TestTheFirstRunOffersTheProgramsProfilesAndKeepsTheChoice(t *testing.T) {
 	data, _ := os.ReadFile(envPath)
 	if cfg, _ := config.LoadFrom(envPath); len(cfg.Profiles) != 0 || !cfg.ProfilesChosen {
 		t.Fatalf("later kept %v (answered %v) in %s", cfg.Profiles, cfg.ProfilesChosen, data)
+	}
+}
+
+// The setup window's tab wears the program's icon (owner 15.12.2026).
+func TestTheSetupPageWearsTheIcon(t *testing.T) {
+	server, _ := startServer(t)
+
+	resp, err := http.Get(server.URL() + "/favicon.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/svg+xml" || !strings.HasPrefix(string(body), "<svg") {
+		t.Fatalf("the icon came back %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+
+	if !strings.Contains(servedPage(), `<link rel="icon" type="image/svg+xml" href="/favicon.svg">`) {
+		t.Fatal("the page does not name its icon")
 	}
 }

@@ -84,7 +84,7 @@ cp "$APPDIR/pn-scripts-assistant.desktop" "$APPDIR/usr/share/applications/"
 #
 # The real one is committed rather than generated here, because it is the mark
 # the interface wears and the two should not be able to drift apart. It is drawn
-# by scripts/make-icon.py, from the same geometry the core is built from, so
+# by scripts/make-icon.mjs from the masters in assets/icon (the ring of the core), so
 # regenerating it is a deliberate act rather than a side effect of packaging.
 if [ -f "$PROJECT_ROOT/assets/pn-scripts-assistant.png" ]; then
     cp "$PROJECT_ROOT/assets/pn-scripts-assistant.png" "$APPDIR/pn-scripts-assistant.png"
@@ -94,8 +94,13 @@ else
         > "$APPDIR/pn-scripts-assistant.png"
 fi
 
-cp "$APPDIR/pn-scripts-assistant.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/" 2>/dev/null || true
-install -D -m 644 "$APPDIR/pn-scripts-assistant.png" "$APPDIR/usr/share/icons/hicolor/512x512/apps/pn-scripts-assistant.png" 2>/dev/null || true
+# Each hicolor size gets the picture drawn for it (desktop.Sizes), not the
+# 512 one scaled by whoever shows it.
+for size in 16 24 32 48 64 128 256 512; do
+    drawn="$PROJECT_ROOT/clients/internal/brain/desktop/icons/pn-scripts-assistant-${size}.png"
+    [ -f "$drawn" ] && install -D -m 644 "$drawn" \
+        "$APPDIR/usr/share/icons/hicolor/${size}x${size}/apps/pn-scripts-assistant.png"
+done
 
 # ---------------------------------------------------------------------------
 # AppRun: what happens on a double click

@@ -17,6 +17,7 @@ const setupPage = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <title>PN Scripts Assistant: Setup</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
 :root,:root[data-theme="dark"]{
 /* Interface 2.0 (73CM): the same colours as the program's own page,

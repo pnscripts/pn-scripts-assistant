@@ -266,7 +266,8 @@ build_deb() {
     rm -rf "$stage"
     mkdir -p "$stage/DEBIAN" "$stage/usr/bin" "$stage/usr/share/applications"
 
-    for size in 48 64 128 256 512; do
+    # Every size it is drawn at, 16 for the smallest menus (desktop.Sizes).
+    for size in 16 24 32 48 64 128 256 512; do
         mkdir -p "$stage/usr/share/icons/hicolor/${size}x${size}/apps"
 
         local icon="$ROOT/clients/internal/brain/desktop/icons/pn-scripts-assistant-${size}.png"
@@ -586,6 +587,10 @@ PLIST
         [ -f "$ROOT/assets/pn-scripts-assistant.png" ] &&
             cp "$ROOT/assets/pn-scripts-assistant.png" "$app/Contents/Resources/pn-scripts-assistant.png"
 
+        # The Finder and the Dock read CFBundleIconFile as an .icns.
+        cp "$ROOT/packaging/macos/pn-scripts-assistant.icns" "$app/Contents/Resources/pn-scripts-assistant.icns" ||
+            die "the macOS icon is missing"
+
         cp "$ROOT/build/macos/README.txt" "$ROOT/build/macos/$arch/" 2>/dev/null || true
 
         tar -czf "$OUT/pn-scripts-assistant-${VERSION}-macos-${arch}.tar.gz" \
@@ -791,7 +796,7 @@ build_windows() {
     cp "$ROOT/build/windows/README.txt" "$dir/" 2>/dev/null || true
 
     # Its icon, beside it: the window loads it from there, and the installer's
-    # shortcuts and uninstall entry point at it (scripts/make-icon.py draws it).
+    # shortcuts and uninstall entry point at it (scripts/make-icon.mjs draws it).
     cp "$ROOT/packaging/windows/pn-scripts-assistant.ico" "$dir/" || die "the Windows icon is missing"
 
     # The window. Without the loader the program falls back to the browser,

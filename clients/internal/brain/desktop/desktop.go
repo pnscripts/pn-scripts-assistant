@@ -29,13 +29,23 @@ import (
  * The alternative is a file beside it, which works until somebody moves the one
  * file this program is supposed to be — and then the menu entry points at an
  * icon that is not there, which shows as a blank square with no explanation.
- * Drawn by scripts/make-icon.py from the same geometry as the core.
+ * Drawn by scripts/make-icon.mjs from the masters in assets/icon (the mark
+ * „Орбита“, owner 15.12.2026): the ring of the core with its orb.
  */
-//go:embed icons/*.png
+//go:embed icons/*.png icons/*.svg
 var icons embed.FS
 
-// Sizes the icon is drawn at, largest first.
-var Sizes = []int{512, 256, 128, 64, 48}
+// Sizes the icon is drawn at, largest first. The two smallest come from
+// masters of their own: at 16 px only the ring and the orb read.
+var Sizes = []int{512, 256, 128, 64, 48, 32, 24, 16}
+
+// Favicon is the icon for the program's pages and the setup window's tab:
+// the master drawn for 24 and 32 px, which is what a tab shows.
+func Favicon() []byte {
+	body, _ := icons.ReadFile("icons/" + EntryName + ".svg")
+
+	return body
+}
 
 /*
  * EntryName is the desktop entry's file name, the icon's name in the theme and

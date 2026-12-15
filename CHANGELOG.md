@@ -11,6 +11,18 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **A first run in three steps, not nine.** Setup now asks one thing, what
+  you will use the assistant for (eight large cards, a search in English and
+  Bulgarian, every profile a press away), while the assistant is prepared
+  for this computer in the background with a real percentage, the time left
+  and a Pause that stops at once. Continue keeps your choice and starts the
+  program as soon as it can answer, where a first task and a phone follow.
+  Every check, choice and fix of the old steps is still there, under Details.
+  Parts that need the administrator password are never started by themselves.
+- **A new icon.** The ring of the assistant's core with its orb, drawn for
+  every size from 16 to 1024 pixels, in the Linux menu, the window, the
+  Windows installer and shortcuts, the macOS app and the pages' tabs.
+
 - **Its own typefaces, on every computer.** Setup and the program are now
   drawn in Inter, Manrope (headings) and JetBrains Mono (figures), compiled
   into the program with their licences (SIL Open Font License 1.1), so they
