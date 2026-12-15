@@ -11297,3 +11297,4 @@ html[data-theme],
     [data-theme] .note .link-button { position: relative; }
     [data-theme] .note .link-button::after { content: ""; position: absolute; inset: -12px -2px; }
 }
+[data-theme] .rt-pro-badge { font-size: 13px; }
