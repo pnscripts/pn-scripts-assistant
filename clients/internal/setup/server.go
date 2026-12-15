@@ -2,7 +2,9 @@ package setup
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -111,6 +113,12 @@ type Server struct {
 	 * when somebody closes the window would make the close hang.
 	 */
 	ready readiness
+
+	// The run under way, which Pause stops (prepare.go); whether the last
+	// one was paused; and what the first run is preparing by itself.
+	stop   context.CancelFunc
+	paused bool
+	plan   []string
 }
 
 func New(envPath string) (*Server, error) {
@@ -495,6 +503,12 @@ func (s *Server) Serve(onReady func()) {
 		s.writeJSON(w, map[string]any{"ok": true})
 	})
 
+	// The first run's front (prepare.go): preparing in the background, a
+	// pause, and the profiles of step 1.
+	mux.HandleFunc("/prepare", s.handlePrepare)
+	mux.HandleFunc("/pause", s.handlePause)
+	mux.HandleFunc("/profiles", s.handleProfiles)
+
 	mux.HandleFunc("/done", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		s.finished = true
@@ -670,7 +684,10 @@ func (s *Server) state() map[string]any {
 		// model are not missing from somebody using a paid service, they are
 		// irrelevant to them. See preflight.BlockingFor.
 		"blocking": preflight.BlockingCountFor(results, paidBrain),
-		"busy":     busy,
+
+		// The first run's preparing card. See prepare.go.
+		"prepare": s.prepareState(results, paidBrain),
+		"busy":    busy,
 
 		// Which piece, of how many, and how far into it. See the fields.
 		"step_now":   stepNow,
@@ -770,6 +787,8 @@ func (s *Server) install(name string) {
 	s.stepNow, s.stepTotal = 1, 1
 	s.mu.Unlock()
 
+	ctx := s.newRun()
+
 	defer func() {
 		s.mu.Lock()
 		s.busy = false
@@ -818,7 +837,7 @@ func (s *Server) install(name string) {
 
 		// Through runOne like everything else, so closing setup half way can
 		// still take it back off again.
-		if !s.runOne("Ollama", w) {
+		if !s.runOne(ctx, "Ollama", w) {
 			fmt.Fprintln(w, "\nOllama could not be installed, so the model was not fetched.")
 
 			return
@@ -830,7 +849,7 @@ func (s *Server) install(name string) {
 		s.mu.Unlock()
 	}
 
-	s.runOne(name, w)
+	s.runOne(ctx, name, w)
 }
 
 // saveAPIKey writes the key into the brain's settings file. It is never logged or echoed back: the
@@ -1430,6 +1449,8 @@ func (s *Server) applyAll(steps []string) {
 	s.applyFailed = false
 	s.mu.Unlock()
 
+	ctx := s.newRun()
+
 	defer func() {
 		s.mu.Lock()
 		s.busy = false
@@ -1439,6 +1460,13 @@ func (s *Server) applyAll(steps []string) {
 	w := &syncWriter{s: s}
 
 	for i, name := range steps {
+		// Paused: not a failure, and nothing after it is started.
+		if ctx.Err() != nil {
+			fmt.Fprint(w, "\nPaused.\n")
+
+			return
+		}
+
 		s.mu.Lock()
 		s.stepNow, s.stepTotal, s.stepName = i+1, len(steps), readableStep(name)
 		s.stepTarget = name
@@ -1446,7 +1474,13 @@ func (s *Server) applyAll(steps []string) {
 
 		fmt.Fprintf(w, "\n[%d of %d] %s\n", i+1, len(steps), readableStep(name))
 
-		if !s.runOne(name, w) {
+		if !s.runOne(ctx, name, w) {
+			if ctx.Err() != nil {
+				fmt.Fprint(w, "\nPaused.\n")
+
+				return
+			}
+
 			fmt.Fprintf(w, "\nStopped at step %d of %d. Nothing after this was attempted.\n",
 				i+1, len(steps))
 
@@ -1495,7 +1529,7 @@ func menuPath() string {
 // menuStep is the plan entry that puts PN Scripts Assistant in the applications menu.
 const menuStep = "menu:"
 
-func (s *Server) runOne(name string, w io.Writer) bool {
+func (s *Server) runOne(ctx context.Context, name string, w io.Writer) bool {
 	if name == menuStep {
 		entry, err := desktop.Install(config.Product)
 		if err != nil {
@@ -1525,8 +1559,8 @@ func (s *Server) runOne(name string, w io.Writer) bool {
 		// record it as this run's to delete.
 		wasHere := modelPresent(model)
 
-		if err := preflight.Install(req, w); err != nil {
-			fmt.Fprintf(w, "\nFailed: %v\n", err)
+		if err := preflight.InstallContext(ctx, req, w); err != nil {
+			say(w, err)
 
 			return false
 		}
@@ -1553,8 +1587,8 @@ func (s *Server) runOne(name string, w io.Writer) bool {
 		// leave somebody worse off than never having run setup.
 		wasMissing := r.State != preflight.OK
 
-		if err := preflight.Install(r.Requirement, w); err != nil {
-			fmt.Fprintf(w, "\nFailed: %v\n", err)
+		if err := preflight.InstallContext(ctx, r.Requirement, w); err != nil {
+			say(w, err)
 
 			return false
 		}
@@ -1601,4 +1635,23 @@ func modelsHere() map[string]bool {
 	}
 
 	return out
+}
+
+// say ends a step that did not finish: paused, or what went wrong.
+func say(w io.Writer, err error) {
+	if errors.Is(err, preflight.ErrPaused) {
+		fmt.Fprint(w, "\nPaused.\n")
+
+		return
+	}
+
+	fmt.Fprintf(w, "\nFailed: %v\n", err)
+}
+
+// paidBrain is whether something is set up that answers without a model
+// here, as the state reads it.
+func (s *Server) paidBrain() bool {
+	cfg, err := config.LoadFrom(s.envPath)
+
+	return err == nil && cfg.HasPaidProvider()
 }

@@ -91,6 +91,9 @@ var readable = map[string]bool{
 	"/ready":       true,
 	"/voices":      true,
 	"/suggestions": true,
+
+	// The first run's profiles; a choice is posted (prepare.go).
+	"/profiles": true,
 }
 
 // askedByThisMachine says whether the Host header names this computer.

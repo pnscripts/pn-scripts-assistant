@@ -1,6 +1,8 @@
 package preflight
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -92,6 +94,25 @@ func fileGlobExists(pattern string) bool {
 // no terminal to type a password into — a graphical prompt is the only way this
 // can work from inside the app rather than from a shell.
 func Install(r Requirement, w io.Writer) error {
+	return InstallContext(context.Background(), r, w)
+}
+
+// ErrPaused is what a stopped install ends with: not a failure, and nothing
+// to report as one.
+var ErrPaused = errors.New("paused")
+
+/*
+ * InstallContext is Install that stops when ctx is cancelled (the first
+ * run's Pause, 73CM FirstRun). A command is stopped at once: ollama keeps the
+ * parts it fetched, so pulling again goes on from there. A download done in
+ * Go is not interrupted half way (its part file would be lost, not kept), so
+ * a pause lets it finish and starts nothing after it.
+ */
+func InstallContext(ctx context.Context, r Requirement, w io.Writer) error {
+	if ctx.Err() != nil {
+		return ErrPaused
+	}
+
 	// The things that are a download and an unpacking rather than a command.
 	if r.InstallFunc != nil {
 		return r.InstallFunc(w)
@@ -113,11 +134,19 @@ func Install(r Requirement, w io.Writer) error {
 
 	fmt.Fprintf(w, "$ %v\n", argv)
 
-	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Stdout = w
 	cmd.Stderr = w
 
-	return cmd.Run()
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return ErrPaused
+		}
+
+		return err
+	}
+
+	return nil
 }
 
 /*

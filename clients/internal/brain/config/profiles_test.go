@@ -98,3 +98,50 @@ func TestOlderSettingsAreReadAsTheProfilesTheyMeant(t *testing.T) {
 		}
 	}
 }
+
+/*
+ * The first run's steps 2 and 3 after setup (73CM, FirstRun): the setup
+ * window asks step 1, and the program's guide goes on at the step written
+ * here until it is finished. Kept across a save, cleared by writing 0.
+ */
+func TestTheGuideGoesOnWhereSetupLeftIt(t *testing.T) {
+	root := t.TempDir()
+
+	cfg := Default()
+
+	if cfg.FirstRunFrom != 0 {
+		t.Fatalf("a fresh brain goes on with its guide at step %d", cfg.FirstRunFrom)
+	}
+
+	cfg.FirstRunFrom = 2
+
+	if err := cfg.Save(root); err != nil {
+		t.Fatal(err)
+	}
+
+	back, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if back.FirstRunFrom != 2 {
+		t.Fatalf("came back at step %d", back.FirstRunFrom)
+	}
+
+	back.FirstRunFrom = 0
+
+	if err := back.Save(root); err != nil {
+		t.Fatal(err)
+	}
+
+	if again, _ := Load(root); again.FirstRunFrom != 0 {
+		t.Fatalf("a finished guide came back at step %d", again.FirstRunFrom)
+	}
+
+	// Only the guide's later steps: anything else is read as nothing.
+	for _, v := range []string{"1", "4", "x", "-2"} {
+		if got := firstRunStep(v); got != 0 {
+			t.Errorf("%q was read as step %d", v, got)
+		}
+	}
+}

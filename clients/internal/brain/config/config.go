@@ -177,6 +177,14 @@ type Config struct {
 	ProfilesChosen bool
 
 	/*
+	 * FirstRunFrom is the step of the program's first-run guide (2, a
+	 * first task, or 3, a phone) that the setup window left it at: setup
+	 * asks step 1 itself, while the assistant is being prepared (73CM,
+	 * FirstRun). 0 once the guide is finished or was never started there.
+	 */
+	FirstRunFrom int
+
+	/*
 	 * ProfileToHosted is whether what you have written about yourself may go
 	 * to a paid service.
 	 *
@@ -1110,6 +1118,8 @@ func LoadFrom(path string) (Config, error) {
 		cfg.ProfilesChosen = len(cfg.Profiles) > 0
 	}
 
+	cfg.FirstRunFrom = firstRunStep(get("BRAIN_FIRST_RUN_FROM"))
+
 	if v := get("BRAIN_PROFILES_CHOSEN"); v != "" {
 		cfg.ProfilesChosen = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
 	}
@@ -1384,6 +1394,8 @@ func (c Config) Save(root string) error {
 	b.WriteString("# What it is used for, several at once (see the Profiles page); all = everything.\n")
 	b.WriteString("BRAIN_PROFILES=" + strings.Join(c.Profiles, ",") + "\n")
 	b.WriteString("BRAIN_PROFILES_CHOSEN=" + boolText(c.ProfilesChosen) + "\n")
+	b.WriteString("# The step of the first-run guide setup left it at (2 or 3); 0 when finished.\n")
+	b.WriteString("BRAIN_FIRST_RUN_FROM=" + intText(c.FirstRunFrom) + "\n")
 	b.WriteString("OLLAMA_FAST_MODEL=" + c.FastModel + "\n\n")
 
 	b.WriteString("MAIL_HOST=" + c.MailHost + "\n")
@@ -2194,4 +2206,16 @@ func MemoryModelNamed(root string) (string, error) {
 	}
 
 	return Default().EmbedModel, nil
+}
+
+// firstRunStep reads BRAIN_FIRST_RUN_FROM: the guide's later steps only.
+func firstRunStep(v string) int {
+	switch strings.TrimSpace(v) {
+	case "2":
+		return 2
+	case "3":
+		return 3
+	}
+
+	return 0
 }
