@@ -3,49 +3,15 @@ package setup
 import (
 	"fmt"
 	"net/http"
-	"os"
 	"pn-scripts-assistant/internal/fonts"
+	"pn-scripts-assistant/internal/syslang"
 	"strings"
 )
 
-/*
- * systemLanguage is the desktop's language, as the locale variables say it,
- * in their order of precedence: LANGUAGE (a list), LC_ALL, LC_MESSAGES, LANG.
- * Only Bulgarian and English exist; anything else is English.
- */
-func systemLanguage() string {
-	if lc := os.Getenv("LC_ALL"); lc != "" {
-		return languageOf(lc)
-	}
-
-	if list := os.Getenv("LANGUAGE"); list != "" {
-		for _, one := range strings.Split(list, ":") {
-			if languageOf(one) == "bg" {
-				return "bg"
-			}
-
-			if one != "" {
-				return "en"
-			}
-		}
-	}
-
-	for _, name := range []string{"LC_MESSAGES", "LANG"} {
-		if v := os.Getenv(name); v != "" {
-			return languageOf(v)
-		}
-	}
-
-	return "en"
-}
-
-func languageOf(locale string) string {
-	if strings.HasPrefix(strings.ToLower(locale), "bg") {
-		return "bg"
-	}
-
-	return "en"
-}
+// systemLanguage is the desktop's language, "bg" or "en" (package syslang:
+// the locale variables in gettext's order on Linux, the display language on
+// Windows, the preferred languages on macOS).
+func systemLanguage() string { return syslang.Language() }
 
 // handlePage serves the page in the system's language, with the Bulgarian
 // words beside it; a choice made with the switch on the page wins.

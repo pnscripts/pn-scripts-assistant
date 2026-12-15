@@ -2258,7 +2258,7 @@ async function openWhereWeLeftOff(canSpeak) {
     let greeting;
 
     try {
-        greeting = await api.get('/api/greeting');
+        greeting = await api.get('/api/greeting?lang=' + encodeURIComponent(window.pnLang ? window.pnLang() : ''));
     } catch {
         return;
     }

@@ -2,6 +2,7 @@ package brain
 
 import (
 	"fmt"
+	"pn-scripts-assistant/internal/syslang"
 	"strings"
 	"time"
 )
@@ -17,8 +18,13 @@ import (
  */
 
 // inBulgarian is whether the owner chose Bulgarian for the assistant.
+// With none chosen, the desktop's language decides, as it does for setup.
 func (b *Brain) inBulgarian() bool {
-	return strings.EqualFold(strings.TrimSpace(b.Cfg.Language), "bg")
+	if lang := strings.TrimSpace(b.Cfg.Language); lang != "" {
+		return strings.EqualFold(lang, "bg") || strings.HasPrefix(strings.ToLower(lang), "bg-") || strings.HasPrefix(strings.ToLower(lang), "bg_")
+	}
+
+	return syslang.Language() == "bg"
 }
 
 func greetingsInBulgarian(hour int) []string {
@@ -35,10 +41,10 @@ func greetingsInBulgarian(hour int) []string {
 }
 
 // topicLine is lastTopicLine in the owner's language.
-func (b *Brain) topicLine(last *LastTalk, carryOn bool) string {
+func (b *Brain) topicLine(last *LastTalk, carryOn bool, bg bool) string {
 	line := lastTopicLine(last, carryOn)
 
-	if line == "" || !b.inBulgarian() {
+	if line == "" || !bg {
 		return line
 	}
 

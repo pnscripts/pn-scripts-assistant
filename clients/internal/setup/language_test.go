@@ -27,6 +27,9 @@ func TestThePageSpeaksTheSystemLanguage(t *testing.T) {
 		{map[string]string{"LANGUAGE": "", "LC_ALL": "", "LC_MESSAGES": "", "LANG": "en_US.UTF-8"}, "en"},
 		{map[string]string{"LANGUAGE": "", "LC_ALL": "C", "LC_MESSAGES": "", "LANG": "bg_BG.UTF-8"}, "en"},
 		{map[string]string{"LANGUAGE": "", "LC_ALL": "", "LC_MESSAGES": "", "LANG": "de_DE.UTF-8"}, "en"},
+		// gettext's order (review 15.12.2026): LANGUAGE before LC_ALL, unless the locale is C.
+		{map[string]string{"LANGUAGE": "bg", "LC_ALL": "en_US.UTF-8", "LC_MESSAGES": "", "LANG": ""}, "bg"},
+		{map[string]string{"LANGUAGE": "bg", "LC_ALL": "C", "LC_MESSAGES": "", "LANG": ""}, "en"},
 	} {
 		for k, v := range c.env {
 			t.Setenv(k, v)

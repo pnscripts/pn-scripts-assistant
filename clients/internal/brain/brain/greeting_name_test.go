@@ -20,7 +20,7 @@ func TestTheGreetingIsNeverPunctuatedInTheMiddle(t *testing.T) {
 	b := testBrain(t)
 
 	for i := 0; i < 200; i++ {
-		line := b.timeOfDay()
+		line := b.timeOfDay(b.inBulgarian())
 
 		for _, wrong := range []string{"?,", "!,", ".,"} {
 			if strings.Contains(line, wrong) {

@@ -112,6 +112,25 @@ func introduced(root string) map[string]bool {
  * somebody who came to talk about their work.
  */
 func introductionLine(root string, loaded []string) string {
+	return introductionLineIn(root, loaded, false)
+}
+
+// introductionLineIn is introductionLine in Bulgarian or in English.
+func introductionLineIn(root string, loaded []string, bg bool) string {
+	if bg {
+		if !EverIntroduced(root) {
+			return "Още не сме се запознали както трябва: попитайте ме какво мога и ще ви кажа " +
+				"какво да кажете за всяко нещо."
+		}
+
+		if fresh := NewAbilities(root, loaded); len(fresh) > 0 {
+			return "Мога нещо, което миналия път не можех. Попитайте ме какво мога или " +
+				"просто кажете " + firstExampleBG(fresh) + "."
+		}
+
+		return ""
+	}
+
 	if !EverIntroduced(root) {
 		return "We have not met properly: ask me what I can do, and I will tell you " +
 			"what to say for each of it."
@@ -152,6 +171,27 @@ func firstExample(fresh []string) string {
 	}
 
 	return `"what can you do"`
+}
+
+// firstExampleBG is firstExample in Bulgarian.
+func firstExampleBG(fresh []string) string {
+	examples := map[string]string{
+		"change_a_setting":          "„отговаряй на глас“",
+		"what_can_you_do":           "„какво можеш“",
+		"places_it_learns_from":     "„научи всичко“",
+		"what_am_i_hearing":         "„защо не ме чу“",
+		"how_fast_can_you_answer":   "„защо отговаряш толкова бавно“",
+		"stop_hearing_this_machine": "„спри да чуваш този компютър“",
+		"put_it_back":               "„върни този файл“",
+	}
+
+	for _, name := range fresh {
+		if say, known := examples[name]; known {
+			return say
+		}
+	}
+
+	return "„какво можеш“"
 }
 
 // SpokenIntroduction trims the line for saying out loud, where a list is worse

@@ -36,15 +36,15 @@ func TestThePlainGreetingIsInBulgarianOnABulgarianInstall(t *testing.T) {
 	b.Cfg.Language = "bg"
 
 	for i := 0; i < 8; i++ {
-		bulgarianOnly(t, "the time of day", b.timeOfDay())
+		bulgarianOnly(t, "the time of day", b.timeOfDay(b.inBulgarian()))
 	}
 
-	bulgarianOnly(t, "what it knows", b.knowledgeLine())
+	bulgarianOnly(t, "what it knows", b.knowledgeLine(b.inBulgarian()))
 
 	b.NoteCutShort(1)
-	bulgarianOnly(t, "one question cut short", b.cutShortLine())
+	bulgarianOnly(t, "one question cut short", b.cutShortLine(b.inBulgarian()))
 	b.NoteCutShort(3)
-	bulgarianOnly(t, "questions cut short", b.cutShortLine())
+	bulgarianOnly(t, "questions cut short", b.cutShortLine(b.inBulgarian()))
 
 	for _, level := range []string{"warn", "critical"} {
 		bulgarianOnly(t, "the drive at "+level, storageWords(level, true))
@@ -52,8 +52,8 @@ func TestThePlainGreetingIsInBulgarianOnABulgarianInstall(t *testing.T) {
 
 	for _, ago := range []time.Duration{5 * time.Minute, 90 * time.Minute, 5 * time.Hour, 30 * time.Hour, 72 * time.Hour} {
 		last := &LastTalk{Topic: "фактурите за декември", When: time.Now().Add(-ago)}
-		bulgarianOnly(t, "carrying on", b.topicLine(last, true))
-		bulgarianOnly(t, "a new conversation", b.topicLine(last, false))
+		bulgarianOnly(t, "carrying on", b.topicLine(last, true, b.inBulgarian()))
+		bulgarianOnly(t, "a new conversation", b.topicLine(last, false, b.inBulgarian()))
 	}
 
 	for _, n := range [][2]int{{1, 0}, {4, 0}, {1, 1}, {3, 2}} {
@@ -63,7 +63,7 @@ func TestThePlainGreetingIsInBulgarianOnABulgarianInstall(t *testing.T) {
 	// And English stays English.
 	b.Cfg.Language = "en"
 
-	if got := b.knowledgeLine(); !strings.Contains(got, "I do not know anything") {
+	if got := b.knowledgeLine(b.inBulgarian()); !strings.Contains(got, "I do not know anything") {
 		t.Errorf("the English line changed: %q", got)
 	}
 
