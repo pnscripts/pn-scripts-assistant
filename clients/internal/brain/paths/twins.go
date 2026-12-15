@@ -52,8 +52,9 @@ func Twins(brain, copy, path string, drives bool) []string {
  * apart stays so. A copy that cannot be read (half written by a backup
  * job, review 11.3) is not one, and is read again when its files change.
  */
-func grownApart(copy, brain string) bool {
-	state := fileState(copy) + "|" + fileState(copy+"-wal")
+func grownApart(copy, brain string, generation int64) bool {
+	// Against which brain, as far as it was written (review 12.2).
+	state := fmt.Sprintf("%s|%s|%s|%d", fileState(copy), fileState(copy+"-wal"), brain, generation)
 
 	apartMu.Lock()
 	seen, ok := apartSeen[copy]
@@ -229,7 +230,7 @@ func twinsOf(brain, copy, path string, drives bool) []twin {
 			continue
 		}
 
-		if id.Generation > ownID.Generation || grownApart(db, filepath.Join(path, "brain.sqlite")) {
+		if id.Generation > ownID.Generation || grownApart(db, filepath.Join(path, "brain.sqlite"), ownID.Generation) {
 			out = append(out, twin{path: at, generation: id.Generation})
 		}
 	}

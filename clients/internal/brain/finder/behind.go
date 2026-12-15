@@ -19,8 +19,14 @@ import (
  *     another text (its stored length) the brain did not rewrite since
  *     (RewritePaths sets updated_at);
  *   - changed later on the copy than in the brain (updated_at).
- * One the brain has let go of since (a lesson tidied, a message
- * forgotten, a fact deleted) is not: its number is within the brain's.
+ *   - one the brain does not have, made after the newest row the copy
+ *     and the brain still share in its table (written on the copy under a
+ *     number the brain gave out and forgot since).
+ * One the brain has let go of since (a lesson tidied, a fact deleted) is
+ * not: its number is within the brain's, made before what they share.
+ * The newest things forgotten in the brain after a backup was taken (the
+ * last exchange) cannot be told from things said on the copy under the
+ * same numbers: the copy is asked about once, never hidden.
  * Read without the key.
  */
 func Behind(copy, brain string) (bool, error) {
@@ -35,18 +41,33 @@ func Behind(copy, brain string) (bool, error) {
 	}
 
 	for table, rows := range theirs.rows {
+		/*
+		 * The newest the copy and the brain still share in this table:
+		 * the copy was taken after it. A row the brain does not have,
+		 * made after that, was written on the copy, even under a number
+		 * the brain gave out and forgot since (review 12.1).
+		 */
+		shared := ""
+
+		for id, row := range rows {
+			if mine, ok := ours.rows[table][id]; ok && mine.made == row.made && row.made > shared {
+				shared = row.made
+			}
+		}
+
 		for id, row := range rows {
 			mine, ok := ours.rows[table][id]
 
 			switch {
-			case !ok && id > ours.given[table]:
+			case !ok && (id > ours.given[table] || row.made > shared):
 				return false, nil
 			case !ok:
 				// Let go of in the brain since.
 			case mine.made != row.made:
 				return false, nil
-			case mine.size != row.size && mine.changed <= row.changed:
-				// Another text, not rewritten in the brain since.
+			case mine.sealed == row.sealed && mine.size != row.size && mine.changed <= row.changed:
+				// Another text, not rewritten in the brain since; a text
+				// sealed since is as long as sealing makes it (12.3).
 				return false, nil
 			case row.changed > mine.changed:
 				return false, nil
@@ -60,6 +81,7 @@ func Behind(copy, brain string) (bool, error) {
 type row struct {
 	made, changed string
 	size          int64
+	sealed        bool
 }
 
 type rowSet struct {
@@ -68,9 +90,10 @@ type rowSet struct {
 }
 
 var behindTables = map[string]string{
-	"knowledge_facts": `SELECT id, created_at, COALESCE(updated_at, ''), length(content) FROM knowledge_facts`,
-	"lessons":         `SELECT id, created_at, COALESCE(updated_at, ''), length(content) FROM lessons`,
-	"messages":        `SELECT id, created_at, '', length(content) FROM messages`,
+	"conversations":   `SELECT id, created_at, COALESCE(updated_at, ''), 0, 0 FROM conversations`,
+	"knowledge_facts": `SELECT id, created_at, COALESCE(updated_at, ''), length(content), substr(content, 1, 10) = 'pnsealed1:' FROM knowledge_facts`,
+	"lessons":         `SELECT id, created_at, COALESCE(updated_at, ''), length(content), substr(content, 1, 10) = 'pnsealed1:' FROM lessons`,
+	"messages":        `SELECT id, created_at, '', length(content), substr(content, 1, 10) = 'pnsealed1:' FROM messages`,
 }
 
 func rowsOf(db string) (rowSet, error) {
@@ -122,13 +145,14 @@ func addRows(db *sql.DB, q string, into map[int64]row) error {
 			id            int64
 			made, changed sql.NullString
 			size          sql.NullInt64
+			sealed        sql.NullBool
 		)
 
-		if err := rows.Scan(&id, &made, &changed, &size); err != nil {
+		if err := rows.Scan(&id, &made, &changed, &size, &sealed); err != nil {
 			return err
 		}
 
-		into[id] = row{made: made.String, changed: changed.String, size: size.Int64}
+		into[id] = row{made: made.String, changed: changed.String, size: size.Int64, sealed: sealed.Bool}
 	}
 
 	return rows.Err()

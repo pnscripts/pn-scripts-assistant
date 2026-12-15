@@ -514,3 +514,24 @@ func TestACopyIsReadOnceForEachStateAndAnUnreadableOneIsNoTwin(t *testing.T) {
 		t.Errorf("read %d times for two states of the copy", reads)
 	}
 }
+
+// Review 12.2: what was read against one brain is not taken for another,
+// nor for the same brain written on since.
+func TestWhatACopyWasReadAgainstIsPartOfIt(t *testing.T) {
+	reads := 0
+	was := behind
+	behind = func(copy, brain string) (bool, error) { reads++; return true, nil }
+	t.Cleanup(func() { behind = was })
+
+	db := filepath.Join(t.TempDir(), "brain.sqlite")
+	os.WriteFile(db, []byte("x"), 0o600)
+
+	grownApart(db, "/a/brain.sqlite", 2)
+	grownApart(db, "/a/brain.sqlite", 2)
+	grownApart(db, "/b/brain.sqlite", 2)
+	grownApart(db, "/a/brain.sqlite", 3)
+
+	if reads != 3 {
+		t.Errorf("read %d times for three brains or states", reads)
+	}
+}

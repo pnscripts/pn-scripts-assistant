@@ -101,16 +101,16 @@ func TestABackupStaysBehindWhenTheBrainLetsGoOfThings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The newest thing deleted (its number not given out again), another
+	// An older thing deleted (its number not given out again), another
 	// retired, and the brain goes on.
-	if err := db.DeleteFact(3); err != nil {
+	if err := db.DeleteFact(1); err != nil {
 		t.Fatal(err)
 	}
 
 	soon := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
 	db.SQL().Exec(`UPDATE knowledge_facts SET retired_at = ?, updated_at = ? WHERE id = 2`, soon, soon)
 	// A text rewritten in the brain (RewritePaths): longer, changed later.
-	db.SQL().Exec(`UPDATE knowledge_facts SET content = content || ' rewritten', updated_at = ? WHERE id = 1`, soon)
+	db.SQL().Exec(`UPDATE knowledge_facts SET content = content || ' rewritten', updated_at = ? WHERE id = 3`, soon)
 	db.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
 	db.Close()
 	brainWith(t, dir, "said later")
@@ -121,11 +121,72 @@ func TestABackupStaysBehindWhenTheBrainLetsGoOfThings(t *testing.T) {
 
 	// Changed later on the copy: written elsewhere.
 	look, _ := store.Open(backup)
-	look.SQL().Exec(`UPDATE knowledge_facts SET updated_at = '2099-01-01T00:00:00Z' WHERE id = 1`)
+	look.SQL().Exec(`UPDATE knowledge_facts SET updated_at = '2099-01-01T00:00:00Z' WHERE id = 2`)
 	look.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
 	look.Close()
 
 	if behind, _ := finder.Behind(backup, brain); behind {
 		t.Error("a copy changed later than the brain is said to be behind")
+	}
+}
+
+/*
+ * Review 12.1: the brain forgets its newest things after a copy was taken
+ * (forget the last exchange); the copy, used on a laptop, gives out the
+ * same numbers to what is said there. Those are written elsewhere: made
+ * after anything the copy and the brain still share. A new conversation
+ * on the copy is the same. Review 12.3: sealing the brain makes every
+ * text another length without marking it changed; a backup from before
+ * is behind all the same.
+ */
+func TestNumbersTheBrainForgotAndACopyGaveOutAgainAreWrittenElsewhere(t *testing.T) {
+	dir := t.TempDir()
+	brain := brainWith(t, dir, "the sea", "the hills")
+
+	raw, _ := os.ReadFile(brain)
+	laptop := filepath.Join(t.TempDir(), "brain.sqlite")
+	os.WriteFile(laptop, raw, 0o600)
+
+	brainWith(t, dir, "said at home, then forgotten")
+
+	db, _ := store.Open(brain)
+	db.DeleteFact(3)
+	db.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	db.Close()
+
+	// A second later on the laptop: number 3 again.
+	time.Sleep(1100 * time.Millisecond)
+	brainWith(t, filepath.Dir(laptop), "said on the laptop")
+
+	if behind, err := finder.Behind(laptop, brain); err != nil || behind {
+		t.Errorf("a number forgotten at home and given out on the laptop: behind %v %v", behind, err)
+	}
+
+	// A conversation begun on a copy.
+	talk := filepath.Join(t.TempDir(), "brain.sqlite")
+	raw, _ = os.ReadFile(brain)
+	os.WriteFile(talk, raw, 0o600)
+
+	look, _ := store.Open(talk)
+	look.SQL().Exec(`INSERT INTO conversations (title, created_at, updated_at) VALUES ('on the laptop', '2099-01-01T00:00:00Z', '2099-01-01T00:00:00Z')`)
+	look.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	look.Close()
+
+	if behind, _ := finder.Behind(talk, brain); behind {
+		t.Error("a conversation begun on a copy is said to be behind")
+	}
+
+	// Sealed at home after the backup was taken: every text longer.
+	backup := filepath.Join(t.TempDir(), "brain.sqlite")
+	raw, _ = os.ReadFile(brain)
+	os.WriteFile(backup, raw, 0o600)
+
+	db, _ = store.Open(brain)
+	db.SQL().Exec(`UPDATE knowledge_facts SET content = 'pnsealed1:' || hex(content) || 'xxxxxxxxxxxxxxxx'`)
+	db.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	db.Close()
+
+	if behind, err := finder.Behind(backup, brain); err != nil || !behind {
+		t.Errorf("a backup from before the brain was sealed: behind %v %v", behind, err)
 	}
 }
