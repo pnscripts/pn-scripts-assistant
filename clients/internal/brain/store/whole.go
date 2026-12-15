@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 )
@@ -74,19 +75,81 @@ func LooksWhole(path string) error {
 		return ErrNotWhole
 	}
 
+	return walLooksWhole(path + "-wal")
+}
+
+/*
+ * walLooksWhole: the write-ahead file beside it, when there is one, is
+ * whole frames after its header (review 21.1). The main file is copied
+ * before it (the names sort that way); opened while it is half copied,
+ * SQLite stops at the first torn frame, the newest changes are gone with
+ * no error, and the program's writes race the copier on the same file. An
+ * empty one (just made, or emptied by a checkpoint) is whole.
+ */
+func walLooksWhole(wal string) error {
+	f, err := os.Open(wal)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+
+	size := info.Size()
+	if size == 0 {
+		return nil
+	}
+
+	var h [32]byte
+	if _, err := io.ReadFull(f, h[:]); err != nil {
+		return ErrNotWhole
+	}
+
+	if magic := binary.BigEndian.Uint32(h[0:4]); magic != 0x377f0682 && magic != 0x377f0683 {
+		return ErrNotWhole
+	}
+
+	page := int64(binary.BigEndian.Uint32(h[8:12]))
+	if page < 512 || page > 65536 || page&(page-1) != 0 {
+		return ErrNotWhole
+	}
+
+	if (size-32)%(page+24) != 0 {
+		return ErrNotWhole
+	}
+
 	return nil
+}
+
+// sizeAndTime is what a file's being written changes, "" when it is not
+// there.
+func sizeAndTime(path string) string {
+	info, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+
+	return fmt.Sprintf("%d/%d", info.Size(), info.ModTime().UnixNano())
 }
 
 /*
  * Whole is LooksWhole and every page read (SQLite's quick check), in place
- * and without a change, and the file the same size and time after as
- * before: one still being written is not whole.
+ * and without a change, and the file and its write-ahead file the same
+ * size and time after as before: one still being written is not whole.
  */
 func Whole(path string) error {
-	before, err := os.Stat(path)
-	if err != nil {
+	if _, err := os.Stat(path); err != nil {
 		return err
 	}
+
+	before := sizeAndTime(path) + " " + sizeAndTime(path+"-wal")
 
 	if err := LooksWhole(path); err != nil {
 		return err
@@ -103,12 +166,8 @@ func Whole(path string) error {
 		return ErrNotWhole
 	}
 
-	after, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-
-	if after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
+	// Neither file changed meanwhile: one still being written is not whole.
+	if after := sizeAndTime(path) + " " + sizeAndTime(path+"-wal"); after != before {
 		return ErrNotWhole
 	}
 
