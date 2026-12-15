@@ -2100,7 +2100,11 @@ let step = 0;
  */
 let placed = false;
 
-function visibleSteps(state){ return STEPS.filter(s => s.shown(state)); }
+function visibleSteps(state){ return STEPS.filter(s => s.shown(state) || opened[s.id]); }
+
+// Steps a button opened although they were hidden: Ready's "Choose a folder"
+// opens Where it lives on a machine with one drive, where it is not shown.
+const opened = {};
 
 
 function placeAtFirstUnfinished(state){
@@ -2660,7 +2664,7 @@ function renderOverview(state){
 
   const rows = [];
 
-  rows.push(["Everything it learns", state.chosen_drive || "the default folder", true]);
+  rows.push(["Everything it learns", state.chosen_drive || (pnLanguage() === "bg" ? "папката по подразбиране" : "the default folder"), true]);
 
   /*
    * What is here, and what is not.
@@ -2753,7 +2757,8 @@ function renderReadyTicks(state){
 const TICK_FIX = {
   home: {step: "where", label: "Choose a folder"},
   think: {step: "brain", label: "Choose a model"},
-  remember: {step: "brain", label: "Choose a model"},
+  // Somewhere to remember is the embedding model, which What it needs installs.
+  remember: {step: "needs", label: "Install it"},
   hear: {step: "needs", label: "Install the voice", note: "No speech recogniser is installed yet."},
 };
 
@@ -2766,6 +2771,7 @@ function goTo(id, label){
   b.className = "ghost grp-act";
   b.textContent = label;
   b.onclick = () => {
+    opened[id] = true;
     const i = visibleSteps(lastState || {}).findIndex(s => s.id === id);
     if (i >= 0){ step = i; refresh(); window.scrollTo(0, 0); }
   };
@@ -2921,6 +2927,8 @@ function renderIdentity(state){
   name.id = "identity-name";
   name.value = identity.name || identity.default_name || "";
   name.placeholder = identity.default_name || "Assistant";
+  // The name it keeps when the box is left empty, as it is: not translated.
+  name.dataset.keep = "";
   name.oninput = () => { identityTouched = true; };
   name.onkeydown = e => { if (e.key === "Enter") saveIdentity(); };
   nameRow.appendChild(name);
@@ -3272,7 +3280,7 @@ setInterval(refresh, 2000);
     }
     if (n.nodeType !== 1) return;
     attrs.forEach(a => {
-      if (!n.hasAttribute(a)) return;
+      if (!n.hasAttribute(a) || n.hasAttribute("data-keep")) return;
       const key = "data-en-" + a;
       if (!n.hasAttribute(key)) n.setAttribute(key, n.getAttribute(a));
       const en = n.getAttribute(key);
