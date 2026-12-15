@@ -40,26 +40,39 @@ func Behind(copy, brain string) (bool, error) {
 		return false, err
 	}
 
-	for table, rows := range theirs.rows {
-		/*
-		 * The newest the copy and the brain still share in this table:
-		 * the copy was taken after it. A row the brain does not have,
-		 * made after that, was written on the copy, even under a number
-		 * the brain gave out and forgot since (review 12.1).
-		 */
-		shared := ""
+	/*
+	 * The newest the copy and the brain still share in each table: the
+	 * copy was taken after it. A row the brain does not have, made after
+	 * that, was written on the copy, even under a number the brain gave
+	 * out and forgot since (review 12.1). A table where the brain let go
+	 * of every row the copy holds takes what the other tables share
+	 * (review 13.1).
+	 */
+	shared, newest := map[string]string{}, ""
 
+	for table, rows := range theirs.rows {
 		for id, row := range rows {
-			if mine, ok := ours.rows[table][id]; ok && mine.made == row.made && row.made > shared {
-				shared = row.made
+			if mine, ok := ours.rows[table][id]; ok && mine.made == row.made && row.made > shared[table] {
+				shared[table] = row.made
 			}
+		}
+
+		if shared[table] > newest {
+			newest = shared[table]
+		}
+	}
+
+	for table, rows := range theirs.rows {
+		taken := shared[table]
+		if taken == "" {
+			taken = newest
 		}
 
 		for id, row := range rows {
 			mine, ok := ours.rows[table][id]
 
 			switch {
-			case !ok && (id > ours.given[table] || row.made > shared):
+			case !ok && (id > ours.given[table] || row.made > taken):
 				return false, nil
 			case !ok:
 				// Let go of in the brain since.

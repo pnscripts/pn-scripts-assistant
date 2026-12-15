@@ -190,3 +190,34 @@ func TestNumbersTheBrainForgotAndACopyGaveOutAgainAreWrittenElsewhere(t *testing
 		t.Errorf("a backup from before the brain was sealed: behind %v %v", behind, err)
 	}
 }
+
+// Review 13.1: the brain let go of every row a backup holds in one table
+// (all its lessons tidied, its facts deleted): what the other tables
+// still share says when the backup was taken.
+func TestABackupWhoseWholeTableTheBrainLetGoOfIsBehind(t *testing.T) {
+	dir := t.TempDir()
+	brain := brainWith(t, dir, "the sea", "the hills")
+
+	db, _ := store.Open(brain)
+	db.SQL().Exec(`INSERT INTO conversations (title, created_at, updated_at) VALUES ('kept', ?, ?)`,
+		time.Now().UTC().Format(time.RFC3339), time.Now().UTC().Format(time.RFC3339))
+	db.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	db.Close()
+
+	raw, _ := os.ReadFile(brain)
+	backup := filepath.Join(t.TempDir(), "brain.sqlite")
+	os.WriteFile(backup, raw, 0o600)
+
+	time.Sleep(1100 * time.Millisecond)
+
+	db, _ = store.Open(brain)
+	db.DeleteFact(1)
+	db.DeleteFact(2)
+	db.SQL().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	db.Close()
+	brainWith(t, dir, "said later")
+
+	if behind, err := finder.Behind(backup, brain); err != nil || !behind {
+		t.Errorf("a backup whose facts the brain all let go of: behind %v %v", behind, err)
+	}
+}

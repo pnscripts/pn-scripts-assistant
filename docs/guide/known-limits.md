@@ -750,7 +750,9 @@ against the code on 9 November 2026.
   the brain let go of since, a lesson tidied or a fact deleted, does not
   count; the newest things forgotten after a backup was taken, such as
   the last exchange, cannot be told from things said on the copy under
-  the same numbers, so that backup is asked about once), is asked about at start, and holds the brain back while the
+  the same numbers, so that backup is asked about once; and a copy
+  written on a computer whose clock is behind, under numbers the brain
+  forgot, can pass for a backup), is asked about at start, and holds the brain back while the
   assistant runs until you choose; the one chosen keeps its numbers, the other is given a copy
   number of its own when it is next opened. What was remembered for a
   folder is kept while its drive is out, and let go when the folder is
