@@ -8416,7 +8416,7 @@ html[data-theme], [data-theme] body { overflow: hidden; }
     [data-theme] .shell.menu-open .nav { align-items: stretch; }
     [data-theme] .shell.menu-open .nav > * { align-self: stretch; }
     [data-theme] .topbar .pill #conn-text { display: inline; }
-    [data-theme] .topbar .pill { border: 0; background: transparent; min-height: 24px; padding: 0 4px; }
+    [data-theme] .topbar .pill { border: 0; background: transparent; min-height: 24px; padding: 0 4px; clip-path: none; }
 }
 
 /* One account of the turn at work: the Steps card with Stop. The same
@@ -11285,7 +11285,7 @@ html[data-theme],
    44px without the pill growing (audit 15.12.2026). */
 @media (max-width: 600px) {
     [data-theme] .pill-why { position: relative; }
-    [data-theme] .pill-why::after { content: ""; position: absolute; inset: -11px -2px; }
+    [data-theme] .pill-why::after { content: ""; position: absolute; inset: -13px -2px; }
     /* The pill clips long words on a phone, and a clipped area takes no
        touch: while "Why?" shows, the text is hidden anyway (above). */
     [data-theme] .topbar .pill:has(.pill-why:not([hidden])) { overflow: visible; }
@@ -11298,3 +11298,8 @@ html[data-theme],
     [data-theme] .note .link-button::after { content: ""; position: absolute; inset: -12px -2px; }
 }
 [data-theme] .rt-pro-badge { font-size: 13px; }
+/* The recovery key's banner: its link and button are pressed with a finger
+   on a phone (audit 15.12.2026: 141x20 and 93x28 before). */
+@media (max-width: 600px) {
+    [data-theme] .recovery a, [data-theme] .recovery button { display: inline-flex; align-items: center; min-height: 44px; }
+}
