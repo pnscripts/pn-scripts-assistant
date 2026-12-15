@@ -46,7 +46,7 @@ func TestSetupOpenedAgainKeepsTheProfilesAndTheGuide(t *testing.T) {
 	}
 
 	// The page starts from what the server says is chosen.
-	if !strings.Contains(setupPage, "front.chosen = (front.catalogue.chosen || []).slice();") {
+	if !strings.Contains(setupPage, `front.chosen = (front.catalogue.chosen || []).filter(k => k !== "all");`) {
 		t.Fatal("the page does not start from the chosen profiles")
 	}
 }
@@ -168,5 +168,50 @@ func TestAPauseBeforeTheRunStartsIsKept(t *testing.T) {
 
 	if ctx := server.newRun(); ctx.Err() == nil {
 		t.Fatal("a run started after a pause was not stopped")
+	}
+}
+
+// Second review, C3: a brain set to every profile ("all") can be narrowed
+// from setup; the pick is kept, not swallowed by "all".
+func TestEveryProfileCanBeNarrowedFromSetup(t *testing.T) {
+	server, envPath := startServer(t)
+
+	data, _ := os.ReadFile(envPath)
+	os.WriteFile(envPath, append(data, []byte("BRAIN_PROFILES=all\nBRAIN_PROFILES_CHOSEN=yes\n")...), 0o600)
+
+	for _, body := range []string{`{"chosen":["all","office"]}`, `{"chosen":["office"]}`} {
+		if r := postJSON(t, server.URL()+"/profiles", body); r["ok"] != true {
+			t.Fatalf("%s was refused: %v", body, r)
+		}
+
+		if cfg, _ := config.LoadFrom(envPath); !reflect.DeepEqual(cfg.Profiles, []string{"office"}) {
+			t.Fatalf("%s kept %v", body, cfg.Profiles)
+		}
+	}
+
+	if !strings.Contains(setupPage, `front.chosen = (front.catalogue.chosen || []).filter(k => k !== "all");`) {
+		t.Fatal("the page starts with \"all\" ticked where no card can untick it")
+	}
+}
+
+// Second review, N8: a start refused because something is running does not
+// take the pause away.
+func TestARefusedStartKeepsThePause(t *testing.T) {
+	server, _ := startServer(t)
+
+	server.mu.Lock()
+	server.busy, server.paused = true, true
+	server.mu.Unlock()
+
+	for _, path := range []string{"/install?name=nothing", "/apply", "/choose-model"} {
+		postJSON(t, server.URL()+path, `{"steps":[]}`)
+	}
+
+	server.mu.Lock()
+	paused := server.paused
+	server.mu.Unlock()
+
+	if !paused {
+		t.Fatal("a refused start took the pause away")
 	}
 }

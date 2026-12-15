@@ -142,7 +142,7 @@ func (s *Server) startPrepare() (plan, asks []string, started bool) {
 
 // rootNow is whether the piece being installed runs as the administrator:
 // once the password was given it cannot be stopped (review L1).
-func (s *Server) rootNow() bool {
+func (s *Server) rootNow(results []preflight.Result) bool {
 	s.mu.Lock()
 	target, busy := s.stepTarget, s.busy
 	s.mu.Unlock()
@@ -151,7 +151,7 @@ func (s *Server) rootNow() bool {
 		return false
 	}
 
-	for _, r := range preflight.Check() {
+	for _, r := range results {
 		if r.Requirement.Name == target {
 			return r.Requirement.NeedsRoot
 		}
@@ -197,7 +197,7 @@ func (s *Server) handlePause(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.rootNow() {
+	if s.rootNow(preflight.Check()) {
 		s.writeJSON(w, map[string]any{"paused": false,
 			"cannot": "This part is being installed as the administrator and cannot be stopped half way. Pause when it is done."})
 
@@ -219,7 +219,7 @@ func (s *Server) handlePause(w http.ResponseWriter, r *http.Request) {
 // what waits for the password.
 func (s *Server) prepareState(results []preflight.Result, paid bool) map[string]any {
 	_, asks := preparePlan(results, paid)
-	pausable := !s.rootNow()
+	pausable := !s.rootNow(results)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -327,8 +327,21 @@ func (s *Server) saveProfiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// "all" beside a pick is the pick: a brain set to every profile is
+	// narrowed from here (second review, C3).
+	picked := []string{}
+	for _, k := range body.Chosen {
+		if k != profiles.All {
+			picked = append(picked, k)
+		}
+	}
+
+	if len(picked) == 0 {
+		picked = body.Chosen
+	}
+
 	settings := [][2]string{
-		{"BRAIN_PROFILES", strings.Join(profiles.Normalise(body.Chosen), ",")},
+		{"BRAIN_PROFILES", strings.Join(profiles.Normalise(picked), ",")},
 		{"BRAIN_PROFILES_CHOSEN", "yes"},
 	}
 

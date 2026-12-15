@@ -3482,7 +3482,9 @@ async function loadProfiles(){
   try {
     front.catalogue = await get("/profiles");
     // Setup opened again starts from what is chosen (review C1).
-    front.chosen = (front.catalogue.chosen || []).slice();
+    // "all" has no card to untick: the cards start empty and nothing
+    // ticked keeps it (second review, C3).
+    front.chosen = (front.catalogue.chosen || []).filter(k => k !== "all");
   } catch (e) {
     front.catalogue = null;
   }

@@ -158,7 +158,6 @@ func (s *Server) Serve(onReady func()) {
 
 	mux.HandleFunc("/install", func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("name")
-		s.goOn()
 		go s.install(name)
 		s.writeJSON(w, map[string]any{"started": true})
 	})
@@ -200,7 +199,6 @@ func (s *Server) Serve(onReady func()) {
 
 		json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body)
 
-		s.goOn()
 		go s.install(modelRequest(body.Model))
 		s.writeJSON(w, map[string]any{"started": true})
 	})
@@ -236,7 +234,6 @@ func (s *Server) Serve(onReady func()) {
 			return
 		}
 
-		s.goOn()
 		go s.applyAll(body.Steps)
 		s.writeJSON(w, map[string]any{"started": true})
 	})
@@ -788,6 +785,10 @@ func (s *Server) install(name string) {
 
 	s.busy = true
 	s.log.Reset()
+
+	// Started on purpose: a pause before it is over. Here, after the busy
+	// check, so a start refused while something runs keeps the pause.
+	s.paused = false
 
 	/*
 	 * Which piece, so the page can put the progress inside its card.
@@ -1468,6 +1469,9 @@ func (s *Server) applyAll(steps []string) {
 	s.busy = true
 	s.log.Reset()
 	s.applyFailed = false
+
+	// Started on purpose, after the busy check (see install).
+	s.paused = false
 	s.mu.Unlock()
 
 	ctx := s.newRun()
