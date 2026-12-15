@@ -20,13 +20,13 @@ import (
 	"html"
 	"net"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/finder"
+	"pn-scripts-assistant/internal/syslang"
 )
 
 type Server struct {
@@ -148,16 +148,14 @@ func NewAsk(brains []finder.Brain, why string) (*Server, error) {
 	return &Server{listener: l, brains: brains, why: why, bg: Bulgarian(), token: newToken()}, nil
 }
 
-// Bulgarian reports whether the session's language is Bulgarian.
-func Bulgarian() bool {
-	for _, l := range []string{os.Getenv("LC_ALL"), os.Getenv("LC_MESSAGES"), os.Getenv("LANG")} {
-		if l != "" {
-			return strings.HasPrefix(strings.ToLower(l), "bg")
-		}
-	}
-
-	return false
-}
+/*
+ * Bulgarian reports whether the desktop's language is Bulgarian: the
+ * locale variables on Linux, the display language on Windows, the
+ * preferred languages on macOS (syslang, as setup reads it). The locale
+ * variables alone left these windows in English on a Bulgarian Windows or
+ * macOS (UI review N1).
+ */
+func Bulgarian() bool { return syslang.Language() == "bg" }
 
 // URL is the window's address: its secret place.
 func (s *Server) URL() string { return s.origin() + s.at() }
@@ -312,6 +310,14 @@ func (s *Server) askBody() string {
 	b.WriteString("<h1>" + s.say("Which brain is yours?", "Кой мозък е вашият?") + "</h1>\n")
 	b.WriteString("<p>" + s.say("PN Scripts Assistant found more than one place that could hold what it knows, or one it opens only when you say so. Nothing has been opened, changed or made.",
 		"PN Scripts Assistant намери повече от едно място, в което може да е това, което знае, или място, което отваря само ако кажете. Нищо не е отворено, променено или създадено.") + "</p>\n")
+	// Review 19.3: never waited for in silence while the same brain is
+	// elsewhere.
+	driveAway := s.why == finder.WhyDriveAwayCopyElsewhere
+	if driveAway {
+		b.WriteString("<p><strong>" + s.say("The drive it was on is not plugged in, or another drive is in its place, and the same brain is here too. Choose one of them, or close this window, plug the drive in and start again.",
+			"Дискът, на който беше, не е включен, или на негово място има друг диск, а същият мозък е и тук. Изберете един от тях или затворете прозореца, включете диска и стартирайте отново.") + "</strong></p>\n")
+	}
+
 	b.WriteString("<ul class=\"brains\">\n")
 
 	for i, br := range s.brains {
@@ -362,8 +368,24 @@ func (s *Server) askBody() string {
 		}
 	}
 
-	b.WriteString("</ul>\n<div class=\"row\">\n  <button id=\"again\" data-post=\"start-again\">" +
-		s.say("None of these, begin a new brain", "Никой от тях, започни нов мозък") + "</button>\n</div>\n")
+	/*
+	 * Review 20.2: with the brain's drive away, the other way out is the
+	 * waiting window's: the place is gone, begin again. Only the note of
+	 * the drive is let go of (cmd brainAsk); nothing is made at once, so
+	 * the drive plugged in before the next start is still found, and
+	 * closing the window is waiting for it.
+	 */
+	if driveAway {
+		b.WriteString("</ul>\n<div class=\"row\">\n  <button id=\"again\" data-post=\"start-again\">" +
+			s.say("That place is gone, begin again", "Мястото го няма, започни отначало") + "</button>\n  <span class=\"dim\">" +
+			s.say("or close this window to wait for the drive", "или затворете прозореца, за да изчакате диска") + "</span>\n</div>\n")
+		b.WriteString("<p class=\"said\" id=\"said-again\" hidden>" + s.say("PN Scripts Assistant will stop waiting for the drive. At the next start it opens the same brain if it is found elsewhere, or asks again; a new, empty brain is made only when none is found. Nothing listed here or at the old place is changed or deleted.",
+			"PN Scripts Assistant спира да чака диска. При следващото стартиране отваря същия мозък, ако е намерен другаде, или пита отново; нов, празен мозък се прави само ако не е намерен никакъв. Нищо от изброеното и на старото място не се променя и не се изтрива.") + "</p>\n")
+	} else {
+		b.WriteString("</ul>\n<div class=\"row\">\n  <button id=\"again\" data-post=\"start-again\">" +
+			s.say("None of these, begin a new brain", "Никой от тях, започни нов мозък") + "</button>\n</div>\n")
+	}
+
 	b.WriteString("<p class=\"said\" id=\"said\" hidden>" + s.say("Noted. PN Scripts Assistant opens it now. Nothing listed here is changed or deleted.",
 		"Записано. PN Scripts Assistant го отваря сега. Нищо от изброеното не се променя и не се изтрива.") + "</p>\n")
 
@@ -418,7 +440,9 @@ async function post(path, body) {
   const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-PN-Away": token}, body: JSON.stringify(body || {})});
   if (!r.ok) return;
   document.querySelectorAll("button").forEach(b => b.disabled = true);
-  document.getElementById("said").hidden = false;
+  // What happens next, for the answer given: a way out of its own says
+  // its own (review 20.2), the others what choosing does.
+  (path === "start-again" && document.getElementById("said-again") || document.getElementById("said")).hidden = false;
 }
 function beat() {
   const token = document.querySelector('meta[name="pn-away"]').content;

@@ -258,3 +258,86 @@ func TestTheFirstAnswerIsTheAnswer(t *testing.T) {
 		t.Errorf("the window was ended %d times, want once", ended)
 	}
 }
+
+/*
+ * Review 19.3: the brain's drive is away and the same brain is found
+ * elsewhere: the window says so in one line, in the person's language,
+ * and that plugging the drive in is still a way.
+ */
+func TestTheAskSaysTheDriveIsAwayAndTheSameBrainIsElsewhere(t *testing.T) {
+	for _, lang := range []struct{ env, want string }{
+		{"en_US.UTF-8", "The drive it was on is not plugged in, or another drive is in its place"},
+		{"bg_BG.UTF-8", "Дискът, на който беше, не е включен, или на негово място има друг диск"},
+	} {
+		t.Setenv("LC_ALL", lang.env)
+
+		s, err := NewAsk(listed(), finder.WhyDriveAwayCopyElsewhere)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if page := get(t, s, s.Handler(func() {})); !strings.Contains(page, lang.want) {
+			t.Errorf("%s: the page does not say %q", lang.env, lang.want)
+		}
+	}
+}
+
+/*
+ * Review 20.2 and 20.3: when the brain's drive is away and the same brain
+ * is elsewhere, the window's other way out is the waiting window's (the
+ * place is gone, begin again: only the note is let go of, nothing made
+ * at once), with closing the window named as waiting for the drive; and
+ * in Bulgarian it asks to choose one of them, as there may be several.
+ * Review 21.3: what letting go of the drive leads to is said: the same
+ * brain found elsewhere is opened at the next start, or asked about.
+ */
+func TestTheAskWithTheDriveAwayOffersWhatTheWaitingWindowDoes(t *testing.T) {
+	for _, lang := range []struct {
+		env                     string
+		want, wait, said, never []string
+	}{
+		{"en_US.UTF-8",
+			[]string{"That place is gone, begin again"},
+			[]string{"or close this window to wait for the drive"},
+			[]string{"PN Scripts Assistant will stop waiting for the drive. At the next start it opens the same brain if it is found elsewhere, or asks again; a new, empty brain is made only when none is found. Nothing listed here or at the old place is changed or deleted."},
+			[]string{"None of these, begin a new brain"}},
+		{"bg_BG.UTF-8",
+			[]string{"Мястото го няма, започни отначало", "Изберете един от тях"},
+			[]string{"или затворете прозореца, за да изчакате диска"},
+			[]string{"PN Scripts Assistant спира да чака диска. При следващото стартиране отваря същия мозък, ако е намерен другаде, или пита отново; нов, празен мозък се прави само ако не е намерен никакъв. Нищо от изброеното и на старото място не се променя и не се изтрива."},
+			[]string{"Никой от тях, започни нов мозък", "Изберете го "}},
+	} {
+		t.Setenv("LC_ALL", lang.env)
+
+		s, err := NewAsk(listed(), finder.WhyDriveAwayCopyElsewhere)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		page := get(t, s, s.Handler(func() {}))
+
+		for _, w := range append(append(append([]string{}, lang.want...), lang.wait...), lang.said...) {
+			if !strings.Contains(page, w) {
+				t.Errorf("%s: the page does not say %q", lang.env, w)
+			}
+		}
+
+		for _, n := range lang.never {
+			if strings.Contains(page, n) {
+				t.Errorf("%s: the page still says %q", lang.env, n)
+			}
+		}
+	}
+
+	// Any other ask keeps its own way out: a new brain.
+	t.Setenv("LC_ALL", "en_US.UTF-8")
+
+	s, err := NewAsk(listed(), "more than one brain")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if page := get(t, s, s.Handler(func() {})); !strings.Contains(page, "None of these, begin a new brain") || strings.Contains(page, "That place is gone") {
+		t.Error("an ask of another kind lost its own way out")
+	}
+}

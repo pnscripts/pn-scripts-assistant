@@ -2366,6 +2366,13 @@ type ChatRequest struct {
 	// CPU, since generation is the slow part and it scales with length. A page
 	// of prose read aloud by a synthetic voice is nobody's idea of an answer.
 	Spoken bool `json:"spoken"`
+
+	// KeptIn is the brain the client's conversation is with, as the last
+	// reply named it (ChatReply.KeptIn). When it names another brain, or
+	// the conversation is not in this one, the message starts a new
+	// conversation (NewConversation) rather than being refused. Empty:
+	// the client does not say, and is answered as before.
+	KeptIn string `json:"kept_in,omitempty"`
 }
 
 // Spoken turns are shaped by one measurement: on this machine the model
@@ -2431,11 +2438,18 @@ on this machine.`
 
 // ChatReply is what goes back to the interface.
 type ChatReply struct {
-	ConversationID int64   `json:"conversation_id"`
-	Reply          string  `json:"reply"`
-	Provider       string  `json:"provider"`
-	Model          string  `json:"model"`
-	Recalled       []int64 `json:"recalled"`
+	ConversationID int64 `json:"conversation_id"`
+
+	// KeptIn names the brain that answered (its id and copy), for the
+	// client to send back with the conversation (ChatRequest.KeptIn).
+	// NewConversation: the conversation sent was another brain's or not
+	// in this one, and this message began a new one.
+	KeptIn          string  `json:"kept_in,omitempty"`
+	NewConversation bool    `json:"new_conversation,omitempty"`
+	Reply           string  `json:"reply"`
+	Provider        string  `json:"provider"`
+	Model           string  `json:"model"`
+	Recalled        []int64 `json:"recalled"`
 
 	// ActionsTaken and PendingApprovals are what the interface shows beneath a
 	// reply: what the brain did, and what it is waiting to be allowed to do.
@@ -2472,7 +2486,28 @@ type ChatReply struct {
 func (b *Brain) Chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	said := req.Message
 
+	/*
+	 * Soak 12h-1: a client kept a conversation with one brain and sent it
+	 * to another opened since (816 refusals). A client that names the
+	 * brain is given a new conversation here when the brain is another,
+	 * or the conversation is not in it.
+	 */
+	mark := b.BrainMark()
+	fresh := false
+
+	if req.ConversationID != 0 && req.KeptIn != "" {
+		ok, err := b.DB.ConversationExists(req.ConversationID)
+		if err == nil && (req.KeptIn != mark || !ok) {
+			b.Log.Info("a conversation of another brain, or not in this one: a new one",
+				"conversation", req.ConversationID, "sent", req.KeptIn, "brain", mark)
+
+			req.ConversationID, fresh = 0, true
+		}
+	}
+
 	reply, err := b.chat(ctx, req)
+	reply.KeptIn, reply.NewConversation = mark, fresh
+
 	if err != nil || reply.ConversationID == 0 {
 		return reply, err
 	}
@@ -2480,6 +2515,22 @@ func (b *Brain) Chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	reply.RuleProposal = b.noticeRule(said, reply.ConversationID)
 
 	return reply, nil
+}
+
+// BrainMark names the brain open now for a client: its id and its copy
+// number, so a copy opened in its place is told apart. Empty when neither
+// is known.
+func (b *Brain) BrainMark() string {
+	copy := ""
+	if id, err := b.DB.IdentityRead(); err == nil {
+		copy = id.Copy
+	}
+
+	if b.Finding.ID == "" && copy == "" {
+		return ""
+	}
+
+	return b.Finding.ID + "/" + copy
 }
 
 func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {

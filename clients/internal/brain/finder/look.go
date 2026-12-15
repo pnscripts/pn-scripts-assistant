@@ -35,7 +35,9 @@ const (
  * Places is where a look begins: the account's home folder, every drive
  * plugged in (/media, /run/media, /mnt, /Volumes, drive letters), and the
  * folders named in PN_SCRIPTS_ASSISTANT_SEARCH_PATHS. In a test, no drive
- * of the computer: only the scratch home and what the test names.
+ * of the computer: only the scratch home and what the test names (its
+ * drives folders too, DrivesSaid, so a test follows a brain onto a drive
+ * the way the program does).
  */
 func Places() []Pending {
 	var out []Pending
@@ -50,7 +52,9 @@ func Places() []Pending {
 		out = append(out, Pending{Path: home})
 	}
 
-	if _, test := account.InATest(); !test {
+	_, said := DrivesSaid()
+
+	if _, test := account.InATest(); !test || said {
 		for _, d := range Drives() {
 			out = append(out, Pending{Path: d})
 		}

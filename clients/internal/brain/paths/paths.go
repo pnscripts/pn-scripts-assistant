@@ -394,7 +394,21 @@ func recoverRoot(note *finder.Pointer, trouble string) (Root, error) {
 
 	ix := finder.LoadIndex()
 
-	d := finder.Decide(finder.Situation{Pointer: note, PointerTrouble: trouble, Opened: ix.Opened, Found: found})
+	d := finder.Decide(finder.Situation{Pointer: note, PointerTrouble: trouble, Opened: ix.Opened, Found: found,
+		AnotherDrive: func(path string) bool {
+			id := ""
+			if note != nil && filepath.Clean(note.Path) == filepath.Clean(path) {
+				id = note.ID
+			}
+
+			for _, o := range ix.Opened {
+				if id == "" && filepath.Clean(o.Path) == filepath.Clean(path) {
+					id = o.ID
+				}
+			}
+
+			return AnotherDriveAt(id, path)
+		}})
 
 	switch {
 	case d.Open != "":

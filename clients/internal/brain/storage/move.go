@@ -36,6 +36,18 @@ type MoveReport struct {
 //
 // progress is called with each file as it is copied; nil is fine.
 func Move(from, to string, keepSource bool, progress func(path string, done, total int)) (MoveReport, error) {
+	return MoveHeld(from, to, keepSource, progress, nil)
+}
+
+/*
+ * MoveHeld is Move for a brain the caller holds (its running lock, so the
+ * program cannot open it during the move): once every file is copied and
+ * read back, the original is emptied except the lock, then beforeRemove
+ * lets go of what the caller holds (and may note the new place), then
+ * the lock file and the folder go. On Windows a file held open is not
+ * removed. Kept, beforeRemove is called before it returns.
+ */
+func MoveHeld(from, to string, keepSource bool, progress func(path string, done, total int), beforeRemove func() error) (MoveReport, error) {
 	rep := MoveReport{From: from, To: to, SourceKept: keepSource}
 
 	if from == "" || to == "" {
@@ -125,6 +137,40 @@ func Move(from, to string, keepSource bool, progress func(path string, done, tot
 		rep.Verified++
 	}
 
+	/*
+	 * Held, the original is emptied while it is still held, all but the
+	 * lock itself, so a program that starts meanwhile cannot open it half
+	 * removed (review 18.1); then let go, then the lock and the folder.
+	 */
+	if !keepSource && beforeRemove != nil {
+		entries, err := os.ReadDir(absFrom)
+		if err != nil {
+			return rep, fmt.Errorf("the brain is safely at %s, but %s could not be read to remove it: %w", absTo, absFrom, err)
+		}
+
+		for _, e := range entries {
+			if e.Name() == RunningLock {
+				continue
+			}
+
+			if err := os.RemoveAll(filepath.Join(absFrom, e.Name())); err != nil {
+				return rep, fmt.Errorf(
+					"the brain is safely at %s, but %s is only partly removed (what is left can be deleted): %w",
+					absTo, absFrom, err)
+			}
+		}
+	}
+
+	if beforeRemove != nil {
+		if err := beforeRemove(); err != nil {
+			if keepSource {
+				return rep, fmt.Errorf("the brain is copied to %s and checked, and %s is kept: %w", absTo, absFrom, err)
+			}
+
+			return rep, fmt.Errorf("the brain is safely at %s, but %s could not be removed: %w", absTo, absFrom, err)
+		}
+	}
+
 	if keepSource {
 		return rep, nil
 	}
@@ -139,6 +185,10 @@ func Move(from, to string, keepSource bool, progress func(path string, done, tot
 	return rep, nil
 }
 
+// RunningLock is the name of the running program's lock in a brain
+// (server.LockName, which this package cannot import).
+const RunningLock = ".brain-running"
+
 // inventory lists every regular file under root, relative to it.
 func inventory(root string) ([]string, int64, error) {
 	var files []string
@@ -150,6 +200,12 @@ func inventory(root string) ([]string, int64, error) {
 		}
 
 		if d.IsDir() {
+			return nil
+		}
+
+		// The running program's lock (server.LockName) belongs to the
+		// program holding it, not to the brain: not carried along.
+		if d.Name() == RunningLock {
 			return nil
 		}
 

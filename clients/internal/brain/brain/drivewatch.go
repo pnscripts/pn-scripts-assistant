@@ -2,6 +2,7 @@ package brain
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -55,6 +56,95 @@ type driveState struct {
 	twinIndex string
 	copy      string
 	twinAhead bool
+
+	// notWhole: the database back at the place was seen still being
+	// copied (said once in the log, not every look).
+	notWhole bool
+
+	// lastLook is the sizes and times at the brain's place at the last
+	// look while it was back but not yet opened (placeSettled).
+	lastLook string
+
+	// zeros is how many settled looks saw the write-ahead file's last
+	// frame still zeros (review 23.2).
+	zeros int
+}
+
+var errStillFilling = errors.New("the brain's write-ahead file at its place is still being filled")
+
+// zerosSeen counts one more settled look at a write-ahead file whose last
+// frame is still zeros, and says how many there have been.
+func (b *Brain) zerosSeen() int {
+	b.drive.mu.Lock()
+	defer b.drive.mu.Unlock()
+
+	b.drive.zeros++
+
+	return b.drive.zeros
+}
+
+var errStillChanging = errors.New("the brain at its place is still changing")
+
+/*
+ * zerosWaitedFor is how many looks a write-ahead file whose last frame is
+ * still zeros is waited for (review 23.2: a copier that set the whole size
+ * first and fills it after); past it, the zeros are taken for what a power
+ * cut left, and SQLite drops them.
+ */
+const zerosWaitedFor = 15
+
+/*
+ * placeSettled reports whether the database, its write-ahead and shared
+ * memory files and the marker have the same sizes and times as at the
+ * last look: nothing is
+ * writing there any more. Looks are HowOftenToCheckTheDrive apart, more
+ * than the 2 s a FAT stick keeps times to.
+ */
+func (b *Brain) placeSettled(db string) bool {
+	now := ""
+
+	for _, p := range []string{db, db + "-wal", db + "-shm", filepath.Join(b.Root, finder.Marker)} {
+		if info, err := os.Stat(p); err == nil {
+			now += fmt.Sprintf("%d/%d ", info.Size(), info.ModTime().UnixNano())
+		} else {
+			now += "- "
+		}
+	}
+
+	b.drive.mu.Lock()
+	defer b.drive.mu.Unlock()
+
+	settled := b.drive.lastLook == now
+	b.drive.lastLook = now
+
+	// The looks at a log still zeros are counted in a row (review 24.1).
+	if !settled {
+		b.drive.zeros = 0
+	}
+
+	return settled
+}
+
+// wasGone reports whether the drive was missed at the last look.
+func (b *Brain) wasGone() bool {
+	b.drive.mu.Lock()
+	defer b.drive.mu.Unlock()
+
+	return b.drive.gone
+}
+
+// notWholeOnce says once in the log that the database back at the
+// brain's place is not all there yet.
+func (b *Brain) notWholeOnce(err error) {
+	b.drive.mu.Lock()
+	first := !b.drive.notWhole
+	b.drive.notWhole = true
+	b.drive.mu.Unlock()
+
+	if first {
+		b.Log.Warn("the brain is back at its place but not all there yet; waiting for it to be whole",
+			"root", b.Root, "error", err)
+	}
 }
 
 // DriveGone reports whether the place the brain keeps everything has stopped
@@ -167,6 +257,46 @@ func (b *Brain) lookAtTheDrive() {
 	there := b.rootIsThere()
 
 	/*
+	 * Soak 12h-1: what is back at the brain's place is opened again only
+	 * when its database is all there. One still being copied back (the
+	 * marker first, the database half written) is the drive still away:
+	 * nothing is read from it for its numbers, and nothing written.
+	 */
+	/*
+	 * Review 22.1 and 23.1: what is back is opened only once the place has
+	 * stopped changing: the same sizes and times at two looks in a row
+	 * (one look, a few seconds, on every plug-in). A copier that walks the
+	 * folder in its own order may finish the database, copy other files,
+	 * and write the write-ahead file last; one that paused on a frame
+	 * boundary looks whole. A shape that is not whole is a reason to wait,
+	 * never to refuse for good: a torn tail left by a drive pulled out
+	 * mid-write is SQLite's to drop.
+	 */
+	settled := false
+
+	if there && b.Root != "" && (b.wasGone() || b.DB.Replaced()) {
+		db := filepath.Join(b.Root, "brain.sqlite")
+		settled = b.placeSettled(db)
+
+		err := store.LooksWhole(db)
+
+		if !settled {
+			there = false
+
+			if err == nil {
+				err = errStillChanging
+			}
+
+			b.notWholeOnce(err)
+		} else if !store.WALTailWritten(db) && b.zerosSeen() <= zerosWaitedFor {
+			// Review 23.2: its size set first, still being filled.
+			there = false
+
+			b.notWholeOnce(errStillFilling)
+		}
+	}
+
+	/*
 	 * Owner 14.12.2026: what is back at the brain's place is opened again
 	 * only when its numbers agree with what this computer knows of the
 	 * brain: the storage it was on and how far it was written. A clone of
@@ -245,12 +375,43 @@ func (b *Brain) lookAtTheDrive() {
 	replaced := there && !was && b.DB.Replaced()
 
 	if there && (was || replaced) {
-		if err := b.DB.Reopen(); err != nil {
+		reopen := b.DB.Reopen
+		if settled {
+			reopen = b.DB.ReopenSettled
+		}
+
+		if err := reopen(); err != nil {
+			/*
+			 * Not opened: the drive still counts as away, so what is said
+			 * meanwhile goes to the journal and not to the file that
+			 * left, and the next look tries again.
+			 */
+			b.drive.mu.Lock()
+			if !b.drive.gone {
+				b.drive.gone = true
+				if b.drive.since.IsZero() || !was {
+					b.drive.since = time.Now()
+				}
+			}
+			b.drive.mu.Unlock()
+
+			if errors.Is(err, store.ErrNotWhole) {
+				b.notWholeOnce(err)
+
+				return
+			}
+
 			b.Log.Error("the drive is back but the database would not open",
 				"root", b.Root, "error", err)
 
 			return
 		}
+
+		b.drive.mu.Lock()
+		b.drive.notWhole = false
+		b.drive.lastLook = ""
+		b.drive.zeros = 0
+		b.drive.mu.Unlock()
 
 		b.Log.Info("the drive is back", "root", b.Root)
 

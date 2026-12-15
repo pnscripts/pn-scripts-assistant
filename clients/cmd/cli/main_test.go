@@ -198,3 +198,53 @@ func TestTheGreetingDoesNotAddressNobody(t *testing.T) {
 		t.Errorf("greeting: %q", out)
 	}
 }
+
+/*
+ * Soak 12h-1: a conversation kept with one brain was sent to another
+ * opened since, and refused every time. The terminal keeps the brain the
+ * answer named with the conversation and sends both back, across runs.
+ */
+func TestTheTerminalSendsBackTheBrainItsConversationIsWith(t *testing.T) {
+	isolated(t)
+
+	var got []map[string]any
+
+	replies := []map[string]any{
+		{"conversation_id": 31, "reply": "one", "provider": "ollama", "model": "m", "kept_in": "abc/1"},
+		{"conversation_id": 5, "reply": "two", "provider": "ollama", "model": "m", "kept_in": "abc/2", "new_conversation": true},
+		{"conversation_id": 5, "reply": "three", "provider": "ollama", "model": "m", "kept_in": "abc/2"},
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"name": "Alex"})
+	})
+	mux.HandleFunc("POST /api/chat", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		got = append(got, body)
+
+		_ = json.NewEncoder(w).Encode(replies[0])
+		replies = replies[1:]
+	})
+
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	for _, said := range []string{"one", "two", "three"} {
+		if _, _, code := runCLI(t, "", "--api", srv.URL, said); code != 0 {
+			t.Fatalf("exited %d", code)
+		}
+	}
+
+	want := []struct {
+		conv  any
+		brain any
+	}{{nil, nil}, {float64(31), "abc/1"}, {float64(5), "abc/2"}}
+
+	for i, w := range want {
+		if got[i]["conversation_id"] != w.conv || got[i]["kept_in"] != w.brain {
+			t.Errorf("message %d sent conversation %v brain %v, want %v %v", i+1, got[i]["conversation_id"], got[i]["kept_in"], w.conv, w.brain)
+		}
+	}
+}

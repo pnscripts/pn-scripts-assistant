@@ -156,6 +156,7 @@ func (b *Brain) startFinding(ctx context.Context) {
 		SkillFolders: b.skillFolders,
 		Busy:         b.InUse,
 		Sweep:        b.Finding.Sweep,
+		AnotherDrive: func(path string) bool { return paths.AnotherDriveAt(b.Finding.ID, path) },
 		Changes: finder.Changes{
 			BrainGone:   b.brainGone,
 			SkillsMoved: b.skillsMoved,

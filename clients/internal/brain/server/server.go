@@ -1369,10 +1369,12 @@ func (s *Server) handleLatestConversation(w http.ResponseWriter, r *http.Request
 	 * the messages were stored, the history panel listed them, and the one
 	 * place somebody actually looks showed nothing but the greeting.
 	 */
+	// Where it is kept, for the page to send back with it (review 21.2).
 	ok(w, map[string]any{
 		"conversation": c,
 		"id":           c.ID,
 		"messages":     visible,
+		"kept_in":      s.brain.BrainMark(),
 	})
 }
 
@@ -2008,7 +2010,7 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ok(w, map[string]any{"id": id, "messages": messages})
+	ok(w, map[string]any{"id": id, "messages": messages, "kept_in": s.brain.BrainMark()})
 }
 
 // handleGreeting is what the brain says on opening, without being asked.

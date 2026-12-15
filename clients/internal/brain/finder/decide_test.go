@@ -83,9 +83,14 @@ func TestTheRightBrainIsChosen(t *testing.T) {
 			Found: []Brain{empty(home, "5"), full(moved, "1", old, "c1")},
 		}, Decision{Open: moved, ID: "1", Why: "the only brain with anything in it", Repoint: true}},
 
-		{"review 1: its drive is pulled out and a backup of it is at home: away, the backup is never opened", Situation{
+		{"review 1 and 19.3: its drive is pulled out and a backup of it is at home: asked, the backup never opened by itself", Situation{
 			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},
 			Found:   []Brain{full("/home/you/Brain-backup", "abc", newer, "c9")},
+		}, Decision{Ask: []Brain{full("/home/you/Brain-backup", "abc", newer, "c9")}, Why: WhyDriveAwayCopyElsewhere}},
+
+		{"its drive is pulled out and nothing of it is anywhere: away", Situation{
+			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},
+			Found:   []Brain{full("/home/you/other", "zzz", newer, "c9")},
 		}, Decision{Away: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", Why: "its drive is not plugged in"}},
 
 		{"review 1: only a backup of the brain the note names: asked, never opened by itself", Situation{
@@ -99,15 +104,48 @@ func TestTheRightBrainIsChosen(t *testing.T) {
 		}, Decision{Ask: []Brain{full("/media/nobody-here/USB1/PN-SCRIPTS-ASSISTANT-DATA", "abc", old, "c1")},
 			Why: "the same brain on another drive, while the drive it was on is not plugged in"}},
 
-		{"review 2.1: its drive is pulled out and a plain copy of it is at home: away, the copy is not taken for it", Situation{
+		{"review 2.1 and 19.3: its drive is pulled out and a plain copy of it is at home: asked, the copy is not taken for it by itself", Situation{
 			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},
 			Found:   []Brain{full("/home/you/PN-SCRIPTS-ASSISTANT-DATA", "abc", newer, "c9")},
-		}, Decision{Away: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", Why: "its drive is not plugged in"}},
+		}, Decision{Ask: []Brain{full("/home/you/PN-SCRIPTS-ASSISTANT-DATA", "abc", newer, "c9")}, Why: WhyDriveAwayCopyElsewhere}},
 
-		{"review 2.1: its drive is pulled out and the same brain is elsewhere on another drive: away", Situation{
+		{"review 2.1 and 19.3: its drive is pulled out and the same brain is elsewhere on another drive: asked", Situation{
 			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},
 			Found:   []Brain{full("/media/nobody-here/BIG/saved/PN-SCRIPTS-ASSISTANT-DATA", "abc", newer, "c9")},
-		}, Decision{Away: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", Why: "its drive is not plugged in"}},
+		}, Decision{Ask: []Brain{full("/media/nobody-here/BIG/saved/PN-SCRIPTS-ASSISTANT-DATA", "abc", newer, "c9")}, Why: WhyDriveAwayCopyElsewhere}},
+
+		{"review 20.1: its drive is pulled out and the same brain is elsewhere only as a copy: asked, never a silent wait", Situation{
+			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},
+			Found:   []Brain{{Path: "/media/nobody-here/BIG/copy", ID: "abc", Facts: 3, Copy: true}},
+		}, Decision{Ask: []Brain{{Path: "/media/nobody-here/BIG/copy"}}, Why: WhyDriveAwayCopyElsewhere}},
+
+		{"review 20.1: its drive is pulled out and the same brain is only in a temporary folder: asked", Situation{
+			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},
+			Found:   []Brain{{Path: "/tmp/saved/brain", ID: "abc", Facts: 3, Temporary: true}},
+		}, Decision{Ask: []Brain{{Path: "/tmp/saved/brain"}}, Why: WhyDriveAwayCopyElsewhere}},
+
+		{"review 20.1: its drive is pulled out and the same brain is only in the trash: asked", Situation{
+			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},
+			Found:   []Brain{{Path: "/home/you/.local/share/Trash/files/data", ID: "abc", Facts: 3, Trash: true}},
+		}, Decision{Ask: []Brain{{Path: "/home/you/.local/share/Trash/files/data"}}, Why: WhyDriveAwayCopyElsewhere}},
+
+		{"review 20.1: its drive is pulled out and the same brain is elsewhere but could not be read fully: asked", Situation{
+			Pointer: &Pointer{Path: "/media/nobody-here/USB/PN-SCRIPTS-ASSISTANT-DATA", ID: "abc"},
+			Found:   []Brain{{Path: "/home/you/Brain", ID: "abc", Trouble: "database is locked"}},
+		}, Decision{Ask: []Brain{{Path: "/home/you/Brain"}}, Why: WhyDriveAwayCopyElsewhere}},
+
+		{"review 20.4: no note, the brain opened last is on a drive known by its numbers to be another: the same brain there is asked about, not opened", Situation{
+			Opened:       []Opened{{ID: "abc", Path: "/media/you/USB/PN-SCRIPTS-ASSISTANT-DATA"}},
+			Found:        []Brain{full("/media/you/USB/PN-SCRIPTS-ASSISTANT-DATA", "abc", newer, "c9")},
+			AnotherDrive: func(string) bool { return true },
+		}, Decision{Ask: []Brain{{Path: "/media/you/USB/PN-SCRIPTS-ASSISTANT-DATA"}}, Why: WhyOnAnotherDrive}},
+
+		{"review 20.4: a note of a test's folder, the brain opened last on a drive known to be another: asked, not opened", Situation{
+			Pointer:      &Pointer{Path: "/tmp/TestX/001/brain", ID: "t"},
+			Opened:       []Opened{{ID: "abc", Path: "/media/you/USB/PN-SCRIPTS-ASSISTANT-DATA"}},
+			Found:        []Brain{full("/media/you/USB/PN-SCRIPTS-ASSISTANT-DATA", "abc", newer, "c9")},
+			AnotherDrive: func(string) bool { return true },
+		}, Decision{Ask: []Brain{{Path: "/media/you/USB/PN-SCRIPTS-ASSISTANT-DATA"}}, Why: WhyOnAnotherDrive}},
 
 		{"review 2: a note of a test's folder, the brain opened last on a drive pulled out: away, no new brain", Situation{
 			Pointer: &Pointer{Path: "/tmp/TestX/001/brain", ID: "t"},

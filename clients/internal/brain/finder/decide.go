@@ -20,6 +20,11 @@ type Situation struct {
 
 	// Found is every brain found now, inspected.
 	Found []Brain
+
+	// AnotherDrive reports that the drive a path is on is plugged in and
+	// known by its numbers to be another storage than the brain's: the
+	// brain's drive is away (review 17.2). Nil: never known.
+	AnotherDrive func(path string) bool
 }
 
 // Decision is which brain to open, or why none.
@@ -61,6 +66,15 @@ type Decision struct {
  * the numbers of the storage can (paths: opened by itself only when they
  * agree with what this computer knows of the brain, strongly).
  */
+/*
+ * WhyDriveAwayCopyElsewhere is the ask when the brain's drive is away (out,
+ * or another drive in its place) and the same brain is found elsewhere (a
+ * copy, a backup): never opened by itself, never waited for in silence
+ * (coordinator 15.12.2026, review 19.3). The person says which, or plugs
+ * the drive in.
+ */
+const WhyDriveAwayCopyElsewhere = "its drive is not plugged in, and the same brain is elsewhere"
+
 const WhyOnAnotherDrive = "the same brain on another drive, while the drive it was on is not plugged in"
 
 /*
@@ -128,7 +142,7 @@ func Decide(s Situation) Decision {
 	 *    would be taken for it, and what the drive holds since is the
 	 *    person's, so nothing else is opened in its place: away.
 	 */
-	away := wasAt != "" && OnADriveThatIsAway(wasAt)
+	away := wasAt != "" && (OnADriveThatIsAway(wasAt) || (s.AnotherDrive != nil && want != "" && s.AnotherDrive(wasAt)))
 
 	if want != "" {
 		var same []Brain
@@ -164,6 +178,25 @@ func Decide(s Situation) Decision {
 	}
 
 	if away {
+		/*
+		 * The same brain elsewhere (a copy, a backup, in the trash or a
+		 * temporary folder, or one that could not be read fully): asked,
+		 * never opened by itself and never waited for in silence (review
+		 * 19.3, 20.1). The window offers to open only those that can be
+		 * opened as they are, and says of the others what to do.
+		 */
+		var elsewhere []Brain
+
+		for _, b := range s.Found {
+			if want != "" && b.ID == want {
+				elsewhere = append(elsewhere, b)
+			}
+		}
+
+		if len(elsewhere) > 0 {
+			return Decision{Ask: sortedByChange(elsewhere), Why: WhyDriveAwayCopyElsewhere}
+		}
+
 		return Decision{Away: wasAt, Why: "its drive is not plugged in"}
 	}
 
@@ -323,11 +356,22 @@ func sortedByChange(list []Brain) []Brain {
 }
 
 /*
+ * MountedAt reports whether a storage is mounted at a drive's own folder
+ * (mountedAt, by system). A variable for the tests that lay drives out as
+ * plain folders, as TemporaryBases.
+ */
+var MountedAt = mountedAt
+
+/*
  * OnADriveThatIsAway reports whether a path is on a removable drive that
  * is not there: under a place drives appear (/media, /run/media, /mnt,
  * /Volumes, a drive letter other than the system's), and the drive's own
- * folder missing or empty (an unmounted drive often leaves its mount
- * point behind, empty).
+ * folder missing, or empty with no storage mounted at it (an unmounted
+ * drive often leaves its mount point behind, empty).
+ *
+ * A drive plugged in and empty is there (soak 12h-2, 15.12.2026): a brain
+ * copied off it and deleted there leaves it empty, and taken for a drive
+ * pulled out, the brain was waited for while the drive was in.
  */
 func OnADriveThatIsAway(path string) bool {
 	drive, ok := DriveOf(path)
@@ -336,8 +380,11 @@ func OnADriveThatIsAway(path string) bool {
 	}
 
 	entries, err := os.ReadDir(drive)
+	if err != nil {
+		return true
+	}
 
-	return err != nil || len(entries) == 0
+	return len(entries) == 0 && !MountedAt(drive)
 }
 
 /*

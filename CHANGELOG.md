@@ -51,6 +51,16 @@ whenever something visible changed.
   day it looks through the computer for brains and skills at the lowest
   priority, within 5 % of one processor core, and stops while you use it,
   on battery or when the computer is busy.
+- **A drive away, a brain copied back, a conversation of another brain.**
+  When the brain's drive is not plugged in and the same brain is somewhere
+  else (a copy, a backup, the trash), it asks which to open instead of
+  waiting in silence, and says that closing the window waits for the drive.
+  An empty drive that is plugged in is no longer taken for one that is not.
+  `move` refuses while the brain is open and holds it while it is copied. A
+  brain copied back onto its drive while the program runs is opened again
+  only once it is all there, database and its write-ahead file. A message in
+  a conversation the brain open now does not hold begins a new conversation
+  there, said in one line, instead of being refused.
 
 - **Lighter to open from a phone, and tools that say when a call cannot be
   read.** The page, its styles and its scripts are sent through gzip to a

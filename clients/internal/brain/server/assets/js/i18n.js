@@ -3641,6 +3641,7 @@
         'cc.stopped': ['Stopped: that answer was not finished', 'Спряно: този отговор не беше довършен'],
         'cc.newConversationSaid': ['New conversation. What would you like to do?', 'Нов разговор. Какво бихте искали да направим?'],
         'cc.carryingOn': ['Carrying on, last said {when}', 'Продължаваме, последната реплика беше {when}'],
+        'cc.anotherBrain': ['A new conversation: the brain open now does not hold the one before', 'Нов разговор: отвореният сега мозък не съдържа предишния'],
         'cc.newThread': ['New conversation. The last one was {when}', 'Нов разговор. Последният беше {when}'],
         'cc.newThreadAbout': ['New conversation. The last one was {when}: {topic}', 'Нов разговор. Последният беше {when}: {topic}'],
         'cc.remember': ['Remember', 'Запомни'],
