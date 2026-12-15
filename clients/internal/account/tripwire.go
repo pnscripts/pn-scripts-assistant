@@ -92,19 +92,38 @@ func Guard(path string) {
  */
 func holdsAHome(dir string) bool {
 	/*
-	 * The home the system lists for the account, anywhere under dir; any
-	 * other home only when it is dir itself: a home a test made in the
-	 * temporary folder (and handed on, as package staysaway does) leaves
-	 * that folder the test's (CI 15.12.2026, Windows).
+	 * Every home the account has, anywhere under dir, but one a test made
+	 * in a folder of its own in the temporary folder (t.TempDir, named for
+	 * the test) and handed on, as package staysaway does (CI 15.12.2026,
+	 * Windows). A home the account started with that is not the listed
+	 * one is the account's wherever it lies (review 16.1).
 	 */
 	for _, home := range away.realHomes {
 		h := resolved(home)
-		if h == dir || (home == away.listedHome || away.listedHome == "") && within(h, dir) {
+		if h == dir || within(h, dir) && (home == away.listedHome || !madeByATest(h)) {
 			return true
 		}
 	}
 
 	return false
+}
+
+// madeByATest reports whether path lies in a folder go test made for a
+// test in the temporary folder (TestName123456789/...).
+func madeByATest(path string) bool {
+	temp := resolved(os.TempDir())
+	if !within(path, temp) || path == temp {
+		return false
+	}
+
+	rel, err := filepath.Rel(temp, path)
+	if err != nil {
+		return false
+	}
+
+	first := strings.Split(filepath.ToSlash(rel), "/")[0]
+
+	return strings.HasPrefix(first, "Test") && first != rel
 }
 
 // driveFolders are where this system mounts drives somebody plugs in.

@@ -170,3 +170,26 @@ func TestAHomeATestMadeInTheTemporaryFolderLeavesItTheTests(t *testing.T) {
 		t.Errorf("a temporary folder that is the home made the home the test's: %v", err)
 	}
 }
+
+// Review 16.1: a home the account started with that is not the listed one
+// (HOME=/data/petar, listed /home/petar) is the account's all the same,
+// even with the temporary folder set to its parent: only a home in a
+// folder a test made in the temporary folder (t.TempDir) is a test's.
+func TestAStartingHomeInTheTemporaryFolderIsStillTheAccounts(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("TMPDIR", data)
+	t.Setenv("TMP", data)
+	t.Setenv("TEMP", data)
+
+	yes, listedWas, homesWas := away.yes, away.listedHome, away.realHomes
+	t.Cleanup(func() { away.yes, away.listedHome, away.realHomes = yes, listedWas, homesWas })
+
+	started := filepath.Join(data, "petar")
+	os.MkdirAll(started, 0o700)
+
+	away.yes, away.listedHome, away.realHomes = true, filepath.Join(t.TempDir(), "home-petar"), []string{started}
+
+	if err := Refused(filepath.Join(started, ".config", "pn-scripts-assistant", "last-root.json")); !errors.Is(err, ErrTheAccounts) {
+		t.Errorf("the home the account started with was not refused: %v", err)
+	}
+}
