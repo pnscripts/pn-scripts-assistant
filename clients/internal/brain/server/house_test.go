@@ -28,6 +28,11 @@ func TestTheHouseHasItsScriptAndSaysWhyInBothLanguages(t *testing.T) {
 
 	words := readAsset(t, "js/i18n.js")
 
+	// One thing is one thing (review 15.12.2026, "1 things").
+	if !strings.Contains(script, "T(n === 1 ? 'house.connectedOne' : 'house.connected', { n })") {
+		t.Error("house.js says one thing in the plural")
+	}
+
 	ts, _, _ := newServer(t)
 
 	var got struct {
@@ -47,7 +52,7 @@ func TestTheHouseHasItsScriptAndSaysWhyInBothLanguages(t *testing.T) {
 
 	for _, key := range []string{"house.notSet", "house.noAddress", "house.noToken", "house.unreachable",
 		"house.connected", "house.title", "house.connect", "house.save", "house.disconnect",
-		"house.turnOn", "house.turnOff", "house.readingOnly", "house.tokenSet", "house.tokenWanted", "house.connectedTitle"} {
+		"house.connectedOne", "house.turnOn", "house.turnOff", "house.readingOnly", "house.tokenSet", "house.tokenWanted", "house.connectedTitle"} {
 		if !strings.Contains(words, "'"+key+"': ['") {
 			t.Errorf("%q has no words in i18n.js", key)
 		}

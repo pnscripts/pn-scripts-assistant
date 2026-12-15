@@ -11,6 +11,31 @@
     const T = (key, vars) => (window.pnT ? window.pnT(key, vars) : key);
     let last = null;
 
+    // Home Assistant's own words for what a thing is and what state it is
+    // in, said in the page's language (review 15.12.2026: "light", "on" and
+    // "unavailable" on a Bulgarian page). A kind with no words here goes
+    // under Other; a state with none (a number, a name HA made up) is shown
+    // as it is, a number with the page's decimal mark.
+    const KINDS = ['light', 'switch', 'climate', 'lock', 'cover', 'media_player', 'fan', 'sensor', 'binary_sensor',
+        'input_boolean', 'camera', 'vacuum', 'person'];
+    const STATES = ['on', 'off', 'unavailable', 'unknown', 'open', 'closed', 'opening', 'closing', 'locked', 'unlocked',
+        'locking', 'unlocking', 'jammed', 'home', 'not_home', 'playing', 'paused', 'idle', 'standby', 'heat', 'cool',
+        'auto', 'heat_cool', 'dry', 'fan_only', 'cleaning', 'docked', 'returning', 'error', 'recording', 'streaming',
+        'sunny', 'cloudy', 'partlycloudy', 'rainy', 'pouring', 'snowy', 'snowy_rainy', 'fog', 'windy', 'windy_variant',
+        'clear_night', 'hail', 'lightning', 'lightning_rainy', 'exceptional'];
+
+    const kindOf = (domain) => (KINDS.includes(domain) ? domain : 'other');
+
+    function stateWords(d) {
+        const raw = String(d.state == null ? '' : d.state);
+        const known = raw.replace(/-/g, '_');
+        let text = STATES.includes(known) ? T('house.state.' + known) : raw;
+
+        if (/^-?\d+(\.\d+)?$/.test(raw) && window.pnLang && window.pnLang() === 'bg') text = raw.replace('.', ',');
+
+        return d.unit ? text + ' ' + d.unit : text;
+    }
+
     async function call(path, payload) {
         const res = await fetch(path, {
             method: payload ? 'POST' : 'GET',
@@ -36,7 +61,9 @@
         if (data.why_key) return T(data.why_key);
         if (data.why) return data.why;
 
-        return T('house.connected', { n: (data.devices || []).length });
+        const n = (data.devices || []).length;
+
+        return T(n === 1 ? 'house.connectedOne' : 'house.connected', { n });
     }
 
     // The words house.js writes carry no data-i18n: the page's own pass
@@ -72,18 +99,18 @@
         count.hidden = devices.length === 0;
 
         const kinds = {};
-        for (const d of devices) (kinds[d.domain] = kinds[d.domain] || []).push(d);
+        for (const d of devices) (kinds[kindOf(d.domain)] = kinds[kindOf(d.domain)] || []).push(d);
 
         const order = ['light', 'switch', 'climate', 'lock', 'cover', 'media_player'];
-        const rank = (k) => (order.indexOf(k) < 0 ? 99 : order.indexOf(k));
+        const rank = (k) => (k === 'other' ? 100 : order.indexOf(k) < 0 ? 99 : order.indexOf(k));
 
         for (const kind of Object.keys(kinds).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))) {
             const title = document.createElement('p');
             title.className = 'insight-note';
-            title.textContent = kind.replace(/_/g, ' ');
+            title.textContent = T('house.kind.' + kind);
             host.appendChild(title);
 
-            for (const d of kinds[kind]) host.appendChild(row(d, kind));
+            for (const d of kinds[kind]) host.appendChild(row(d, d.domain));
         }
     }
 
@@ -100,7 +127,7 @@
 
         const state = document.createElement('span');
         state.className = 'permit-what';
-        state.textContent = d.unit ? d.state + ' ' + d.unit : d.state;
+        state.textContent = stateWords(d);
 
         text.append(name, state);
         item.appendChild(text);
@@ -125,14 +152,17 @@
 
             try {
                 await call('/api/devices/set', { id: d.id, state: wanted });
-                d.state = wanted;
-                state.textContent = wanted;
             } catch (err) {
                 state.textContent = String(err.message || err);
+                button.textContent = T(d.state === 'on' ? 'house.turnOff' : 'house.turnOn');
+                button.disabled = false;
+
+                return;
             }
 
-            button.textContent = T(d.state === 'on' ? 'house.turnOff' : 'house.turnOn');
-            button.disabled = false;
+            // Once, after the switch: what the house says now, not what was
+            // asked for, drawn over the whole list.
+            await load();
         };
         item.appendChild(button);
 
@@ -177,7 +207,10 @@
         }
     };
 
-    for (const item of document.querySelectorAll('[data-view="devices"]')) item.addEventListener('click', load);
+    // The ways into the view, never the view itself: bound to the section,
+    // every press inside it asked again, and an answer from before a switch
+    // could land after it with the old state.
+    for (const item of document.querySelectorAll('button[data-view="devices"]')) item.addEventListener('click', load);
     window.addEventListener('pn-language', () => setTimeout(draw, 0));
 
     draw();
