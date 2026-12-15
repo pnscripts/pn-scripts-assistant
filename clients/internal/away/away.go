@@ -20,13 +20,13 @@ import (
 	"html"
 	"net"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/finder"
+	"pn-scripts-assistant/internal/syslang"
 )
 
 type Server struct {
@@ -148,16 +148,14 @@ func NewAsk(brains []finder.Brain, why string) (*Server, error) {
 	return &Server{listener: l, brains: brains, why: why, bg: Bulgarian(), token: newToken()}, nil
 }
 
-// Bulgarian reports whether the session's language is Bulgarian.
-func Bulgarian() bool {
-	for _, l := range []string{os.Getenv("LC_ALL"), os.Getenv("LC_MESSAGES"), os.Getenv("LANG")} {
-		if l != "" {
-			return strings.HasPrefix(strings.ToLower(l), "bg")
-		}
-	}
-
-	return false
-}
+/*
+ * Bulgarian reports whether the desktop's language is Bulgarian: the
+ * locale variables on Linux, the display language on Windows, the
+ * preferred languages on macOS (syslang, as setup reads it). The locale
+ * variables alone left these windows in English on a Bulgarian Windows or
+ * macOS (UI review N1).
+ */
+func Bulgarian() bool { return syslang.Language() == "bg" }
 
 // URL is the window's address: its secret place.
 func (s *Server) URL() string { return s.origin() + s.at() }
