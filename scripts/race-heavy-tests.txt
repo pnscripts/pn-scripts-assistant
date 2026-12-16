@@ -1,0 +1,33 @@
+# The brain package's slowest tests under the race detector, run in a CI job
+# of their own (scripts/race-split.sh heavy) while every other test runs in
+# the Tests job (race-split.sh light). Every test is still run, once, with
+# the same 20 minute limit for one package: on 16.12.2026 the brain package
+# took 1195 of those 1200 seconds in CI, red with no fault in it, and these
+# 22 were 358 of its 1352 seconds measured here. `make race` and `make test`
+# still run everything together.
+#
+# One test name a line, as it is written after `func`. race-split.sh refuses
+# a name that is not defined exactly once in the module, in
+# clients/internal/brain/brain, so a renamed test cannot drop out unseen.
+TestABrainCopiedBackOnlyPartlyIsNotOpenedUntilWhole
+TestABrainInATemporaryFolderNeverWritesTheNote
+TestADecisionSettlesItsRowInDoingNow
+TestAGoalAsksOnceAtItsStartForWhatItWillInstall
+TestAGoalToldNoToItsInstallsGoesOnWithoutThem
+TestAModelCannotSayYesToItself
+TestAQuestionTheModelCannotAnswerIsSaidSoAndRecorded
+TestAVoiceAnOlderReleaseInstalledIsMovedToTheDefaultOnOpen
+TestAnUpgradeKeepsItsModelsAndFetchesNothing
+TestClosingBeforeAcceptingStartsNothing
+TestEverySettingsWriteKeepsAGroupSwitchedOffByHand
+TestEveryToolTakesACallItCannotRead
+TestHowAnActionEndedIsNotReadFromWhatItPrinted
+TestNoToolThatChangesThingsRunsWithoutAYes
+TestPauseHoldsTheReadingOverARestart
+TestReadingAPlaceDoesNotClearTheAnswerOnScreen
+TestSwitchesAtTheSameMomentLeaveTheRegistryAsTheSettingsSay
+TestTheAnswerToDiscardingSaysTheNumberOnce
+TestTheFirstMeetingSaysWhatTheModelSaidAndNothingMore
+TestTheGreetingIsSaidByTheAssistant
+TestTheKnowledgeFolderIsReadToTheEndOnce
+TestTurningASwitchOffTakesBackWhatIsInHand
