@@ -50,7 +50,8 @@ whenever something visible changed.
   these is said in one line, once, with a way to put the note back. Once a
   day it looks through the computer for brains and skills at the lowest
   priority, within 5 % of one processor core, and stops while you use it,
-  on battery or when the computer is busy.
+  on battery or when the computer is busy. A brain moved off a stick that
+  was pulled out and put back while the program ran is followed too.
 - **A drive away, a brain copied back, a conversation of another brain.**
   When the brain's drive is not plugged in and the same brain is somewhere
   else (a copy, a backup, the trash), it asks which to open instead of
