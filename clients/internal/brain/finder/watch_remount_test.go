@@ -60,6 +60,7 @@ func TestAFolderOnAStickPutBackIsWatchedAgain(t *testing.T) {
 
 func watchedAfterRemount(t *testing.T, held bool) {
 	base := os.Getenv("FINDER_DRIVES")
+	t.Setenv("PN_SCRIPTS_ASSISTANT_DRIVES", base)
 	stick := filepath.Join(base, "STICK")
 	brain := filepath.Join(stick, "Brain")
 
@@ -113,8 +114,10 @@ func watchedAfterRemount(t *testing.T, held bool) {
 		defer open.Close()
 	}
 
-	// What the plugging told is looked at; the watch settles.
-	time.Sleep(6 * time.Second)
+	// What the plugging told is looked at; the watch settles: two looks
+	// at the folders, so the second has seen the stick put back even on a
+	// slow computer (review 25b.N4).
+	time.Sleep(3*folderLookEvery + time.Second)
 
 	for len(changed) > 0 {
 		<-changed
