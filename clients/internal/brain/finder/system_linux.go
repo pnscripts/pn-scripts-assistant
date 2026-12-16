@@ -203,9 +203,9 @@ func send(ch chan<- string, dir string) {
  * until that file is closed, and the watches stay on it: the folder of
  * the same name on the stick put back is not watched, and a brain moved
  * off it is never told (soak 12h-3, 15.12.2026, 14:31 and 20:33). So
- * every few seconds each folder watched is looked at by what it is (its
- * mount, device and number, one stat each): one that is another now, or
- * gone, is told as changed and watched again as it is now.
+ * every few seconds each folder watched on such a drive is looked at by
+ * what it is (its mount, device and number, one stat each): one that is
+ * another now, or gone, is told as changed and watched again as it is now.
  */
 func watchFolders(ctx context.Context, list func() []string, changed chan<- string) {
 	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
@@ -265,9 +265,19 @@ func watchFolders(ctx context.Context, list func() []string, changed chan<- stri
 		}
 	}
 
-	// lookAgain: every folder wanted, by what it is now.
+	/*
+	 * lookAgain: every folder wanted on a drive that comes and goes, by
+	 * what it is now. Only those (review 25b.L1, N1): a folder on a
+	 * network share that stopped answering would hold the stat, and with
+	 * it every event of every other folder; and a stat every few seconds
+	 * would keep an automounted disk from ever resting.
+	 */
 	lookAgain := func() {
 		for _, d := range wanted {
+			if _, onADrive := DriveOf(d); !onADrive {
+				continue
+			}
+
 			_, watching := byPath[d]
 			now, there := folderIDOf(d)
 
@@ -325,6 +335,12 @@ func watchFolders(ctx context.Context, list func() []string, changed chan<- stri
 				send(changed, d)
 
 				if ev.Mask&(unix.IN_DELETE_SELF|unix.IN_MOVE_SELF|unix.IN_IGNORED|unix.IN_UNMOUNT) != 0 {
+					// A folder moved keeps its watch in the kernel
+					// (review 25b.N3): let go of it.
+					if ev.Mask&unix.IN_MOVE_SELF != 0 {
+						_, _ = unix.InotifyRmWatch(fd, uint32(ev.Wd))
+					}
+
 					send(changed, filepath.Dir(d))
 					delete(byPath, d)
 					delete(what, d)
@@ -351,7 +367,7 @@ type folderID struct {
 
 func folderIDOf(d string) (folderID, bool) {
 	var st unix.Statx_t
-	if err := unix.Statx(unix.AT_FDCWD, d, unix.AT_STATX_SYNC_AS_STAT, unix.STATX_INO|unix.STATX_MNT_ID, &st); err == nil {
+	if err := unix.Statx(unix.AT_FDCWD, d, unix.AT_STATX_DONT_SYNC|unix.AT_NO_AUTOMOUNT, unix.STATX_INO|unix.STATX_MNT_ID, &st); err == nil {
 		if st.Mode&unix.S_IFMT != unix.S_IFDIR {
 			return folderID{}, false
 		}
