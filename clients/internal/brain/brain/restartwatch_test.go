@@ -2,6 +2,7 @@ package brain
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -56,9 +57,15 @@ func waitForTheWatch(t *testing.T, b *Brain) machinecare.Watch {
  * "Tell me when I can restart", with apt installing: watched, one watch
  * however often it is asked, and said once (out loud as a reminder and in
  * the conversation it was asked in) the moment apt has finished.
+ *
+ * Whoever sees the watch ended finds its words already said: the end is
+ * not shown before them. The brain's log is slow here (a full disk, a
+ * busy journal) on the line the watch writes when it ends, which is what
+ * a slow CI runner did to the reminder, so a watch that showed its end
+ * first is caught every run, not one run in many.
  */
 func TestTheRestartWatchSaysOnceWhenItIsSafe(t *testing.T) {
-	b := quietBrain(t)
+	b := quietBrainLogging(t, slowOn{"restart watch ended", 300 * time.Millisecond})
 
 	var looks atomic.Int32
 
@@ -87,48 +94,54 @@ func TestTheRestartWatchSaysOnceWhenItIsSafe(t *testing.T) {
 		t.Fatalf("%+v", ended)
 	}
 
-	// The watch is marked ended before its words are written (the writing
-	// is done without the lock): wait for them, then make sure nothing
-	// more comes. A fixed pause here failed on a slow CI runner.
-	waitForTheWords(t, b, conv, "It is safe to restart now")
+	// Seen ended: the words are there now, not a moment later.
+	saidNow(t, b, conv, "It is safe to restart now")
 
+	// And nothing more comes after it.
 	time.Sleep(50 * time.Millisecond)
 
 	if n := looks.Load(); n != 4 {
 		t.Errorf("kept looking after it ended: %d looks", n)
 	}
 
+	saidNow(t, b, conv, "It is safe to restart now")
+}
+
+// saidNow checks that the ended watch has said its words exactly once as a
+// reminder and as the last line of its conversation.
+func saidNow(t *testing.T, b *Brain, conv int64, prefix string) {
+	t.Helper()
+
 	said := remindersSaid(t, b)
-	if len(said) != 1 || !strings.HasPrefix(said[0], "It is safe to restart now") {
+	if len(said) != 1 || !strings.HasPrefix(said[0], prefix) {
 		t.Fatalf("not said once: %q", said)
 	}
 
 	msgs, _ := b.DB.History(conv)
-	if len(msgs) == 0 || !strings.HasPrefix(msgs[len(msgs)-1].Content, "It is safe to restart now") {
+	if len(msgs) == 0 || !strings.HasPrefix(msgs[len(msgs)-1].Content, prefix) {
 		t.Fatalf("not said in its conversation: %+v", msgs)
 	}
 }
 
-// waitForTheWords waits until the ended watch has said its words both as a
-// reminder and in its conversation.
-func waitForTheWords(t *testing.T, b *Brain, conv int64, prefix string) {
-	t.Helper()
+// slowOn is a log that takes its time over one line and drops the rest.
+type slowOn struct {
+	line  string
+	pause time.Duration
+}
 
-	deadline := time.Now().Add(5 * time.Second)
+func (s slowOn) Enabled(context.Context, slog.Level) bool { return true }
 
-	for time.Now().Before(deadline) {
-		said := remindersSaid(t, b)
-		msgs, _ := b.DB.History(conv)
-
-		if len(said) > 0 && len(msgs) > 0 && strings.HasPrefix(msgs[len(msgs)-1].Content, prefix) {
-			return
-		}
-
-		time.Sleep(5 * time.Millisecond)
+func (s slowOn) Handle(_ context.Context, r slog.Record) error {
+	if r.Message == s.line {
+		time.Sleep(s.pause)
 	}
 
-	t.Fatalf("the ended watch said nothing: %q", remindersSaid(t, b))
+	return nil
 }
+
+func (s slowOn) WithAttrs([]slog.Attr) slog.Handler { return s }
+
+func (s slowOn) WithGroup(string) slog.Handler { return s }
 
 // Fine already: said at once, and nothing goes on watching.
 func TestARestartThatIsFineAlreadyIsSaidAtOnceInBulgarian(t *testing.T) {

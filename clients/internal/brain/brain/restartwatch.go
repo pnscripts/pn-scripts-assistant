@@ -127,6 +127,11 @@ func (b *Brain) keepWatchingForRestart(ctx context.Context) {
  * it ended with this look. The reading (git in up to thirty folders) is
  * done without the lock, so the page asking how the watch stands never
  * waits for it.
+ *
+ * The words are written under the lock, before anyone can see the watch
+ * ended: whoever reads "ended" (the page, the reminders, a test) finds the
+ * reminder and the conversation line already there. Two small writes to
+ * the brain's own database are all the page can wait for.
  */
 func (b *Brain) lookForRestart(ctx context.Context) bool {
 	read := b.restart.read
@@ -155,13 +160,20 @@ func (b *Brain) lookForRestart(ctx context.Context) bool {
 
 	b.restart.cancel()
 
-	text, conversation, state := w.Said(b.Cfg.Language), w.Conversation, w.State
+	state := w.State
+	b.sayHowTheRestartWatchEnded(w.Said(b.Cfg.Language), w.Conversation)
 	b.restart.mu.Unlock()
 
 	b.Log.Info("restart watch ended", "state", state)
 
+	return true
+}
+
+// sayHowTheRestartWatchEnded writes text as a reminder and, when the watch
+// was asked in one, as a line of its conversation. Called with the lock.
+func (b *Brain) sayHowTheRestartWatchEnded(text string, conversation int64) {
 	if text == "" {
-		return true
+		return
 	}
 
 	if _, err := b.DB.AddReminder(text, time.Now()); err != nil {
@@ -173,6 +185,4 @@ func (b *Brain) lookForRestart(ctx context.Context) bool {
 			b.Log.Warn("could not say in its conversation how the restart watch ended", "error", err)
 		}
 	}
-
-	return true
 }

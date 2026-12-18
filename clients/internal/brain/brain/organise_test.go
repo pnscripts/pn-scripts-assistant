@@ -23,6 +23,13 @@ import (
 func quietBrain(t *testing.T) *Brain {
 	t.Helper()
 
+	return quietBrainLogging(t, slog.NewTextHandler(io.Discard, nil))
+}
+
+// quietBrainLogging is a quiet brain that logs to h.
+func quietBrainLogging(t *testing.T, h slog.Handler) *Brain {
+	t.Helper()
+
 	root := t.TempDir()
 
 	db, err := store.Open(filepath.Join(root, "brain.sqlite"))
@@ -38,7 +45,7 @@ func quietBrain(t *testing.T) *Brain {
 
 	team.Forget()
 
-	b := New(db, cfg, root, filepath.Join(root, "brain.sqlite"), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	b := New(db, cfg, root, filepath.Join(root, "brain.sqlite"), slog.New(h))
 
 	t.Cleanup(b.Stop)
 
