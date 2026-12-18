@@ -315,6 +315,10 @@ const shown = (id) => !byId[id].hidden;
 	expect("removed here only", out.Forgotten == words["pro.removedHere"], out.Forgotten)
 	expect("lifetime", out.Lifetime == words["pro.s.lifetime"], out.Lifetime)
 	expect("offline card", strings.Contains(out.OfflineCard, "до 24 януари 2027"), out.OfflineCard)
+	// A Bulgarian date ends in „г.“ and the sentence after it must not add a second full
+	// stop (the 1.6.0 release walk drew „17 декември 2027 г.. (тестов лиценз)“).
+	expect("the active line ends with one full stop", strings.HasSuffix(out.Active.State, "10 декември 2027 г.") && !strings.Contains(out.Active.State, ".."), out.Active.State)
+	expect("the offline line ends with one full stop", strings.HasSuffix(out.OfflineCard, "24 януари 2027 г.") && !strings.Contains(out.OfflineCard, ".."), out.OfflineCard)
 	expect("a turned-back clock", out.Clock.State == words["pro.why.clock"] && out.Clock.Manage && !out.Clock.Key && out.Clock.Buy, out.Clock)
 	expect("a refund", out.Ended.State == words["pro.ended.cancelled"] && out.Ended.Key && !out.Ended.Check, out.Ended)
 	expect("a device elsewhere", !out.Away.Key && out.Away.Note && out.Away.Posted == 0 &&

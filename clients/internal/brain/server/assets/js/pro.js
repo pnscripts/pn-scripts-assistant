@@ -43,13 +43,20 @@
         return d.toLocaleDateString(bg() ? 'bg-BG' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     }
 
+    // A sentence that ends in a date: a Bulgarian date ends in its own „г.“,
+    // which is also the full stop of the sentence („до 24 януари 2027 г.“,
+    // never „г..“).
+    function endsInDate(key, date) {
+        return T(key, { date }).replace(/\.\.$/, '.');
+    }
+
     // The line that says where the licence stands.
     function stateLine(v) {
         switch (v.state) {
             case 'active':
-                return v.lifetime ? T('pro.s.lifetime') : T('pro.s.active', { date: day(v.expires) });
+                return v.lifetime ? T('pro.s.lifetime') : endsInDate('pro.s.active', day(v.expires));
             case 'offline':
-                return T('pro.s.offline', { date: day(v.grace_until) });
+                return endsInDate('pro.s.offline', day(v.grace_until));
             case 'check':
                 return named('pro.why.', v.why || 'stale');
             case 'ended':
