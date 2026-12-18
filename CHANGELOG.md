@@ -9,7 +9,7 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
-## Unreleased
+## 1.6.0 (2026-12-19)
 
 - **A first run in three steps, not nine.** Setup now asks one thing, what
   you will use the assistant for (eight large cards, a search in English and
