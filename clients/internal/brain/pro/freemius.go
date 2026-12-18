@@ -313,6 +313,11 @@ func unwrapURL(err error) error {
  * no; a 404 on a check or a deactivation is "not active on this computer";
  * everything else (a 5xx, a 429, an answer without a code) is a check that
  * did not get through, and Pro survives it.
+ *
+ * Two codes are not in the reference but are what the live API answered on
+ * 18.12.2026 (freemius_live_test.go): license_not_found (403) to a key it
+ * does not know, and unauthorized_install_access (403) to an install that
+ * is not this product's, which for an install it gave us means it is gone.
  */
 func refusalOf(status int, raw []byte) error {
 	var body struct {
@@ -330,8 +335,10 @@ func refusalOf(status int, raw []byte) error {
 	}
 
 	switch code {
-	case "invalid_license_key":
+	case "invalid_license_key", "license_not_found":
 		return &Refusal{Why: WhyKey, Code: code, Message: message}
+	case "unauthorized_install_access":
+		return &Refusal{Why: WhyRemoved, Code: code, Message: message}
 	case "license_expired":
 		return &Refusal{Why: WhyExpired, Code: code, Message: message}
 	case "license_utilized":

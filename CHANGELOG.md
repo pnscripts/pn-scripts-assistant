@@ -99,6 +99,17 @@ whenever something visible changed.
   The `doctor` only reads the settings to learn that, and when the
   assistant's data is on a drive that is not connected it says so and counts
   any installed model for memory, instead of asking for a new one.
+- **Fixed: Pro misread two of Freemius's real answers.** Removing a key that
+  Freemius no longer knows kept it on the card and asked you to remove it
+  "anyway"; it is now simply removed. A licence whose place on this computer
+  Freemius has taken away kept Pro going for two weeks as if Freemius could
+  not be reached; Pro now ends at the next check and the card says the key
+  is no longer active here. Both answers were read from the live Freemius
+  service, not from its reference.
+- **Fixed: "tell me when I can restart" could show that it had ended before
+  it said so.** The watch was marked ended a moment before its reminder and
+  its line in the conversation were written, so the page could show "safe"
+  with nothing said yet. The words now come first.
 - **Fixed: memory compared with vectors of another model.** Memory vectors
   were told apart by their length only, so a settings file that named another
   memory model made every question be compared with what the old model had
