@@ -221,6 +221,7 @@ const (
 	LastAdmin   = "admin.last"   // the office would be left with no admin
 	BadJoin     = "join.bad"     // a request to join that is not signed by its own key
 	JoinName    = "join.name"    // a request to join whose file is named for another seat
+	JoinSwapped = "join.swapped" // the request in the folder is not the one the admin was shown
 	BadName     = "name.bad"     // an empty or unprintable name
 	BadRole     = "role.bad"
 	BadRule     = "rule.bad"
@@ -239,14 +240,18 @@ const (
 	HeldNotYet     = "held.not_yet"     // the licence has not begun
 	HeldEnded      = "held.ended"       // the licence and its days of grace are over
 	HeldSeats      = "held.seats"       // more seats than the licence is for
+
+	// HeldSeatKey is a seat's own: the manifest names its seat with a key
+	// that is not its key. Somebody else holds that seat.
+	HeldSeatKey = "held.seat_key"
 )
 
 // ReasonKeys are every reason this package gives, in a fixed order.
 func ReasonKeys() []string {
 	return []string{
-		SeatsFull, SeatTaken, KeyTaken, SeatUnknown, LastAdmin, BadJoin, JoinName, BadName, BadRole, BadRule,
+		SeatsFull, SeatTaken, KeyTaken, SeatUnknown, LastAdmin, BadJoin, JoinName, JoinSwapped, BadName, BadRole, BadRule,
 		BadApproval, BadLicence, BadManifest, FileTooBig, FileLink, FileName,
-		HeldSignature, HeldRolledBack, HeldShape, HeldDuplicate, HeldLicence, HeldNotYet, HeldEnded, HeldSeats,
+		HeldSignature, HeldRolledBack, HeldShape, HeldDuplicate, HeldLicence, HeldNotYet, HeldEnded, HeldSeats, HeldSeatKey,
 	}
 }
 
@@ -424,10 +429,22 @@ func SeatIn(roster []Seat, id string) (Seat, bool) {
  * until one leaves or a larger key is entered. Every seat checks the same
  * count again by itself (Believe), so an admin program that skipped this
  * would write a manifest nobody believes.
+ *
+ * shown is the key the admin was shown for this request, as its short
+ * form (Fingerprint) or whole: what they compared by voice with the
+ * person who asked. A request is a file anybody who reaches the folder
+ * can write over, under the same seat and the same name, with a key of
+ * their own, between the admin's look and their yes. So the yes names the
+ * key, and a request that carries another one is refused (JoinSwapped):
+ * the admin looks again.
  */
-func (m Manifest) Accept(j Join, role Role, publishes bool, now time.Time) (Manifest, error) {
+func (m Manifest) Accept(j Join, shown string, role Role, publishes bool, now time.Time) (Manifest, error) {
 	if err := j.Verify(); err != nil {
 		return m, err
+	}
+
+	if shown == "" || (shown != Fingerprint(j.Key) && shown != string(j.Key)) {
+		return m, refuse(JoinSwapped, "the request to join of seat %s is not the one that was shown", j.Seat)
 	}
 
 	if !validRole(role) {

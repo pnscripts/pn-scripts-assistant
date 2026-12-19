@@ -362,7 +362,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		Root:   root,
 		DBPath: dbPath,
 		Pro:    pro.NewKeeper(root, release.Version),
-		Office: newOffice(root),
+		Office: newOffice(root, db),
 	}
 
 	b.SetMode(mode)

@@ -41,7 +41,7 @@
     const parts = {};     // joiners, library, requests, audit
     const vals = {};      // what is typed, kept while the page is drawn again
     const said = {};      // one line under a card: { text, bad }
-    const ui = { form: '', seen: null, open: {}, checked: null, focus: '' };
+    const ui = { form: '', seen: null, was: '', open: {}, checked: null, focus: '' };
 
     /* ---------- words ---------- */
 
@@ -207,7 +207,7 @@
         if (o.held && !(byLicence && (o.held === 'held.ended' || o.held === 'held.not_yet'))) {
             const why = reason(o.held) + (o.held_licence ? ' ' + licenceReason(o.held_licence) : '');
 
-            out.push({ kind: 'bad', key: 'held', title: T('biz.held.title'), text: why + ' ' + T('biz.held.still') });
+            out.push({ kind: 'bad', key: 'held', title: T('biz.held.title'), text: o.state === 'waiting' ? why : why + ' ' + T('biz.held.still') });
         }
 
         if (o.reach === 'away') {
@@ -622,7 +622,7 @@
                     return out;
                 });
             }),
-            button(T('biz.cancel'), '', () => { ui.form = ''; said.join = null; draw(true); }),
+            button(T('biz.cancel'), '', () => { ui.form = ''; ui.was = ''; said.join = null; draw(true); }),
         );
         c.append(btns, saidLine('join'));
 
@@ -658,6 +658,13 @@
         fp.append(node('span', 'biz-fact-name', T('biz.look.fp')), fingerprint(seen.fingerprint));
         c.append(fp, node('p', 'sys-note', T('biz.look.compare')));
 
+        // Joining again: whether this is the office this computer left.
+        if (ui.was) {
+            const same = sameOffice(ui.was, seen);
+
+            c.appendChild(node('p', same ? 'sys-note' : 'sys-said is-bad', T(same ? 'biz.look.sameKey' : 'biz.look.otherKey')));
+        }
+
         const box = node('div', 'biz-notice');
         const ul = node('ul', 'biz-list');
 
@@ -678,6 +685,7 @@
 
             ui.form = '';
             ui.seen = null;
+            ui.was = '';
             said.wait = { text: T('biz.join.done') };
 
             return out;
@@ -715,6 +723,15 @@
         fp.append(node('span', 'biz-fact-name', T('biz.look.fp')), fingerprint(o.fingerprint));
         c.appendChild(fp);
 
+        // This computer's own key, as the administrator sees it beside
+        // the request: read out, so the request accepted is this one.
+        if (o.my_key) {
+            const mine = node('div', 'biz-fact biz-my-key');
+
+            mine.append(node('span', 'biz-fact-name', T('biz.wait.myKey')), fingerprint(o.my_key));
+            c.append(mine, node('p', 'day-hint', T('biz.wait.myKeyHint')));
+        }
+
         const btns = node('div', 'prefs-btns');
 
         btns.append(
@@ -726,15 +743,78 @@
         body.appendChild(c);
     }
 
-    function drawGone(body, o) {
-        const damaged = o.state === 'damaged';
-        const c = card('gone', T(damaged ? 'biz.damaged.title' : 'biz.removed.title'));
+    // Leaving, and then the form to join the same folder again.
+    function rejoin(o) {
+        const folder = o.folder || '';
+        const me = o.my_name || (o.me || {}).name || '';
+        const was = o.fingerprint || '';
 
-        c.appendChild(node('p', 'prefs-sub', damaged ? reason(o.why || 'state.damaged') : T('biz.removed.text')));
+        return leave('join', false, () => {
+            ui.form = 'join';
+            ui.seen = null;
+            ui.was = was;
+            vals.folder = folder;
+            vals.me = me;
+            ui.focus = 'biz-f-folder';
+
+            return T('biz.rejoin.done');
+        });
+    }
+
+    const sameOffice = (was, seen) => !!was && !!seen && seen.fingerprint === was;
+
+    function rejoinButton(o) {
+        return button(T('biz.rejoin'), '', () => confirm(T('biz.rejoin'), T('biz.rejoin.ask'), T('biz.rejoin.yes'), () => rejoin(o)));
+    }
+
+    /*
+     * What the card of a seat that is out, or whose file cannot be used,
+     * says and offers (business_page_test.go). A file that is gone, cut
+     * or plain sheds nothing: while the brain's own store says this is a
+     * seat of an office (o.applies), its rules go on applying, and the
+     * ways on are to leave, or to leave and join again.
+     */
+    function goneOf(o) {
+        if (o.state !== 'damaged') return { title: T('biz.removed.title'), lines: [T('biz.removed.text')], go: 'clear', rejoin: false };
+
+        const why = reason(o.why || 'state.damaged');
+
+        if (o.applies) return { title: T('biz.damaged.title'), lines: [why, T('biz.damaged.still')], go: 'leave', rejoin: true, rules: true };
+
+        return { title: T('biz.damaged.title'), lines: [why, T('biz.damaged.none')], go: 'remove', rejoin: false };
+    }
+
+    function drawGone(body, o) {
+        const g = goneOf(o);
+        const c = card('gone', g.title);
+
+        for (const line of g.lines) c.appendChild(node('p', 'prefs-sub', line));
+
+        if (g.rules) {
+            const r = o.rules || {};
+
+            c.append(
+                fact(T('biz.look.office'), o.office || '', 'as-typed'),
+                fact(T('biz.small.groups'), (r.groups_off || []).length ? r.groups_off.map(groupName).join(', ') : T('biz.small.none')),
+                fact(T('biz.small.private'), T(r.private_only ? 'biz.yes' : 'biz.no')),
+            );
+
+            for (const rule of (r.text || [])) c.appendChild(node('p', 'biz-gone-rule as-typed', (bg() ? rule.text : (rule.text_en || rule.text)) || ''));
+
+            if ((o.approvals || []).length) c.appendChild(node('p', 'prefs-sub', T('biz.notice.approvals', { actions: actionNames(o.approvals.map((a) => a.action)) })));
+        }
 
         const btns = node('div', 'prefs-btns');
 
-        btns.appendChild(button(T(damaged ? 'biz.damaged.go' : 'biz.removed.go'), 'day-btn-main', () => leave('begin', false)));
+        if (g.go === 'leave') {
+            btns.appendChild(button(T('biz.leave'), 'day-btn-danger', () => confirm(T('biz.leave'), T('biz.damaged.leaveAsk'), T('biz.leave.yes'),
+                () => leave('begin', false))));
+        } else {
+            btns.appendChild(button(T(g.go === 'remove' ? 'biz.damaged.go' : 'biz.removed.go'), 'day-btn-main', () => leave('begin', false)));
+        }
+
+        if (g.rejoin) btns.appendChild(rejoinButton(o));
+
         c.append(btns, saidLine('gone'));
         body.appendChild(c);
     }
@@ -942,6 +1022,12 @@
         return c;
     }
 
+    // Accepting names the key that was shown for the request: a request put
+    // in its place since is not the one that is accepted.
+    function acceptBody(p, role) {
+        return { seat: p.seat, key: p.key || '', role: role || 'member', publishes: false };
+    }
+
     function joinersBox(o) {
         const box = node('div', 'biz-sub');
         const j = parts.joiners || {};
@@ -975,7 +1061,7 @@
 
             const tools = node('div', 'biz-row-tools');
             const accept = button(T('biz.joiners.accept'), 'day-btn-main', () => act('people',
-                () => post('/api/business/accept', { seat: p.seat, role: val(key) || 'member', publishes: false }), T('biz.done')));
+                () => post('/api/business/accept', acceptBody(p, val(key))), T('biz.done')));
 
             accept.disabled = busy || full;
             tools.append(
@@ -1334,6 +1420,11 @@
             c.appendChild(node('p', 'day-hint', T('biz.lib.mayNot')));
         }
 
+        if (o.carrying && o.carrying.name) {
+            c.appendChild(node('p', 'sys-note as-typed biz-carrying', T('biz.lib.carrying',
+                { name: o.carrying.name, done: size(o.carrying.done || 0), of: size(o.carrying.of || 0) })));
+        }
+
         if ((lib.refused || []).length) {
             const box = node('div', 'biz-sub');
             const bad = node('ul', 'biz-list');
@@ -1393,6 +1484,7 @@
                 node('p', 'prefs-sub', T('biz.forMe.tool', { tool: toolName(r.tool) })),
                 node('p', 'day-hint', T('biz.forMe.card')),
                 node('p', 'biz-quote as-typed', r.summary || ''),
+                ...(cutLine(r) ? [node('p', 'sys-said is-bad biz-cut', cutLine(r))] : []),
                 node('p', 'day-hint', T('biz.forMe.until', { asked: dayTime(r.asked), until: dayTime(r.until) })),
                 field(key, T('biz.forMe.note'), { most: ((data.options || {}).limits || {}).decision_note || 500, spell: true }),
                 btns,
@@ -1405,6 +1497,15 @@
         c.appendChild(saidLine('forme'));
 
         return c;
+    }
+
+    // A request that was cut says so, and by how much.
+    function cutLine(r) {
+        const n = Number((r && r.cut) || 0);
+
+        if (!(n > 0)) return '';
+
+        return T(n === 1 ? 'biz.forMe.cut1' : 'biz.forMe.cutN', { n, name: r.name || r.seat || '' });
     }
 
     function endedWords(e) {
@@ -1499,6 +1600,9 @@
 
         if (r.intact) return { bad: false, text: `${T('biz.log.intact')}, ${plural(r.lines || 0, 'biz.log.lines')}` };
 
+        // Shorter than it was when it was last read here: its end was cut.
+        if (r.why === 'audit.cut') return { bad: true, text: T('biz.log.cut', { n: r.cut_after || 0, why: reason('audit.cut') }) };
+
         return { bad: true, text: T('biz.log.broken', { n: r.broken_at || 0, why: reason(r.why || 'audit.changed') }) };
     }
 
@@ -1592,6 +1696,9 @@
             );
             box.appendChild(head);
 
+            // A seat that has written nothing for a long time is seen.
+            if (log.last && !String(log.last).startsWith('0001')) box.appendChild(node('p', 'day-hint biz-log-last', T('biz.log.last', { when: dayTime(log.last) })));
+
             if (!lines.length) box.appendChild(node('p', 'sys-empty', T('biz.log.empty')));
             if (lines.length > shown.length) box.appendChild(node('p', 'day-hint', T('biz.log.latest', { n: shown.length, all: lines.length })));
 
@@ -1632,10 +1739,19 @@
         btns.appendChild(button(T(mine ? 'biz.close' : 'biz.leave'), 'day-btn-danger', () => confirm(
             T(mine ? 'biz.close' : 'biz.leave'), T(mine ? 'biz.close.ask' : 'biz.leave.ask'), T(mine ? 'biz.close.yes' : 'biz.leave.yes'),
             () => leave('begin', mine))));
+        // Over by this computer's clock: when the clock was wrong and the
+        // office goes on for the others, the way back is to join again.
+        if (!mine && endedHere(o)) {
+            c.appendChild(node('p', 'prefs-sub', T('biz.rejoin.ended')));
+            btns.appendChild(rejoinButton(o));
+        }
+
         c.append(btns, saidLine('leave'));
 
         return c;
     }
+
+    const endedHere = (o) => !!o && (o.held === 'held.ended' || ((o.licence || {}).status || {}).state === 'ended');
 
     /* ---------- a seat, and the administrator's computer ---------- */
 
@@ -1815,6 +1931,7 @@
         shown,
         // For business_page_test.go.
         screenOf, banners, day, dayTime, size, refusal, reason, whoOf, notice, verdict, endedWords,
+        acceptBody, goneOf, cutLine, sameOffice, endedHere,
     };
 
     // What was said was said in the other language: it goes, the page stays.

@@ -62,6 +62,15 @@ import (
 // own waiting actions and the requests that wait for it in two lines, not
 // one, and the log says a tool's line in the page's language. About 4 000
 // bytes, asked for only when the page is opened; one in a hundred of room.
+// After the review of 2.0.0 (19.12.2026) it is measured once more: nine new
+// fixed reasons in both languages (a request to join that was swapped, a
+// seat under another key, a folder that is not empty, the office's file
+// gone, a reserved skill name, an older copy, a clash of names, a log that
+// was cut, a test key that is too long), the card of a seat whose file is
+// gone with its two ways on, joining again, a request that says it was cut,
+// when a seat last wrote, a file on its way and a seat's own fingerprint
+// while it waits. About 13 000 bytes, asked for only when the page is
+// opened; one in a hundred of room.
 var weightBudgets = []struct {
 	what     string
 	measured int // on 14.12.2026, or on the later day the comment above names
@@ -72,7 +81,7 @@ var weightBudgets = []struct {
 	{"css/console.css, bytes", 376_634, 388_000, func(t *testing.T) int { return sizeOf(t, "css/console.css") }},
 	{"js/i18n.js, bytes", 650_247, 657_000, func(t *testing.T) int { return sizeOf(t, "js/i18n.js") }},
 	{"every script under js/ that is loaded at the start, bytes", 1_995_243, 2_015_000, func(t *testing.T) int { return sizeOfAll(t, ".js") }},
-	{"the Business page, asked for when it is first opened (script, words, styles), bytes", 146_241, 147_700, func(t *testing.T) int {
+	{"the Business page, asked for when it is first opened (script, words, styles), bytes", 160_492, 161_900, func(t *testing.T) int {
 		total := 0
 		for _, name := range askedLater {
 			total += sizeOf(t, name)

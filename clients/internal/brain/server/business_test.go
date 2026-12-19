@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/pair"
+	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/business/licence"
 	"pn-scripts-assistant/internal/business/office"
 	"pn-scripts-assistant/internal/business/seat"
@@ -115,13 +117,17 @@ func TestOnlyTheWindowHereReachesTheOffice(t *testing.T) {
 	}
 }
 
-// Every route of the office that the program serves is in the two lists
-// above, so a new one cannot be added without being held to the window.
-func TestEveryOfficeRouteIsHeldToTheWindow(t *testing.T) {
-	raw, err := os.ReadFile("server.go")
-	if err != nil {
-		t.Fatal(err)
-	}
+/*
+ * Every route of the office that the program serves is in the two lists
+ * above, so a new one cannot be added without being held to the window.
+ *
+ * Read from the server's own list of what was registered on it
+ * (routelist.go), on a real server: a route added from any file, with or
+ * without a method, is seen (2.0.0, after its review: this used to read
+ * the text of server.go).
+ */
+func officeRoutesNotHeld(t *testing.T, s *Server) (served int, wrong []string) {
+	t.Helper()
 
 	listed := map[string]bool{"GET /api/business": true}
 
@@ -133,39 +139,134 @@ func TestEveryOfficeRouteIsHeldToTheWindow(t *testing.T) {
 		listed["GET "+p] = true
 	}
 
-	served := 0
-
-	for _, line := range strings.Split(string(raw), "\n") {
-		_, rest, ok := strings.Cut(line, `s.mux.HandleFunc("`)
-		if !ok || !strings.Contains(rest, "/api/business") {
+	for _, route := range s.mux.Routes() {
+		if !strings.Contains(route, "business") && !strings.Contains(route, "office") {
 			continue
 		}
 
-		route, _, _ := strings.Cut(rest, `"`)
 		served++
 
-		pattern := strings.ReplaceAll(route, "{what}", "remove")
-		if !listed[pattern] {
-			t.Errorf("%s is served and this test does not hold it to the window", route)
-		}
+		method, path, spaced := strings.Cut(route, " ")
+		if !spaced {
+			wrong = append(wrong, route+" is served for every method")
 
-		method, path, _ := strings.Cut(pattern, " ")
-		if path == "/api/business" {
 			continue
 		}
 
-		if !strings.HasPrefix(path, "/api/business/") || !hereOnly(path) {
-			t.Errorf("%s can be reached from away", route)
+		// One pattern with a name in it stands for the routes listed
+		// that it matches: each is tried below against the real mux.
+		var stands []string
+
+		for l := range listed {
+			lm, lp, _ := strings.Cut(l, " ")
+			if lm != method {
+				continue
+			}
+
+			r, _ := http.NewRequest(lm, "http://127.0.0.1"+lp, nil)
+			if _, pattern := s.mux.Handler(r); pattern == route {
+				stands = append(stands, lp)
+			}
 		}
 
-		r, _ := http.NewRequest(method, "http://127.0.0.1"+path, nil)
-		if !windowOnly(r) {
-			t.Errorf("%s does not take the window's key", route)
+		if len(stands) == 0 {
+			wrong = append(wrong, route+" is served and this test does not hold it to the window")
+
+			continue
+		}
+
+		// A pattern with a name in it is as wide as the name: what it
+		// serves that is not listed is tried with a name of its own.
+		if strings.Contains(path, "{") {
+			stands = append(stands, strings.NewReplacer("{what}", "anything-else", "{id}", "7", "{name}", "x").Replace(path))
+		}
+
+		for _, p := range stands {
+			if p == "/api/business" {
+				continue
+			}
+
+			if !strings.HasPrefix(p, "/api/business/") || !hereOnly(p) {
+				wrong = append(wrong, route+" can be reached from away (as "+p+")")
+			}
+
+			r, _ := http.NewRequest(method, "http://127.0.0.1"+p, nil)
+			if !windowOnly(r) {
+				wrong = append(wrong, route+" does not take the window's key (as "+p+")")
+			}
 		}
 	}
 
-	if served < 20 {
-		t.Fatalf("only %d routes of the office were found in server.go", served)
+	// And every route listed is one the real mux serves.
+	for l := range listed {
+		lm, lp, _ := strings.Cut(l, " ")
+
+		r, _ := http.NewRequest(lm, "http://127.0.0.1"+lp, nil)
+		if _, pattern := s.mux.Handler(r); !strings.Contains(pattern, "/api/business") {
+			wrong = append(wrong, l+" is listed and not served (it reaches "+pattern+")")
+		}
+	}
+
+	sort.Strings(wrong)
+
+	return served, wrong
+}
+
+func realServer(t *testing.T) *Server {
+	t.Helper()
+
+	root := t.TempDir()
+
+	db, err := store.Open(filepath.Join(root, "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { db.Close() })
+
+	cfg := config.Default()
+	cfg.Owner = "Alex"
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	return New(brain.New(db, cfg, root, filepath.Join(root, "brain.sqlite"), logger), logger)
+}
+
+func TestEveryOfficeRouteIsHeldToTheWindow(t *testing.T) {
+	s := realServer(t)
+
+	served, wrong := officeRoutesNotHeld(t, s)
+
+	for _, w := range wrong {
+		t.Error(w)
+	}
+
+	if served < 24 {
+		t.Fatalf("only %d routes of the office are on the server", served)
+	}
+
+	if all := len(s.mux.Routes()); all < 200 {
+		t.Fatalf("the server's list holds %d routes: it is not the list of everything", all)
+	}
+}
+
+// The test above sees a route whoever registers it and however: one added
+// from anywhere that is not held to the window fails it.
+func TestAnOfficeRouteAddedAnywhereIsSeen(t *testing.T) {
+	nothing := func(http.ResponseWriter, *http.Request) {}
+
+	for name, add := range map[string]func(s *Server){
+		"a read under the prefix nobody listed":  func(s *Server) { s.mux.HandleFunc("GET /api/business/extra", nothing) },
+		"another method on a route that is held": func(s *Server) { s.mux.HandleFunc("DELETE /api/business/office", nothing) },
+		"a handler, not a function":              func(s *Server) { s.mux.Handle("POST /api/business/handled", http.HandlerFunc(nothing)) },
+		"about the office, outside the prefix":   func(s *Server) { s.mux.HandleFunc("POST /api/office/keys", nothing) },
+	} {
+		s := realServer(t)
+		add(s)
+
+		if _, wrong := officeRoutesNotHeld(t, s); len(wrong) == 0 {
+			t.Errorf("%s was not seen", name)
+		}
 	}
 }
 
@@ -239,6 +340,27 @@ func (d seatDesk) office() map[string]any {
 	return out["office"].(map[string]any)
 }
 
+// shownKey is the key the page shows for a seat that asked to join.
+func (d seatDesk) shownKey(seat string) string {
+	d.t.Helper()
+
+	_, out := d.get("/api/business/joiners")
+
+	joiners, _ := out["joiners"].([]any)
+
+	for _, j := range joiners {
+		if j := j.(map[string]any); j["seat"] == seat {
+			key, _ := j["key"].(string)
+
+			return key
+		}
+	}
+
+	d.t.Fatalf("seat %s is not among those who asked to join: %v", seat, out)
+
+	return ""
+}
+
 func newSeatDesk(t *testing.T) seatDesk {
 	t.Helper()
 
@@ -259,7 +381,7 @@ func businessKey(t *testing.T, seats int) string {
 
 	text, err := licence.Issue(licence.Licence{
 		V: 1, ID: "B-2026-0007", Kid: "test-server-office", Company: "Example Office Ltd", Seats: seats,
-		From: "2026-01-01", Until: "2099-12-31", Edition: licence.Edition, Issued: "2026-01-01", Test: true,
+		From: "2026-01-01", Until: "2099-12-31", Edition: licence.Edition, Issued: "2026-01-01",
 	}, priv)
 	if err != nil {
 		t.Fatal(err)
@@ -380,7 +502,16 @@ func TestAnOfficeThroughItsRoutes(t *testing.T) {
 		t.Fatalf("the joiners: %d %v", code, out)
 	}
 
-	if code, out := admin.post("/api/business/accept", map[string]any{"seat": patSeat, "role": "member", "publishes": false}); code != http.StatusOK {
+	// Accepting names the key the page showed: with none, or with
+	// another one, nothing is accepted and the page is told to look again.
+	for _, key := range []string{"", "AAAA-BBBB-CCCC-DDDD"} {
+		code, out := admin.post("/api/business/accept", map[string]any{"seat": patSeat, "key": key, "role": "member"})
+		if code != http.StatusConflict || out["why"] != office.JoinSwapped {
+			t.Fatalf("accepting with the key %q: %d %v", key, code, out)
+		}
+	}
+
+	if code, out := admin.post("/api/business/accept", map[string]any{"seat": patSeat, "key": admin.shownKey(patSeat), "role": "member", "publishes": false}); code != http.StatusOK {
 		t.Fatalf("accepting: %d %v", code, out)
 	}
 
@@ -390,7 +521,7 @@ func TestAnOfficeThroughItsRoutes(t *testing.T) {
 	_, out = third.post("/api/business/join", map[string]any{"folder": folder, "my_name": "Zed", "fingerprint": fingerprint})
 	zed := out["office"].(map[string]any)["my_seat"].(string)
 
-	if code, out := admin.post("/api/business/accept", map[string]any{"seat": zed}); code != http.StatusConflict || out["why"] != office.SeatsFull {
+	if code, out := admin.post("/api/business/accept", map[string]any{"seat": zed, "key": admin.shownKey(zed)}); code != http.StatusConflict || out["why"] != office.SeatsFull {
 		t.Fatalf("the third of two: %d %v", code, out)
 	}
 

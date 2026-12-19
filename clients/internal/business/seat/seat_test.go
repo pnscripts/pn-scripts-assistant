@@ -26,6 +26,8 @@ const testKid = "test-seat-1"
 // world is one office folder, the key licences are signed with in this
 // test, and a clock every keeper of the test reads.
 type world struct {
+	markers map[string]*kept
+
 	t      *testing.T
 	issuer ed25519.PrivateKey
 	folder string
@@ -50,13 +52,52 @@ func (w *world) key(seats int, until string) string {
 
 	text, err := licence.Issue(licence.Licence{
 		V: 1, ID: "B-2027-0001", Kid: testKid, Company: "Example Office Ltd", Seats: seats,
-		From: "2027-01-01", Until: until, Edition: licence.Edition, Issued: "2026-12-20", Test: true,
+		From: "2027-01-01", Until: until, Edition: licence.Edition, Issued: "2026-12-20",
 	}, w.issuer)
 	if err != nil {
 		w.t.Fatal(err)
 	}
 
 	return text
+}
+
+// testKey is a licence of ours for trying things out.
+func (w *world) testKey(seats int, from, until string) string {
+	w.t.Helper()
+
+	text, err := licence.Issue(licence.Licence{
+		V: 1, ID: "T-2027-0001", Kid: testKid, Company: "Example Office Ltd", Seats: seats,
+		From: from, Until: until, Edition: licence.Edition, Issued: "2026-12-20", Test: true,
+	}, w.issuer)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+
+	return text
+}
+
+// kept stands for the brain's own store: a few bytes under one name, for
+// as long as the brain's folder is the same one.
+type kept struct{ raw []byte }
+
+func (m *kept) Load() ([]byte, error) { return m.raw, nil }
+
+func (m *kept) Put(raw []byte) error {
+	m.raw = append([]byte(nil), raw...)
+
+	return nil
+}
+
+func (w *world) marker(root string) *kept {
+	if w.markers == nil {
+		w.markers = map[string]*kept{}
+	}
+
+	if w.markers[root] == nil {
+		w.markers[root] = &kept{}
+	}
+
+	return w.markers[root]
 }
 
 // plain is a brain that is not sealed; sealed stands for one that is: it
@@ -95,10 +136,32 @@ func (w *world) keeper() *Keeper {
 
 func (w *world) keeperAt(root string) *Keeper {
 	k := New(root, &sealed{on: true})
+	k.Marker = w.marker(root)
 	k.Now = func() time.Time { return w.now }
 	k.Wait, k.LongWait = 5*time.Second, 5*time.Second
 
 	return k
+}
+
+// shownKey is the key the admin's page shows for a seat that asked to
+// join: what accepting it names.
+func (w *world) shownKey(admin *Keeper, seat string) string {
+	w.t.Helper()
+
+	joiners, _, err := admin.Joiners()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+
+	for _, j := range joiners {
+		if j.Seat == seat {
+			return j.Key
+		}
+	}
+
+	w.t.Fatalf("seat %s is not among those who asked to join: %+v", seat, joiners)
+
+	return ""
 }
 
 func must[T any](t *testing.T) func(T, error) T {
@@ -149,7 +212,7 @@ func (w *world) joined(admin *Keeper, name string, role office.Role, publishes b
 		w.t.Fatalf("joining: %+v, %v", st, err)
 	}
 
-	if _, err := admin.Accept(st.MySeat, role, publishes); err != nil {
+	if _, err := admin.Accept(st.MySeat, w.shownKey(admin, st.MySeat), role, publishes); err != nil {
 		w.t.Fatal(err)
 	}
 
@@ -232,7 +295,7 @@ func TestStartingJoiningAndTheSixthOfFive(t *testing.T) {
 		t.Fatalf("the joiners: %+v, %+v, %v", joiners, refused, err)
 	}
 
-	if _, err := admin.Accept(st.MySeat, office.Member, false); Why(err) != office.SeatsFull {
+	if _, err := admin.Accept(st.MySeat, w.shownKey(admin, st.MySeat), office.Member, false); Why(err) != office.SeatsFull {
 		t.Fatalf("the sixth of five: %v", err)
 	}
 
@@ -249,7 +312,7 @@ func TestStartingJoiningAndTheSixthOfFive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := admin.Accept(st.MySeat, office.Approver, true); err != nil {
+	if _, err := admin.Accept(st.MySeat, w.shownKey(admin, st.MySeat), office.Approver, true); err != nil {
 		t.Fatalf("after a seat was freed: %v", err)
 	}
 
@@ -319,11 +382,32 @@ func TestTheStateIsSealedAndAPlainFileIsNotRead(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// In a brain whose store knows nothing of an office (the file was put
+	// there by somebody), nothing applies at all.
+	stored := w.markers[admin.Root].raw
+	w.markers[admin.Root].raw = nil
+
 	forged := w.keeperAt(admin.Root)
 
 	st := forged.Status()
 	if st.State != StateDamaged || st.Why != FilePlain || st.Applies || forged.Applied() != nil {
 		t.Fatalf("a plain file in a sealed brain: %+v", st)
+	}
+
+	if _, err := forged.Rename("x"); Why(err) != FilePlain {
+		t.Errorf("an admin step on a plain file: %v", err)
+	}
+
+	// In the brain of a seat (its store says so) the office's rules go on
+	// applying, from the store: still nothing of the plain file is read,
+	// and nothing can be changed or signed from it.
+	w.markers[admin.Root].raw = stored
+
+	forged = w.keeperAt(admin.Root)
+
+	st = forged.Status()
+	if st.State != StateDamaged || st.Why != FilePlain || !st.Applies || forged.Applied() == nil || !forged.Applied().NotWhole {
+		t.Fatalf("a plain file in the sealed brain of a seat: %+v", st)
 	}
 
 	if _, err := forged.Rename("x"); Why(err) != FilePlain {
@@ -529,7 +613,7 @@ func TestAwayHeldAndEnded(t *testing.T) {
 	// A renewal by the admin does, for every seat.
 	w.now = time.Date(2028, 1, 20, 12, 0, 0, 0, time.UTC)
 
-	if _, err := admin.Accept("s-nobody", office.Member, false); err == nil {
+	if _, err := admin.Accept("s-nobody", "AAAA-BBBB-CCCC-DDDD", office.Member, false); err == nil {
 		t.Error("an ended office accepted somebody")
 	}
 
@@ -1240,7 +1324,7 @@ func TestANewKeyIsReadWithoutChangingAnything(t *testing.T) {
 
 	view, err := admin.ReadLicence("  " + longer + "\n")
 	if err != nil || view.Company != "Example Office Ltd" || view.Seats != 9 || view.Until != "2028-12-31" || view.ID != "B-2027-0001" ||
-		!view.Test || view.Status.State != licence.Active || !view.Status.Works || view.End != licence.End(longer) {
+		view.Test || view.Status.State != licence.Active || !view.Status.Works || view.End != licence.End(longer) {
 		t.Fatalf("reading a key: %+v, %v", view, err)
 	}
 
@@ -1273,5 +1357,21 @@ func TestANewKeyIsReadWithoutChangingAnything(t *testing.T) {
 	member := w.keeper()
 	if _, err := member.ReadLicence(longer); Why(err) != NoOffice {
 		t.Errorf("reading a key with no office: %v", err)
+	}
+
+	// A test licence of ours says that it is one, and one that runs for
+	// longer than a test does is no key at all.
+	trial := w.testKey(5, "2027-03-01", "2027-04-30")
+
+	if view, err := admin.ReadLicence(trial); err != nil || !view.Test || view.Until != "2027-04-30" {
+		t.Errorf("reading a test key: %+v, %v", view, err)
+	}
+
+	if _, err := admin.ReadLicence(w.testKey(5, "2027-01-01", "2027-12-31")); LicenceWhy(err) != licence.TestTooLong {
+		t.Errorf("a test key for a year: %v", err)
+	}
+
+	if _, err := admin.SetLicence(w.testKey(5, "2027-01-01", "2027-12-31")); LicenceWhy(err) != licence.TestTooLong {
+		t.Errorf("a test key for a year was taken as the office's licence: %v", err)
 	}
 }

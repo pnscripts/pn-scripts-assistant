@@ -45,7 +45,7 @@ func twoSeats(t *testing.T) (admin, pat seatDesk, folder, key string) {
 
 	patSeat := out["office"].(map[string]any)["my_seat"].(string)
 
-	if code, out := admin.post("/api/business/accept", map[string]any{"seat": patSeat, "role": "member", "publishes": true}); code != http.StatusOK {
+	if code, out := admin.post("/api/business/accept", map[string]any{"seat": patSeat, "key": admin.shownKey(patSeat), "role": "member", "publishes": true}); code != http.StatusOK {
 		t.Fatalf("accepting: %d %v", code, out)
 	}
 

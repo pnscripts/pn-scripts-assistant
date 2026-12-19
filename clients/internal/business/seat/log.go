@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/business/audit"
+	"pn-scripts-assistant/internal/business/licence"
 	"pn-scripts-assistant/internal/business/office"
 )
 
@@ -162,7 +163,15 @@ func (k *Keeper) FlushAudit(src Deeds) (int, error) {
 			k.mu.Unlock()
 		}
 
+		k.sayEnded()
+
 		return 0, nil
+	}
+
+	// It applies (again): an end that was said is over.
+	if k.st.EndSaid {
+		k.st.EndSaid = false
+		_ = k.save()
 	}
 
 	if k.held != "" || k.away {
@@ -172,6 +181,7 @@ func (k *Keeper) FlushAudit(src Deeds) (int, error) {
 	}
 
 	folder, seat, key, cursor := k.st.Folder, k.st.Seat, k.seatKey(), k.st.Deeds
+	known := audit.Mark{N: k.st.LogN, Hash: k.st.LogHash}
 	events := append([]waitingLine{}, k.st.Lines...)
 	k.mu.Unlock()
 
@@ -220,11 +230,20 @@ func (k *Keeper) FlushAudit(src Deeds) (int, error) {
 		e++
 	}
 
-	wroteEvents, wroteDeed, wrote := 0, cursor, 0
+	// What the step did, handed over when it came back in time. A line
+	// that failed ends the step; what was written before it still counts.
+	type written struct {
+		lines, events int
+		deed          int64
+		mark          audit.Mark
+		failed        error
+	}
 
-	err := k.within(k.longWait(), func() error {
+	got, err := stepIn(k, k.longWait(), func() (written, error) {
+		w := written{deed: cursor, mark: known}
+
 		if err := office.Reachable(folder); err != nil {
-			return err
+			return w, err
 		}
 
 		for _, it := range all {
@@ -236,47 +255,120 @@ func (k *Keeper) FlushAudit(src Deeds) (int, error) {
 				e = audit.Event{Kind: it.event.Kind, What: it.event.What, Outcome: it.event.Outcome, Summary: it.event.Summary}
 			}
 
-			if _, err := audit.Append(folder, seat, key, e, it.at); err != nil {
-				return err
+			_, mark, err := audit.AppendAfter(folder, seat, key, e, it.at, w.mark)
+			if err != nil {
+				w.failed = err
+
+				return w, nil
 			}
 
-			wrote++
+			w.mark = mark
+			w.lines++
 
 			if it.deed != nil {
-				wroteDeed = it.deed.ID
+				w.deed = it.deed.ID
 			} else {
-				wroteEvents++
+				w.events++
 			}
 		}
 
-		return nil
-	})
+		return w, nil
+	}, nil)
 
-	// What was written is taken off the queue even when a later line
-	// failed. Not when the step did not come back in time: what it wrote
-	// is not known then, and a line twice is better than a line lost.
-	if err == nil || Why(err) != FolderAway || wrote > 0 {
-		k.mu.Lock()
-
-		if k.st != nil && k.st.Seat == seat {
-			// The events written are the first ones of the queue.
-			if wroteEvents > len(k.st.Lines) {
-				wroteEvents = len(k.st.Lines)
-			}
-
-			k.st.Lines = append([]waitingLine{}, k.st.Lines[wroteEvents:]...)
-
-			if wroteDeed > k.st.Deeds {
-				k.st.Deeds = wroteDeed
-			}
-
-			_ = k.save()
-		}
-
-		k.mu.Unlock()
+	/*
+	 * Not when the step did not come back in time: what it wrote is not
+	 * known then and nothing of it is read, so nothing is taken off the
+	 * queue. A line twice is better than a line lost, and the lines it
+	 * did write are the seat's own when the log is next added to
+	 * (audit.AppendAfter).
+	 */
+	if err != nil {
+		return 0, err
 	}
 
-	return wrote, err
+	k.mu.Lock()
+
+	if k.st != nil && k.st.Seat == seat {
+		// The events written are the first ones of the queue.
+		if got.events > len(k.st.Lines) {
+			got.events = len(k.st.Lines)
+		}
+
+		k.st.Lines = append([]waitingLine{}, k.st.Lines[got.events:]...)
+
+		if got.deed > k.st.Deeds {
+			k.st.Deeds = got.deed
+		}
+
+		k.st.LogN, k.st.LogHash = got.mark.N, got.mark.Hash
+
+		_ = k.save()
+	}
+
+	k.mu.Unlock()
+
+	return got.lines, got.failed
+}
+
+/*
+ * sayEnded writes, once, the last line of a seat that sees its office's
+ * licence over: "the office ended on this seat", with the day by this
+ * computer's own clock.
+ *
+ * The end of a licence is judged by each computer's own clock, and a
+ * clock turned forward ends the office on that one seat alone: its rules
+ * stop there, and nothing in the program can tell that from a true end.
+ * What can be done is to say so where the administrator reads it: a seat
+ * that ended before the others shows in its log, with the day its clock
+ * said. Written when the folder answers; tried again at every round
+ * until it is.
+ */
+func (k *Keeper) sayEnded() {
+	k.mu.Lock()
+
+	if k.st == nil || k.st.EndSaid || k.manifest == nil || k.away {
+		k.mu.Unlock()
+
+		return
+	}
+
+	_, in := k.mine(*k.manifest)
+	now := k.clock()
+
+	if !in || !k.manifest.Rules.Audit || licence.Decide(k.lic, now).State != licence.Ended {
+		k.mu.Unlock()
+
+		return
+	}
+
+	folder, seat, key := k.st.Folder, k.st.Seat, k.seatKey()
+	known := audit.Mark{N: k.st.LogN, Hash: k.st.LogHash}
+	k.mu.Unlock()
+
+	mark, err := stepIn(k, k.wait(), func() (audit.Mark, error) {
+		if err := office.Reachable(folder); err != nil {
+			return known, err
+		}
+
+		_, mark, err := audit.AppendAfter(folder, seat, key, audit.Event{
+			Kind: audit.Office, What: "ended", Outcome: "done",
+			Summary: "The office ended on this seat: its licence is over by this computer's clock (" + now.Format("2006-01-02") + ")",
+		}, now, known)
+
+		return mark, err
+	}, nil)
+	if err != nil {
+		return
+	}
+
+	k.mu.Lock()
+
+	if k.st != nil && k.st.Seat == seat {
+		k.st.EndSaid, k.st.LogN, k.st.LogHash = true, mark.N, mark.Hash
+		_ = k.save()
+	}
+
+	k.mu.Unlock()
 }
 
 // SeatLog is one seat's log as it was read and verified.
@@ -292,6 +384,10 @@ type SeatLog struct {
 
 	// Error is the fixed reason when the log could not be read at all.
 	Error string `json:"error,omitempty"`
+
+	// Last is when the newest believed line of the whole log was written:
+	// a seat that has gone quiet shows here.
+	Last time.Time `json:"last,omitempty"`
 
 	// Lines are the believed lines the filter chose.
 	Lines []audit.Line `json:"lines"`
@@ -331,6 +427,19 @@ func (k *Keeper) Logs(f LogFilter) ([]SeatLog, error) {
 	folder, me, all := k.st.Folder, k.st.Seat, k.st.AdminKey != ""
 	roster := append([]office.Seat{}, k.manifest.Roster...)
 	former := append([]office.Seat{}, k.st.Former...)
+
+	// What was seen of each log before: its own, a seat remembers to the
+	// line (it wrote them); the others', the computer that reads them all.
+	seen := map[string]audit.Mark{}
+
+	for id, mark := range k.st.SeenLogs {
+		seen[id] = mark
+	}
+
+	if k.st.LogN > 0 {
+		seen[me] = audit.Mark{N: k.st.LogN, Hash: k.st.LogHash}
+	}
+
 	k.mu.Unlock()
 
 	from, until, err := audit.Days(f.First, f.Last, f.Place)
@@ -366,34 +475,78 @@ func (k *Keeper) Logs(f LogFilter) ([]SeatLog, error) {
 		}
 	}
 
-	out := []SeatLog{}
+	type read struct {
+		logs  []SeatLog
+		marks map[string]audit.Mark
+	}
 
-	err = k.within(k.longWait(), func() error {
+	got, err := stepIn(k, k.longWait(), func() (read, error) {
+		res := read{logs: []SeatLog{}, marks: map[string]audit.Mark{}}
+
 		if err := office.Reachable(folder); err != nil {
-			return err
+			return res, err
 		}
 
 		for _, s := range seats {
 			log := SeatLog{Seat: s.seat.Seat, Name: s.seat.Name, Former: s.former, Lines: []audit.Line{}}
 
-			lines, res, err := audit.Read(folder, s.seat)
+			lines, found, err := audit.Read(folder, s.seat)
 			if err != nil {
 				log.Error = Why(err)
 			} else {
-				log.Result = res
+				// Shorter than it was the last time it was read here:
+				// lines were cut off its end.
+				var mark audit.Mark
+
+				log.Result, mark = audit.Against(lines, found, seen[s.seat.Seat])
 				log.Lines = audit.Select(lines, audit.Filter{From: from, Until: until})
+
+				if mark.N > 0 {
+					res.marks[s.seat.Seat] = mark
+				}
+
+				if len(lines) > 0 {
+					log.Last = lines[len(lines)-1].At
+				}
 			}
 
-			out = append(out, log)
+			res.logs = append(res.logs, log)
 		}
 
-		return nil
-	})
+		return res, nil
+	}, nil)
 	if err != nil {
 		return nil, err
 	}
 
-	return out, nil
+	// Remembered for the next reading, with the state.
+	k.mu.Lock()
+
+	if k.st != nil && k.st.Folder == folder {
+		moved := false
+
+		for id, mark := range got.marks {
+			if id == me && k.st.LogN > 0 {
+				continue
+			}
+
+			if k.st.SeenLogs[id] != mark {
+				if k.st.SeenLogs == nil {
+					k.st.SeenLogs = map[string]audit.Mark{}
+				}
+
+				k.st.SeenLogs[id], moved = mark, true
+			}
+		}
+
+		if moved {
+			_ = k.save()
+		}
+	}
+
+	k.mu.Unlock()
+
+	return got.logs, nil
 }
 
 // LogsCSV writes the lines Logs chooses as one table, oldest first, with

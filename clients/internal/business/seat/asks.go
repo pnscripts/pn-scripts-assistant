@@ -111,10 +111,26 @@ type Held struct {
  * back as it is: one call, one request.
  */
 func (k *Keeper) Hold(invocation int64, waits []Wait, tool, summary string) (Held, error) {
+	return k.HoldCall(invocation, waits, tool, summary, "")
+}
+
+/*
+ * HoldCall is Hold for a call named by the hash of its pinned arguments
+ * (approve.Request.Args): the request then is for that call and no other,
+ * and whoever carries it out holds the call to the hash again.
+ *
+ * While the state is not whole (marker.go) nothing is asked: the call
+ * waits, and the refusal says why.
+ */
+func (k *Keeper) HoldCall(invocation int64, waits []Wait, tool, summary, args string) (Held, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 
 	k.load()
+
+	if k.st == nil && k.broken != "" {
+		return Held{}, refuse(k.broken, "the office's file in the assistant's folder cannot be used: nothing can be sent for approval until this computer has left the office and joined it again")
+	}
 
 	if k.st == nil || k.applied() == nil {
 		return Held{}, refuse(NotMember, "this computer is not a seat of an office whose rules apply")
@@ -141,7 +157,7 @@ func (k *Keeper) Hold(invocation int64, waits []Wait, tool, summary string) (Hel
 
 	now := k.clock()
 
-	req, err := approve.Ask(k.st.Seat, actions, tool, summary, k.seatKey(), now)
+	req, err := approve.AskFor(k.st.Seat, actions, tool, summary, args, k.seatKey(), now)
 	if err != nil {
 		return Held{}, err
 	}
@@ -309,11 +325,16 @@ func (k *Keeper) Settle() []Settled {
 		return nil
 	}
 
-	wrote := map[string]bool{}
+	type settled struct {
+		out   []Settled
+		wrote map[string]bool
+	}
 
-	if err := k.within(k.wait(), func() error {
+	got, err := stepIn(k, k.wait(), func() (settled, error) {
+		res := settled{wrote: map[string]bool{}}
+
 		if err := office.Reachable(folder); err != nil {
-			return err
+			return res, err
 		}
 
 		for _, h := range held {
@@ -322,7 +343,7 @@ func (k *Keeper) Settle() []Settled {
 					continue
 				}
 
-				wrote[h.Request.ID] = true
+				res.wrote[h.Request.ID] = true
 			}
 
 			decisions, err := approve.ReadDecisions(folder, h.Request.ID)
@@ -331,21 +352,22 @@ func (k *Keeper) Settle() []Settled {
 			}
 
 			if o := approve.Settle(h.Request, decisions, m, now); o.State != approve.Waiting {
-				out = append(out, Settled{Held: h, Outcome: o, ByName: nameOf(m.Roster, o.By)})
+				res.out = append(res.out, Settled{Held: h, Outcome: o, ByName: nameOf(m.Roster, o.By)})
 			}
 		}
 
-		return nil
-	}); err != nil {
+		return res, nil
+	}, nil)
+	if err != nil {
 		return nil
 	}
 
-	if len(wrote) > 0 {
+	if len(got.wrote) > 0 {
 		k.mu.Lock()
 
 		if k.st != nil {
 			for i := range k.st.Requests {
-				if wrote[k.st.Requests[i].Request.ID] {
+				if got.wrote[k.st.Requests[i].Request.ID] {
 					k.st.Requests[i].Written = true
 				}
 			}
@@ -356,7 +378,7 @@ func (k *Keeper) Settle() []Settled {
 		k.mu.Unlock()
 	}
 
-	return out
+	return got.out
 }
 
 // Asked is a request of somebody else that this seat may decide.
@@ -374,6 +396,10 @@ type Asked struct {
 	// still unanswered by anybody.
 	Mine  []string `json:"mine"`
 	Waits []string `json:"waits"`
+
+	// Cut is how many characters of what was asked are not shown: the
+	// summary ends in a mark that says so, and the approver is told.
+	Cut int `json:"cut,omitempty"`
 }
 
 func (k *Keeper) waiting(folder string, m office.Manifest, me office.Seat, now time.Time) ([]Asked, map[string]approve.Request, error) {
@@ -415,7 +441,7 @@ func (k *Keeper) waiting(folder string, m office.Manifest, me office.Seat, now t
 		byID[r.ID] = r
 		out = append(out, Asked{
 			ID: r.ID, Seat: r.Seat, Name: nameOf(m.Roster, r.Seat), Actions: r.Actions, Tool: r.Tool,
-			Summary: r.Summary, Asked: r.Asked, Until: o.Until, Mine: mine, Waits: o.Waits,
+			Summary: r.Summary, Asked: r.Asked, Until: o.Until, Mine: mine, Waits: o.Waits, Cut: r.Cut,
 		})
 	}
 
@@ -454,13 +480,12 @@ func (k *Keeper) WaitingForMe() ([]Asked, error) {
 		return []Asked{}, err
 	}
 
-	var out []Asked
+	out, err := stepIn(k, k.wait(), func() ([]Asked, error) {
+		out, _, err := k.waiting(folder, m, me, now)
 
-	if err := k.within(k.wait(), func() (err error) {
-		out, _, err = k.waiting(folder, m, me, now)
-
-		return err
-	}); err != nil {
+		return out, err
+	}, nil)
+	if err != nil {
 		// The folder did not answer: the last count stands.
 		return []Asked{}, err
 	}
@@ -497,32 +522,34 @@ func (k *Keeper) DecideRequest(id string, yes bool, note string) (approve.Decisi
 	folder, key, now := k.st.Folder, k.seatKey(), k.clock()
 	k.mu.Unlock()
 
-	var (
+	type decided struct {
 		d   approve.Decision
 		req approve.Request
-	)
+	}
 
-	if err := k.within(k.wait(), func() error {
+	got, err := stepIn(k, k.wait(), func() (decided, error) {
 		_, byID, err := k.waiting(folder, m, me, now)
 		if err != nil {
-			return err
+			return decided{}, err
 		}
 
 		r, ok := byID[id]
 		if !ok {
-			return refuse(NoRequest, "no request with that id waits for this seat")
+			return decided{}, refuse(NoRequest, "no request with that id waits for this seat")
 		}
 
-		if d, err = approve.Decide(r, me.Seat, yes, note, key, now); err != nil {
-			return err
+		d, err := approve.Decide(r, me.Seat, yes, note, key, now)
+		if err != nil {
+			return decided{}, err
 		}
 
-		req = r
-
-		return approve.WriteDecision(folder, d)
-	}); err != nil {
+		return decided{d, r}, approve.WriteDecision(folder, d)
+	}, nil)
+	if err != nil {
 		return approve.Decision{}, err
 	}
+
+	d, req := got.d, got.req
 
 	said := "refused"
 	if yes {

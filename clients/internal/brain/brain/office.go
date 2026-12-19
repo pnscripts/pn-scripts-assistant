@@ -3,12 +3,15 @@ package brain
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -21,10 +24,12 @@ import (
 	"pn-scripts-assistant/internal/brain/inroot"
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/otherprograms"
+	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/places"
 	"pn-scripts-assistant/internal/brain/progress"
 	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/redact"
+	"pn-scripts-assistant/internal/brain/skills"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tasks"
 	"pn-scripts-assistant/internal/brain/tools"
@@ -105,16 +110,67 @@ type officeSide struct {
 
 	// forced is whether the office keeps this computer private now.
 	forced atomic.Bool
+
+	/*
+	 * What a round starts and does not hold its lock for: a call the
+	 * office approved (it runs for as long as its tool does), and the
+	 * bringing over of the library (a large file over a slow share).
+	 * carrying are the calls being carried out now, by invocation; mirror
+	 * and flush let one of each be at work.
+	 */
+	carrying sync.Map
+	mirror   sync.Mutex
+	flush    sync.Mutex
 }
 
 // newOffice is the keeper of this brain's place in an office.
-func newOffice(root string) *seat.Keeper {
+func newOffice(root string, db *store.DB) *seat.Keeper {
 	k := seat.New(root, officeSealer{})
 
 	k.Secret = func(text string) { redact.Add(text) }
 	k.Mkdir = func(dir string) error { return inroot.MkdirAll(root, dir, 0o700) }
+	k.Protected = officeMayNotBe
+
+	// That this brain is a seat of an office is said a second time in
+	// the store, so deleting the office's file sheds nothing (seat,
+	// marker.go).
+	if db != nil {
+		k.Marker = officeMarker{db}
+	}
 
 	return k
+}
+
+// officeMarker keeps the keeper's marker in the brain's store.
+type officeMarker struct{ db *store.DB }
+
+func (m officeMarker) Load() ([]byte, error) { return m.db.OfficeMarker() }
+func (m officeMarker) Put(raw []byte) error  { return m.db.SetOfficeMarker(raw) }
+
+/*
+ * officeMayNotBe is whether a folder (where it really is) may not be an
+ * office's: a place this program protects (keys, passwords, a browser's
+ * profile), or a folder of any assistant's brain, this one's or another's.
+ * An office's folder gets office.json and four folders written into it,
+ * and every seat reads what is in it.
+ */
+func officeMayNotBe(real string) bool {
+	if protect.IsSensitive(real) || protect.IsSensitive(filepath.Join(real, "office.json")) {
+		return true
+	}
+
+	for at := real; ; {
+		if _, err := os.Lstat(filepath.Join(at, paths.Marker)); err == nil {
+			return true
+		}
+
+		up := filepath.Dir(at)
+		if up == at {
+			return false
+		}
+
+		at = up
+	}
 }
 
 func (b *Brain) officeWake() chan struct{} {
@@ -168,7 +224,7 @@ func (b *Brain) keepOffice(ctx context.Context) {
 		}
 
 		if !progress.Answering() {
-			b.OfficeRound(ctx)
+			b.officeRound(ctx, false)
 		}
 
 		every := OfficeEveryAtRest
@@ -201,20 +257,32 @@ func (b *Brain) OfficeRounds() int64 { return b.office.rounds.Load() }
  * request was decided. Every failure in it is a state the page says
  * (away, held), never an error to anybody.
  */
-func (b *Brain) OfficeRound(ctx context.Context) {
+func (b *Brain) OfficeRound(ctx context.Context) { b.officeRound(ctx, true) }
+
+/*
+ * officeRound is a round. Two parts: the short one under the round's
+ * lock (look, apply, see what was decided, write the log), and what may
+ * take as long as it takes, started by the round and done outside its
+ * lock: the calls the office approved, and the bringing over of the
+ * library. A tool that runs for a minute, or a 50 MB document coming
+ * over a slow share, holds up no look at the folder, no other request
+ * and no page. The loop does not wait for that part (wait false); a
+ * caller that wants the whole round done does.
+ */
+func (b *Brain) officeRound(ctx context.Context, wait bool) {
 	if b.Office == nil || !b.Office.Has() {
 		return
 	}
 
 	b.office.round.Lock()
-	defer b.office.round.Unlock()
 
 	b.office.rounds.Add(1)
 
 	b.Office.Refresh()
 	b.applyOffice()
-	b.mirrorOffice()
-	b.settleOffice(ctx)
+
+	approved := b.settleOffice(ctx)
+
 	b.flushOfficeLog()
 
 	// Counted in the same round, for the status and the page's badge: what
@@ -223,6 +291,29 @@ func (b *Brain) OfficeRound(ctx context.Context) {
 	if b.Office.Status().Reach == "reachable" {
 		_, _ = b.Office.WaitingForMe()
 	}
+
+	b.office.round.Unlock()
+
+	rest := func() {
+		for _, carryOut := range approved {
+			carryOut()
+		}
+
+		// What was carried out is in the log in the same round.
+		if len(approved) > 0 {
+			b.flushOfficeLog()
+		}
+
+		b.mirrorOffice()
+	}
+
+	if wait {
+		rest()
+
+		return
+	}
+
+	go rest()
 }
 
 /*
@@ -689,8 +780,11 @@ func (b *Brain) OfficeJoiners() ([]seat.Joiner, []office.RefusedFile, error) {
 	return b.Office.Joiners()
 }
 
-func (b *Brain) AcceptIntoOffice(id string, role office.Role, publishes bool) (seat.Status, error) {
-	return b.officeStep(b.Office.Accept(id, role, publishes))
+// AcceptIntoOffice takes the seat that asked to join into the office: the
+// one whose key is the one the page showed (key), and no other request
+// that was put in its place since.
+func (b *Brain) AcceptIntoOffice(id, key string, role office.Role, publishes bool) (seat.Status, error) {
+	return b.officeStep(b.Office.Accept(id, key, role, publishes))
 }
 
 func (b *Brain) DeclineFromOffice(id string) error { return b.Office.Decline(id) }
@@ -747,6 +841,13 @@ func (b *Brain) mirrorOffice() {
 		return
 	}
 
+	// One at a time: a second one while files are coming over has
+	// nothing to do that the first is not doing.
+	if !b.office.mirror.TryLock() {
+		return
+	}
+	defer b.office.mirror.Unlock()
+
 	into := OfficeMirror(b.Root)
 
 	if b.officeApplied() == nil {
@@ -769,11 +870,9 @@ func (b *Brain) mirrorOffice() {
 		return
 	}
 
-	done, err := b.Office.Mirror(into)
-	if err != nil {
-		// Away or held: what is here stays as it is.
-		return
-	}
+	// What came over before the folder went away, or beside a file that
+	// was not what its entry says, is here all the same: it is read.
+	done, _ := b.Office.Mirror(into)
 
 	if done.Changed() {
 		b.Log.Info("the office's shared library was brought over", "added", len(done.Added), "removed", len(done.Removed))
@@ -815,8 +914,51 @@ func (b *Brain) tidyOfficeLeftovers() {
 	}
 }
 
-// OfficeLibrary is the shared library as the office believes it now.
-func (b *Brain) OfficeLibrary() ([]seat.Item, []library.Refused, error) { return b.Office.Library() }
+/*
+ * OfficeLibrary is the shared library as the office believes it now, and
+ * what of it is not used here and why: the entry files that were not
+ * believed, and the skills that are not loaded because they have the
+ * name of one of the program's own.
+ */
+func (b *Brain) OfficeLibrary() ([]seat.Item, []library.Refused, error) {
+	items, refused, err := b.Office.Library()
+
+	if b.Root != "" {
+		for _, file := range skills.OfficeRefused(b.Root, b.isOwnToolName) {
+			r := library.Refused{Name: file, Why: seat.ReservedName}
+
+			for _, it := range items {
+				if it.Kind == library.Skill && it.Name == file {
+					r.By = it.By
+				}
+			}
+
+			refused = append(refused, r)
+		}
+	}
+
+	return items, refused, err
+}
+
+// isOwnToolName is whether a name is a tool's that is no skill: what a
+// shared skill may not be called.
+func (b *Brain) isOwnToolName(name string) bool {
+	if b.Agent == nil || b.Agent.Registry == nil {
+		return false
+	}
+
+	t, ok := b.Agent.Registry.Get(name)
+	if !ok {
+		return false
+	}
+
+	// A skill is offered as a tool too, and is no tool of the program's.
+	if s, is := t.(interface{ ASkill() bool }); is && s.ASkill() {
+		return false
+	}
+
+	return true
+}
 
 /*
  * PublishToOffice adds one file the person chose to the shared library:
@@ -932,6 +1074,14 @@ func (b *Brain) PublishSkillToOffice(name, text string) (library.Entry, error) {
 }
 
 func (b *Brain) publishToOffice(kind library.Kind, name string, data []byte) (library.Entry, error) {
+	// A skill is not published under a name of the program's own: no
+	// seat would load it (skills, reserved.go), and it must not look as
+	// if the office had replaced a built-in procedure.
+	if kind == library.Skill && skills.Reserved(skills.OfficeName(string(data), name), b.isOwnToolName) {
+		return library.Entry{}, seat.Refused(seat.ReservedName,
+			"a shared skill cannot have the name of a built-in procedure or of a tool: give it a name of its own")
+	}
+
 	entry, err := b.Office.Publish(kind, name, data)
 	if err != nil {
 		return entry, err
@@ -1134,11 +1284,15 @@ func (b *Brain) holdForOffice(inv store.Invocation, itself bool) (store.Invocati
 		return inv, true, nil
 	}
 
-	summary := redact.Text(strings.Join(strings.Fields(tool.Summarize(json.RawMessage(inv.Arguments))), " "))
-
-	h, err := b.Office.Hold(inv.ID, waits, inv.Tool, summary)
+	h, err := b.Office.HoldCall(inv.ID, waits, inv.Tool, b.officeAskLine(tool, json.RawMessage(inv.Arguments)),
+		officeCallHash(inv.Tool, inv.Arguments))
 	if err != nil {
 		// Not asked, so not run: the card stays the person's to answer.
+		switch seat.Why(err) {
+		case seat.FileMissing, seat.FileDamaged, seat.FilePlain:
+			return inv, true, errors.New(OfficeFileGoneResult)
+		}
+
 		return inv, true, errors.New("this needs an approval in your office and the request could not be kept: " + err.Error())
 	}
 
@@ -1163,6 +1317,49 @@ func (b *Brain) holdForOffice(inv store.Invocation, itself bool) (store.Invocati
 	b.wakeOffice()
 
 	return inv, true, nil
+}
+
+/*
+ * officeAskLine is a call as the request for its approval says it: what
+ * kind of thing it is in the program's own fixed words, then who and
+ * what (the recipient, the subject, the names of what is attached), then
+ * its text. In that order because a request is one line of a few hundred
+ * characters and a longer one is cut at its end, with a mark that says
+ * how much is not shown (approve.Shorten): what is cut is the text,
+ * never where it goes.
+ */
+func (b *Brain) officeAskLine(tool tools.Tool, args json.RawMessage) string {
+	var parts []string
+
+	if _, sentence := OfficeLogLine(b.Agent.Registry, tool.Name()); sentence != "" {
+		parts = append(parts, sentence)
+	}
+
+	head, text := tools.ForApprover(tool, args)
+
+	for _, part := range []string{head, text} {
+		if part = strings.Join(strings.Fields(part), " "); part != "" {
+			parts = append(parts, part)
+		}
+	}
+
+	return redact.Text(strings.Join(parts, " | "))
+}
+
+// OfficeFileGoneResult is what a person is told when a call needs the
+// office's approval and this computer's own office file cannot be used.
+const OfficeFileGoneResult = "Not sent for approval: the office's file on this computer cannot be used, so nothing can be sent to your office. " +
+	"On the Business page, leave the office, or leave and join it again."
+
+/*
+ * officeCallHash names one call: the tool and its arguments as they are
+ * kept (pinned: what a yes carries out). The request for approval
+ * carries it, and the call is held to it again before it runs.
+ */
+func officeCallHash(tool, arguments string) string {
+	sum := sha256.Sum256([]byte(tool + "\n" + arguments))
+
+	return hex.EncodeToString(sum[:])
 }
 
 // officeHoldNow is the loop's: a call nothing here would have asked about
@@ -1201,15 +1398,20 @@ func officeNote(note string) string {
  * does nothing a second time. Stopped before the row moved, it finds the
  * approval still in the folder and carries it out then.
  */
-func (b *Brain) settleOffice(ctx context.Context) {
+func (b *Brain) settleOffice(ctx context.Context) (approved []func()) {
 	if b.DB == nil {
-		return
+		return nil
 	}
 
 	b.endStoppedInTheOffice(ctx)
 
 	for _, s := range b.Office.Settle() {
 		id := s.Held.Invocation
+
+		// Being carried out by an earlier round: its end tidies it.
+		if _, busy := b.office.carrying.Load(id); busy {
+			continue
+		}
 
 		inv, err := b.DB.Invocation(id)
 		if err != nil {
@@ -1228,14 +1430,51 @@ func (b *Brain) settleOffice(ctx context.Context) {
 
 		switch s.Outcome.State {
 		case approve.Approved:
-			_, err := b.decide(withOfficeYes(ctx, how), id, true, false)
+			/*
+			 * The yes was for one call: the one the request names by
+			 * its hash. Anything else under this card now (its
+			 * arguments were changed since) was approved by nobody.
+			 */
+			if asked := s.Held.Request.Args; asked != "" && asked != officeCallHash(inv.Tool, inv.Arguments) {
+				how.State = officeChanged
+				b.endedByOffice(ctx, *inv, how)
+				b.Office.Done(id, "not carried out")
 
-			said := "carried out"
-			if err != nil {
-				said = "failed"
+				continue
 			}
 
-			b.Office.Done(id, said)
+			/*
+			 * And judged again by the office's rules as they are NOW:
+			 * a rule added while it waited is waited for too. The
+			 * request that was answered did not ask about it, so it is
+			 * asked again, for everything the call needs today.
+			 */
+			if tool, ok := b.Agent.Registry.Get(inv.Tool); ok {
+				if more := b.officeWaits(tool, json.RawMessage(inv.Arguments)); asksMore(more, s.Held.Request.Actions) {
+					b.Office.Done(id, "")
+
+					if _, _, err := b.holdForOffice(*inv, false); err != nil {
+						b.Log.Warn("a call could not be sent to the office again after its rules changed", "invocation", id, "error", err)
+					}
+
+					continue
+				}
+			}
+
+			b.office.carrying.Store(id, true)
+
+			approved = append(approved, func() {
+				defer b.office.carrying.Delete(id)
+
+				_, err := b.decide(withOfficeYes(ctx, how), id, true, false)
+
+				said := "carried out"
+				if err != nil {
+					said = "failed"
+				}
+
+				b.Office.Done(id, said)
+			})
 
 		case approve.Refused, approve.Expired:
 			b.endedByOffice(ctx, *inv, how)
@@ -1246,6 +1485,20 @@ func (b *Brain) settleOffice(ctx context.Context) {
 			b.Office.Done(id, "")
 		}
 	}
+
+	return approved
+}
+
+// asksMore is whether the rules a call waits under now name an action
+// the answered request did not ask about.
+func asksMore(now []seat.Wait, asked []string) bool {
+	for _, w := range now {
+		if !slices.Contains(asked, w.Action) {
+			return true
+		}
+	}
+
+	return false
 }
 
 /*
@@ -1254,9 +1507,9 @@ func (b *Brain) settleOffice(ctx context.Context) {
  * the program stopped before the deed was finished and written down. Such
  * a row is told by two things kept in two places, both written before the
  * deed: the request still held here, and the row no longer waiting. In a
- * running program the two are never seen together from here: a held call
- * is carried out inside a round, under the round's lock, and this is
- * asked inside a round too.
+ * running program the two are seen together only for a call this program
+ * is carrying out at the moment, outside the round's lock, and those are
+ * known by their number (carrying) and passed over.
  *
  * It ends as failed with one fixed outcome, on the record of what was
  * done and in the office's log, and is never carried out again: nobody
@@ -1265,6 +1518,11 @@ func (b *Brain) settleOffice(ctx context.Context) {
  */
 func (b *Brain) endStoppedInTheOffice(ctx context.Context) {
 	for _, h := range b.Office.HeldAll() {
+		// Being carried out right now, by this program: not stopped.
+		if _, busy := b.office.carrying.Load(h.Invocation); busy {
+			continue
+		}
+
 		inv, err := b.DB.Invocation(h.Invocation)
 		if err != nil || inv == nil || inv.Status != store.InvocationApproved {
 			continue
@@ -1309,6 +1567,18 @@ const (
 const OfficeStoppedResult = "Not done: approved in your office, but the program stopped before this was carried out. " +
 	"It was not started again by itself: check, and ask again if it is still needed."
 
+/*
+ * OfficeChangedResult is what a card says when its office said yes to
+ * one call and another one stood under the card when the yes came: the
+ * arguments were changed after the request was written. Not carried out;
+ * asked again, the new call is what the approver is shown.
+ */
+const OfficeChangedResult = "Not done: this is not the call your office approved. " +
+	"It changed after the request was sent, so the yes was not for it: ask again."
+
+// officeChanged is the state of such a call on its card.
+const officeChanged = "changed"
+
 // endedByOffice ends a waiting call the office refused or let run out.
 func (b *Brain) endedByOffice(ctx context.Context, inv store.Invocation, how *store.OfficeWait) {
 	moved, err := b.DB.DecideInvocation(inv.ID, store.InvocationDenied)
@@ -1317,6 +1587,10 @@ func (b *Brain) endedByOffice(ctx context.Context, inv store.Invocation, how *st
 	}
 
 	result := OfficeExpiredResult + "."
+
+	if how.State == officeChanged {
+		result = OfficeChangedResult
+	}
 
 	if how.State == string(approve.Refused) {
 		result = OfficeRefusedResult
@@ -1467,6 +1741,10 @@ func (b *Brain) DecideOfficeRequest(id string, yes bool, note string) (approve.D
 // flushOfficeLog writes what waits into this seat's log, when the office
 // keeps one: the deeds since the last one written, and its own events.
 func (b *Brain) flushOfficeLog() {
+	// One at a time: two at once would write the same lines twice.
+	b.office.flush.Lock()
+	defer b.office.flush.Unlock()
+
 	src := b.officeDeeds()
 	if src == nil {
 		return

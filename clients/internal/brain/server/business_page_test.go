@@ -407,7 +407,7 @@ const fetch = async (url, init) => {
         refused: [{ file: 'x.json', name: 'odd.pdf', by: 's9', why: 'entry.signature' }], may_publish: true });
     if (url === '/api/business/requests') return reply(200, requests);
     if (url === '/api/business/joiners') return reply(200, { joiners: [{ seat: 's3', name: 'Zed', asked: '2026-12-18T12:00:00Z', key: 'QRST-UVWX' }], refused: [] });
-    if (url.startsWith('/api/business/audit')) return reply(200, { logs: [{ seat: 's1', name: 'Vera', former: false, result: { intact: true, lines: 3 },
+    if (url.startsWith('/api/business/audit')) return reply(200, { logs: [{ seat: 's1', name: 'Vera', former: false, last: '2026-12-03T09:00:00Z', result: { intact: true, lines: 3 },
         lines: [{ n: 1, at: '2026-12-01T09:00:00Z', seat: 's1', kind: 'office', what: 'started', outcome: 'done', summary: 'Started the office Example Office' },
             { n: 2, at: '2026-12-02T09:00:00Z', seat: 's1', kind: 'tool', what: 'send_mail', outcome: 'waiting', summary: 'Sends a mail in your name.' },
             { n: 3, at: '2026-12-03T09:00:00Z', seat: 's1', kind: 'tool', what: '(a skill)', outcome: 'done', summary: 'A skill.' }] },
@@ -578,6 +578,82 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
     await press('Join');
     out.joined = { post: posted[posted.length - 1], screen: bizBody.dataset.screen };
 
+    /*
+     * After the review of 2.0.0: what the page says and does in the states
+     * its fixes added.
+     */
+    out.review = { accept: B.acceptBody({ seat: 's3', name: 'Zed', key: 'QRST-UVWX' }, 'approver'), acceptPlain: B.acceptBody({ seat: 's3' }, '') };
+
+    // The office's file deleted on a seat: the rules still apply, and the
+    // ways on are to leave, or to leave and join again.
+    lang = 'en';
+    office = { state: 'damaged', why: 'state.missing', applies: true, reach: 'reachable', office: 'Example Office', folder: '/srv/office', my_name: 'Pat',
+        fingerprint: 'ABCD-EFGH-IJKL-MNOP', rules: { text: [], groups_off: ['browser'], private_only: true, audit: true }, approvals: [{ id: 'a1', action: 'send', who: 'approvers' }] };
+    B.shown();
+    await settle();
+    out.review.missing = { screen: bizBody.dataset.screen, text: text(), buttons: buttons() };
+    lang = 'bg';
+    B.shown();
+    await settle();
+    out.review.missingBG = { text: text(), buttons: buttons() };
+    lang = 'en';
+    B.shown();
+    await settle();
+    await press('Leave the office');
+    out.review.leaveAsk = body.querySelector('.biz-dialog').textContent;
+    await press('Cancel');
+    await press('Leave and join again');
+    out.review.rejoinAsk = body.querySelector('.biz-dialog').textContent;
+    office = none;
+    await press('Yes, leave and join again');
+    out.review.rejoin = { left: posted[posted.length - 1], screen: bizBody.dataset.screen, folder: document.getElementById('biz-f-folder').value,
+        me: document.getElementById('biz-f-me').value, said: document.getElementById('biz-said-join').textContent };
+    await press('Look at the office');
+    out.review.sameKey = text();
+    await press('Cancel');
+    await press('Cancel');
+
+    // A request that was cut says so; one that was not says nothing.
+    office = inOffice('member', 'approver');
+    requests = { for_me: [{ id: 'q10', seat: 's2', name: 'Pat', actions: ['send'], tool: 'send_mail',
+        summary: 'To: client@example.org. Subject: Our offer. Attached: prices.pdf | Dear client … (2500 more characters not shown)', cut: 2500,
+        asked: '2026-12-19T09:00:00Z', until: '2026-12-26T09:00:00Z', mine: ['send'], waits: ['send'] }], mine: [], ended: [] };
+    B.shown();
+    await settle();
+    out.review.cut = { card: document.getElementById('biz-forme').textContent, lines: bizBody.querySelectorAll('.biz-cut').map((c) => c.textContent),
+        one: B.cutLine({ cut: 1, name: 'Pat' }), none: B.cutLine({ cut: 0, name: 'Pat' }) + B.cutLine({}) };
+    lang = 'bg';
+    out.review.cutBG = [B.cutLine({ cut: 2500, name: 'Pat' }), B.cutLine({ cut: 1, name: 'Pat' })];
+    out.review.logCutBG = B.verdict({ result: { intact: false, lines: 4, why: 'audit.cut', cut_after: 4 } });
+    lang = 'en';
+    out.review.logCut = B.verdict({ result: { intact: false, lines: 4, why: 'audit.cut', cut_after: 4 } });
+    requests = { for_me: [], mine: [], ended: [] };
+
+    // Somebody else was accepted under this seat: said while waiting,
+    // without the line about rules that keep applying.
+    office = Object.assign(inOffice('waiting', 'member'), { me: null, held: 'held.seat_key' });
+    B.shown();
+    await settle();
+    out.review.heldWaiting = bizBody.querySelectorAll('.biz-banner').map((b) => b.textContent);
+
+    // A member whose office is over by this computer's clock may ask to
+    // join again; the administrator's computer is not offered that.
+    office = inOffice('member', 'member');
+    office.held = 'held.ended';
+    office.licence.status = { state: 'ended', works: false };
+    B.shown();
+    await settle();
+    out.review.ended = { leave: document.getElementById('biz-leave').textContent, buttons: document.getElementById('biz-leave').querySelectorAll('button').map((b) => b.textContent) };
+    office = inOffice('admin', 'admin');
+    office.held = 'held.ended';
+    office.licence.status = { state: 'ended', works: false };
+    office.carrying = { name: 'catalogue.pdf', done: 12582912, of: 52428800 };
+    B.shown();
+    await settle();
+    out.review.endedAdmin = document.getElementById('biz-leave').querySelectorAll('button').map((b) => b.textContent);
+    out.review.carrying = bizBody.querySelectorAll('.biz-carrying').map((c) => c.textContent);
+    out.review.last = bizBody.querySelectorAll('.biz-log-last').map((c) => c.textContent);
+
     // A paired phone: the few lines, and nothing to press.
     inWindow = false;
     asked.length = 0;
@@ -697,6 +773,48 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
 			Text   string
 			Groups []string
 			Joined bool
+		}
+		Review struct {
+			Accept      map[string]any `json:"accept"`
+			AcceptPlain map[string]any `json:"acceptPlain"`
+			Missing     struct {
+				Screen, Text string
+				Buttons      []string
+			}
+			MissingBG struct {
+				Text    string
+				Buttons []string
+			} `json:"missingBG"`
+			LeaveAsk  string `json:"leaveAsk"`
+			RejoinAsk string `json:"rejoinAsk"`
+			Rejoin    struct {
+				Left                     []json.RawMessage
+				Screen, Folder, Me, Said string
+			}
+			SameKey string `json:"sameKey"`
+			Cut     struct {
+				Card      string
+				Lines     []string
+				One, None string
+			}
+			CutBG  []string `json:"cutBG"`
+			LogCut struct {
+				Bad  bool
+				Text string
+			} `json:"logCut"`
+			LogCutBG struct {
+				Bad  bool
+				Text string
+			} `json:"logCutBG"`
+
+			HeldWaiting []string `json:"heldWaiting"`
+			Ended       struct {
+				Leave   string
+				Buttons []string
+			}
+			EndedAdmin []string `json:"endedAdmin"`
+			Carrying   []string `json:"carrying"`
+			Last       []string `json:"last"`
 		}
 		Joined struct {
 			Post   []json.RawMessage
@@ -928,7 +1046,8 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
 		t.Errorf("removed: %+v", got.Removed)
 	}
 
-	if got.Damaged.Screen != "damaged" || strings.Join(got.Damaged.Buttons, "|") != "Remove the file" || !strings.Contains(got.Damaged.Text, words["biz.why.state.plain"][0]) {
+	if got.Damaged.Screen != "damaged" || strings.Join(got.Damaged.Buttons, "|") != "Remove the file" || !strings.Contains(got.Damaged.Text, words["biz.why.state.plain"][0]) ||
+		!strings.Contains(got.Damaged.Text, words["biz.damaged.none"][0]) {
 		t.Errorf("a file that cannot be used: %+v", got.Damaged)
 	}
 
@@ -944,6 +1063,77 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
 
 	if len(got.Joined.Post) != 2 || string(got.Joined.Post[1]) != `{"folder":"/srv/office","my_name":"Pat","fingerprint":"ABCD-EFGH-IJKL-MNOP"}` || got.Joined.Screen != "waiting" {
 		t.Errorf("joining: %s, then %q", got.Joined.Post, got.Joined.Screen)
+	}
+
+	/*
+	 * After the review of 2.0.0.
+	 */
+	rv := got.Review
+
+	// Accepting sends the key the page showed, always.
+	if rv.Accept["key"] != "QRST-UVWX" || rv.Accept["seat"] != "s3" || rv.Accept["role"] != "approver" || rv.AcceptPlain["key"] != "" || rv.AcceptPlain["role"] != "member" {
+		t.Errorf("what accepting sends: %v, %v", rv.Accept, rv.AcceptPlain)
+	}
+
+	// The file deleted: nothing is shed, and the two ways on.
+	if rv.Missing.Screen != "damaged" || strings.Join(rv.Missing.Buttons, "|") != "Leave the office|Leave and join again" {
+		t.Errorf("the office's file deleted: %q, %v", rv.Missing.Screen, rv.Missing.Buttons)
+	}
+
+	has("the office's file deleted", rv.Missing.Text, words["biz.why.state.missing"][0], "The office's rules keep applying on this computer", "nothing can be sent for approval",
+		"Example Office", "A browser signed in as you", "A second person's yes is needed for: Sending.")
+	hasNot("the office's file deleted", rv.Missing.Text, "Remove the file", "Nothing of the office applies")
+
+	has("the office's file deleted, in Bulgarian", rv.MissingBG.Text, words["biz.why.state.missing"][1], "Правилата на офиса продължават да важат на този компютър")
+
+	if strings.Join(rv.MissingBG.Buttons, "|") != "Напускане на офиса|Напускане и ново присъединяване" {
+		t.Errorf("the buttons in Bulgarian: %v", rv.MissingBG.Buttons)
+	}
+
+	has("leaving from a file that is gone", rv.LeaveAsk, "The administrator sees that you left.")
+	has("joining again", rv.RejoinAsk, "asks to join it again, as a new seat", "The administrator has to accept you again.")
+
+	if len(rv.Rejoin.Left) != 2 || string(rv.Rejoin.Left[0]) != `"/api/business/leave"` || rv.Rejoin.Screen != "none" || rv.Rejoin.Folder != "/srv/office" || rv.Rejoin.Me != "Pat" ||
+		rv.Rejoin.Said != words["biz.rejoin.done"][0] {
+		t.Errorf("leaving and joining again: %+v", rv.Rejoin)
+	}
+
+	has("the look when joining again", rv.SameKey, "This is the key of the office this computer was in.")
+
+	// A cut request says so, by how much, in both languages.
+	if len(rv.Cut.Lines) != 1 || !strings.Contains(rv.Cut.Lines[0], "2500 more characters of it are not shown here") || !strings.Contains(rv.Cut.Lines[0], "ask Pat for the whole text") ||
+		!strings.Contains(rv.Cut.One, "1 more character of it is not shown") || rv.Cut.None != "" {
+		t.Errorf("a cut request: %+v", rv.Cut)
+	}
+
+	has("a cut request", rv.Cut.Card, "To: client@example.org. Subject: Our offer. Attached: prices.pdf", "(2500 more characters not shown)")
+
+	if len(rv.CutBG) != 2 || !strings.Contains(rv.CutBG[0], "още 2500 знака от нея не са показани тук") || !strings.Contains(rv.CutBG[1], "още 1 знак от нея не е показан тук") {
+		t.Errorf("a cut request in Bulgarian: %q", rv.CutBG)
+	}
+
+	// A log that is shorter than it was.
+	if !rv.LogCut.Bad || rv.LogCut.Text != "cut after line 4: "+words["biz.why.audit.cut"][0] || !rv.LogCutBG.Bad || rv.LogCutBG.Text != "отрязан след ред 4: "+words["biz.why.audit.cut"][1] {
+		t.Errorf("a log that was cut: %+v, %+v", rv.LogCut, rv.LogCutBG)
+	}
+
+	// Somebody else under this seat, said to a seat that waits.
+	if len(rv.HeldWaiting) != 1 || !strings.Contains(rv.HeldWaiting[0], words["biz.why.held.seat_key"][0]) || strings.Contains(rv.HeldWaiting[0], "keep applying") {
+		t.Errorf("held while waiting: %q", rv.HeldWaiting)
+	}
+
+	// Over by this computer's clock: a member may join again.
+	if strings.Join(rv.Ended.Buttons, "|") != "Leave the office|Leave and join again" || !strings.Contains(rv.Ended.Leave, "its clock was wrong") ||
+		strings.Join(rv.EndedAdmin, "|") != "Close the office" {
+		t.Errorf("an office that is over: %+v, the administrator %v", rv.Ended, rv.EndedAdmin)
+	}
+
+	if len(rv.Carrying) != 1 || rv.Carrying[0] != "Being copied now: catalogue.pdf, 12 MB of 50 MB." {
+		t.Errorf("a large file on its way: %q", rv.Carrying)
+	}
+
+	if len(rv.Last) == 0 || !strings.HasPrefix(rv.Last[0], "Last line written: ") || !strings.Contains(rv.Last[0], "2026") {
+		t.Errorf("when a seat last wrote: %q", rv.Last)
 	}
 
 	// A paired phone: the few lines, read from the one route it reaches.

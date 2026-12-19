@@ -1,6 +1,9 @@
 package seat
 
 import (
+	"os"
+	"time"
+
 	"pn-scripts-assistant/internal/business/audit"
 	"pn-scripts-assistant/internal/business/library"
 	"pn-scripts-assistant/internal/business/office"
@@ -35,10 +38,71 @@ func items(shelf library.Shelf, roster []office.Seat, me office.Seat) []Item {
 	return out
 }
 
+// retryBad is how long the file of an entry that was not what the entry
+// says is left alone before it is read again: somebody may have put the
+// right file back, and a 50 MB file is not read at every look to find out.
+const retryBad = 10 * time.Minute
+
+/*
+ * reading is how this seat reads the library now: with what it remembers,
+ * and without opening a file (the bringing over checks each file as it
+ * reads it, once). Called with mu held and a state.
+ */
+func (k *Keeper) reading() library.Reading {
+	known := library.Memory{}
+
+	for p, e := range k.st.Shelf {
+		known[p] = e
+	}
+
+	bad := map[string]bool{}
+
+	for id, at := range k.badFiles {
+		if time.Since(at) < retryBad {
+			bad[id] = true
+		}
+	}
+
+	return library.Reading{Unchecked: true, Known: known, Bad: func(e library.Entry) bool { return bad[e.ID] }}
+}
+
+// learned remembers the newest entries of a reading, with the state. Its
+// own lock.
+func (k *Keeper) learned(folder string, newest library.Memory, brought ...library.Entry) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+
+	if k.st == nil || k.st.Folder != folder {
+		return
+	}
+
+	if k.st.Shelf == nil {
+		k.st.Shelf = library.Memory{}
+	}
+
+	moved := false
+
+	for _, e := range newest {
+		moved = k.st.Shelf.Take(e) || moved
+	}
+
+	for _, e := range brought {
+		moved = k.st.Shelf.Take(e) || moved
+	}
+
+	if moved {
+		_ = k.save()
+	}
+}
+
 /*
  * Library is what the shared library holds now, as this seat believes it,
  * and the entry files in the folder that were not believed. When the
  * folder is away the list as it was last read is given with the error.
+ *
+ * The entries are read, not the files: whether a file is what its entry
+ * says is checked when it is brought into this brain, and an entry whose
+ * file failed then is listed among the refused.
  */
 func (k *Keeper) Library() ([]Item, []library.Refused, error) {
 	k.mu.Lock()
@@ -47,9 +111,13 @@ func (k *Keeper) Library() ([]Item, []library.Refused, error) {
 	m, me, err := k.ready()
 	last := append([]Item{}, k.shelf...)
 
-	var folder string
+	var (
+		folder string
+		how    library.Reading
+	)
+
 	if k.st != nil {
-		folder = k.st.Folder
+		folder, how = k.st.Folder, k.reading()
 	}
 
 	k.mu.Unlock()
@@ -58,15 +126,14 @@ func (k *Keeper) Library() ([]Item, []library.Refused, error) {
 		return last, []library.Refused{}, err
 	}
 
-	var shelf library.Shelf
-
-	if err := k.within(k.longWait(), func() (err error) {
-		shelf, err = library.Read(folder, m.Roster, nil)
-
-		return err
-	}); err != nil {
+	shelf, err := stepIn(k, k.wait(), func() (library.Shelf, error) {
+		return library.ReadWith(folder, m.Roster, how)
+	}, nil)
+	if err != nil {
 		return last, []library.Refused{}, err
 	}
+
+	k.learned(folder, shelf.Newest)
 
 	list := items(shelf, m.Roster, me)
 
@@ -97,12 +164,20 @@ func (k *Keeper) MayPublish() bool {
  * Publish adds one file to the library: a document, or the text of one
  * skill. For a seat that may publish (admins always may); every other
  * seat checks that again by itself when it reads the entry.
+ *
+ * A name that is one place with a name already in the library under
+ * another spelling (library.Fold) is refused (library.NameClash): the
+ * same name again replaces what is there, as before.
+ *
+ * The file goes over a piece at a time in the lane of large files
+ * (carry), so a document of 50 MB over a slow share is given as long as
+ * it keeps going and holds up no look at the folder.
  */
 func (k *Keeper) Publish(kind library.Kind, name string, data []byte) (library.Entry, error) {
 	k.mu.Lock()
 	k.load()
 
-	_, me, err := k.ready()
+	m, me, err := k.ready()
 	if err != nil {
 		k.mu.Unlock()
 
@@ -115,22 +190,53 @@ func (k *Keeper) Publish(kind library.Kind, name string, data []byte) (library.E
 		return library.Entry{}, refuse(MayNotPublish, "this seat may not add to the shared library")
 	}
 
-	folder, key, now := k.st.Folder, k.seatKey(), k.now()
+	folder, key, now, how := k.st.Folder, k.seatKey(), k.now(), k.reading()
 	k.mu.Unlock()
+
+	clean, err := library.CleanName(name)
+	if err != nil {
+		return library.Entry{}, err
+	}
+
+	if _, err := stepIn(k, k.wait(), func() (struct{}, error) {
+		if err := office.Reachable(folder); err != nil {
+			return struct{}{}, err
+		}
+
+		shelf, err := library.ReadWith(folder, m.Roster, how)
+		if err != nil {
+			return struct{}{}, err
+		}
+
+		for _, e := range shelf.Items {
+			if e.Kind == kind && e.Name != clean && library.Fold(e.Name) == library.Fold(clean) {
+				return struct{}{}, &library.Refusal{Key: library.NameClash, What: "the library holds " + e.Name + ", which a disk may keep as the same file as " + clean}
+			}
+		}
+
+		return struct{}{}, nil
+	}, nil); err != nil {
+		return library.Entry{}, err
+	}
 
 	var entry library.Entry
 
-	if err := k.within(k.longWait(), func() (err error) {
-		if err := office.Reachable(folder); err != nil {
-			return err
-		}
+	got := make(chan library.Entry, 1)
 
-		entry, err = library.Publish(folder, kind, name, data, me.Seat, key, now)
+	if err := k.carry(clean, int64(len(data)), func(tick func(n int64)) error {
+		e, err := library.PublishIn(folder, kind, clean, data, me.Seat, key, now, tick)
+		if err == nil {
+			got <- e
+		}
 
 		return err
 	}); err != nil {
 		return library.Entry{}, err
 	}
+
+	entry = <-got
+
+	k.learned(folder, nil, entry)
 
 	k.mu.Lock()
 
@@ -160,15 +266,15 @@ func (k *Keeper) RemoveEntry(id string) error {
 		return err
 	}
 
-	folder, key, now := k.st.Folder, k.seatKey(), k.now()
+	folder, key, now, how := k.st.Folder, k.seatKey(), k.now(), k.reading()
 	k.mu.Unlock()
 
-	var gone library.Entry
+	type removed struct{ was, removal library.Entry }
 
-	if err := k.within(k.longWait(), func() error {
-		shelf, err := library.Read(folder, m.Roster, nil)
+	got, err := stepIn(k, k.wait(), func() (removed, error) {
+		shelf, err := library.ReadWith(folder, m.Roster, how)
 		if err != nil {
-			return err
+			return removed{}, err
 		}
 
 		for _, e := range shelf.Items {
@@ -177,20 +283,23 @@ func (k *Keeper) RemoveEntry(id string) error {
 			}
 
 			if e.By != me.Seat && me.Role != office.Admin {
-				return refuse(library.NotYours, "only its publisher or an admin takes that out of the library")
+				return removed{}, refuse(library.NotYours, "only its publisher or an admin takes that out of the library")
 			}
 
-			gone = e
+			r, err := library.Remove(folder, e, me.Seat, key, now)
 
-			_, err := library.Remove(folder, e, me.Seat, key, now)
-
-			return err
+			return removed{e, r}, err
 		}
 
-		return refuse(NoEntry, "nothing in the library has that id")
-	}); err != nil {
+		return removed{}, refuse(NoEntry, "nothing in the library has that id")
+	}, nil)
+	if err != nil {
 		return err
 	}
+
+	gone := got.was
+
+	k.learned(folder, nil, got.removal)
 
 	k.mu.Lock()
 
@@ -219,16 +328,34 @@ func (m Mirrored) Changed() bool { return len(m.Added)+len(m.Removed) > 0 }
  * brain: what joined the library is copied (each file checked against its
  * signed entry on the way), what left it is removed. Not done, and nothing
  * touched, while the office is held, over or away.
+ *
+ * In two parts. A short step reads the entries, works out what to do and
+ * removes what left: nothing large. Then each new file comes over by
+ * itself, a piece at a time, in the lane of large files (carry): read
+ * ONCE, hashed as it is written beside its place, and put there only when
+ * it is what its entry says. A 50 MB document over a slow share is given
+ * as long as it keeps coming, and every other step in the folder goes on
+ * meanwhile. One mirror at a time: a second call while one is at work
+ * changes nothing and says so by changing nothing.
  */
 func (k *Keeper) Mirror(into string) (Mirrored, error) {
+	if !k.mirroring.TryLock() {
+		return Mirrored{}, nil
+	}
+	defer k.mirroring.Unlock()
+
 	k.mu.Lock()
 	k.load()
 
 	m, _, err := k.ready()
 
-	var folder string
+	var (
+		folder string
+		how    library.Reading
+	)
+
 	if k.st != nil {
-		folder = k.st.Folder
+		folder, how = k.st.Folder, k.reading()
 	}
 
 	mkdir := k.Mkdir
@@ -238,40 +365,78 @@ func (k *Keeper) Mirror(into string) (Mirrored, error) {
 		return Mirrored{}, err
 	}
 
-	var (
-		done Mirrored
-		plan library.Plan
-	)
+	if mkdir == nil {
+		mkdir = func(dir string) error { return os.MkdirAll(dir, 0o700) }
+	}
 
-	err = k.within(k.longWait(), func() (err error) {
+	type planned struct {
+		plan    library.Plan
+		cleared error
+	}
+
+	got, err := stepIn(k, k.wait(), func() (planned, error) {
 		if err := office.Reachable(folder); err != nil {
-			return err
+			return planned{}, err
 		}
 
-		if plan, err = library.Mirror(folder, m.Roster, into); err != nil || plan.Empty() {
-			return err
+		plan, err := library.MirrorWith(folder, m.Roster, into, how)
+		if err != nil || plan.Empty() {
+			return planned{plan: plan}, err
 		}
 
-		if mkdir == nil {
-			return plan.Apply()
-		}
+		return planned{plan, plan.Clear(mkdir)}, nil
+	}, nil)
 
-		return plan.ApplyWith(mkdir)
-	})
+	plan := got.plan
+	done := Mirrored{Refused: plan.Refused}
 
-	done.Refused = plan.Refused
-
-	if err != nil && Why(err) != Failed {
+	if err != nil {
 		return done, err
 	}
 
-	// A file that could not be brought over is tried again at the next
-	// look; what was done is still said.
-	for _, c := range plan.Add {
-		done.Added = append(done.Added, c.To)
+	k.learned(folder, plan.Newest)
+
+	failed := got.cleared
+
+	// A removal that could not be done is tried again at the next look;
+	// anything else about the mirror's own folder ends this one.
+	if failed != nil && len(plan.Remove) == 0 {
+		return done, failed
 	}
 
 	done.Removed = plan.Remove
 
-	return done, err
+	for _, c := range plan.Add {
+		c := c
+
+		err := k.carry(c.Entry.Name, c.Entry.Size, func(tick func(n int64)) error { return plan.Bring(c, tick) })
+
+		switch {
+		case err == nil:
+			done.Added = append(done.Added, c.To)
+			k.learned(folder, nil, c.Entry)
+		case library.Why(err) == library.BadFile:
+			// Not what was published: said, and left alone for a while.
+			done.Refused = append(done.Refused, library.Refused{Name: c.Entry.Name, By: c.Entry.By, Why: library.BadFile})
+
+			k.mu.Lock()
+
+			if k.badFiles == nil {
+				k.badFiles = map[string]time.Time{}
+			}
+
+			k.badFiles[c.Entry.ID] = time.Now()
+			k.mu.Unlock()
+
+			failed = err
+		case Why(err) == FolderAway:
+			// The folder went away in the middle: what came over is
+			// here, the rest at the next look.
+			return done, err
+		default:
+			failed = err
+		}
+	}
+
+	return done, failed
 }

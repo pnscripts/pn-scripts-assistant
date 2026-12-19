@@ -99,7 +99,7 @@ func (w *world) with(n int) {
 	for i := 0; i < n; i++ {
 		j, _ := join(w.t, "Member")
 
-		m, err := w.manifest.Accept(j, Member, false, t0)
+		m, err := w.manifest.Accept(j, Fingerprint(j.Key), Member, false, t0)
 		if err != nil {
 			w.t.Fatal(err)
 		}
@@ -173,7 +173,7 @@ func TestAcceptingIsRefusedWhenEverySeatIsTaken(t *testing.T) {
 
 	late, _ := join(t, "Late")
 
-	after, err := w.manifest.Accept(late, Member, false, t0)
+	after, err := w.manifest.Accept(late, Fingerprint(late.Key), Member, false, t0)
 	if Why(err) != SeatsFull {
 		t.Fatalf("a fourth seat on a licence for three: %v", err)
 	}
@@ -190,7 +190,7 @@ func TestAcceptingIsRefusedWhenEverySeatIsTaken(t *testing.T) {
 
 	w.manifest = w.seal(freed)
 
-	in, err := w.manifest.Accept(late, Approver, true, t0.Add(time.Hour))
+	in, err := w.manifest.Accept(late, Fingerprint(late.Key), Approver, true, t0.Add(time.Hour))
 	if err != nil {
 		t.Fatalf("after a seat left: %v", err)
 	}
@@ -228,12 +228,12 @@ func TestASeatIdOrASeatKeyIsInAnOfficeOnce(t *testing.T) {
 
 	j, priv := join(t, "Sam")
 
-	m, err := w.manifest.Accept(j, Member, false, t0)
+	m, err := w.manifest.Accept(j, Fingerprint(j.Key), Member, false, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := m.Accept(j, Member, false, t0); Why(err) != SeatTaken {
+	if _, err := m.Accept(j, Fingerprint(j.Key), Member, false, t0); Why(err) != SeatTaken {
 		t.Errorf("the same request twice: %v", err)
 	}
 
@@ -242,7 +242,7 @@ func TestASeatIdOrASeatKeyIsInAnOfficeOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := m.Accept(again, Member, false, t0); Why(err) != KeyTaken {
+	if _, err := m.Accept(again, Fingerprint(again.Key), Member, false, t0); Why(err) != KeyTaken {
 		t.Errorf("a second seat with the same key: %v", err)
 	}
 
@@ -250,7 +250,7 @@ func TestASeatIdOrASeatKeyIsInAnOfficeOnce(t *testing.T) {
 	forged, _ := join(t, "Forged")
 	forged.Name = "Somebody Else"
 
-	if _, err := m.Accept(forged, Member, false, t0); Why(err) != BadJoin {
+	if _, err := m.Accept(forged, Fingerprint(forged.Key), Member, false, t0); Why(err) != BadJoin {
 		t.Errorf("a changed request: %v", err)
 	}
 
@@ -258,11 +258,11 @@ func TestASeatIdOrASeatKeyIsInAnOfficeOnce(t *testing.T) {
 	stolen := j
 	stolen.Key = other.Key
 
-	if _, err := m.Accept(stolen, Member, false, t0); Why(err) != BadJoin {
+	if _, err := m.Accept(stolen, Fingerprint(stolen.Key), Member, false, t0); Why(err) != BadJoin {
 		t.Errorf("a request with another key put in: %v", err)
 	}
 
-	if _, err := m.Accept(other, "owner", false, t0); Why(err) != BadRole {
+	if _, err := m.Accept(other, Fingerprint(other.Key), "owner", false, t0); Why(err) != BadRole {
 		t.Errorf("a role that is not one: %v", err)
 	}
 }
@@ -1116,5 +1116,44 @@ func TestAFolderThatIsAwayIsAnErrorAndAnEmptyOneIsNot(t *testing.T) {
 
 	if entries, _ := os.ReadDir(folder); len(entries) != 0 {
 		t.Errorf("the refused writes left %v", entries)
+	}
+}
+
+/*
+ * The review's finding 1: accepting names the key the admin was shown.
+ */
+func TestAcceptingARequestThatIsNotTheOneShownIsRefused(t *testing.T) {
+	w := newWorld(t, 5)
+
+	_, priv, _ := NewKey()
+	j, _ := NewJoin("Ann", priv, t0)
+
+	// Somebody writes their own request under Ann's seat.
+	_, theirs, _ := NewKey()
+	swapped, _ := NewJoin("Ann", theirs, t0)
+	swapped.Seat, swapped.Sig = j.Seat, ""
+
+	raw, _ := swapped.signedBytes()
+	swapped.Sig, _ = Sign(theirs, PurposeJoin, raw)
+
+	if err := swapped.Verify(); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, shown := range map[string]string{"the short form": Fingerprint(j.Key), "the whole key": string(j.Key), "nothing": ""} {
+		if _, err := w.manifest.Accept(swapped, shown, Approver, true, t0); Why(err) != JoinSwapped {
+			t.Errorf("a swapped request accepted against %s: %v", name, err)
+		}
+	}
+
+	for name, shown := range map[string]string{"the short form": Fingerprint(j.Key), "the whole key": string(j.Key)} {
+		m, err := w.manifest.Accept(j, shown, Approver, true, t0)
+		if err != nil {
+			t.Fatalf("the request that was shown, by %s: %v", name, err)
+		}
+
+		if in, ok := m.SeatByID(j.Seat); !ok || in.Key != j.Key {
+			t.Errorf("accepted with another key: %+v", in)
+		}
 	}
 }

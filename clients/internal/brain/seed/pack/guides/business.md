@@ -18,7 +18,10 @@ write for one) and a folder every computer of the office can open and
 write to: a network share, or a folder the company already syncs. On the Business page choose **Start an
 office**, type the folder's full path, a name for the office, your name,
 and paste the key. The page then shows the company, the seats, the last
-day and the licence number; the key itself is never shown again.
+day and the licence number; the key itself is never shown again. The
+folder must be empty and the office's own: not a folder with other files in
+it, and not a place where keys or passwords are kept. A test key works for
+at most 62 days.
 
 That computer is the administrator's computer: it holds the office's key,
 and people, rules and the licence are changed only from it. Choose one that
@@ -33,8 +36,11 @@ means: whether the office keeps a log of what your assistant does (never
 what you say, never its answers), that the office may set rules, and that
 when an action needs an approval, what its card says is written to the
 office folder for the approvers (it can include the text to be sent). Then
-**Join**. The administrator accepts you on their computer and gives you a
-role. Each computer is one seat.
+**Join**. While you wait, your page shows your computer's fingerprint; the
+administrator sees the same groups beside your name. Read them out, and
+the administrator accepts that request and no other. The administrator
+accepts you on their computer and gives you a role. Each computer is one
+seat.
 
 ## Roles
 - **administrator**: approves, publishes and removes from the library. The
@@ -63,6 +69,9 @@ written to the office folder for the approvers, who must see what they
 approve: that can include the text to be sent. After their yes it is
 carried out by itself at the next look at the folder. A refusal comes with
 their note, shown as text. A request nobody decides ends after seven days.
+A request says where it goes and what is attached first; a long one is cut
+at its end and says how many characters are not shown. If the office adds
+a rule while a card waits, the card waits for that rule too.
 If the program stopped between the approval and the deed, the call ends as
 not done and says so: ask again.
 
@@ -72,7 +81,11 @@ once reach every seat. Documents are read like your own, under the place
 "Shared by the office", and are named as sources in answers. Skills are
 offered to every assistant. Whoever published something, or an
 administrator, removes it. A file that was changed or not signed by a seat
-of the office is never loaded, and the page names it with the reason.
+of the office is never loaded, and the page names it with the reason. A
+skill cannot have the name of a built-in procedure or of a tool. Two names
+that differ only by capital letters or accents are one name. If the folder
+offers an older copy than a computer already had, that computer keeps the
+newer one and says so.
 
 ## The log
 For each thing an assistant does: the tool, the time, how it ended and one
@@ -82,8 +95,9 @@ a tool of an integration are written under one fixed word each. Each line
 is signed. Files in the office folder are signed, not encrypted: whoever
 can open the folder can read them. The administrator's computer reads every
 seat's log and each seat reads its own. The page says of each log
-"intact", or "broken at line N" with the reason. **Export CSV** saves the
-shown days as a file in your Documents folder.
+"intact", "broken at line N" with the reason, or "cut after line N" when a
+log is shorter than it was, and when each seat last wrote a line. **Export
+CSV** saves the shown days as a file in your Documents folder.
 
 ## The folder
 A seat reads the folder every minute while the Business page is open and
@@ -92,14 +106,20 @@ cannot be reached, the office's rules keep applying and log lines and
 requests wait on the computer until it is back. If what is in the folder
 cannot be believed (changed by hand, an old copy put back), the office is
 on hold on that computer: the page says why and what to do, and the rules
-it already had keep applying.
+it already had keep applying. If the office's own file on a computer is
+deleted or damaged, the office's rules keep applying there and nothing can
+be sent for approval; the page offers **Leave the office** (the
+administrator sees it in the log) and **Leave and join again**.
 
 ## The licence
 In the last 30 days the page says how many days are left. For 14 days
 after the last day everything keeps working and every seat is told. After
 that the Business functions stop on every seat (office rules, approval
 rules, the library, the log); everything of your own stays and the free
-functions work as before. The administrator enters a new key to go on.
+functions work as before. The administrator enters a new key to go on. The
+end is judged by each computer's own clock: a computer whose clock is
+ahead stops earlier, writes that in its log, and can leave and join again
+once its clock is right.
 
 ## Leaving
 **Leave the office** asks first. The office's rules and the copies of its

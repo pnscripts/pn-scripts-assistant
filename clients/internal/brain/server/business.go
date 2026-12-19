@@ -296,7 +296,12 @@ func (s *Server) handleBusinessJoiners(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleBusinessAccept(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Seat      string `json:"seat"`
+		Seat string `json:"seat"`
+
+		// Key is the key the page showed for this request, as it was
+		// listed: what the administrator compared, and the only request
+		// that is accepted.
+		Key       string `json:"key"`
 		Role      string `json:"role"`
 		Publishes bool   `json:"publishes"`
 	}
@@ -309,7 +314,7 @@ func (s *Server) handleBusinessAccept(w http.ResponseWriter, r *http.Request) {
 		body.Role = string(office.Member)
 	}
 
-	st, err := s.brain.AcceptIntoOffice(body.Seat, office.Role(body.Role), body.Publishes)
+	st, err := s.brain.AcceptIntoOffice(body.Seat, body.Key, office.Role(body.Role), body.Publishes)
 	s.businessDone(w, st, err)
 }
 

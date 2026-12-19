@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"time"
 
 	"pn-scripts-assistant/internal/business/audit"
@@ -78,43 +79,97 @@ func (k *Keeper) Start(folder, name, keyText, myName string) (Status, error) {
 		return k.Status(), err
 	}
 
-	err = k.within(k.wait(), func() error {
+	// adopt makes the office this computer's: it holds the office's key.
+	adopt := func() (Status, error) {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+
+		if err := k.free(); err != nil {
+			return k.status(), err
+		}
+
+		k.st = &state{
+			V: 1, Seat: m.Roster[0].Seat, Name: m.Roster[0].Name, SeatKey: office.PrivateText(seatPriv),
+			AdminKey: office.PrivateText(adminPriv), Pinned: adminPub, Folder: folder, Asked: office.Stamp(now), Seen: now,
+		}
+		k.held, k.heldLic, k.away, k.awayWhy, k.checked = "", "", false, "", now
+
+		if err := k.keep(m); err != nil {
+			k.st, k.manifest = nil, nil
+			k.has.Store(false)
+
+			return k.status(), err
+		}
+
+		k.note(audit.Office, "started", "done", "Started the office "+m.Name, now)
+		_ = k.save()
+
+		return k.status(), nil
+	}
+
+	_, err = stepIn(k, k.wait(), func() (struct{}, error) {
 		if err := office.Reachable(folder); err != nil {
-			return err
+			return struct{}{}, err
 		}
 
 		if _, err := office.ReadManifest(folder); !errors.Is(err, fs.ErrNotExist) {
-			return refuse(FolderTaken, "there is an office in that folder already")
+			return struct{}{}, refuse(FolderTaken, "there is an office in that folder already")
 		}
 
-		return office.WriteManifest(folder, m)
+		// An office is started in an empty folder: never beside
+		// somebody's files, where office.json and the office's folders
+		// would be written among them.
+		if err := emptyEnough(folder); err != nil {
+			return struct{}{}, err
+		}
+
+		return struct{}{}, office.WriteManifest(folder, m)
+	}, func(_ struct{}, err error) {
+		/*
+		 * It came back after "away" was said. When the manifest landed,
+		 * the only key that can ever change that office is the one made
+		 * above: the office is taken up as this computer's, or, when
+		 * this computer is in an office by now, taken back out of the
+		 * folder. Never left there with its key thrown away.
+		 */
+		if err != nil {
+			return
+		}
+
+		if _, err := adopt(); err != nil {
+			if found, rerr := office.ReadManifest(folder); rerr == nil && found.Sig == m.Sig {
+				_ = office.RemoveFile(folder, office.ManifestFile)
+			}
+		}
 	})
 	if err != nil {
 		return k.Status(), err
 	}
 
-	k.mu.Lock()
-	defer k.mu.Unlock()
+	return adopt()
+}
 
-	if err := k.free(); err != nil {
-		return k.status(), err
+/*
+ * emptyEnough is whether an office may be started in folder: it holds
+ * nothing, or only what a file manager leaves by itself in every folder
+ * it showed.
+ */
+func emptyEnough(folder string) error {
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return err
 	}
 
-	k.st = &state{
-		V: 1, Seat: m.Roster[0].Seat, Name: m.Roster[0].Name, SeatKey: office.PrivateText(seatPriv),
-		AdminKey: office.PrivateText(adminPriv), Pinned: adminPub, Folder: folder, Asked: office.Stamp(now), Seen: now,
-	}
-	k.held, k.heldLic, k.away, k.awayWhy, k.checked = "", "", false, "", now
+	for _, e := range entries {
+		switch e.Name() {
+		case ".DS_Store", "Thumbs.db", "desktop.ini":
+			continue
+		}
 
-	if err := k.keep(m); err != nil {
-		k.st, k.manifest = nil, nil
-
-		return k.status(), err
+		return refuse(FolderNotEmpty, "an office is started in an empty folder, and %s holds something already", filepath.Base(folder))
 	}
 
-	k.note(audit.Office, "started", "done", "Started the office "+m.Name, now)
-
-	return k.status(), nil
+	return nil
 }
 
 // Seen is an office as somebody sees it before joining.
@@ -144,22 +199,18 @@ type Seen struct {
 }
 
 func (k *Keeper) look(folder string, now time.Time) (office.Manifest, Seen, error) {
-	var m office.Manifest
-
-	err := k.within(k.wait(), func() error {
+	m, err := stepIn(k, k.wait(), func() (office.Manifest, error) {
 		if err := office.Reachable(folder); err != nil {
-			return err
+			return office.Manifest{}, err
 		}
 
 		found, err := office.ReadManifest(folder)
 		if errors.Is(err, fs.ErrNotExist) {
-			return refuse(FolderEmpty, "there is no office in that folder")
+			return found, refuse(FolderEmpty, "there is no office in that folder")
 		}
 
-		m = found
-
-		return err
-	})
+		return found, err
+	}, nil)
 	if err != nil {
 		return m, Seen{}, err
 	}
@@ -263,30 +314,46 @@ func (k *Keeper) Join(folder, myName, fingerprint string) (Status, error) {
 		return k.Status(), err
 	}
 
-	if err := k.within(k.wait(), func() error { return office.WriteJoin(folder, join) }); err != nil {
+	adopt := func() (Status, error) {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+
+		if err := k.free(); err != nil {
+			return k.status(), err
+		}
+
+		k.st = &state{
+			V: 1, Seat: join.Seat, Name: join.Name, SeatKey: office.PrivateText(seatPriv),
+			Pinned: m.AdminKey, Folder: folder, Asked: join.Asked, Seen: now,
+		}
+		k.held, k.heldLic, k.away, k.awayWhy, k.checked = "", "", false, "", now
+
+		if err := k.keep(m); err != nil {
+			k.st, k.manifest = nil, nil
+			k.has.Store(false)
+
+			return k.status(), err
+		}
+
+		return k.status(), nil
+	}
+
+	if err := k.within2(func() error { return office.WriteJoin(folder, join) }, func(err error) {
+		// The request landed after "away" was said, and its key is here
+		// and nowhere else: the request is this computer's, or it is
+		// taken back out of the folder.
+		if err != nil {
+			return
+		}
+
+		if _, err := adopt(); err != nil {
+			_ = office.RemoveJoin(folder, join.Seat)
+		}
+	}); err != nil {
 		return k.Status(), err
 	}
 
-	k.mu.Lock()
-	defer k.mu.Unlock()
-
-	if err := k.free(); err != nil {
-		return k.status(), err
-	}
-
-	k.st = &state{
-		V: 1, Seat: join.Seat, Name: join.Name, SeatKey: office.PrivateText(seatPriv),
-		Pinned: m.AdminKey, Folder: folder, Asked: join.Asked, Seen: now,
-	}
-	k.held, k.heldLic, k.away, k.awayWhy, k.checked = "", "", false, "", now
-
-	if err := k.keep(m); err != nil {
-		k.st, k.manifest = nil, nil
-
-		return k.status(), err
-	}
-
-	return k.status(), nil
+	return adopt()
 }
 
 // Joiner is somebody who asked to join, as the admin's page lists them.
@@ -333,23 +400,24 @@ func (k *Keeper) Joiners() ([]Joiner, []office.RefusedFile, error) {
 	folder, m := k.st.Folder, *k.manifest
 	k.mu.Unlock()
 
-	var (
+	type asked struct {
 		joins   []office.Join
 		refused []office.RefusedFile
-	)
+	}
 
-	err := k.within(k.wait(), func() (err error) {
-		joins, refused, err = office.ReadJoins(folder)
+	got, err := stepIn(k, k.wait(), func() (asked, error) {
+		joins, refused, err := office.ReadJoins(folder)
 
-		return err
-	})
+		return asked{joins, refused}, err
+	}, nil)
 	if err != nil {
 		return nil, nil, err
 	}
 
+	refused := got.refused
 	out := []Joiner{}
 
-	for _, j := range joins {
+	for _, j := range got.joins {
 		if _, in := m.SeatByID(j.Seat); !in {
 			out = append(out, Joiner{Seat: j.Seat, Name: j.Name, Asked: j.Asked, Key: office.Fingerprint(j.Key)})
 		}
@@ -388,63 +456,83 @@ func (k *Keeper) change(edit func(m office.Manifest, now time.Time) (office.Mani
 		return was, is, refuse(FileDamaged, "the office's key cannot be read")
 	}
 
-	var next office.Manifest
+	type changed struct{ was, is office.Manifest }
 
-	err = k.within(k.wait(), func() error {
-		if err := office.Reachable(folder); err != nil {
+	// kept takes the manifest that was written as the one believed here.
+	kept := func(next office.Manifest) error {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+
+		if k.st == nil || k.st.Folder != folder || k.st.Pinned != pinned {
+			return refuse(NoOffice, "this computer is in no office")
+		}
+
+		// A later change of this computer's own is already believed.
+		if k.manifest != nil && k.manifest.Version >= next.Version {
+			return nil
+		}
+
+		if err := k.keep(next); err != nil {
 			return err
 		}
+
+		k.away, k.awayWhy, k.checked = false, "", now
+		k.held, k.heldLic = "", ""
+
+		if b := office.Believe(next, pinned, next.Version, now); !b.OK {
+			k.held, k.heldLic = b.Why, b.LicenceWhy
+		}
+
+		return nil
+	}
+
+	got, err := stepIn(k, k.wait(), func() (changed, error) {
+		if err := office.Reachable(folder); err != nil {
+			return changed{}, err
+		}
+
+		from := base
 
 		// A newer one of this office's own in the folder (this brain
 		// was put back from a copy made earlier): go on from that one.
-		if found, err := office.ReadManifest(folder); err == nil && office.Signed(found, pinned) && found.Version > base.Version {
-			base = found
+		if found, err := office.ReadManifest(folder); err == nil && office.Signed(found, pinned) && found.Version > from.Version {
+			from = found
 		}
 
-		edited, err := edit(base, now)
+		edited, err := edit(from, now)
 		if err != nil {
-			return err
+			return changed{}, err
 		}
 
 		if edited, err = office.Seal(edited, key); err != nil {
-			return err
+			return changed{}, err
 		}
 
 		if err := office.WriteManifest(folder, edited); err != nil {
-			return err
+			return changed{}, err
 		}
 
 		if after != nil {
-			after(folder, base, edited)
+			after(folder, from, edited)
 		}
 
-		next = edited
-
-		return nil
+		return changed{from, edited}, nil
+	}, func(got changed, err error) {
+		// Written after "away" was said: it is the office's manifest
+		// now, so it is believed here without waiting for the next look.
+		if err == nil {
+			_ = kept(got.is)
+		}
 	})
 	if err != nil {
 		return was, is, err
 	}
 
-	k.mu.Lock()
-	defer k.mu.Unlock()
-
-	if k.st == nil {
-		return was, is, refuse(NoOffice, "this computer is in no office")
-	}
-
-	if err := k.keep(next); err != nil {
+	if err := kept(got.is); err != nil {
 		return was, is, err
 	}
 
-	k.away, k.awayWhy, k.checked = false, "", now
-	k.held, k.heldLic = "", ""
-
-	if b := office.Believe(next, pinned, next.Version, now); !b.OK {
-		k.held, k.heldLic = b.Why, b.LicenceWhy
-	}
-
-	return base, next, nil
+	return got.was, got.is, nil
 }
 
 // noted writes an office event down after a change. Its own lock.
@@ -466,11 +554,15 @@ func nameOf(roster []office.Seat, seat string) string {
 	return seat
 }
 
-// Accept adds the seat that asked to join, with a role. Refused with
-// office.SeatsFull when the licence has no free seat.
-func (k *Keeper) Accept(seat string, role office.Role, publishes bool) (Status, error) {
-	name := seat
-
+/*
+ * Accept adds the seat that asked to join, with a role. shown is the key
+ * the admin's page showed for that request (Joiner.Key): the request in
+ * the folder is read again at this moment, and when it carries another
+ * key by now (somebody wrote their own request over it), nothing is
+ * accepted (office.JoinSwapped) and the admin looks again. Refused with
+ * office.SeatsFull when the licence has no free seat.
+ */
+func (k *Keeper) Accept(seat, shown string, role office.Role, publishes bool) (Status, error) {
 	k.mu.Lock()
 	k.load()
 
@@ -481,7 +573,7 @@ func (k *Keeper) Accept(seat string, role office.Role, publishes bool) (Status, 
 
 	k.mu.Unlock()
 
-	_, _, err := k.change(func(m office.Manifest, now time.Time) (office.Manifest, error) {
+	_, is, err := k.change(func(m office.Manifest, now time.Time) (office.Manifest, error) {
 		joins, _, err := office.ReadJoins(folder)
 		if err != nil {
 			return m, err
@@ -489,9 +581,7 @@ func (k *Keeper) Accept(seat string, role office.Role, publishes bool) (Status, 
 
 		for _, j := range joins {
 			if j.Seat == seat {
-				name = j.Name
-
-				return m.Accept(j, role, publishes, now)
+				return m.Accept(j, shown, role, publishes, now)
 			}
 		}
 
@@ -503,7 +593,7 @@ func (k *Keeper) Accept(seat string, role office.Role, publishes bool) (Status, 
 		return k.Status(), err
 	}
 
-	k.noted("accepted", "Accepted "+name+" into the office as "+string(role))
+	k.noted("accepted", "Accepted "+nameOf(is.Roster, seat)+" into the office as "+string(role))
 
 	return k.Status(), nil
 }
@@ -728,24 +818,32 @@ func (k *Keeper) Leave(closing bool) error {
 		folder, seat string
 		held         []Held
 		member, logs bool
+		key          []byte
+		known        audit.Mark
 	)
 
-	if k.st != nil {
+	switch {
+	case k.st != nil:
 		folder, seat, held, member = k.st.Folder, k.st.Seat, append(held, k.st.Requests...), k.st.Member
+		key, known = k.seatKey(), audit.Mark{N: k.st.LogN, Hash: k.st.LogHash}
 
 		if a := k.applied(); a != nil && a.Rules.Audit && k.held == "" {
 			logs = true
 		}
-	}
+	case k.fall != nil:
+		// The state is not whole; the store knows the seat and its key.
+		// Leaving is said in the log all the same.
+		folder, seat, member, key = k.fall.folder, k.fall.seat, true, k.fall.key
 
-	key := []byte(nil)
-	if k.st != nil {
-		key = k.seatKey()
+		if a := k.applied(); a != nil && a.Rules.Audit {
+			logs = true
+		}
 	}
 
 	now := k.now()
 
 	k.st, k.manifest, k.broken, k.held, k.heldLic, k.away, k.awayWhy, k.shelf = nil, nil, "", "", "", false, "", nil
+	k.forget()
 	k.has.Store(false)
 
 	var err error
@@ -774,7 +872,7 @@ func (k *Keeper) Leave(closing bool) error {
 			}
 
 			if logs {
-				_, _ = audit.Append(folder, seat, key, audit.Event{Kind: audit.Office, What: "left", Outcome: "done", Summary: "Left the office"}, now)
+				_, _, _ = audit.AppendAfter(folder, seat, key, audit.Event{Kind: audit.Office, What: "left", Outcome: "done", Summary: "Left the office"}, now, known)
 			}
 
 			return nil

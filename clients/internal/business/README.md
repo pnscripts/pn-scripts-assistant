@@ -30,7 +30,16 @@ should be, offered to the model as a tool. Every refusal carries a fixed reason 
     approvals/decisions/<id>.<seat>.json  the decisions
 
 Files 0644, folders 0755, written whole (temporary file, then rename). No
-link below the folder is followed, for reading or writing.
+link below the folder is followed, for reading or writing: the path is
+looked at first, and on Linux and macOS the open itself refuses a link put
+there after the look (`O_NOFOLLOW`; Windows keeps the look alone).
+
+Where an office folder may be: an existing folder by its full path, links
+followed, that is not the assistant's own folder nor around or inside it,
+not a folder of any assistant's brain, not a place the program protects
+(keys, passwords, a browser's profile), not the top of a disk and not the
+home folder itself. An office is STARTED only in a folder that is empty
+(what a file manager leaves by itself does not count): `folder.not_empty`.
 
 ## Away, held, ended (for the wiring)
 
@@ -51,7 +60,9 @@ The key text `PNSB1.<payload>.<signature>`, Ed25519 over the encoded text.
 
 - `Read(text) (Licence, error)`: verifies and reads a key (whitespace and
   line wraps are taken out). `Why(err)` is one of `BadShape`, `BadSignature`,
-  `UnknownKey`, `WrongEdition`.
+  `UnknownKey`, `WrongEdition`, `TestTooLong`: a key marked `test` is
+  believed only when its period is at most 62 days (`MaxTestDays`), so a
+  test key cannot stand in for a year's licence.
 - `Decide(l, now) Status`: `NotYet`, `Active`, `Ending` (last 30 days),
   `Grace` (14 days past the last day), `Ended`; `Works`, `DaysLeft`, `Why`.
 - `Clock(now, seen) (use, keep)`: the time to decide by when the clock may
@@ -100,9 +111,28 @@ The key text `PNSB1.<payload>.<signature>`, Ed25519 over the encoded text.
 - `Verify(entry, roster)`, `Fetch(folder, entry)` (the bytes, only when they
   are what the entry says), `Read(folder, roster, have) (Shelf, error)`: the
   believed current items and the refused files with their reasons. For one
-  kind and name the newest believed entry wins (time, then id).
-- `Mirror(folder, roster, into) (Plan, error)` writes nothing; `Plan.Apply()`
-  removes and copies inside `into` only: `into/documents/<name>`,
+  place the newest believed entry wins (time, then id).
+- A PLACE is a kind and a folded name (`Place`, `Fold`): lower case, with
+  the combining marks taken out. Two names that differ only by capital
+  letters or by accents written as combining marks are one place, because
+  a disk may keep them as one file. The first spelling holds the place; a
+  later entry under another spelling is refused (`entry.name_clash`), at
+  publish and on read. The same name again replaces, as before. Not
+  folded: a precomposed letter and its decomposed form are told apart only
+  when the mark is a combining one (there is no Unicode normalisation in
+  the standard library); "é" typed as one character and "e" + mark are one
+  place, "é" and "e" are not.
+- What a seat remembers (`Memory`, `ReadWith`, `Reading.Known`): per place
+  the newest entry it believed, removals included, sealed with its state.
+  The folder cannot take a seat back: an entry file deleted there leaves
+  the seat with what it had, an older one offered in its place is refused
+  (`entry.older`, listed), and a removal that was seen stays a removal. An
+  admin's or the publisher's newer removal wins as before.
+- `Mirror(folder, roster, into) (Plan, error)` / `MirrorWith` write nothing;
+  `Plan.Clear(mkdir)` removes what left and `Plan.Bring(copy, tick)` brings
+  one file: read once, a piece at a time, hashed as it is written beside
+  its place and put there only when it is what its entry says
+  (`Plan.Apply()` does both). Inside `into` only: `into/documents/<name>`,
   `into/skills/<name>`, `into/mirror.json`. Do not call `Mirror` while the
   office is held or its licence has ended: with nobody believed the plan is
   to empty the mirror.
@@ -124,9 +154,17 @@ The key text `PNSB1.<payload>.<signature>`, Ed25519 over the encoded text.
 - `WriteCSV(w, lines, lang, names)`: header in `en` or `bg`, every cell
   through `Cell` (a leading `=`, `+`, `-`, `@`, tab or carriage return gets
   an apostrophe).
-- Not claimed: lines cut off the END of a seat's own log are not seen by the
-  chain. A removed seat is in no roster; to verify its old log the caller
-  needs the key it had (the last manifest that named it).
+- Lines cut off the END of a log are not seen by the chain alone, so two
+  memories see them. The seat keeps the number and hash of the last line it
+  wrote (`Mark`) and writes its next line chained to THAT
+  (`AppendAfter(..., known)`), never to the folder alone: after a cut the
+  log shows `Missing` at the cut. And whoever reads a log remembers the
+  highest line and hash seen (`Against(lines, result, seen)`): a log that
+  is shorter than it was is `Cut`, with `CutAfter` the last line still
+  there. Not seen: a cut made before anybody read the log and before its
+  seat wrote again on a computer that lost its own memory too.
+- A removed seat is in no roster; to verify its old log the caller needs
+  the key it had (the last manifest that named it).
 
 ## approve
 
@@ -135,10 +173,18 @@ The key text `PNSB1.<payload>.<signature>`, Ed25519 over the encoded text.
   `ActionsOf(rules)` are the actions a request for it names. `RuleFor`,
   `MayApprove(rule, seat, roster)`, `Approvers(rule, roster)`. "approvers"
   are the seats with the role approver and the admins.
-- `Ask(seat, actions, tool, summary, seatPriv, now) (Request, error)`,
-  `Decide(request, seat, yes, note, seatPriv, now) (Decision, error)`,
+- `Ask(seat, actions, tool, summary, seatPriv, now) (Request, error)` and
+  `AskFor(..., args, ...)`: `args` is the hash of the exact call (tool and
+  pinned arguments), which whoever carries it out holds the call to again.
+  The summary is one line of at most 500 characters; a longer one is cut
+  at its END with the mark ` … (N more characters not shown)` and
+  `Request.Cut` is N (`Shorten`, `CutMark`), so the caller puts who and
+  what first. `Decide(request, seat, yes, note, seatPriv, now)`,
   `VerifyRequest`, `Counts(request, decision, manifest) (actions, error)`:
-  the actions of the request a decision answers.
+  the actions of the request a decision answers. A decision is not refused
+  for being dated before the request (an approver's clock may be behind;
+  the decision signs the request's digest, which binds it); it is refused
+  when dated after the request ran out, by the asker's clock.
 - `Settle(request, decisions, manifest, now) Outcome`: `Waiting`, `Approved`,
   `Refused`, `Expired` (seven days), with the deciding seat and its note,
   the `Parts` answered and the actions it still `Waits` for. Only decisions
@@ -154,8 +200,36 @@ The key text `PNSB1.<payload>.<signature>`, Ed25519 over the encoded text.
 
 `seat.Keeper` is this computer's place in an office: the state between two
 looks at the folder, kept in `<brain>/office.json` through a `Sealer` the
-core hands in (sealed when the brain is; a plain file in a sealed brain is
-not read at all, `state.plain`).
+core hands in.
+
+When the state is sealed, exactly: only when the brain is (its owner set
+a passphrase, so the brain's vault is open). Then the file is encrypted
+with the brain's key, and a plain file found in its place is not read at
+all (`state.plain`). In a brain that is not sealed the state is a plain
+file with mode 0600: the seat's key, and on the computer that started the
+office the office's key, are then as safe as that user account's files.
+
+The marker (`Marker`, marker.go): that this brain is a seat of an office
+is written a second time in the brain's own store (its database): the
+seat and its key, the pinned office key, the folder, the last believed
+manifest. When the state's file is missing, damaged or plain where sealed
+is expected and the marker is there, the keeper FAILS CLOSED: the rules of
+that manifest keep applying (text, groups off, private only), a call
+under an approval rule waits and cannot be sent for approval, nothing is
+taken from or written to the folder, `Status` says `damaged` with
+`Applies`, and the ways on are `Leave` (one last line "left" in the seat's
+log, signed with the key from the marker) or leaving and joining again.
+The licence in the marker is judged by a clock that never goes back
+before the latest time the seat had seen. A seat that only asked to join
+has no marker.
+
+A seat is in the office only under ITS OWN key: when the roster gives its
+seat id to another key (somebody wrote their own request to join over
+its, and was accepted), it is not a member, nothing of the office applies
+to it, nothing it signs is offered as valid, and the page says
+`held.seat_key`. `Accept(seat, shownKey, ...)` names the key the admin's
+page showed: the request is read again at that moment, and one that
+carries another key by then is refused (`join.swapped`).
 
 - State: the seat's id and key, the office's key on the computer that
   started it, the pinned office key, the folder, the last believed manifest
@@ -177,7 +251,23 @@ not read at all, `state.plain`).
   `LogsCSV`.
 - Every step in the folder runs beside the caller with a time limit, one at
   a time: a share that hangs is `folder.away`, with one goroutine waiting
-  on it and never one more per look.
+  on it and never one more per look. What a step found is handed over
+  only when it came back in time (`stepIn`): after "away" nothing of it is
+  read. What it WROTE late is made safe: an office started late is taken
+  up as this computer's or taken back out of the folder (its key is never
+  thrown away with an office.json left behind), a request to join the
+  same, a change of the manifest is believed here.
+- Large files go in their own lane (`carry`): a piece at a time, given as
+  long as they keep moving (the long limit is for a stall, not the whole
+  file), and holding up no other step. `Status.Carrying` says what is on
+  its way. One mirror at a time.
+- The log: the seat's own last line (number and hash) and, on a computer
+  that reads other seats' logs, the highest line seen per seat are kept
+  with the state (see audit). A seat that sees its licence over by its own
+  clock writes one last line "ended" with that day when the folder
+  answers: the end of a licence is judged by each computer's own clock,
+  and a clock turned forward ends the office on that one seat, which the
+  administrator then reads in its log and in "last line written".
 - With no office: no file, no step (`Steps()` stays 0), every question
   answered from one flag.
 
@@ -198,7 +288,21 @@ carries the same seat, and two writers of one seat's log break its chain.
 - library: mirrored into `<brain>/office/{documents,skills}`, read by
   `places` (a place while it is there) and `skills` (source "office");
 - approvals: `agent.Loop.OfficeWaits` / `OfficeHold`, the gate at the top
-  of `Brain.decide`, `tasks.Conductor.NotByItself`, `RunActionForOutside`;
+  of `Brain.decide`, `tasks.Conductor.NotByItself`, `RunActionForOutside`.
+  The request's line is built by `Brain.officeAskLine`: the tool's fixed
+  sentence, then who and what (`tools.ForApprover`: recipient, subject,
+  names of attachments), then the text. When the yes arrives
+  (`settleOffice`) the call is held to the hash the request carries (a
+  card whose arguments changed ends, `OfficeChangedResult`) and judged
+  again by the rules as they are now (a rule added since is waited for
+  too, with a new request). The approved tool runs outside the round's
+  lock, as does the copying of the library;
+- skills: a shared skill named like a built-in playbook, a skill of the
+  pack or a tool is never loaded (`skills.Reserved`), is listed as refused
+  (`library.reserved`) and is refused at publish;
+- the marker: `store.OfficeMarker` / `SetOfficeMarker` (one sealed row);
+- the licence key is redacted by its shape too (`redact`), wherever text
+  is redacted;
 - log: `Brain.flushOfficeLog` from the deeds table, which gives a line
   three things only: the name the tool runs by, how it ended and the
   sentence of `tools.Plain` (`brain.OfficeLogLine`). A skill and a tool of

@@ -29,7 +29,7 @@ type taught struct {
 func (b *Brain) ReloadSkills() (int, error) {
 	// The playbooks it ships with as well as what it was taught (ADR 0007);
 	// a folder that cannot be read still leaves the playbooks.
-	found, err := skills.All(b.Root)
+	found, err := skills.AllWith(b.Root, b.isOwnToolName)
 	if err != nil && len(found) == 0 {
 		return 0, err
 	}

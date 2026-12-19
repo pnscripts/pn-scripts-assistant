@@ -107,7 +107,7 @@ func TestTheFewLinesCountWhatWaitsForWhom(t *testing.T) {
 
 	patSeat := out["office"].(map[string]any)["my_seat"].(string)
 
-	if code, out := admin.post("/api/business/accept", map[string]any{"seat": patSeat, "role": "member", "publishes": false}); code != http.StatusOK {
+	if code, out := admin.post("/api/business/accept", map[string]any{"seat": patSeat, "key": admin.shownKey(patSeat), "role": "member", "publishes": false}); code != http.StatusOK {
 		t.Fatalf("accepting: %d %v", code, out)
 	}
 

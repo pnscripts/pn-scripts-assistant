@@ -86,13 +86,34 @@ func (w *officeWorld) key(seats int) string {
 
 	text, err := licence.Issue(licence.Licence{
 		V: 1, ID: "B-2027-0042", Kid: officeTestKid, Company: "Example Office Ltd", Seats: seats,
-		From: "2027-01-01", Until: "2027-12-31", Edition: licence.Edition, Issued: "2026-12-20", Test: true,
+		From: "2027-01-01", Until: "2027-12-31", Edition: licence.Edition, Issued: "2026-12-20",
 	}, w.issuer)
 	if err != nil {
 		w.t.Fatal(err)
 	}
 
 	return text
+}
+
+// shownOfficeKey is the key the admin's page shows for a seat that asked
+// to join: what accepting names.
+func shownOfficeKey(t *testing.T, admin *Brain, id string) string {
+	t.Helper()
+
+	joiners, _, err := admin.OfficeJoiners()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, j := range joiners {
+		if j.Seat == id {
+			return j.Key
+		}
+	}
+
+	t.Fatalf("seat %s did not ask to join: %+v", id, joiners)
+
+	return ""
 }
 
 // brain is a new brain on the world's clock.
@@ -156,7 +177,7 @@ func (w *officeWorld) join(admin, b *Brain, name string, role office.Role, publi
 		w.t.Fatalf("asking to join: %+v, %v", st, err)
 	}
 
-	if _, err := admin.AcceptIntoOffice(st.MySeat, role, publishes); err != nil {
+	if _, err := admin.AcceptIntoOffice(st.MySeat, shownOfficeKey(w.t, admin, st.MySeat), role, publishes); err != nil {
 		w.t.Fatalf("accepting %s: %v", name, err)
 	}
 
@@ -430,7 +451,7 @@ func TestAnOfficeOfThreeFromStartToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := admin.AcceptIntoOffice(st.MySeat, office.Member, false); seat.Why(err) != office.SeatsFull {
+	if _, err := admin.AcceptIntoOffice(st.MySeat, shownOfficeKey(t, admin, st.MySeat), office.Member, false); seat.Why(err) != office.SeatsFull {
 		t.Fatalf("the sixth of five: %v", err)
 	}
 
@@ -1832,8 +1853,11 @@ func TestTheLicenceKeyIsNeverWrittenDown(t *testing.T) {
 
 	admin := w.brain()
 
-	if got := redact.Text("the key is " + key); !strings.Contains(got, key) {
-		t.Fatalf("the key was known before it was typed: %q", got)
+	// Taken out by its shape before the program was ever told it (2.0.0,
+	// after its review): a key pasted into a conversation or a note on a
+	// computer that never held it is not written down either.
+	if got := redact.Text("the key is " + key); strings.Contains(got, key) || !strings.Contains(got, redact.Mark) {
+		t.Fatalf("a key nobody typed into the page is written down as it is: %q", got)
 	}
 
 	if _, err := admin.StartOffice(w.folder, "Example Office", key, "Vera"); err != nil {

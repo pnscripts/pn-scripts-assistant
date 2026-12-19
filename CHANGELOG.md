@@ -30,11 +30,28 @@ whenever something visible changed.
   log of what each assistant did (the tool, the time, how it ended, one
   short line that is the program's own sentence about the tool; never what
   you say, never its answers and nothing a use of a tool carried), signed
-  line by line, checked on the page as "intact" or "broken at line N", and
-  saved as CSV. What the card of an action that waits for an approval says
+  line by line, checked on the page as "intact", "broken at line N" or
+  "cut after line N", and saved as CSV. What the card of an action that waits for an approval says
   is written to the office folder for the approvers, and can include the
   text to be sent; the notice before joining says so. Files in the office
   folder are signed, not encrypted.
+- **What an office holds to.** The administrator accepts the request whose
+  fingerprint the page showed, which the person asking reads out from their
+  own page; a request changed in the folder after that is refused, and a
+  computer is a seat only under its own key. A computer whose office file
+  is deleted or damaged keeps the office's rules and can send nothing for
+  approval until it leaves, which the administrator reads in the log, or
+  leaves and joins again. A request for approval says where it goes and
+  what is attached first, says when it was cut and by how much, and what
+  is carried out after the yes is exactly the call that was approved; a
+  rule added while a card waits is waited for too. A seat keeps the newest
+  library entry it has seen when the folder offers an older one or none. A
+  shared skill cannot take the name of a built-in procedure or a tool. An
+  office is started only in an empty folder that is not a protected place.
+  A licence key is taken out of everything the program writes down by its
+  shape, on computers that never held it too. A test key is believed for
+  at most 62 days. The end of a licence is judged by each computer's own
+  clock, and a seat that sees the end writes it as its last line.
 - **The other pages say what the office decides.** A group the office
   switched off is shown as off by your office on More tools and System;
   Settings shows private as the mode in force with the reason while the

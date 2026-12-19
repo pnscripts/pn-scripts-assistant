@@ -53,6 +53,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/business/approve"
 	"pn-scripts-assistant/internal/business/audit"
 	"pn-scripts-assistant/internal/business/library"
@@ -84,27 +85,30 @@ type Sealer interface {
 // The fixed reasons this package gives, beside those of the packages it
 // uses (Why gives whichever applies).
 const (
-	NoOffice      = "office.none"           // this computer is in no office
-	HasOffice     = "office.has"            // this computer is in an office already
-	NotAdmin      = "office.not_admin"      // only the computer that started the office changes it
-	NotMember     = "office.not_member"     // not (or not yet, or no longer) a seat of the office
-	OfficeHeld    = "office.held"           // the office is held: Refusal.Held says why
-	FolderAway    = "folder.away"           // the office folder cannot be reached now
-	FolderTaken   = "folder.taken"          // there is an office in that folder already
-	FolderEmpty   = "folder.empty"          // there is no office in that folder
-	FolderBad     = "folder.bad"            // not a full path to a folder, or a folder inside the brain
-	JoinChanged   = "join.changed"          // the office in the folder is not the one that was shown
-	JoinNone      = "join.none"             // nobody with that seat asked to join
-	OwnSeat       = "seat.own"              // the admin's own seat is not removed this way
-	AdminKeyHere  = "leave.admin_key"       // this computer holds the office's key: leaving ends the office
-	MayNotPublish = "library.not_publisher" // this seat may not add to the library
-	NoEntry       = "library.no_entry"      // nothing in the library has that id
-	NoRequest     = "approval.no_request"   // no waiting request has that id
-	NotApprover   = "approval.not_approver" // this seat is not named for that request
-	OwnAsk        = "approval.own_request"  // a seat does not decide its own request
-	FileDamaged   = "state.damaged"         // the office's file in the brain cannot be read
-	FilePlain     = "state.plain"           // a plain file where a sealed one belongs: not read
-	Failed        = "office.failed"         // anything else: the words say what
+	NoOffice       = "office.none"           // this computer is in no office
+	HasOffice      = "office.has"            // this computer is in an office already
+	NotAdmin       = "office.not_admin"      // only the computer that started the office changes it
+	NotMember      = "office.not_member"     // not (or not yet, or no longer) a seat of the office
+	OfficeHeld     = "office.held"           // the office is held: Refusal.Held says why
+	FolderAway     = "folder.away"           // the office folder cannot be reached now
+	FolderTaken    = "folder.taken"          // there is an office in that folder already
+	FolderEmpty    = "folder.empty"          // there is no office in that folder
+	FolderBad      = "folder.bad"            // not a full path to a folder, or a folder inside the brain
+	JoinChanged    = "join.changed"          // the office in the folder is not the one that was shown
+	JoinNone       = "join.none"             // nobody with that seat asked to join
+	OwnSeat        = "seat.own"              // the admin's own seat is not removed this way
+	AdminKeyHere   = "leave.admin_key"       // this computer holds the office's key: leaving ends the office
+	MayNotPublish  = "library.not_publisher" // this seat may not add to the library
+	NoEntry        = "library.no_entry"      // nothing in the library has that id
+	NoRequest      = "approval.no_request"   // no waiting request has that id
+	NotApprover    = "approval.not_approver" // this seat is not named for that request
+	OwnAsk         = "approval.own_request"  // a seat does not decide its own request
+	FolderNotEmpty = "folder.not_empty"      // an office is started in an empty folder
+	FileDamaged    = "state.damaged"         // the office's file in the brain cannot be read
+	FilePlain      = "state.plain"           // a plain file where a sealed one belongs: not read
+	FileMissing    = "state.missing"         // the office's file is gone from a brain that is a seat of an office
+	ReservedName   = "library.reserved"      // a skill named like one of the program's own, or like a tool
+	Failed         = "office.failed"         // anything else: the words say what
 
 	// Given by the program around this package, through Refused.
 	Protected   = "library.protected"   // a file in a place the program protects is not published
@@ -123,6 +127,7 @@ func ReasonKeys() []string {
 		NoOffice, HasOffice, NotAdmin, NotMember, OfficeHeld, FolderAway, FolderTaken, FolderEmpty, FolderBad,
 		JoinChanged, JoinNone, OwnSeat, AdminKeyHere, MayNotPublish, NoEntry, NoRequest, NotApprover, OwnAsk,
 		FileDamaged, FilePlain, Failed, Protected, NotAFile, PrivateOnly, BadRequest,
+		FolderNotEmpty, FileMissing, ReservedName,
 	}
 }
 
@@ -237,6 +242,29 @@ type state struct {
 	// Former are the seats this admin removed, with the keys they had,
 	// so their logs still verify.
 	Former []office.Seat `json:"former,omitempty"`
+
+	/*
+	 * What this seat remembers so that deleting or cutting a file in the
+	 * office folder shows (2.0.0, after its review). All of it is absent
+	 * from a state written before, which reads as "remembers nothing yet".
+	 */
+
+	// LogN and LogHash are the last line this seat wrote into its own
+	// log: its next line follows THAT one, whatever the folder holds.
+	LogN    int64  `json:"log_n,omitempty"`
+	LogHash string `json:"log_hash,omitempty"`
+
+	// SeenLogs are, for whoever reads the logs here, the last line seen
+	// of each seat's log: one that is shorter later was cut.
+	SeenLogs map[string]audit.Mark `json:"seen_logs,omitempty"`
+
+	// Shelf is the newest entry believed for each place of the library,
+	// removals among them: nothing older is taken for a place.
+	Shelf library.Memory `json:"shelf,omitempty"`
+
+	// EndSaid is whether the line "the office ended on this seat" was
+	// written for the end this seat sees now.
+	EndSaid bool `json:"end_said,omitempty"`
 }
 
 // Keeper is this computer's place in an office.
@@ -265,23 +293,52 @@ type Keeper struct {
 	// os.MkdirAll.
 	Mkdir func(dir string) error
 
-	mu       sync.Mutex
-	loaded   bool
-	st       *state
-	broken   string // FileDamaged or FilePlain
-	manifest *office.Manifest
-	lic      licence.Licence
-	held     string // why the manifest found is not believed
-	heldLic  string
-	away     bool
-	awayWhy  string
-	checked  time.Time
+	// Marker keeps, in the brain's own store, that this brain is a seat
+	// of an office (see marker.go). May be nil: nothing is kept then.
+	Marker Marker
+
+	// Protected is told a folder (where it really is, links followed) and
+	// says whether it is a place the program protects or another brain:
+	// no office folder is taken there. May be nil.
+	Protected func(real string) bool
+
+	mu     sync.Mutex
+	loaded bool
+	st     *state
+	broken string // FileDamaged, FilePlain or FileMissing
+
+	// fall is what the store's marker says when the state is not whole:
+	// the office this brain is a seat of, whose rules keep applying.
+	fall      *fallen
+	markerRaw []byte
+	manifest  *office.Manifest
+	lic       licence.Licence
+	held      string // why the manifest found is not believed
+	heldLic   string
+	away      bool
+	awayWhy   string
+	checked   time.Time
 
 	// forMe is how many requests of others waited for this seat's person
 	// at the last look into the folder that counted them.
 	forMe int
 	saved time.Time // the Seen that is on disk
 	shelf []Item    // the library as last read
+
+	// inStep and inPiece are a test's: called at the start of every step
+	// in the folder, and after every piece of a large file.
+	inStep, inPiece atomic.Pointer[func()]
+
+	lane     chan struct{}
+	laneOnce sync.Once
+	carrying atomic.Pointer[Carry]
+
+	// mirroring guards a look at the library's mirror: one at a time.
+	mirroring sync.Mutex
+
+	// badFiles are the entries whose file was not what they say when it
+	// was brought over, and when that was found.
+	badFiles map[string]time.Time
 
 	has   atomic.Bool
 	gate  chan struct{}
@@ -333,46 +390,6 @@ func (k *Keeper) Has() bool {
 	return k.has.Load()
 }
 
-/*
- * within does a step in the office folder beside the caller and waits for
- * it at most d. One step at a time: a share that hangs holds one
- * goroutine, never one more for every look, and everybody else is told
- * the folder is away. What the step found is read by the caller only when
- * it came back in time.
- */
-func (k *Keeper) within(d time.Duration, step func() error) error {
-	k.once.Do(func() { k.gate = make(chan struct{}, 1) })
-	k.steps.Add(1)
-
-	if d <= 0 {
-		d = 15 * time.Second
-	}
-
-	limit := time.NewTimer(d)
-	defer limit.Stop()
-
-	select {
-	case k.gate <- struct{}{}:
-	case <-limit.C:
-		return refuse(FolderAway, "the office folder does not answer")
-	}
-
-	done := make(chan error, 1)
-
-	go func() {
-		defer func() { <-k.gate }()
-
-		done <- step()
-	}()
-
-	select {
-	case err := <-done:
-		return err
-	case <-limit.C:
-		return refuse(FolderAway, "the office folder does not answer")
-	}
-}
-
 func (k *Keeper) wait() time.Duration {
 	if k.Wait > 0 {
 		return k.Wait
@@ -401,15 +418,28 @@ func (k *Keeper) load() {
 		return
 	}
 
+	// not is a state that is not whole: when the store says this brain is
+	// a seat of an office, the keeper fails closed (marker.go).
+	not := func(why string) {
+		k.fall = k.recall()
+
+		if why == FileMissing && k.fall == nil {
+			return
+		}
+
+		k.broken = why
+		k.has.Store(true)
+	}
+
 	plain, sealed, err := k.read()
 	if errors.Is(err, fs.ErrNotExist) {
+		not(FileMissing)
+
 		return
 	}
 
-	k.has.Store(true)
-
 	if err != nil {
-		k.broken = FileDamaged
+		not(FileDamaged)
 
 		return
 	}
@@ -417,31 +447,58 @@ func (k *Keeper) load() {
 	// A plain file where a sealed one belongs was not written by this
 	// program: nothing in it is read, least of all a key to sign with.
 	if !sealed && k.Vault != nil && k.Vault.Sealing() {
-		k.broken = FilePlain
+		not(FilePlain)
 
 		return
 	}
 
 	var s state
 	if err := json.Unmarshal(plain, &s); err != nil || s.V != 1 || !office.ValidID(s.Seat) || !s.Pinned.Valid() || s.Folder == "" {
-		k.broken = FileDamaged
+		not(FileDamaged)
 
 		return
 	}
 
 	if _, err := office.PrivateFromText(s.SeatKey); err != nil {
-		k.broken = FileDamaged
+		not(FileDamaged)
 
 		return
 	}
 
+	k.has.Store(true)
 	k.st, k.saved = &s, s.Seen
 
 	if len(s.Manifest) > 0 {
 		if m, err := office.Decode(s.Manifest); err == nil && office.Signed(m, s.Pinned) {
+			if k.taken(m) {
+				k.held = office.HeldSeatKey
+			}
+
 			k.believed(m)
+
+			// A state from before there was a marker makes one now.
+			k.remember()
 		}
 	}
+}
+
+/*
+ * mine is this seat in m: the seat with its id AND its key. A roster that
+ * gives this seat's id to another key names somebody else (whoever put
+ * their own request to join in this seat's place), and this computer is
+ * then not in the office, whatever the id says.
+ */
+func (k *Keeper) mine(m office.Manifest) (office.Seat, bool) {
+	in, ok := m.SeatByID(k.st.Seat)
+
+	return in, ok && in.Key == office.KeyOf(k.seatKey())
+}
+
+// taken is whether m gives this seat's id to another key.
+func (k *Keeper) taken(m office.Manifest) bool {
+	in, ok := m.SeatByID(k.st.Seat)
+
+	return ok && in.Key != office.KeyOf(k.seatKey())
 }
 
 func (k *Keeper) read() (plain []byte, sealed bool, err error) {
@@ -464,7 +521,7 @@ func (k *Keeper) believed(m office.Manifest) {
 		k.Secret(m.Licence)
 	}
 
-	_, in := m.SeatByID(k.st.Seat)
+	_, in := k.mine(m)
 	first := in && !k.st.Member
 
 	if in {
@@ -517,7 +574,13 @@ func (k *Keeper) keep(m office.Manifest) error {
 	k.believed(m)
 	k.st.Manifest, k.st.Version = raw, m.Version
 
-	return k.save()
+	if err := k.save(); err != nil {
+		return err
+	}
+
+	k.remember()
+
+	return nil
 }
 
 func (k *Keeper) seatKey() ed25519.PrivateKey {
@@ -533,6 +596,11 @@ type Applied struct {
 	Rules     office.Rules
 	Approvals []office.Approval
 	Roster    []office.Seat
+
+	// NotWhole is set when the state's file is missing or cannot be used
+	// and these are the rules the store remembers: they apply, and nothing
+	// can be asked of the office until the state is whole again.
+	NotWhole bool
 }
 
 /*
@@ -550,11 +618,25 @@ func (k *Keeper) Applied() *Applied {
 }
 
 func (k *Keeper) applied() *Applied {
-	if k.st == nil || k.manifest == nil || k.held == office.HeldEnded {
+	if k.st == nil {
+		// Not whole, and the store says whose seat this is: fail closed.
+		if f := k.fall; f != nil && licence.Decide(f.lic, f.clock(k.now())).Works {
+			me, _ := f.manifest.SeatByID(f.seat)
+
+			return &Applied{
+				Office: f.manifest.Name, Seat: me, Rules: f.manifest.Rules, NotWhole: true,
+				Approvals: append([]office.Approval{}, f.manifest.Approvals...), Roster: append([]office.Seat{}, f.manifest.Roster...),
+			}
+		}
+
 		return nil
 	}
 
-	me, in := k.manifest.SeatByID(k.st.Seat)
+	if k.manifest == nil || k.held == office.HeldEnded {
+		return nil
+	}
+
+	me, in := k.mine(*k.manifest)
 	if !in || !licence.Decide(k.lic, k.clock()).Works {
 		return nil
 	}
@@ -604,7 +686,9 @@ type LicenceView struct {
 type Status struct {
 	State string `json:"state"`
 
-	// Why is, when damaged, the fixed reason (FileDamaged, FilePlain).
+	// Why is, when damaged, the fixed reason (FileDamaged, FilePlain,
+	// FileMissing). The office's rules still apply then (Applies) when
+	// the brain's store knows this is a seat of one.
 	Why string `json:"why,omitempty"`
 
 	// Held is why the office is held, when it is: the manifest found in
@@ -658,6 +742,14 @@ type Status struct {
 	 */
 	WaitingForOthers int `json:"waiting_for_others"`
 	WaitingForMe     int `json:"waiting_for_me"`
+
+	// MyKey is the fingerprint of this computer's own seat key: what the
+	// administrator's page shows beside this seat's request to join, so
+	// the two can be compared before anybody is accepted.
+	MyKey string `json:"my_key,omitempty"`
+
+	// Carrying is a large file on its way to or from the folder now.
+	Carrying *Carry `json:"carrying,omitempty"`
 }
 
 // Status is the office as this computer knows it now.
@@ -676,8 +768,36 @@ func (k *Keeper) status() Status {
 		Rules: office.Rules{Text: []office.RuleText{}, GroupsOff: []string{}},
 	}
 
+	st.Carrying = k.carrying.Load()
+
+	if k.st != nil {
+		if key := k.seatKey(); len(key) > 0 {
+			st.MyKey = office.Fingerprint(office.KeyOf(key))
+		}
+	}
+
 	if k.broken != "" {
 		st.State, st.Why = StateDamaged, k.broken
+
+		// What the store remembers: the office, and the rules that go on
+		// applying until its person leaves it out loud.
+		if f := k.fall; f != nil {
+			m := f.manifest
+
+			st.Folder, st.OfficeID, st.Office, st.MyName, st.MySeat = f.folder, m.OfficeID, m.Name, f.name, f.seat
+			st.Fingerprint = office.Fingerprint(f.pinned)
+			st.Rules, st.Approvals = m.Rules, append(st.Approvals, m.Approvals...)
+
+			if st.Rules.Text == nil {
+				st.Rules.Text = []office.RuleText{}
+			}
+
+			if st.Rules.GroupsOff == nil {
+				st.Rules.GroupsOff = []string{}
+			}
+
+			st.Applies = k.applied() != nil
+		}
 
 		return st
 	}
@@ -747,6 +867,12 @@ func (k *Keeper) status() Status {
 			v := SeatView{Seat: seat.Seat, Name: seat.Name, Role: seat.Role, Publishes: seat.Publishes, Added: seat.Added, Me: seat.Seat == s.Seat}
 			st.Roster = append(st.Roster, v)
 
+			// Only under this seat's own key (mine).
+			if v.Me && seat.Key != office.KeyOf(k.seatKey()) {
+				v.Me = false
+				st.Roster[len(st.Roster)-1].Me = false
+			}
+
 			if v.Me {
 				me := v
 				st.Me, st.State = &me, StateMember
@@ -763,7 +889,25 @@ func (k *Keeper) status() Status {
 	return st
 }
 
-// cleanFolder is the office folder as typed, or why it will not do.
+/*
+ * cleanFolder is the office folder as typed, or why it will not do.
+ *
+ * The rule, decided once and held by a test. The folder is a full path.
+ * It is looked at where it really is (every link in it followed), and
+ * both the path as typed and the real one must be none of these:
+ *
+ *   - the brain's own folder, a folder inside it, or a folder around it;
+ *   - a place the program protects (keys, passwords, a browser's
+ *     profile) or another brain: asked of the program around this
+ *     package (Protected), inside such a place too;
+ *   - the top of a disk;
+ *   - the person's home folder itself (a folder inside it is fine).
+ *
+ * The office's files are written by every seat, and a folder like that
+ * is somebody's own: an office.json there would lie beside their keys,
+ * and a link to the brain would make the office's manifest and the
+ * state's file one name.
+ */
 func (k *Keeper) cleanFolder(typed string) (string, error) {
 	folder := strings.TrimSpace(typed)
 
@@ -773,15 +917,80 @@ func (k *Keeper) cleanFolder(typed string) (string, error) {
 
 	folder = filepath.Clean(folder)
 
-	if k.Root != "" {
-		root := filepath.Clean(k.Root)
+	// Where it really is. A folder that is not there now is away, which
+	// the step that follows says; its path as typed is still held to the
+	// rule.
+	both := []string{folder}
+	if real := realOf(folder); real != folder {
+		both = append(both, real)
+	}
 
-		if folder == root || inside(folder, root) || inside(root, folder) {
-			return "", refuse(FolderBad, "the office folder is not the assistant's own folder, nor a folder around or inside it")
+	var roots []string
+
+	if k.Root != "" {
+		roots = append(roots, filepath.Clean(k.Root))
+
+		if real, err := filepath.EvalSymlinks(k.Root); err == nil && real != roots[0] {
+			roots = append(roots, real)
+		}
+	}
+
+	var homes []string
+
+	if home, err := account.Home(); err == nil && filepath.IsAbs(home) {
+		homes = append(homes, filepath.Clean(home))
+
+		if real, err := filepath.EvalSymlinks(home); err == nil && real != homes[0] {
+			homes = append(homes, real)
+		}
+	}
+
+	for _, at := range both {
+		for _, root := range roots {
+			if at == root || inside(at, root) || inside(root, at) {
+				return "", refuse(FolderBad, "the office folder is not the assistant's own folder, nor a folder around or inside it")
+			}
+		}
+
+		if at == filepath.VolumeName(at)+string(filepath.Separator) || filepath.Dir(at) == at {
+			return "", refuse(FolderBad, "the office folder is not the top of a disk")
+		}
+
+		for _, home := range homes {
+			if at == home {
+				return "", refuse(FolderBad, "the office folder is not your home folder itself: make a folder for the office")
+			}
+		}
+
+		if k.Protected != nil && k.Protected(at) {
+			return "", refuse(FolderBad, "the office folder is not a place this program protects, nor another assistant's folder")
 		}
 	}
 
 	return folder, nil
+}
+
+/*
+ * realOf is where a path really is: every link in it followed. For a path
+ * whose end is not there (yet), the part that is there is followed and
+ * the rest put back on it, so "a link to the brain, and a folder in it
+ * that does not exist yet" is still seen as inside the brain.
+ */
+func realOf(path string) string {
+	rest := ""
+
+	for at := path; ; {
+		if real, err := filepath.EvalSymlinks(at); err == nil {
+			return filepath.Join(real, rest)
+		}
+
+		up := filepath.Dir(at)
+		if up == at {
+			return path
+		}
+
+		rest, at = filepath.Join(filepath.Base(at), rest), up
+	}
 }
 
 func inside(path, base string) bool {
@@ -810,20 +1019,22 @@ func (k *Keeper) Refresh() (changed bool) {
 	before := k.mark()
 	k.mu.Unlock()
 
-	var (
+	type looked struct {
 		found office.Manifest
 		rerr  error
-	)
+	}
 
-	err := k.within(k.wait(), func() error {
+	got, err := stepIn(k, k.wait(), func() (looked, error) {
 		if err := office.Reachable(folder); err != nil {
-			return err
+			return looked{}, err
 		}
 
-		found, rerr = office.ReadManifest(folder)
+		found, rerr := office.ReadManifest(folder)
 
-		return nil
-	})
+		return looked{found, rerr}, nil
+	}, nil)
+
+	found, rerr := got.found, got.rerr
 
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -851,14 +1062,19 @@ func (k *Keeper) Refresh() (changed bool) {
 	default:
 		k.away, k.awayWhy = false, ""
 
-		if b := office.Believe(found, pinned, version, now); b.OK {
+		switch b := office.Believe(found, pinned, version, now); {
+		case !b.OK:
+			k.held, k.heldLic = b.Why, b.LicenceWhy
+		case k.taken(found):
+			// Signed by the office, and it gives this seat to another
+			// key: not taken up. What was believed before goes on.
+			k.held, k.heldLic = office.HeldSeatKey, ""
+		default:
 			k.held, k.heldLic = "", ""
 
 			if k.manifest == nil || k.manifest.Sig != found.Sig {
 				_ = k.keep(found)
 			}
-		} else {
-			k.held, k.heldLic = b.Why, b.LicenceWhy
 		}
 	}
 
@@ -900,7 +1116,7 @@ func (k *Keeper) ready() (m office.Manifest, me office.Seat, err error) {
 	a := k.applied()
 	if a == nil {
 		if k.manifest != nil {
-			if _, in := k.manifest.SeatByID(k.st.Seat); in {
+			if _, in := k.mine(*k.manifest); in {
 				return m, me, &Refusal{Key: OfficeHeld, What: "the office's licence is over", Held: office.HeldEnded}
 			}
 		}

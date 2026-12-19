@@ -76,6 +76,13 @@ textarea.biz-input { flex: 0 0 auto; max-height: 320px; padding: 10px 12px; resi
 .biz-line-out[data-out="failed"], .biz-line-out[data-out="refused"] { color: var(--danger); }
 .biz-line-out[data-out="waiting"] { color: var(--warn); }
 .biz-line-text { margin: 0; font-size: 14px; color: var(--text); }
+.biz-log-last { margin: 0; }
+
+/* What the review of 2.0.0 added: a cut request, a file on its way, this computer's own key. */
+.biz-cut { margin: 0; overflow-wrap: anywhere; }
+.biz-carrying { margin: 0; overflow-wrap: anywhere; }
+.biz-my-key { margin-top: 4px; }
+.biz-gone-rule { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 
 /* A question over the whole window. */
 .biz-dialog-back { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.55); }

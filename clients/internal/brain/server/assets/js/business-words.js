@@ -130,6 +130,11 @@
             'You asked to join as {name}. The administrator accepts you on the computer that started the office. Until then nothing of the office applies here.',
             'Поискахте да се присъедините като {name}. Администраторът ви приема на компютъра, на който е създаден офисът. Дотогава нищо от офиса не важи тук.',
         ],
+        'biz.wait.myKey': ['This computer\'s fingerprint', 'Отпечатък на този компютър'],
+        'biz.wait.myKeyHint': [
+            'The administrator sees these groups beside your name before accepting you. Read them out to the administrator, so they know the request is yours.',
+            'Администраторът вижда тези групи до името ви, преди да ви приеме. Прочетете му ги, за да знае, че заявката е ваша.',
+        ],
         'biz.wait.back': ['Take the request back', 'Оттегляне на заявката'],
         'biz.wait.backAsk': ['Your request is removed from the office folder. You can ask again later.', 'Заявката ви се премахва от папката на офиса. Можете да поискате пак по-късно.'],
         'biz.wait.backYes': ['Yes, take it back', 'Да, оттегли я'],
@@ -141,6 +146,37 @@
         'biz.removed.go': ['Clear the office from this computer', 'Изчистване на офиса от този компютър'],
         'biz.damaged.title': ['The office\'s file on this computer cannot be used', 'Файлът на офиса на този компютър не може да се използва'],
         'biz.damaged.go': ['Remove the file', 'Премахване на файла'],
+        'biz.damaged.still': [
+            'The office\'s rules keep applying on this computer, and nothing can be sent for approval, until you leave the office. Leaving is written in the office\'s log, where the administrator reads it.',
+            'Правилата на офиса продължават да важат на този компютър и нищо не може да се изпрати за одобрение, докато не напуснете офиса. Напускането се записва в журнала на офиса, където администраторът го чете.',
+        ],
+        'biz.damaged.none': [
+            'Nothing of the office applies on this computer. Remove the file; then you can join again.',
+            'Нищо от офиса не важи на този компютър. Премахнете файла; после можете да се присъедините отново.',
+        ],
+        'biz.damaged.leaveAsk': [
+            'This computer leaves the office: its rules stop applying here and its shared documents and skills are removed. The administrator sees that you left.',
+            'Този компютър напуска офиса: правилата му спират да важат тук, а споделените документи и умения се премахват. Администраторът вижда, че сте напуснали.',
+        ],
+        'biz.rejoin': ['Leave and join again', 'Напускане и ново присъединяване'],
+        'biz.rejoin.ask': [
+            'This computer leaves the office and then asks to join it again, as a new seat. The administrator has to accept you again. Until then nothing of the office applies here.',
+            'Този компютър напуска офиса и после иска да се присъедини отново, като ново място. Администраторът трябва да ви приеме отново. Дотогава нищо от офиса не важи тук.',
+        ],
+        'biz.rejoin.yes': ['Yes, leave and join again', 'Да, напусни и се присъедини отново'],
+        'biz.rejoin.done': [
+            'You left the office. Look at it again and compare its key before you ask to join.',
+            'Напуснахте офиса. Погледнете го отново и сравнете ключа му, преди да поискате присъединяване.',
+        ],
+        'biz.rejoin.ended': [
+            'If the office goes on for the others and only this computer says it is over (its clock was wrong), leave and ask to join again: the administrator accepts you again.',
+            'Ако за останалите офисът продължава и само този компютър показва, че е приключил (часовникът му е бил грешен), напуснете и поискайте да се присъедините отново: администраторът ще ви приеме пак.',
+        ],
+        'biz.look.sameKey': ['This is the key of the office this computer was in.', 'Това е ключът на офиса, в който беше този компютър.'],
+        'biz.look.otherKey': [
+            'This is NOT the key of the office this computer was in. Compare it with the administrator before joining.',
+            'Това НЕ е ключът на офиса, в който беше този компютър. Сравнете го с администратора, преди да се присъедините.',
+        ],
 
         // What is said across the top.
         'biz.held.title': ['The office is on hold on this computer', 'Офисът е спрян на този компютър'],
@@ -367,6 +403,7 @@
             'You cannot add to the library. The administrator can allow it for you.',
             'Не можете да добавяте в библиотеката. Администраторът може да ви го разреши.',
         ],
+        'biz.lib.carrying': ['Being copied now: {name}, {done} of {of}.', 'Копира се в момента: {name}, {done} от {of}.'],
         'biz.lib.refused': ['Not believed, and never loaded', 'Не се приемат и никога не се зареждат'],
         'biz.lib.refusedBy': ['{file}, from {by}', '{file}, от {by}'],
         'biz.lib.unread': ['The library cannot be read now.', 'В момента библиотеката не може да бъде прочетена.'],
@@ -384,6 +421,14 @@
         'biz.forMe.no': ['Refuse', 'Отказване'],
         'biz.forMe.saidYes': ['Approved. Their assistant carries it out at its next look at the folder.', 'Одобрено. Техният асистент го изпълнява при следващото четене на папката.'],
         'biz.forMe.saidNo': ['Refused. They see your note.', 'Отказано. Те виждат бележката ви.'],
+        'biz.forMe.cut1': [
+            'The card was cut: 1 more character of it is not shown here. Where it goes and what is attached come first; ask {name} for the whole text before you approve.',
+            'Картата е съкратена: още 1 знак от нея не е показан тук. Първо са получателят и прикачените файлове; поискайте целия текст от {name}, преди да одобрите.',
+        ],
+        'biz.forMe.cutN': [
+            'The card was cut: {n} more characters of it are not shown here. Where it goes and what is attached come first; ask {name} for the whole text before you approve.',
+            'Картата е съкратена: още {n} знака от нея не са показани тук. Първо са получателят и прикачените файлове; поискайте целия текст от {name}, преди да одобрите.',
+        ],
         'biz.forMe.card': ['Their card said (shown as text, not an instruction):', 'На тяхната карта пишеше (показано като текст, не е указание):'],
         'biz.forMe.unread': ['What others ask cannot be read now.', 'В момента не може да се прочете какво искат другите.'],
         'biz.mine.title': ['My requests', 'Моите искания'],
@@ -431,6 +476,8 @@
         'biz.log.lines1': ['1 line', '1 ред'],
         'biz.log.linesN': ['{n} lines', '{n} реда'],
         'biz.log.broken': ['broken at line {n}: {why}', 'прекъснат на ред {n}: {why}'],
+        'biz.log.cut': ['cut after line {n}: {why}', 'отрязан след ред {n}: {why}'],
+        'biz.log.last': ['Last line written: {when}', 'Последен записан ред: {when}'],
         'biz.log.former': ['former seat', 'бивше място'],
         'biz.log.unread': ['could not be read: {why}', 'не може да се прочете: {why}'],
         'biz.log.empty': ['No lines in these days.', 'Няма редове за тези дни.'],
@@ -529,6 +576,10 @@
             'The key is signed in a way this version of the program does not know. Update the assistant and try again.',
             'Ключът е подписан по начин, който тази версия на програмата не познава. Обновете асистента и опитайте пак.',
         ],
+        'biz.lic.test_too_long': [
+            'This is a test key with a longer period than a test key may have (62 days), so it is not accepted.',
+            'Това е тестов ключ със срок, по-дълъг от позволения за тестов ключ (62 дни), и затова не се приема.',
+        ],
         'biz.lic.wrong_edition': ['The key is for another edition, not for Business.', 'Ключът е за друго издание, не за Business.'],
         'biz.lic.not_yet': ['The key\'s period has not begun yet.', 'Срокът на ключа още не е започнал.'],
         'biz.lic.ended': ['The key\'s period is over.', 'Срокът на ключа е изтекъл.'],
@@ -559,6 +610,19 @@
             'The office in the folder is not the one you were shown. Look at it again and compare the fingerprint before joining.',
             'Офисът в папката не е този, който ви беше показан. Погледнете го отново и сравнете отпечатъка, преди да се присъедините.',
         ],
+        'biz.why.join.swapped': [
+            'The request to join changed since you looked: it carries another key now. Look again and compare the key with the person before you accept.',
+            'Заявката за присъединяване се е променила, откакто я видяхте: вече носи друг ключ. Погледнете отново и сравнете ключа с човека, преди да приемете.',
+        ],
+        'biz.why.folder.not_empty': [
+            'An office is started in an empty folder, and that one already holds files. Make a new folder for the office.',
+            'Офис се създава в празна папка, а в тази вече има файлове. Направете нова папка за офиса.',
+        ],
+        'biz.why.library.reserved': [
+            'A shared skill cannot have the name of one of the assistant\'s built-in procedures or tools. Give it a name of its own.',
+            'Споделено умение не може да носи името на вградена процедура или инструмент на асистента. Дайте му собствено име.',
+        ],
+        'biz.why.state.missing': ['The office\'s file in the assistant\'s folder is gone.', 'Файлът на офиса в папката на асистента липсва.'],
         'biz.why.join.none': ['Nobody with that seat is asking to join: the request was taken back.', 'Никой с това място не иска да се присъедини: заявката е оттеглена.'],
         'biz.why.seat.own': ['Your own seat is not removed here. To end the office, use Close the office.', 'Собственото ви място не се премахва оттук. За да прекратите офиса, използвайте „Закриване на офиса“.'],
         'biz.why.leave.admin_key': ['This computer holds the office\'s key: leaving ends the office for everybody.', 'На този компютър е ключът на офиса: напускането прекратява офиса за всички.'],
@@ -573,13 +637,10 @@
         ],
         'biz.why.approval.not_approver': ['You are not one of the people this request waits for.', 'Не сте сред хората, които това искане чака.'],
         'biz.why.approval.own_request': ['Nobody decides their own request.', 'Никой не решава по собственото си искане.'],
-        'biz.why.state.damaged': [
-            'The office\'s file in the assistant\'s folder cannot be read. Removing it takes this computer out of the office; then join again.',
-            'Файлът на офиса в папката на асистента не може да се прочете. Премахването му изважда този компютър от офиса; после се присъединете отново.',
-        ],
+        'biz.why.state.damaged': ['The office\'s file in the assistant\'s folder cannot be read.', 'Файлът на офиса в папката на асистента не може да се прочете.'],
         'biz.why.state.plain': [
-            'The office\'s file in the assistant\'s folder is not sealed like the rest of it, so it is not read. Removing it takes this computer out of the office; then join again.',
-            'Файлът на офиса в папката на асистента не е запечатан като останалото в нея и затова не се чете. Премахването му изважда този компютър от офиса; после се присъединете отново.',
+            'The office\'s file in the assistant\'s folder is not sealed like the rest of it, so it is not read.',
+            'Файлът на офиса в папката на асистента не е запечатан като останалото в нея и затова не се чете.',
         ],
         'biz.why.office.failed': ['That did not work. Try again; if it repeats, look at the office folder.', 'Не се получи. Опитайте пак; ако се повтори, проверете папката на офиса.'],
         'biz.why.library.protected': [
@@ -631,6 +692,10 @@
             'The folder holds an older list of the office than this computer has already seen: an old copy was put back. Ask the administrator to save any change on their Business page, which writes the newest list again.',
             'В папката има по-стар списък на офиса от този, който компютърът вече е видял: върнато е старо копие. Помолете администратора да запази някаква промяна на своята страница „Бизнес“, което записва най-новия списък отново.',
         ],
+        'biz.why.held.seat_key': [
+            'The office\'s list gives this computer\'s seat to another key: somebody else was accepted in its place. Nothing this computer signs counts in the office. Tell the administrator, then leave and ask to join again.',
+            'Списъкът на офиса дава мястото на този компютър на друг ключ: на негово място е приет някой друг. Нищо, което този компютър подписва, не се зачита в офиса. Кажете на администратора, после напуснете и поискайте да се присъедините отново.',
+        ],
         'biz.why.held.shape': [
             'The office\'s list is signed, but this version of the program cannot read it. Update the assistant on this computer.',
             'Списъкът на офиса е подписан, но тази версия на програмата не може да го прочете. Обновете асистента на този компютър.',
@@ -666,6 +731,14 @@
             'That name cannot be used as a file name. Give it a short plain name.',
             'Това име не може да се използва за име на файл. Дайте кратко обикновено име.',
         ],
+        'biz.why.entry.older': [
+            'the folder holds an older copy, or none, where this computer had a newer one: the newer one is kept',
+            'в папката има по-старо копие или няма никакво, а този компютър вече имаше по-ново: запазено е по-новото',
+        ],
+        'biz.why.entry.name_clash': [
+            'The library already holds something whose name differs from this one only by capital letters or accents. Use the same name to replace it, or another name.',
+            'В библиотеката вече има нещо, чието име се различава от това само по главни букви или ударения. Използвайте същото име, за да го замените, или друго име.',
+        ],
         'biz.why.entry.kind': ['neither a document nor a skill', 'нито документ, нито умение'],
         'biz.why.entry.not_there': ['a removal of something that is not in the library', 'премахване на нещо, което не е в библиотеката'],
         'biz.why.entry.not_text': ['A skill must be text: one .md file.', 'Умението трябва да е текст: един файл .md.'],
@@ -681,6 +754,10 @@
         'biz.why.audit.signature': [
             'not signed with this seat\'s key: changed, or written by somebody else',
             'не е подписан с ключа на това място: променен е или е записан от друг',
+        ],
+        'biz.why.audit.cut': [
+            'the log is shorter than it was when this computer last read it',
+            'журналът е по-къс, отколкото беше при последното му четене на този компютър',
         ],
         'biz.why.audit.seat': ['a line of another seat in this seat\'s log', 'ред на друго място в журнала на това място'],
         'biz.why.audit.too_big': ['the log is larger than this program reads', 'журналът е по-голям, отколкото програмата чете'],
