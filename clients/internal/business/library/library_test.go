@@ -839,3 +839,45 @@ func TestEveryReasonIsAFixedKeyUsedOnce(t *testing.T) {
 		seen[k] = true
 	}
 }
+
+// The mirror's own folder is made by the caller's function, and when that
+// refuses (the brain it lies in was carried away) nothing is written.
+func TestTheMirrorsFolderIsMadeByTheCallerOrNotAtAll(t *testing.T) {
+	folder := t.TempDir()
+	into := filepath.Join(t.TempDir(), "gone", "office")
+
+	pub, priv, err := office.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	roster := []office.Seat{{Seat: "s-ann", Name: "Ann", Role: office.Admin, Key: pub, Publishes: true}}
+
+	if _, err := Publish(folder, Document, "Prices.txt", []byte("prices"), "s-ann", priv, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	plan, err := Mirror(folder, roster, into)
+	if err != nil || len(plan.Add) != 1 {
+		t.Fatalf("plan %+v, %v", plan, err)
+	}
+
+	left := errors.New("the brain is not at this place any more")
+
+	if err := plan.ApplyWith(func(string) error { return left }); !errors.Is(err, left) {
+		t.Fatalf("applied although the folder could not be made: %v", err)
+	}
+
+	if _, err := os.Stat(filepath.Dir(into)); !os.IsNotExist(err) {
+		t.Fatalf("a folder was made where the mirror's was refused: %v", err)
+	}
+
+	made := ""
+	if err := plan.ApplyWith(func(dir string) error { made = dir; return os.MkdirAll(dir, 0o700) }); err != nil || made != into {
+		t.Fatalf("made %q, %v", made, err)
+	}
+
+	if got, err := os.ReadFile(filepath.Join(into, "documents", "Prices.txt")); err != nil || string(got) != "prices" {
+		t.Errorf("the mirror holds %q, %v", got, err)
+	}
+}

@@ -764,13 +764,23 @@ func Mirror(folder string, roster []office.Seat, into string) (Plan, error) {
  * look plans again.
  */
 func (p Plan) Apply() error {
-	if p.into == "" {
+	return p.ApplyWith(func(dir string) error { return os.MkdirAll(dir, 0o700) })
+}
+
+/*
+ * ApplyWith is Apply with the mirror's own folder made by mkdir. The
+ * mirror lies inside a brain, and a brain that was carried away must not
+ * be made anew where it was: the caller's mkdir refuses then, and nothing
+ * is written.
+ */
+func (p Plan) ApplyWith(mkdir func(dir string) error) error {
+	if p.into == "" || mkdir == nil {
 		return errors.New("library: not a plan made by Mirror")
 	}
 
 	account.Guard(p.into)
 
-	if err := os.MkdirAll(p.into, 0o700); err != nil {
+	if err := mkdir(p.into); err != nil {
 		return err
 	}
 
