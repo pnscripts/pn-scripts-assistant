@@ -769,14 +769,22 @@
 
     /* ---------- start ---------- */
 
+    let asked = 0;
+
     async function start() {
+        asked += 1;
+
         try {
             const res = await json('/api/phone');
 
-            if (!res.ok) return;
+            if (!res.ok) throw new Error('not told');
 
             hello = res.body;
         } catch {
+            // The program may still be starting: asked a few more times,
+            // then left as it is until the page is opened again.
+            if (asked < 4) window.setTimeout(start, 3000);
+
             return;
         }
 

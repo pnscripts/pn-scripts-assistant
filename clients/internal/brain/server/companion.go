@@ -245,9 +245,8 @@ var oneDictation sync.Mutex
  * are sent by the person, as typed words are.
  */
 func (s *Server) handlePhoneHeard(w http.ResponseWriter, r *http.Request) {
-	// A phone that stops sending is not waited for. The request keeps its
-	// own body: the server closes a connection with much left unread
-	// instead of reading it, and knows only its own kind of body for that.
+	// A phone that stops sending is not waited for, here or where the
+	// server reads what is left of a refused request before it answers.
 	sent := whileItComes(w, r.Body)
 
 	if ready, why := haveRecogniser(); !ready {

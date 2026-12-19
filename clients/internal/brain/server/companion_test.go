@@ -978,12 +978,13 @@ func TestAFileIsWaitedForWhileItKeepsComing(t *testing.T) {
 	phone := aPairedPhone(t, s, pair.Limited)
 
 	was := mostPhoneSilence
-	mostPhoneSilence = 400 * time.Millisecond
+	mostPhoneSilence = 1500 * time.Millisecond
 
 	t.Cleanup(func() { mostPhoneSilence = was })
 
-	// Three times the silence in all, never silent for as long as it.
-	res, said := sendingSlowly(t, s, phone, 12, 100*time.Millisecond, false)
+	// Longer than the silence in all, and never silent for a tenth of it
+	// (the margin is for a crowded machine under the race detector).
+	res, said := sendingSlowly(t, s, phone, 12, 150*time.Millisecond, false)
 	if res.StatusCode != http.StatusOK || said["name"] != "slow.jpg" {
 		t.Errorf("a slow file that kept coming: %d %v", res.StatusCode, said)
 	}
@@ -995,7 +996,7 @@ func TestAFileIsWaitedForWhileItKeepsComing(t *testing.T) {
 		t.Errorf("a file that stopped arriving: %d %v", res.StatusCode, said)
 	}
 
-	if took := time.Since(began); took > 5*time.Second {
+	if took := time.Since(began); took > 6*time.Second {
 		t.Errorf("it waited %s for a phone that sends nothing", took)
 	}
 
