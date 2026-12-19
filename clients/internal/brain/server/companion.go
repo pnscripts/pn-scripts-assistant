@@ -144,6 +144,10 @@ func (s *Server) handlePhone(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// mostPhoneSending is how long a phone has to send a recording or a file.
+// A variable for the test.
+var mostPhoneSending = 3 * time.Minute
+
 // The recogniser, as variables so a test needs no model on the machine.
 var (
 	haveRecogniser = func() (bool, string) {
@@ -169,6 +173,9 @@ var oneDictation sync.Mutex
  * are sent by the person, as typed words are.
  */
 func (s *Server) handlePhoneHeard(w http.ResponseWriter, r *http.Request) {
+	// A phone that stops sending does not hold the one turn for speech.
+	http.NewResponseController(w).SetReadDeadline(time.Now().Add(mostPhoneSending))
+
 	if ready, why := haveRecogniser(); !ready {
 		failWith(w, http.StatusServiceUnavailable, "this computer cannot turn speech into text yet: "+why, "recogniser")
 
@@ -275,6 +282,9 @@ const mostPhoneFileBody = brain.MostFromPhoneBytes + (1 << 20)
  * attaches a file to a message. One file a request.
  */
 func (s *Server) handlePhoneFile(w http.ResponseWriter, r *http.Request) {
+	// Nor does a file that stops arriving stay open for ever.
+	http.NewResponseController(w).SetReadDeadline(time.Now().Add(mostPhoneSending))
+
 	r.Body = http.MaxBytesReader(w, r.Body, mostPhoneFileBody)
 
 	form, err := r.MultipartReader()
@@ -508,6 +518,9 @@ func (s *Server) handlePhoneNotes(w http.ResponseWriter, r *http.Request) {
 
 	type note struct{ id, name, text string }
 
+	// A name said twice in one request is one note.
+	twice := map[string]bool{}
+
 	var (
 		kept  = []string{}
 		fresh []note
@@ -525,6 +538,12 @@ func (s *Server) handlePhoneNotes(w http.ResponseWriter, r *http.Request) {
 
 		// Told apart by the phone as well as by the name it gave.
 		name := who.Device.ID + "/" + id
+
+		if twice[name] {
+			continue
+		}
+
+		twice[name] = true
 
 		if s.phoneNotes.has(name) {
 			kept = append(kept, id)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -229,5 +230,92 @@ func TestManyFilesAtOnceStayWithinTheFoldersLimit(t *testing.T) {
 	left, _ := os.ReadDir(filepath.Join(b.Root, FromPhoneFolder))
 	if kept.Load() != 3 || len(left) != 3 {
 		t.Errorf("%d files were taken and %d are in the folder, want the 3 that fit", kept.Load(), len(left))
+	}
+}
+
+// slowPhone hands over its first bytes and then nothing until it is let go.
+type slowPhone struct {
+	first []byte
+	wait  chan struct{}
+	rest  []byte
+}
+
+func (s *slowPhone) Read(p []byte) (int, error) {
+	if len(s.first) > 0 {
+		n := copy(p, s.first)
+		s.first = s.first[n:]
+
+		return n, nil
+	}
+
+	<-s.wait
+
+	if len(s.rest) == 0 {
+		return 0, io.EOF
+	}
+
+	n := copy(p, s.rest)
+	s.rest = s.rest[n:]
+
+	return n, nil
+}
+
+// A phone that sends slowly, or walked out of reach in the middle, does
+// not keep every other phone's file waiting; and what it leaves half
+// sent is not in the folder as a file.
+func TestASlowPhoneDoesNotHoldTheOthers(t *testing.T) {
+	b := phoneBrain(t)
+	at := time.Date(2026, 12, 19, 10, 45, 12, 0, time.UTC)
+
+	slow := &slowPhone{first: jpegBytes[:600], wait: make(chan struct{}), rest: jpegBytes[600:]}
+	done := make(chan error, 1)
+
+	go func() {
+		_, err := b.AddFromPhone("slow.jpg", slow, at)
+		done <- err
+	}()
+
+	// Give the slow one time to be in the middle of its file.
+	time.Sleep(150 * time.Millisecond)
+
+	quick := make(chan error, 1)
+
+	go func() {
+		_, err := b.AddFromPhone("quick.jpg", bytes.NewReader(jpegBytes), at)
+		quick <- err
+	}()
+
+	select {
+	case err := <-quick:
+		if err != nil {
+			t.Fatalf("the quick file: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		close(slow.wait)
+		t.Fatal("a file from another phone waited for the slow one")
+	}
+
+	// While the slow one is still on its way, the folder shows no file of it.
+	entries, _ := os.ReadDir(filepath.Join(b.Root, FromPhoneFolder))
+	for _, e := range entries {
+		if e.Name() == "slow.jpg" {
+			t.Error("a file half sent is in the folder under its name")
+		}
+	}
+
+	close(slow.wait)
+
+	if err := <-done; err != nil {
+		t.Fatalf("the slow file, once it arrived: %v", err)
+	}
+
+	kept, err := os.ReadFile(filepath.Join(b.Root, FromPhoneFolder, "slow.jpg"))
+	if err != nil || !bytes.Equal(kept, jpegBytes) {
+		t.Errorf("the slow file is not whole: %v", err)
+	}
+
+	entries, _ = os.ReadDir(filepath.Join(b.Root, FromPhoneFolder))
+	if len(entries) != 2 {
+		t.Errorf("%d entries in the folder, want the two files and nothing left over", len(entries))
 	}
 }

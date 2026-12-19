@@ -122,6 +122,24 @@ func AtHome(name string) bool {
 	return name == "localhost" || strings.HasSuffix(name, ".local")
 }
 
+// authorityThere reports whether an authority's certificate is in the
+// brain and still good, whether or not its key can be read.
+func authorityThere(root string) bool {
+	raw, err := os.ReadFile(filepath.Join(root, authorityFile))
+	if err != nil {
+		return false
+	}
+
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		return false
+	}
+
+	parsed, err := x509.ParseCertificate(block.Bytes)
+
+	return err == nil && parsed.IsCA && time.Now().Before(parsed.NotAfter)
+}
+
 // HasAuthority reports whether this brain has an authority of its own.
 func HasAuthority(root string) bool {
 	_, _, err := loadAuthority(root)
@@ -173,8 +191,15 @@ func MakeAuthority(root string) (*x509.Certificate, error) {
 	making.Lock()
 	defer making.Unlock()
 
-	if existing, _, err := loadAuthority(root); err == nil {
+	existing, _, err := loadAuthority(root)
+	if err == nil {
 		return existing, nil
+	}
+
+	// One that is there and cannot be read just now is not replaced: every
+	// phone that trusts it would become a stranger.
+	if authorityThere(root) {
+		return nil, fmt.Errorf("the authority of this computer is there and cannot be read: %w", err)
 	}
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

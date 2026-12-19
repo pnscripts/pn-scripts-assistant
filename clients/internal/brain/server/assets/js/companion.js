@@ -672,9 +672,10 @@
 
     /*
      * A note that went into the message box leaves the phone when a
-     * message with its words is sent, and not before: a message without
-     * them (the person took them out) sends nothing of the note away.
-     * Asked on the way down to the form, before the page empties the box.
+     * message with its words was taken for sending (console.js says so),
+     * and not before: a message the page did not take (it was busy), or
+     * one without the note's words (the person took them out), sends
+     * nothing of the note away, and it is offered again.
      */
     let watching = false;
 
@@ -683,10 +684,8 @@
 
         watching = true;
 
-        document.addEventListener('submit', (event) => {
-            if (event.target !== el('composer')) return;
-
-            const words = el('input') ? el('input').value : '';
+        window.addEventListener('pn-message-taken', (event) => {
+            const words = String((event.detail && event.detail.text) || '');
             const left = keptNotes().filter((n) => !words.includes(n.text));
 
             try {
@@ -694,7 +693,7 @@
             } catch {
                 // They stay and are offered again.
             }
-        }, true);
+        });
     }
 
     async function handOverNotes() {

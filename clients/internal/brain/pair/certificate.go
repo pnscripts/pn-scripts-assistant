@@ -72,6 +72,15 @@ func Certificate(root string) (*tls.Certificate, error) {
 		}
 
 		return makeUnder(root, names, authority, key)
+	} else if authorityThere(root) {
+		// There is an authority and it cannot be read just now. What it
+		// vouched for is handed out as it is; nothing is made in its place,
+		// or the phones that trust it would be shown a stranger.
+		if existing, loadErr := load(root); loadErr == nil {
+			return existing, nil
+		}
+
+		return nil, fmt.Errorf("the authority of this computer cannot be read: %w", err)
 	}
 
 	if existing, err := load(root); err == nil && covers(existing, names) {

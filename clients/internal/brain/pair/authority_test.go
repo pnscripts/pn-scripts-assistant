@@ -479,3 +479,49 @@ func TestTheAuthoritysKeyIsSealedInASealedBrain(t *testing.T) {
 		t.Error("the sealed key was read without the brain's key")
 	}
 }
+
+// An authority whose key cannot be read just now (the drive hiccupped, the
+// file is damaged) is not replaced by a new one: every phone that trusts
+// the old one would become a stranger. It is said, and nothing is written.
+func TestAnAuthorityThatCannotBeReadIsNotReplaced(t *testing.T) {
+	root := t.TempDir()
+
+	if _, err := MakeAuthority(root); err != nil {
+		t.Fatal(err)
+	}
+
+	leaf, err := Certificate(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	was, _ := os.ReadFile(filepath.Join(root, authorityFile))
+	key, _ := os.ReadFile(filepath.Join(root, authorityKeyFile))
+
+	if err := os.WriteFile(filepath.Join(root, authorityKeyFile), []byte("not a key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := MakeAuthority(root); err == nil {
+		t.Error("a new authority was made over one that is there")
+	}
+
+	if now, _ := os.ReadFile(filepath.Join(root, authorityFile)); string(now) != string(was) {
+		t.Fatal("the authority phones trust was written over")
+	}
+
+	// The certificate it vouched for is still the one handed out.
+	again, err := Certificate(root)
+	if err != nil || string(again.Certificate[0]) != string(leaf.Certificate[0]) {
+		t.Errorf("the certificate was made again without its authority: %v", err)
+	}
+
+	// The key is back: everything is as it was.
+	if err := os.WriteFile(filepath.Join(root, authorityKeyFile), key, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if back, err := MakeAuthority(root); err != nil || string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: back.Raw})) != string(was) {
+		t.Errorf("with its key back it is not the same authority: %v", err)
+	}
+}

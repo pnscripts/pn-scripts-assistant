@@ -616,7 +616,7 @@ func TestNotesFromAPhoneReachTheListOnceAndOnlyWithPro(t *testing.T) {
 	s := plain(t, config.ReachNetwork)
 	phone := aPairedPhone(t, s, pair.Limited)
 
-	notes := `{"notes":[{"id":"a1","text":"  Call the plumber  "},{"id":"a2","text":"Buy milk"},{"id":"a3","text":"   "},{"id":"","text":"no name"}]}`
+	notes := `{"notes":[{"id":"a1","text":"  Call the plumber  "},{"id":"a2","text":"Buy milk"},{"id":"a3","text":"   "},{"id":"","text":"no name"},{"id":"a2","text":"Buy milk"}]}`
 
 	open := func() []string {
 		list, err := s.brain.DB.Todos("", false)

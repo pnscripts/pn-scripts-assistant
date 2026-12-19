@@ -635,6 +635,10 @@ async function send(text, { withAttached = false, asChoice = false } = {}) {
     // Accepted: the files attached to it went with it (shell.js).
     if (withAttached && window.pnShell) window.pnShell.sent();
 
+    // And whoever put words into the box is told that they went
+    // (companion.js lets a phone's note go only now).
+    window.dispatchEvent(new CustomEvent('pn-message-taken', { detail: { text } }));
+
     state.busy = true;
     el('send').disabled = true;
 

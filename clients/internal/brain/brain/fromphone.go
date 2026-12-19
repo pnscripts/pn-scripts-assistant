@@ -54,7 +54,13 @@ var mostFromPhoneFolderBytes int64 = 2 << 30
 // fromPhoneTurn is held while a file from a phone is counted and written.
 var fromPhoneTurn sync.Mutex
 
-// heldFromPhone is how much the folder holds now.
+// halfSent starts the name of a file that is still arriving.
+const halfSent = ".arriving-"
+
+// fromPhoneArriving are the places for files on their way at once.
+var fromPhoneArriving = make(chan struct{}, 4)
+
+// heldFromPhone is how much the folder holds now, in files that arrived whole.
 func heldFromPhone(folder string) int64 {
 	entries, err := os.ReadDir(folder)
 	if err != nil {
@@ -64,12 +70,35 @@ func heldFromPhone(folder string) int64 {
 	var total int64
 
 	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), halfSent) {
+			continue
+		}
+
 		if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
 			total += info.Size()
 		}
 	}
 
 	return total
+}
+
+// forgetHalfSent removes what a program that was closed in the middle of a
+// file left behind: half-sent files nobody has written to for an hour.
+func forgetHalfSent(folder string, now time.Time) {
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return
+	}
+
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), halfSent) {
+			continue
+		}
+
+		if info, err := e.Info(); err == nil && now.Sub(info.ModTime()) > time.Hour {
+			os.Remove(filepath.Join(folder, e.Name()))
+		}
+	}
 }
 
 // phonePictures are the kinds of picture taken from a phone, each with what
@@ -133,43 +162,26 @@ func (b *Brain) AddFromPhone(name string, r io.Reader, at time.Time) (string, er
 		return "", err
 	}
 
-	// One file at a time: each is counted after the ones before it, so
-	// many at once do not pass the folder's limit together.
-	fromPhoneTurn.Lock()
-	defer fromPhoneTurn.Unlock()
-
-	// Room for the largest file it takes, or for none: a file is not
-	// taken in part.
-	held := heldFromPhone(folder)
-	room := mostFromPhoneFolderBytes - held
-
-	if room <= 0 {
+	// Full already: not a byte of it is taken.
+	if mostFromPhoneFolderBytes-heldFromPhone(folder) <= 0 {
 		return "", ErrFromPhoneFull
 	}
 
-	var (
-		f    *os.File
-		path string
-	)
+	// A few at a time are on their way, each beside the folder's files
+	// under a name of its own: a phone that sends slowly, or walked out of
+	// reach in the middle, holds one of these places and nothing else.
+	fromPhoneArriving <- struct{}{}
+	defer func() { <-fromPhoneArriving }()
 
-	for i := 1; i <= 100; i++ {
-		path = filepath.Join(folder, stem+ext)
-		if i > 1 {
-			path = filepath.Join(folder, fmt.Sprintf("%s (%d)%s", stem, i, ext))
-		}
+	forgetHalfSent(folder, time.Now())
 
-		f, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if err == nil || !errors.Is(err, os.ErrExist) {
-			break
-		}
-	}
-
+	arriving, err := os.CreateTemp(folder, halfSent+"*")
 	if err != nil {
 		return "", err
 	}
 
-	written, err := io.Copy(f, io.LimitReader(io.MultiReader(bytes.NewReader(head), r), MostFromPhoneBytes+1))
-	if closeErr := f.Close(); err == nil {
+	written, err := io.Copy(arriving, io.LimitReader(io.MultiReader(bytes.NewReader(head), r), MostFromPhoneBytes+1))
+	if closeErr := arriving.Close(); err == nil {
 		err = closeErr
 	}
 
@@ -177,11 +189,56 @@ func (b *Brain) AddFromPhone(name string, r io.Reader, at time.Time) (string, er
 		err = ErrTooLarge
 	}
 
-	if err == nil && written > room {
-		err = ErrFromPhoneFull
+	if err != nil {
+		os.Remove(arriving.Name())
+
+		return "", err
+	}
+
+	// Whole. Counted and given its name one at a time: each is counted
+	// after the ones before it, so many at once do not pass the folder's
+	// limit together.
+	fromPhoneTurn.Lock()
+	defer fromPhoneTurn.Unlock()
+
+	if written > mostFromPhoneFolderBytes-heldFromPhone(folder) {
+		os.Remove(arriving.Name())
+
+		return "", ErrFromPhoneFull
+	}
+
+	var path string
+
+	for i := 1; i <= 100; i++ {
+		path = filepath.Join(folder, stem+ext)
+		if i > 1 {
+			path = filepath.Join(folder, fmt.Sprintf("%s (%d)%s", stem, i, ext))
+		}
+
+		// The name is taken first, by a file that is new (O_EXCL): what is
+		// there is never written over. The whole file then takes its place.
+		var held *os.File
+
+		held, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			held.Close()
+
+			break
+		}
+
+		if !errors.Is(err, os.ErrExist) {
+			break
+		}
 	}
 
 	if err != nil {
+		os.Remove(arriving.Name())
+
+		return "", err
+	}
+
+	if err := os.Rename(arriving.Name(), path); err != nil {
+		os.Remove(arriving.Name())
 		os.Remove(path)
 
 		return "", err
