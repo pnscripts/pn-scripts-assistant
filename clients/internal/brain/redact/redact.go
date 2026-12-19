@@ -49,6 +49,12 @@ var shapes = []*regexp.Regexp{
 	regexp.MustCompile(`AKIA[0-9A-Z]{16}`),
 	regexp.MustCompile(`AIza[0-9A-Za-z_\-]{30,}`),
 	regexp.MustCompile(`eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}`),
+	// A Business licence key (2.0.0): "PNSB1.", a payload that is a JSON
+	// object in base64url (so it begins eyJ), a dot, and a signature of
+	// 86 characters. As pasted: whole, wrapped by a mail program, or with
+	// spaces in it. Taken out by its shape, so also before the program
+	// was told the key and on a computer that never held it.
+	regexp.MustCompile(`PNSB1\s*\.\s*e\s*y\s*J(?:\s*[A-Za-z0-9_\-]){37,}\s*\.(?:\s*[A-Za-z0-9_\-]){86}`),
 	regexp.MustCompile(`(?i)\b(bearer)\s+[A-Za-z0-9_\-\.~+/=]{12,}`),
 	regexp.MustCompile(`(?i)((?:api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|passwd|token)["']?\s*[:=]\s*["']?)[^\s"',;]{8,}`),
 	regexp.MustCompile(`(?i)(-{1,2}(?:access-?token|api-?key|token|password|secret)[\s=]+)[^\s"']{8,}`),
