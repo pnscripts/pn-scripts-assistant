@@ -91,12 +91,12 @@ AMD). What it does not do yet is written down in
   from real embedding similarity, not decoration.
 - **Listens and speaks.** Conversation mode hears you until you stop talking,
   answers, reads the answer aloud, and listens again. Both halves are local.
-- **Offers what you use, and counts it.** The model is offered 56 built-in
+- **Offers what you use, and counts it.** The model is offered 58 built-in
   tools by default, where 1.4.1 offered 121 and 1.6.0 offered 62: a small
   local model chooses better from a short list, and reads it faster. Tools
   that did one job under several names are one tool now (the diary,
-  reminders and to-do lists were eleven and are four; work in the
-  background, PDF forms and integrations were nine and are three); the
+  reminders and to-do lists were eleven and are four; PDF forms and
+  integrations were six and are two); the
   older names still work, in 2.0.0 too, so skills and rules you taught it
   keep working. Nine groups are switched off until you switch them on under
   System, More tools, or choose a profile that needs them: projects, hiring and

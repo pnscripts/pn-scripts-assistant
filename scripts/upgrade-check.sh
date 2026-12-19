@@ -282,7 +282,7 @@ fi
 # 1.5.0: the groups of tools the older brain had used stay switched on (the
 # seed left a VAT month done and a click asked for; from 1.5.0 on, the two
 # its settings file had on), the rest are off, and a program that is not the
-# window cannot switch one on. 65 tools: the 56 offered by default since
+# window cannot switch one on. 67 tools: the 58 offered by default since
 # 2.0.0 and the nine of those two groups.
 groups_on="$(curl -s -m 5 "http://127.0.0.1:$PORT/api/extras" | python3 -c '
 import json, sys
@@ -290,10 +290,10 @@ data = json.load(sys.stdin)
 data = data.get("data", data)
 print(",".join(sorted(g["id"] for g in data["groups"] if g["on"])), data["offered"])
 ' 2>/dev/null || echo unreadable)"
-if [ "$groups_on" = "books,computer 65" ]; then
-    echo "  ok    the groups of tools used before stay on (books, computer), 65 tools offered"
+if [ "$groups_on" = "books,computer 67" ]; then
+    echo "  ok    the groups of tools used before stay on (books, computer), 67 tools offered"
 else
-    echo "  FAIL  groups on and tools offered: '$groups_on', want 'books,computer 65'"
+    echo "  FAIL  groups on and tools offered: '$groups_on', want 'books,computer 67'"
     missing=$((missing + 1))
 fi
 if curl -s -m 5 -X POST -H 'Content-Type: application/json' -d '{"id":"admin","on":true}' \

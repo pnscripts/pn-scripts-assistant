@@ -115,10 +115,20 @@ func (r *Registry) ApplyExtras(on []string) {
 }
 
 /*
- * Merges are the tools offered as one: eighteen since 1.5.0, and three more
- * since 2.0.0 (background, pdf_form, integrations), each a family with one
- * shape whose parts cost more apart than together, measured in what the
- * model is sent (brain.TestWhatTheModelIsShown).
+ * Merges are the tools offered as one: eighteen since 1.5.0, and two more
+ * since 2.0.0 (pdf_form, integrations), each a family whose parts are asked
+ * for by the same words and cost more apart than together, measured in
+ * what the model is sent as a whole (brain.TestWhatTheModelIsShown) and in
+ * a turn (brain.TestWhatATurnIsShown).
+ *
+ * Work in the background (do_in_background, list_background,
+ * stop_background) was measured too and left as three. Folded, the whole
+ * offer was 179 bytes smaller, but each part is asked for by words of its
+ * own ("stop", "later", "still running"), so a turn that says "stop" was
+ * shown one small tool and would have been shown all three in one, a
+ * larger share of that turn's budget, which pushed two other tools
+ * (edit_document, list_drives) out of the turn. Nothing proved that those
+ * turns answer as well without them, so the fold was not kept.
  *
  * Written here, once, because three things must agree about them: what the
  * brain registers, what the tests hold it to, and what the pages call them.
@@ -200,7 +210,7 @@ func Merges() []Merged {
 				{Tool: "translate", Actions: []string{"text"}, Default: true,
 					Says: "translate the text given"},
 				{Tool: "translate_document", Actions: []string{"file"}, With: []string{"path"},
-					Says: "translate a file (path: .txt, .md, .srt, .vtt, .docx, .odt) into a new file beside it, keeping its layout; it never replaces a file, and a long document takes minutes, so offer to run it with background"},
+					Says: "translate a file (path: .txt, .md, .srt, .vtt, .docx, .odt) into a new file beside it, keeping its layout; it never replaces a file, and a long document takes minutes, so offer do_in_background"},
 			},
 		},
 		{
@@ -317,18 +327,6 @@ func Merges() []Merged {
 					Says: "a language model by its exact Ollama name, for example llama3.2:3b"},
 				{Tool: "install_requirement", Actions: []string{"requirement"}, With: []string{"recipe"},
 					Says: "one thing a piece of work needs, from the recipes this program ships (node, git, pandoc…)"},
-			},
-		},
-		{
-			Name: "background",
-			Lead: "Work that runs behind the conversation, for things that take minutes.",
-			Parts: []Part{
-				{Tool: "do_in_background", Actions: []string{"start"}, With: []string{"tool"},
-					Says: "run another tool (tool, arguments, what) without making the owner wait: reading a folder, a long command, a big search; say what you are starting and carry on talking, the answer is announced when it is ready; never for a question that can be answered now"},
-				{Tool: "list_background", Actions: []string{"list"}, Default: true,
-					Says: "what is running and what recently finished; use when asked what you are doing, or whether something is done yet"},
-				{Tool: "stop_background", Actions: []string{"stop"}, With: []string{"id"},
-					Says: "stop one that is running, by its number from the list"},
 			},
 		},
 		{

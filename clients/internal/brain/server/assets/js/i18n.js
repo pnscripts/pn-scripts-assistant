@@ -6378,8 +6378,7 @@
         machine_status: ['How the computer stands', 'Състояние на компютъра'],
         machine_needs: ['What it runs on', 'На какво работи'],
         install: ['Install', 'Инсталиране'],
-        // Since 2.0.0: three more families under one name each.
-        background: ['Background work', 'Фонови задачи'],
+        // Since 2.0.0: two more families under one name each.
         pdf_form: ['PDF forms', 'PDF формуляри'],
         integrations: ['Integrations', 'Работа с интеграции'],
         acquire_integration: ['Find and add an integration', 'Намиране и добавяне на интеграция'],

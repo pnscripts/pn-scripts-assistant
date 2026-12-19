@@ -442,12 +442,12 @@ func TestTheMergesAreWellFormed(t *testing.T) {
 		t.Error("the old names are not sorted")
 	}
 
-	// 1.5.0: 43 names became 18. 2.0.0: nine more became three
-	// (background, pdf_form, integrations), so 52 are 21. Every part whose
-	// name is not its merged tool's stays callable as an old name: 46.
-	// stop_leftover, which had nothing in its place, went in 2.0.0.
-	if len(seenPart) != 52 || len(Merges()) != 21 || len(old) != 46 {
-		t.Errorf("%d parts in %d merged tools, %d old names kept as aliases; want 52, 21, 46",
+	// 1.5.0: 43 names became 18. 2.0.0: six more became two (pdf_form,
+	// integrations), so 49 are 20. Every part whose name is not its merged
+	// tool's stays callable as an old name: 43. stop_leftover, which had
+	// nothing in its place, went in 2.0.0.
+	if len(seenPart) != 49 || len(Merges()) != 20 || len(old) != 43 {
+		t.Errorf("%d parts in %d merged tools, %d old names kept as aliases; want 49, 20, 43",
 			len(seenPart), len(Merges()), len(old))
 	}
 }

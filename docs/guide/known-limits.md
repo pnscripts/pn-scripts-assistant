@@ -578,8 +578,8 @@ against the code on 9 November 2026.
   taught it under a name that is now a built-in tool's (`remind`, `install`,
   `teach`, `taught`, `read_mail`, `send_mail`, `calendar_read`,
   `calendar_write`, `voice_status`, `voice_setup`, `machine_status`,
-  `machine_needs`, and from 2.0.0 `background`, `pdf_form`,
-  `integrations`) is no longer offered until you rename it.
+  `machine_needs`, and from 2.0.0 `pdf_form`, `integrations`) is no
+  longer offered until you rename it.
 - **The count of calls holds names and numbers, and is as readable as the
   record.** It is sent nowhere, but like "What I did" it can be read by
   programs on this computer and by paired devices. It says which built-in
@@ -590,9 +590,8 @@ against the code on 9 November 2026.
   2.0.0. They were measured first: an older name is not offered to the
   model, so keeping it costs nothing in what the model reads, and removing
   it would break a skill, a rule or an automatic task that names
-  `list_todos` or `remind_me`. So they still work, and the three tools 2.0.0
-  folded keep theirs as well (`do_in_background`, `list_background`,
-  `stop_background`, `pdf_form_fields`, `fill_pdf_form`,
+  `list_todos` or `remind_me`. So they still work, and the two tools 2.0.0
+  folded keep theirs as well (`pdf_form_fields`, `fill_pdf_form`,
   `list_integrations`, `read_integration`, `activate_integration`,
   `acquire_integration`). A standing permission you gave for an older name
   (for example always allowing `put_in_the_diary`) still applies, because a

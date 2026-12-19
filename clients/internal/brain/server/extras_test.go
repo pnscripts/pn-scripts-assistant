@@ -51,8 +51,8 @@ func TestMoreToolsAreOffAndSwitchedOnInTheWindow(t *testing.T) {
 
 	getJSON(t, ts.URL+"/api/extras", &now)
 
-	// 56: the program's own tools, without the skills it ships with.
-	if len(now.Groups) != len(tools.Extras()) || now.Offered != 56 {
+	// 58: the program's own tools, without the skills it ships with.
+	if len(now.Groups) != len(tools.Extras()) || now.Offered != 58 {
 		t.Fatalf("the page is told of %d groups and %d tools", len(now.Groups), now.Offered)
 	}
 

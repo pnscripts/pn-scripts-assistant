@@ -236,7 +236,7 @@ func (StopBackground) Description() string {
 func (StopBackground) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
-		"properties": {"id": {"type": "integer", "description": "Which one, by its number from the list"}},
+		"properties": {"id": {"type": "integer", "description": "Which one, from list_background"}},
 		"required": ["id"]
 	}`)
 }

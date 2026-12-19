@@ -28,17 +28,17 @@ func offeredBy(b *Brain) []string {
 }
 
 /*
- * The number the pages, the README and the site say: 56 tools by default
- * (62 in 1.5.0 and 1.6.0, before background, pdf_form and integrations
- * each became one) where 1.4.1 offered 121, and every one of the 121
+ * The number the pages, the README and the site say: 58 tools by default
+ * (62 in 1.5.0 and 1.6.0, before pdf_form and integrations each became
+ * one) where 1.4.1 offered 121, and every one of the 121
  * still there to switch on or to call by its old name, but for
  * stop_leftover, which 2.0.0 removed as announced.
  */
-func TestANewBrainOffers56ToolsAndKeepsEveryOlderOne(t *testing.T) {
+func TestANewBrainOffers58ToolsAndKeepsEveryOlderOne(t *testing.T) {
 	b := testBrain(t)
 
-	if got := len(offeredBy(b)); got != 56 {
-		t.Errorf("a new brain offers %d tools, want 56: %v", got, offeredBy(b))
+	if got := len(offeredBy(b)); got != 58 {
+		t.Errorf("a new brain offers %d tools, want 58: %v", got, offeredBy(b))
 	}
 
 	if len(b.Cfg.Extras) != 0 {
@@ -51,9 +51,9 @@ func TestANewBrainOffers56ToolsAndKeepsEveryOlderOne(t *testing.T) {
 		}
 	}
 
-	// 56 and the 37 in groups.
-	if got := len(offeredBy(b)); got != 93 {
-		t.Errorf("with every group on it offers %d tools, want 93", got)
+	// 58 and the 37 in groups.
+	if got := len(offeredBy(b)); got != 95 {
+		t.Errorf("with every group on it offers %d tools, want 95", got)
 	}
 
 	// What can run is what 1.4.1 registered, 121 names, less the one that
@@ -109,8 +109,8 @@ func TestAMailAccountAndACalendarAddOneNameNotFive(t *testing.T) {
 	b := New(db, cfg, root, filepath.Join(root, "brain.sqlite"), slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	offered := offeredBy(b)
-	if len(offered) != 57 || !b.Agent.Registry.IsOffered("send_mail") {
-		t.Fatalf("with mail and a calendar it offers %d tools, want 57 with send_mail: %v", len(offered), offered)
+	if len(offered) != 59 || !b.Agent.Registry.IsOffered("send_mail") {
+		t.Fatalf("with mail and a calendar it offers %d tools, want 59 with send_mail: %v", len(offered), offered)
 	}
 
 	for call, want := range map[string]string{

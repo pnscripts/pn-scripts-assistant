@@ -14,8 +14,8 @@ import (
 )
 
 /*
- * The three families 2.0.0 offers as one tool each: background (three
- * parts), pdf_form (two) and integrations (four).
+ * The two families 2.0.0 offers as one tool each: pdf_form (two parts) and
+ * integrations (four).
  *
  * A fold changes what the model reads and nothing else, and that is what
  * these hold in a whole brain, through the loop the program runs: every
@@ -28,9 +28,6 @@ import (
 // theFolds are the calls a model can make and the part each must reach.
 var theFolds = map[string]string{
 	// Named outright.
-	`background {"action":"start","tool":"read_file","arguments":{"path":"/nowhere"},"what":"reading"}`: "do_in_background",
-	`background {"action":"list"}`:                                                "list_background",
-	`background {"action":"stop","id":7}`:                                         "stop_background",
 	`pdf_form {"action":"fields","path":"/nowhere/form.pdf"}`:                     "pdf_form_fields",
 	`pdf_form {"action":"fill","path":"/nowhere/form.pdf","values":{"name":"A"}}`: "fill_pdf_form",
 	`integrations {"action":"list"}`:                                              "list_integrations",
@@ -41,10 +38,7 @@ var theFolds = map[string]string{
 	// The action left out, as a small model does: the argument only one
 	// part takes says which, and with nothing telling it is the part that
 	// only looks.
-	`background {"tool":"read_file","arguments":{"path":"/nowhere"},"what":"reading"}`: "do_in_background",
-	`background {"id":7}`:                   "stop_background",
-	`background {}`:                         "list_background",
-	`pdf_form {"path":"/nowhere/form.pdf"}`: "pdf_form_fields",
+	`pdf_form {"path":"/nowhere/form.pdf"}`:                       "pdf_form_fields",
 	`pdf_form {"path":"/nowhere/form.pdf","values":{"name":"A"}}`: "fill_pdf_form",
 	`integrations {}`: "list_integrations",
 	`integrations {"integration":"x","uri":"x://y"}`: "read_integration",
@@ -55,9 +49,6 @@ var theFolds = map[string]string{
 	`integrations {"integration":"x"}`: "list_integrations",
 
 	// The names they always had.
-	`do_in_background {"tool":"read_file","arguments":{},"what":"x"}`: "do_in_background",
-	`list_background {}`:                 "list_background",
-	`stop_background {"id":7}`:           "stop_background",
 	`pdf_form_fields {"path":"/x.pdf"}`:  "pdf_form_fields",
 	`fill_pdf_form {"path":"/x.pdf"}`:    "fill_pdf_form",
 	`list_integrations {}`:               "list_integrations",
@@ -80,7 +71,7 @@ func TestEveryWayOfAskingAFoldedToolReachesItsPart(t *testing.T) {
 
 	// An action that is not one is answered with the actions, by the
 	// merged tool itself, which runs nothing.
-	for _, name := range []string{"background", "pdf_form", "integrations"} {
+	for _, name := range []string{"pdf_form", "integrations"} {
 		front, ok := b.Agent.Registry.For(name, json.RawMessage(`{"action":"everything"}`))
 		if !ok || !tools.IsMerged(front) {
 			t.Fatalf("%s with no such action gives %v", name, front)
@@ -114,7 +105,6 @@ func TestAFoldedToolAsksRecordsAndCountsAsItsPart(t *testing.T) {
 		`pdf_form {"path":"/nowhere/form.pdf","values":{"name":"A"}}`: {"fill_pdf_form", true, "form.pdf"},
 		`integrations {"action":"switch_on","integration":"sqlite"}`:  {"activate_integration", true, "sqlite"},
 		`integrations {"kind":"sqlite"}`:                              {"acquire_integration", true, "sqlite"},
-		`background {}`:                                               {"list_background", false, ""},
 		`integrations {}`:                                             {"list_integrations", false, ""},
 		`pdf_form {"path":"/nowhere/form.pdf"}`:                       {"pdf_form_fields", false, ""},
 	} {
@@ -241,14 +231,14 @@ func TestNoSpecialistNeedsTheFoldedPartsToldApart(t *testing.T) {
 
 	folded := map[string]string{}
 
-	for _, name := range []string{"background", "pdf_form", "integrations"} {
+	for _, name := range []string{"pdf_form", "integrations"} {
 		for _, part := range b.Agent.Registry.PartsOf(name) {
 			folded[part] = name
 		}
 	}
 
-	if len(folded) != 9 {
-		t.Fatalf("%d parts in the three folds, want 9: %v", len(folded), folded)
+	if len(folded) != 6 {
+		t.Fatalf("%d parts in the two folds, want 6: %v", len(folded), folded)
 	}
 
 	for _, agent := range team.BuiltIn() {
@@ -259,7 +249,7 @@ func TestNoSpecialistNeedsTheFoldedPartsToldApart(t *testing.T) {
 				has[family] = true
 			}
 
-			if name == "background" || name == "pdf_form" || name == "integrations" {
+			if name == "pdf_form" || name == "integrations" {
 				t.Errorf("%s lists the merged name %s: lists are written in the names tools run by", agent.Name, name)
 			}
 		}
@@ -274,6 +264,29 @@ func TestNoSpecialistNeedsTheFoldedPartsToldApart(t *testing.T) {
 			if never[family] {
 				t.Errorf("%s is given one part of %s and refused another", agent.Name, family)
 			}
+		}
+	}
+}
+
+/*
+ * Work in the background stays three tools, and this is why. Each of them
+ * is asked for by words of its own, so a turn that says "stop" is shown the
+ * one small tool that stops. Folded into one, the whole offer was 179 bytes
+ * smaller, and the one larger tool took enough of that turn's budget to
+ * push two other tools out of it (measured for 2.0.0, without a model to
+ * say whether the answers stayed as good). Held here so that the three are
+ * not folded later on the strength of the sum alone.
+ */
+func TestWorkInTheBackgroundStaysThreeTools(t *testing.T) {
+	b := testBrain(t)
+
+	for _, name := range []string{"do_in_background", "list_background", "stop_background"} {
+		if !b.Agent.Registry.IsOffered(name) {
+			t.Errorf("%s is not offered by its own name", name)
+		}
+
+		if over := b.Agent.Registry.MergedOver(name); len(over) != 0 {
+			t.Errorf("%s is folded into %v", name, over)
 		}
 	}
 }

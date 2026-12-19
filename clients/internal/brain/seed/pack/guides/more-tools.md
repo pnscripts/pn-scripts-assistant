@@ -51,8 +51,7 @@ Profiles are chosen in the assistant's own window, at this computer.
 Tools that did the same job under several names are one tool now: one for
 looking at the diary and what is next, one for changing the diary, one for
 reminders, one for to-do lists, one for reading mail, one for sending it,
-one for work in the background, one for PDF forms, one for integrations,
-and so on. Skills and rules that name an older tool still work, in version
+one for PDF forms, one for integrations, and so on. Skills and rules that name an older tool still work, in version
 2.0.0 too.
 
 ## How often each tool is used

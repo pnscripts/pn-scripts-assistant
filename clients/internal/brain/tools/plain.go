@@ -43,8 +43,6 @@ var plainWords = map[string][2]string{
 		"Казва на какво работи асистентът, кои модели са инсталирани и какво е нужно за дадена работа."},
 	"install": {"Installs a piece the assistant runs on, a language model or something a piece of work needs, after you agree.",
 		"Инсталира част, на която асистентът работи, езиков модел или нещо нужно за дадена работа, след като се съгласите."},
-	"background": {"Starts a long piece of work behind the conversation, says what is running there, or stops one.",
-		"Пуска дълга работа на заден план, казва какво работи там или спира някоя от задачите."},
 	"pdf_form": {"Lists the fields of a fillable PDF form, or fills it and saves it as a new file; the original stays as it was.",
 		"Показва полетата на PDF формуляр за попълване или го попълва и го запазва като нов файл; оригиналът остава непроменен."},
 	"integrations": {"Lists the integrations, reads from one, switches one on, or finds and adds one from a trusted source, after you agree.",

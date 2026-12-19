@@ -612,8 +612,7 @@ English: [known-limits.md](known-limits.md)
   вграден инструмент (`remind`, `install`, `teach`, `taught`, `read_mail`,
   `send_mail`, `calendar_read`, `calendar_write`, `voice_status`,
   `voice_setup`, `machine_status`, `machine_needs`, а от версия 2.0.0 и
-  `background`, `pdf_form`, `integrations`), не се предлага, докато не го
-  преименувате.
+  `pdf_form`, `integrations`), не се предлага, докато не го преименувате.
 - **Броячът на извикванията пази имена и числа и се чете толкова свободно,
   колкото и записът.** Не се изпраща никъде, но както „Какво направих“ може
   да бъде прочетен от програми на този компютър и от сдвоени устройства.
@@ -626,9 +625,8 @@ English: [known-limits.md](known-limits.md)
   измерено: старо име не се предлага на модела, затова запазването му не
   добавя нищо към това, което моделът чете, а премахването му би развалило
   умение, правило или автоматична задача, които назовават `list_todos` или
-  `remind_me`. Затова продължават да работят, а трите инструмента, обединени
-  във версия 2.0.0, също пазят своите (`do_in_background`,
-  `list_background`, `stop_background`, `pdf_form_fields`, `fill_pdf_form`,
+  `remind_me`. Затова продължават да работят, а двата инструмента, обединени
+  във версия 2.0.0, също пазят своите (`pdf_form_fields`, `fill_pdf_form`,
   `list_integrations`, `read_integration`, `activate_integration`,
   `acquire_integration`). Постоянно разрешение, дадено за старо име
   (например винаги да се позволява `put_in_the_diary`), остава в сила,
