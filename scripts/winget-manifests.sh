@@ -34,6 +34,18 @@ sha="$(printf '%s\n' "$sums" | awk -v f="$setup" '$2 == f || $2 == "*" f { print
 date="$(curl -fsSL "https://api.github.com/repos/${repo}/releases/tags/v${version}" |
     sed -n 's/.*"published_at": *"\([0-9-]*\)T.*/\1/p' | head -1)"
 
+# What the manifest says the licence is. Up to 1.x everything in the package
+# is MIT. From 2.0.0 the one build also carries the Business edition
+# (clients/internal/business), which has its own licence, and a manifest for
+# that version has to say so; the README's Licence section names both.
+licence="MIT"
+licence_url="https://github.com/${repo}/blob/main/LICENSE"
+
+if [ "${version%%.*}" -ge 2 ] 2>/dev/null; then
+    licence="MIT; the Business edition part has its own licence"
+    licence_url="https://github.com/${repo}/blob/main/README.md#licence"
+fi
+
 dir="$out/manifests/p/PNScripts/PNScriptsAssistant/$version"
 mkdir -p "$dir"
 
@@ -81,8 +93,8 @@ PublisherSupportUrl: https://github.com/${repo}/issues
 Author: PN Scripts
 PackageName: PN Scripts Assistant
 PackageUrl: https://github.com/${repo}
-License: MIT
-LicenseUrl: https://github.com/${repo}/blob/main/LICENSE
+License: $licence
+LicenseUrl: $licence_url
 Copyright: Copyright (c) PN Scripts
 ShortDescription: A private, self-learning assistant that runs on your own computer.
 Description: |-

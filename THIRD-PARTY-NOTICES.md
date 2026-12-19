@@ -1,6 +1,6 @@
 # Third-party notices
 
-PN Scripts Assistant is © 2026 ПН СКРИПТС ЕООД (PN Scripts) and released under the MIT licence (see `LICENSE`).
+PN Scripts Assistant is © 2026 ПН СКРИПТС ЕООД (PN Scripts) and released under the MIT licence (see `LICENSE`), except the folder `clients/internal/business` (the Business edition), which has its own licence (see `clients/internal/business/LICENSE`).
 It also contains or links third-party software, which keeps its own licence.
 
 ## Files committed in this repository

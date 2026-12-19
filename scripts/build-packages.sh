@@ -207,6 +207,10 @@ Files: *
 Copyright: 2026 ПН СКРИПТС ЕООД (PN Scripts)
 License: MIT
 
+Files: clients/internal/business/*
+Copyright: 2026 ПН СКРИПТС ЕООД (PN Scripts)
+License: PN-Scripts-Assistant-Business
+
 License: MIT
  Permission is hereby granted, free of charge, to any person obtaining a copy
  of this software and associated documentation files (the "Software"), to deal
@@ -225,6 +229,22 @@ License: MIT
  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  THE SOFTWARE.
+
+License: PN-Scripts-Assistant-Business
+ PN Scripts Assistant, Business edition
+ .
+ All rights reserved.
+ .
+ This folder and everything in it is NOT under the MIT licence of the rest of
+ this repository.
+ .
+ You may read this code, build it and audit it.
+ .
+ Using the Business functions (an office, its shared library, office rules,
+ approval rules and the audit log) needs a Business licence key from
+ PN Scripts: office@pnscripts.com.
+ .
+ The code is provided as is, without a warranty of any kind.
 COPYRIGHT
 
     cat > "$doc/changelog" <<CHANGELOG
