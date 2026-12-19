@@ -49,16 +49,36 @@ var shapes = []*regexp.Regexp{
 	regexp.MustCompile(`AKIA[0-9A-Z]{16}`),
 	regexp.MustCompile(`AIza[0-9A-Za-z_\-]{30,}`),
 	regexp.MustCompile(`eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}`),
-	// A Business licence key (2.0.0): "PNSB1.", a payload that is a JSON
-	// object in base64url (so it begins eyJ), a dot, and a signature of
-	// 86 characters. As pasted: whole, wrapped by a mail program, or with
-	// spaces in it. Taken out by its shape, so also before the program
-	// was told the key and on a computer that never held it.
-	regexp.MustCompile(`PNSB1\s*\.\s*e\s*y\s*J(?:\s*[A-Za-z0-9_\-]){37,}\s*\.(?:\s*[A-Za-z0-9_\-]){86}`),
+	licenceShape,
 	regexp.MustCompile(`(?i)\b(bearer)\s+[A-Za-z0-9_\-\.~+/=]{12,}`),
 	regexp.MustCompile(`(?i)((?:api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|passwd|token)["']?\s*[:=]\s*["']?)[^\s"',;]{8,}`),
 	regexp.MustCompile(`(?i)(-{1,2}(?:access-?token|api-?key|token|password|secret)[\s=]+)[^\s"']{8,}`),
 }
+
+/*
+ * A Business licence key (2.0.0): "PNSB1.", a payload that is a JSON
+ * object in base64url (so it begins eyJ), a dot, and a signature of 86
+ * characters. Taken out by its shape, so also before the program was told
+ * the key and on a computer that never held it.
+ *
+ * As pasted: whole, or wrapped by a mail program. White space inside a
+ * key is a LINE WRAP and nothing else: a new line, with spaces, tabs or a
+ * reply's quote mark around it. A plain space between words is where a
+ * key ends, so the words after one are never taken with it. A key whose
+ * signature was cut short is taken out up to where its unbroken run of
+ * characters ends, and the sentence on the next line stays.
+ *
+ * Not seen by shape: a key somebody broke up with plain spaces. The key
+ * this program was told is taken out as the exact text it is, as before.
+ */
+const (
+	licenceWrap = `(?:[ \t]*\r?\n[ \t>]*)?`
+	licenceChar = `[A-Za-z0-9_\-]`
+)
+
+var licenceShape = regexp.MustCompile(
+	`PNSB1` + licenceWrap + `\.` + licenceWrap + `e` + licenceWrap + `y` + licenceWrap + `J(?:` + licenceWrap + licenceChar + `){37,}` +
+		licenceWrap + `\.` + licenceWrap + `(?:` + licenceChar + `(?:` + licenceWrap + licenceChar + `){85}|` + licenceChar + `{20,})`)
 
 // Text is text with every secret taken out.
 func Text(text string) string {

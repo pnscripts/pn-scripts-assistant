@@ -27,12 +27,13 @@ func TestALicenceKeyIsTakenOutByItsShape(t *testing.T) {
 		wrapped += key[i:min(len(key), i+64)] + "\r\n"
 	}
 
-	spaced := "PNSB1 . " + payload[:40] + " " + payload[40:] + " .\n  " + sig[:30] + "\t" + sig[30:]
+	// Quoted in a reply: every line wrapped, indented and marked.
+	quoted := "PNSB1.\n> " + payload[:40] + " \n>   " + payload[40:] + "\n> .\n\t" + sig[:30] + "\r\n> " + sig[30:]
 
 	for name, text := range map[string]string{
 		"in one piece": "Here is the key: " + key + " and that is all.",
 		"wrapped":      "Key:\n" + wrapped + "Thanks.",
-		"with spaces":  "the licence " + spaced + " (from the invoice)",
+		"quoted":       "the licence " + quoted + " (from the invoice)",
 		"in json":      `{"licence":"` + key + `","name":"Example"}`,
 	} {
 		got := Text(text)
@@ -59,5 +60,54 @@ func TestALicenceKeyIsTakenOutByItsShape(t *testing.T) {
 		if got := Text(plain); got != plain {
 			t.Errorf("%q was changed to %q", plain, got)
 		}
+	}
+}
+
+/*
+ * White space inside a key is a line wrap and nothing else (the second
+ * review of 2.0.0): a new line with spaces or a quote mark around it.
+ * A plain space between words is where a key ends, so the words after a
+ * key that was cut short, or after the first letters of one in a
+ * sentence, are left as they are.
+ */
+func TestTheWordsAfterACutKeyAreNotEaten(t *testing.T) {
+	payload := strings.Repeat("eyJ2IjoxLCJpZCI6IkItMjAyNy0wMDAxIiwia2lkIjoiazEi", 4) + "fQ"
+	sig := strings.Repeat("Qz7_x-", 14) + "Ab"
+
+	// A key whose signature was cut at 60 characters, then a new line and
+	// a sentence.
+	const sentence = "The quick brown fox jumps over the lazy dog and then walks home, slowly."
+
+	cut := "PNSB1." + payload + "." + sig[:60]
+
+	got := Text("Key: " + cut + "\n" + sentence)
+	if !strings.HasSuffix(got, "\n"+sentence) {
+		t.Errorf("the sentence after a cut key was eaten: %q", got)
+	}
+
+	if strings.Contains(got, payload[:30]) || strings.Contains(got, sig[:20]) || !strings.Contains(got, Mark) {
+		t.Errorf("the cut key itself is still there: %q", got)
+	}
+
+	// The first letters of a key in a sentence, and then prose.
+	prose := "The key begins with PNSB1.eyJ and then goes on for a long while with many words and no comma at all until its full stop. " +
+		"After the stop come the eighty six characters of a signature which nobody should ever type by hand or read out loud to anybody else in the office at all"
+
+	if got := Text(prose); got != prose {
+		t.Errorf("prose that names the form of a key was changed:\n%q", got)
+	}
+
+	// Words on the next line after a whole key stay too.
+	whole := "PNSB1." + payload + "." + sig
+
+	if got := Text(whole + "\nThanks, Vera"); got != Mark+"\nThanks, Vera" {
+		t.Errorf("after a whole key: %q", got)
+	}
+
+	// A plain space is not part of a key.
+	spaced := "PNSB1." + payload[:60] + " " + payload[60:] + "." + sig
+
+	if got := Text("see " + spaced + " and more"); !strings.HasSuffix(got, " and more") {
+		t.Errorf("the words after: %q", got)
 	}
 }
