@@ -826,6 +826,38 @@ against the code on 9 November 2026.
   made byte for byte (same volume serial) put in while the first drive is
   out, between two looks at the drive, is taken for it.
 
+## Business
+
+For an office of the Business edition. The whole list, with what happens
+instead, is in [the Business guide](business.md#what-business-does-not-do).
+
+- **Signed, not encrypted.** Files in the office folder show who wrote them
+  and whether they were changed; whoever can open the folder can read them,
+  a waiting request for an approval with what its card says included.
+- **The log shows what was written.** A line changed, moved, written by
+  another key or missing from the middle is shown, and so is a log that got
+  shorter than a computer remembers it. A line never written is not.
+- **Approval rules catch what the assistant recognises** as one of the six
+  actions: its own tools and the commands it knows. Not every way a command
+  line or a script can send, change or delete.
+- **Office rules are not switched off in the program**, and removing the
+  office's file from the assistant's folder does not shed them. A person can
+  still leave the office; that is written to the log.
+- **Each computer's own clock.** Times in the log and on requests, and the
+  end of the licence, go by the clock of the computer concerned. A seat
+  whose office ended early is seen by the administrator from its last log
+  line.
+- **An old list put back.** A seat that was away while somebody was removed
+  may believe an older list of the office put back by somebody who can write
+  to the folder, until it sees the newer one.
+- **"Private only" keeps to the model address** the person set as local and
+  does not check that the address is this computer.
+- **A paired phone** shows where the office stands, its rules and counts.
+  Requests are listed and decided at the computer.
+- **The office's key is on one computer.** It is not moved or copied, and a
+  lost administrator's computer means starting the office again.
+- **A test licence** works for at most 62 days.
+
 ## Languages
 
 - The program and its built-in guides are in English and Bulgarian. Of these
