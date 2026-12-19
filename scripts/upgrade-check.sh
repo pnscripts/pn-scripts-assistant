@@ -4,6 +4,9 @@
 #
 #   scripts/upgrade-check.sh [old-tag]        (default v0.8.1)
 #
+# Run from v0.8.1, v1.4.1, v1.6.0 and v1.7.0. UPGRADE_CHECK_PORT chooses the
+# port (default 8851).
+#
 # 1. Builds the old release and this tree (CGO, as released).
 # 2. Lets the old program create a sealed brain in a scratch folder — its own
 #    HOME, settings folder and key file, no display, no D-Bus, no microphone,
@@ -123,6 +126,26 @@ echo 'GOOGLE_API_KEY=zz-typed-google-key-2222' >> "$WORK/DATA/brain.conf"
 
 echo "→ $OLD fills it"
 run_env "$WORK/bin/seed"
+
+# The groups of tools (1.5.0). An older release that had no groups left a
+# record of what it used (the seed: a VAT month done, a click asked for),
+# and this tree switches those groups on at its first start. A release from
+# 1.5.0 on did that itself when the brain was new, so nothing is switched
+# on for it again: its person's own switches are in the settings file, and
+# this tree must keep exactly those. Written here as that release's window
+# writes them (books and computer, the same two).
+since_groups=0
+case "$OLD" in
+    v[0-9]*) [ "$(printf '%s\n' v1.5.0 "$OLD" | sort -V | head -1)" = v1.5.0 ] && since_groups=1 ;;
+    *) since_groups=1 ;;
+esac
+if [ "$since_groups" = 1 ]; then
+    if grep -q '^BRAIN_EXTRAS=' "$WORK/DATA/brain.conf"; then
+        sed -i 's/^BRAIN_EXTRAS=.*/BRAIN_EXTRAS=books,computer/' "$WORK/DATA/brain.conf"
+    else
+        echo 'BRAIN_EXTRAS=books,computer' >> "$WORK/DATA/brain.conf"
+    fi
+fi
 
 # A voice chosen from the three 0.13 installed, which this tree withdrew
 # (trained from research-only recordings): it must become the robot. The
@@ -257,8 +280,10 @@ if [ "$(ls "$VOICES" | wc -l)" -ne 6 ]; then
     missing=$((missing + 1))
 fi
 # 1.5.0: the groups of tools the older brain had used stay switched on (the
-# seed left a VAT month done and a click asked for), the rest are off, and a
-# program that is not the window cannot switch one on.
+# seed left a VAT month done and a click asked for; from 1.5.0 on, the two
+# its settings file had on), the rest are off, and a program that is not the
+# window cannot switch one on. 71 tools: the 62 offered by default and the
+# nine of those two groups.
 groups_on="$(curl -s -m 5 "http://127.0.0.1:$PORT/api/extras" | python3 -c '
 import json, sys
 data = json.load(sys.stdin)
