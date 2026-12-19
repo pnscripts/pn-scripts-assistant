@@ -450,6 +450,13 @@ func (c *Conductor) act(ctx context.Context, task *store.Task, t *turn) (agent.R
 	}
 
 	args, _ := json.Marshal(map[string]string{"project": task.Project, "what": what})
+
+	if c.NotByItself != nil {
+		if why := c.NotByItself(tool, args); why != "" {
+			return agent.Result{}, fmt.Errorf("%s was not run: %s", name, why)
+		}
+	}
+
 	confined := agent.Confined(ctx, t.brief.Within)
 
 	engine := ""

@@ -566,3 +566,47 @@ func TestAnEngineStepIsRefusedOnceItsGroupIsOff(t *testing.T) {
 		}
 	}
 }
+
+/*
+ * A step this program does itself is not run when the person's office
+ * wants such a call approved by somebody else (2.0.0): the engine is not
+ * started, and the step says why. With nothing to say (everybody in no
+ * office), the step runs as it always did.
+ */
+func TestAnEngineStepTheOfficeWantsApprovedIsNotRun(t *testing.T) {
+	dir := projectFor(t)
+
+	check := gameCheck{dir: dir}
+	c, db, _ := newConductor(t, &scripted{}, check)
+
+	asked := ""
+
+	c.NotByItself = func(tool tools.Tool, args json.RawMessage) string {
+		asked = tool.Name() + " " + string(args)
+
+		return "this needs an approval in your office from Vera"
+	}
+
+	conv, _ := db.NewConversation("t")
+
+	task, _, _ := c.TakeWith(context.Background(), conv, "Check the game", "scripted", true, Taking{
+		Project: dir, Name: "Tetris", Steps: []store.TaskStep{{Instruction: "Check it", DoneWhen: "it passes",
+			Kind: store.StepCheck, Changes: true, Action: "engine:check"}}})
+
+	done := settled(t, db, task.ID)
+
+	if done.State == store.TaskDone || !strings.Contains(done.Because, "an approval in your office from Vera") {
+		t.Fatalf("ended %s (%s)", done.State, done.Because)
+	}
+
+	if !strings.HasPrefix(asked, "game_check ") || !strings.Contains(asked, dir) {
+		t.Errorf("asked about %q", asked)
+	}
+
+	evidence, _ := db.EvidenceFor(task.ID)
+	for _, e := range evidence {
+		if e.Kind == store.EvidenceCheck {
+			t.Errorf("the engine ran: %+v", e)
+		}
+	}
+}

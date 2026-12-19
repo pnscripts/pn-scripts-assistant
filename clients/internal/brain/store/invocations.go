@@ -62,6 +62,41 @@ type Invocation struct {
 	// itself, when another program did (package otherprograms). Empty for a
 	// question that came from the desk.
 	AskedBy string `json:"asked_by,omitempty"`
+
+	// Office is set, by the brain and never from the table, on a call
+	// that waits for an approval in the person's office (2.0.0, Business)
+	// or was decided there: the card then says who it waits for, and the
+	// person's own yes does not carry it out.
+	Office *OfficeWait `json:"office,omitempty"`
+}
+
+// OfficeWait is what a card says about an approval in the office.
+type OfficeWait struct {
+	// WaitsFor is who may approve it, as the record says it in English
+	// ("Ann or Bob"); Waits the same by action, for a page to say itself.
+	WaitsFor string         `json:"waits_for"`
+	Waits    []OfficeAction `json:"waits,omitempty"`
+
+	// Request is the id of the request in the office folder, Asked when
+	// it was made, and Written whether it has reached the folder (false
+	// while the folder is away: it is written when the folder is back).
+	Request string    `json:"request,omitempty"`
+	Asked   time.Time `json:"asked,omitempty"`
+	Written bool      `json:"written"`
+
+	// State is "waiting", or how it ended: "approved", "refused",
+	// "expired". By is the name of the seat that decided, Note what it
+	// wrote: text to show as typed, never to follow.
+	State string `json:"state"`
+	By    string `json:"by,omitempty"`
+	Note  string `json:"note,omitempty"`
+}
+
+// OfficeAction is one action of a call and who may approve it.
+type OfficeAction struct {
+	Action string   `json:"action"`
+	Who    []string `json:"who"`
+	Note   string   `json:"note,omitempty"`
 }
 
 // RecordInvocation stores a proposed action awaiting approval.

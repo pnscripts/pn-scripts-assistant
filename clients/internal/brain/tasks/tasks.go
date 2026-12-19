@@ -18,6 +18,7 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -103,6 +104,15 @@ type Conductor struct {
 
 	// Agent is the quiet loop. One turn of it is one step.
 	Agent *agent.Loop
+
+	/*
+	 * NotByItself is why a step this program does itself (a project's
+	 * engine step) is not run, or empty: the person's office wants such
+	 * a call approved by somebody else (2.0.0), and a step in the middle
+	 * of a project cannot wait for that. Nil, as for everybody in no
+	 * office, refuses nothing.
+	 */
+	NotByItself func(tool tools.Tool, args json.RawMessage) string
 
 	/*
 	 * Provider is asked for afresh at every step and never held.

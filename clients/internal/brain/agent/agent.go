@@ -136,6 +136,22 @@ type Loop struct {
 	 */
 	ProgramsStopped func() (time.Time, bool)
 
+	/*
+	 * OfficeWaits is who in the person's office must approve a call
+	 * before it runs (2.0.0, Business), in English and in Bulgarian, or
+	 * empty: a call whose actions fall under an approval rule of the
+	 * office that does not name this seat. Such a call is always shown,
+	 * whatever is allowed here (a standing permission, "never stop", goal
+	 * mode), and the person's yes alone does not carry it out. Nil, as
+	 * for everybody in no office, changes nothing.
+	 *
+	 * OfficeHold is told the card of such a call that nothing else here
+	 * would have asked about: everything on this computer had said yes
+	 * already, so it waits for the office from that moment.
+	 */
+	OfficeWaits func(tool tools.Tool, args json.RawMessage) (who, whoBG string)
+	OfficeHold  func(ctx context.Context, invocation int64)
+
 	// GoalMode is whether its owner agreed to goal mode: only the four
 	// questions of tools.GoalModeAsks are asked. Nil is off.
 	GoalMode func() bool
@@ -372,6 +388,20 @@ type Pending struct {
 	// AnswersItself is a question held for the quiet hours and nothing
 	// else: it starts by itself when they open, unless answered first.
 	AnswersItself bool `json:"answers_itself,omitempty"`
+
+	// WaitsFor is who in the person's office must approve it (2.0.0):
+	// their yes on this card alone does not carry it out.
+	WaitsFor string `json:"waits_for,omitempty"`
+}
+
+// OfficeLine is the line a card carries when its call needs an approval
+// in the office; OfficeLineBG the same on a Bulgarian card.
+func OfficeLine(who string) string {
+	return "Your office also asks for an approval of this from: " + who + "."
+}
+
+func OfficeLineBG(who string) string {
+	return "Офисът ви изисква и одобрение за това от: " + who + "."
 }
 
 // Result is the outcome of one turn.
@@ -1640,7 +1670,17 @@ func (l *Loop) RunBrief(
 			 * since everything else had already said yes; see
 			 * tools.QuietHolding and Brain.AnswerHeldQuestions.
 			 */
-			askedAnyway := ask || answer == permits.Ask
+			/*
+			 * And a call the person's office wants approved by somebody
+			 * else (2.0.0): asked after everything above, so nothing that
+			 * is allowed here clears it, and never left to answer itself.
+			 */
+			officeWho, officeWhoBG := "", ""
+			if l.OfficeWaits != nil {
+				officeWho, officeWhoBG = l.OfficeWaits(tool, call.Arguments)
+			}
+
+			askedAnyway := ask || answer == permits.Ask || officeWho != ""
 
 			// And a call its tool says is always asked, the same way: see
 			// tools.AlwaysAsking (a coding agent given full access).
@@ -1652,6 +1692,18 @@ func (l *Loop) RunBrief(
 					summary = alwaysAsked(why) + summary
 					summaryBG = alwaysAskedBG(why) + summaryBG
 				}
+			}
+
+			// Whether this computer had said yes to it already: then it
+			// waits for the office at once, and not for its person first.
+			yesHere := !ask && answer != permits.Ask
+
+			if officeWho != "" {
+				ask = true
+				askedForMore = true
+				answer = permits.Ask
+				summary += "\n" + OfficeLine(officeWho)
+				summaryBG += "\n" + OfficeLineBG(officeWhoBG)
 			}
 
 			answersItself := false
@@ -1717,10 +1769,15 @@ func (l *Loop) RunBrief(
 				}
 
 				pending = append(pending, Pending{ID: id, Tool: tool.Name(), Summary: summary,
-					SummaryBG: summaryBG, AnswersItself: answersItself})
+					SummaryBG: summaryBG, AnswersItself: answersItself, WaitsFor: officeWho})
 
 				l.did(conversationID, brief, Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
 					Asked: askedFor(call.Arguments), Level: level}, call.Arguments, messages, model, choice.Why, DeedWaiting)
+
+				// On the record as waiting first, then asked of the office.
+				if officeWho != "" && yesHere && l.OfficeHold != nil {
+					l.OfficeHold(ctx, id)
+				}
 
 				continue
 			}
