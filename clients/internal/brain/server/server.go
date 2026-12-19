@@ -85,7 +85,7 @@ type Server struct {
 
 	brain  *brain.Brain
 	log    *slog.Logger
-	mux    *http.ServeMux
+	mux    *routeList
 	assets http.Handler
 
 	// paired is which devices may reach this from off the machine. Nil until
@@ -138,7 +138,7 @@ func (s *Server) OnQuit(quit func()) { s.quit = quit }
 
 // New builds the server and registers its routes.
 func New(b *brain.Brain, logger *slog.Logger) *Server {
-	s := &Server{brain: b, log: logger, mux: http.NewServeMux(), assets: assetHandler(logger), desk: newDesk(), answersKey: fixedAnswersKey}
+	s := &Server{brain: b, log: logger, mux: newRouteList(), assets: assetHandler(logger), desk: newDesk(), answersKey: fixedAnswersKey}
 	s.permitPace.Most = otherprograms.MostPermissionsAMinute
 
 	/*
