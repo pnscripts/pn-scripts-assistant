@@ -41,7 +41,11 @@ whenever something visible changed.
 Known limits: installing as an app and notices were checked in Chrome with
 a phone's screen size on Linux, not yet on a real Android phone or an
 iPhone (the guide has the iPhone steps as Apple documents them). Approval
-from the lock screen is not there yet.
+from the lock screen is not there yet. Photos and documents from the phone
+are ordinary files in the folder from-phone (25 MB each, 2 GB in all), not
+sealed like the memory. The certificate's limit to home networks is applied
+by the program that checks it: Chrome does. The whole list is in Known
+limits, "The phone as an app".
 
 ## 1.6.0 (2026-12-19)
 
