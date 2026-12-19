@@ -43,6 +43,44 @@ whenever something visible changed.
   The name now belongs to a built-in tool and the skill is no longer
   offered: rename it on the Skills page.
 
+## 1.7.0 (2026-12-19)
+
+- **The phone as an app.** A connected phone can now keep the assistant on
+  its home screen, tell you when an answer is ready or something waits for
+  your yes, take what you say through its own microphone (turned into text
+  by your computer, up to a minute at a time), and send a photo or a
+  document from its camera and files into the conversation. Still nothing
+  leaves your home network: there is no account, no relay and no
+  notification service of Google or Apple, so notices come while the app is
+  open or was left a short while ago.
+- **A certificate for your home only.** A phone installs an app only from
+  an address it trusts, so the computer can now vouch for itself, when you
+  ask it to in Settings, Phone: it makes a certificate that is able to
+  vouch only for addresses of a home network, never for a site on the
+  internet, and the phone installs it once in three steps shown on the
+  phone. Without it everything works as before, in the browser.
+- **Pro: a workbook for the accountant.** Under a period's VAT on the
+  Invoices screen, one button keeps the period as a new .xlsx file in your
+  documents folder: the VAT by rate with the result, the sales and the
+  purchases. The same numbers as on the screen; a working list, not a VAT
+  return. The summary itself stays free.
+- **Pro: notes away from home.** When the phone cannot reach the computer,
+  the app has a place for a note. It waits on the phone and goes to your
+  list the next time the phone reaches the computer.
+- **A brain on a stick that was pulled out and put back is followed.** A
+  brain moved off such a stick to the home folder is found and opened, and
+  a network folder that stopped answering no longer delays the others.
+- A new guide, "The phone as an app", in English and Bulgarian.
+
+Known limits: installing as an app and notices were checked in Chrome with
+a phone's screen size on Linux, not yet on a real Android phone or an
+iPhone (the guide has the iPhone steps as Apple documents them). Approval
+from the lock screen is not there yet. Photos and documents from the phone
+are ordinary files in the folder from-phone (25 MB each, 2 GB in all), not
+sealed like the memory. The certificate's limit to home networks is applied
+by the program that checks it: Chrome does. The whole list is in Known
+limits, "The phone as an app".
+
 ## 1.6.0 (2026-12-19)
 
 - **A first run in three steps, not nine.** Setup now asks one thing, what
@@ -84,7 +122,8 @@ whenever something visible changed.
   these is said in one line, once, with a way to put the note back. Once a
   day it looks through the computer for brains and skills at the lowest
   priority, within 5 % of one processor core, and stops while you use it,
-  on battery or when the computer is busy.
+  on battery or when the computer is busy. A brain moved off a stick that
+  was pulled out and put back while the program ran is followed too.
 - **A drive away, a brain copied back, a conversation of another brain.**
   When the brain's drive is not plugged in and the same brain is somewhere
   else (a copy, a backup, the trash), it asks which to open instead of

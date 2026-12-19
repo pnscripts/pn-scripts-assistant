@@ -48,6 +48,10 @@ import (
 
 // Server serves the interface and the API.
 type Server struct {
+	// phoneNotes: the notes from phones already put on the list (companion.go).
+	phoneNotes     phoneNotesSeen
+	phoneNotesTurn sync.Mutex
+
 	// pulls are the model downloads started here: under way, or failed
 	// (settingsscreen.go).
 	pulls pulls
@@ -282,6 +286,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/books/read", s.handleBooksRead)
 	s.mux.HandleFunc("POST /api/books/import", s.handleBooksImport)
 	s.mux.HandleFunc("POST /api/books/summary", s.handleBooksSummary)
+	s.mux.HandleFunc("POST /api/books/pack", s.handleBooksPack)
 
 	// PDF forms: fields read, filled into a new file. See forms.go.
 	s.mux.HandleFunc("POST /api/forms/fields", s.handleFormFields)
@@ -512,6 +517,16 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("DELETE /api/paired/{id}", s.handleUnpair)
 	s.mux.HandleFunc("POST /api/reach", s.handleReach)
 
+	// The phone companion (companion.go): the page of a paired phone kept
+	// as an app, its microphone, its camera and its notices.
+	s.mux.HandleFunc("POST /api/pair/app", s.handlePairApp)
+	s.mux.HandleFunc("GET "+AuthorityPath, s.handleAuthorityFile)
+	s.mux.HandleFunc("GET /api/phone", s.handlePhone)
+	s.mux.HandleFunc("GET /api/phone/news", s.handlePhoneNews)
+	s.mux.HandleFunc("POST /api/phone/heard", s.handlePhoneHeard)
+	s.mux.HandleFunc("POST /api/phone/file", s.handlePhoneFile)
+	s.mux.HandleFunc("POST /api/phone/notes", s.handlePhoneNotes)
+
 	// Reaching it from outside the house, through a tunnel into your own
 	// network rather than a door onto the internet.
 	s.mux.HandleFunc("GET /api/tunnel", s.handleTunnel)
@@ -719,6 +734,20 @@ func Listen(addr string) (net.Listener, error) {
  * anywhere but this computer.
  */
 func ListenFor(addr string, network bool, certificate *tls.Certificate) (net.Listener, error) {
+	if certificate == nil {
+		return ListenWith(addr, network, nil)
+	}
+
+	return ListenWith(addr, network, func() (*tls.Certificate, error) { return certificate, nil })
+}
+
+/*
+ * ListenWith is ListenFor with the certificate asked for at every
+ * greeting (pair.Keeper), so one made again while the program runs, when
+ * the person makes this computer an authority for their phone, is the one
+ * shown from then on.
+ */
+func ListenWith(addr string, network bool, certificate func() (*tls.Certificate, error)) (net.Listener, error) {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, fmt.Errorf("address %q is not host:port: %w", addr, err)
@@ -748,8 +777,8 @@ func ListenFor(addr string, network bool, certificate *tls.Certificate) (net.Lis
 	}
 
 	return tls.NewListener(listener, &tls.Config{
-		Certificates: []tls.Certificate{*certificate},
-		MinVersion:   tls.VersionTLS12,
+		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return certificate() },
+		MinVersion:     tls.VersionTLS12,
 	}), nil
 }
 

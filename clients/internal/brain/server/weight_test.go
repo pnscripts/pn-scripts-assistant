@@ -38,21 +38,27 @@ import (
 // make smaller) joined what the first screen fetches, by the owner's choice
 // („Изтегли и вгради“): the count of addresses and both first-screen sizes
 // are measured again with them, with the same room of three in a hundred.
+// On 19.12.2026 (1.7.0) the phone as an app joined: its script is needed
+// before the first click on a phone (the microphone, the camera, the
+// worker), its words are in both languages, and its icons, worker and
+// out-of-reach page are compiled in. The five rows it passed are measured
+// again on that day, with less room than before (about one in a hundred);
+// the others keep their measure of 14.12.2026.
 var weightBudgets = []struct {
 	what     string
-	measured int // on 14.12.2026
+	measured int // on 14.12.2026, or on the later day the comment above names
 	most     int
 	now      func(t *testing.T) int
 }{
 	{"index.html, bytes", 331_677, 341_000, func(t *testing.T) int { return sizeOf(t, "index.html") }},
 	{"css/console.css, bytes", 376_634, 388_000, func(t *testing.T) int { return sizeOf(t, "css/console.css") }},
-	{"js/i18n.js, bytes", 626_972, 646_000, func(t *testing.T) int { return sizeOf(t, "js/i18n.js") }},
-	{"every script under js/, bytes", 1_905_301, 1_962_000, func(t *testing.T) int { return sizeOfAll(t, ".js") }},
-	{"scripts the page names plainly, loaded before the first click, count", 72, 74, func(t *testing.T) int { return len(upFront(t)) }},
-	{"addresses fetched to show the page (the page, styles, scripts, modules and what they import), count", 92, 95, func(t *testing.T) int { return len(fetchedFirst(t)) }},
+	{"js/i18n.js, bytes", 650_247, 657_000, func(t *testing.T) int { return sizeOf(t, "js/i18n.js") }},
+	{"every script under js/, bytes", 1_974_978, 1_995_000, func(t *testing.T) int { return sizeOfAll(t, ".js") }},
+	{"scripts the page names plainly, loaded before the first click, count", 75, 76, func(t *testing.T) int { return len(upFront(t)) }},
+	{"addresses fetched to show the page (the page, styles, scripts, modules and what they import), count", 96, 97, func(t *testing.T) int { return len(fetchedFirst(t)) }},
 	{"the first screen as it is, bytes", 3_474_502, 3_579_000, func(t *testing.T) int { return firstScreen(t, false) }},
 	{"the first screen as it is sent to a phone that reads gzip, bytes", 1_022_510, 1_053_000, func(t *testing.T) int { return firstScreen(t, true) }},
-	{"every file of the interface compiled into the program, bytes", 2_615_944, 2_694_000, func(t *testing.T) int { return everythingBuiltIn(t) }},
+	{"every file of the interface compiled into the program, bytes", 2_757_167, 2_785_000, func(t *testing.T) int { return everythingBuiltIn(t) }},
 }
 
 func sizeOf(t *testing.T, name string) int {
@@ -319,7 +325,7 @@ func TestThePageStaysWithinItsWeight(t *testing.T) {
 		now := b.now(t)
 
 		if now > b.most {
-			t.Errorf("%s: %d now, and the budget is %d (it was %d on 14.12.2026).\n"+
+			t.Errorf("%s: %d now, and the budget is %d (it was %d when last measured).\n"+
 				"Everything here is loaded before the first click, on the phone too. Either take out what was added, "+
 				"or load it only when its view is opened instead of from index.html. If the growth is meant and "+
 				"cannot be loaded later, raise the number in weightBudgets (weight_test.go) and say why in the commit.",

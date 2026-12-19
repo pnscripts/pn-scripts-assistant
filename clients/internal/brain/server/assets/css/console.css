@@ -11338,3 +11338,38 @@ html[data-theme],
 @media (max-width: 600px) {
     [data-theme] .recovery a, [data-theme] .recovery button { display: inline-flex; align-items: center; min-height: 44px; }
 }
+
+/* The phone companion (companion.js): on a paired phone the microphone of
+   the phone, what it says of a file or a recording, and the block "As an
+   app" in the menu; in the window the row of the Settings screen. */
+.phone-said { color: var(--text-dim); }
+.phone-said.is-bad { color: var(--danger); }
+.phone-said.is-ok { color: var(--ok); }
+[data-theme] .phone-said[hidden] { display: none; }
+
+[data-theme] .phone-talk { gap: 4px; }
+/* On a phone: attach, the box, the microphone, send, as on the boards. */
+@media (max-width: 760px) {
+    [data-theme] .composer .phone-talk { order: 3; width: 48px; height: 48px; border-radius: 14px; border-color: var(--line-strong); }
+    [data-theme] .composer .phone-said { flex-basis: 100%; order: -1; }
+}
+[data-theme] .phone-talk[hidden], [data-theme] .phone-talk-time[hidden] { display: none; }
+[data-theme] .phone-talk.is-on { width: auto; min-width: 44px; padding: 0 10px; border-color: var(--danger); color: var(--danger); }
+.phone-talk-time { font: 500 13px var(--mono); }
+
+/* The computer's own microphone is not the one a phone talks into. */
+html.on-device[data-theme] .composer #talk, html.on-device #talk { display: none; }
+
+.menu-app { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; align-self: stretch; padding-top: 10px; border-top: 1px solid var(--line); }
+[data-theme] .menu-app[hidden], [data-theme] .menu-app [hidden] { display: none; }
+.menu-app .nav-label { margin: 0; }
+.menu-app-state { margin: 0; font-size: 14px; color: var(--text); }
+.menu-app-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--text); }
+.menu-app-print, .prefs-app-print { margin: 0; font: 400 13px var(--mono); color: var(--text-dim); overflow-wrap: anywhere; }
+[data-theme] .prefs-app-print[hidden], [data-theme] #prefs-app-row[hidden] { display: none; }
+.menu-app-cert { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+
+/* The pack for the accountant (Pro), under a period's VAT. */
+.books-pack { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; }
+[data-theme] .books-pack .model-action { display: inline-flex; align-items: center; gap: 8px; height: auto; min-height: 44px; }
+.books-pack .note { margin: 0; overflow-wrap: anywhere; }

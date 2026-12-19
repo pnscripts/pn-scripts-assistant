@@ -197,6 +197,15 @@ func send(ch chan<- string, dir string) {
  * the folder it is in, has a name moved, made or removed (inotify). The
  * list is read again every few minutes, so what was found since is
  * watched too.
+ *
+ * A watch is on a folder as it was when it was added, not on its name.
+ * A stick pulled out while a file on it is open stays alive out of sight
+ * until that file is closed, and the watches stay on it: the folder of
+ * the same name on the stick put back is not watched, and a brain moved
+ * off it is never told (soak 12h-3, 15.12.2026, 14:31 and 20:33). So
+ * every few seconds each folder watched on such a drive is looked at by
+ * what it is (its mount, device and number, one stat each): one that is
+ * another now, or gone, is told as changed and watched again as it is now.
  */
 func watchFolders(ctx context.Context, list func() []string, changed chan<- string) {
 	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
@@ -207,17 +216,83 @@ func watchFolders(ctx context.Context, list func() []string, changed chan<- stri
 
 	watched := map[int]string{}
 	byPath := map[string]int{}
+	what := map[string]folderID{}
+	known := map[string]bool{}
+
+	var wanted []string
+
+	watch := func(d string) {
+		id, ok := folderIDOf(d)
+		if !ok {
+			return
+		}
+
+		wd, err := unix.InotifyAddWatch(fd, d, unix.IN_MOVED_FROM|unix.IN_MOVED_TO|unix.IN_CREATE|unix.IN_DELETE|unix.IN_DELETE_SELF|unix.IN_MOVE_SELF|unix.IN_ONLYDIR)
+		if err != nil {
+			return
+		}
+
+		// Watched before and lost since (a drive that left): what
+		// happened in between was not told.
+		if known[d] {
+			send(changed, d)
+			send(changed, filepath.Dir(d))
+		}
+
+		watched[wd] = d
+		byPath[d] = wd
+		what[d] = id
+		known[d] = true
+	}
+
+	drop := func(d string) {
+		if wd, ok := byPath[d]; ok {
+			_, _ = unix.InotifyRmWatch(fd, uint32(wd))
+			delete(watched, wd)
+		}
+
+		delete(byPath, d)
+		delete(what, d)
+	}
 
 	add := func() {
-		for _, d := range list() {
-			if _, ok := byPath[d]; ok {
+		wanted = list()
+
+		for _, d := range wanted {
+			if _, ok := byPath[d]; !ok {
+				watch(d)
+			}
+		}
+	}
+
+	/*
+	 * lookAgain: every folder wanted on a drive that comes and goes, by
+	 * what it is now. Only those (review 25b.L1, N1): a folder on a
+	 * network share that stopped answering would hold the stat, and with
+	 * it every event of every other folder; and a stat every few seconds
+	 * would keep an automounted disk from ever resting.
+	 */
+	lookAgain := func() {
+		for _, d := range wanted {
+			if _, onADrive := DriveOf(d); !onADrive {
 				continue
 			}
 
-			wd, err := unix.InotifyAddWatch(fd, d, unix.IN_MOVED_FROM|unix.IN_MOVED_TO|unix.IN_CREATE|unix.IN_DELETE|unix.IN_DELETE_SELF|unix.IN_MOVE_SELF|unix.IN_ONLYDIR)
-			if err == nil {
-				watched[wd] = d
-				byPath[d] = wd
+			_, watching := byPath[d]
+			now, there := folderIDOf(d)
+
+			switch {
+			case watching && there && now == what[d]:
+			case watching:
+				drop(d)
+				send(changed, d)
+				send(changed, filepath.Dir(d))
+
+				if there {
+					watch(d)
+				}
+			case there:
+				watch(d)
 			}
 		}
 	}
@@ -225,6 +300,7 @@ func watchFolders(ctx context.Context, list func() []string, changed chan<- stri
 	add()
 
 	again := time.Now().Add(5 * time.Minute)
+	look := time.Now().Add(folderLookEvery)
 	buf := make([]byte, 64*1024)
 
 	for ctx.Err() == nil {
@@ -236,6 +312,12 @@ func watchFolders(ctx context.Context, list func() []string, changed chan<- stri
 			add()
 
 			again = time.Now().Add(5 * time.Minute)
+		}
+
+		if time.Now().After(look) {
+			lookAgain()
+
+			look = time.Now().Add(folderLookEvery)
 		}
 
 		if n <= 0 {
@@ -252,9 +334,16 @@ func watchFolders(ctx context.Context, list func() []string, changed chan<- stri
 			if d, ok := watched[int(ev.Wd)]; ok {
 				send(changed, d)
 
-				if ev.Mask&(unix.IN_DELETE_SELF|unix.IN_MOVE_SELF|unix.IN_IGNORED) != 0 {
+				if ev.Mask&(unix.IN_DELETE_SELF|unix.IN_MOVE_SELF|unix.IN_IGNORED|unix.IN_UNMOUNT) != 0 {
+					// A folder moved keeps its watch in the kernel
+					// (review 25b.N3): let go of it.
+					if ev.Mask&unix.IN_MOVE_SELF != 0 {
+						_, _ = unix.InotifyRmWatch(fd, uint32(ev.Wd))
+					}
+
 					send(changed, filepath.Dir(d))
 					delete(byPath, d)
+					delete(what, d)
 					delete(watched, int(ev.Wd))
 				}
 			}
@@ -262,4 +351,39 @@ func watchFolders(ctx context.Context, list func() []string, changed chan<- stri
 			off += unix.SizeofInotifyEvent + int(ev.Len)
 		}
 	}
+}
+
+// folderLookEvery is how often each watched folder is looked at by what
+// it is (one stat each): as often as the drive watch looks at the brain's.
+const folderLookEvery = 4 * time.Second
+
+// folderID is what a folder is, not its name: the mount it is seen
+// through, its device and its number.
+type folderID struct {
+	mount uint64
+	dev   uint64
+	ino   uint64
+}
+
+func folderIDOf(d string) (folderID, bool) {
+	var st unix.Statx_t
+	if err := unix.Statx(unix.AT_FDCWD, d, unix.AT_STATX_DONT_SYNC|unix.AT_NO_AUTOMOUNT, unix.STATX_INO|unix.STATX_MNT_ID, &st); err == nil {
+		if st.Mode&unix.S_IFMT != unix.S_IFDIR {
+			return folderID{}, false
+		}
+
+		id := folderID{dev: unix.Mkdev(st.Dev_major, st.Dev_minor), ino: st.Ino}
+		if st.Mask&unix.STATX_MNT_ID != 0 {
+			id.mount = st.Mnt_id
+		}
+
+		return id, true
+	}
+
+	var old unix.Stat_t
+	if err := unix.Stat(d, &old); err != nil || old.Mode&unix.S_IFMT != unix.S_IFDIR {
+		return folderID{}, false
+	}
+
+	return folderID{dev: uint64(old.Dev), ino: old.Ino}, true
 }

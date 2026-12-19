@@ -254,6 +254,33 @@ against the code on 9 November 2026.
   stands in the way, the window shows the picture as usual, and the phone
   finds nothing. Allowing the home network, and
   closing it again, now take effect at once, without a restart.
+- **The phone as an app: what the computer's certificate is, and what was
+  not checked.** A phone keeps the assistant as an app only after you ask
+  the computer, in Settings, Phone, to vouch for itself, and install its
+  certificate on the phone. From then on that phone believes, without a
+  warning, whoever holds this computer's key at an address of a home
+  network (10.x, 172.16 to 172.31, 192.168.x, the tunnel's and the other
+  private ranges, this computer itself, names ending in .local), and
+  nobody at an address on the internet. The key stays on
+  the computer, sealed with the assistant's memory. The limit to home
+  networks is applied by the program that checks the certificate: Chrome
+  applies it; other apps on Android do not trust certificates you install
+  unless they choose to, and one that does might not apply the limit.
+  Phones connected before you asked show their warning once more, because
+  the certificate changed. Notices come only while the app is open or was
+  left a short while ago: there is no notification service behind it. What
+  you say into the phone's microphone is sent to the computer as sound, up
+  to a minute at a time, and turned into text there. Photos and documents
+  from the phone are kept as ordinary files in the folder from-phone of
+  the assistant's folder, not sealed, up to 25 MB each and 2 GB in all;
+  when it is full the phone is told and nothing is deleted for you. A file
+  or a recording from a phone that sends nothing for 30 seconds is given up
+  on. If the certificate's key can no longer be read, Settings says so and
+  offers to start over; every phone that trusted the computer then needs
+  the new certificate.
+  Installing as an app, notices, the microphone and photos were checked in
+  Chrome with a phone's screen size on Linux, not on a real Android phone
+  or an iPhone. Approving from the lock screen is not there.
 - **Answers on cards and the switches for other programs: only from the
   assistant's own window, and what that does not stop.** When the window
   opens it is given a key that lasts until it closes. Without that key

@@ -8,7 +8,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/hex"
 	"encoding/pem"
 	"fmt"
 	"math/big"
@@ -16,8 +15,9 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
+
+	"pn-scripts-assistant/internal/brain/vault"
 )
 
 /*
@@ -57,7 +57,34 @@ const HowLongACertificateLasts = 10 * 365 * 24 * time.Hour
  * alarming warning than the one they were told to expect.
  */
 func Certificate(root string) (*tls.Certificate, error) {
+	making.Lock()
+	defer making.Unlock()
+
 	names := whatThisMachineIsCalled()
+
+	// With an authority of its own (authority.go), the certificate is one
+	// the authority vouches for, and names only what it may vouch for.
+	if authority, key, err := loadAuthority(root); err == nil {
+		names = atHomeOnly(names)
+
+		if existing, err := load(root); err == nil && covers(existing, names) && vouchedFor(existing, authority) {
+			return existing, nil
+		}
+
+		return makeUnder(root, names, authority, key)
+	} else if authorityThere(root) {
+		// There is an authority and it cannot be read just now. What it
+		// vouched for is handed out as it is; nothing is made in its place,
+		// or the phones that trust it would be shown a stranger.
+		if existing, loadErr := load(root); loadErr == nil {
+			return existing, nil
+		}
+
+		// And none left to hand out: one of its own, as before there was
+		// an authority, so the program still starts and the window can
+		// say what is wrong. The authority's certificate is not touched.
+		return makeOne(root, names)
+	}
 
 	if existing, err := load(root); err == nil && covers(existing, names) {
 		return existing, nil
@@ -67,8 +94,19 @@ func Certificate(root string) (*tls.Certificate, error) {
 }
 
 func load(root string) (*tls.Certificate, error) {
-	loaded, err := tls.LoadX509KeyPair(
-		filepath.Join(root, certificateFile), filepath.Join(root, keyFile))
+	certificate, err := os.ReadFile(filepath.Join(root, certificateFile))
+	if err != nil {
+		return nil, err
+	}
+
+	// Sealed when it was made under an authority in a sealed brain
+	// (makeUnder); plain otherwise, and read the same.
+	key, err := vault.ReadFile(filepath.Join(root, keyFile))
+	if err != nil {
+		return nil, err
+	}
+
+	loaded, err := tls.X509KeyPair(certificate, key)
 	if err != nil {
 		return nil, err
 	}
@@ -187,20 +225,7 @@ func Fingerprint(certificate *tls.Certificate) string {
 		return ""
 	}
 
-	sum := sha256.Sum256(certificate.Certificate[0])
-	raw := strings.ToUpper(hex.EncodeToString(sum[:]))
-
-	var out strings.Builder
-
-	for i := 0; i < len(raw); i += 2 {
-		if i > 0 {
-			out.WriteString(":")
-		}
-
-		out.WriteString(raw[i : i+2])
-	}
-
-	return out.String()
+	return pairs(sha256.Sum256(certificate.Certificate[0]))
 }
 
 /*

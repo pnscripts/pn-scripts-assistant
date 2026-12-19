@@ -100,8 +100,12 @@ not scale and never learns about a refund.
    for a small business (`routines.ProTemplates`). The gate is in
    `brain.AddRoutine`, where every way of making a routine passes. Nothing
    that is free today is taken away. A routine made from a Pro template stays
-   its person's when Pro ends: it is their routine, in their words. The phone
-   companion and sync join Pro when they are built (1.7), at no extra cost.
+   its person's when Pro ends: it is their routine, in their words. From
+   1.7.0 also the workbook for the accountant (`pro.Accountant`, decided in
+   `brain.PackForAccountant`) and notes written on a phone away from home
+   (`pro.Phone`, decided in the server's `handlePhoneNotes`; refused notes go
+   into the phone's message box, never lost). The phone app itself is free
+   (ADR 0013).
 8. **Privacy**: Freemius is asked only about a key its owner typed, in any
    privacy mode, as an update check is; `internal/outside` lists
    `api.freemius.com` with that condition, and the checkout and account pages

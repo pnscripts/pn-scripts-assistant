@@ -204,6 +204,14 @@ AMD). What it does not do yet is written down in
   computer, or the Anthropic key you typed into the assistant). Every
   hand-off is asked, the question shows exactly what goes, and the answer is
   saved only as a new file.
+- **On your phone, as an app.** A phone you connect in Settings reaches
+  the assistant in your home network: it can keep it on the home screen,
+  tell you when an answer is ready, take what you say through its own
+  microphone and send a photo into the conversation. To install it the
+  phone has to trust your computer, which has no name on the internet, so
+  the computer makes, when you ask, a certificate able to vouch only for
+  home network addresses. No account, no relay, no notification service of
+  Google or Apple. From outside the house: the built-in WireGuard tunnel.
 - **Keeps heavy work for the quiet hours.** Set a window (for example 22:00
   until 07:00) and goals that start themselves, the reading of the places it
   learns from and a coding agent that is spending its allowance too fast wait
@@ -699,12 +707,22 @@ gets to say.
 ## Pro
 
 Everything above is free and stays free. **PN Scripts Assistant Pro** adds
-ready automatic tasks for running a small business: a weekly invoice summary,
-overdue invoices with a polite reminder drafted for each, a month end list
-for the accountant, subscriptions and bills due next month, and a Friday
-review of the week. Each runs like any automatic task: whatever would send or
-change something waits for your yes. The phone companion and sync join Pro
-when they are ready, at no extra cost.
+three things:
+
+- **Five ready automatic tasks** for running a small business: a weekly
+  invoice summary, overdue invoices with a polite reminder drafted for each,
+  a month end list for the accountant, subscriptions and bills due next
+  month, and a Friday review of the week. Each runs like any automatic task:
+  whatever would send or change something waits for your yes.
+- **A workbook for the accountant**: a period of invoices and VAT kept as an
+  .xlsx file in your documents folder (the VAT by rate with the result, the
+  sales, the purchases). A working list with the same numbers as the
+  Invoices screen, not a VAT return.
+- **Notes away from home**: when a connected phone cannot reach the
+  computer, the app keeps what you write and puts it on your list the next
+  time it can. Until then a note lies in the phone's browser as typed.
+
+The phone app itself (home screen, notices, microphone, photos) is free.
 
 - **Getting it:** Settings, *PN Scripts Assistant Pro*, then *Yearly* or
   *Monthly*. Pro is a subscription. The Freemius checkout opens in your browser with

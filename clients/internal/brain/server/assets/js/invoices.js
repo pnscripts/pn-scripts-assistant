@@ -342,6 +342,41 @@
         }
     }
 
+    /*
+     * The period as a workbook for the accountant (Pro). The computer
+     * decides whether Pro is active and writes the file; the page says
+     * where it is, or what stands in the way.
+     */
+    async function pack() {
+        const period = el('books-period').value.trim();
+
+        if (!period) { el('books-period').focus(); return; }
+
+        const button = el('books-pack');
+        button.disabled = true;
+        say('books-pack-said', T('books.packing'));
+
+        try {
+            const res = await fetch('/api/books/pack', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({ period, lang: bg() ? 'bg' : 'en' }),
+            });
+            const data = await res.json().catch(() => ({}));
+            const out = data.data !== undefined ? data.data : data;
+
+            if (res.ok) say('books-pack-said', T('books.packed', { path: out.path }));
+            else if (out.why === 'pro') say('books-pack-said', T('books.packPro'), true);
+            else if (out.why === 'empty') say('books-pack-said', T('books.packEmpty'), true);
+            else if (res.status === 403) say('books-pack-said', T('books.packAway'), true);
+            else say('books-pack-said', T('writing.failed', { why: out.error || String(res.status) }), true);
+        } catch (err) {
+            say('books-pack-said', T('writing.failed', { why: err.message }), true);
+        } finally {
+            button.disabled = false;
+        }
+    }
+
     /* ---------- Adding an invoice ---------- */
 
     function formInvoice() {
@@ -458,6 +493,7 @@
 
         el('books-period').value = lastMonth();
         el('books-sum').addEventListener('click', sum);
+        el('books-pack').addEventListener('click', pack);
         el('books-add').addEventListener('click', () => record(true));
         el('books-check').addEventListener('click', () => record(false));
         el('books-read').addEventListener('click', read);
