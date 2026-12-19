@@ -11,6 +11,42 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Business: one office for a company's assistants.** For a company in
+  which several people each have the assistant on their own computer. One
+  of them starts an office with a licence key and a folder every computer
+  can reach (a network share, or a folder the company already syncs); the
+  others join it after seeing whose office it is, comparing its fingerprint
+  with the administrator's and reading what joining means. The page is
+  **Business**, under More sections. A key comes from PN Scripts:
+  office@pnscripts.com.
+- **What an office adds.** Rules that reach every assistant and cannot be
+  switched off on a seat: rules in words, groups of tools off for
+  everybody, "private only", and whether a log is kept. Approval rules: for
+  sending, publishing, saving code, changing files, buying and deleting,
+  the office says whose yes is needed besides your own; the card says who
+  it waits for, the action runs by itself after their yes, and a refusal
+  comes with their note. A shared library of documents and skills,
+  published once and read on every seat, named as sources in answers. A
+  log of what each assistant did (the tool, the time, how it ended, one
+  short line; never what you say and never its answers), signed line by
+  line, checked on the page as "intact" or "broken at line N", and saved
+  as CSV.
+- **The other pages say what the office decides.** A group the office
+  switched off is shown as off by your office on More tools and System;
+  Settings shows private as the mode in force with the reason while the
+  office keeps it, and your own setting returns when it no longer does;
+  Documents names the office's shared folder; Skills names skills from
+  your office; every waiting card says "waits for" and who.
+- **Everything that is free stays free.** With no office nothing changes:
+  no account, no key, the same pages. When a licence ends, the page says
+  so 30 days ahead, everything keeps working for 14 days after the last
+  day, and then only the office's functions stop; everything of your own
+  stays where it is.
+- **Where to read more.** The guide is `docs/guide/business.md` (and
+  `business.bg.md`); the assistant also carries a short one and answers
+  questions about an office from it. An office is managed by people on the
+  Business page only: the assistant has no tool that starts, joins,
+  changes or reads one.
 - **Fewer tools offered, and nothing you rely on removed.** The model is
   offered 58 built-in tools by default where 1.6.0 offered 62, and 95 with
   every group on where it was 99 (measured as sent to a local model: 45,170

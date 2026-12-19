@@ -1,0 +1,100 @@
+# Business: one office for a company's assistants
+
+Business is for a company in which several people each have the assistant
+on their own computer. It adds one shared office: the same rules for
+everybody, documents and skills shared once, a second person's yes before
+the actions the company chooses, and a log of what the assistants did.
+Everything that is free stays free and works as before. The page is
+**Business**, under More sections in the menu. The long guide is
+docs/guide/business.md.
+
+The office is managed by people on that page, in the assistant's own
+window. The assistant has no tool for it: it cannot start, join, change or
+leave an office, and it cannot approve anything for anybody.
+
+## Starting an office
+You need a licence key from PN Scripts (the Business page says where to
+write for one) and a folder every computer of the office can open and
+write to: a network share, or a folder the company already syncs. On the Business page choose **Start an
+office**, type the folder's full path, a name for the office, your name,
+and paste the key. The page then shows the company, the seats, the last
+day and the licence number; the key itself is never shown again.
+
+That computer is the administrator's computer: it holds the office's key,
+and people, rules and the licence are changed only from it. Choose one that
+stays in the company.
+
+## Joining
+Choose **Join an office**, type the folder and your name, and press **Look
+at the office**. Nothing is joined yet. You see the office's name, the
+company in its licence and a fingerprint in four groups: compare it with
+the one on the administrator's Business page. You also read what joining
+means: whether the office keeps a log of what your assistant does (never
+what you say, never its answers), and that the office may set rules. Then
+**Join**. The administrator accepts you on their computer and gives you a
+role. Each computer is one seat.
+
+## Roles
+- **administrator**: approves, publishes and removes from the library. The
+  administrator's computer also changes the office.
+- **approver**: may give the second yes.
+- **member**: works under the office's rules.
+
+"May add to the library" is a separate switch for each person.
+
+## Office rules
+Set on the administrator's computer, read by every assistant after its
+person's own rules, and not switched off on a seat:
+- rules in words (up to 50);
+- groups of tools switched off for everybody (the names are those of More
+  tools);
+- **Private only**: no model outside the computer, and the web is not read;
+- **Keep a log**, on or off.
+
+## Approval rules
+For each of six actions (sending, publishing, saving code, changing files,
+buying, deleting) the office says whose yes is needed besides your own:
+nobody extra, the administrators, or the approvers. When one applies, the
+card says so before your yes. After your yes it stays a waiting card that
+says who it waits for, and you can take it back. After their yes it is
+carried out by itself at the next look at the folder. A refusal comes with
+their note, shown as text. A request nobody decides ends after seven days.
+If the program stopped between the approval and the deed, the call ends as
+not done and says so: ask again.
+
+## Shared library
+Documents (one file up to 50 MB) and skills (text up to 1 MB) published
+once reach every seat. Documents are read like your own, under the place
+"Shared by the office", and are named as sources in answers. Skills are
+offered to every assistant. Whoever published something, or an
+administrator, removes it. A file that was changed or not signed by a seat
+of the office is never loaded, and the page names it with the reason.
+
+## The log
+For each thing an assistant does: the tool, the time, how it ended and one
+short line. Each line is signed. The administrator's computer reads every
+seat's log and each seat reads its own. The page says of each log
+"intact", or "broken at line N" with the reason. **Export CSV** saves the
+shown days as a file in your Documents folder.
+
+## The folder
+A seat reads the folder every minute while the Business page is open and
+every five minutes otherwise; **Look now** reads it at once. If the folder
+cannot be reached, the office's rules keep applying and log lines and
+requests wait on the computer until it is back. If what is in the folder
+cannot be believed (changed by hand, an old copy put back), the office is
+on hold on that computer: the page says why and what to do, and the rules
+it already had keep applying.
+
+## The licence
+In the last 30 days the page says how many days are left. For 14 days
+after the last day everything keeps working and every seat is told. After
+that the Business functions stop on every seat (office rules, approval
+rules, the library, the log); everything of your own stays and the free
+functions work as before. The administrator enters a new key to go on.
+
+## Leaving
+**Leave the office** asks first. The office's rules and the copies of its
+shared documents and skills leave the computer; your conversations,
+memory, documents, rules and settings stay. On the administrator's
+computer leaving closes the office for everybody.
