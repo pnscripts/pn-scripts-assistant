@@ -3,7 +3,9 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -13,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -23,6 +26,7 @@ import (
 	"pn-scripts-assistant/internal/brain/pair"
 	"pn-scripts-assistant/internal/brain/pro"
 	"pn-scripts-assistant/internal/brain/speech"
+	"pn-scripts-assistant/internal/brain/tools"
 )
 
 // aPairedPhone pairs a phone that may talk and watch, and returns what
@@ -274,6 +278,33 @@ func TestWhatIsNotARecordingIsNotGivenToTheRecogniser(t *testing.T) {
 		}
 	}
 
+	// A recording in another form than the phone's page writes: eight
+	// minutes fit in the bytes of one when each sample is one byte at half
+	// the rate, and the recogniser would be held for all of them.
+	slow := aRecording()
+	slow[24], slow[25] = 0x40, 0x1F // 8000 a second
+	slow[34] = 8                    // 8 bits
+
+	two := aRecording()
+	two[22] = 2 // two channels
+
+	other := aRecording()
+	other[20] = 3 // not plain samples
+
+	for name, body := range map[string][]byte{"8 kHz, 8 bits": slow, "two channels": two, "another encoding": other} {
+		w := hear(s, phone, body)
+		if w.Code != http.StatusBadRequest || saidBy(t, w)["why"] != "recording" {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+
+	// A minute is a minute of sound, not a number of bytes: 70 seconds in
+	// the phone's own form.
+	minute := append(aRecording()[:44], make([]byte, 70*32000)...)
+	if w := hear(s, phone, minute); w.Code != http.StatusRequestEntityTooLarge || saidBy(t, w)["why"] != "long" {
+		t.Errorf("70 seconds: %d %s", w.Code, w.Body)
+	}
+
 	// Longer than it takes at once.
 	long := append(aRecording(), make([]byte, mostSpokenBytes)...)
 	if w := hear(s, phone, long); w.Code != http.StatusRequestEntityTooLarge || saidBy(t, w)["why"] != "long" {
@@ -445,6 +476,29 @@ func TestThePhoneIsToldWhatWaitsAndNotWhatWasSaid(t *testing.T) {
 
 	if strings.Contains(w.Body.String(), "tulip") || strings.Contains(w.Body.String(), "bank") || strings.Contains(w.Body.String(), "private") {
 		t.Errorf("the words of the conversation are in what a locked phone would show: %s", w.Body)
+	}
+
+	// Something waits for a yes: the phone is told what, in the words of
+	// the question itself (the guide says so), and not what it would send.
+	asked, err := s.brain.DB.RecordInvocation(id, "send_mail", `{"to":"anna@example.com","body":"the secret is tulip"}`,
+		"Send the mail to Anna?", string(tools.Mutating))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	w = tell(s, "GET", "/api/phone/news", aPhone, "", phone)
+
+	list, _ := saidBy(t, w)["waiting"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("what waits: %s", w.Body)
+	}
+
+	if card := list[0].(map[string]any); card["id"] != float64(asked) || card["summary"] != "Send the mail to Anna?" {
+		t.Errorf("the card: %v", card)
+	}
+
+	if strings.Contains(w.Body.String(), "tulip") || strings.Contains(w.Body.String(), "anna@example.com") {
+		t.Errorf("what would be sent is in what a locked phone would show: %s", w.Body)
 	}
 }
 
@@ -654,5 +708,93 @@ func TestNotesFromAPhoneReachTheListOnceAndOnlyWithPro(t *testing.T) {
 
 	if got := open(); len(got) != 3 {
 		t.Errorf("after the refused batch: %d items", len(got))
+	}
+
+	// A phone, or a page open on it, cannot fill the list without end:
+	// so many an hour, and then it is told to wait and keeps its notes.
+	batch := func(of string) string {
+		var b strings.Builder
+
+		b.WriteString(`{"notes":[`)
+
+		for i := 0; i < 50; i++ {
+			if i > 0 {
+				b.WriteString(",")
+			}
+
+			fmt.Fprintf(&b, `{"id":"%s%d","text":"note"}`, of, i)
+		}
+
+		b.WriteString(`]}`)
+
+		return b.String()
+	}
+
+	for _, of := range []string{"p", "q", "r"} {
+		if w := tell(s, "POST", "/api/phone/notes", aPhone, batch(of), phone); w.Code != http.StatusOK {
+			t.Fatalf("batch %s: %d %s", of, w.Code, w.Body)
+		}
+	}
+
+	w = tell(s, "POST", "/api/phone/notes", aPhone, batch("s"), phone)
+	if w.Code != http.StatusTooManyRequests || saidBy(t, w)["why"] != "many" {
+		t.Errorf("more than an hour's notes: %d %s", w.Code, w.Body)
+	}
+
+	if got := open(); len(got) != 153 {
+		t.Errorf("on the list after the flood: %d items, want 153", len(got))
+	}
+
+	// Notes it already has are still answered for: the phone lets go of them.
+	if w := tell(s, "POST", "/api/phone/notes", aPhone, batch("p"), phone); w.Code != http.StatusOK {
+		t.Errorf("notes it already has, asked again: %d %s", w.Code, w.Body)
+	}
+}
+
+/*
+ * A phone that installed the app takes new out-of-reach files only when
+ * the worker's own file changes. So the name the worker keeps them under
+ * carries their hash: change one of them and this says what to write.
+ */
+func TestTheWorkerKeepsItsFilesUnderTheirOwnHash(t *testing.T) {
+	worker, err := assets.ReadFile("assets/sw.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	list := regexp.MustCompile(`const SHELL = \[([^\]]+)\];`).FindSubmatch(worker)
+	name := regexp.MustCompile(`const KEPT = '([^']+)';`).FindSubmatch(worker)
+
+	if list == nil || name == nil {
+		t.Fatal("the worker no longer says what it keeps, or under which name")
+	}
+
+	sum := sha256.New()
+	kept := 0
+
+	for _, quoted := range strings.Split(string(list[1]), ",") {
+		path := strings.Trim(strings.TrimSpace(quoted), "'")
+
+		raw, err := assets.ReadFile("assets" + path)
+		if err != nil {
+			t.Fatalf("the worker keeps %s, which is not a file of the interface: %v", path, err)
+		}
+
+		fmt.Fprintf(sum, "%s %d\n", path, len(raw))
+		sum.Write(raw)
+
+		kept++
+	}
+
+	if kept < 2 {
+		t.Fatalf("the worker keeps %d files", kept)
+	}
+
+	if want := "pn-assistant-shell-" + hex.EncodeToString(sum.Sum(nil))[:8]; string(name[1]) != want {
+		t.Errorf("a kept file changed: write const KEPT = '%s'; in sw.js (it says '%s'), or phones keep the old files", want, name[1])
+	}
+
+	if !bytes.Contains(worker, []byte("cache: 'reload'")) {
+		t.Error("the worker may fill its cache from what the browser kept of an older version")
 	}
 }

@@ -21,9 +21,11 @@ trusts. Your computer has no name on the internet, so it vouches for itself:
    **Download the certificate**.
 3. In the phone's settings search for "certificate", choose to install a
    CA certificate and pick the downloaded file. The phone warns you, as it
-   does for every such certificate. Compare the long line of letters and
-   digits on the phone with the one in **Settings**, **Phone** on the
-   computer: they must be the same.
+   does for every such certificate. Then find it in the phone's settings
+   among the trusted credentials (the user's own) and compare its SHA-256
+   fingerprint with the long line of letters and digits in **Settings**,
+   **Phone** on the computer. They must be the same; if they are not,
+   remove the certificate from the phone.
 4. Close the browser completely and open the assistant again.
 
 It is done once per phone. Removing the certificate in the phone's settings
@@ -33,14 +35,18 @@ On an iPhone the same file is installed as a profile: after the download
 open **Settings**, **Profile Downloaded**, install it, then turn it on under
 **General**, **About**, **Certificate Trust Settings**. Installing an app and
 its notices need iOS 16.4 or newer, and the app is added from Safari's share
-menu, **Add to Home Screen**. We have checked these steps on Android's Chrome
-engine, not yet on an iPhone.
+menu, **Add to Home Screen**. The steps for both kinds of phone are the ones
+Android and Apple document. We have walked the app itself in Chrome at a
+phone's size on a computer, not yet on a real phone.
 
 ## Install and notices
 When the phone trusts the computer, **As an app** shows **Install** (or tells
 you to choose "Add to Home screen" in the browser's menu). **Turn on
 notices** lets the phone tell you when an answer is ready or something waits
-for your yes. A notice says that there is something, not what it says.
+for your yes. A notice about an answer says only that it is ready. A
+notice about something that waits names it, in the words of the question
+(for example which mail is to be sent), and a phone may show that on its
+lock screen; leave notices off if that is more than you want there.
 
 Notices come while the app is open or was left a short while ago. A phone
 stops an app it has not shown for some minutes, and then nothing can arrive

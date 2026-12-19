@@ -255,7 +255,11 @@
         const print = el('menu-app-print');
 
         print.hidden = !steps;
-        print.textContent = steps ? T('app.print', { print: hello.app.fingerprint }) : '';
+        // Not the fingerprint itself: this page came over a connection the
+        // phone does not trust yet, so what it shows proves nothing. The
+        // person compares what the phone's own settings show with the
+        // computer's window.
+        print.textContent = steps ? T('app.print') : '';
 
         const install = el('menu-app-install');
         const state = el('menu-app-state');
@@ -704,11 +708,29 @@
 
             if (!input) return;
 
-            input.value = [input.value.trim(), ...notes.map((n) => n.text)].filter(Boolean).join('\n');
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            window.localStorage.setItem(NOTES, '[]');
+            // Into the message box, once, and still on the phone until the
+            // message is sent: a page closed before that loses nothing.
+            const missing = notes.filter((n) => !input.value.includes(n.text));
+
+            if (missing.length) {
+                input.value = [input.value.trim(), ...missing.map((n) => n.text)].filter(Boolean).join('\n');
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+
             say('phone-said', T('app.notes.noPro'), 'ok');
+
+            el('composer').addEventListener('submit', () => {
+                const sent = new Set(notes.map((n) => n.id));
+
+                try {
+                    window.localStorage.setItem(NOTES, JSON.stringify(keptNotes().filter((n) => !sent.has(n.id))));
+                } catch {
+                    // They stay and are offered again.
+                }
+            }, { once: true });
         }
+
+        // Too many in an hour, or anything else: they wait on the phone.
     }
 
     /* ---------- start ---------- */

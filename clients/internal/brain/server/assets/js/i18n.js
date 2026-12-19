@@ -299,8 +299,8 @@
         ],
         'app.getCert': ['Download the certificate', 'Изтегли сертификата'],
         'app.print': [
-            'It vouches only for addresses of a home network. Compare with the computer, Settings, Phone: {print}',
-            'Гарантира само за адреси от домашна мрежа. Сравнете с компютъра, Настройки, Телефон: {print}',
+            'It can vouch only for addresses of a home network. After installing it, find it in the phone\'s settings (trusted credentials, the user\'s own) and compare its SHA-256 fingerprint with the one at the computer, in Settings, Phone. If they differ, remove it.',
+            'Може да гарантира само за адреси от домашна мрежа. След инсталирането го намерете в настройките на телефона (надеждни идентификационни данни, потребителски) и сравнете неговия SHA-256 отпечатък с този на компютъра, в „Настройки“, „Телефон“. Ако се различават, премахнете го.',
         ],
         'app.canInstall': [
             'This phone trusts your computer. The assistant can be installed as an app.',
@@ -355,8 +355,8 @@
         'app.fileKept': ['{name} is attached. It is kept on the computer.', '{name} е прикачен. Пази се на компютъра.'],
         'app.fileLarge': ['That file is larger than {mb} MB.', 'Този файл е по-голям от {mb} MB.'],
         'app.fileKind': [
-            'Pictures and documents only: JPEG, PNG, WebP, GIF, PDF, Word, Excel, text.',
-            'Само снимки и документи: JPEG, PNG, WebP, GIF, PDF, Word, Excel, текст.',
+            'That kind of file is not taken from a phone. Pictures (JPEG, PNG, WebP, GIF) and documents the computer can read: text, Word (.docx), Excel (.xlsx), OpenDocument, and PDF when the computer has its PDF reader.',
+            'Такъв файл не се приема от телефон. Приемат се снимки (JPEG, PNG, WebP, GIF) и документи, които компютърът може да чете: текст, Word (.docx), Excel (.xlsx), OpenDocument и PDF, когато компютърът има четец за PDF.',
         ],
         'app.fileFull': ['The folder for files from phones is full on the computer. Move some out of “from-phone” there, then try again.', 'Папката за файлове от телефони на компютъра е пълна. Преместете част от тях от „from-phone“ там и опитайте отново.'],
         'app.fileFailed': ['The file did not reach the computer. Try again.', 'Файлът не стигна до компютъра. Опитайте отново.'],
@@ -367,7 +367,7 @@
         ],
         'app.notes.one': ['The note written on this phone is on your list.', 'Бележката, написана на този телефон, е в списъка ви.'],
         'app.notes.many': ['{n} notes written on this phone are on your list.', '{n} бележки, написани на този телефон, са в списъка ви.'],
-        'app.notes.noPro': ['Pro is not active on the computer, so the notes written on this phone are in the message box instead of your list.', 'Pro не е активен на компютъра, затова бележките, написани на този телефон, са в полето за съобщение, а не в списъка ви.'],
+        'app.notes.noPro': ['Pro is not active on the computer, so the notes written on this phone are in the message box instead of your list. They stay on the phone until you send the message.', 'Pro не е активен на компютъра, затова бележките, написани на този телефон, са в полето за съобщение, а не в списъка ви. Остават на телефона, докато не изпратите съобщението.'],
         'app.prefsGo': ['Set up', 'Настрой'],
         'app.prefsReady': [
             'Ready. On the phone open the menu, “This phone”, “As an app”, and follow the three steps there.',

@@ -27,7 +27,13 @@ type Keeper struct {
 	seen   time.Time // when the certificate file was written, as last read
 	vouch  bool      // whether an authority was there, as last read
 	looked time.Time
+	failed time.Time // when making one last failed
+	why    error     // and why
 }
+
+// triedAgainAfter is how long a keeper that could not make a certificate
+// waits before it tries again.
+const triedAgainAfter = 10 * time.Second
 
 // Keep is the keeper of a brain's certificate.
 func Keep(root string) *Keeper { return &Keeper{root: root} }
@@ -53,8 +59,20 @@ func (k *Keeper) Now() (*tls.Certificate, error) {
 		return k.held, nil
 	}
 
+	// It could not be made a moment ago (the brain is away): not tried
+	// again at every greeting, which anybody on the network can cause.
+	if !k.failed.IsZero() && time.Since(k.failed) < triedAgainAfter {
+		if k.held != nil {
+			return k.held, nil
+		}
+
+		return nil, k.why
+	}
+
 	certificate, err := Certificate(k.root)
 	if err != nil {
+		k.failed, k.why = time.Now(), err
+
 		// What it had is still better than no answer at all.
 		if k.held != nil {
 			return k.held, nil
@@ -62,6 +80,8 @@ func (k *Keeper) Now() (*tls.Certificate, error) {
 
 		return nil, err
 	}
+
+	k.failed, k.why = time.Time{}, nil
 
 	k.held, k.vouch, k.looked = certificate, vouch, time.Now()
 	k.seen = time.Time{}

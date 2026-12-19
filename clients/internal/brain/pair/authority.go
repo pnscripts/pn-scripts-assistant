@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"pn-scripts-assistant/internal/account"
@@ -84,9 +85,16 @@ func homeRanges() []*net.IPNet {
 	return out
 }
 
-// homeNames are the names the authority may vouch for, besides the
-// computer's own bare name: localhost, and anything ending in .local.
+// homeNames are the names the authority may vouch for: localhost, and
+// anything ending in .local. Not the computer's own bare name: a permitted
+// name permits everything under it, and a computer called "dev" or "app"
+// would make an authority for every site whose name ends so (review 1.1).
 var homeNames = []string{"localhost", "local"}
+
+// making is held while the authority or a certificate is made or read
+// for making: the listener, the pairing door and the window ask at once,
+// and a key of one must not be left with the certificate of another.
+var making sync.Mutex
 
 // AtHome reports whether the authority may vouch for name: an address of
 // a home network, or a name of this computer on one.
@@ -107,9 +115,10 @@ func AtHome(name string) bool {
 		return false
 	}
 
-	// A bare name (no dot) is a computer on this network; with dots it
-	// must end in .local.
-	return !strings.Contains(name, ".") || name == "local" || strings.HasSuffix(name, ".local")
+	// A name is localhost, or one that ends in .local. A bare name is not
+	// vouched for (homeNames), so it is not at home either: a certificate
+	// with one name outside the authority's limits is refused whole.
+	return name == "localhost" || strings.HasSuffix(name, ".local")
 }
 
 // HasAuthority reports whether this brain has an authority of its own.
@@ -149,6 +158,9 @@ func loadAuthority(root string) (*x509.Certificate, *ecdsa.PrivateKey, error) {
  * phone that trusts the first one a stranger again.
  */
 func MakeAuthority(root string) (*x509.Certificate, error) {
+	making.Lock()
+	defer making.Unlock()
+
 	if existing, _, err := loadAuthority(root); err == nil {
 		return existing, nil
 	}
@@ -161,14 +173,6 @@ func MakeAuthority(root string) (*x509.Certificate, error) {
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
 		return nil, err
-	}
-
-	names := append([]string{}, homeNames...)
-
-	// The computer's own bare name, so https://name:port is vouched for
-	// on a network that resolves it.
-	if host, err := os.Hostname(); err == nil && host != "" && !strings.Contains(host, ".") {
-		names = append(names, strings.ToLower(host))
 	}
 
 	template := x509.Certificate{
@@ -188,9 +192,17 @@ func MakeAuthority(root string) (*x509.Certificate, error) {
 		MaxPathLen:            0,
 		MaxPathLenZero:        true,
 
+		// For servers only: a reader that follows the usage down the
+		// chain believes nothing else it signs, not mail and not programs.
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+
+		// One extension, critical: names, addresses, and for mail and
+		// page addresses nothing outside this computer.
 		PermittedDNSDomainsCritical: true,
-		PermittedDNSDomains:         names,
+		PermittedDNSDomains:         append([]string{}, homeNames...),
 		PermittedIPRanges:           homeRanges(),
+		PermittedEmailAddresses:     []string{"localhost"},
+		PermittedURIDomains:         []string{"localhost"},
 	}
 
 	body, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)

@@ -107,9 +107,13 @@ const (
 	// MostSpokenSeconds is the longest dictation taken at once.
 	MostSpokenSeconds = 60
 
-	// mostSpokenBytes is that long at 16 kHz, one channel, 16 bits, with
-	// room for a recorder that sends twice the rate.
-	mostSpokenBytes = MostSpokenSeconds*16000*2*2 + 4096
+	// spokenBytesASecond is the one form a recording is taken in, which is
+	// the form the phone's page writes: 16 kHz, one channel, 16 bits.
+	spokenBytesASecond = 16000 * 2
+
+	// mostSpokenBytes is that long in that form, with its header and two
+	// seconds for a timer on a phone that fired late.
+	mostSpokenBytes = (MostSpokenSeconds+2)*spokenBytesASecond + 44
 )
 
 // handlePhone is what the page of a device reads first: who it is to the
@@ -176,7 +180,7 @@ func (s *Server) handlePhoneHeard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !looksLikeWAV(raw) {
+	if !phoneRecording(raw) {
 		failWith(w, http.StatusBadRequest, "that is not a recording it can read", "recording")
 
 		return
@@ -241,9 +245,23 @@ func (s *Server) handlePhoneHeard(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"text": text, "silent": text == ""})
 }
 
-// looksLikeWAV is a RIFF file of the WAVE kind with something in it.
-func looksLikeWAV(raw []byte) bool {
-	return len(raw) > 44 && bytes.Equal(raw[0:4], []byte("RIFF")) && bytes.Equal(raw[8:12], []byte("WAVE"))
+/*
+ * phoneRecording is a recording in the one form the phone's page writes:
+ * a WAVE file with the plain 44-byte header, plain samples, one channel,
+ * 16 000 a second, 16 bits, and something in it. Any other form is
+ * refused: the limit of a minute is a limit of bytes only while a second
+ * is a known number of them, and the check for silence reads this form.
+ */
+func phoneRecording(raw []byte) bool {
+	if len(raw) <= 44 || !bytes.Equal(raw[0:4], []byte("RIFF")) || !bytes.Equal(raw[8:16], []byte("WAVEfmt ")) ||
+		!bytes.Equal(raw[36:40], []byte("data")) {
+		return false
+	}
+
+	le16 := func(at int) int { return int(raw[at]) | int(raw[at+1])<<8 }
+	le32 := func(at int) int { return le16(at) | le16(at+2)<<16 }
+
+	return le32(16) == 16 && le16(20) == 1 && le16(22) == 1 && le32(24) == 16000 && le16(32) == 2 && le16(34) == 16
 }
 
 // mostPhoneFileBody is one file and the form around it.
@@ -352,37 +370,78 @@ const (
 	mostPhoneNoteRunes = 2000
 )
 
-// phoneNotesSeen are the notes already put on the list, by the name the
-// phone gave each: a phone that did not hear the answer sends them again,
-// and nothing is put on the list twice. Of this run of the program only;
-// a note is small and the list is the person's to tidy.
+// mostPhoneNotesAnHour bounds what one phone puts on the list in an hour:
+// a phone, or a page open on it, cannot fill the list without end.
+const mostPhoneNotesAnHour = 200
+
+// phoneNotesSeen are the notes already put on the list, by the phone and
+// the name it gave each, and how many each phone put there this hour. A
+// phone that did not hear the answer sends its notes again, and nothing is
+// put on the list twice. Of this run of the program only; a note is small
+// and the list is the person's to tidy.
 type phoneNotesSeen struct {
-	mu   sync.Mutex
-	seen map[string]bool
+	mu    sync.Mutex
+	seen  map[string]time.Time
+	hours map[string]*phoneHour
 }
 
-func (p *phoneNotesSeen) once(id string) bool {
+type phoneHour struct {
+	began time.Time
+	notes int
+}
+
+// has reports whether a note is already on the list.
+func (p *phoneNotesSeen) has(name string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if p.seen == nil || len(p.seen) > 4096 {
-		p.seen = map[string]bool{}
-	}
+	_, found := p.seen[name]
 
-	if p.seen[id] {
-		return false
-	}
-
-	p.seen[id] = true
-
-	return true
+	return found
 }
 
-func (p *phoneNotesSeen) forget(id string) {
+// room reports whether a phone may put n more notes on the list now.
+func (p *phoneNotesSeen) room(device string, n int, now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	delete(p.seen, id)
+	h := p.hours[device]
+
+	return h == nil || now.Sub(h.began) >= time.Hour || h.notes+n <= mostPhoneNotesAnHour
+}
+
+// kept notes that a note is on the list.
+func (p *phoneNotesSeen) kept(device, name string, now time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.seen == nil {
+		p.seen, p.hours = map[string]time.Time{}, map[string]*phoneHour{}
+	}
+
+	// What was handed over a day ago is not asked about again; and never
+	// more names than a few phones make in a day.
+	if len(p.seen) >= 8192 {
+		for known, at := range p.seen {
+			if now.Sub(at) > 24*time.Hour {
+				delete(p.seen, known)
+			}
+		}
+
+		if len(p.seen) >= 8192 {
+			p.seen = map[string]time.Time{}
+		}
+	}
+
+	p.seen[name] = now
+
+	h := p.hours[device]
+	if h == nil || now.Sub(h.began) >= time.Hour {
+		h = &phoneHour{began: now}
+		p.hours[device] = h
+	}
+
+	h.notes++
 }
 
 /*
@@ -426,7 +485,12 @@ func (s *Server) handlePhoneNotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	kept := []string{}
+	type note struct{ id, name, text string }
+
+	var (
+		kept  = []string{}
+		fresh []note
+	)
 
 	for _, n := range body.Notes {
 		id, text := strings.TrimSpace(n.ID), strings.TrimSpace(n.Text)
@@ -441,20 +505,48 @@ func (s *Server) handlePhoneNotes(w http.ResponseWriter, r *http.Request) {
 		// Told apart by the phone as well as by the name it gave.
 		name := who.Device.ID + "/" + id
 
-		if !s.phoneNotes.once(name) {
+		if s.phoneNotes.has(name) {
 			kept = append(kept, id)
 
 			continue
 		}
 
-		if _, err := s.brain.DB.AddTodo("", text, nil); err != nil {
-			s.phoneNotes.forget(name)
+		fresh = append(fresh, note{id, name, text})
+	}
+
+	now := time.Now()
+
+	// More than an hour's worth: none of the new ones is taken, the phone
+	// keeps them and asks later. The ones it already has are answered for.
+	if len(fresh) > 0 && !s.phoneNotes.room(who.Device.ID, len(fresh), now) {
+		if len(kept) == 0 {
+			failWith(w, http.StatusTooManyRequests, "that is more notes than it takes from a phone in an hour", "many")
+
+			return
+		}
+
+		fresh = nil
+	}
+
+	// One phone hands its notes over once at a time.
+	s.phoneNotesTurn.Lock()
+	defer s.phoneNotesTurn.Unlock()
+
+	for _, n := range fresh {
+		if s.phoneNotes.has(n.name) {
+			kept = append(kept, n.id)
+
+			continue
+		}
+
+		if _, err := s.brain.DB.AddTodo("", n.text, nil); err != nil {
 			s.log.Warn("a note from a phone was not kept", "error", err)
 
 			continue
 		}
 
-		kept = append(kept, id)
+		s.phoneNotes.kept(who.Device.ID, n.name, now)
+		kept = append(kept, n.id)
 	}
 
 	if len(kept) > 0 {

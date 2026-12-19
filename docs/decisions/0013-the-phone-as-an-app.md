@@ -44,7 +44,11 @@ person has until then.
 - The authority's certificate carries critical name constraints
   (RFC 5280, 4.2.1.10): it may vouch only for private address ranges
   (10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, fc00::/7, fe80::/10,
-  loopback) and for `localhost`, `.local` and the computer's bare name.
+  loopback) and for `localhost` and names ending in `.local`. Not for the
+  computer's bare name: a permitted name permits everything under it, and
+  a computer called `dev` would make an authority for every `.dev` site.
+  It carries the server usage only, and its limits for mail and page
+  addresses name this computer alone.
   A phone that trusts it does not trust it for any site on the internet:
   the worst a stolen key can do is pretend to be a device in a home
   network, which a click-through certificate allowed already.
@@ -60,13 +64,21 @@ person has until then.
   the page and the guide: notices arrive while the phone keeps the app
   alive, which is minutes, not hours.
 - A notice says that an answer is ready or what waits for a yes (the
-  approval's own summary); it never carries an answer's text.
+  approval's own summary); it never carries an answer's text. The guide
+  says that the summary can show on a lock screen.
+- The phone's page does not show the authority's fingerprint: it came over
+  a connection the phone does not trust yet. The person compares what the
+  phone's own settings show for the installed certificate with what the
+  computer's window shows.
 - Speech: the phone records, the computer's recogniser writes it down
-  (`POST /api/phone/heard`, a minute at most, one at a time), the text goes
+  (`POST /api/phone/heard`, one at a time, a minute at most and only in
+  the form the page writes, 16 kHz, one channel, 16 bits), the text goes
   into the box and is not sent by itself. The recording is deleted.
 - A photo or a document goes into `from-phone` in the brain
-  (`POST /api/phone/file`, 25 MB, by what the file is and not by its name,
-  never over a file that is there).
+  (`POST /api/phone/file`, 25 MB a file and 2 GB in the folder, never over
+  a file that is there). A picture must be the picture its name says; a
+  document is taken by its extension and read later by the same readers
+  as any document.
 - Outside the home: the WireGuard tunnel that exists. It is free, it has
   no party in between, and the constraint above covers its addresses.
 

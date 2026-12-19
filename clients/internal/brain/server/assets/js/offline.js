@@ -84,15 +84,27 @@
         }
     }
 
-    document.getElementById('again').addEventListener('click', () => window.location.replace('/'));
+    const note = document.getElementById('note');
 
-    // Back in reach: the app opens by itself.
-    window.addEventListener('online', () => window.location.replace('/'));
+    // What is typed and not kept yet. Leaving this page throws it away.
+    const typing = () => pro && note.value.trim() !== '';
+
+    document.getElementById('again').addEventListener('click', () => {
+        // A note being written is kept first: the button must not cost it.
+        if (typing() && !keep()) return;
+
+        window.location.replace('/');
+    });
+
+    // A network is there again, which is not yet the computer: the app
+    // opens by itself, unless a note is being written.
+    window.addEventListener('online', () => {
+        if (!typing()) window.location.replace('/');
+    });
 
     if (!pro) return;
 
     const count = document.getElementById('notes-count');
-    const note = document.getElementById('note');
 
     function tell(list) {
         count.textContent = list.length === 0 ? '' : (list.length === 1 ? said('one', 1) : said('many', list.length));
@@ -101,12 +113,13 @@
     document.getElementById('notes').hidden = false;
     tell(read(window.localStorage));
 
-    document.getElementById('keep').addEventListener('click', () => {
+    // Keeps what is in the box; false when it could not.
+    function keep() {
         const list = read(window.localStorage);
 
-        if (!note.value.trim()) { note.focus(); return; }
+        if (!note.value.trim()) { note.focus(); return false; }
 
-        if (list.length >= MOST) { count.textContent = said('full', MOST); return; }
+        if (list.length >= MOST) { count.textContent = said('full', MOST); return false; }
 
         const next = add(list, note.value, new Date().toISOString(), `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
@@ -115,10 +128,14 @@
         } catch {
             count.textContent = said('failed', 0);
 
-            return;
+            return false;
         }
 
         note.value = '';
         tell(next);
-    });
+
+        return true;
+    }
+
+    document.getElementById('keep').addEventListener('click', keep);
 })();

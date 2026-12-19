@@ -49,7 +49,8 @@ import (
 // Server serves the interface and the API.
 type Server struct {
 	// phoneNotes: the notes from phones already put on the list (companion.go).
-	phoneNotes phoneNotesSeen
+	phoneNotes     phoneNotesSeen
+	phoneNotesTurn sync.Mutex
 
 	// pulls are the model downloads started here: under way, or failed
 	// (settingsscreen.go).

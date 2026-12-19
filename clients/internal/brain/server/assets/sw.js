@@ -15,11 +15,18 @@
  * are shown by the page (companion.js), while it is open or behind
  * another app: nothing is pushed through anybody's server.
  */
-const KEPT = 'pn-assistant-shell-1';
+// The name ends in the first letters of the hash of the kept files (a
+// test says what to write here when one of them changes): a phone takes a
+// new worker only when this file changes, and with the new name it keeps
+// the new files and lets go of the old.
+const KEPT = 'pn-assistant-shell-cc3124a4';
 const SHELL = ['/offline.html', '/js/offline.js', '/favicon.svg', '/icons/app-192.png'];
 
 self.addEventListener('install', (event) => {
-    event.waitUntil(caches.open(KEPT).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+    // From the computer itself, not from what the browser kept of an older version.
+    const fresh = SHELL.map((path) => new Request(path, { cache: 'reload' }));
+
+    event.waitUntil(caches.open(KEPT).then((cache) => cache.addAll(fresh)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {

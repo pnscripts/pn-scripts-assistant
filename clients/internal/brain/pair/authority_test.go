@@ -6,6 +6,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -98,10 +100,20 @@ func TestTheAuthorityVouchesOnlyForAHomeNetwork(t *testing.T) {
 		}
 	}
 
-	for _, name := range authority.PermittedDNSDomains {
-		if name != "localhost" && name != "local" && containsDot(name) {
-			t.Errorf("it may vouch for the name %q", name)
-		}
+	// A permitted name permits everything under it, and a computer may be
+	// called "dev" or "app", which are also ends of names on the internet:
+	// so no name of the computer's own is among them, only these two.
+	if got := strings.Join(authority.PermittedDNSDomains, ","); got != "localhost,local" {
+		t.Errorf("it may vouch for the names %q, want only localhost and .local", got)
+	}
+
+	// It vouches for servers only: not for mail, not for programs.
+	if len(authority.ExtKeyUsage) != 1 || authority.ExtKeyUsage[0] != x509.ExtKeyUsageServerAuth {
+		t.Errorf("it may vouch for more than a server: %v", authority.ExtKeyUsage)
+	}
+
+	if len(authority.PermittedEmailAddresses) == 0 || len(authority.PermittedURIDomains) == 0 {
+		t.Error("it is not limited for mail addresses and for addresses of pages")
 	}
 
 	// And the proof by the reader itself: a certificate for a site on the
@@ -114,7 +126,8 @@ func TestTheAuthorityVouchesOnlyForAHomeNetwork(t *testing.T) {
 	pool := x509.NewCertPool()
 	pool.AddCert(authority)
 
-	for _, names := range [][]string{{"bank.example.com"}, {"8.8.8.8"}, {"192.168.1.4", "bank.example.com"}} {
+	for _, names := range [][]string{{"bank.example.com"}, {"8.8.8.8"}, {"192.168.1.4", "bank.example.com"},
+		{"web.dev"}, {"dev"}, {"mypc"}, {"shop.app"}} {
 		scratch := t.TempDir()
 
 		forged, err := makeUnder(scratch, names, authority, key)
@@ -135,16 +148,6 @@ func TestTheAuthorityVouchesOnlyForAHomeNetwork(t *testing.T) {
 			t.Errorf("the authority's key is readable by others: %v %v", info, err)
 		}
 	}
-}
-
-func containsDot(s string) bool {
-	for _, c := range s {
-		if c == '.' {
-			return true
-		}
-	}
-
-	return false
 }
 
 // With an authority, the certificate is vouched for by it and a reader
@@ -226,7 +229,7 @@ func TestWhatIsAtHome(t *testing.T) {
 		"192.168.1.4": true, "10.0.2.2": true, "172.16.9.1": true, "172.32.0.1": false,
 		"100.101.102.103": true, "169.254.3.3": true, "127.0.0.1": true, "::1": true,
 		"fe80::1": true, "fd12:3456::1": true, "2a01:5a8::1": false, "8.8.8.8": false,
-		"mypc": true, "mypc.local": true, "MyPC.Local.": true, "localhost": true,
+		"mypc": false, "dev": false, "mypc.local": true, "MyPC.Local.": true, "localhost": true, "local": false,
 		"example.com": false, "local.example.com": false, "": false,
 	} {
 		if got := AtHome(name); got != want {
@@ -269,5 +272,142 @@ func TestAKeeperHandsOutTheCertificateAsItIsNow(t *testing.T) {
 
 	if _, err := after.Leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "127.0.0.1"}); err != nil {
 		t.Errorf("what it greets with is not vouched for: %v", err)
+	}
+}
+
+/*
+ * A certificate made under the authority is believed whatever the
+ * computer is called, and after it is called something else: every name in
+ * it is one the authority may vouch for, or a reader refuses the whole
+ * certificate, for every address.
+ */
+func TestTheCertificateNamesOnlyWhatTheAuthorityVouchesFor(t *testing.T) {
+	root := t.TempDir()
+
+	if _, err := MakeAuthority(root); err != nil {
+		t.Fatal(err)
+	}
+
+	authority := parsedAuthority(t, root)
+	pool := x509.NewCertPool()
+	pool.AddCert(authority)
+
+	for _, called := range []string{"mypc", "dev", "renamed-since", "Office.Example.COM"} {
+		names := atHomeOnly([]string{"127.0.0.1", "localhost", called, called + ".local", "192.168.1.4", "8.8.8.8"})
+
+		for _, name := range names {
+			if !AtHome(name) {
+				t.Errorf("a computer called %q would name %q", called, name)
+			}
+		}
+
+		_, key, err := loadAuthority(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		made, err := makeUnder(t.TempDir(), names, authority, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := made.Leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "192.168.1.4"}); err != nil {
+			t.Errorf("a computer called %q is not believed at its own address: %v", called, err)
+		}
+
+		for _, name := range made.Leaf.DNSNames {
+			if name == strings.ToLower(called) {
+				t.Errorf("the bare name %q is in the certificate", name)
+			}
+		}
+	}
+}
+
+// Asked for from several sides at once (the listener, the pairing door,
+// the window), the authority and the certificate are made once and fit
+// each other: no key of one with the certificate of another.
+func TestMadeFromSeveralSidesAtOnceItIsOneAuthorityAndOneCertificate(t *testing.T) {
+	root := t.TempDir()
+
+	var wg sync.WaitGroup
+
+	prints := make([]string, 12)
+	failed := make([]error, 24)
+
+	for i := 0; i < 12; i++ {
+		wg.Add(2)
+
+		go func() {
+			defer wg.Done()
+
+			authority, err := MakeAuthority(root)
+			failed[i] = err
+
+			if err == nil {
+				prints[i] = string(authority.Raw)
+			}
+		}()
+
+		go func() {
+			defer wg.Done()
+
+			_, failed[12+i] = Certificate(root)
+		}()
+	}
+
+	wg.Wait()
+
+	for i, err := range failed {
+		if err != nil {
+			t.Fatalf("maker %d: %v", i, err)
+		}
+	}
+
+	for i := range prints {
+		if prints[i] != prints[0] {
+			t.Fatal("two authorities were made")
+		}
+	}
+
+	last, err := Certificate(root)
+	if err != nil {
+		t.Fatalf("the files left do not fit each other: %v", err)
+	}
+
+	pool := x509.NewCertPool()
+	pool.AddCert(parsedAuthority(t, root))
+
+	if _, err := last.Leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "localhost"}); err != nil {
+		t.Errorf("the certificate left is not vouched for by the authority left: %v", err)
+	}
+}
+
+// A keeper that could not make a certificate (the brain is away) does not
+// try again at every greeting, a stranger's included: it waits a while.
+func TestAKeeperThatFailedWaitsBeforeTryingAgain(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "away")
+	k := Keep(root)
+
+	if _, err := k.Now(); err == nil {
+		t.Fatal("a certificate was made in a folder that is not there")
+	}
+
+	// The folder is back at once; the keeper is still waiting.
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := k.Now(); err == nil {
+		t.Error("it tried again at the very next greeting")
+	}
+
+	if entries, _ := os.ReadDir(root); len(entries) != 0 {
+		t.Errorf("it wrote %d files while it was to wait", len(entries))
+	}
+
+	k.failed = time.Now().Add(-2 * triedAgainAfter)
+
+	if _, err := k.Now(); err != nil {
+		t.Errorf("after the wait: %v", err)
 	}
 }

@@ -55,6 +55,9 @@ const HowLongACertificateLasts = 10 * 365 * 24 * time.Hour
  * alarming warning than the one they were told to expect.
  */
 func Certificate(root string) (*tls.Certificate, error) {
+	making.Lock()
+	defer making.Unlock()
+
 	names := whatThisMachineIsCalled()
 
 	// With an authority of its own (authority.go), the certificate is one
