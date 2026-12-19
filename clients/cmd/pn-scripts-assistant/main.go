@@ -2853,7 +2853,11 @@ func listenAs(cfg config.Config, root string, logger *slog.Logger) ([]net.Listen
 		return nil, fmt.Errorf("address %q is not host:port: %w", cfg.Addr, err)
 	}
 
-	certificate, err := pair.Certificate(root)
+	// Asked for at every greeting, so a certificate made again while the
+	// program runs is the one shown (pair.Keeper).
+	keeper := pair.Keep(root)
+
+	certificate, err := keeper.Now()
 	if err != nil {
 		here.Close()
 
@@ -2870,7 +2874,7 @@ func listenAs(cfg config.Config, root string, logger *slog.Logger) ([]net.Listen
 	 */
 	network := net.JoinHostPort("", pair.NetworkPort(port))
 
-	out, err := server.ListenFor(network, true, certificate)
+	out, err := server.ListenWith(network, true, keeper.Now)
 	if err != nil {
 		logger.Warn("could not answer on the network; this computer still can",
 			"where", network, "error", err)

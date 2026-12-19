@@ -1,8 +1,10 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/books"
@@ -158,4 +160,41 @@ func (s *Server) handleBooksSummary(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ok(w, sum)
+}
+
+// packFolder is where a pack for the accountant is kept: the person's
+// documents folder. A variable, so a test keeps its files to itself.
+var packFolder = brain.DocumentsFolder
+
+/*
+ * handleBooksPack (Pro) keeps a period as a workbook for the accountant
+ * and says where it is. Whether Pro is active is the brain's to decide.
+ */
+func (s *Server) handleBooksPack(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Period string `json:"period"`
+		Lang   string `json:"lang"`
+	}
+
+	if !decodeUpTo(w, r, &body, 1<<10) {
+		return
+	}
+
+	path, err := s.brain.PackForAccountant(body.Period, body.Lang, packFolder())
+
+	switch {
+	case errors.Is(err, brain.ErrNeedsPro):
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error(), "why": "pro"})
+	case errors.Is(err, brain.ErrNothingInPeriod):
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]string{"error": err.Error(), "why": "empty"})
+	case err != nil:
+		fail(w, http.StatusBadRequest, err.Error())
+	default:
+		s.log.Info("a pack for the accountant was kept", "period", body.Period)
+		ok(w, map[string]string{"path": path, "name": filepath.Base(path)})
+	}
 }

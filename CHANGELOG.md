@@ -9,6 +9,40 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## 1.7.0 (2026-12-19)
+
+- **The phone as an app.** A connected phone can now keep the assistant on
+  its home screen, tell you when an answer is ready or something waits for
+  your yes, take what you say through its own microphone (turned into text
+  by your computer, up to a minute at a time), and send a photo or a
+  document from its camera and files into the conversation. Still nothing
+  leaves your home network: there is no account, no relay and no
+  notification service of Google or Apple, so notices come while the app is
+  open or was left a short while ago.
+- **A certificate for your home only.** A phone installs an app only from
+  an address it trusts, so the computer can now vouch for itself, when you
+  ask it to in Settings, Phone: it makes a certificate that is able to
+  vouch only for addresses of a home network, never for a site on the
+  internet, and the phone installs it once in three steps shown on the
+  phone. Without it everything works as before, in the browser.
+- **Pro: a workbook for the accountant.** Under a period's VAT on the
+  Invoices screen, one button keeps the period as a new .xlsx file in your
+  documents folder: the VAT by rate with the result, the sales and the
+  purchases. The same numbers as on the screen; a working list, not a VAT
+  return. The summary itself stays free.
+- **Pro: notes away from home.** When the phone cannot reach the computer,
+  the app has a place for a note. It waits on the phone and goes to your
+  list the next time the phone reaches the computer.
+- **A brain on a stick that was pulled out and put back is followed.** A
+  brain moved off such a stick to the home folder is found and opened, and
+  a network folder that stopped answering no longer delays the others.
+- A new guide, "The phone as an app", in English and Bulgarian.
+
+Known limits: installing as an app and notices were checked in Chrome with
+a phone's screen size on Linux, not yet on a real Android phone or an
+iPhone (the guide has the iPhone steps as Apple documents them). Approval
+from the lock screen is not there yet.
+
 ## 1.6.0 (2026-12-19)
 
 - **A first run in three steps, not nine.** Setup now asks one thing, what

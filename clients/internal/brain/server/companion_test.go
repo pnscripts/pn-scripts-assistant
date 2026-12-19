@@ -1,0 +1,658 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"pn-scripts-assistant/internal/brain/brain"
+	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/pair"
+	"pn-scripts-assistant/internal/brain/pro"
+	"pn-scripts-assistant/internal/brain/speech"
+)
+
+// aPairedPhone pairs a phone that may talk and watch, and returns what
+// sets its token on a request.
+func aPairedPhone(t *testing.T, s *Server, can string) func(*http.Request) {
+	t.Helper()
+
+	code, _, err := s.paired.Offer(can)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, token, err := s.paired.Accept(code, "phone", "192.168.1.9")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return func(r *http.Request) { r.AddCookie(&http.Cookie{Name: TokenCookie, Value: token}) }
+}
+
+func saidBy(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+
+	var out map[string]any
+
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("status %d, not JSON: %s", w.Code, w.Body.String())
+	}
+
+	return out
+}
+
+// The window's key on a request from this computer.
+func theWindow(r *http.Request) { r.Header.Set(DeskHeader, testDeskKey) }
+
+/*
+ * The certificate a phone is asked to trust exists only after the person
+ * said so in the window, and what a phone is handed is the certificate,
+ * never its key.
+ */
+func TestOnlyTheWindowMakesThisComputerAnAuthority(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	phone := aPairedPhone(t, s, pair.Full)
+
+	if w := tell(s, "GET", AuthorityPath, aPhone, "", nil); w.Code != http.StatusNotFound {
+		t.Fatalf("before anybody asked there is a certificate to trust: %d", w.Code)
+	}
+
+	// Not a device, even one with every right.
+	if w := tell(s, "POST", "/api/pair/app", aPhone, "", phone); w.Code != http.StatusForbidden {
+		t.Errorf("a phone made the computer an authority: %d %s", w.Code, w.Body)
+	}
+
+	// Not a program on this computer without the window's key.
+	w := tell(s, "POST", "/api/pair/app", "127.0.0.1:5555", "", nil)
+	if w.Code != http.StatusForbidden || saidBy(t, w)["desk"] != "not the window" {
+		t.Errorf("a program here made the computer an authority: %d %s", w.Code, w.Body)
+	}
+
+	if pair.HasAuthority(s.brain.Root) {
+		t.Fatal("a refused request made the authority all the same")
+	}
+
+	w = tell(s, "POST", "/api/pair/app", "127.0.0.1:5555", "", theWindow)
+	if w.Code != http.StatusOK {
+		t.Fatalf("the window could not: %d %s", w.Code, w.Body)
+	}
+
+	made := saidBy(t, w)
+	if made["ready"] != true || made["fingerprint"] == "" || made["certificate"] != AuthorityPath {
+		t.Errorf("the window was told %v", made)
+	}
+
+	// A phone that is not paired yet fetches it too: it is how it comes
+	// to trust the page it pairs on.
+	w = tell(s, "GET", AuthorityPath, "192.168.1.77:4000", "", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("a phone is not handed the certificate: %d", w.Code)
+	}
+
+	if kind := w.Header().Get("Content-Type"); kind != "application/x-x509-ca-cert" {
+		t.Errorf("handed over as %q, which a phone's installer does not open", kind)
+	}
+
+	if strings.Contains(w.Body.String(), "PRIVATE KEY") {
+		t.Fatal("the authority's key was handed over")
+	}
+
+	block, _ := pem.Decode(w.Body.Bytes())
+	if block == nil {
+		t.Fatal("not a certificate")
+	}
+
+	authority, err := x509.ParseCertificate(block.Bytes)
+	if err != nil || !authority.IsCA || len(authority.PermittedIPRanges) == 0 {
+		t.Errorf("not the authority with its limits: %v", err)
+	}
+
+	// Asked again, the same one: the phone that trusts it stays trusted.
+	again := saidBy(t, tell(s, "POST", "/api/pair/app", "127.0.0.1:5555", "", theWindow))
+	if again["fingerprint"] != made["fingerprint"] {
+		t.Error("asking twice made a second authority")
+	}
+
+	// And the page of the phone reads that it is there.
+	hello := saidBy(t, tell(s, "GET", "/api/phone", aPhone, "", phone))
+	if app, _ := hello["app"].(map[string]any); app["ready"] != true || app["fingerprint"] != made["fingerprint"] {
+		t.Errorf("the phone's page was told %v", hello["app"])
+	}
+}
+
+// What the page of a phone reads first says who it is, and the window's
+// own page is told it is no device.
+func TestAPageIsToldWhetherItIsAPhone(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	phone := aPairedPhone(t, s, pair.Limited)
+
+	hello := saidBy(t, tell(s, "GET", "/api/phone", aPhone, "", phone))
+
+	device, _ := hello["device"].(map[string]any)
+	if hello["here"] != false || device["name"] != "phone" || device["can"] != pair.Limited {
+		t.Errorf("a phone was told %v", hello)
+	}
+
+	if pro, _ := hello["pro"].(map[string]any); pro["phone"] != false {
+		t.Errorf("without Pro the phone was told %v", hello["pro"])
+	}
+
+	here := saidBy(t, tell(s, "GET", "/api/phone", "127.0.0.1:5555", "", nil))
+	if here["here"] != true || here["device"] != nil {
+		t.Errorf("the window was told %v", here)
+	}
+
+	// A stranger reads nothing.
+	if w := tell(s, "GET", "/api/phone", "192.168.1.77:4000", "", nil); w.Code != http.StatusUnauthorized {
+		t.Errorf("a device that is not paired was answered: %d", w.Code)
+	}
+}
+
+// aRecording is a WAV file with half a second of something in it.
+func aRecording() []byte {
+	var b bytes.Buffer
+
+	samples := make([]byte, 16000)
+	for i := range samples {
+		samples[i] = byte(i * 7)
+	}
+
+	b.WriteString("RIFF")
+	b.Write([]byte{0, 0, 0, 0})
+	b.WriteString("WAVEfmt ")
+	b.Write([]byte{16, 0, 0, 0, 1, 0, 1, 0, 0x80, 0x3E, 0, 0, 0, 0x7D, 0, 0, 2, 0, 16, 0})
+	b.WriteString("data")
+	b.Write([]byte{0x80, 0x3E, 0, 0})
+	b.Write(samples)
+
+	return b.Bytes()
+}
+
+// withARecogniser stands in for the recogniser: what it would say, and
+// whether there is one.
+func withARecogniser(t *testing.T, there bool, says string, fails error) (asked *int, files *[]string) {
+	t.Helper()
+
+	have, turn, level := haveRecogniser, transcribe, measure
+	n, seen := 0, []string{}
+
+	haveRecogniser = func() (bool, string) { return there, "no model for speech has been fetched" }
+	transcribe = func(_ context.Context, wav string) (string, error) {
+		n++
+		seen = append(seen, wav)
+
+		if _, err := os.Stat(wav); err != nil {
+			t.Errorf("the recording was not there to read: %v", err)
+		}
+
+		return says, fails
+	}
+	measure = func(string) (speech.Level, error) { return speech.Level{}, nil }
+
+	t.Cleanup(func() { haveRecogniser, transcribe, measure = have, turn, level })
+
+	return &n, &seen
+}
+
+func hear(s *Server, phone func(*http.Request), body []byte) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("POST", "/api/phone/heard", bytes.NewReader(body))
+	r.RemoteAddr = aPhone
+	r.Host = "192.168.1.4:8897"
+	r.Header.Set("Content-Type", "audio/wav")
+	r.Header.Set("Origin", "https://192.168.1.4:8897")
+	phone(r)
+
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+
+	return w
+}
+
+/*
+ * What is said into a phone comes back as text and starts nothing: no
+ * message is written, no turn begins. The recording is gone afterwards.
+ */
+func TestWhatIsSaidIntoAPhoneComesBackAsText(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	phone := aPairedPhone(t, s, pair.Limited)
+	asked, files := withARecogniser(t, true, "  What do I have today?\n", nil)
+
+	w := hear(s, phone, aRecording())
+	if w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+
+	if got := saidBy(t, w); got["text"] != "What do I have today?" || got["silent"] != false {
+		t.Errorf("came back as %v", got)
+	}
+
+	if *asked != 1 {
+		t.Fatalf("the recogniser was asked %d times", *asked)
+	}
+
+	if _, err := os.Stat((*files)[0]); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the recording was left on the disk: %v", err)
+	}
+
+	if strings.HasPrefix((*files)[0], s.brain.Root) {
+		t.Error("the recording was written into the brain")
+	}
+
+	if c, _ := s.brain.DB.LatestConversation(); c != nil {
+		t.Error("speaking into the phone started a conversation by itself")
+	}
+}
+
+func TestWhatIsNotARecordingIsNotGivenToTheRecogniser(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	phone := aPairedPhone(t, s, pair.Limited)
+	asked, _ := withARecogniser(t, true, "words", nil)
+
+	for name, body := range map[string][]byte{
+		"a page":     []byte("<html><body>hello</body></html>"),
+		"nothing":    {},
+		"a header":   aRecording()[:44],
+		"other RIFF": append([]byte("RIFF\x00\x00\x00\x00AVI "), make([]byte, 100)...),
+	} {
+		w := hear(s, phone, body)
+		if w.Code != http.StatusBadRequest || saidBy(t, w)["why"] != "recording" {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+
+	// Longer than it takes at once.
+	long := append(aRecording(), make([]byte, mostSpokenBytes)...)
+	if w := hear(s, phone, long); w.Code != http.StatusRequestEntityTooLarge || saidBy(t, w)["why"] != "long" {
+		t.Errorf("a recording over the limit: %d %s", w.Code, w.Body)
+	}
+
+	if *asked != 0 {
+		t.Errorf("the recogniser was given %d of them", *asked)
+	}
+}
+
+func TestSpeakingIntoAPhoneSaysWhyItCannot(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	phone := aPairedPhone(t, s, pair.Limited)
+
+	// No recogniser on the computer.
+	asked, _ := withARecogniser(t, false, "", nil)
+
+	w := hear(s, phone, aRecording())
+	if w.Code != http.StatusServiceUnavailable || saidBy(t, w)["why"] != "recogniser" || *asked != 0 {
+		t.Errorf("with no recogniser: %d %s", w.Code, w.Body)
+	}
+
+	if hello := saidBy(t, tell(s, "GET", "/api/phone", aPhone, "", phone)); hello["speech"].(map[string]any)["ready"] != false {
+		t.Errorf("the page was told speech is ready: %v", hello["speech"])
+	}
+
+	// The recogniser fails: said as a failure, with none of its words.
+	withARecogniser(t, true, "", errors.New("whisper: /home/alex/models/secret.bin: no such file"))
+
+	w = hear(s, phone, aRecording())
+	if w.Code != http.StatusInternalServerError || saidBy(t, w)["why"] != "failed" || strings.Contains(w.Body.String(), "alex") {
+		t.Errorf("a failing recogniser: %d %s", w.Code, w.Body)
+	}
+
+	// What it says of a room with nobody speaking is nothing said.
+	withARecogniser(t, true, "Thanks for watching!", nil)
+
+	if got := saidBy(t, hear(s, phone, aRecording())); got["text"] != "" || got["silent"] != true {
+		t.Errorf("the room's noise came back as words: %v", got)
+	}
+
+	// Another recording while one is being written down waits its turn.
+	withARecogniser(t, true, "words", nil)
+	oneDictation.Lock()
+
+	w = hear(s, phone, aRecording())
+
+	oneDictation.Unlock()
+
+	if w.Code != http.StatusTooManyRequests || saidBy(t, w)["why"] != "busy" {
+		t.Errorf("two at once: %d %s", w.Code, w.Body)
+	}
+}
+
+func handOver(s *Server, phone func(*http.Request), name string, body []byte) *httptest.ResponseRecorder {
+	var form bytes.Buffer
+
+	writer := multipart.NewWriter(&form)
+	part, _ := writer.CreateFormFile("file", name)
+	part.Write(body)
+	writer.Close()
+
+	r := httptest.NewRequest("POST", "/api/phone/file", &form)
+	r.RemoteAddr = aPhone
+	r.Host = "192.168.1.4:8897"
+	r.Header.Set("Content-Type", writer.FormDataContentType())
+	r.Header.Set("Origin", "https://192.168.1.4:8897")
+	phone(r)
+
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, r)
+
+	return w
+}
+
+var aJPEG = append([]byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00}, bytes.Repeat([]byte{0x11}, 600)...)
+
+// A photo from a phone is kept in the brain and answered with where: that
+// is what the page attaches to a message.
+func TestAPhotoFromAPhoneIsKeptAndNamed(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	phone := aPairedPhone(t, s, pair.Limited)
+
+	w := handOver(s, phone, "Receipt.jpg", aJPEG)
+	if w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+
+	got := saidBy(t, w)
+	want := filepath.Join(s.brain.Root, brain.FromPhoneFolder, "Receipt.jpg")
+
+	if got["path"] != want || got["name"] != "Receipt.jpg" {
+		t.Errorf("answered %v, want %s", got, want)
+	}
+
+	if kept, err := os.ReadFile(want); err != nil || !bytes.Equal(kept, aJPEG) {
+		t.Errorf("not kept as handed over: %v", err)
+	}
+
+	// A page that calls itself a photo, and a program.
+	for name, body := range map[string][]byte{
+		"photo.jpg":   []byte("<html><script>fetch('/api/settings')</script></html>"),
+		"program.exe": []byte("MZ\x90\x00"),
+		"../up.sh":    []byte("#!/bin/sh"),
+	} {
+		w := handOver(s, phone, name, body)
+		if w.Code != http.StatusUnsupportedMediaType || saidBy(t, w)["why"] != "kind" {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+
+	entries, _ := os.ReadDir(filepath.Join(s.brain.Root, brain.FromPhoneFolder))
+	if len(entries) != 1 {
+		t.Errorf("%d files are kept, want the one photo", len(entries))
+	}
+
+	// From a page of another site, with the phone's cookie: refused before
+	// anything is read.
+	r := httptest.NewRequest("POST", "/api/phone/file", strings.NewReader("x"))
+	r.RemoteAddr = aPhone
+	r.Host = "192.168.1.4:8897"
+	r.Header.Set("Origin", "https://evil.example")
+	phone(r)
+
+	out := httptest.NewRecorder()
+	s.Handler().ServeHTTP(out, r)
+
+	if out.Code != http.StatusForbidden {
+		t.Errorf("a page of another site handed a file over: %d", out.Code)
+	}
+
+	// A stranger hands nothing over.
+	if w := handOver(s, func(*http.Request) {}, "Receipt.jpg", aJPEG); w.Code != http.StatusUnauthorized {
+		t.Errorf("a device that is not paired handed a file over: %d", w.Code)
+	}
+}
+
+// What a phone asks while nobody looks at it: what waits, and the number
+// of the newest answer. Never the words of an answer.
+func TestThePhoneIsToldWhatWaitsAndNotWhatWasSaid(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	phone := aPairedPhone(t, s, pair.Limited)
+
+	news := saidBy(t, tell(s, "GET", "/api/phone/news", aPhone, "", phone))
+	if list, _ := news["waiting"].([]any); list == nil || len(list) != 0 || news["answer"] != float64(0) {
+		t.Fatalf("on an empty brain: %v", news)
+	}
+
+	id, err := s.brain.DB.NewConversation("A private matter")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.brain.DB.AddMessage(id, "user", "", "", "what is my bank balance"); err != nil {
+		t.Fatal(err)
+	}
+
+	answer, err := s.brain.DB.AddMessage(id, "assistant", "", "", "It is 1234.56, the secret is tulip.")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	w := tell(s, "GET", "/api/phone/news", aPhone, "", phone)
+
+	if news := saidBy(t, w); news["answer"] != float64(answer) {
+		t.Errorf("the newest answer is %v, want %d", news["answer"], answer)
+	}
+
+	if strings.Contains(w.Body.String(), "tulip") || strings.Contains(w.Body.String(), "bank") || strings.Contains(w.Body.String(), "private") {
+		t.Errorf("the words of the conversation are in what a locked phone would show: %s", w.Body)
+	}
+}
+
+// The manifest and the worker are served as what a browser takes them
+// for, and the worker keeps nothing of the brain.
+func TestTheAppFilesAreServedAsABrowserReadsThem(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+
+	for path, kind := range map[string]string{
+		"/manifest.webmanifest":       "application/manifest+json",
+		"/sw.js":                      "javascript",
+		"/offline.html":               "text/html",
+		"/js/offline.js":              "javascript",
+		"/js/companion-tick.js":       "javascript",
+		"/icons/app-192.png":          "image/png",
+		"/icons/app-512.png":          "image/png",
+		"/icons/app-maskable-512.png": "image/png",
+	} {
+		// A phone that is not paired yet loads them too: the page that
+		// takes the code is the same page.
+		w := tell(s, "GET", path, "192.168.1.77:4000", "", nil)
+		if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), kind) {
+			t.Errorf("%s: %d as %q", path, w.Code, w.Header().Get("Content-Type"))
+		}
+	}
+
+	var manifest struct {
+		Name    string `json:"name"`
+		Start   string `json:"start_url"`
+		Scope   string `json:"scope"`
+		Display string `json:"display"`
+		Icons   []struct{ Src, Sizes, Purpose string }
+	}
+
+	raw, _ := assets.ReadFile("assets/manifest.webmanifest")
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+
+	if manifest.Name != "PN Scripts Assistant" || manifest.Start != "/" || manifest.Scope != "/" || manifest.Display != "standalone" {
+		t.Errorf("the manifest says %+v", manifest)
+	}
+
+	sizes := map[string]bool{}
+
+	for _, icon := range manifest.Icons {
+		sizes[icon.Sizes+" "+icon.Purpose] = true
+
+		if a := assetAt(strings.TrimPrefix(icon.Src, "/")); a == nil {
+			t.Errorf("the manifest names %s, which is not there", icon.Src)
+		}
+	}
+
+	// What a browser asks of an app it installs.
+	for _, want := range []string{"192x192 any", "512x512 any", "512x512 maskable"} {
+		if !sizes[want] {
+			t.Errorf("no icon %s", want)
+		}
+	}
+
+	worker, _ := assets.ReadFile("assets/sw.js")
+
+	// It answers only a page being opened and the files it kept for the
+	// out-of-reach page, and keeps no answer of the program: the brain is
+	// sealed on the computer, a phone's cache is not.
+	if !strings.Contains(string(worker), "request.mode !== 'navigate'") || !strings.Contains(string(worker), "SHELL.includes(url.pathname)") {
+		t.Error("the worker answers more than a page being opened and its own kept files")
+	}
+
+	for _, kept := range []string{"/api/", "cache.put", "'/'"} {
+		if strings.Contains(strings.SplitN(string(worker), "self.addEventListener('notificationclick'", 2)[0], kept) {
+			t.Errorf("the worker keeps or names %q", kept)
+		}
+	}
+
+	// Every file it keeps at install is there, or installing it fails.
+	shell := strings.SplitN(strings.SplitN(string(worker), "const SHELL = [", 2)[1], "]", 2)[0]
+	for _, name := range strings.Split(shell, ",") {
+		name = strings.Trim(strings.TrimSpace(name), "'")
+
+		if assetAt(strings.TrimPrefix(name, "/")) == nil {
+			t.Errorf("the worker keeps %s, which is not there", name)
+		}
+	}
+}
+
+// withPro makes Pro active on a test's server, through a stand-in for Freemius.
+func withPro(t *testing.T, s *Server) {
+	t.Helper()
+
+	standIn := &proStandIn{}
+	api := httptest.NewServer(standIn)
+	t.Cleanup(api.Close)
+
+	k := &pro.Keeper{
+		Path:    filepath.Join(t.TempDir(), pro.FileName),
+		Client:  &pro.Client{Base: api.URL, HTTP: &http.Client{Timeout: 5 * time.Second}},
+		Machine: "0123456789abcdef0123456789abcdef",
+	}
+
+	if st, err := k.Activate(context.Background(), proTestKey); err != nil || !st.Pro {
+		t.Fatalf("Pro was not activated: %v %+v", err, st)
+	}
+
+	s.brain.Pro = k
+}
+
+/*
+ * Notes written on a phone away from home (Pro) reach the list once: not
+ * before Pro, not from the computer itself, not twice when the phone asks
+ * again, and nothing empty or endless.
+ */
+func TestNotesFromAPhoneReachTheListOnceAndOnlyWithPro(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	phone := aPairedPhone(t, s, pair.Limited)
+
+	notes := `{"notes":[{"id":"a1","text":"  Call the plumber  "},{"id":"a2","text":"Buy milk"},{"id":"a3","text":"   "},{"id":"","text":"no name"}]}`
+
+	open := func() []string {
+		list, err := s.brain.DB.Todos("", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var texts []string
+		for _, item := range list {
+			texts = append(texts, item.Text)
+		}
+
+		sort.Strings(texts)
+
+		return texts
+	}
+
+	// Before Pro: refused in a word the page knows, and nothing on the list.
+	w := tell(s, "POST", "/api/phone/notes", aPhone, notes, phone)
+	if out := saidBy(t, w); w.Code != http.StatusBadRequest || out["why"] != "pro" {
+		t.Fatalf("notes without Pro: %d %v", w.Code, out)
+	}
+
+	if got := open(); len(got) != 0 {
+		t.Fatalf("refused notes are on the list: %v", got)
+	}
+
+	if out := saidBy(t, tell(s, "GET", "/api/phone", aPhone, "", phone)); out["pro"].(map[string]any)["phone"] != false {
+		t.Errorf("the phone is told Pro is on before it is: %v", out)
+	}
+
+	withPro(t, s)
+
+	if out := saidBy(t, tell(s, "GET", "/api/phone", aPhone, "", phone)); out["pro"].(map[string]any)["phone"] != true {
+		t.Errorf("the phone is not told Pro is on: %v", out)
+	}
+
+	// The computer's own window has no notes to hand over.
+	if w := tell(s, "POST", "/api/phone/notes", "127.0.0.1:5000", notes, theWindow); w.Code != http.StatusBadRequest {
+		t.Errorf("notes from the computer itself: %d", w.Code)
+	}
+
+	w = tell(s, "POST", "/api/phone/notes", aPhone, notes, phone)
+	out := saidBy(t, w)
+
+	kept, _ := out["kept"].([]any)
+	if w.Code != http.StatusOK || len(kept) != 2 || kept[0] != "a1" || kept[1] != "a2" {
+		t.Fatalf("notes with Pro: %d %v", w.Code, out)
+	}
+
+	if got := open(); len(got) != 2 || got[0] != "Buy milk" || got[1] != "Call the plumber" {
+		t.Fatalf("on the list: %v", got)
+	}
+
+	// The phone did not hear the answer and sends them again, with a new one.
+	again := `{"notes":[{"id":"a1","text":"Call the plumber"},{"id":"a2","text":"Buy milk"},{"id":"b1","text":"` + strings.Repeat("я", 2500) + `"}]}`
+
+	w = tell(s, "POST", "/api/phone/notes", aPhone, again, phone)
+	if kept, _ := saidBy(t, w)["kept"].([]any); w.Code != http.StatusOK || len(kept) != 3 {
+		t.Fatalf("sent again: %d %s", w.Code, w.Body.String())
+	}
+
+	got := open()
+	if len(got) != 3 {
+		t.Fatalf("a note sent twice is on the list twice: %d items", len(got))
+	}
+
+	if long := []rune(got[2]); len(long) != 2000 {
+		t.Errorf("an endless note was kept at %d letters", len(long))
+	}
+
+	// More at once than a phone keeps.
+	var many strings.Builder
+
+	many.WriteString(`{"notes":[`)
+
+	for i := 0; i < 51; i++ {
+		if i > 0 {
+			many.WriteString(",")
+		}
+
+		fmt.Fprintf(&many, `{"id":"m%d","text":"note"}`, i)
+	}
+
+	many.WriteString(`]}`)
+
+	if w := tell(s, "POST", "/api/phone/notes", aPhone, many.String(), phone); w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("51 notes at once: %d", w.Code)
+	}
+
+	if got := open(); len(got) != 3 {
+		t.Errorf("after the refused batch: %d items", len(got))
+	}
+}

@@ -417,7 +417,7 @@ func madeInABrain() []string {
 	return []string{
 		skills.FolderName, MySkillsFolder, team.FolderName, org.FolderName, voiceprint.FolderName,
 		mcp.FolderName, config.KeptFolder, config.FileName, config.BornFile, places.KnowledgeFolder,
-		capability.FolderName, undo.FolderName, JourneyFile, IntroducedFile,
+		capability.FolderName, undo.FolderName, JourneyFile, IntroducedFile, FromPhoneFolder,
 	}
 }
 

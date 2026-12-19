@@ -205,6 +205,11 @@ var fromTheWindowOnly = []string{
 	"/api/pair/offer",
 	"/api/pair/stop",
 
+	// Making this computer an authority for a phone that keeps the page
+	// as an app (companion.go): what a phone is then asked to trust is
+	// decided by the person, in the window.
+	"/api/pair/app",
+
 	/*
 	 * Signing in to an integration elsewhere: starting one opens nothing
 	 * but leaves a sign-in waiting, opening one puts a page on the person's

@@ -256,7 +256,7 @@ func TestChangesThatAreDecisionsStayAtTheDesk(t *testing.T) {
 
 	for _, path := range []string{
 		"/api/mail", "/api/mail/drafts/3", "/api/mail/drafts/3/discard", "/api/tables/save",
-		"/api/forms/fill", "/api/forms/fields", "/api/books/import", "/api/diary/import",
+		"/api/forms/fill", "/api/forms/fields", "/api/books/import", "/api/books/pack", "/api/diary/import",
 		"/api/goals", "/api/goals/2/work", "/api/skills", "/api/skills/reload",
 		"/api/providers/connect", "/api/devices/connect", "/api/tunnel", "/api/copies",
 		"/api/desktop", "/api/organisation/agents/x/state", "/api/upkeep/self", "/api/upkeep/notice",

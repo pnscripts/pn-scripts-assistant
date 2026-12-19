@@ -85,11 +85,22 @@ const (
 	// Templates are the ready automatic tasks for running a small business
 	// (routines.ProTemplates): the free ones stay free.
 	Templates Feature = "templates"
+
+	// Phone is what Pro adds to the phone companion: what is written,
+	// said and photographed away from home is kept on the phone and
+	// reaches the computer when the phone is back (1.7). The companion
+	// itself is free.
+	Phone Feature = "phone"
+
+	// Accountant is the pack for the accountant: a period's invoices and
+	// its VAT written out as files to hand over (1.7). The register and
+	// the VAT summary themselves are free.
+	Accountant Feature = "accountant"
 )
 
 // Features are every feature Pro unlocks today, in the order the page lists
-// them. The phone companion and sync join Pro when they are built (1.7).
-func Features() []Feature { return []Feature{Templates} }
+// them.
+func Features() []Feature { return []Feature{Templates, Accountant, Phone} }
 
 // Plans are the Freemius plans that unlock Pro, with what each unlocks.
 var plans = map[int64][]Feature{

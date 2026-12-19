@@ -8,7 +8,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/hex"
 	"encoding/pem"
 	"fmt"
 	"math/big"
@@ -16,7 +15,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -58,6 +56,18 @@ const HowLongACertificateLasts = 10 * 365 * 24 * time.Hour
  */
 func Certificate(root string) (*tls.Certificate, error) {
 	names := whatThisMachineIsCalled()
+
+	// With an authority of its own (authority.go), the certificate is one
+	// the authority vouches for, and names only what it may vouch for.
+	if authority, key, err := loadAuthority(root); err == nil {
+		names = atHomeOnly(names)
+
+		if existing, err := load(root); err == nil && covers(existing, names) && vouchedFor(existing, authority) {
+			return existing, nil
+		}
+
+		return makeUnder(root, names, authority, key)
+	}
 
 	if existing, err := load(root); err == nil && covers(existing, names) {
 		return existing, nil
@@ -187,20 +197,7 @@ func Fingerprint(certificate *tls.Certificate) string {
 		return ""
 	}
 
-	sum := sha256.Sum256(certificate.Certificate[0])
-	raw := strings.ToUpper(hex.EncodeToString(sum[:]))
-
-	var out strings.Builder
-
-	for i := 0; i < len(raw); i += 2 {
-		if i > 0 {
-			out.WriteString(":")
-		}
-
-		out.WriteString(raw[i : i+2])
-	}
-
-	return out.String()
+	return pairs(sha256.Sum256(certificate.Certificate[0]))
 }
 
 /*

@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ .Name }}</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <!-- What a paired phone keeps the page as an app by (companion.js). -->
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/icons/app-192.png">
+    <meta name="theme-color" content="#0E7C6B">
     <meta name="color-scheme" content="light dark">
     <link rel="stylesheet" href="/css/console.css">
     <!-- Before every other script, so every timer and animation on the page
@@ -748,6 +752,25 @@
                 </div>
             </div>
             <p class="sys-said" id="menu-device-said" role="status" aria-live="polite" hidden></p>
+
+            <!-- The page kept as an app on this phone (companion.js): what
+                 is left to do, the button that installs it, and its
+                 notices. -->
+            <div class="menu-app" id="menu-app" hidden>
+                <h3 class="nav-label" id="menu-app-label" data-i18n="app.label">As an app</h3>
+                <p class="menu-app-state" id="menu-app-state"></p>
+                <ol class="menu-app-steps" id="menu-app-steps" hidden>
+                    <li data-i18n="app.step1">Download the certificate of your computer with the button below.</li>
+                    <li data-i18n="app.step2">In the phone's settings, search for “certificate”, choose to install a CA certificate and pick the downloaded file.</li>
+                    <li data-i18n="app.step3">Close the browser completely and open the assistant again.</li>
+                </ol>
+                <a class="day-btn menu-app-cert" id="menu-app-cert" href="/pair/authority.crt" download="pn-scripts-assistant.crt" hidden data-i18n="app.getCert">Download the certificate</a>
+                <p class="menu-app-print" id="menu-app-print" hidden></p>
+                <button type="button" class="day-btn day-btn-main" id="menu-app-install" hidden data-i18n="app.install">Install</button>
+                <p class="menu-app-state" id="menu-app-notices" hidden></p>
+                <button type="button" class="day-btn" id="menu-app-notify" hidden></button>
+                <p class="sys-said" id="menu-app-said" role="status" aria-live="polite" hidden></p>
+            </div>
         </section>
         <p class="menu-device-note" id="menu-device-note" data-i18n="phone.note" hidden>Here: the theme, the language and the size of the text. At the computer: models, permissions and access away from home.</p>
     </nav>
@@ -1112,6 +1135,16 @@
                             </span>
                             <button type="button" class="day-btn" id="prefs-reach-go" data-i18n="prefs.change">Change</button>
                         </div>
+                        <!-- The phone as an app (companion.js): this computer
+                             vouches for itself to the phone, at home only. -->
+                        <div class="prefs-row" id="prefs-app-row">
+                            <span class="prefs-text">
+                                <span class="prefs-name" data-i18n="app.prefs">The phone as an app</span>
+                                <span class="prefs-sub" id="prefs-app-sub" data-i18n="app.prefsSub">On the home screen, with its microphone, its camera and notices. For this your computer vouches for itself to the phone, for addresses of a home network only. Phones connected so far show their warning once more.</span>
+                                <span class="prefs-sub prefs-app-print" id="prefs-app-print" hidden></span>
+                            </span>
+                            <button type="button" class="day-btn" id="prefs-app-go" data-i18n="app.prefsGo">Set up</button>
+                        </div>
                         <div class="prefs-row">
                             <span class="prefs-text">
                                 <span class="prefs-name" data-i18n="prefs.phoneApprove">Approval from a phone</span>
@@ -1134,8 +1167,7 @@
                         </div>
                         <p class="pro-state" id="pro-state" role="status" aria-live="polite"></p>
                         <p class="prefs-sub pro-key-end" id="pro-key-end" hidden></p>
-                        <p class="prefs-sub" id="pro-what" data-i18n="pro.what">Pro adds ready automatic tasks for running a small business: the weekly invoice summary, overdue invoices with polite reminders, the month end list for the accountant, subscriptions and bills due next month, and a Friday review of the week. Everything that is free stays free.</p>
-                        <p class="prefs-sub" id="pro-next" data-i18n="pro.next">The phone companion and sync join Pro when they are ready, at no extra cost.</p>
+                        <p class="prefs-sub" id="pro-what" data-i18n="pro.what">Pro adds: five ready automatic tasks for running a small business (the weekly invoice summary, overdue invoices with polite reminders, the month end list for the accountant, subscriptions and bills due next month, a Friday review of the week); a period of invoices and VAT kept as a workbook for the accountant; and notes written on the phone away from home, delivered to your list when the phone reaches the computer again. Everything that is free stays free.</p>
                         <div class="pro-buy" id="pro-buy-box" hidden>
                             <span class="prefs-name" data-i18n="pro.buy">Get Pro</span>
                             <div class="prefs-btns" id="pro-buy"></div>
@@ -3897,6 +3929,10 @@
                             <p class="note" id="books-watch-text"></p>
                         </div>
                         <ul class="writing-list research-claims" id="books-findings"></ul>
+                        <div class="books-pack">
+                            <button type="button" class="model-action rt-template-pro" id="books-pack"><span data-i18n="books.pack">Keep as a workbook for the accountant</span><span class="rt-pro-badge">Pro</span></button>
+                            <p class="note" id="books-pack-said" role="status" aria-live="polite"></p>
+                        </div>
                     </div>
                 </div>
 
@@ -4757,6 +4793,15 @@
                     <p class="attach-said" id="attach-said" role="alert" hidden></p>
                 </div>
                 <div class="attached" id="attached" hidden></div>
+                <!--
+                    On a paired phone (companion.js): the same button opens
+                    the phone's camera or its files, and what is chosen is
+                    kept on the computer and attached from there. What it
+                    says of a file or of the microphone is said here.
+                -->
+                <input type="file" id="phone-file" hidden
+                       accept="image/jpeg,image/png,image/webp,image/gif,.pdf,.docx,.odt,.xlsx,.ods,.pptx,.odp,.txt,.md,.csv">
+                <p class="attach-said phone-said" id="phone-said" role="status" aria-live="polite" hidden></p>
                 <textarea id="input" rows="1" placeholder="Say something…" aria-label="Message" data-i18n-placeholder="cc.inputPlaceholder" data-i18n-label="cc.inputLabel"></textarea>
                 <div class="composer-row">
                     <button type="button" class="comp-btn" id="attach" aria-expanded="false" aria-controls="attach-row"
@@ -4780,6 +4825,17 @@
                             <span class="talk-dot" aria-hidden="true"></span>
                             <span id="talk-label" data-i18n="cc.status.idle">Talk</span>
                         </button>
+                    <!-- The phone's own microphone (companion.js): what is
+                         said is turned into text on the computer and put in
+                         the box; the person sends it. -->
+                    <button type="button" class="comp-btn phone-talk" id="phone-talk" hidden aria-pressed="false"
+                            aria-label="Speak" data-i18n-label="app.talk">
+                        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                            <rect x="9" y="3" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                            <path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                        </svg>
+                        <span class="phone-talk-time" id="phone-talk-time" hidden></span>
+                    </button>
                     <button type="submit" id="send" aria-label="Send" data-i18n-label="cc.send">
                         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
                             <path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -5020,6 +5076,7 @@
 <script src="/js/system.js"></script>
 <script src="/js/prefs.js"></script>
 <script src="/js/pro.js"></script>
+<script src="/js/companion.js"></script>
 <script src="/js/code.js"></script>
 <script src="/js/journey.js"></script>
 <script src="/js/found.js"></script>

@@ -274,6 +274,107 @@
         ],
         'att.line': ['Attached file: {path}', 'Прикачен файл: {path}'],
 
+        // The phone companion (companion.js): the page of a paired phone
+        // kept as an app, its microphone, its camera and its notices.
+        'app.label': ['As an app', 'Като приложение'],
+        'app.needComputer': [
+            'To keep the assistant on this phone as an app, first press “Set up” beside “The phone as an app” in Settings at the computer.',
+            'За да стои асистентът на този телефон като приложение, първо натиснете „Настрой“ до „Телефонът като приложение“ в Настройки на компютъра.',
+        ],
+        'app.needTrust': [
+            'One thing is left: this phone has to trust your computer. It is done once.',
+            'Остава едно нещо: този телефон трябва да се довери на вашия компютър. Прави се веднъж.',
+        ],
+        'app.step1': [
+            'Download the certificate of your computer with the button below.',
+            'Изтеглете сертификата на вашия компютър с бутона отдолу.',
+        ],
+        'app.step2': [
+            'In the phone\'s settings, search for “certificate”, choose to install a CA certificate and pick the downloaded file.',
+            'В настройките на телефона потърсете „сертификат“, изберете инсталиране на CA сертификат и посочете изтегления файл.',
+        ],
+        'app.step3': [
+            'Close the browser completely and open the assistant again.',
+            'Затворете браузъра напълно и отворете асистента отново.',
+        ],
+        'app.getCert': ['Download the certificate', 'Изтегли сертификата'],
+        'app.print': [
+            'It vouches only for addresses of a home network. Compare with the computer, Settings, Phone: {print}',
+            'Гарантира само за адреси от домашна мрежа. Сравнете с компютъра, Настройки, Телефон: {print}',
+        ],
+        'app.canInstall': [
+            'This phone trusts your computer. The assistant can be installed as an app.',
+            'Този телефон се доверява на вашия компютър. Асистентът може да се инсталира като приложение.',
+        ],
+        'app.addHome': [
+            'This phone trusts your computer. To install, open the browser\'s menu and choose “Add to Home screen” or “Install app”.',
+            'Този телефон се доверява на вашия компютър. За инсталиране отворете менюто на браузъра и изберете „Добавяне към началния екран“ или „Инсталиране на приложението“.',
+        ],
+        'app.installed': ['Installed on this phone.', 'Инсталирано е на този телефон.'],
+        'app.install': ['Install', 'Инсталирай'],
+        'app.installNo': ['Not installed. You can install it from here later.', 'Не е инсталирано. Можете да го инсталирате оттук по-късно.'],
+        'app.noticesOff': [
+            'Notices are off. The phone can tell you when an answer is ready or something waits for your yes.',
+            'Известията са изключени. Телефонът може да ви каже, когато има готов отговор или нещо чака вашето „да“.',
+        ],
+        'app.noticesOn': [
+            'Notices are on. They come while the app is open or was left a short while ago: a phone stops an app it has not shown for some minutes.',
+            'Известията са включени. Идват, докато приложението е отворено или е оставено преди малко: телефонът спира приложение, което не е показвал няколко минути.',
+        ],
+        'app.noticesBlocked': [
+            'Notices for the assistant are blocked in the phone\'s settings.',
+            'Известията за асистента са спрени в настройките на телефона.',
+        ],
+        'app.notifyOn': ['Turn on notices', 'Включи известията'],
+        'app.notifyOff': ['Turn off notices', 'Изключи известията'],
+        'app.n.waitTitle': ['Waiting for your yes', 'Чака вашето „да“'],
+        'app.n.answerTitle': ['The answer is ready', 'Отговорът е готов'],
+        'app.n.answerBody': ['Open the assistant to read it.', 'Отворете асистента, за да го прочетете.'],
+        'app.talk': ['Speak', 'Говори'],
+        'app.talkStop': ['Stop and write it down', 'Спри и запиши'],
+        'app.talking': ['Listening. Press the microphone again when you are done.', 'Слушам. Натиснете микрофона отново, когато приключите.'],
+        'app.talkWorking': ['Turning what you said into text…', 'Превръщам казаното в текст…'],
+        'app.talkNothing': ['I heard nothing. Try again, closer to the phone.', 'Не чух нищо. Опитайте отново, по-близо до телефона.'],
+        'app.talkNoMic': [
+            'The phone did not allow its microphone. Allow it for the assistant in the phone\'s settings.',
+            'Телефонът не разреши микрофона. Разрешете го за асистента в настройките на телефона.',
+        ],
+        'app.talkNoSecure': [
+            'This browser does not give the page a microphone.',
+            'Този браузър не дава микрофон на страницата.',
+        ],
+        'app.talkNoRecogniser': [
+            'The computer cannot turn speech into text yet. Speech is set up at the computer, in Settings.',
+            'Компютърът още не може да превръща реч в текст. Речта се настройва на компютъра, в Настройки.',
+        ],
+        'app.talkBusy': ['The last recording is still being written down. Try again in a moment.', 'Предишният запис още се превръща в текст. Опитайте след малко.'],
+        'app.talkFailed': ['What you said could not be turned into text. Try again.', 'Казаното не можа да се превърне в текст. Опитайте отново.'],
+        'app.talkMinute': ['A minute at a time: the recording stopped by itself.', 'По една минута наведнъж: записът спря сам.'],
+        'app.photo': ['Attach a photo or a file', 'Прикачи снимка или файл'],
+        'app.fileSending': ['Sending {name} to the computer…', 'Изпращам {name} към компютъра…'],
+        'app.fileKept': ['{name} is attached. It is kept on the computer.', '{name} е прикачен. Пази се на компютъра.'],
+        'app.fileLarge': ['That file is larger than {mb} MB.', 'Този файл е по-голям от {mb} MB.'],
+        'app.fileKind': [
+            'Pictures and documents only: JPEG, PNG, WebP, GIF, PDF, Word, Excel, text.',
+            'Само снимки и документи: JPEG, PNG, WebP, GIF, PDF, Word, Excel, текст.',
+        ],
+        'app.fileFailed': ['The file did not reach the computer. Try again.', 'Файлът не стигна до компютъра. Опитайте отново.'],
+        'app.prefs': ['The phone as an app', 'Телефонът като приложение'],
+        'app.prefsSub': [
+            'On the home screen, with its microphone, its camera and notices. For this your computer vouches for itself to the phone, for addresses of a home network only. Phones connected so far show their warning once more.',
+            'На началния екран, с неговия микрофон, камера и известия. За това вашият компютър гарантира за себе си пред телефона, само за адреси от домашна мрежа. Свързаните досега телефони показват предупреждението си още веднъж.',
+        ],
+        'app.notes.one': ['The note written on this phone is on your list.', 'Бележката, написана на този телефон, е в списъка ви.'],
+        'app.notes.many': ['{n} notes written on this phone are on your list.', '{n} бележки, написани на този телефон, са в списъка ви.'],
+        'app.notes.noPro': ['Pro is not active on the computer, so the notes written on this phone are in the message box instead of your list.', 'Pro не е активен на компютъра, затова бележките, написани на този телефон, са в полето за съобщение, а не в списъка ви.'],
+        'app.prefsGo': ['Set up', 'Настрой'],
+        'app.prefsReady': [
+            'Ready. On the phone open the menu, “This phone”, “As an app”, and follow the three steps there.',
+            'Готово. На телефона отворете менюто, „Този телефон“, „Като приложение“ и следвайте трите стъпки там.',
+        ],
+        'app.prefsPrint': ['Certificate of this computer: {print}', 'Сертификат на този компютър: {print}'],
+        'app.prefsFailed': ['The certificate could not be made. Try again.', 'Сертификатът не можа да бъде направен. Опитайте отново.'],
+
         // The Memory screen (interface 2.0, step 3; memory.js).
         'mem.know': ['What I know', 'Какво знам'],
         'mem.did': ['What I did', 'Какво направих'],
@@ -771,10 +872,9 @@
 
         // PN Scripts Assistant Pro: the card under Settings (pro.js).
         'pro.what': [
-            'Pro adds ready automatic tasks for running a small business: the weekly invoice summary, overdue invoices with polite reminders, the month end list for the accountant, subscriptions and bills due next month, and a Friday review of the week. Everything that is free stays free.',
-            'Pro добавя готови автоматични задачи за малък бизнес: седмичен преглед на фактурите, просрочени фактури с учтиви напомняния, месечен списък за счетоводителя, абонаменти и сметки за следващия месец и петъчен преглед на седмицата. Всичко безплатно остава безплатно.',
+            'Pro adds: five ready automatic tasks for running a small business (the weekly invoice summary, overdue invoices with polite reminders, the month end list for the accountant, subscriptions and bills due next month, a Friday review of the week); a period of invoices and VAT kept as a workbook for the accountant; and notes written on the phone away from home, delivered to your list when the phone reaches the computer again. Everything that is free stays free.',
+            'Pro добавя: пет готови автоматични задачи за малък бизнес (седмичен преглед на фактурите, просрочени фактури с учтиви напомняния, месечен списък за счетоводителя, абонаменти и сметки за следващия месец, петъчен преглед на седмицата); период от фактури и ДДС, записан като таблица за счетоводителя; и бележки, написани на телефона извън дома, които стигат до списъка ви, когато телефонът отново достигне компютъра. Всичко безплатно остава безплатно.',
         ],
-        'pro.next': ['The phone companion and sync join Pro when they are ready, at no extra cost.', 'Приложението за телефона и синхронизирането влизат в Pro, когато са готови, без допълнително заплащане.'],
         'pro.buy': ['Get Pro', 'Вземете Pro'],
         'pro.buyNote': [
             'The Freemius checkout opens in your browser and shows the price and any VAT before you pay. Freemius is the seller: it takes the payment, sends the invoice and the licence key by mail, and handles refunds.',
@@ -1835,8 +1935,8 @@
         ],
         'first.phoneAllowGo': ['Allow in my home network', 'Разреши в домашната ми мрежа'],
         'first.phoneNotYet': [
-            'Not there yet: notifications on the phone, approval from its lock screen, and its microphone. They come with the phone app.',
-            'Още няма: известия на телефона, одобрение от заключения му екран и микрофон на телефона. Идват с приложението за телефон.',
+            'The phone\'s microphone and camera work at once. Notices and a place on the home screen come when the phone keeps the assistant as an app: menu, “This phone”. Not there yet: approval from the lock screen.',
+            'Микрофонът и камерата на телефона работят веднага. Известията и място на началния екран идват, когато телефонът пази асистента като приложение: меню, „Този телефон“. Още няма: одобрение от заключения екран.',
         ],
 
         // The pairing code as a picture and a link (pairbox.js).
@@ -1921,8 +2021,8 @@
             'На телефона не се пази нищо от разговорите. Неизпратено съобщение не се изпраща по-късно само.',
         ],
         'pairp.notYet': [
-            'Not there yet: notifications, approval from the lock screen and the microphone on the phone. They come with the phone app.',
-            'Още няма: известия, одобрение от заключения екран и микрофон на телефона. Идват с приложението за телефон.',
+            'The phone\'s microphone and camera work at once. Notices and a place on the home screen come when the phone keeps the assistant as an app: menu, “This phone”. Not there yet: approval from the lock screen.',
+            'Микрофонът и камерата на телефона работят веднага. Известията и място на началния екран идват, когато телефонът пази асистента като приложение: меню, „Този телефон“. Още няма: одобрение от заключения екран.',
         ],
         'pairp.go': ['Done, to the conversation', 'Готово, към разговора'],
         'pairp.asking': ['Asking the computer…', 'Питам компютъра…'],
@@ -2687,6 +2787,12 @@
         ],
         'books.period': ['Month', 'Месец'],
         'books.sum': ['Work out the VAT', 'Изчисли ДДС'],
+        'books.pack': ['Keep as a workbook for the accountant', 'Запази като таблица за счетоводителя'],
+        'books.packing': ['Writing the workbook…', 'Таблицата се записва…'],
+        'books.packed': ['Kept as a new file: {path}. It has the VAT of the period, the sales and the purchases, each on its own sheet. It is a working list, not a VAT return.', 'Записано като нов файл: {path}. Съдържа ДДС за периода, продажбите и покупките, всяко на отделен лист. Това е работен списък, не е справка-декларация.'],
+        'books.packPro': ['The workbook for the accountant comes with PN Scripts Assistant Pro. See Settings, PN Scripts Assistant Pro. The summary above stays free.', 'Таблицата за счетоводителя е част от PN Scripts Assistant Pro. Вижте „Настройки“, „PN Scripts Assistant Pro“. Обобщението по-горе остава безплатно.'],
+        'books.packEmpty': ['There is no invoice in that period.', 'В този период няма фактури.'],
+        'books.packAway': ['The file is written in the window of the assistant, at the computer.', 'Файлът се записва от прозореца на асистента на компютъра.'],
         'books.line': ['', ''],
         'books.count': ['Invoices', 'Фактури'],
         'books.salesAt': ['Sales at {rate} %', 'Продажби с {rate} %'],

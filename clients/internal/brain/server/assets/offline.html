@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PN Scripts Assistant</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <meta name="color-scheme" content="light dark">
+    <style>
+        :root { color-scheme: light dark; --bg: #F3F5F4; --card: #FFFFFF; --line: #D5DDDA; --text: #10171C; --dim: #4E5B66; --accent: #0E7C6B; --on: #FFFFFF; }
+        @media (prefers-color-scheme: dark) {
+            :root { --bg: #0B1116; --card: #121A21; --line: #26333D; --text: #E8EEF0; --dim: #9FB0BA; --accent: #5EE6D3; --on: #06211C; }
+        }
+        html, body { height: 100%; margin: 0; }
+        body { background: var(--bg); color: var(--text); font: 400 16px/1.45 Inter, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; }
+        main { margin: 16px 0; }
+        main { box-sizing: border-box; width: min(100% - 32px, 420px); background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+        img { width: 56px; height: 56px; }
+        h1 { margin: 0; font: 700 20px/1.25 Manrope, Inter, system-ui, sans-serif; }
+        p { margin: 0; color: var(--dim); }
+        button { height: 48px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on); font: 600 16px Inter, system-ui, sans-serif; cursor: pointer; }
+        button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        section { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 4px; }
+        section[hidden] { display: none; }
+        h2 { margin: 0; font: 700 17px/1.25 Manrope, Inter, system-ui, sans-serif; }
+        textarea { box-sizing: border-box; width: 100%; min-height: 96px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); font: 400 16px/1.4 Inter, system-ui, sans-serif; resize: vertical; }
+        textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        button.quiet { background: transparent; color: var(--text); border: 1px solid var(--line); }
+        #notes-count:empty { display: none; }
+    </style>
+</head>
+<body>
+<main>
+    <img src="/icons/app-192.png" alt="">
+    <h1 id="title">The computer cannot be reached</h1>
+    <p id="why">The assistant runs on your computer. This phone reaches it in the home network, or away from home when access from outside is set up at the computer.</p>
+    <p id="then">Check that the computer is on and that the phone is on the same network, then try again.</p>
+    <button type="button" id="again">Try again</button>
+    <section id="notes" hidden>
+        <h2 id="notes-title">A note for later</h2>
+        <p id="notes-why">It is kept on this phone and goes to your list when the computer is in reach again.</p>
+        <textarea id="note" rows="3" maxlength="2000" aria-labelledby="notes-title"></textarea>
+        <button type="button" id="keep" class="quiet">Keep the note</button>
+        <p id="notes-count" role="status" aria-live="polite"></p>
+    </section>
+</main>
+<script src="/js/offline.js"></script>
+</body>
+</html>

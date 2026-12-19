@@ -526,6 +526,13 @@
         lightSource,
         attachedLines,
         sent,
+        // A file a paired phone handed over, kept on this computer
+        // (companion.js): attached by where it was kept.
+        attach(path) {
+            if (path && !attached.includes(path)) attached.push(path);
+
+            drawAttached();
+        },
         openMenu,
         closeMenu,
     };

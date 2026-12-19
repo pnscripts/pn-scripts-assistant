@@ -40,6 +40,15 @@ measured against the registration threshold, with the invoice on which they
 passed it. The register is kept in the assistant's knowledge base on this
 computer, sealed with everything else.
 
+## For the accountant (Pro)
+With PN Scripts Assistant Pro, **Keep as a workbook for the accountant**
+under a period's VAT writes that period as a new .xlsx file in your
+documents folder: the VAT by rate with the result, the sales and the
+purchases, each on its own sheet. It is the same numbers as on the screen,
+and a working list, not a VAT return or a ledger in a revenue agency's
+format. A file that is there is never written over. The summary itself
+stays free.
+
 ## Switched on under More tools
 From version 1.5.0 the tools this guide describes are switched off until you
 switch on **Invoices and VAT** on the **System** page, in the card **More tools**. What is

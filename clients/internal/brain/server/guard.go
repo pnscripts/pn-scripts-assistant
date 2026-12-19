@@ -156,6 +156,7 @@ var changedAtTheDeskOnly = []string{
 	"/api/forms/",          // reads and fills a PDF by its path here
 	"/api/books/read",      // reads a file by its path here
 	"/api/books/import",    // the same, into the books
+	"/api/books/pack",      // writes a file into the owner's folders
 	"/api/diary/import",    // the same, into the diary
 	"/api/glossary/import", // the same, into the glossary
 	"/api/goals",           // a goal, and unattended work towards it
@@ -269,6 +270,10 @@ var madeAtThisComputerOnly = []string{
 	 */
 	"/api/integrations/",
 	"/api/signin/",
+
+	// The authority a phone is told to trust is made at this computer
+	// (companion.go), never from a device, whatever its rights.
+	"/api/pair/app",
 
 	// A Pro licence is given to the computer it is typed at, and the
 	// checkout opens in this computer's browser (pro.go): a device

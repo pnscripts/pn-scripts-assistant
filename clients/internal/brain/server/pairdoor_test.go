@@ -61,7 +61,7 @@ func doorOnLoopback(t *testing.T) (opened *int, fail *error) {
 	was := listenForDoor
 	count, failing := 0, error(nil)
 
-	listenForDoor = func(string, *tls.Certificate) (net.Listener, error) {
+	listenForDoor = func(string, func() (*tls.Certificate, error)) (net.Listener, error) {
 		if failing != nil {
 			return nil, failing
 		}
@@ -586,7 +586,7 @@ func TestAConnectionHeldOpenDoesNotOutliveTheDoor(t *testing.T) {
 
 	var at net.Listener
 
-	listenForDoor = func(string, *tls.Certificate) (net.Listener, error) {
+	listenForDoor = func(string, func() (*tls.Certificate, error)) (net.Listener, error) {
 		l, err := net.Listen("tcp", "127.0.0.1:0")
 		at = l
 
@@ -659,7 +659,7 @@ func TestTheDoorOpensAgainStraightAfterItShut(t *testing.T) {
 	addr := free.Addr().String()
 	free.Close()
 
-	listenForDoor = func(string, *tls.Certificate) (net.Listener, error) { return net.Listen("tcp", addr) }
+	listenForDoor = func(string, func() (*tls.Certificate, error)) (net.Listener, error) { return net.Listen("tcp", addr) }
 
 	t.Cleanup(func() { listenForDoor = was })
 

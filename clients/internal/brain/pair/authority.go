@@ -1,0 +1,381 @@
+package pair
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
+	"encoding/pem"
+	"fmt"
+	"math/big"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"pn-scripts-assistant/internal/account"
+)
+
+/*
+ * An authority of this computer's own, for a phone that keeps the page as
+ * an app.
+ *
+ * A browser that was told to go on past a warning shows the page, and
+ * will not let that page be an app: no worker behind it, so no place on
+ * the home screen that opens without the address bar, and no notices.
+ * What it asks for is a certificate somebody it trusts has vouched for.
+ * On a home network nobody can: no authority signs for 192.168.1.4.
+ *
+ * So the person may make this computer the authority, for this computer
+ * alone, and tell the phone to trust it. That is a real thing to ask of a
+ * phone, so the authority is made unable to do harm with it: it can vouch
+ * only for addresses of a home network and for names that end in .local
+ * (the Name Constraints of RFC 5280, marked critical, so a browser that
+ * did not understand them would refuse it rather than ignore them). Its
+ * key, read by somebody else, could still not pretend to be a bank.
+ *
+ * Made only when asked for (MakeAuthority). A brain without one goes on
+ * with the certificate it signs for itself, and nothing changes for a
+ * device that was told to go on past the warning.
+ */
+
+const (
+	authorityFile    = "network-authority.crt"
+	authorityKeyFile = "network-authority.key"
+)
+
+// HowLongALeafLasts is short, because a certificate vouched for by the
+// authority is made again without anybody noticing, and phones refuse one
+// that lasts longer than 825 days.
+const HowLongALeafLasts = 397 * 24 * time.Hour
+
+// remadeBefore is how long before its end a vouched-for certificate is
+// made again.
+const remadeBefore = 30 * 24 * time.Hour
+
+// homeNetworks are the addresses the authority may vouch for: this
+// computer itself, the private ranges of RFC 1918 and RFC 4193, the
+// link-local ones, and the shared range (RFC 6598) the private networks
+// between one person's devices use. Nothing that is an address on the
+// internet.
+var homeNetworks = []string{
+	"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+	"169.254.0.0/16", "100.64.0.0/10",
+	"::1/128", "fc00::/7", "fe80::/10",
+}
+
+func homeRanges() []*net.IPNet {
+	out := make([]*net.IPNet, 0, len(homeNetworks))
+
+	for _, written := range homeNetworks {
+		_, network, err := net.ParseCIDR(written)
+		if err != nil {
+			panic("pair: " + written + " is not a network")
+		}
+
+		out = append(out, network)
+	}
+
+	return out
+}
+
+// homeNames are the names the authority may vouch for, besides the
+// computer's own bare name: localhost, and anything ending in .local.
+var homeNames = []string{"localhost", "local"}
+
+// AtHome reports whether the authority may vouch for name: an address of
+// a home network, or a name of this computer on one.
+func AtHome(name string) bool {
+	if ip := net.ParseIP(name); ip != nil {
+		for _, network := range homeRanges() {
+			if network.Contains(ip) {
+				return true
+			}
+		}
+
+		return false
+	}
+
+	name = strings.ToLower(strings.TrimSuffix(name, "."))
+
+	if name == "" {
+		return false
+	}
+
+	// A bare name (no dot) is a computer on this network; with dots it
+	// must end in .local.
+	return !strings.Contains(name, ".") || name == "local" || strings.HasSuffix(name, ".local")
+}
+
+// HasAuthority reports whether this brain has an authority of its own.
+func HasAuthority(root string) bool {
+	_, _, err := loadAuthority(root)
+
+	return err == nil
+}
+
+func loadAuthority(root string) (*x509.Certificate, *ecdsa.PrivateKey, error) {
+	loaded, err := tls.LoadX509KeyPair(
+		filepath.Join(root, authorityFile), filepath.Join(root, authorityKeyFile))
+	if err != nil {
+		return nil, nil, err
+	}
+
+	parsed, err := x509.ParseCertificate(loaded.Certificate[0])
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if !parsed.IsCA || time.Now().After(parsed.NotAfter) {
+		return nil, nil, fmt.Errorf("the authority has ended")
+	}
+
+	key, ok := loaded.PrivateKey.(*ecdsa.PrivateKey)
+	if !ok {
+		return nil, nil, fmt.Errorf("the authority's key is not one this program made")
+	}
+
+	return parsed, key, nil
+}
+
+/*
+ * MakeAuthority gives this brain an authority of its own, and returns the
+ * one it has when there is one already: asking twice must not make the
+ * phone that trusts the first one a stranger again.
+ */
+func MakeAuthority(root string) (*x509.Certificate, error) {
+	if existing, _, err := loadAuthority(root); err == nil {
+		return existing, nil
+	}
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("making a key: %w", err)
+	}
+
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return nil, err
+	}
+
+	names := append([]string{}, homeNames...)
+
+	// The computer's own bare name, so https://name:port is vouched for
+	// on a network that resolves it.
+	if host, err := os.Hostname(); err == nil && host != "" && !strings.Contains(host, ".") {
+		names = append(names, strings.ToLower(host))
+	}
+
+	template := x509.Certificate{
+		SerialNumber: serial,
+		Subject: pkix.Name{
+			CommonName:   "PN Scripts Assistant on " + thisComputer(),
+			Organization: []string{"PN Scripts Assistant, this computer only"},
+		},
+		NotBefore: time.Now().Add(-time.Hour),
+		NotAfter:  time.Now().Add(HowLongACertificateLasts),
+
+		// It signs certificates and nothing else, and none of those may
+		// sign in turn.
+		KeyUsage:              x509.KeyUsageCertSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+		MaxPathLen:            0,
+		MaxPathLenZero:        true,
+
+		PermittedDNSDomainsCritical: true,
+		PermittedDNSDomains:         names,
+		PermittedIPRanges:           homeRanges(),
+	}
+
+	body, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
+	if err != nil {
+		return nil, fmt.Errorf("making the authority: %w", err)
+	}
+
+	encodedKey, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+
+	// The key first, as for the certificate itself: a key alone is made
+	// again, a certificate alone is a start that fails.
+	if err := writeOwn(filepath.Join(root, authorityKeyFile),
+		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: encodedKey})); err != nil {
+		return nil, fmt.Errorf("writing the authority's key: %w", err)
+	}
+
+	if err := writeOwn(filepath.Join(root, authorityFile),
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: body})); err != nil {
+		return nil, fmt.Errorf("writing the authority: %w", err)
+	}
+
+	made, _, err := loadAuthority(root)
+
+	return made, err
+}
+
+// writeOwn writes a file only its owner reads, whole or not at all.
+func writeOwn(path string, body []byte) error {
+	account.Guard(path)
+
+	temporary := path + ".new"
+
+	if err := os.WriteFile(temporary, body, 0o600); err != nil {
+		return err
+	}
+
+	if err := os.Rename(temporary, path); err != nil {
+		os.Remove(temporary)
+
+		return err
+	}
+
+	return nil
+}
+
+// thisComputer is the computer's name for the authority's own name, so a
+// phone that trusts two computers shows which is which. Its network name,
+// which is not its owner's.
+func thisComputer() string {
+	host, err := os.Hostname()
+	if err != nil || host == "" {
+		return "this computer"
+	}
+
+	return host
+}
+
+// AuthorityPEM is the authority's certificate as a phone installs it;
+// never its key.
+func AuthorityPEM(root string) ([]byte, error) {
+	authority, _, err := loadAuthority(root)
+	if err != nil {
+		return nil, err
+	}
+
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: authority.Raw}), nil
+}
+
+// AuthorityFingerprint is what somebody compares on the phone before
+// trusting the authority; empty when there is none.
+func AuthorityFingerprint(root string) string {
+	authority, _, err := loadAuthority(root)
+	if err != nil {
+		return ""
+	}
+
+	return pairs(sha256.Sum256(authority.Raw))
+}
+
+func pairs(sum [32]byte) string {
+	raw := strings.ToUpper(hex.EncodeToString(sum[:]))
+
+	var out strings.Builder
+
+	for i := 0; i < len(raw); i += 2 {
+		if i > 0 {
+			out.WriteString(":")
+		}
+
+		out.WriteString(raw[i : i+2])
+	}
+
+	return out.String()
+}
+
+// vouchedFor reports whether a certificate was signed by the authority
+// and has long enough left.
+func vouchedFor(certificate *tls.Certificate, authority *x509.Certificate) bool {
+	if certificate == nil || certificate.Leaf == nil {
+		return false
+	}
+
+	if certificate.Leaf.CheckSignatureFrom(authority) != nil {
+		return false
+	}
+
+	return time.Until(certificate.Leaf.NotAfter) > remadeBefore
+}
+
+// atHomeOnly keeps the names the authority may vouch for. One name
+// outside them would make a browser refuse the whole certificate.
+func atHomeOnly(names []string) []string {
+	out := make([]string, 0, len(names))
+
+	for _, name := range names {
+		if !AtHome(name) {
+			continue
+		}
+
+		// Names in small letters, as the authority's own limits are
+		// written; an address as it is.
+		if net.ParseIP(name) == nil {
+			name = strings.ToLower(name)
+		}
+
+		out = append(out, name)
+	}
+
+	return out
+}
+
+// makeUnder makes this machine's certificate, vouched for by its authority.
+func makeUnder(root string, names []string, authority *x509.Certificate, authorityKey *ecdsa.PrivateKey) (*tls.Certificate, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("making a key: %w", err)
+	}
+
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return nil, err
+	}
+
+	template := x509.Certificate{
+		SerialNumber:          serial,
+		Subject:               pkix.Name{CommonName: "PN Scripts Assistant"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(HowLongALeafLasts),
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+	}
+
+	for _, name := range names {
+		if ip := net.ParseIP(name); ip != nil {
+			template.IPAddresses = append(template.IPAddresses, ip)
+
+			continue
+		}
+
+		template.DNSNames = append(template.DNSNames, name)
+	}
+
+	body, err := x509.CreateCertificate(rand.Reader, &template, authority, &key.PublicKey, authorityKey)
+	if err != nil {
+		return nil, fmt.Errorf("making a certificate: %w", err)
+	}
+
+	encodedKey, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := writeOwn(filepath.Join(root, keyFile),
+		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: encodedKey})); err != nil {
+		return nil, fmt.Errorf("writing the key: %w", err)
+	}
+
+	if err := writeOwn(filepath.Join(root, certificateFile),
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: body})); err != nil {
+		return nil, fmt.Errorf("writing the certificate: %w", err)
+	}
+
+	return load(root)
+}

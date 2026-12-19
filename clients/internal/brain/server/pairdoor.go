@@ -56,8 +56,8 @@ type door struct {
 }
 
 // listenForDoor binds the door; a variable so a test can say where.
-var listenForDoor = func(addr string, certificate *tls.Certificate) (net.Listener, error) {
-	return ListenFor(addr, true, certificate)
+var listenForDoor = func(addr string, certificate func() (*tls.Certificate, error)) (net.Listener, error) {
+	return ListenWith(addr, true, certificate)
 }
 
 // doorGrace is how long what is being answered is waited for when the
@@ -88,14 +88,17 @@ func (s *Server) openDoor() error {
 		return nil
 	}
 
-	certificate, err := pair.Certificate(s.brain.Root)
-	if err != nil {
+	// Asked for at every greeting, so a certificate made again while the
+	// door is open is the one shown (pair.Keeper).
+	keeper := pair.Keep(s.brain.Root)
+
+	if _, err := keeper.Now(); err != nil {
 		s.door.why = err.Error()
 
 		return err
 	}
 
-	listener, err := listenForDoor(net.JoinHostPort("", s.networkPort()), certificate)
+	listener, err := listenForDoor(net.JoinHostPort("", s.networkPort()), keeper.Now)
 	if err != nil {
 		s.door.why = err.Error()
 
