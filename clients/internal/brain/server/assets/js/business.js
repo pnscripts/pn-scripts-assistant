@@ -483,6 +483,8 @@
      * press: a dialog over the whole window, directly under the body, with
      * what it does and what stays. Escape and Cancel close it.
      */
+    let closeDialog = null;
+
     function confirm(title, text, yes, run) {
         const back = node('div', 'biz-dialog-back');
         const box = node('div', 'biz-dialog');
@@ -497,8 +499,11 @@
         const close = () => {
             if (back.parentNode) back.parentNode.removeChild(back);
             document.removeEventListener('keydown', onKey);
+            closeDialog = null;
             if (last && last.focus) last.focus();
         };
+
+        closeDialog = close;
 
         function onKey(ev) {
             if (ev.key === 'Escape') close();
@@ -841,11 +846,14 @@
             }));
         } else {
             const fewer = Number(seen.seats || 0) < Number(o.seats || 0);
+            const over = !!(seen.status && !seen.status.works);
 
             form.appendChild(node('p', 'prefs-sub as-typed', T('biz.newKey.says', {
                 company: seen.company || '', seats: seen.seats || 0, date: day(seen.until), id: seen.id || '',
             })));
 
+            // A key that does not work today is said so, and is not offered.
+            if (over) form.appendChild(node('p', 'sys-said is-bad', licenceReason(seen.status.why || seen.status.state)));
             if (fewer) form.appendChild(node('p', 'sys-said is-bad', T('biz.newKey.fewer', { n: o.seats || 0 })));
 
             const use = button(T('biz.newKey.use'), 'day-btn-main', () => act('office', async () => {
@@ -858,7 +866,7 @@
                 return out;
             }, T('biz.newKey.done')));
 
-            use.disabled = busy || fewer;
+            use.disabled = busy || fewer || over;
             fb.appendChild(use);
         }
 
@@ -1108,14 +1116,18 @@
         const groups = node('div', 'biz-sub');
         const off = r.groups_off || [];
 
-        groups.appendChild(node('h4', 'biz-sub-title', T('biz.rules.groups')));
+        groups.appendChild(node('h4', 'biz-sub-title', T(mine ? 'biz.rules.groupsMine' : 'biz.rules.groups')));
 
         if (mine) {
+            // A lit switch is a group the office allows: each person still
+            // switches it on for themselves.
+            groups.appendChild(node('p', 'sys-note', T('biz.rules.groupsWhat')));
+
             for (const id of (data.options || {}).groups || []) {
                 const isOff = off.includes(id);
                 const name = groupName(id);
 
-                groups.appendChild(switchRow(name, T(isOff ? 'biz.rules.gOff' : 'biz.rules.gAllowed'), isOff,
+                groups.appendChild(switchRow(name, T(isOff ? 'biz.rules.gOff' : 'biz.rules.gAllowed'), !isOff,
                     T(isOff ? 'biz.rules.groupOn' : 'biz.rules.groupOff', { name }),
                     () => saveRules(o, (body) => { body.groups_off = isOff ? body.groups_off.filter((g) => g !== id) : body.groups_off.concat(id); })));
             }
@@ -1397,6 +1409,8 @@
     function endedWords(e) {
         let state = T(`biz.rs.${e.state}`);
 
+        // Who approved is not who carried it out: the name goes with the yes.
+        if (e.state === 'approved' && e.by) return T(e.done ? 'biz.mine.ranOkBy' : 'biz.mine.ranBadBy', { who: e.by });
         if (e.state === 'approved') state = T(e.done ? 'biz.mine.ranOk' : 'biz.mine.ranBad');
 
         return e.by ? T('biz.mine.by', { state, who: e.by }) : state;
@@ -1754,7 +1768,13 @@
         screenOf, banners, day, dayTime, size, refusal, reason, whoOf, notice, verdict, endedWords,
     };
 
-    window.addEventListener('pn-language', () => draw(true));
+    // What was said was said in the other language: it goes, the page stays.
+    window.addEventListener('pn-language', () => {
+        for (const k of Object.keys(said)) delete said[k];
+        if (closeDialog) closeDialog();
+
+        draw(true);
+    });
     window.addEventListener('pn-decided', () => { if (visible()) load(false); });
 
     shown();

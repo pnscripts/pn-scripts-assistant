@@ -853,9 +853,39 @@ func (b *Brain) officeWaitsWho(tool tools.Tool, args json.RawMessage) (string, s
 		return "", ""
 	}
 
-	who := seat.WaitsFor(waits)
+	return seat.WaitsFor(waits), officeWaitsBG(waits)
+}
 
-	return who, who
+// officeActionsBG names the office's six kinds of action in Bulgarian.
+var officeActionsBG = map[string]string{
+	"send": "изпращане", "post": "публикуване", "commit": "запис на код",
+	"files": "промяна на файлове", "purchase": "покупка", "delete": "изтриване",
+}
+
+// officeWaitsBG is seat.WaitsFor on a Bulgarian card: the same names,
+// joined in Bulgarian.
+func officeWaitsBG(waits []seat.Wait) string {
+	var parts []string
+
+	for _, w := range waits {
+		who := strings.Join(w.Who, " или ")
+		if who == "" {
+			who = "някого, когото офисът още не е посочил"
+		}
+
+		if len(waits) > 1 {
+			action := officeActionsBG[w.Action]
+			if action == "" {
+				action = w.Action
+			}
+
+			who += " (" + action + ")"
+		}
+
+		parts = append(parts, who)
+	}
+
+	return strings.Join(parts, "; ")
 }
 
 /*

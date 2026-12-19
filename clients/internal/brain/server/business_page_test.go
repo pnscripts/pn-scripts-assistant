@@ -383,7 +383,7 @@ const fetch = async (url, init) => {
         if (url === '/api/business/look') return reply(200, { seen: { folder: sent.folder, office: 'Example Office', company: 'Example Office Ltd', seats: 2, seats_of: 5,
             fingerprint: 'ABCD-EFGH-IJKL-MNOP', audit: true, rules: rules.text, groups_off: ['browser'], private_only: true, approvals: [{ id: 'a1', action: 'send', who: 'approvers' }], ok: true } });
         if (url === '/api/business/join') { office = Object.assign(inOffice('waiting', 'member'), { me: null, my_name: sent.my_name }); return reply(200, { office }); }
-        if (url === '/api/business/licence/check') return reply(200, { licence: { id: 'B-2027-0001', company: 'Example Office Ltd', seats: 9, from: '2027-01-01', until: '2027-12-31', status: { state: 'not_yet', works: false } } });
+        if (url === '/api/business/licence/check') return reply(200, { licence: { id: 'B-2027-0001', company: 'Example Office Ltd', seats: 9, from: '2027-01-01', until: '2027-12-31', status: sent.key === 'OVER' ? { state: 'ended', works: false, why: 'ended' } : { state: 'active', works: true } } });
         return reply(200, { office });
     }
     asked.push(url);
@@ -462,6 +462,12 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
     out.adminWho = bizBody.querySelectorAll('select').filter((s) => s.id.startsWith('biz-f-who-')).map((s) => s.id + '=' + s.value);
 
     // A new key says what it is for before anything changes.
+    await press('Enter a new key');
+    type('biz-f-newkey', 'OVER');
+    await press('Check the key');
+    out.keyOver = { said: document.getElementById('biz-office').textContent,
+        use: document.getElementById('biz-office').querySelectorAll('button').filter((b) => b.textContent === 'Use this key' && !b.disabled).length };
+    await press('Cancel');
     await press('Enter a new key');
     type('biz-f-newkey', KEY);
     await press('Check the key');
@@ -545,6 +551,11 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
     await settle();
     out.phone = { screen: bizBody.dataset.screen, text: text(), buttons: buttons(), fields: bizBody.querySelectorAll('.biz-input').length, asked: asked.slice() };
 
+    // Who approved is named with the yes, not as whoever carried it out
+    // (the page is in Bulgarian by now).
+    out.endedWords = [{ state: 'approved', done: true, by: 'Ann' }, { state: 'approved', done: false, by: 'Ann' }, { state: 'refused', by: 'Ann' }, { state: 'expired' }]
+        .map((e) => window.pnBusiness.endedWords(e));
+
     console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 `), 0o644)
@@ -597,6 +608,11 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
 			SameKey  bool `json:"sameKey"`
 			KeyDrawn bool `json:"keyDrawn"`
 		} `json:"newKeyUsed"`
+		EndedWords []string `json:"endedWords"`
+		KeyOver    struct {
+			Said string `json:"said"`
+			Use  int    `json:"use"`
+		} `json:"keyOver"`
 		Close struct {
 			Under  bool
 			Role   string
@@ -760,6 +776,17 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
 
 	if strings.Join(got.AdminWho, " ") != "biz-f-who-send=approvers biz-f-who-post=none biz-f-who-commit=none biz-f-who-files=none biz-f-who-purchase=none biz-f-who-delete=none" {
 		t.Errorf("who approves each action: %v", got.AdminWho)
+	}
+
+	if said := strings.Join(got.EndedWords, " | "); said != "одобрено от Ann и изпълнено | одобрено от Ann, но изпълнението не успя | отказано от Ann | изтекло след седем дни" {
+		t.Errorf("how an ended request is said: %s", said)
+	}
+
+	// A key that does not work today says so, and is not offered for use.
+	has("a key whose period is over", got.KeyOver.Said, "The key's period is over.")
+
+	if got.KeyOver.Use != 0 {
+		t.Errorf("a key that does not work today is offered for use: %+v", got.KeyOver)
 	}
 
 	// A new key: said before it is used, used only on the second press.

@@ -37,7 +37,7 @@
 .biz-field { min-width: 0; }
 .biz-label { font-size: 13px; color: var(--text-dim); }
 .biz-input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg-input); color: var(--text); font: 400 15px var(--font); }
-textarea.biz-input { padding: 10px 12px; resize: vertical; line-height: 1.4; }
+textarea.biz-input { flex: 0 0 auto; max-height: 320px; padding: 10px 12px; resize: vertical; line-height: 1.4; }
 .biz-input.biz-mono { font-family: var(--mono); font-size: 14px; }
 .biz-input:focus-visible, .biz .day-btn:focus-visible, .biz .day-switch:focus-visible, .biz-dialog .day-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -56,7 +56,7 @@ textarea.biz-input { padding: 10px 12px; resize: vertical; line-height: 1.4; }
 .biz-sub { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .biz-sub .biz-switch-line:first-of-type { border-top: 0; }
 
-.biz-ask { flex-direction: column; align-items: stretch; gap: 6px; }
+.biz-ask { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; }
 .biz-ask p { margin: 0; }
 .biz-ask > .day-btn { align-self: flex-start; }
 .biz-quote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line-strong); background: var(--bg-input); color: var(--text); border-radius: 0 8px 8px 0; white-space: pre-wrap; }

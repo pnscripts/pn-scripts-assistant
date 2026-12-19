@@ -580,6 +580,11 @@ func TestAnOfficeOfThreeFromStartToEnd(t *testing.T) {
 		t.Fatalf("Pat's card: %+v", res.Pending)
 	}
 
+	// And the Bulgarian card joins the names in Bulgarian.
+	if !strings.Contains(res.Pending[0].SummaryBG, agent.OfficeLineBG("Vera или Ann")) || strings.Contains(res.Pending[0].SummaryBG, " or ") {
+		t.Fatalf("Pat's card in Bulgarian: %q", res.Pending[0].SummaryBG)
+	}
+
 	first := res.Pending[0].ID
 
 	if c := card(t, pat, first); c.Office == nil || c.Office.State != "needed" || c.Office.WaitsFor != "Vera or Ann" {
