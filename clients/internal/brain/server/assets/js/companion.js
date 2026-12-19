@@ -185,8 +185,16 @@
         const unreadable = !ready && Boolean(hello.app && hello.app.unreadable);
 
         el('prefs-app-go').hidden = ready;
-        el('prefs-app-go').textContent = T(unreadable ? 'app.prefsAgain' : 'app.prefsGo');
-        el('prefs-app-sub').textContent = T(ready ? 'app.prefsReady' : unreadable ? 'app.prefsUnreadable' : 'app.prefsSub');
+        // The words are named on the nodes too: the page says every
+        // named string again whenever its language is set (i18n.js), and
+        // would put the first words back over these.
+        const words = (node, key) => {
+            node.dataset.i18n = key;
+            node.textContent = T(key);
+        };
+
+        words(el('prefs-app-go'), unreadable ? 'app.prefsAgain' : 'app.prefsGo');
+        words(el('prefs-app-sub'), ready ? 'app.prefsReady' : unreadable ? 'app.prefsUnreadable' : 'app.prefsSub');
 
         const print = el('prefs-app-print');
 
