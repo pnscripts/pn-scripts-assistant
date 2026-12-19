@@ -82,6 +82,12 @@ whenever something visible changed.
 ## 1.7.0 (2026-12-19)
 
 - **The phone as an app.** A connected phone can now keep the assistant on
+- **Fixed: with "Answer small talk with a quicker model" switched off, the
+  assistant can do things again.** Switching it off pins one model for every
+  turn, and from 0.2.0 to 1.7.0 that model was handed each turn without its
+  tools: it answered, and could write no file, add no to-do and send
+  nothing, with no word of why. It is now offered its tools exactly as with
+  the switch on.
   its home screen, tell you when an answer is ready or something waits for
   your yes, take what you say through its own microphone (turned into text
   by your computer, up to a minute at a time), and send a photo or a

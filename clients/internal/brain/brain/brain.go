@@ -1037,7 +1037,15 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 					why = "the best this machine can run"
 				}
 
-				return llm.Choice{Model: roles.Work, Why: why}
+				/*
+				 * With its tools. The pinned model is the working one, the
+				 * one that does things, and a choice says for itself
+				 * whether the turn is offered tools (llm.Choice.Tools): left
+				 * unsaid it is no, and from 0.2.0 to 1.7.0 it was left
+				 * unsaid here. With the switch off the assistant answered
+				 * and could do nothing at all, with no word of why.
+				 */
+				return llm.Choice{Model: roles.Work, Why: why, Tools: true}
 			}
 
 			return llm.ChooseModel(message, b.modelRoles())
