@@ -511,7 +511,6 @@ var toolRows = map[string]toolRow{
 	"start_project":             {cannot: "sets the project up, which downloads what the project needs", card: `{"proposal":{N}}`, first: [][2]string{{"plan_project", `{"request":"a small website for a florist","folder":"{W}/florist"}`}}},
 	"stop_background":           {cannot: "stops a job that is still running, and every job a test can start here is over at once"},
 	"stop_hearing_this_machine": {cannot: "reroutes sound in the audio server", card: `{}`},
-	"stop_leftover":             {cannot: "stops a process of this computer; its own tests stop one they started (tools/machinecare_test.go)", card: `{"pid":999999,"command":"sleep 600"}`},
 	"study_progress":            {call: `{}`, says: "Nothing has been studied"},
 	"table_summary":             {call: `{"path":"{W}/table.csv"}`, says: "sum 3"},
 	"todo":                      {call: `{"action":"add","text":"Buy milk"}`, says: "Buy milk"},
@@ -587,11 +586,13 @@ func (e *bench) ready(t *testing.T, name string) json.RawMessage {
 }
 
 // How many tools there are, and how many of them cannot be called here.
-// Written down so that adding to either is a line somebody reads.
+// Written down so that adding to either is a line somebody reads. One
+// less of each since 2.0.0 removed stop_leftover, which changed things and
+// could not be called in a test.
 const (
-	ownTools        = 126
-	toolsThatCannot = 49
-	toolsThatChange = 45
+	ownTools        = 125
+	toolsThatCannot = 48
+	toolsThatChange = 44
 
 	// Of those that change things, how many have a call that works here.
 	toolsThatChangeAndCanRun = 18

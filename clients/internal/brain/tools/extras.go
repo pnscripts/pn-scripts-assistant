@@ -15,9 +15,15 @@ import "sort"
  * default to a model that had no need of them.
  *
  * Nothing is removed. A group is switched on in Settings, at the computer,
- * and from then on it is exactly what it was. Somebody who had already used
- * a group before upgrading keeps it on (see brain.keepWhatWasUsed). What is
- * still unused when 2.0.0 comes is what 2.0.0 removes.
+ * or by a profile that needs it (1.6.0, package profiles), and from then on
+ * it is exactly what it was. Somebody who had already used a group before
+ * upgrading keeps it on (see brain.keepTheGroupsAlreadyUsed).
+ *
+ * 1.5.0 announced that 2.0.0 would remove five of these (development,
+ * originality, books, study, subtitles), each only if the count showed
+ * nobody used it. Then profiles came, and the owner decided on 06.12.2026
+ * that a group a profile switches on stays. Every one of the five has a
+ * profile, so 2.0.0 removes none of them and the marking is gone.
  *
  * Switching is not offered to the model: a conversation that could switch
  * on "control the computer" is a conversation somebody else could have.
@@ -28,27 +34,23 @@ type Extra struct {
 
 	// Tools are the names in the group.
 	Tools []string
-
-	// Leaving is whether 2.0.0 is announced to remove the group, rather
-	// than only keep it switched off.
-	Leaving bool
 }
 
 // Extras are the groups, in the order Settings shows them.
 func Extras() []Extra {
 	return []Extra{
-		{ID: "development", Leaving: true, Tools: []string{
+		{ID: "development", Tools: []string{
 			"hire_agent", "confirm_hire", "inspect_project", "plan_project", "start_project",
 			"game_engines", "game_docs", "game_check", "game_build",
 			"godot_status", "godot_docs", "godot_build",
 		}},
-		{ID: "originality", Leaving: true, Tools: []string{
+		{ID: "originality", Tools: []string{
 			"check_name", "closest_titles", "compare_pictures", "compare_melody",
 			"write_originality_report", "audit_originality",
 		}},
-		{ID: "books", Leaving: true, Tools: []string{"record_invoice", "import_invoices", "vat_summary"}},
-		{ID: "study", Leaving: true, Tools: []string{"lesson", "quiz", "check_answer", "study_progress"}},
-		{ID: "subtitles", Leaving: true, Tools: []string{"films_without_subtitles", "make_subtitles"}},
+		{ID: "books", Tools: []string{"record_invoice", "import_invoices", "vat_summary"}},
+		{ID: "study", Tools: []string{"lesson", "quiz", "check_answer", "study_progress"}},
+		{ID: "subtitles", Tools: []string{"films_without_subtitles", "make_subtitles"}},
 		{ID: "pictures", Tools: []string{"make_a_picture", "make_a_video"}},
 		{ID: "computer", Tools: []string{
 			"list_windows", "open_app", "click", "type_text", "scroll", "look_at_screen",
@@ -113,8 +115,20 @@ func (r *Registry) ApplyExtras(on []string) {
 }
 
 /*
- * Merges are the tools offered as one since 1.5.0, and QuietNames the old
- * names kept callable with nothing in their place.
+ * Merges are the tools offered as one: eighteen since 1.5.0, and two more
+ * since 2.0.0 (pdf_form, integrations), each a family whose parts are asked
+ * for by the same words and cost more apart than together, measured in
+ * what the model is sent as a whole (brain.TestWhatTheModelIsShown) and in
+ * a turn (brain.TestWhatATurnIsShown).
+ *
+ * Work in the background (do_in_background, list_background,
+ * stop_background) was measured too and left as three. Folded, the whole
+ * offer was 179 bytes smaller, but each part is asked for by words of its
+ * own ("stop", "later", "still running"), so a turn that says "stop" was
+ * shown one small tool and would have been shown all three in one, a
+ * larger share of that turn's budget, which pushed two other tools
+ * (edit_document, list_drives) out of the turn. Nothing proved that those
+ * turns answer as well without them, so the fold was not kept.
  *
  * Written here, once, because three things must agree about them: what the
  * brain registers, what the tests hold it to, and what the pages call them.
@@ -315,15 +329,44 @@ func Merges() []Merged {
 					Says: "one thing a piece of work needs, from the recipes this program ships (node, git, pandoc…)"},
 			},
 		},
+		{
+			Name: "pdf_form",
+			Lead: "Read or fill a fillable PDF form (path).",
+			Parts: []Part{
+				{Tool: "pdf_form_fields", Actions: []string{"fields"}, Default: true,
+					Says: "list each field's full name, kind (text, checkbox, radio, choice, signature), what it holds now, its choices, and whether it is read-only or required; changes nothing"},
+				{Tool: "fill_pdf_form", Actions: []string{"fill"}, With: []string{"values"},
+					Says: "save a filled copy as a new file (beside the form, \"(filled)\" after its name, unless out says where), with values by the field names exactly as fields gives them: text as it should read, yes/no for a checkbox, one of the choices for a radio group or a list; letters of any language are drawn with a font that has them; every value is read back from the new file before it is saved, and a value a field cannot take is said and the rest filled; the original is never changed; encrypted and signed PDFs are refused"},
+			},
+		},
+		{
+			Name: "integrations",
+			Lead: "Integrations (MCP servers) that give the assistant more tools.",
+			Parts: []Part{
+				{Tool: "list_integrations", Actions: []string{"list"}, Default: true,
+					Says: "which are approved and running, what each offers, which could be switched on from the catalogue, and the ones found in the owner's other programs (Claude Desktop, Claude Code, Cursor, VS Code)"},
+				{Tool: "read_integration", Actions: []string{"read"}, With: []string{"uri"},
+					Says: "one resource a running integration offers (integration, uri), by its address from the list"},
+				{Tool: "activate_integration", Actions: []string{"switch_on"},
+					Says: "switch on one from the catalogue by its id from the list (integration); always asks the owner first, saying what it runs and where"},
+				{Tool: "acquire_integration", Actions: []string{"find"}, With: []string{"kind"},
+					Says: "find and add one of a kind a step needs (kind: a short word such as sqlite, git or time, never the user's text) from the built-in catalogue or the official MCP registry: only trusted publishers, pinned versions from npm or PyPI, programs on this machine that need no account; given to the named specialist only (for), tools that say they destroy left out"},
+			},
+		},
 	}
 }
 
-// QuietNames are old names kept callable for one version with nothing
-// offered in their place: the model no longer stops processes.
-func QuietNames() []string { return []string{"stop_leftover"} }
-
-// OldNames is every name that is kept as an alias in 1.5.0 and is no
-// longer offered, sorted.
+/*
+ * OldNames is every name that still runs and is no longer offered, sorted:
+ * the parts of the merged tools under the names they always had.
+ *
+ * 1.5.0 said these would go in 2.0.0. They stay. Measured for 2.0.0, they
+ * cost the model nothing (a name that is not offered is not sent: see
+ * TestTheOlderNamesCostTheModelNothing in the brain package), and a skill
+ * somebody taught it, a rule or an automatic task that says "use
+ * list_todos" would stop working the day they went. The one name that did
+ * go is stop_leftover, which had nothing in its place.
+ */
 func OldNames() []string {
 	seen := map[string]bool{}
 
@@ -333,10 +376,6 @@ func OldNames() []string {
 				seen[p.Tool] = true
 			}
 		}
-	}
-
-	for _, name := range QuietNames() {
-		seen[name] = true
 	}
 
 	out := make([]string, 0, len(seen))
@@ -350,11 +389,30 @@ func OldNames() []string {
 	return out
 }
 
-// Arrange applies the merges and the quiet names to a registry.
+/*
+ * Removed are the names the program no longer has at all, sorted. A brain
+ * written by an earlier version can still name one: in its count of calls,
+ * in what it did, in a standing permission, in a question left waiting.
+ * None of those breaks (a name that is not registered is refused where every
+ * unknown name is), and the pages say "removed" rather than pretend the
+ * name is still offered.
+ */
+func Removed() []string { return []string{"stop_leftover"} }
+
+// IsRemoved is whether a name is one the program no longer has.
+func IsRemoved(name string) bool {
+	for _, gone := range Removed() {
+		if gone == name {
+			return true
+		}
+	}
+
+	return false
+}
+
+// Arrange applies the merges to a registry.
 func (r *Registry) Arrange() {
 	for _, m := range Merges() {
 		r.Merge(m)
 	}
-
-	r.Quiet(QuietNames()...)
 }

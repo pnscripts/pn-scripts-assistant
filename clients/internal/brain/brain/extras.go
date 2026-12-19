@@ -18,10 +18,9 @@ import (
 
 // ExtraState is one group as Settings shows it.
 type ExtraState struct {
-	ID      string   `json:"id"`
-	On      bool     `json:"on"`
-	Tools   []string `json:"tools"`
-	Leaving bool     `json:"leaving"`
+	ID    string   `json:"id"`
+	On    bool     `json:"on"`
+	Tools []string `json:"tools"`
 
 	// ByHand is the person's own switch: "on", "off", or empty when the
 	// group follows the profiles (1.6.0).
@@ -41,7 +40,7 @@ func (b *Brain) ExtrasNow() []ExtraState {
 	out := []ExtraState{}
 
 	for _, e := range tools.Extras() {
-		state := ExtraState{ID: e.ID, On: tools.Listed(on, e.ID), Tools: e.Tools, Leaving: e.Leaving,
+		state := ExtraState{ID: e.ID, On: tools.Listed(on, e.ID), Tools: e.Tools,
 			From: profiles.GrantedBy(cfg.Profiles, e.ID)}
 
 		// Off first: profiles.On lets off win where a file names both.

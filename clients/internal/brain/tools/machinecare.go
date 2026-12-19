@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"pn-scripts-assistant/internal/brain/machinecare"
 )
@@ -14,7 +13,6 @@ import (
 // MachineCaring is what the machine-care tools need from the brain.
 type MachineCaring interface {
 	CareLook(ctx context.Context) (last machinecare.LastStop, restart machinecare.Readiness, leftovers []machinecare.Leftover, here bool)
-	StopLeftover(pid int, command string) error
 }
 
 // CanIRestart answers "can I restart now?" from the machine.
@@ -147,66 +145,10 @@ func (t LeftoverProcesses) Execute(ctx context.Context, _ json.RawMessage) (stri
 }
 
 /*
- * StopLeftover stops one process from that list, after its user says yes.
- * Only one the list still shows with the same command: a process id that
- * has been reused since is never touched, and nothing else can be stopped
- * this way.
+ * There is no tool that stops one of them. 1.5.0 stopped offering
+ * stop_leftover and kept the name callable for one version; 2.0.0 removed
+ * it, as announced. A process is stopped by its user, with the Stop button
+ * beside it on the page What it runs on (server/machinecare.go), which
+ * checks the same thing the tool did: only a process the list still shows
+ * with the same command.
  */
-type StopLeftover struct{ Care MachineCaring }
-
-func (StopLeftover) Name() string { return "stop_leftover" }
-
-func (StopLeftover) Description() string {
-	return "Stop one leftover process listed by machine_status, by its pid and exact command. " +
-		"Nothing that is not on that list can be stopped."
-}
-
-func (StopLeftover) Parameters() json.RawMessage {
-	return json.RawMessage(`{
-		"type": "object",
-		"properties": {
-			"pid": {"type": "integer", "description": "The process id from the list."},
-			"command": {"type": "string", "description": "Its command, exactly as the list showed it."}
-		},
-		"required": ["pid", "command"]
-	}`)
-}
-
-func (StopLeftover) Risk() Risk { return Mutating }
-
-// AlwaysAsks: a process is stopped only with its user's yes, however much
-// else they have allowed.
-func (StopLeftover) AlwaysAsks(json.RawMessage) string { return "stopping a program" }
-
-type stopArgs struct {
-	PID     int    `json:"pid"`
-	Command string `json:"command"`
-}
-
-func (x StopLeftover) Summarize(raw json.RawMessage) string { return x.SummarizeIn(raw, "en") }
-
-func (StopLeftover) SummarizeIn(raw json.RawMessage, lang string) string {
-	var a stopArgs
-
-	_ = json.Unmarshal(raw, &a)
-
-	return fmt.Sprintf(Say(lang, "Stop the leftover process %d: %s", "Спиране на забравения процес %d: %s"), a.PID, a.Command)
-}
-
-func (t StopLeftover) Execute(_ context.Context, raw json.RawMessage) (string, error) {
-	if t.Care == nil {
-		return "", errors.New("the machine cannot be looked at from here")
-	}
-
-	var a stopArgs
-
-	if err := argsOf(raw, &a); err != nil {
-		return "", err
-	}
-
-	if err := t.Care.StopLeftover(a.PID, a.Command); err != nil {
-		return "", err
-	}
-
-	return fmt.Sprintf("Stopped process %d (%s) at %s.", a.PID, a.Command, time.Now().Format("15:04")), nil
-}

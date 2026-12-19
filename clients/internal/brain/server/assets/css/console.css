@@ -7114,7 +7114,7 @@ button.agreement-accept:disabled { opacity: 0.4; cursor: default; filter: none; 
 .use-table tbody th span { display: block; }
 .use-code { display: block; font-size: 10.5px; color: var(--text-dim); overflow-wrap: anywhere; }
 .use-state { color: var(--text-dim); }
-.use-state-leaving, .use-state-off { color: var(--warn, #d9a441); }
+.use-state-removed, .use-state-off { color: var(--warn, #d9a441); }
 
 @media (max-width: 520px) {
     .extras-item { flex-direction: column; }

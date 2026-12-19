@@ -558,7 +558,12 @@ against the code on 9 November 2026.
   in `~/.local/bin/ollama` yourself is the place setup uses, so it is
   treated as setup's.
 - **More tools are off until you switch them on (from 1.5.0).** Nine
-  groups under System, More tools. The switch decides what the model is
+  groups under System, More tools, each switched on by hand or by a profile
+  that needs it. None of them is removed in 2.0.0: 1.5.0 said five might go
+  (projects, hiring and games; originality checks; invoices and VAT;
+  lessons and quizzes; subtitles) if they were not used, and since 1.6.0
+  each of the five has a profile that switches it on, so they stay. The
+  switch decides what the model is
   offered and may run; the Invoices & VAT and Learning pages work whether
   their group is on or off, and so does the Organisation page, but work
   started there (a hire, a project, a goal) cannot use the group's tools
@@ -573,19 +578,32 @@ against the code on 9 November 2026.
   taught it under a name that is now a built-in tool's (`remind`, `install`,
   `teach`, `taught`, `read_mail`, `send_mail`, `calendar_read`,
   `calendar_write`, `voice_status`, `voice_setup`, `machine_status`,
-  `machine_needs`) is no longer offered until you rename it.
+  `machine_needs`, and from 2.0.0 `pdf_form`, `integrations`) is no
+  longer offered until you rename it.
 - **The count of calls holds names and numbers, and is as readable as the
   record.** It is sent nowhere, but like "What I did" it can be read by
   programs on this computer and by paired devices. It says which built-in
   tools were called and how often, by day; skills and integrations are
   counted together under one word each. "Empty the count" deletes it. It
   travels with a copy of the brain that you make.
-- **The older tool names are kept through the 1.x versions and are planned
-  to go in 2.0.0.** A skill or a rule that names `list_todos` or `remind_me` still
-  works until then. A standing permission
-  you gave for an older name (for example always allowing
-  `put_in_the_diary`) still applies, because a call is carried out under
-  that name whichever way the model asked for it.
+- **The older tool names stay, in 2.0.0 too.** 1.5.0 said they would go in
+  2.0.0. They were measured first: an older name is not offered to the
+  model, so keeping it costs nothing in what the model reads, and removing
+  it would break a skill, a rule or an automatic task that names
+  `list_todos` or `remind_me`. So they still work, and the two tools 2.0.0
+  folded keep theirs as well (`pdf_form_fields`, `fill_pdf_form`,
+  `list_integrations`, `read_integration`, `activate_integration`,
+  `acquire_integration`). A standing permission you gave for an older name
+  (for example always allowing `put_in_the_diary`) still applies, because a
+  call is carried out under that name whichever way the model asked for it.
+- **One tool was removed in 2.0.0: `stop_leftover`.** The assistant lists
+  processes left running and stops none; you stop one with the button
+  beside it on the page What it runs on. A skill or a rule that names
+  `stop_leftover` is told there is no such tool, a question for it that was
+  still waiting when you upgraded ends with "the tool no longer exists"
+  whichever way you answer, and a standing permission for it permits
+  nothing. What it did before the upgrade stays in the record and in the
+  count, where it is marked "Removed in 2.0.0".
 - **Goal mode** works on its own and asks only before paying, sending or
   publishing in your name, deleting outside the goal's folder, changing the
   whole system, and before opening a protected file (keys, passwords, the

@@ -28,15 +28,17 @@ func offeredBy(b *Brain) []string {
 }
 
 /*
- * The number the pages, the README and the site say: 62 tools by default
- * where 1.4.1 offered 121, and every one of the 121 still there to switch
- * on or to call by its old name.
+ * The number the pages, the README and the site say: 58 tools by default
+ * (62 in 1.5.0 and 1.6.0, before pdf_form and integrations each became
+ * one) where 1.4.1 offered 121, and every one of the 121
+ * still there to switch on or to call by its old name, but for
+ * stop_leftover, which 2.0.0 removed as announced.
  */
-func TestANewBrainOffers62ToolsAndKeepsEveryOlderOne(t *testing.T) {
+func TestANewBrainOffers58ToolsAndKeepsEveryOlderOne(t *testing.T) {
 	b := testBrain(t)
 
-	if got := len(offeredBy(b)); got != 62 {
-		t.Errorf("a new brain offers %d tools, want 62: %v", got, offeredBy(b))
+	if got := len(offeredBy(b)); got != 58 {
+		t.Errorf("a new brain offers %d tools, want 58: %v", got, offeredBy(b))
 	}
 
 	if len(b.Cfg.Extras) != 0 {
@@ -49,12 +51,13 @@ func TestANewBrainOffers62ToolsAndKeepsEveryOlderOne(t *testing.T) {
 		}
 	}
 
-	// 62 and the 37 in groups.
-	if got := len(offeredBy(b)); got != 99 {
-		t.Errorf("with every group on it offers %d tools, want 99", got)
+	// 58 and the 37 in groups.
+	if got := len(offeredBy(b)); got != 95 {
+		t.Errorf("with every group on it offers %d tools, want 95", got)
 	}
 
-	// What can run is what 1.4.1 registered: 121 names, and none lost.
+	// What can run is what 1.4.1 registered, 121 names, less the one that
+	// 2.0.0 removed (tools.Removed).
 	callable := map[string]bool{}
 
 	for _, t := range b.Agent.Registry.Callable() {
@@ -63,8 +66,14 @@ func TestANewBrainOffers62ToolsAndKeepsEveryOlderOne(t *testing.T) {
 		}
 	}
 
-	if len(callable) != 121 {
-		t.Errorf("%d tools can run with every group on, and 1.4.1 had 121", len(callable))
+	if len(callable) != 121-len(tools.Removed()) || len(tools.Removed()) != 1 {
+		t.Errorf("%d tools can run with every group on; 1.4.1 had 121 and %d were removed since", len(callable), len(tools.Removed()))
+	}
+
+	for _, gone := range tools.Removed() {
+		if callable[gone] {
+			t.Errorf("%s was removed and can still run", gone)
+		}
 	}
 
 	// Five more appear only with a mail account or a calendar elsewhere,
@@ -80,8 +89,8 @@ func TestANewBrainOffers62ToolsAndKeepsEveryOlderOne(t *testing.T) {
 
 /*
  * With a mail account and an online calendar 1.4.1 offered five more tools
- * (126). 1.5.0 offers one more name, send_mail: reading the server's mail
- * and the online calendar are actions of tools already there.
+ * (126). Since 1.5.0 it is one more name, send_mail: reading the server's
+ * mail and the online calendar are actions of tools already there.
  */
 func TestAMailAccountAndACalendarAddOneNameNotFive(t *testing.T) {
 	root := t.TempDir()
@@ -100,8 +109,8 @@ func TestAMailAccountAndACalendarAddOneNameNotFive(t *testing.T) {
 	b := New(db, cfg, root, filepath.Join(root, "brain.sqlite"), slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	offered := offeredBy(b)
-	if len(offered) != 63 || !b.Agent.Registry.IsOffered("send_mail") {
-		t.Fatalf("with mail and a calendar it offers %d tools, want 63 with send_mail: %v", len(offered), offered)
+	if len(offered) != 59 || !b.Agent.Registry.IsOffered("send_mail") {
+		t.Fatalf("with mail and a calendar it offers %d tools, want 59 with send_mail: %v", len(offered), offered)
 	}
 
 	for call, want := range map[string]string{

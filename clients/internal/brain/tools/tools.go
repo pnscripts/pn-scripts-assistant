@@ -98,7 +98,7 @@ type Registry struct {
 	merged map[string]Merged
 
 	// quiet are names that still work when called and are no longer offered:
-	// the parts of a merged tool, kept as aliases for one version.
+	// the parts of a merged tool, kept as aliases (see OldNames).
 	quiet map[string]bool
 
 	// hidden are names switched off: neither offered nor run, until their

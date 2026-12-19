@@ -20,10 +20,9 @@ import (
 
 type extrasAnswer struct {
 	Groups []struct {
-		ID      string   `json:"id"`
-		On      bool     `json:"on"`
-		Tools   []string `json:"tools"`
-		Leaving bool     `json:"leaving"`
+		ID    string   `json:"id"`
+		On    bool     `json:"on"`
+		Tools []string `json:"tools"`
 	} `json:"groups"`
 	Offered int `json:"offered"`
 }
@@ -52,12 +51,10 @@ func TestMoreToolsAreOffAndSwitchedOnInTheWindow(t *testing.T) {
 
 	getJSON(t, ts.URL+"/api/extras", &now)
 
-	// 62: the program's own tools, without the skills it ships with.
-	if len(now.Groups) != len(tools.Extras()) || now.Offered != 62 {
+	// 58: the program's own tools, without the skills it ships with.
+	if len(now.Groups) != len(tools.Extras()) || now.Offered != 58 {
 		t.Fatalf("the page is told of %d groups and %d tools", len(now.Groups), now.Offered)
 	}
-
-	leaving := 0
 
 	for _, g := range now.Groups {
 		if g.On {
@@ -67,15 +64,21 @@ func TestMoreToolsAreOffAndSwitchedOnInTheWindow(t *testing.T) {
 		if len(g.Tools) == 0 {
 			t.Errorf("%s names no tools", g.ID)
 		}
-
-		if g.Leaving {
-			leaving++
-		}
 	}
 
-	// What 2.0.0 is announced to remove, and what only stays off.
-	if leaving != 5 {
-		t.Errorf("%d groups are marked as leaving, want 5", leaving)
+	// No group is marked as leaving since 2.0.0: every group has a profile
+	// that switches it on, or was promised to stay. The page is not told a
+	// word it would have to explain.
+	var raw struct {
+		Groups []map[string]json.RawMessage `json:"groups"`
+	}
+
+	getJSON(t, ts.URL+"/api/extras", &raw)
+
+	for _, g := range raw.Groups {
+		if _, said := g["leaving"]; said {
+			t.Errorf("a group is still said to be leaving: %s", g["id"])
+		}
 	}
 
 	before := now.Offered
@@ -201,6 +204,9 @@ func TestTheCountIsShownWithWhereEachNameStands(t *testing.T) {
 		{"lesson", ""},
 		{"click", ""},
 		{store.CountedSkill, ""},
+
+		// Counted by 1.5.0 or 1.6.0, which still ran it by name.
+		{"stop_leftover", ""},
 	} {
 		if err := db.CountToolUse(call[0], call[1]); err != nil {
 			t.Fatal(err)
@@ -221,8 +227,8 @@ func TestTheCountIsShownWithWhereEachNameStands(t *testing.T) {
 
 	getJSON(t, ts.URL+"/api/upkeep/use", &got)
 
-	if got.Total != 7 || len(got.Used) != 6 {
-		t.Fatalf("total %d in %d lines, want 7 in 6: %+v", got.Total, len(got.Used), got.Used)
+	if got.Total != 8 || len(got.Used) != 7 {
+		t.Fatalf("total %d in %d lines, want 8 in 7: %+v", got.Total, len(got.Used), got.Used)
 	}
 
 	states := map[string]string{}
@@ -239,8 +245,9 @@ func TestTheCountIsShownWithWhereEachNameStands(t *testing.T) {
 		"read_file<":             "offered",
 		"list_todos<todo":        "offered", // reached through the merged tool
 		"list_todos<":            "old",     // called by its old name
-		"lesson<":                "leaving",
+		"lesson<":                "off",     // no group is "leaving" since 2.0.0
 		"click<":                 "off",
+		"stop_leftover<":         "removed",
 		store.CountedSkill + "<": "other",
 	} {
 		if states[key] != want {
@@ -267,7 +274,7 @@ func TestTheCountIsShownWithWhereEachNameStands(t *testing.T) {
 
 	getJSON(t, ts.URL+"/api/upkeep/use", &got)
 
-	if got.Total != 7 {
+	if got.Total != 8 {
 		t.Fatalf("the count was emptied without the window's key: %d left", got.Total)
 	}
 
@@ -276,7 +283,7 @@ func TestTheCountIsShownWithWhereEachNameStands(t *testing.T) {
 		Forgotten int `json:"forgotten"`
 	}
 
-	if status := windowPost(t, ts.URL+"/api/upkeep/use/forget", ``, &forgot); status != http.StatusOK || forgot.Forgotten != 6 {
+	if status := windowPost(t, ts.URL+"/api/upkeep/use/forget", ``, &forgot); status != http.StatusOK || forgot.Forgotten != 7 {
 		t.Fatalf("emptying: %d, %d lines", status, forgot.Forgotten)
 	}
 

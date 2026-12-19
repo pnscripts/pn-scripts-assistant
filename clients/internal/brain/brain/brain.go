@@ -615,7 +615,6 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		// The programs on this computer, kept current by itself. See
 		// programs.go.
 		tools.ListPrograms{Programs: b},
-		tools.StopLeftover{Care: b},
 
 		tools.InBackground{Jobs: backgroundOf{b}, Registry: func() *tools.Registry {
 			return b.Agent.Registry

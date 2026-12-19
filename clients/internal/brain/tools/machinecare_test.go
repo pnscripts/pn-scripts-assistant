@@ -2,8 +2,6 @@ package tools
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +9,7 @@ import (
 	"pn-scripts-assistant/internal/brain/machinecare"
 )
 
-type careHere struct{ stopped *[]int }
+type careHere struct{}
 
 func (careHere) CareLook(context.Context) (machinecare.LastStop, machinecare.Readiness, []machinecare.Leftover, bool) {
 	return machinecare.LastStop{Known: true, Unclean: true, LastSeen: time.Date(2026, 11, 8, 13, 41, 0, 0, time.Local)},
@@ -21,20 +19,8 @@ func (careHere) CareLook(context.Context) (machinecare.LastStop, machinecare.Rea
 		true
 }
 
-func (c careHere) StopLeftover(pid int, command string) error {
-	if pid != 42 || command != "Xvfb :137" {
-		return errors.New("not on the list")
-	}
-
-	*c.stopped = append(*c.stopped, pid)
-
-	return nil
-}
-
 func TestTheMachineCareToolsSayWhatTheMachineSays(t *testing.T) {
-	var stopped []int
-
-	care := careHere{stopped: &stopped}
+	care := careHere{}
 
 	out, _ := CanIRestart{Care: care}.Execute(context.Background(), nil)
 	for _, want := range []string{"Not yet.", "In the way: The driver rtl8821au is not built for 6.8.0-149-generic",
@@ -49,16 +35,9 @@ func TestTheMachineCareToolsSayWhatTheMachineSays(t *testing.T) {
 		t.Errorf("%s", out)
 	}
 
-	stop := StopLeftover{Care: care}
-	if stop.Risk() != Mutating {
-		t.Fatal("stopping a process is not asked about")
-	}
-
-	if _, err := stop.Execute(context.Background(), json.RawMessage(`{"pid":43,"command":"bash"}`)); err == nil {
-		t.Error("a process not on the list was stopped")
-	}
-
-	if _, err := stop.Execute(context.Background(), json.RawMessage(`{"pid":42,"command":"Xvfb :137"}`)); err != nil || len(stopped) != 1 {
-		t.Errorf("%v %v", err, stopped)
+	// Looking is all a tool does here since 2.0.0: the list says where a
+	// process is stopped, and no tool stops one.
+	if !strings.Contains(out, "the owner stops one on the Upkeep page") {
+		t.Errorf("the list does not say where a process is stopped: %s", out)
 	}
 }

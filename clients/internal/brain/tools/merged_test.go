@@ -442,9 +442,12 @@ func TestTheMergesAreWellFormed(t *testing.T) {
 		t.Error("the old names are not sorted")
 	}
 
-	// 43 names became 18 (and stop_leftover has nothing in its place).
-	if len(seenPart) != 43 || len(Merges()) != 18 || len(old) != 38 {
-		t.Errorf("%d parts in %d merged tools, %d old names kept as aliases; want 43, 18, 38",
+	// 1.5.0: 43 names became 18. 2.0.0: six more became two (pdf_form,
+	// integrations), so 49 are 20. Every part whose name is not its merged
+	// tool's stays callable as an old name: 43. stop_leftover, which had
+	// nothing in its place, went in 2.0.0.
+	if len(seenPart) != 49 || len(Merges()) != 20 || len(old) != 43 {
+		t.Errorf("%d parts in %d merged tools, %d old names kept as aliases; want 49, 20, 43",
 			len(seenPart), len(Merges()), len(old))
 	}
 }
@@ -690,5 +693,46 @@ func TestSomethingAddedAtRunTimeCannotTakeAMergedName(t *testing.T) {
 
 	if !r.RunsByItself("todo") || r.RunsByItself("remind") || !r.RunsByItself("remind_me") {
 		t.Error("RunsByItself is wrong about a name")
+	}
+}
+
+// A removed name is nowhere a tool is listed: not a part, not an old name
+// that still runs, not in a group, and not the name of a merged tool. The
+// pages say "removed" of exactly these, so the list must stay true.
+func TestARemovedNameIsNowhereAToolIsListed(t *testing.T) {
+	for _, gone := range Removed() {
+		if !IsRemoved(gone) {
+			t.Errorf("%s is listed as removed and not found as one", gone)
+		}
+
+		if ExtraOf(gone) != "" {
+			t.Errorf("%s is removed and in the group %s", gone, ExtraOf(gone))
+		}
+
+		for _, old := range OldNames() {
+			if old == gone {
+				t.Errorf("%s is removed and an old name that still runs", gone)
+			}
+		}
+
+		for _, m := range Merges() {
+			if m.Name == gone {
+				t.Errorf("%s is removed and a merged tool", gone)
+			}
+
+			for _, p := range m.Parts {
+				if p.Tool == gone {
+					t.Errorf("%s is removed and a part of %s", gone, m.Name)
+				}
+			}
+		}
+
+		if _, has := plainWords[gone]; has {
+			t.Errorf("%s is removed and still has a sentence in plain.go", gone)
+		}
+	}
+
+	if IsRemoved("read_file") || IsRemoved("") {
+		t.Error("something that was not removed is said to be")
 	}
 }
