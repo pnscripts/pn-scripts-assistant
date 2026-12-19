@@ -885,7 +885,8 @@ func TestTheAuditLogWaitsIsWrittenInOrderAndIsVerified(t *testing.T) {
 		t.Fatalf("written with the folder away: %d, %v", n, err)
 	}
 
-	if st := pat.Status(); st.WaitingLines != 1 {
+	// Two wait: that Pat joined, and the setting.
+	if st := pat.Status(); st.WaitingLines != 2 {
 		t.Errorf("waiting lines: %+v", st)
 	}
 
@@ -898,7 +899,7 @@ func TestTheAuditLogWaitsIsWrittenInOrderAndIsVerified(t *testing.T) {
 
 	pat.Refresh()
 
-	if n, err := pat.FlushAudit(deeds); n != 3 || err != nil {
+	if n, err := pat.FlushAudit(deeds); n != 4 || err != nil {
 		t.Fatalf("written with the folder back: %d, %v", n, err)
 	}
 
@@ -907,7 +908,7 @@ func TestTheAuditLogWaitsIsWrittenInOrderAndIsVerified(t *testing.T) {
 	}
 
 	mine := must[[]SeatLog](t)(pat.Logs(LogFilter{}))
-	if len(mine) != 1 || mine[0].Name != "Pat" || !mine[0].Result.Intact || len(mine[0].Lines) != 3 {
+	if len(mine) != 1 || mine[0].Name != "Pat" || !mine[0].Result.Intact || len(mine[0].Lines) != 4 {
 		t.Fatalf("Pat reads: %+v", mine)
 	}
 
@@ -920,11 +921,11 @@ func TestTheAuditLogWaitsIsWrittenInOrderAndIsVerified(t *testing.T) {
 		}
 	}
 
-	if strings.Join(whats, " ") != "send_email privacy write_file" {
+	if strings.Join(whats, " ") != "joined send_email privacy write_file" {
 		t.Errorf("the order written: %v", whats)
 	}
 
-	if !mine[0].Lines[0].At.Equal(deeds.list[1].At) {
+	if !mine[0].Lines[1].At.Equal(deeds.list[1].At) {
 		t.Errorf("a line that waited carries the time it was written, not when it happened")
 	}
 
@@ -939,7 +940,7 @@ func TestTheAuditLogWaitsIsWrittenInOrderAndIsVerified(t *testing.T) {
 	}
 
 	day := w.now.Format("2006-01-02")
-	if got := must[[]SeatLog](t)(admin.Logs(LogFilter{Seat: pat.Status().MySeat, First: day, Last: day})); len(got) != 1 || len(got[0].Lines) != 3 {
+	if got := must[[]SeatLog](t)(admin.Logs(LogFilter{Seat: pat.Status().MySeat, First: day, Last: day})); len(got) != 1 || len(got[0].Lines) != 4 {
 		t.Errorf("by seat and day: %+v", got)
 	}
 
@@ -965,7 +966,7 @@ func TestTheAuditLogWaitsIsWrittenInOrderAndIsVerified(t *testing.T) {
 	must[Status](t)(admin.RemoveSeat(patSeat))
 
 	all = must[[]SeatLog](t)(admin.Logs(LogFilter{}))
-	if len(all) != 2 || all[1].Seat != patSeat || !all[1].Former || !all[1].Result.Intact || len(all[1].Lines) != 3 {
+	if len(all) != 2 || all[1].Seat != patSeat || !all[1].Former || !all[1].Result.Intact || len(all[1].Lines) != 4 {
 		t.Fatalf("with Pat removed: %+v", all)
 	}
 
@@ -988,7 +989,7 @@ func TestTheAuditLogWaitsIsWrittenInOrderAndIsVerified(t *testing.T) {
 	}
 
 	all = must[[]SeatLog](t)(admin.Logs(LogFilter{}))
-	if got := all[1].Result; got.Intact || got.BrokenAt != 2 || got.Why != audit.BadSignature || len(all[1].Lines) != 1 {
+	if got := all[1].Result; got.Intact || got.BrokenAt != 3 || got.Why != audit.BadSignature || len(all[1].Lines) != 2 {
 		t.Fatalf("a changed line: %+v", all[1])
 	}
 

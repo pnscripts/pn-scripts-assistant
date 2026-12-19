@@ -54,6 +54,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/business/approve"
+	"pn-scripts-assistant/internal/business/audit"
 	"pn-scripts-assistant/internal/business/library"
 	"pn-scripts-assistant/internal/business/licence"
 	"pn-scripts-assistant/internal/business/office"
@@ -104,14 +105,24 @@ const (
 	FileDamaged   = "state.damaged"         // the office's file in the brain cannot be read
 	FilePlain     = "state.plain"           // a plain file where a sealed one belongs: not read
 	Failed        = "office.failed"         // anything else: the words say what
+
+	// Given by the program around this package, through Refused.
+	Protected   = "library.protected"   // a file in a place the program protects is not published
+	NotAFile    = "library.not_a_file"  // not one ordinary file with a full path
+	PrivateOnly = "office.private_only" // the office keeps conversations on this computer
+	BadRequest  = "office.bad_request"  // what was sent is not what the step takes
 )
+
+// Refused is a refusal with one of the fixed reasons, for the program
+// around this package (Why reads it back).
+func Refused(key, format string, args ...any) error { return refuse(key, format, args...) }
 
 // ReasonKeys are every reason this package gives, in a fixed order.
 func ReasonKeys() []string {
 	return []string{
 		NoOffice, HasOffice, NotAdmin, NotMember, OfficeHeld, FolderAway, FolderTaken, FolderEmpty, FolderBad,
 		JoinChanged, JoinNone, OwnSeat, AdminKeyHere, MayNotPublish, NoEntry, NoRequest, NotApprover, OwnAsk,
-		FileDamaged, FilePlain, Failed,
+		FileDamaged, FilePlain, Failed, Protected, NotAFile, PrivateOnly, BadRequest,
 	}
 }
 
@@ -449,11 +460,20 @@ func (k *Keeper) believed(m office.Manifest) {
 		k.Secret(m.Licence)
 	}
 
-	if _, in := m.SeatByID(k.st.Seat); in {
+	_, in := m.SeatByID(k.st.Seat)
+	first := in && !k.st.Member
+
+	if in {
 		k.st.Member = true
 	}
 
 	k.st.OfficeName, k.st.OfficeID = m.Name, m.OfficeID
+
+	// The first line of a seat's log: it was taken into the office. (The
+	// computer that started the office wrote "started" instead.)
+	if first && k.st.AdminKey == "" {
+		k.note(audit.Office, "joined", "done", "Joined the office "+m.Name, k.now())
+	}
 }
 
 // save writes the state. Called with mu held.

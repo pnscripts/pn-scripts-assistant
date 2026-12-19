@@ -214,6 +214,11 @@ const (
 	EndedKey     = "ended"         // its last day and the days of grace are over
 )
 
+// ReasonKeys are every reason Why gives, in a fixed order.
+func ReasonKeys() []string {
+	return []string{BadShape, BadSignature, UnknownKey, WrongEdition, NotYetKey, EndedKey}
+}
+
 // FindingKeys are every reason this package gives, in a fixed order.
 func FindingKeys() []string {
 	return []string{BadShape, BadSignature, UnknownKey, WrongEdition, NotYetKey, EndedKey}
@@ -404,6 +409,9 @@ const (
 	Grace  State = "grace"   // past the last day, still working for GraceDays
 	Ended  State = "ended"   // over
 )
+
+// States are every state a licence can be in, in the order they come.
+func States() []State { return []State{NotYet, Active, Ending, Grace, Ended} }
 
 // Status is what a licence means at one moment.
 type Status struct {
