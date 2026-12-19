@@ -670,6 +670,33 @@
         }
     }
 
+    /*
+     * A note that went into the message box leaves the phone when a
+     * message with its words is sent, and not before: a message without
+     * them (the person took them out) sends nothing of the note away.
+     * Asked on the way down to the form, before the page empties the box.
+     */
+    let watching = false;
+
+    function watchForSent() {
+        if (watching) return;
+
+        watching = true;
+
+        document.addEventListener('submit', (event) => {
+            if (event.target !== el('composer')) return;
+
+            const words = el('input') ? el('input').value : '';
+            const left = keptNotes().filter((n) => !words.includes(n.text));
+
+            try {
+                window.localStorage.setItem(NOTES, JSON.stringify(left));
+            } catch {
+                // They stay and are offered again.
+            }
+        }, true);
+    }
+
     async function handOverNotes() {
         try {
             window.localStorage.setItem('pn-phone-pro', hello.pro && hello.pro.phone ? '1' : '0');
@@ -696,7 +723,9 @@
         if (res.ok) {
             const has = new Set(Array.isArray(res.body.kept) ? res.body.kept : []);
 
-            window.localStorage.setItem(NOTES, JSON.stringify(notes.filter((n) => !has.has(n.id))));
+            // From what is kept now, not from what was read before asking:
+            // a note written meanwhile in another window stays.
+            window.localStorage.setItem(NOTES, JSON.stringify(keptNotes().filter((n) => !has.has(n.id))));
 
             if (has.size) say('phone-said', has.size === 1 ? T('app.notes.one') : T('app.notes.many', { n: has.size }), 'ok');
 
@@ -719,15 +748,7 @@
 
             say('phone-said', T('app.notes.noPro'), 'ok');
 
-            el('composer').addEventListener('submit', () => {
-                const sent = new Set(notes.map((n) => n.id));
-
-                try {
-                    window.localStorage.setItem(NOTES, JSON.stringify(keptNotes().filter((n) => !sent.has(n.id))));
-                } catch {
-                    // They stay and are offered again.
-                }
-            }, { once: true });
+            watchForSent();
         }
 
         // Too many in an hour, or anything else: they wait on the phone.

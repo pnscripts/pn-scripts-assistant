@@ -60,6 +60,7 @@
         many: ['{n} notes wait on this phone.', '{n} бележки чакат на този телефон.'],
         full: ['This phone keeps {n} notes at most. Open the assistant in reach of the computer to hand them over.', 'Този телефон пази най-много {n} бележки. Отворете асистента, когато компютърът е достъпен, за да ги предадете.'],
         failed: ['The note could not be kept on this phone.', 'Бележката не можа да се запази на този телефон.'],
+        leave: ['Press “Try again” once more to leave without this note.', 'Натиснете „Опитай отново“ още веднъж, за да продължите без тази бележка.'],
     };
 
     let lang = 'en';
@@ -85,13 +86,23 @@
     }
 
     const note = document.getElementById('note');
+    const count = document.getElementById('notes-count');
 
     // What is typed and not kept yet. Leaving this page throws it away.
     const typing = () => pro && note.value.trim() !== '';
 
+    let warned = false;
+
     document.getElementById('again').addEventListener('click', () => {
         // A note being written is kept first: the button must not cost it.
-        if (typing() && !keep()) return;
+        // When it cannot be kept (the phone is full of notes), the person
+        // is told once, and the second press leaves.
+        if (typing() && !keep() && !warned) {
+            warned = true;
+            count.textContent = `${count.textContent} ${said('leave', 0)}`.trim();
+
+            return;
+        }
 
         window.location.replace('/');
     });
@@ -103,8 +114,6 @@
     });
 
     if (!pro) return;
-
-    const count = document.getElementById('notes-count');
 
     function tell(list) {
         count.textContent = list.length === 0 ? '' : (list.length === 1 ? said('one', 1) : said('many', list.length));

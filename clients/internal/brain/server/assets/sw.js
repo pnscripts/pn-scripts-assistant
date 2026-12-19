@@ -19,7 +19,7 @@
 // test says what to write here when one of them changes): a phone takes a
 // new worker only when this file changes, and with the new name it keeps
 // the new files and lets go of the old.
-const KEPT = 'pn-assistant-shell-cc3124a4';
+const KEPT = 'pn-assistant-shell-6a1cd53c';
 const SHELL = ['/offline.html', '/js/offline.js', '/favicon.svg', '/icons/app-192.png'];
 
 self.addEventListener('install', (event) => {

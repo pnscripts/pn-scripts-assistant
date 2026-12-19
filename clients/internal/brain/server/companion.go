@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -32,8 +33,9 @@ import (
  *
  * A browser keeps a page as an app only when it trusts the certificate,
  * and no authority vouches for an address on a home network. The person
- * makes this computer one, for itself and for nothing else
- * (pair.MakeAuthority), in the window; the phone is handed its
+ * makes this computer one, for addresses and names of a home network
+ * and nothing on the internet (pair.MakeAuthority), in the window; the
+ * phone is handed its
  * certificate at /pair/authority.crt and told how to trust it.
  *
  * Words spoken into the phone are turned into text here, on this
@@ -428,8 +430,27 @@ func (p *phoneNotesSeen) kept(device, name string, now time.Time) {
 			}
 		}
 
+		// Still full of today's: the older half goes, never all of them,
+		// so a phone that asks again about its newest notes is still known.
 		if len(p.seen) >= 8192 {
-			p.seen = map[string]time.Time{}
+			times := make([]time.Time, 0, len(p.seen))
+			for _, at := range p.seen {
+				times = append(times, at)
+			}
+
+			sort.Slice(times, func(i, j int) bool { return times[i].Before(times[j]) })
+			middle := times[len(times)/2]
+
+			for known, at := range p.seen {
+				if at.Before(middle) {
+					delete(p.seen, known)
+				}
+			}
+
+			// All of one moment: nothing was older than the middle.
+			if len(p.seen) >= 8192 {
+				p.seen = map[string]time.Time{}
+			}
 		}
 	}
 
@@ -516,6 +537,24 @@ func (s *Server) handlePhoneNotes(w http.ResponseWriter, r *http.Request) {
 
 	now := time.Now()
 
+	// Notes are handed over one request at a time, and the hour is counted
+	// inside that turn: many requests at once do not each see an empty count.
+	s.phoneNotesTurn.Lock()
+	defer s.phoneNotesTurn.Unlock()
+
+	// What another request put on the list while this one waited.
+	waiting := fresh[:0]
+
+	for _, n := range fresh {
+		if s.phoneNotes.has(n.name) {
+			kept = append(kept, n.id)
+		} else {
+			waiting = append(waiting, n)
+		}
+	}
+
+	fresh = waiting
+
 	// More than an hour's worth: none of the new ones is taken, the phone
 	// keeps them and asks later. The ones it already has are answered for.
 	if len(fresh) > 0 && !s.phoneNotes.room(who.Device.ID, len(fresh), now) {
@@ -528,16 +567,7 @@ func (s *Server) handlePhoneNotes(w http.ResponseWriter, r *http.Request) {
 		fresh = nil
 	}
 
-	// One phone hands its notes over once at a time.
-	s.phoneNotesTurn.Lock()
-	defer s.phoneNotesTurn.Unlock()
-
 	for _, n := range fresh {
-		if s.phoneNotes.has(n.name) {
-			kept = append(kept, n.id)
-
-			continue
-		}
 
 		if _, err := s.brain.DB.AddTodo("", n.text, nil); err != nil {
 			s.log.Warn("a note from a phone was not kept", "error", err)

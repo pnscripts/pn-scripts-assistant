@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/vault"
 )
 
 /*
@@ -129,8 +130,19 @@ func HasAuthority(root string) bool {
 }
 
 func loadAuthority(root string) (*x509.Certificate, *ecdsa.PrivateKey, error) {
-	loaded, err := tls.LoadX509KeyPair(
-		filepath.Join(root, authorityFile), filepath.Join(root, authorityKeyFile))
+	certificate, err := os.ReadFile(filepath.Join(root, authorityFile))
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// The key is sealed in a sealed brain (MakeAuthority), and read only
+	// with the brain's own key.
+	sealed, err := vault.ReadFile(filepath.Join(root, authorityKeyFile))
+	if err != nil {
+		return nil, nil, err
+	}
+
+	loaded, err := tls.X509KeyPair(certificate, sealed)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -217,8 +229,13 @@ func MakeAuthority(root string) (*x509.Certificate, error) {
 
 	// The key first, as for the certificate itself: a key alone is made
 	// again, a certificate alone is a start that fails.
-	if err := writeOwn(filepath.Join(root, authorityKeyFile),
-		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: encodedKey})); err != nil {
+	//
+	// Sealed with the brain when the brain is sealed (vault.WriteFile): a
+	// phone that trusts this authority believes whoever holds this key, at
+	// any address of a home network, with no warning. A brain carried on a
+	// stick must not hand that to whoever picks the stick up.
+	if err := vault.WriteFile(filepath.Join(root, authorityKeyFile),
+		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: encodedKey}), 0o600); err != nil {
 		return nil, fmt.Errorf("writing the authority's key: %w", err)
 	}
 
@@ -379,8 +396,9 @@ func makeUnder(root string, names []string, authority *x509.Certificate, authori
 		return nil, err
 	}
 
-	if err := writeOwn(filepath.Join(root, keyFile),
-		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: encodedKey})); err != nil {
+	// Sealed with the brain, as the authority's own key is.
+	if err := vault.WriteFile(filepath.Join(root, keyFile),
+		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: encodedKey}), 0o600); err != nil {
 		return nil, fmt.Errorf("writing the key: %w", err)
 	}
 

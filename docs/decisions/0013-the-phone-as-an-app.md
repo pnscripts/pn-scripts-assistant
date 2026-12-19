@@ -49,12 +49,22 @@ person has until then.
   a computer called `dev` would make an authority for every `.dev` site.
   It carries the server usage only, and its limits for mail and page
   addresses name this computer alone.
-  A phone that trusts it does not trust it for any site on the internet:
-  the worst a stolen key can do is pretend to be a device in a home
-  network, which a click-through certificate allowed already.
+  A verifier that honours the constraints (Chrome's own, Go's) does not
+  believe it for any site on the internet. What a stolen key can still do
+  is be, without a warning, any device at a private address or a `.local`
+  name to a phone that trusts it: the router's page, a NAS. That is more
+  than a click-through certificate allowed, and it is why the key is
+  sealed with the brain (below) and why this is opt-in.
+- The limit is enforced by whatever checks the certificate. Android's
+  platform verifier reads a trust anchor's constraints differently from
+  Chrome's own, and an app that chooses to trust user certificates and
+  uses it may not apply them. Since Android 7 apps do not trust user
+  certificates unless they opt in. The guide says this.
 - It is made only by `POST /api/pair/app`, which only the program's own
-  window may call. Its key is kept beside the brain with the owner's
-  rights only; the phone is handed the certificate, never the key.
+  window may call. Its key, and the key of each certificate made under
+  it, are sealed with the brain when the brain is sealed
+  (`vault.WriteFile`), and readable by the owner only; the phone is handed
+  the certificate, never a key.
 - The leaf lasts 397 days and is issued again under the same authority, so
   the phone is not asked twice.
 - Notices do not use Web Push: that sends every notice, encrypted, through

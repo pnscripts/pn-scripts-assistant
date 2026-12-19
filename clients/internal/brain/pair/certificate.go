@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"pn-scripts-assistant/internal/brain/vault"
 )
 
 /*
@@ -80,8 +82,19 @@ func Certificate(root string) (*tls.Certificate, error) {
 }
 
 func load(root string) (*tls.Certificate, error) {
-	loaded, err := tls.LoadX509KeyPair(
-		filepath.Join(root, certificateFile), filepath.Join(root, keyFile))
+	certificate, err := os.ReadFile(filepath.Join(root, certificateFile))
+	if err != nil {
+		return nil, err
+	}
+
+	// Sealed when it was made under an authority in a sealed brain
+	// (makeUnder); plain otherwise, and read the same.
+	key, err := vault.ReadFile(filepath.Join(root, keyFile))
+	if err != nil {
+		return nil, err
+	}
+
+	loaded, err := tls.X509KeyPair(certificate, key)
 	if err != nil {
 		return nil, err
 	}

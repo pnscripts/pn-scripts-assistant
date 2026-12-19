@@ -3,9 +3,12 @@ package brain
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -188,5 +191,43 @@ func TestTheFolderFromThePhoneHasALimit(t *testing.T) {
 
 	if _, err := b.AddFromPhone("image.jpg", bytes.NewReader(jpegBytes), at); err != nil {
 		t.Errorf("after room was made: %v", err)
+	}
+}
+
+// Many files at once do not get past the limit together: each is counted
+// after the ones before it.
+func TestManyFilesAtOnceStayWithinTheFoldersLimit(t *testing.T) {
+	b := phoneBrain(t)
+	at := time.Date(2026, 12, 19, 10, 45, 12, 0, time.UTC)
+
+	was := mostFromPhoneFolderBytes
+	mostFromPhoneFolderBytes = int64(3 * len(jpegBytes))
+
+	t.Cleanup(func() { mostFromPhoneFolderBytes = was })
+
+	var (
+		wg   sync.WaitGroup
+		kept atomic.Int32
+	)
+
+	for i := 0; i < 24; i++ {
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+
+			if _, err := b.AddFromPhone(fmt.Sprintf("scan-%d.jpg", i), bytes.NewReader(jpegBytes), at); err == nil {
+				kept.Add(1)
+			} else if !errors.Is(err, ErrFromPhoneFull) {
+				t.Errorf("file %d: %v", i, err)
+			}
+		}()
+	}
+
+	wg.Wait()
+
+	left, _ := os.ReadDir(filepath.Join(b.Root, FromPhoneFolder))
+	if kept.Load() != 3 || len(left) != 3 {
+		t.Errorf("%d files were taken and %d are in the folder, want the 3 that fit", kept.Load(), len(left))
 	}
 }

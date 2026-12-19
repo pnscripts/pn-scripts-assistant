@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -796,5 +797,51 @@ func TestTheWorkerKeepsItsFilesUnderTheirOwnHash(t *testing.T) {
 
 	if !bytes.Contains(worker, []byte("cache: 'reload'")) {
 		t.Error("the worker may fill its cache from what the browser kept of an older version")
+	}
+}
+
+// The hour's notes are counted as they are put on the list, so many
+// requests at once do not each see an empty count.
+func TestAPhonesNotesAtOnceStayWithinTheHour(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	phone := aPairedPhone(t, s, pair.Limited)
+
+	withPro(t, s)
+
+	var wg sync.WaitGroup
+
+	for r := 0; r < 12; r++ {
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+
+			var b strings.Builder
+
+			b.WriteString(`{"notes":[`)
+
+			for i := 0; i < 50; i++ {
+				if i > 0 {
+					b.WriteString(",")
+				}
+
+				fmt.Fprintf(&b, `{"id":"r%d-%d","text":"note"}`, r, i)
+			}
+
+			b.WriteString(`]}`)
+
+			tell(s, "POST", "/api/phone/notes", aPhone, b.String(), phone)
+		}()
+	}
+
+	wg.Wait()
+
+	list, err := s.brain.DB.Todos("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(list) != mostPhoneNotesAnHour {
+		t.Errorf("%d notes on the list from one phone in one hour, want %d", len(list), mostPhoneNotesAnHour)
 	}
 }

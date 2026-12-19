@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/inroot"
@@ -49,6 +50,9 @@ var ErrFromPhoneFull = errors.New("the folder for what phones hand over is full"
 // still in the folder (2 GB): a paired phone, or a page open on it, cannot
 // fill the computer's disk. A variable for the test.
 var mostFromPhoneFolderBytes int64 = 2 << 30
+
+// fromPhoneTurn is held while a file from a phone is counted and written.
+var fromPhoneTurn sync.Mutex
 
 // heldFromPhone is how much the folder holds now.
 func heldFromPhone(folder string) int64 {
@@ -128,6 +132,11 @@ func (b *Brain) AddFromPhone(name string, r io.Reader, at time.Time) (string, er
 	if err := inroot.MkdirAll(b.Root, folder, 0o700); err != nil {
 		return "", err
 	}
+
+	// One file at a time: each is counted after the ones before it, so
+	// many at once do not pass the folder's limit together.
+	fromPhoneTurn.Lock()
+	defer fromPhoneTurn.Unlock()
 
 	// Room for the largest file it takes, or for none: a file is not
 	// taken in part.

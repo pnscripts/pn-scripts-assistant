@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"pn-scripts-assistant/internal/brain/vault"
 )
 
 // A brain nobody asked an authority of keeps signing for itself, so a
@@ -409,5 +411,71 @@ func TestAKeeperThatFailedWaitsBeforeTryingAgain(t *testing.T) {
 
 	if _, err := k.Now(); err != nil {
 		t.Errorf("after the wait: %v", err)
+	}
+}
+
+// In a sealed brain the authority's key is sealed like everything personal
+// there: whoever takes the stick the brain is on does not get a key that
+// phones believe. And the program still reads it.
+func TestTheAuthoritysKeyIsSealedInASealedBrain(t *testing.T) {
+	k, err := vault.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	vault.Use(k)
+	t.Cleanup(func() { vault.Use(nil) })
+
+	root := t.TempDir()
+
+	if _, err := MakeAuthority(root); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(root, authorityKeyFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !vault.IsSealed(raw) || strings.Contains(string(raw), "PRIVATE KEY") {
+		t.Fatal("the authority's key lies in the clear in a sealed brain")
+	}
+
+	if !HasAuthority(root) {
+		t.Fatal("the program cannot read its own sealed key")
+	}
+
+	made, err := Certificate(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pool := x509.NewCertPool()
+	pool.AddCert(parsedAuthority(t, root))
+
+	if _, err := made.Leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "localhost"}); err != nil {
+		t.Errorf("a certificate under the sealed key is not believed: %v", err)
+	}
+
+	// The certificate's own key too: with it somebody is this computer to
+	// a phone that trusts the authority, for as long as the certificate lasts.
+	leaf, err := os.ReadFile(filepath.Join(root, keyFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !vault.IsSealed(leaf) {
+		t.Error("the key of the vouched-for certificate lies in the clear in a sealed brain")
+	}
+
+	if again, err := Certificate(root); err != nil || string(again.Certificate[0]) != string(made.Certificate[0]) {
+		t.Errorf("the sealed certificate is not read back as it was: %v", err)
+	}
+
+	// Without the brain's key there is no authority to sign with.
+	vault.Use(nil)
+
+	if HasAuthority(root) {
+		t.Error("the sealed key was read without the brain's key")
 	}
 }

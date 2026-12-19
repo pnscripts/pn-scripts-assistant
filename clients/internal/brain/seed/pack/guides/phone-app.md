@@ -31,6 +31,14 @@ trusts. Your computer has no name on the internet, so it vouches for itself:
 It is done once per phone. Removing the certificate in the phone's settings
 undoes it.
 
+What this trust means: the phone will believe, without a warning, a device
+at an address of a home network that holds your computer's key. The key
+stays on your computer, sealed with the assistant's memory when the memory
+is sealed. The limit to home networks is applied by the program that checks
+the certificate: Chrome applies it. Other apps on an Android phone do not
+trust certificates you install unless they choose to, and one that does
+might not apply the limit.
+
 On an iPhone the same file is installed as a profile: after the download
 open **Settings**, **Profile Downloaded**, install it, then turn it on under
 **General**, **About**, **Certificate Trust Settings**. Installing an app and
@@ -58,8 +66,10 @@ The microphone button next to the message box records up to a minute. What
 you said is turned into text by the computer and put in the box for you to
 read and send; the recording is not kept. The paperclip opens the phone's
 camera and files: a photo or a document (up to 25 MB) is kept in the folder
-**from-phone** of the assistant's memory on the computer and attached to
-your message.
+**from-phone** inside the assistant's folder on the computer and attached
+to your message. They are ordinary files there, yours to open, move or
+delete, and are not sealed the way the memory itself is. The folder takes
+up to 2 GB.
 
 ## Away from home
 The phone reaches the computer in the home network. For reaching it from
