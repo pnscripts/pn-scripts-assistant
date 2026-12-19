@@ -615,7 +615,17 @@
              */
             const onScreen = (approvals ? approvals.children.length : 0)
                 + (lessons ? lessons.children.length : 0);
-            const total = (approvals ? approvals.children.length : 0) + lessonsWaiting;
+
+            /*
+             * A card that waits for the office after its person's yes
+             * (2.0.0) waits for somebody else: it stays in the list, with
+             * its own heading, and is not counted as waiting for this
+             * person. What of the office does wait for them is counted
+             * beside "Business" on the rail.
+             */
+            const forMe = approvals
+                ? Array.from(approvals.children).filter((c) => !(c && c.dataset && c.dataset.office === 'waiting')).length : 0;
+            const total = forMe + lessonsWaiting;
 
             waitingCount.textContent = total;
             waitingCount.hidden = total === 0;

@@ -616,7 +616,7 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
     // A request that was cut says so; one that was not says nothing.
     office = inOffice('member', 'approver');
     requests = { for_me: [{ id: 'q10', seat: 's2', name: 'Pat', actions: ['send'], tool: 'send_mail',
-        summary: 'To: client@example.org. Subject: Our offer. Attached: prices.pdf | Dear client … (2500 more characters not shown)', cut: 2500,
+        summary: 'To: client@example.org. Subject: Our offer. Attached: prices.pdf | Dear client … (2500 more characters not shown)', cut: 2500, mark: ' … (2500 more characters not shown)',
         asked: '2026-12-19T09:00:00Z', until: '2026-12-26T09:00:00Z', mine: ['send'], waits: ['send'] }], mine: [], ended: [] };
     B.shown();
     await settle();
@@ -653,6 +653,33 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
     out.review.endedAdmin = document.getElementById('biz-leave').querySelectorAll('button').map((b) => b.textContent);
     out.review.carrying = bizBody.querySelectorAll('.biz-carrying').map((c) => c.textContent);
     out.review.last = bizBody.querySelectorAll('.biz-log-last').map((c) => c.textContent);
+
+    // The second review, and what the pictures showed. A request's line
+    // is said in the page's language where the words are the program's.
+    lang = 'bg';
+    out.pass2 = {
+        lead: B.shownSummary({ summary: 'A tool of an integration. | Notes: send_message', lead: 'A tool of an integration.', lead_bg: 'Инструмент на интеграция.' }),
+        cut: B.shownSummary({ summary: 'Sends a mail in your name. | To: x | Dear … (97 more characters not shown)', cut: 97, mark: ' … (97 more characters not shown)', lead: 'Sends a mail in your name.', lead_bg: 'Изпраща писмо от ваше име.' }),
+        cut1: B.shownSummary({ summary: 'Dear … (1 more characters not shown)', cut: 1, mark: ' … (1 more characters not shown)' }),
+        typed: B.shownSummary({ summary: 'To: x | (5 more characters not shown) and more', cut: 0 }),
+        decision: B.whatOf({ kind: 'decision', what: 'approved' }),
+    };
+    lang = 'en';
+    out.pass2.en = B.shownSummary({ summary: 'Sends a mail in your name. | Dear … (97 more characters not shown)', cut: 97, mark: ' … (97 more characters not shown)', lead: 'Sends a mail in your name.', lead_bg: 'x' });
+    office = inOffice('admin', 'admin');
+    office.held = '';
+    B.shown();
+    await settle();
+    out.pass2.hint = bizBody.querySelectorAll('.biz-joiners-hint').map((c) => c.textContent);
+    const noteField = document.getElementById('biz-f-note-send');
+    out.pass2.note = noteField ? noteField.tagName.toLowerCase() + ' ' + noteField.value : 'none';
+    out.pass2.people = bizBody.querySelectorAll('.biz-person').length;
+    answer = [200, { saved: { lines: 2, name: 'office-log-2026-12-19.csv', path: '/home/alex/Documents/office-log-2026-12-19.csv', folder: '/home/alex/Documents', folder_shown: '~/Documents' } }];
+    await press('Export CSV');
+    out.pass2.saved = document.getElementById('biz-said-log').textContent;
+    office.reach = 'away';
+    office.away_why = 'folder.moved';
+    out.pass2.moved = B.banners(office).map((b) => b.text);
 
     // A paired phone: the few lines, and nothing to press.
     inWindow = false;
@@ -819,6 +846,11 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
 		Joined struct {
 			Post   []json.RawMessage
 			Screen string
+		}
+		Pass2 struct {
+			Lead, Cut, Cut1, Typed, Decision, En, Note, Saved string
+			Hint, Moved                                       []string
+			People                                            int
 		}
 		Phone struct {
 			Screen, Text string
@@ -1134,6 +1166,49 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
 
 	if len(rv.Last) == 0 || !strings.HasPrefix(rv.Last[0], "Last line written: ") || !strings.Contains(rv.Last[0], "2026") {
 		t.Errorf("when a seat last wrote: %q", rv.Last)
+	}
+
+	// The second review and the pictures.
+	p2 := got.Pass2
+
+	if p2.Lead != "Инструмент на интеграция. | Notes: send_message" {
+		t.Errorf("the program's sentence in a request, on a Bulgarian page: %q", p2.Lead)
+	}
+
+	if p2.Cut != "Изпраща писмо от ваше име. | To: x | Dear … (още 97 знака не са показани)" || p2.Cut1 != "Dear … (още 1 знак не е показан)" {
+		t.Errorf("the cut mark on a Bulgarian page: %q, %q", p2.Cut, p2.Cut1)
+	}
+
+	if p2.Typed != "To: x | (5 more characters not shown) and more" {
+		t.Errorf("words somebody typed that look like the mark were changed: %q", p2.Typed)
+	}
+
+	if p2.En != "Sends a mail in your name. | Dear … (97 more characters not shown)" {
+		t.Errorf("a cut request on an English page: %q", p2.En)
+	}
+
+	if p2.Decision != "одобрено" {
+		t.Errorf("a line of the kind decision is named %q", p2.Decision)
+	}
+
+	if len(p2.Hint) != 1 || !strings.Contains(p2.Hint[0], "read out the fingerprint") || !strings.Contains(p2.Hint[0], "accept only when it is the one shown here") {
+		t.Errorf("the administrator is not told to compare the fingerprint: %q", p2.Hint)
+	}
+
+	if p2.Note != "textarea Ask before mail to a client." {
+		t.Errorf("the note of an approval rule is in a field that cuts it: %q", p2.Note)
+	}
+
+	if p2.People != 3 {
+		t.Errorf("%d rows of people are laid out in columns, want the two seats and the one asking", p2.People)
+	}
+
+	if p2.Saved != "Saved 2 lines as office-log-2026-12-19.csv in ~/Documents" {
+		t.Errorf("where the log was saved: %q", p2.Saved)
+	}
+
+	if len(p2.Moved) != 1 || !strings.Contains(p2.Moved[0], words["biz.why.folder.moved"][0]) {
+		t.Errorf("a folder that is not where it was: %q", p2.Moved)
 	}
 
 	// A paired phone: the few lines, read from the one route it reaches.

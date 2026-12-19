@@ -1903,7 +1903,11 @@ async function refreshApprovals() {
          * word whether what it asks for can be taken back. Said only when
          * the server knows (tools.TakenBack); otherwise nothing is claimed.
          */
-        card.prepend(approvalHead(item.taken_back));
+        card.prepend(approvalHead(item.taken_back, !!atOffice));
+
+        // Waits for somebody else, not for this person: not counted in
+        // "Waiting for you" (dashboard.js).
+        if (atOffice) card.dataset.office = 'waiting';
 
         card.append(summary);
         if (stoppedNote) card.append(stoppedNote);
@@ -1924,13 +1928,14 @@ async function refreshApprovals() {
 
 // The head line of an approval card: "waiting for you" and, when known,
 // whether it can be taken back ("yes" / "no" from the server).
-function approvalHead(takenBack) {
+function approvalHead(takenBack, atOffice) {
     const head = document.createElement('div');
     head.className = 'approval-head';
 
     const waits = document.createElement('span');
     waits.className = 'approval-waits';
-    waits.textContent = words('cc.approvalWaits');
+    // After its person's yes it waits for the office, and says that.
+    waits.textContent = words(atOffice ? 'office.cardWaits' : 'cc.approvalWaits');
     head.appendChild(waits);
 
     if (takenBack === 'yes' || takenBack === 'no') {

@@ -217,7 +217,7 @@
             });
 
             out.push({ kind: 'warn', key: 'away', title: T('biz.away.title'),
-                text: (o.away_why === 'folder.empty' ? reason('folder.empty') + ' ' : '') + text });
+                text: (o.away_why === 'folder.empty' || o.away_why === 'folder.moved' ? reason(o.away_why) + ' ' : '') + text });
         }
 
         return out;
@@ -414,7 +414,7 @@
     // A field whose text is kept while the page is drawn again.
     function field(key, label, opts) {
         const o = opts || {};
-        const wrap = node('div', 'day-field biz-field');
+        const wrap = node('div', 'day-field biz-field' + (o.wide ? ' biz-field-wide' : ''));
         const id = 'biz-f-' + key;
         const name = node('label', 'biz-label', label);
         const input = document.createElement(o.area ? 'textarea' : (o.choices ? 'select' : 'input'));
@@ -446,6 +446,18 @@
 
         input.value = vals[key] === undefined ? '' : vals[key];
         input.addEventListener('input', () => { vals[key] = input.value; });
+
+        // A field that grows with its text: nothing typed is out of sight.
+        if (o.area && o.grows) {
+            const fit = () => {
+                input.style.height = 'auto';
+                if (input.scrollHeight) input.style.height = (input.scrollHeight + 2) + 'px';
+            };
+
+            input.classList.add('biz-grows');
+            input.addEventListener('input', fit);
+            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fit);
+        }
         input.addEventListener('change', () => {
             vals[key] = input.value;
 
@@ -799,7 +811,16 @@
                 fact(T('biz.small.private'), T(r.private_only ? 'biz.yes' : 'biz.no')),
             );
 
-            for (const rule of (r.text || [])) c.appendChild(node('p', 'biz-gone-rule as-typed', (bg() ? rule.text : (rule.text_en || rule.text)) || ''));
+            // The rules in words, under their name as on a seat's page.
+            if ((r.text || []).length) {
+                const said = node('div', 'biz-fact biz-gone-rules');
+                const list = node('ul', 'biz-list biz-fact-value');
+
+                for (const rule of r.text) list.appendChild(node('li', 'biz-gone-rule as-typed', (bg() ? rule.text : (rule.text_en || rule.text)) || ''));
+
+                said.append(node('span', 'biz-fact-name', T('biz.small.rules')), list);
+                c.appendChild(said);
+            }
 
             if ((o.approvals || []).length) c.appendChild(node('p', 'prefs-sub', T('biz.notice.approvals', { actions: actionNames(o.approvals.map((a) => a.action)) })));
         }
@@ -969,7 +990,7 @@
         const ul = node('ul', 'biz-rows');
 
         for (const p of o.roster || []) {
-            const li = node('li', 'biz-row');
+            const li = node('li', 'biz-row' + (mine ? ' biz-person' : ''));
             const text = node('div', 'prefs-text');
             const name = node('span', 'prefs-name as-typed', p.name || p.seat);
 
@@ -1035,6 +1056,10 @@
 
         box.appendChild(node('h4', 'biz-sub-title', T('biz.joiners.title')));
 
+        // Whose request it is, is known only by the key: compared by
+        // voice before anybody is accepted.
+        box.appendChild(node('p', 'day-hint biz-joiners-hint', T('biz.joiners.hint')));
+
         if (j.failed) {
             box.appendChild(node('p', 'sys-said is-bad', j.failed));
 
@@ -1049,7 +1074,7 @@
         const ul = node('ul', 'biz-rows');
 
         for (const p of list) {
-            const li = node('li', 'biz-row');
+            const li = node('li', 'biz-row biz-person');
             const text = node('div', 'prefs-text');
             const key = 'accept-' + p.seat;
 
@@ -1261,7 +1286,7 @@
 
         for (const action of ACTIONS) {
             const rule = rules.find((x) => x.action === action);
-            const li = node('li', 'biz-row');
+            const li = node('li', 'biz-row biz-approval');
             const text = node('div', 'prefs-text');
 
             text.append(node('span', 'prefs-name', T(`biz.act.${action}`)), node('span', 'prefs-sub', T(`biz.act.${action}.what`)));
@@ -1294,9 +1319,10 @@
 
                 if (vals[noteKey] === undefined) vals[noteKey] = rule.note || '';
 
+                // The whole note is in sight: the field wraps and grows.
                 tools.append(
-                    field(noteKey, T('biz.appr.note'), { most: limits().note, spell: true }),
-                    button(T('biz.appr.noteSave'), '', () => save(action, vals[key], val(noteKey))),
+                    field(noteKey, T('biz.appr.note'), { area: true, rows: 1, grows: true, wide: true, most: limits().note, spell: true }),
+                    button(T('biz.appr.noteSave'), '', () => save(action, vals[key], val(noteKey).replace(/\s+/g, ' '))),
                 );
             }
 
@@ -1483,7 +1509,7 @@
                 node('p', 'prefs-name as-typed', T('biz.forMe.who', { name: r.name || r.seat, actions: actionNames(r.mine && r.mine.length ? r.mine : r.actions) })),
                 node('p', 'prefs-sub', T('biz.forMe.tool', { tool: toolName(r.tool) })),
                 node('p', 'day-hint', T('biz.forMe.card')),
-                node('p', 'biz-quote as-typed', r.summary || ''),
+                node('p', 'biz-quote as-typed', shownSummary(r)),
                 ...(cutLine(r) ? [node('p', 'sys-said is-bad biz-cut', cutLine(r))] : []),
                 node('p', 'day-hint', T('biz.forMe.until', { asked: dayTime(r.asked), until: dayTime(r.until) })),
                 field(key, T('biz.forMe.note'), { most: ((data.options || {}).limits || {}).decision_note || 500, spell: true }),
@@ -1497,6 +1523,32 @@
         c.appendChild(saidLine('forme'));
 
         return c;
+    }
+
+    /*
+     * A request's line as the page shows it. The line itself is what its
+     * seat signed and is not changed. Two parts of it are the program's
+     * own fixed words and are said in the page's language: the sentence
+     * about the tool it begins with (the server sends that sentence and
+     * its Bulgarian beside the request, lead and lead_bg) and the mark a
+     * cut line ends in (the count travels as cut, the mark as it was written
+     * as mark). Everything between is
+     * shown as it was typed.
+     */
+    function shownSummary(r) {
+        let text = String((r && r.summary) || '');
+        const n = Number((r && r.cut) || 0);
+        const mark = String((r && r.mark) || '');
+        let cut = '';
+
+        if (n > 0 && mark && text.endsWith(mark)) {
+            text = text.slice(0, text.length - mark.length);
+            cut = ' … ' + T(n === 1 ? 'biz.cutMark1' : 'biz.cutMarkN', { n });
+        }
+
+        if (bg() && r && r.lead && r.lead_bg && (text === r.lead || text.startsWith(r.lead + ' | '))) text = r.lead_bg + text.slice(r.lead.length);
+
+        return text + cut;
     }
 
     // A request that was cut says so, and by how much.
@@ -1542,7 +1594,7 @@
             for (const w of r.waits || []) for (const n of w.who || []) if (!names.includes(n)) names.push(n);
 
             li.append(
-                node('p', 'biz-quote as-typed', r.summary || toolName(r.tool)),
+                node('p', 'biz-quote as-typed', shownSummary(r) || toolName(r.tool)),
                 node('p', 'prefs-name as-typed', T('biz.mine.waits', { who: names.length ? names.join(T('office.or')) : T('office.nobody') })),
                 node('p', 'day-hint', r.written ? T('biz.mine.until', { asked: dayTime(r.asked), until: dayTime(r.until) }) : T('biz.mine.notWritten')),
             );
@@ -1612,7 +1664,7 @@
         const counted = /^\(an? (skill|integration)\)$/.exec(line.what || '');
 
         if (counted) return T(counted[1] === 'skill' ? 'biz.aw.skill' : 'biz.aw.integration');
-        if (line.kind === 'tool' || line.kind === 'decision') return toolName(line.what);
+        if (line.kind === 'tool') return toolName(line.what);
 
         const k = 'biz.aw.' + String(line.what || '').replace(/\s+/g, '_');
         const s = T(k);
@@ -1671,7 +1723,9 @@
             (out) => {
                 const s = (out && out.saved) || {};
 
-                return T(Number(s.lines) === 1 ? 'biz.log.exported1' : 'biz.log.exportedN', { n: s.lines || 0, name: s.name || '', folder: s.folder || '' });
+                // The folder as a person names it ("~/Documents"), not the
+                // whole path with the account's name in it.
+                return T(Number(s.lines) === 1 ? 'biz.log.exported1' : 'biz.log.exportedN', { n: s.lines || 0, name: s.name || '', folder: s.folder_shown || s.folder || '' });
             })),
         );
         filter.appendChild(fb);
@@ -1931,7 +1985,7 @@
         shown,
         // For business_page_test.go.
         screenOf, banners, day, dayTime, size, refusal, reason, whoOf, notice, verdict, endedWords,
-        acceptBody, goneOf, cutLine, sameOffice, endedHere,
+        acceptBody, goneOf, cutLine, sameOffice, endedHere, shownSummary, whatOf,
     };
 
     // What was said was said in the other language: it goes, the page stays.

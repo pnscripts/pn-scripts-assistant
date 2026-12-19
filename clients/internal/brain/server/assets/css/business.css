@@ -48,6 +48,16 @@ textarea.biz-input { flex: 0 0 auto; max-height: 320px; padding: 10px 12px; resi
 .biz-row-tools { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .biz-row-tools .biz-field { flex: 0 1 220px; }
 .biz-row > .biz-field { flex: 1 1 100%; }
+/* People, and those asking to join: what is chosen and pressed begins at the same place in every row. */
+.biz-person > .prefs-text { flex: 1 1 200px; }
+.biz-person > .biz-row-tools { flex: 0 0 560px; max-width: 100%; justify-content: flex-start; }
+/* An approval rule: who approves, then its note, whole. */
+.biz-approval > .prefs-text { flex: 1 1 240px; }
+.biz-approval > .biz-row-tools { flex: 0 1 600px; justify-content: flex-start; }
+.biz-row-tools .biz-field-wide { flex: 1 1 260px; }
+textarea.biz-input.biz-grows { min-height: 44px; max-height: none; resize: none; overflow: hidden; overflow-wrap: anywhere; }
+.biz-gone-rules .biz-list { padding-left: 18px; }
+.biz-joiners-hint { margin: 0 0 8px; }
 .biz-rule { margin: 0; flex: 1 1 320px; min-width: 0; color: var(--text); }
 .biz-who { font-size: 14px; color: var(--text); }
 .biz-switch-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
@@ -93,7 +103,7 @@ textarea.biz-input { flex: 0 0 auto; max-height: 320px; padding: 10px 12px; resi
 
 @media (max-width: 760px) {
     .biz-fact-name { flex-basis: 100%; }
-    .biz-row-tools, .biz-row-tools .biz-field, .biz-filter .biz-field { flex: 1 1 100%; }
+    .biz-row-tools, .biz-row-tools .biz-field, .biz-filter .biz-field, .biz-person > .biz-row-tools, .biz-approval > .biz-row-tools { flex: 1 1 100%; }
     .biz .prefs-btns .day-btn, .biz-dialog .day-btn { white-space: normal; text-align: center; flex: 1 1 auto; padding: 8px 14px; }
     .biz-fp-group { font-size: 15px; padding: 4px 8px; }
 }

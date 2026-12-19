@@ -71,6 +71,15 @@ import (
 // when a seat last wrote, a file on its way and a seat's own fingerprint
 // while it waits. About 13 000 bytes, asked for only when the page is
 // opened; one in a hundred of room.
+// After the second review (20.12.2026) the Business page is measured again:
+// two new fixed reasons (a folder that became a link elsewhere, the number
+// of a removed seat), the line that tells the administrator to compare a
+// joiner's fingerprint, the cut mark and the program's sentence of a
+// request said in the page's language, a note field that grows, the rules
+// of a seat whose file is gone under their label. About 5 100 bytes, asked
+// for only when the page is opened. And i18n.js carries one more heading
+// ("Waits for your office"), which the conversation's cards need before
+// any page is opened: 75 bytes.
 var weightBudgets = []struct {
 	what     string
 	measured int // on 14.12.2026, or on the later day the comment above names
@@ -79,9 +88,9 @@ var weightBudgets = []struct {
 }{
 	{"index.html, bytes", 331_677, 341_000, func(t *testing.T) int { return sizeOf(t, "index.html") }},
 	{"css/console.css, bytes", 376_634, 388_000, func(t *testing.T) int { return sizeOf(t, "css/console.css") }},
-	{"js/i18n.js, bytes", 650_247, 657_000, func(t *testing.T) int { return sizeOf(t, "js/i18n.js") }},
+	{"js/i18n.js, bytes", 657_045, 657_600, func(t *testing.T) int { return sizeOf(t, "js/i18n.js") }},
 	{"every script under js/ that is loaded at the start, bytes", 1_995_243, 2_015_000, func(t *testing.T) int { return sizeOfAll(t, ".js") }},
-	{"the Business page, asked for when it is first opened (script, words, styles), bytes", 160_492, 161_900, func(t *testing.T) int {
+	{"the Business page, asked for when it is first opened (script, words, styles), bytes", 165_700, 167_300, func(t *testing.T) int {
 		total := 0
 		for _, name := range askedLater {
 			total += sizeOf(t, name)

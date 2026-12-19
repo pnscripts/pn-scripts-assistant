@@ -48,7 +48,7 @@ func (s *Server) businessFailed(w http.ResponseWriter, err error) {
 		status = http.StatusBadRequest
 	case seat.Failed:
 		status = http.StatusInternalServerError
-	case seat.FolderAway:
+	case seat.FolderAway, seat.FolderMoved:
 		status = http.StatusServiceUnavailable
 	}
 
@@ -554,6 +554,34 @@ type businessMine struct {
 	Asked      time.Time `json:"asked"`
 	Until      time.Time `json:"until"`
 	Written    bool      `json:"written"`
+
+	// Cut is how many characters of the line are not shown; Lead and
+	// LeadBG the program's fixed sentence the line begins with, in English
+	// (as written) and in Bulgarian, for the page to say in its language.
+	Cut    int    `json:"cut,omitempty"`
+	Mark   string `json:"mark,omitempty"`
+	Lead   string `json:"lead,omitempty"`
+	LeadBG string `json:"lead_bg,omitempty"`
+}
+
+// cutMarkOf is the mark a cut line ends in, as it was written: the page
+// takes exactly that off the end and says it in its own language.
+func cutMarkOf(n int) string {
+	if n <= 0 {
+		return ""
+	}
+
+	return approve.CutMark(n)
+}
+
+// businessAsked is a request of somebody else, with the same fixed
+// sentence in both languages.
+type businessAsked struct {
+	seat.Asked
+
+	Mark   string `json:"mark,omitempty"`
+	Lead   string `json:"lead,omitempty"`
+	LeadBG string `json:"lead_bg,omitempty"`
 }
 
 // handleBusinessRequests is what waits: the requests of others this seat
@@ -564,20 +592,31 @@ func (s *Server) handleBusinessRequests(w http.ResponseWriter, r *http.Request) 
 	mine := []businessMine{}
 
 	for _, h := range s.brain.Office.HeldAll() {
+		lead, leadBG := s.brain.OfficeAskLead(h.Request.Tool, h.Request.Summary)
+
 		mine = append(mine, businessMine{
 			Invocation: h.Invocation, Request: h.Request.ID, Tool: h.Request.Tool, Summary: h.Request.Summary,
 			WaitsFor: seat.WaitsFor(h.Waits), Waits: h.Waits, Asked: h.Request.Asked,
 			Until: h.Request.Asked.Add(approve.Expiry), Written: h.Written,
+			Cut: h.Request.Cut, Mark: cutMarkOf(h.Request.Cut), Lead: lead, LeadBG: leadBG,
 		})
 	}
 
-	out := map[string]any{"for_me": []seat.Asked{}, "mine": mine, "ended": s.brain.OfficeEndedRequests(20)}
+	out := map[string]any{"for_me": []businessAsked{}, "mine": mine, "ended": s.brain.OfficeEndedRequests(20)}
 
 	forMe, err := s.brain.OfficeWaitingForMe()
 
 	switch {
 	case err == nil && forMe != nil:
-		out["for_me"] = forMe
+		asked := make([]businessAsked, 0, len(forMe))
+
+		for _, r := range forMe {
+			lead, leadBG := s.brain.OfficeAskLead(r.Tool, r.Summary)
+
+			asked = append(asked, businessAsked{Asked: r, Mark: cutMarkOf(r.Cut), Lead: lead, LeadBG: leadBG})
+		}
+
+		out["for_me"] = asked
 	case err != nil:
 		// The page still shows this computer's own, and why the rest is
 		// not there (the folder is away, the office is held).

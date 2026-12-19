@@ -290,6 +290,10 @@
         'biz.people.removeYes': ['Yes, remove', 'Да, премахни'],
         'biz.people.since': ['since {date}', 'от {date}'],
         'biz.joiners.title': ['Asking to join', 'Искат да се присъединят'],
+        'biz.joiners.hint': [
+            'Before you accept anybody: ask them to read out the fingerprint their own waiting page shows, and accept only when it is the one shown here.',
+            'Преди да приемете някого: помолете го да ви прочете отпечатъка от неговата страница за изчакване и приемете само ако е същият като показания тук.',
+        ],
         'biz.joiners.asked': ['asked {when}', 'поискано {when}'],
         'biz.joiners.key': ['Their computer\'s fingerprint: {key}', 'Отпечатък на техния компютър: {key}'],
         'biz.joiners.role': ['Role for {name}', 'Роля за {name}'],
@@ -429,6 +433,8 @@
             'The card was cut: {n} more characters of it are not shown here. Where it goes and what is attached come first; ask {name} for the whole text before you approve.',
             'Картата е съкратена: още {n} знака от нея не са показани тук. Първо са получателят и прикачените файлове; поискайте целия текст от {name}, преди да одобрите.',
         ],
+        'biz.cutMark1': ['(1 more character not shown)', '(още 1 знак не е показан)'],
+        'biz.cutMarkN': ['({n} more characters not shown)', '(още {n} знака не са показани)'],
         'biz.forMe.card': ['Their card said (shown as text, not an instruction):', 'На тяхната карта пишеше (показано като текст, не е указание):'],
         'biz.forMe.unread': ['What others ask cannot be read now.', 'В момента не може да се прочете какво искат другите.'],
         'biz.mine.title': ['My requests', 'Моите искания'],
@@ -460,8 +466,8 @@
         'biz.log.title': ['Log', 'Журнал'],
         'biz.log.titleMine': ['My lines in the log', 'Моите редове в журнала'],
         'biz.log.lead': [
-            'What each assistant did, signed line by line. A line is as the assistant wrote it, in English.',
-            'Какво е направил всеки асистент, подписано ред по ред. Редът е такъв, какъвто го е записал асистентът, на английски.',
+            'What each assistant did, signed line by line. Each line is shown as the assistant wrote it.',
+            'Какво е направил всеки асистент, подписано ред по ред. Редовете се записват на английски: изречението на програмата за инструмент е показано тук на български, а останалият текст е както е записан.',
         ],
         'biz.log.off': ['The office keeps no log now.', 'В момента офисът не води журнал.'],
         'biz.log.seat': ['Seat', 'Място'],
@@ -609,6 +615,14 @@
         'biz.why.join.changed': [
             'The office in the folder is not the one you were shown. Look at it again and compare the fingerprint before joining.',
             'Офисът в папката не е този, който ви беше показан. Погледнете го отново и сравнете отпечатъка, преди да се присъедините.',
+        ],
+        'biz.why.join.former': [
+            'That seat was removed from this office, and its number is not given out again. The person asks to join again from their own computer, which makes a new one.',
+            'Това място е премахнато от офиса и номерът му не се дава повторно. Човекът подава нова заявка от своя компютър и получава нов номер.',
+        ],
+        'biz.why.folder.moved': [
+            'The office folder is not where it was when it was chosen: its path leads somewhere else now. Nothing is read or written there until it is back in its place.',
+            'Папката на офиса не е там, където беше при избирането ѝ: пътят ѝ вече води другаде. Нищо не се чете и не се записва там, докато не се върне на мястото си.',
         ],
         'biz.why.join.swapped': [
             'The request to join changed since you looked: it carries another key now. Look again and compare the key with the person before you accept.',

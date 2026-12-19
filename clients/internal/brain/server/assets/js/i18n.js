@@ -2321,6 +2321,7 @@
         'office.waits': ['Waits for {who} in your office', 'Чака {who} във вашия офис'],
         'office.waitsFolder': ['Waits for {who} in your office. The request is sent when the office folder is back.', 'Чака {who} във вашия офис. Искането ще се изпрати, когато папката на офиса отново е достъпна.'],
         'office.sent': ['Sent for approval: it waits for {who} in your office and runs by itself after their yes.', 'Изпратено за одобрение: чака {who} във вашия офис и ще се изпълни само след тяхното „да“.'],
+        'office.cardWaits': ['Waits for your office', 'Чака вашия офис'],
         'office.takeBack': ['Take it back', 'Оттегляне'],
         'office.or': [' or ', ' или '],
         'office.nobody': ['somebody the office has not named yet', 'човек, когото офисът още не е посочил'],

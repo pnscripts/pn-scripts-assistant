@@ -250,7 +250,7 @@
 
             const waits = document.createElement('span');
             waits.className = 'day-ask-label';
-            waits.textContent = T('cc.approvalWaits');
+            waits.textContent = T(window.pnOffice && window.pnOffice.waiting(card) ? 'office.cardWaits' : 'cc.approvalWaits');
             head.appendChild(waits);
 
             if (card.taken_back === 'yes' || card.taken_back === 'no') {
