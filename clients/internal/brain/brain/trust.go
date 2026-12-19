@@ -108,6 +108,16 @@ func decidedBy(inv store.Invocation, on string) string {
 		return "started by itself when your quiet hours opened"
 	}
 
+	// Approved, refused or left to run out by somebody in the office.
+	if inv.Office != nil && inv.Office.State != "" && inv.Office.State != "waiting" && inv.Office.State != "needed" {
+		said := inv.Office.State + " in your office"
+		if inv.Office.By != "" {
+			said += " by " + inv.Office.By
+		}
+
+		return said
+	}
+
 	return "you approved it"
 }
 

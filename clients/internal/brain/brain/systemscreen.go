@@ -160,7 +160,7 @@ func (b *Brain) SystemNow(ctx context.Context) SystemScreen {
 		s.Groups = append(s.Groups, SystemGroup{ExtraState: g, Givers: giversOf(g.ID)})
 	}
 
-	s.Models = b.modelsPerTask(ctx, tools.Listed(extrasOn(cfg), "pictures"))
+	s.Models = b.modelsPerTask(ctx, tools.Listed(b.extrasNow(extrasOn(cfg)), "pictures"))
 
 	return s
 }

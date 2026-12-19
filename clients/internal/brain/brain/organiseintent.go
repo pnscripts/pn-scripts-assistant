@@ -240,7 +240,9 @@ func (b *Brain) doneAlready(ctx context.Context, pending []agent.Pending) (strin
 		done, err := b.Decide(ctx, p.ID, true)
 
 		line := "Done: " + p.Summary
-		if err != nil {
+		if err == nil && done.Status == store.InvocationPending && done.Office != nil {
+			line = "Waits for an approval in your office from " + done.Office.WaitsFor + ": " + p.Summary
+		} else if err != nil {
 			line = "Tried, and it failed: " + p.Summary + ": " + err.Error()
 		} else if strings.TrimSpace(done.Result) != "" {
 			line += "\n" + done.Result

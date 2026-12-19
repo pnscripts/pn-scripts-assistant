@@ -16,7 +16,6 @@ import (
 	"pn-scripts-assistant/internal/brain/codeagent"
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/orchestrator"
-	"pn-scripts-assistant/internal/brain/rules"
 	"pn-scripts-assistant/internal/brain/sandbox"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
@@ -411,7 +410,7 @@ func (b *Brain) codeConfig(ctx context.Context, t CodeTask, folder string) (code
 
 	cfg := codeagent.Config{ID: id, Folder: folder, Work: b.codeDir("work", id), Task: t.Task, Access: t.Access,
 		Link: sandbox.Enabled(), Closed: sandbox.CanClose(), Readable: codeagent.ToolPlaces([]string{b.Root}),
-		Lang: t.Lang, Rules: rules.Block(b.LiveRules(), RulesInPrompt)}
+		Lang: t.Lang, Rules: b.rulesBlock(RulesInPrompt)}
 
 	if strings.TrimSpace(t.Task) == "" {
 		return cfg, "", errors.New("say what the agent should do")
@@ -533,7 +532,7 @@ func (b *Brain) codeByAgent(cfg *codeagent.Config, id string) error {
 		}
 		defer agentRun.Unlock()
 
-		outcome := executor.Run(ctx, orchestrator.Job{Dir: dir, Prompt: agentBrief(task, dir, reach, live),
+		outcome := executor.Run(ctx, orchestrator.Job{Dir: dir, Prompt: agentBrief(task, dir, reach, live, b.officeRulesBlock(RulesInPrompt)),
 			Access: reach, Timeout: AgentTimeout})
 
 		if outcome.Failure != "" {

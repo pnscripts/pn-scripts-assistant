@@ -8,7 +8,6 @@ import (
 	"pn-scripts-assistant/internal/brain/seed"
 
 	"pn-scripts-assistant/internal/brain/learning"
-	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/scam"
 
 	"pn-scripts-assistant/internal/brain/skills"
@@ -64,7 +63,8 @@ var scamDNS = &scam.DNS{}
  * web. Under private, the check still reads the words and the addresses.
  */
 func (b *Brain) scamLookup() scam.Lookup {
-	if !llm.ParseMode(b.Cfg.Privacy).AllowsWeb() {
+	// As it is in force: an office can keep this computer private.
+	if !b.Mode.AllowsWeb() {
 		return nil
 	}
 

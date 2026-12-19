@@ -122,7 +122,7 @@ func (b *Brain) AskCodingAgent(ctx context.Context, id, folder, task, access str
 
 	job := orchestrator.Job{
 		Dir:     dir,
-		Prompt:  agentBrief(task, dir, access, b.LiveRules()),
+		Prompt:  agentBrief(task, dir, access, b.LiveRules(), b.officeRulesBlock(RulesInPrompt)),
 		Access:  access,
 		Timeout: AgentTimeout,
 		Progress: func(line string) {
@@ -230,8 +230,8 @@ func (b *Brain) agentFolder(folder, access string) (string, error) {
 }
 
 // agentBrief is the task as the agent reads it: the work, where, how far it
-// may reach, and its user's rules.
-func agentBrief(task, dir, access string, live []rules.Rule) string {
+// may reach, its user's rules and, after them, those of their office.
+func agentBrief(task, dir, access string, live []rules.Rule, office ...string) string {
 	var b strings.Builder
 
 	b.WriteString(strings.TrimSpace(task) + "\n\n")
@@ -248,6 +248,12 @@ func agentBrief(task, dir, access string, live []rules.Rule) string {
 
 	if block := rules.Block(live, RulesInPrompt); block != "" {
 		b.WriteString("\n" + block + "\n")
+	}
+
+	for _, block := range office {
+		if block != "" {
+			b.WriteString("\n" + block + "\n")
+		}
 	}
 
 	b.WriteString("\nWhen you finish, say in a few sentences what you found or did, and which files you changed.")

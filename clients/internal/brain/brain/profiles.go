@@ -62,7 +62,7 @@ func (b *Brain) SetProfiles(keys []string) error {
 	// skills always say what the settings say.
 	if err == nil {
 		if b.Agent != nil && b.Agent.Registry != nil {
-			b.Agent.Registry.ApplyExtras(extrasOn(b.Cfg))
+			b.Agent.Registry.ApplyExtras(b.extrasNow(extrasOn(b.Cfg)))
 		}
 
 		b.preferProfileSkills(b.Cfg.Profiles)

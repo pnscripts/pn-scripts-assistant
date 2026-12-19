@@ -37,7 +37,7 @@ func (b *Brain) LiveRules() []rules.Rule {
 
 // rulesBlock is the live rules as the model reads them, within most runes.
 func (b *Brain) rulesBlock(most int) string {
-	return rules.Block(b.LiveRules(), most)
+	return b.withOfficeRules(rules.Block(b.LiveRules(), most), most)
 }
 
 // withRules adds the live rules to a persona.

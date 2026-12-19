@@ -23,6 +23,7 @@ import (
 	"pn-scripts-assistant/internal/brain/team"
 	"pn-scripts-assistant/internal/brain/undo"
 	"pn-scripts-assistant/internal/brain/voiceprint"
+	"pn-scripts-assistant/internal/business/seat"
 )
 
 /*
@@ -418,6 +419,7 @@ func madeInABrain() []string {
 		skills.FolderName, MySkillsFolder, team.FolderName, org.FolderName, voiceprint.FolderName,
 		mcp.FolderName, config.KeptFolder, config.FileName, config.BornFile, places.KnowledgeFolder,
 		capability.FolderName, undo.FolderName, JourneyFile, IntroducedFile,
+		seat.FileName, places.OfficeFolder,
 	}
 }
 

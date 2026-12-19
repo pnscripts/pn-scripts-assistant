@@ -808,6 +808,12 @@ func (b *Brain) RunActionForOutside(ctx context.Context, by, name string) (Actio
 			why = b.refusedByItsCard(ctx, tool, raw)
 		}
 
+		// And what the person's office wants approved by somebody else
+		// is not run for another program on the side (2.0.0).
+		if why == "" {
+			why = b.officeRefuses(tool, raw)
+		}
+
 		if why != "" {
 			b.notHanded(otherprograms.ActionTool, by, asked, "Not run: "+why)
 

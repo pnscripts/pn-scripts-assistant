@@ -19,7 +19,10 @@ import (
 
 // PendingApprovals lists actions waiting for a decision.
 func (b *Brain) PendingApprovals() ([]store.Invocation, error) {
-	return b.DB.PendingInvocations()
+	list, err := b.DB.PendingInvocations()
+
+	// With what the person's office asks of each, when they are in one.
+	return b.WithOffice(list), err
 }
 
 // Decide records the owner's answer and, if allowed, carries the action out.
@@ -74,6 +77,24 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 
 	if invocation == nil {
 		return store.Invocation{}, fmt.Errorf("there is no action with id %d", id)
+	}
+
+	/*
+	 * A call the person's office wants approved by somebody else (2.0.0,
+	 * office.go) is not carried out by a yes given here, however it was
+	 * given: the card, decide_waiting out loud, the quiet hours by
+	 * themselves, "everything allowed". The yes makes the request, the
+	 * row stays waiting and says who it waits for, and the call runs
+	 * when the office's answer is found (settleOffice comes back through
+	 * here with it).
+	 */
+	if how := officeYesOf(ctx); how != nil {
+		invocation.Office = how
+	} else if approve {
+		held, waits, err := b.holdForOffice(*invocation, itself)
+		if waits {
+			return held, err
+		}
 	}
 
 	decision := store.InvocationDenied
@@ -146,6 +167,11 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 
 	if !approve {
 		invocation.Status = store.InvocationDenied
+
+		// Taken back by its person while it waited for the office.
+		if b.Office != nil && b.Office.Has() {
+			b.Office.Done(id, "withdrawn")
+		}
 
 		b.recordDenied(*invocation, decidedOnOf(ctx))
 

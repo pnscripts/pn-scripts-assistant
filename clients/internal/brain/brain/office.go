@@ -1,0 +1,1147 @@
+package brain
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unicode/utf8"
+
+	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/inroot"
+	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/places"
+	"pn-scripts-assistant/internal/brain/progress"
+	"pn-scripts-assistant/internal/brain/protect"
+	"pn-scripts-assistant/internal/brain/redact"
+	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/brain/tools"
+	"pn-scripts-assistant/internal/brain/vault"
+	"pn-scripts-assistant/internal/business/approve"
+	"pn-scripts-assistant/internal/business/audit"
+	"pn-scripts-assistant/internal/business/library"
+	"pn-scripts-assistant/internal/business/office"
+	"pn-scripts-assistant/internal/business/seat"
+	"pn-scripts-assistant/internal/protocol"
+)
+
+/*
+ * The office (2.0.0, PN Scripts Assistant Business).
+ *
+ * An office is a folder its people share (a network share, a synced
+ * folder, a stick) with a signed list of who is in it, the rules its
+ * administrator set, a library of documents and skills, requests for an
+ * approval and a log. Packages internal/business/... hold all of that and
+ * know nothing of this program; this file is where the program meets
+ * them, and the only place the core asks anything of an office.
+ *
+ * What an office changes here, and only while this computer is a seat of
+ * one whose licence runs:
+ *
+ *   - its rules are read by the model after the person's own;
+ *   - the groups of tools it switched off are off, hidden and refused;
+ *   - with "private only", nothing leaves this computer for a model;
+ *   - its shared documents are learned and its shared skills offered;
+ *   - a call under one of its approval rules waits for somebody else;
+ *   - when it keeps a log, what the assistant does is written into it.
+ *
+ * With no office none of this runs: no file, no timer, no look anywhere
+ * (the keeper answers from one flag), and everything the program did
+ * before it does the same way. Nothing here contacts anybody.
+ */
+
+// officeSealer keeps the office's state the way the brain keeps its
+// personal files: sealed when the brain is.
+type officeSealer struct{}
+
+func (officeSealer) Read(path string) ([]byte, bool, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false, err
+	}
+
+	if !vault.IsSealed(raw) {
+		return raw, false, nil
+	}
+
+	plain, err := vault.ReadFile(path)
+
+	return plain, true, err
+}
+
+func (officeSealer) Write(path string, plain []byte) error {
+	account.Guard(path)
+
+	return vault.WriteFile(path, plain, 0o600)
+}
+
+func (officeSealer) Sealing() bool { return vault.Active() != nil }
+
+// officeSide is what the brain keeps about its office between two looks.
+type officeSide struct {
+	// wake starts a round now; touched is when a page last asked about
+	// the office, which is when the rounds are a minute apart.
+	wakeOnce sync.Once
+	wake     chan struct{}
+	touched  atomic.Int64
+
+	// applied is what of the office the tools and the privacy were last
+	// set by, as one text; round guards a round.
+	applied atomic.Pointer[string]
+	round   sync.Mutex
+	rounds  atomic.Int64
+
+	// forced is whether the office keeps this computer private now.
+	forced atomic.Bool
+}
+
+// newOffice is the keeper of this brain's place in an office.
+func newOffice(root string) *seat.Keeper {
+	k := seat.New(root, officeSealer{})
+
+	k.Secret = func(text string) { redact.Add(text) }
+	k.Mkdir = func(dir string) error { return inroot.MkdirAll(root, dir, 0o700) }
+
+	return k
+}
+
+func (b *Brain) officeWake() chan struct{} {
+	b.office.wakeOnce.Do(func() { b.office.wake = make(chan struct{}, 1) })
+
+	return b.office.wake
+}
+
+// wakeOffice starts a round of the office now, when one is not running.
+func (b *Brain) wakeOffice() {
+	select {
+	case b.officeWake() <- struct{}{}:
+	default:
+	}
+}
+
+// OfficeTouched is told that a page is looking at the office: for the
+// next few minutes the rounds are a minute apart.
+func (b *Brain) OfficeTouched() { b.office.touched.Store(time.Now().UnixNano()) }
+
+// The pace of the rounds: with a page open on the office, and without.
+const (
+	OfficeEvery       = time.Minute
+	OfficeEveryAtRest = 5 * time.Minute
+	officeWatched     = 3 * time.Minute
+)
+
+/*
+ * keepOffice is the quiet loop of the office. With no office it sleeps on
+ * a channel, with no timer at all, until this computer starts or joins
+ * one; with one it does a round a minute while a page looks at the office
+ * and one in five minutes otherwise, and never while an answer is being
+ * made.
+ */
+func (b *Brain) keepOffice(ctx context.Context) {
+	if b.Office == nil {
+		return
+	}
+
+	wake := b.officeWake()
+
+	for {
+		if !b.Office.Has() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-wake:
+			}
+
+			continue
+		}
+
+		if !progress.Answering() {
+			b.OfficeRound(ctx)
+		}
+
+		every := OfficeEveryAtRest
+		if time.Since(time.Unix(0, b.office.touched.Load())) < officeWatched {
+			every = OfficeEvery
+		}
+
+		timer := time.NewTimer(every)
+
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+
+			return
+		case <-wake:
+			timer.Stop()
+		case <-timer.C:
+		}
+	}
+}
+
+// OfficeRounds is how many rounds the office's loop has done: none, ever,
+// on a computer in no office.
+func (b *Brain) OfficeRounds() int64 { return b.office.rounds.Load() }
+
+/*
+ * OfficeRound is one round: look at the folder and believe its manifest
+ * or not, apply what changed, bring the library over, write the requests
+ * and the log lines that waited, and carry out or end the calls whose
+ * request was decided. Every failure in it is a state the page says
+ * (away, held), never an error to anybody.
+ */
+func (b *Brain) OfficeRound(ctx context.Context) {
+	if b.Office == nil || !b.Office.Has() {
+		return
+	}
+
+	b.office.round.Lock()
+	defer b.office.round.Unlock()
+
+	b.office.rounds.Add(1)
+
+	b.Office.Refresh()
+	b.applyOffice()
+	b.mirrorOffice()
+	b.settleOffice(ctx)
+	b.flushOfficeLog()
+}
+
+/*
+ * What of the office applies, as the tools and the privacy read it.
+ */
+
+// officeApplied is what of the office applies here now, or nil.
+func (b *Brain) officeApplied() *seat.Applied {
+	if b.Office == nil || !b.Office.Has() {
+		return nil
+	}
+
+	return b.Office.Applied()
+}
+
+// officeGroupsOff are the groups of tools the office switched off.
+func (b *Brain) officeGroupsOff() []string {
+	if a := b.officeApplied(); a != nil {
+		return a.Rules.GroupsOff
+	}
+
+	return nil
+}
+
+// OfficeKeepsPrivate is whether the office keeps this computer private.
+func (b *Brain) OfficeKeepsPrivate() bool {
+	a := b.officeApplied()
+
+	return a != nil && a.Rules.PrivateOnly
+}
+
+/*
+ * extrasNow is which groups of tools are on now: what the settings say
+ * (extrasOn), less what the office switched off. The registry is told
+ * this, and every path to a tool asks the registry, so a group the office
+ * switched off is hidden and refused like one the person switched off.
+ */
+func (b *Brain) extrasNow(on []string) []string {
+	off := b.officeGroupsOff()
+	if len(off) == 0 {
+		return on
+	}
+
+	out := make([]string, 0, len(on))
+
+	for _, id := range on {
+		if !tools.Listed(off, id) {
+			out = append(out, id)
+		}
+	}
+
+	return out
+}
+
+// officeMark is what of the office the tools and the privacy depend on.
+func (b *Brain) officeMark() string {
+	a := b.officeApplied()
+	if a == nil {
+		return ""
+	}
+
+	off := append([]string{}, a.Rules.GroupsOff...)
+	sort.Strings(off)
+
+	mark := "office:" + strings.Join(off, ",")
+	if a.Rules.PrivateOnly {
+		mark += ":private"
+	}
+
+	return mark
+}
+
+/*
+ * applyOffice sets the tools and the privacy by what the office says now.
+ * Called when anything about the office changed and at every round; it
+ * does nothing when nothing changed.
+ */
+func (b *Brain) applyOffice() {
+	if b.Office == nil {
+		return
+	}
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	b.applyOfficeLocked()
+}
+
+func (b *Brain) applyOfficeLocked() {
+	mark := b.officeMark()
+
+	if was := b.office.applied.Load(); was != nil && *was == mark {
+		return
+	}
+
+	b.office.applied.Store(&mark)
+
+	if b.Agent != nil && b.Agent.Registry != nil {
+		b.Agent.Registry.ApplyExtras(b.extrasNow(extrasOn(b.Cfg)))
+	}
+
+	// Private while the office says so, and back to the person's own
+	// setting (which was never changed) when it does not.
+	forced := b.OfficeKeepsPrivate()
+	mode := llm.ParseMode(b.Cfg.Privacy)
+
+	if forced {
+		mode = llm.ModePrivate
+	}
+
+	b.office.forced.Store(forced)
+	b.Mode = mode
+
+	if b.Router != nil {
+		b.Router.UseMode(mode)
+	}
+}
+
+/*
+ * officeInStep notices, at the start of a turn, that what the office says
+ * changed by the clock alone (its licence ended at midnight) and applies
+ * that before anything is offered. One comparison of two short texts when
+ * nothing changed, and nothing at all with no office.
+ */
+func (b *Brain) officeInStep() {
+	if b.Office == nil || (!b.Office.Has() && b.office.applied.Load() == nil) {
+		return
+	}
+
+	mark := b.officeMark()
+
+	if was := b.office.applied.Load(); was != nil && *was == mark {
+		return
+	}
+
+	if b.mu.TryLock() {
+		b.applyOfficeLocked()
+		b.mu.Unlock()
+
+		return
+	}
+
+	go b.applyOffice()
+}
+
+// ErrOfficePrivate refuses a privacy setting other than private while the
+// office keeps its conversations on its computers.
+var ErrOfficePrivate = seat.Refused(seat.PrivateOnly,
+	"your office keeps conversations on this computer: only its administrator can change that, in the office's rules")
+
+// OfficeRulesHeading is the one line the office's rules stand under.
+const OfficeRulesHeading = "Rules of your user's office, set by its administrator. They hold beside your user's own rules, " +
+	"for everything you plan and do here; where one stops what you were asked, say that it is a rule of the office:"
+
+// OfficeRulesInPrompt is how much of a prompt the office's rules may take.
+const OfficeRulesInPrompt = 2000
+
+/*
+ * officeRulesBlock is the office's rules as the model reads them, after
+ * the person's own. Rules that do not fit are counted, never cut.
+ */
+func (b *Brain) officeRulesBlock(most int) string {
+	b.officeInStep()
+
+	a := b.officeApplied()
+	if a == nil || len(a.Rules.Text) == 0 {
+		return ""
+	}
+
+	if most <= 0 || most > OfficeRulesInPrompt {
+		most = OfficeRulesInPrompt
+	}
+
+	var out strings.Builder
+
+	out.WriteString(OfficeRulesHeading + "\n")
+
+	left := 0
+
+	for i, r := range a.Rules.Text {
+		line := "- " + strings.Join(strings.Fields(r.Text), " ") + "\n"
+
+		if utf8.RuneCountInString(out.String())+utf8.RuneCountInString(line) > most {
+			left = len(a.Rules.Text) - i
+
+			break
+		}
+
+		out.WriteString(line)
+	}
+
+	if left > 0 {
+		out.WriteString("- (and " + itoa(left) + " more, on the Office page)\n")
+	}
+
+	return strings.TrimRight(out.String(), "\n")
+}
+
+func itoa(n int) string {
+	raw, _ := json.Marshal(n)
+
+	return string(raw)
+}
+
+// withOfficeRules puts the office's rules after the person's own.
+func (b *Brain) withOfficeRules(own string, most int) string {
+	theirs := b.officeRulesBlock(most)
+
+	switch {
+	case theirs == "":
+		return own
+	case own == "":
+		return theirs
+	}
+
+	return own + "\n\n" + theirs
+}
+
+/*
+ * The office's steps, as the window asks for them. Each applies what it
+ * changed at once and starts a round.
+ */
+
+func (b *Brain) officeChanged() {
+	b.applyOffice()
+	b.wakeOffice()
+}
+
+// officeDeeds reads the record of what was done for the office's log.
+type officeDeeds struct{ db *store.DB }
+
+func (d officeDeeds) After(id int64, limit int) ([]seat.Deed, error) {
+	rows, err := d.db.DeedsAfter(id, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]seat.Deed, 0, len(rows))
+
+	for _, r := range rows {
+		out = append(out, seat.Deed{ID: r.ID, At: r.At, Tool: r.Tool, Outcome: r.Outcome,
+			Summary: redact.Text(strings.Join(strings.Fields(r.Summary), " "))})
+	}
+
+	return out, nil
+}
+
+func (d officeDeeds) Latest() (int64, error) { return d.db.LatestDeed() }
+
+func (b *Brain) officeDeeds() seat.Deeds {
+	if b.DB == nil {
+		return nil
+	}
+
+	return officeDeeds{db: b.DB}
+}
+
+// StartOffice starts an office in a folder, with this computer as its
+// administrator.
+func (b *Brain) StartOffice(folder, name, keyText, myName string) (seat.Status, error) {
+	st, err := b.Office.Start(folder, name, keyText, myName)
+	if err != nil {
+		return st, err
+	}
+
+	// What the assistant did before there was an office is not its log's.
+	b.Office.SkipDeeds(b.officeDeeds())
+	b.officeChanged()
+
+	return b.Office.Status(), nil
+}
+
+// LookAtOffice is what the office in a folder says of itself, before
+// anything is joined. Nothing is kept.
+func (b *Brain) LookAtOffice(folder string) (seat.Seen, error) { return b.Office.Look(folder) }
+
+// JoinOffice asks to join the office that was shown: the one with this
+// fingerprint. Its key is pinned from now on.
+func (b *Brain) JoinOffice(folder, myName, fingerprint string) (seat.Status, error) {
+	st, err := b.Office.Join(folder, myName, fingerprint)
+	if err != nil {
+		return st, err
+	}
+
+	b.Office.SkipDeeds(b.officeDeeds())
+	b.officeChanged()
+
+	return st, nil
+}
+
+// LeaveOffice takes this computer out of its office: what the office
+// shared leaves the brain, and its rules stop at once.
+func (b *Brain) LeaveOffice(closing bool) error {
+	held := b.Office.HeldAll()
+
+	if err := b.Office.Leave(closing); err != nil {
+		return err
+	}
+
+	// What waited for the office is its person's own to decide again.
+	for _, h := range held {
+		progress.DetailOnIn(progress.StepOf(h.Invocation), "No longer waits for the office", "Вече не чака офиса")
+	}
+
+	b.applyOffice()
+	b.mirrorOffice()
+
+	return nil
+}
+
+// OfficeStatus is the office as the page shows it.
+func (b *Brain) OfficeStatus() seat.Status { return b.Office.Status() }
+
+// officeStep ends a change only the computer that started the office
+// makes: what it changed applies here at once.
+func (b *Brain) officeStep(st seat.Status, err error) (seat.Status, error) {
+	if err == nil {
+		b.officeChanged()
+	}
+
+	return st, err
+}
+
+func (b *Brain) OfficeJoiners() ([]seat.Joiner, []office.RefusedFile, error) {
+	return b.Office.Joiners()
+}
+
+func (b *Brain) AcceptIntoOffice(id string, role office.Role, publishes bool) (seat.Status, error) {
+	return b.officeStep(b.Office.Accept(id, role, publishes))
+}
+
+func (b *Brain) DeclineFromOffice(id string) error { return b.Office.Decline(id) }
+
+func (b *Brain) RemoveFromOffice(id string) (seat.Status, error) {
+	return b.officeStep(b.Office.RemoveSeat(id))
+}
+
+func (b *Brain) SetOfficeRole(id string, role office.Role) (seat.Status, error) {
+	return b.officeStep(b.Office.SetRole(id, role))
+}
+
+func (b *Brain) SetOfficePublishes(id string, publishes bool) (seat.Status, error) {
+	return b.officeStep(b.Office.SetPublishes(id, publishes))
+}
+
+func (b *Brain) RenameOffice(name string) (seat.Status, error) {
+	return b.officeStep(b.Office.Rename(name))
+}
+
+func (b *Brain) SetOfficeLicence(keyText string) (seat.Status, error) {
+	return b.officeStep(b.Office.SetLicence(keyText))
+}
+
+func (b *Brain) SetOfficeRules(r office.Rules) (seat.Status, error) {
+	return b.officeStep(b.Office.SetRules(r))
+}
+
+func (b *Brain) SetOfficeApprovals(rules []office.Approval) (seat.Status, error) {
+	return b.officeStep(b.Office.SetApprovals(rules))
+}
+
+/*
+ * The shared library.
+ */
+
+// OfficeMirror is where the office's shared library is kept in a brain.
+func OfficeMirror(root string) string { return filepath.Join(root, places.OfficeFolder) }
+
+/*
+ * mirrorOffice makes the brain's copy of the shared library what the
+ * office believes now: new and changed files in, what was removed (or
+ * whose publisher may not publish any more) out. What came or went is
+ * learned or forgotten by the ordinary reading of documents, and the
+ * skills are loaded again. With no office applying, the copy is removed.
+ */
+func (b *Brain) mirrorOffice() {
+	if b.Root == "" {
+		return
+	}
+
+	into := OfficeMirror(b.Root)
+
+	if b.officeApplied() == nil {
+		// Only while not waiting to be let in again: a seat whose office
+		// is over keeps nothing of it.
+		if _, err := os.Lstat(into); err != nil {
+			return
+		}
+
+		account.Guard(into)
+
+		if err := os.RemoveAll(into); err != nil {
+			b.Log.Warn("what the office shared could not be removed", "error", err)
+
+			return
+		}
+
+		b.officeLibraryChanged()
+
+		return
+	}
+
+	done, err := b.Office.Mirror(into)
+	if err != nil {
+		// Away or held: what is here stays as it is.
+		return
+	}
+
+	if done.Changed() {
+		b.Log.Info("the office's shared library was brought over", "added", len(done.Added), "removed", len(done.Removed))
+		b.officeLibraryChanged()
+	}
+}
+
+func (b *Brain) officeLibraryChanged() {
+	if b.Agent != nil && b.Agent.Registry != nil {
+		if _, err := b.ReloadSkills(); err != nil {
+			b.Log.Warn("the skills could not be read again after the office's changed", "error", err)
+		}
+	}
+
+	b.wakeReading()
+}
+
+/*
+ * tidyOfficeLeftovers removes a copy of a shared library left in a brain
+ * that is in no office (the program stopped between leaving and removing
+ * it): nothing an office shared is read after the office is left. One
+ * look at one name when the program starts.
+ */
+func (b *Brain) tidyOfficeLeftovers() {
+	if b.Root == "" || b.Office == nil || b.Office.Has() {
+		return
+	}
+
+	into := OfficeMirror(b.Root)
+
+	if _, err := os.Lstat(into); err != nil {
+		return
+	}
+
+	account.Guard(into)
+
+	if err := os.RemoveAll(into); err != nil {
+		b.Log.Warn("what an office shared could not be removed", "error", err)
+	}
+}
+
+// OfficeLibrary is the shared library as the office believes it now.
+func (b *Brain) OfficeLibrary() ([]seat.Item, []library.Refused, error) { return b.Office.Library() }
+
+/*
+ * PublishToOffice adds one file the person chose to the shared library:
+ * a document, or a skill's text file. One ordinary file by its full path,
+ * never a folder and never through a link, and never one in a place this
+ * program protects (keys, passwords, the brain itself): what is published
+ * is copied to every seat of the office.
+ */
+func (b *Brain) PublishToOffice(kind library.Kind, path string) (library.Entry, error) {
+	path = strings.TrimSpace(path)
+
+	if path == "" || !filepath.IsAbs(path) {
+		return library.Entry{}, seat.Refused(seat.NotAFile, "a file is published by its full path")
+	}
+
+	path = filepath.Clean(path)
+
+	// Said before the file is opened at all.
+	if !b.Office.Has() {
+		return library.Entry{}, seat.Refused(seat.NoOffice, "this computer is in no office")
+	}
+
+	if !b.Office.MayPublish() {
+		return library.Entry{}, seat.Refused(seat.MayNotPublish, "this seat may not add to the shared library")
+	}
+
+	if b.inTheBrainItself(path) {
+		return library.Entry{}, seat.Refused(seat.Protected, "%s is the brain's own: it is not published", filepath.Base(path))
+	}
+
+	if rule, held := protect.Ask(path); held {
+		return library.Entry{}, seat.Refused(seat.Protected, "%s is in a place this program protects (%s): it is not published", filepath.Base(path), rule.ID)
+	}
+
+	if protect.IsSensitive(path) {
+		return library.Entry{}, seat.Refused(seat.Protected, "%s is in a place this program protects: it is not published", filepath.Base(path))
+	}
+
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return library.Entry{}, seat.Refused(seat.NotAFile, "that is not one ordinary file")
+	}
+
+	// And where it really is, when a folder on the way is a link.
+	if real, err := filepath.EvalSymlinks(path); err == nil && real != path {
+		if rule, held := protect.Ask(real); held || protect.IsSensitive(real) || b.inTheBrainItself(real) {
+			return library.Entry{}, seat.Refused(seat.Protected, "%s is in a place this program protects (%s): it is not published", filepath.Base(path), rule.ID)
+		}
+	}
+
+	if info.Size() > library.MaxFor(kind) {
+		return library.Entry{}, &library.Refusal{Key: library.TooBig, What: "that file is larger than the shared library takes"}
+	}
+
+	file, err := os.Open(path)
+	if err != nil {
+		return library.Entry{}, seat.Refused(seat.NotAFile, "that file could not be opened")
+	}
+	defer file.Close()
+
+	data, err := io.ReadAll(io.LimitReader(file, library.MaxFor(kind)+1))
+	if err != nil {
+		return library.Entry{}, seat.Refused(seat.NotAFile, "that file could not be read")
+	}
+
+	return b.publishToOffice(kind, filepath.Base(path), data)
+}
+
+/*
+ * inTheBrainItself is whether a path is in this brain's own folder: its
+ * memory, its settings, its keys, the office's state. Asked here as well
+ * as of package protect, whose rule for the brain is switched on by the
+ * program when it starts. The knowledge folder is the one part of a
+ * brain that is its person's documents.
+ */
+func (b *Brain) inTheBrainItself(path string) bool {
+	if b.Root == "" {
+		return false
+	}
+
+	for _, root := range []string{b.Root, realOrSame(b.Root)} {
+		rel, err := filepath.Rel(root, path)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+
+		if first, _, _ := strings.Cut(rel, string(filepath.Separator)); first == places.KnowledgeFolder && rel != places.KnowledgeFolder {
+			continue
+		}
+
+		return true
+	}
+
+	return false
+}
+
+func realOrSame(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+
+	return path
+}
+
+// PublishSkillToOffice adds a skill, given as its text, to the library.
+func (b *Brain) PublishSkillToOffice(name, text string) (library.Entry, error) {
+	name = strings.TrimSpace(name)
+	if name != "" && !strings.HasSuffix(strings.ToLower(name), ".md") {
+		name += ".md"
+	}
+
+	return b.publishToOffice(library.Skill, name, []byte(text))
+}
+
+func (b *Brain) publishToOffice(kind library.Kind, name string, data []byte) (library.Entry, error) {
+	entry, err := b.Office.Publish(kind, name, data)
+	if err != nil {
+		return entry, err
+	}
+
+	b.wakeOffice()
+
+	return entry, nil
+}
+
+// RemoveFromOfficeLibrary takes an item out of the shared library.
+func (b *Brain) RemoveFromOfficeLibrary(id string) error {
+	if err := b.Office.RemoveEntry(id); err != nil {
+		return err
+	}
+
+	b.wakeOffice()
+
+	return nil
+}
+
+/*
+ * Approvals in the office.
+ */
+
+// officeWaits are the approval rules of the office a call waits under:
+// those naming an action of the call and not this seat. Empty with no
+// office, and for a call that only reads.
+func (b *Brain) officeWaits(tool tools.Tool, args json.RawMessage) []seat.Wait {
+	if b.Office == nil || !b.Office.Has() || tool == nil {
+		return nil
+	}
+
+	actions := tools.ActionsOf(tool, args)
+	if len(actions) == 0 {
+		return nil
+	}
+
+	return b.Office.Needs(actions)
+}
+
+// officeWaitsWho is officeWaits as the loop's card says it.
+func (b *Brain) officeWaitsWho(tool tools.Tool, args json.RawMessage) (string, string) {
+	waits := b.officeWaits(tool, args)
+	if len(waits) == 0 {
+		return "", ""
+	}
+
+	who := seat.WaitsFor(waits)
+
+	return who, who
+}
+
+/*
+ * officeRefuses is why a step that cannot wait for anybody is not run:
+ * something the program does by itself in the middle of other work (a
+ * project's engine step, an action another program asked for), when the
+ * office wants such a call approved by somebody else. Empty otherwise.
+ */
+func (b *Brain) officeRefuses(tool tools.Tool, args json.RawMessage) string {
+	waits := b.officeWaits(tool, args)
+	if len(waits) == 0 {
+		return ""
+	}
+
+	return "this needs an approval in your office from " + seat.WaitsFor(waits) +
+		", and a step run this way cannot wait for one: ask for it in a conversation, where it is shown and sent for approval"
+}
+
+type officeYesKey struct{}
+
+// withOfficeYes marks a decision carried in ctx as the office's: every
+// action of the call was approved there by somebody its rules name.
+func withOfficeYes(ctx context.Context, how *store.OfficeWait) context.Context {
+	return context.WithValue(ctx, officeYesKey{}, how)
+}
+
+func officeYesOf(ctx context.Context) *store.OfficeWait {
+	how, _ := ctx.Value(officeYesKey{}).(*store.OfficeWait)
+
+	return how
+}
+
+// officeWaitOf is what a card says about its approval in the office.
+func officeWaitOf(h seat.Held) *store.OfficeWait {
+	out := &store.OfficeWait{
+		WaitsFor: seat.WaitsFor(h.Waits), Request: h.Request.ID, Asked: h.Request.Asked, Written: h.Written,
+		State: string(approve.Waiting),
+	}
+
+	for _, w := range h.Waits {
+		out.Waits = append(out.Waits, store.OfficeAction{Action: w.Action, Who: append([]string{}, w.Who...), Note: w.Note})
+	}
+
+	return out
+}
+
+/*
+ * WithOffice says on each waiting card what its office asks: for a call
+ * that waits there already, who it waits for; for one the person has not
+ * answered yet, who else will be asked after their yes ("needed").
+ */
+func (b *Brain) WithOffice(list []store.Invocation) []store.Invocation {
+	if b.Office == nil || !b.Office.Has() || b.Agent == nil {
+		return list
+	}
+
+	for i := range list {
+		if list[i].Status != store.InvocationPending {
+			continue
+		}
+
+		if h, held := b.Office.HeldFor(list[i].ID); held {
+			list[i].Office = officeWaitOf(h)
+
+			continue
+		}
+
+		tool, ok := b.Agent.Registry.Get(list[i].Tool)
+		if !ok {
+			continue
+		}
+
+		if waits := b.officeWaits(tool, json.RawMessage(list[i].Arguments)); len(waits) > 0 {
+			wait := officeWaitOf(seat.Held{Waits: waits})
+			wait.State, wait.Asked = "needed", time.Time{}
+			list[i].Office = wait
+		}
+	}
+
+	return list
+}
+
+/*
+ * holdForOffice is the yes of this computer (its person's on the card, a
+ * standing permission, the quiet hours) to a call the office wants
+ * approved by somebody else: the call does not run. A request is made and
+ * kept, and written into the office folder at once or when the folder is
+ * back; the card stays, saying who it waits for. Reports false when the
+ * office asks nothing of this call (any more), and the yes is enough.
+ */
+func (b *Brain) holdForOffice(inv store.Invocation, itself bool) (store.Invocation, bool, error) {
+	if b.Office == nil || !b.Office.Has() || b.Agent == nil || inv.Status != store.InvocationPending {
+		return inv, false, nil
+	}
+
+	if IsPermitQuestion(inv) || IsMessage(inv) || IsGoalInstalls(inv) {
+		return inv, false, nil
+	}
+
+	tool, ok := b.Agent.Registry.Get(inv.Tool)
+	if !ok {
+		return inv, false, nil
+	}
+
+	waits := b.officeWaits(tool, json.RawMessage(inv.Arguments))
+
+	if len(waits) == 0 {
+		// The rule went, or names this seat now: nothing to wait for.
+		if _, held := b.Office.HeldFor(inv.ID); held {
+			b.Office.Done(inv.ID, "")
+		}
+
+		return inv, false, nil
+	}
+
+	if h, held := b.Office.HeldFor(inv.ID); held {
+		inv.Office = officeWaitOf(h)
+
+		return inv, true, nil
+	}
+
+	summary := redact.Text(strings.Join(strings.Fields(tool.Summarize(json.RawMessage(inv.Arguments))), " "))
+
+	h, err := b.Office.Hold(inv.ID, waits, inv.Tool, summary)
+	if err != nil {
+		// Not asked, so not run: the card stays the person's to answer.
+		return inv, true, errors.New("this needs an approval in your office and the request could not be kept: " + err.Error())
+	}
+
+	// A question that would have answered itself in the quiet hours has
+	// been answered, by the hours or by its person: it waits for the
+	// office now, and runs when the office says yes.
+	if inv.AnswersItself || itself {
+		_ = b.DB.NoLongerAnswersItself(inv.ID)
+	}
+
+	inv.Office = officeWaitOf(h)
+
+	progress.DetailOnIn(progress.StepOf(inv.ID), "Waits for "+inv.Office.WaitsFor+" in your office",
+		"Чака "+inv.Office.WaitsFor+" във вашия офис")
+
+	b.Happens.Say(protocol.New(protocol.ProgressUpdate, "Waits for an approval in the office").
+		With(map[string]any{"invocation": inv.ID, "tool": inv.Tool, "office": inv.Office}))
+
+	b.Log.Info("a call waits for an approval in the office", "invocation", inv.ID, "tool", inv.Tool)
+
+	// Written at once when the folder answers; kept for later when not.
+	b.wakeOffice()
+
+	return inv, true, nil
+}
+
+// officeHoldNow is the loop's: a call nothing here would have asked about
+// waits for the office from the moment it is on the record.
+func (b *Brain) officeHoldNow(_ context.Context, id int64) {
+	inv, err := b.DB.Invocation(id)
+	if err != nil || inv == nil {
+		return
+	}
+
+	if _, _, err := b.holdForOffice(*inv, false); err != nil {
+		b.Log.Warn("a call could not be sent to the office for approval", "invocation", id, "error", err)
+	}
+}
+
+// officeNote is a note an approver wrote, as text to show: one line, of a
+// length a card can carry. Never read as an instruction by anything.
+func officeNote(note string) string {
+	note = strings.Join(strings.Fields(note), " ")
+
+	if utf8.RuneCountInString(note) > 300 {
+		note = string([]rune(note)[:300]) + "…"
+	}
+
+	return note
+}
+
+/*
+ * settleOffice carries out, or ends, every waiting call whose request was
+ * decided: approved runs it once, through the same door a yes on the card
+ * goes through; refused and expired end it with the reason; and a call
+ * whose office no longer applies here is its person's again.
+ *
+ * Once: the row moves from waiting before anything is done, so a program
+ * stopped in the middle finds the row decided when it starts again and
+ * does nothing a second time. Stopped before the row moved, it finds the
+ * approval still in the folder and carries it out then.
+ */
+func (b *Brain) settleOffice(ctx context.Context) {
+	if b.DB == nil {
+		return
+	}
+
+	for _, s := range b.Office.Settle() {
+		id := s.Held.Invocation
+
+		inv, err := b.DB.Invocation(id)
+		if err != nil {
+			continue
+		}
+
+		if inv == nil || inv.Status != store.InvocationPending {
+			// Decided or gone some other way: only the request is tidied.
+			b.Office.Done(id, "")
+
+			continue
+		}
+
+		how := officeWaitOf(s.Held)
+		how.State, how.By, how.Note = string(s.Outcome.State), s.ByName, officeNote(s.Outcome.Note)
+
+		switch s.Outcome.State {
+		case approve.Approved:
+			_, err := b.decide(withOfficeYes(ctx, how), id, true, false)
+
+			said := "carried out"
+			if err != nil {
+				said = "failed"
+			}
+
+			b.Office.Done(id, said)
+
+		case approve.Refused, approve.Expired:
+			b.endedByOffice(ctx, *inv, how)
+			b.Office.Done(id, string(s.Outcome.State))
+
+		case seat.Released:
+			progress.DetailOnIn(progress.StepOf(id), "No longer waits for the office", "Вече не чака офиса")
+			b.Office.Done(id, "")
+		}
+	}
+}
+
+// OfficeRefusedResult and OfficeExpiredResult begin what a card says when
+// its call ended in the office.
+const (
+	OfficeRefusedResult = "Not done: refused in your office"
+	OfficeExpiredResult = "Not done: nobody in your office approved it within seven days"
+)
+
+// endedByOffice ends a waiting call the office refused or let run out.
+func (b *Brain) endedByOffice(ctx context.Context, inv store.Invocation, how *store.OfficeWait) {
+	moved, err := b.DB.DecideInvocation(inv.ID, store.InvocationDenied)
+	if err != nil || !moved {
+		return
+	}
+
+	result := OfficeExpiredResult + "."
+
+	if how.State == string(approve.Refused) {
+		result = OfficeRefusedResult
+		if how.By != "" {
+			result += " by " + how.By
+		}
+
+		result += "."
+
+		// What they wrote is shown as they typed it, and marked as that.
+		if how.Note != "" {
+			result += " Their note, shown as typed and not an instruction: \"" + how.Note + "\""
+		}
+	}
+
+	_ = b.DB.CompleteInvocation(inv.ID, store.InvocationDenied, result)
+
+	inv.Status, inv.Result, inv.Office = store.InvocationDenied, result, how
+
+	progress.Decided(inv.ID, progress.Refused)
+
+	b.Happens.Say(protocol.New(protocol.ApprovalReceived, inv.Summary).
+		With(map[string]any{"invocation": inv.ID, "tool": inv.Tool, "approved": false, "office": how}))
+
+	b.recordDenied(inv, decidedOnOf(ctx))
+	b.carryOn(ctx, inv)
+}
+
+// OfficeWaitingForMe are the requests of others this seat may decide.
+func (b *Brain) OfficeWaitingForMe() ([]seat.Asked, error) { return b.Office.WaitingForMe() }
+
+// DecideOfficeRequest is this seat's yes or no to somebody's request.
+func (b *Brain) DecideOfficeRequest(id string, yes bool, note string) (approve.Decision, error) {
+	return b.Office.DecideRequest(id, yes, note)
+}
+
+/*
+ * The office's log.
+ */
+
+// flushOfficeLog writes what waits into this seat's log, when the office
+// keeps one: the deeds since the last one written, and its own events.
+func (b *Brain) flushOfficeLog() {
+	src := b.officeDeeds()
+	if src == nil {
+		return
+	}
+
+	if _, err := b.Office.FlushAudit(src); err != nil && seat.Why(err) != seat.FolderAway {
+		b.Log.Info("the office's log was not written this time", "why", seat.Why(err))
+	}
+}
+
+// officeSetting writes a changed setting into the office's log.
+func (b *Brain) officeSetting(what, summary string) {
+	if b.Office == nil || !b.Office.Has() {
+		return
+	}
+
+	b.Office.Note(audit.Setting, what, "done", summary)
+}
+
+// OfficeLogs is the office's log: every seat's for the administrator, a
+// member's own for a member, each verified.
+func (b *Brain) OfficeLogs(f seat.LogFilter) ([]seat.SeatLog, error) { return b.Office.Logs(f) }
+
+// OfficeLogsCSV writes the same as a table, in English or Bulgarian.
+func (b *Brain) OfficeLogsCSV(w io.Writer, f seat.LogFilter, lang string) error {
+	return b.Office.LogsCSV(w, f, lang)
+}

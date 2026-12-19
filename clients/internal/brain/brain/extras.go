@@ -28,6 +28,10 @@ type ExtraState struct {
 
 	// From are the chosen profiles that would switch it on.
 	From []string `json:"from,omitempty"`
+
+	// ByOffice is a group the person's office switched off (2.0.0): off
+	// whatever is chosen here, until the office says otherwise.
+	ByOffice bool `json:"by_office,omitempty"`
 }
 
 // ExtrasNow is every group and whether it is on.
@@ -36,12 +40,13 @@ func (b *Brain) ExtrasNow() []ExtraState {
 	cfg := b.Cfg
 	b.mu.Unlock()
 
-	on := extrasOn(cfg)
+	on := b.extrasNow(extrasOn(cfg))
+	office := b.officeGroupsOff()
 	out := []ExtraState{}
 
 	for _, e := range tools.Extras() {
 		state := ExtraState{ID: e.ID, On: tools.Listed(on, e.ID), Tools: e.Tools,
-			From: profiles.GrantedBy(cfg.Profiles, e.ID)}
+			From: profiles.GrantedBy(cfg.Profiles, e.ID), ByOffice: tools.Listed(office, e.ID)}
 
 		// Off first: profiles.On lets off win where a file names both.
 		switch {
@@ -119,7 +124,7 @@ func (b *Brain) SetExtra(id string, on bool) error {
 	 * finished last (a note of the review of 1.6.0).
 	 */
 	if err == nil && b.Agent != nil && b.Agent.Registry != nil {
-		b.Agent.Registry.ApplyExtras(extrasOn(b.Cfg))
+		b.Agent.Registry.ApplyExtras(b.extrasNow(extrasOn(b.Cfg)))
 	}
 
 	b.mu.Unlock()
@@ -127,6 +132,8 @@ func (b *Brain) SetExtra(id string, on bool) error {
 	if err != nil {
 		return fmt.Errorf("that could not be saved: %w", err)
 	}
+
+	b.officeSetting("tools", fmt.Sprintf("The group of tools %q was switched %s", id, map[bool]string{true: "on", false: "off"}[on]))
 
 	return nil
 }

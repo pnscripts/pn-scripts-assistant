@@ -59,6 +59,7 @@ import (
 	"pn-scripts-assistant/internal/brain/terms"
 	"pn-scripts-assistant/internal/brain/tools"
 	"pn-scripts-assistant/internal/brain/voiceprint"
+	"pn-scripts-assistant/internal/business/seat"
 )
 
 // Brain is a running assistant.
@@ -179,6 +180,11 @@ type Brain struct {
 	// Pro is the PN Scripts Assistant Pro licence on this computer (package
 	// pro, ADR 0010): what it unlocks now, and the key's checks.
 	Pro *pro.Keeper
+
+	// Office is this computer's place in an office (2.0.0, Business;
+	// office.go): none, for everybody who is in none.
+	Office *seat.Keeper
+	office officeSide
 
 	// The small model used for small talk, looked up once. Empty means there
 	// is none installed and everything goes to the usual one.
@@ -354,6 +360,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		Root:   root,
 		DBPath: dbPath,
 		Pro:    pro.NewKeeper(root, release.Version),
+		Office: newOffice(root),
 	}
 
 	available := []tools.Tool{
@@ -1044,6 +1051,13 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 	 */
 	b.Agent.Registry.Arrange()
 	b.Agent.Registry.ApplyExtras(extrasOn(b.Cfg))
+
+	// And what the office this computer is a seat of says, from what was
+	// last believed of it: no look at its folder here (office.go).
+	b.tidyOfficeLeftovers()
+	b.applyOfficeLocked()
+	b.Agent.OfficeWaits, b.Agent.OfficeHold = b.officeWaitsWho, b.officeHoldNow
+
 	b.Agent.Prefer = b.preferredSkill
 	b.preferProfileSkills(b.Cfg.Profiles)
 
@@ -1078,6 +1092,10 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 
 		// "Stop using other programs" stops a task's steps too.
 		ProgramsStopped: b.Agent.ProgramsStopped,
+
+		// And a task's step waits for the office like a turn's (2.0.0).
+		OfficeWaits: b.officeWaitsWho,
+		OfficeHold:  b.officeHoldNow,
 	}
 
 	// Every call the conversation makes is recorded with its reason too.
@@ -1156,6 +1174,8 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		SpeedFloor: b.speedFloor,
 		Provide:    b.provideModel,
 		GoalFolder: b.goalFolder,
+
+		NotByItself: b.officeRefuses,
 
 		PlannedInstalls: b.plannedInstalls,
 		Prepared:        b.prepared,
@@ -1771,6 +1791,10 @@ func (b *Brain) start(ctx context.Context) {
 	// And the Pro licence, checked about once a day when there is one; with
 	// none it asks nothing of anybody. See package pro.
 	go b.Pro.Keep(ctx, 5*time.Minute, b.Log.Info)
+
+	// And the office this computer is a seat of, looked at now and then;
+	// in no office this sleeps and does nothing at all. See office.go.
+	go b.keepOffice(ctx)
 
 	// A resident recogniser, started in the background because loading its
 	// model takes seconds and nothing should wait on it. Without one, every
@@ -3439,6 +3463,16 @@ func (b *Brain) usePrivacy(mode string, mayWiden bool) (llm.Mode, error) {
 	 * Both places that hold the mode are set here, and they are the only
 	 * two: the brain answers questions about it and the router enforces it.
 	 */
+	/*
+	 * An office that keeps its conversations on its computers (2.0.0):
+	 * nothing but private is taken while this computer is a seat of it,
+	 * and nothing is written down, so the person's own setting is what
+	 * comes back when the office no longer says so.
+	 */
+	if parsed != llm.ModePrivate && b.OfficeKeepsPrivate() {
+		return b.Mode, ErrOfficePrivate
+	}
+
 	b.mu.Lock()
 
 	_, err := b.changeConfigLocked(func(cfg *config.Config) error {
@@ -3451,6 +3485,12 @@ func (b *Brain) usePrivacy(mode string, mayWiden bool) (llm.Mode, error) {
 		return nil
 	})
 	if err == nil {
+		b.officeSetting("privacy", "Privacy was set to "+string(parsed))
+
+		if b.OfficeKeepsPrivate() {
+			parsed = llm.ModePrivate
+		}
+
 		b.Mode = parsed
 
 		// Under the same lock, so two changes at once leave the router

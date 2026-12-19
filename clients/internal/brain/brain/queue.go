@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
 )
 
@@ -128,6 +129,11 @@ func (b *Brain) DecideAction(ctx context.Context, id int64, approve bool) (strin
 	what := strings.TrimSpace(invocation.Summary)
 	if what == "" {
 		what = invocation.Tool
+	}
+
+	// Their yes was taken, and it is not done: the office decides too.
+	if approve && invocation.Status == store.InvocationPending && invocation.Office != nil {
+		return fmt.Sprintf("not carried out yet: %s waits for an approval in the office from %s", what, invocation.Office.WaitsFor), nil
 	}
 
 	if !approve {
