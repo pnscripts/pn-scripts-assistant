@@ -11371,5 +11371,5 @@ html.on-device[data-theme] .composer #talk, html.on-device #talk { display: none
 
 /* The pack for the accountant (Pro), under a period's VAT. */
 .books-pack { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; }
-.books-pack .model-action { display: inline-flex; align-items: center; gap: 8px; }
+.books-pack .model-action { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 .books-pack .note { margin: 0; overflow-wrap: anywhere; }
