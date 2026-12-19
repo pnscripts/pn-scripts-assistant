@@ -318,5 +318,8 @@ The program can be read and built by anybody, so a build with the licence
 check taken out has these functions without a key; no check in such a
 program stops that. What the checks do stop is a key edited by hand, a key
 for five seats used for fifty, a clock turned back, and, inside an office,
-anybody without the right key changing the rules, the library, an approval
-or somebody else's audit lines unseen.
+anybody without the right key changing the rules, a library entry or an
+approval so that a seat believes it. In a log they show a changed line, a
+line by another key and a line missing before one still there; a log that
+got shorter is shown as cut by a computer that had read it longer. A line
+never written, and a cut before anybody read it, are not shown.
