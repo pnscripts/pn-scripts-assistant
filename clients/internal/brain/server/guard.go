@@ -274,6 +274,12 @@ var madeAtThisComputerOnly = []string{
 	// checkout opens in this computer's browser (pro.go): a device
 	// elsewhere reads the card and opens the links in its own browser.
 	"/api/pro/",
+
+	// An office is started, joined, changed and read at the computer that
+	// is its seat (business.go): nothing away from it reaches anything
+	// under the prefix, reading included (hereOnly asks no method). A
+	// paired device reads GET /api/business, a few lines.
+	"/api/business/",
 }
 
 func hereOnly(path string) bool {

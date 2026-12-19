@@ -300,6 +300,12 @@ var fromTheWindowOnly = []string{
 	// PN Scripts Assistant Pro: a licence key activated, checked or removed,
 	// and the checkout opened in this computer's browser (pro.go).
 	"/api/pro/",
+
+	// PN Scripts Assistant Business (2.0.0, business.go): starting,
+	// joining and leaving an office, who is in it, its rules and approval
+	// rules, its licence, its shared library, and a seat's yes or no to
+	// somebody's request. All of it decided by a person in the window.
+	"/api/business/",
 }
 
 /*
@@ -341,6 +347,17 @@ var readInTheWindowOnly = []string{
 	"/api/mail/digest",
 	"/api/mail/drafts",
 	"/api/mail/headers",
+
+	// The office (2.0.0, business.go): who is in it and where its folder
+	// is, who asked to join, what it shares, what people's assistants
+	// asked approval for, and the log of what they did. GET /api/business
+	// itself, a few lines, is not here.
+	"/api/business/office",
+	"/api/business/joiners",
+	"/api/business/library",
+	"/api/business/requests",
+	"/api/business/audit",
+	"/api/business/audit/export",
 }
 
 func windowOnly(r *http.Request) bool {
