@@ -1682,6 +1682,19 @@ var migrations = []string{
 		value TEXT NOT NULL
 	);
 	`,
+
+	/*
+	 * 50: that this brain is a seat of an office (office.go; 2.0.0, after
+	 * its review). The office's state is one file in the brain's folder,
+	 * and deleting that file must not shed the office's rules: the store
+	 * says a second time whose seat this brain is. One row, sealed.
+	 */
+	`
+	CREATE TABLE IF NOT EXISTS office_seat (
+		id     INTEGER PRIMARY KEY CHECK (id = 1),
+		marker TEXT NOT NULL
+	);
+	`,
 }
 
 /*
