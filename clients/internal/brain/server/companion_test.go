@@ -998,3 +998,64 @@ func TestAFileIsWaitedForWhileItKeepsComing(t *testing.T) {
 		t.Errorf("%d entries in the folder, want only the file that arrived", len(left))
 	}
 }
+
+// A refusal that needs nothing of what the phone sends is not held back
+// by a phone that sends nothing: the server reads what is left of a
+// request before it answers, and that wait has the same limit.
+func TestARefusalDoesNotWaitForASilentPhone(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	phone := aPairedPhone(t, s, pair.Limited)
+
+	was, had := mostPhoneSilence, haveRecogniser
+	mostPhoneSilence = 300 * time.Millisecond
+	haveRecogniser = func() (bool, string) { return false, "no model in this test" }
+
+	t.Cleanup(func() { mostPhoneSilence, haveRecogniser = was, had })
+
+	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.RemoteAddr = "192.168.1.9:4000"
+		r.Host = "192.168.1.4:8897"
+		s.Handler().ServeHTTP(w, r)
+	}))
+	t.Cleanup(func() {
+		// A connection the server still waits on would hold Close for ever.
+		served.CloseClientConnections()
+		served.Close()
+	})
+
+	for _, c := range []struct {
+		path, kind string
+		want       int
+	}{
+		{"/api/phone/heard", "audio/wav", http.StatusServiceUnavailable},
+		{"/api/phone/file", "text/plain", http.StatusBadRequest},
+	} {
+		// It says a thousand bytes are coming and sends none.
+		out, in := io.Pipe()
+
+		r, err := http.NewRequest("POST", served.URL+c.path, out)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		r.Header.Set("Content-Type", c.kind)
+		r.ContentLength = 1000
+		phone(r)
+
+		began := time.Now()
+		res, err := (&http.Client{Timeout: 4 * time.Second}).Do(r)
+		in.Close()
+
+		if err != nil {
+			t.Errorf("%s: no answer while the phone was silent: %v", c.path, err)
+
+			continue
+		}
+
+		res.Body.Close()
+
+		if res.StatusCode != c.want || time.Since(began) > 3*time.Second {
+			t.Errorf("%s: %d after %s, want %d soon", c.path, res.StatusCode, time.Since(began), c.want)
+		}
+	}
+}

@@ -188,7 +188,14 @@ type coming struct {
 }
 
 func whileItComes(w http.ResponseWriter, body io.ReadCloser) io.ReadCloser {
-	return &coming{from: body, conn: http.NewResponseController(w)}
+	c := &coming{from: body, conn: http.NewResponseController(w)}
+
+	// From now, not from the first read: a refusal that reads nothing is
+	// answered only after the server has read what is left of the request,
+	// and a phone that sends nothing must not be waited for there either.
+	_ = c.conn.SetReadDeadline(time.Now().Add(mostPhoneSilence))
+
+	return c
 }
 
 func (c *coming) Read(p []byte) (int, error) {
@@ -238,8 +245,10 @@ var oneDictation sync.Mutex
  * are sent by the person, as typed words are.
  */
 func (s *Server) handlePhoneHeard(w http.ResponseWriter, r *http.Request) {
-	// A phone that stops sending is not waited for.
-	r.Body = whileItComes(w, r.Body)
+	// A phone that stops sending is not waited for. The request keeps its
+	// own body: the server closes a connection with much left unread
+	// instead of reading it, and knows only its own kind of body for that.
+	sent := whileItComes(w, r.Body)
 
 	if ready, why := haveRecogniser(); !ready {
 		failWith(w, http.StatusServiceUnavailable, "this computer cannot turn speech into text yet: "+why, "recogniser")
@@ -247,7 +256,7 @@ func (s *Server) handlePhoneHeard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, mostSpokenBytes))
+	raw, err := io.ReadAll(http.MaxBytesReader(w, sent, mostSpokenBytes))
 	if errors.Is(err, os.ErrDeadlineExceeded) {
 		failWith(w, http.StatusRequestTimeout, "the recording stopped arriving", "slow")
 
@@ -366,6 +375,12 @@ func (s *Server) handlePhoneFile(w http.ResponseWriter, r *http.Request) {
 
 	for {
 		part, err := form.NextPart()
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			failWith(w, http.StatusRequestTimeout, "the file stopped arriving", "slow")
+
+			return
+		}
+
 		if err != nil {
 			failWith(w, http.StatusBadRequest, "no file came", "form")
 
