@@ -111,6 +111,10 @@ The key text `PNSB1.<payload>.<signature>`, Ed25519 over the encoded text.
 
 - `Append(folder, seat, seatPriv, Event{Kind, What, Outcome, Summary}, now)`:
   the next line, numbered, chained to the hash of the line before and signed.
+  `Summary` is the caller's: for a deed the core hands in the program's own
+  fixed sentence about the tool and never a word of the call (see "Where the
+  core meets it"); the office's own events say fixed words with the office's
+  own names (a seat, the office, a library entry, a request's number).
   A torn last line (a crash while writing) is set aside into
   `audit/<seat>.torn` and the log goes on.
 - `Read(folder, seat) ([]Line, Result, error)` and `Verify(raw, seat)`:
@@ -195,7 +199,13 @@ carries the same seat, and two writers of one seat's log break its chain.
   `places` (a place while it is there) and `skills` (source "office");
 - approvals: `agent.Loop.OfficeWaits` / `OfficeHold`, the gate at the top
   of `Brain.decide`, `tasks.Conductor.NotByItself`, `RunActionForOutside`;
-- log: `Brain.flushOfficeLog` from the deeds table;
+- log: `Brain.flushOfficeLog` from the deeds table, which gives a line
+  three things only: the name the tool runs by, how it ended and the
+  sentence of `tools.Plain` (`brain.OfficeLogLine`). A skill and a tool of
+  an integration go under `store.CountedSkill` / `CountedIntegration`. The
+  card's summary, the arguments and the result are not read for it
+  (`store.DeedsAfter`); only a request for an approval carries the card's
+  line into the folder, for the approvers;
 - routes: `internal/brain/server/business.go`.
 
 ## What the gate is and is not

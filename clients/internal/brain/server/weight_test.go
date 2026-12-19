@@ -55,6 +55,13 @@ import (
 // of script on the first screen, about 13 000 bytes, and the row of every
 // script loaded at the start is measured again with them. Both rows keep
 // about one in a hundred of room.
+// Later on 19.12.2026 the row of the Business page is measured again: the
+// notice before joining and the approval rules now say that the card of an
+// action that waits for an approval is written to the office folder (two
+// sentences in both languages), a seat away from the window is told its
+// own waiting actions and the requests that wait for it in two lines, not
+// one, and the log says a tool's line in the page's language. About 4 000
+// bytes, asked for only when the page is opened; one in a hundred of room.
 var weightBudgets = []struct {
 	what     string
 	measured int // on 14.12.2026, or on the later day the comment above names
@@ -65,7 +72,7 @@ var weightBudgets = []struct {
 	{"css/console.css, bytes", 376_634, 388_000, func(t *testing.T) int { return sizeOf(t, "css/console.css") }},
 	{"js/i18n.js, bytes", 650_247, 657_000, func(t *testing.T) int { return sizeOf(t, "js/i18n.js") }},
 	{"every script under js/ that is loaded at the start, bytes", 1_995_243, 2_015_000, func(t *testing.T) int { return sizeOfAll(t, ".js") }},
-	{"the Business page, asked for when it is first opened (script, words, styles), bytes", 140_249, 144_000, func(t *testing.T) int {
+	{"the Business page, asked for when it is first opened (script, words, styles), bytes", 146_241, 147_700, func(t *testing.T) int {
 		total := 0
 		for _, name := range askedLater {
 			total += sizeOf(t, name)

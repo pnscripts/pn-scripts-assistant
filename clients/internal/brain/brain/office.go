@@ -20,11 +20,13 @@ import (
 	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/inroot"
 	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/otherprograms"
 	"pn-scripts-assistant/internal/brain/places"
 	"pn-scripts-assistant/internal/brain/progress"
 	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/redact"
 	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/brain/tasks"
 	"pn-scripts-assistant/internal/brain/tools"
 	"pn-scripts-assistant/internal/brain/vault"
 	"pn-scripts-assistant/internal/business/approve"
@@ -463,8 +465,19 @@ func (b *Brain) officeChanged() {
 	b.wakeOffice()
 }
 
-// officeDeeds reads the record of what was done for the office's log.
-type officeDeeds struct{ db *store.DB }
+/*
+ * officeDeeds reads the record of what was done for the office's log.
+ *
+ * The joining notice says what that log holds: which tool, when, how it
+ * ended and one short line. So a deed gives it three things and no more:
+ * the name the tool runs by, how it ended, and the program's own sentence
+ * about that tool (OfficeLogLine). What the call carried (its card, its
+ * arguments, its result) is not read from the record at all.
+ */
+type officeDeeds struct {
+	db  *store.DB
+	reg *tools.Registry
+}
 
 func (d officeDeeds) After(id int64, limit int) ([]seat.Deed, error) {
 	rows, err := d.db.DeedsAfter(id, limit)
@@ -475,8 +488,9 @@ func (d officeDeeds) After(id int64, limit int) ([]seat.Deed, error) {
 	out := make([]seat.Deed, 0, len(rows))
 
 	for _, r := range rows {
-		out = append(out, seat.Deed{ID: r.ID, At: r.At, Tool: r.Tool, Outcome: r.Outcome,
-			Summary: redact.Text(strings.Join(strings.Fields(r.Summary), " "))})
+		what, line := OfficeLogLine(d.reg, r.Tool)
+
+		out = append(out, seat.Deed{ID: r.ID, At: r.At, Tool: what, Outcome: officeOutcome(r.Outcome), Summary: line})
 	}
 
 	return out, nil
@@ -489,7 +503,113 @@ func (b *Brain) officeDeeds() seat.Deeds {
 		return nil
 	}
 
-	return officeDeeds{db: b.DB}
+	src := officeDeeds{db: b.DB}
+
+	if b.Agent != nil {
+		src.reg = b.Agent.Registry
+	}
+
+	return src
+}
+
+// The line of a tool that is not built in: no name of its own, no words
+// of its own. In English, as the log is written, and in Bulgarian for the
+// page that shows it.
+var (
+	officeLineIntegration = [2]string{"A tool of an integration.", "Инструмент на интеграция."}
+	officeLineSkill       = [2]string{"A skill.", "Умение."}
+)
+
+// officeOwnLines are the things the program writes on its record under a
+// name that is no tool a model may call, each with its fixed sentence.
+var officeOwnLines = map[string][2]string{
+	"code_agent":           {"A decision about the code agent's changes.", "Решение за промените на агента за код."},
+	"move_to_spam":         {"Moves a message to spam, from the Mail page.", "Премества съобщение в спам, от страницата „Поща“."},
+	ActionsTool:            {"The actions other programs may run were changed.", "Променени са действията, които другите програми могат да изпълняват."},
+	ConnectTool:            {"Another program was connected to the assistant.", "Друга програма е свързана с асистента."},
+	SwitchTool:             {"What other programs may ask was changed.", "Променено е какво могат да питат другите програми."},
+	tasks.GoalInstallsTool: {"A question whether a goal may install what it needs.", "Въпрос дали една цел може да инсталира каквото ѝ трябва."},
+}
+
+/*
+ * OfficeLogLine is what an office's log says of a deed, from the name on
+ * the record: the name to write, and the one short line.
+ *
+ * Only a name the program itself gave is written, with the program's own
+ * sentence about it (tools.Plain, in English). A skill and a tool of an
+ * integration are named by somebody else, and a name somebody chose can
+ * say something about them, so each goes under the fixed word the counts
+ * use (agent.CountedAs). A name the program does not know (a skill or an
+ * integration that has gone since) is written as an integration's.
+ */
+func OfficeLogLine(reg *tools.Registry, name string) (what, line string) {
+	if reg != nil {
+		if t, ok := reg.Get(name); ok {
+			switch fixed, counted := agent.CountedAs(t); {
+			case counted && fixed == store.CountedSkill:
+				return fixed, officeLineSkill[0]
+			case counted:
+				return fixed, officeLineIntegration[0]
+			}
+
+			return name, tools.Plain(name, "en")
+		}
+	}
+
+	if en, _ := officeOwnWords(name); en != "" {
+		return name, en
+	}
+
+	return store.CountedIntegration, officeLineIntegration[0]
+}
+
+// officeOwnWords is the program's sentence about a name of its own, in
+// English and Bulgarian; empty for a name that is not its own.
+func officeOwnWords(name string) (en, bg string) {
+	if en := tools.Plain(name, "en"); en != "" {
+		return en, tools.Plain(name, "bg")
+	}
+
+	if pair, own := officeOwnLines[name]; own {
+		return pair[0], pair[1]
+	}
+
+	return otherprograms.Asked(name)
+}
+
+/*
+ * OfficeLogLineBG is a log line's sentence in Bulgarian, for the page:
+ * only when the line carries exactly the program's English sentence for
+ * what it names. Any other text (a line an earlier version wrote) has no
+ * Bulgarian, and the page shows it as it is.
+ */
+func OfficeLogLineBG(what, line string) string {
+	var en, bg string
+
+	switch what {
+	case store.CountedSkill:
+		en, bg = officeLineSkill[0], officeLineSkill[1]
+	case store.CountedIntegration:
+		en, bg = officeLineIntegration[0], officeLineIntegration[1]
+	default:
+		en, bg = officeOwnWords(what)
+	}
+
+	if en == "" || en != line {
+		return ""
+	}
+
+	return bg
+}
+
+// officeOutcome keeps how a deed ended to the words the record uses.
+func officeOutcome(outcome string) string {
+	switch outcome {
+	case agent.DeedDone, agent.DeedFailed, agent.DeedWaiting, agent.DeedRefused:
+		return outcome
+	}
+
+	return "other"
 }
 
 // StartOffice starts an office in a folder, with this computer as its

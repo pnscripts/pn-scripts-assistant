@@ -149,7 +149,9 @@ func (k *Keeper) Hold(invocation int64, waits []Wait, tool, summary string) (Hel
 	h := Held{Invocation: invocation, Request: req, Waits: waits}
 	k.st.Requests = append(k.st.Requests, h)
 
-	k.note(audit.Approval, "asked", "waiting", "Asked "+WaitsFor(waits)+" to approve: "+req.Summary, now)
+	// The log says that an approval was asked, of whom and under which
+	// number; what was to be approved is the request's, for the approvers.
+	k.note(audit.Approval, "asked", "waiting", "Asked "+WaitsFor(waits)+" to approve request "+req.ID, now)
 
 	if err := k.save(); err != nil {
 		k.st.Requests = k.st.Requests[:len(k.st.Requests)-1]
@@ -233,11 +235,11 @@ func (k *Keeper) Done(invocation int64, said string) {
 		return
 	}
 
-	id, written, summary := gone.Request.ID, gone.Written, gone.Request.Summary
+	id, written := gone.Request.ID, gone.Written
 	k.st.Requests = rest
 
 	if said != "" {
-		k.note(audit.Approval, said, "done", summary, k.now())
+		k.note(audit.Approval, said, "done", "Request "+id, k.now())
 	}
 
 	_ = k.save()
@@ -516,7 +518,7 @@ func (k *Keeper) DecideRequest(id string, yes bool, note string) (approve.Decisi
 	k.mu.Lock()
 
 	if k.st != nil {
-		k.note(audit.Approval, said, "done", "For "+nameOf(m.Roster, req.Seat)+": "+req.Summary, now)
+		k.note(audit.Approval, said, "done", "Request "+req.ID+" of "+nameOf(m.Roster, req.Seat), now)
 		_ = k.save()
 	}
 

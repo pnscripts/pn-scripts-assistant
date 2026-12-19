@@ -205,6 +205,12 @@ How it goes:
 - Each of those people sees the request on their Business page, in the
   assistant's own window: who asks, the action, the tool and the same short
   line the card showed. They say yes or no and may add a note.
+- **What the card says is written to the office folder for the approvers.**
+  An approver has to see what they approve, so the request holds the card's
+  line, and that line can include the text to be sent, a recipient or a file
+  name. It stays in the folder until the request is decided, carried out or
+  taken back. This is the one place where words of an action reach the
+  folder; the audit log holds none of them.
 - The first decision counts. A yes lets the assistant go on; a no ends it
   and the person sees the note.
 - Nobody decides their own request.
@@ -232,8 +238,9 @@ Ivan is an approver. Maria is a member.
    send, the mail tool, and the line from her card. He says yes and adds
    "Fine, send it today".
 4. When Maria's assistant next reads the folder it finds Ivan's yes and
-   sends the mail. Her audit log has the request, the approval and the
-   sending; Ivan's has his decision.
+   sends the mail. Her audit log has that she asked, that it was approved
+   and that the mail tool ran; Ivan's has that he decided. Neither log has
+   the offer or the customer's address.
 
 If Ivan had written the offer himself, he would have been asked on his own
 card only, as today. If he had said no, Maria would have seen his note and
@@ -291,13 +298,17 @@ For each seat, a list of **what its assistant did**.
   (joined, left, a rule changed);
 - the tool's name, or a fixed word;
 - the outcome: done, refused, failed and the like;
-- one short line, the same one the person's own "What I did" list shows,
-  with secrets taken out.
+- one short line. For a tool it is the program's own fixed sentence about
+  that tool ("Writes a file on this computer."), the same for every use of
+  it. A skill and a tool of an integration are written under one fixed word
+  each, not under the name somebody else gave them.
 
 **Not in it:**
 
 - what a person said or typed to their assistant;
 - what the assistant answered;
+- anything a use of a tool carried: no file name or path, no address or
+  recipient, no text of a mail or message, nothing of what came back;
 - the contents of documents, mails or files;
 - anything a person did on the computer without the assistant.
 
@@ -444,8 +455,11 @@ Keep the old folder: its audit files are the record of the old office.
   folder has carried it.
 - **It does not approve from a phone.** A paired phone shows the office's
   status, its rules and the requests waiting for you, to read only.
-- **It does not hide the folder's files or back them up.** Access rights
-  and backups of the office folder are the company's.
+- **It does not hide the folder's files or back them up.** Files in the
+  office folder are signed, not encrypted: whoever can open the folder can
+  read them, a waiting request for an approval with the line of its card
+  included. Access rights and backups of the office folder are the
+  company's.
 - **It does not stop somebody who rebuilds the program.** The source can be
   read, in the repository, under
   [its own licence](../../clients/internal/business/LICENSE). The key check

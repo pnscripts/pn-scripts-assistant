@@ -638,6 +638,7 @@
         if ((seen.groups_off || []).length) lines.push(T('biz.notice.groups', { names: seen.groups_off.map(groupName).join(', ') }));
         if (seen.private_only) lines.push(T('biz.notice.private'));
         if ((seen.approvals || []).length) lines.push(T('biz.notice.approvals', { actions: actionNames(seen.approvals.map((a) => a.action)) }));
+        lines.push(T('biz.notice.requests'));
 
         return lines;
     }
@@ -1502,12 +1503,28 @@
     }
 
     function whatOf(line) {
+        // A skill and a tool of an integration are written under one fixed
+        // word each, never under the name somebody else gave them.
+        const counted = /^\(an? (skill|integration)\)$/.exec(line.what || '');
+
+        if (counted) return T(counted[1] === 'skill' ? 'biz.aw.skill' : 'biz.aw.integration');
         if (line.kind === 'tool' || line.kind === 'decision') return toolName(line.what);
 
         const k = 'biz.aw.' + String(line.what || '').replace(/\s+/g, '_');
         const s = T(k);
 
         return s === k ? String(line.what || '') : s;
+    }
+
+    // The line under an entry. A tool's line is the program's own sentence
+    // about that tool, written in English; the server sends the Bulgarian
+    // of exactly that sentence beside the logs.
+    function lineText(line, saidBG) {
+        const text = line.summary || '';
+
+        if (bg() && line.kind === 'tool' && saidBG && saidBG[text]) return saidBG[text];
+
+        return text;
     }
 
     function outcomeOf(line) {
@@ -1591,7 +1608,7 @@
                     node('span', 'biz-line-out', outcomeOf(line)),
                 );
                 top.children[3].dataset.out = line.outcome || '';
-                li.append(top, node('p', 'biz-line-text as-typed', line.summary || ''));
+                li.append(top, node('p', 'biz-line-text as-typed', lineText(line, a.said_bg)));
                 ul.appendChild(li);
             }
 

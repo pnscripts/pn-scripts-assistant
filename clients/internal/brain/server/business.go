@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/rules"
 	"pn-scripts-assistant/internal/brain/tools"
 	"pn-scripts-assistant/internal/business/approve"
@@ -636,13 +637,27 @@ func (s *Server) handleBusinessAudit(w http.ResponseWriter, r *http.Request) {
 		logs = []seat.SeatLog{}
 	}
 
+	// A tool's line is the program's own sentence, written in English: the
+	// same sentence in Bulgarian goes beside the logs, by its English.
+	said := map[string]string{}
+
 	for i := range logs {
 		if logs[i].Lines == nil {
 			logs[i].Lines = []audit.Line{}
 		}
+
+		for _, l := range logs[i].Lines {
+			if l.Kind != audit.Tool {
+				continue
+			}
+
+			if bg := brain.OfficeLogLineBG(l.What, l.Summary); bg != "" {
+				said[l.Summary] = bg
+			}
+		}
 	}
 
-	ok(w, map[string]any{"logs": logs})
+	ok(w, map[string]any{"logs": logs, "said_bg": said})
 }
 
 // handleBusinessAuditExport sends the same as a file: a table in English

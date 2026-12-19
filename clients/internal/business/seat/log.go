@@ -82,7 +82,7 @@ type Deed struct {
 	At      time.Time
 	Tool    string
 	Outcome string
-	Summary string // the short redacted line, in English
+	Summary string // the program's own sentence about the tool, in English: nothing of the call
 }
 
 // Deeds is the brain's record, read forward.

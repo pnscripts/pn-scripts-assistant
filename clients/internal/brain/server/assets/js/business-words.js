@@ -113,6 +113,10 @@
             'Само частен режим: докато сте в офиса, не се използва модел извън този компютър и не се чете в интернет.',
         ],
         'biz.notice.approvals': ['A second person\'s yes is needed for: {actions}.', '„Да“ от втори човек е нужно за: {actions}.'],
+        'biz.notice.requests': [
+            'When an action needs an approval in the office, what its card says is written to the office folder for the approvers. That can include the text to be sent.',
+            'Когато за действие е нужно одобрение в офиса, написаното на картата му се записва в папката на офиса за одобрителите. То може да включва и текста, който ще се изпрати.',
+        ],
         'biz.look.join': ['Join', 'Присъединяване'],
         'biz.look.no': ['This office cannot be joined now.', 'Към този офис не може да се присъедините сега.'],
         'biz.join.done': [
@@ -298,8 +302,8 @@
         ],
         'biz.rules.audit': ['Keep a log', 'Водене на журнал'],
         'biz.rules.auditWhat': [
-            'What every assistant does is written down: the tool, the time, how it ended and one short line. Never what was said and never the answers.',
-            'Записва се какво прави всеки асистент: инструментът, часът, как е завършило и един кратък ред. Никога казаното и никога отговорите.',
+            'What every assistant does is written down: the tool, the time, how it ended and one short line that says what the tool is for. Never what was said and never the answers.',
+            'Записва се какво прави всеки асистент: инструментът, часът, как е завършило и един кратък ред за какво служи инструментът. Никога казаното и никога отговорите.',
         ],
         'biz.rules.saved': ['Saved. Every seat gets it at its next look at the folder.', 'Запазено. Всяко място го получава при следващото четене на папката.'],
         'biz.on': ['on', 'включено'],
@@ -308,8 +312,8 @@
         // Approval rules.
         'biz.appr.title': ['Approval rules', 'Правила за одобрение'],
         'biz.appr.lead': [
-            'For each kind of action: whose yes is needed besides the person\'s own. Whoever may approve an action is asked as before, on their own card.',
-            'За всеки вид действие: чие „да“ е нужно освен това на самия човек. Който сам може да одобри действието, се пита както досега, на своята карта.',
+            'For each kind of action: whose yes is needed besides the person\'s own. Whoever may approve an action is asked as before, on their own card. When an action waits for an approval, what its card says is written to the office folder for the approvers. That can include the text to be sent.',
+            'За всеки вид действие: чие „да“ е нужно освен това на самия човек. Който сам може да одобри действието, се пита както досега, на своята карта. Когато действие чака одобрение, написаното на картата му се записва в папката на офиса за одобрителите. То може да включва и текста, който ще се изпрати.',
         ],
         'biz.appr.who': ['Who approves: {action}', 'Кой одобрява: {action}'],
         'biz.appr.note': ['Note for whoever asks (optional)', 'Бележка за този, който иска (по желание)'],
@@ -441,6 +445,8 @@
         'biz.ao.waiting': ['waiting', 'чака'],
         'biz.ao.failed': ['failed', 'неуспешно'],
         'biz.ao.refused': ['refused', 'отказано'],
+        'biz.aw.skill': ['a skill', 'умение'],
+        'biz.aw.integration': ['a tool of an integration', 'инструмент на интеграция'],
         'biz.aw.asked': ['asked for an approval', 'поискано одобрение'],
         'biz.aw.approved': ['approved', 'одобрено'],
         'biz.aw.refused': ['refused', 'отказано'],

@@ -11,14 +11,18 @@ import (
  * cursor and writes each line once.
  */
 
-// DeedLine is one deed as the audit log keeps it: when, which tool, how
-// it ended, and the short redacted sentence "What I did" shows.
+/*
+ * DeedLine is one deed as an office's log may know it: when, which tool
+ * and how it ended. Not its summary, what was asked or what came back:
+ * those carry the call's own words (a path, a recipient, a text), and
+ * this reading is the only one the log is written from, so they are not
+ * read here at all.
+ */
 type DeedLine struct {
 	ID      int64
 	At      time.Time
 	Tool    string
 	Outcome string
-	Summary string
 }
 
 // DeedsAfter are up to limit deeds with an id above id, oldest first.
@@ -28,7 +32,7 @@ func (d *DB) DeedsAfter(id int64, limit int) ([]DeedLine, error) {
 	}
 
 	rows, err := d.sql().Query(
-		`SELECT id, tool, summary, outcome, created_at FROM deeds WHERE id > ? ORDER BY id ASC LIMIT ?`, id, limit)
+		`SELECT id, tool, outcome, created_at FROM deeds WHERE id > ? ORDER BY id ASC LIMIT ?`, id, limit)
 	if err != nil {
 		return nil, fmt.Errorf("reading what was done: %w", err)
 	}
@@ -42,7 +46,7 @@ func (d *DB) DeedsAfter(id int64, limit int) ([]DeedLine, error) {
 			created string
 		)
 
-		if err := rows.Scan(&line.ID, &line.Tool, &line.Summary, &line.Outcome, &created); err != nil {
+		if err := rows.Scan(&line.ID, &line.Tool, &line.Outcome, &created); err != nil {
 			return nil, err
 		}
 

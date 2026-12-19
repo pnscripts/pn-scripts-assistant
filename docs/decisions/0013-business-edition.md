@@ -153,8 +153,13 @@ key from PN Scripts.
     the person's own and skills form a source of their own.
 11. **The audit log** is one file per seat, each line numbered, chained to the
     hash of the line before and signed by the seat. A line says what the
-    assistant did (kind, tool or fixed word, outcome, the same short redacted
-    line "What I did" shows). It never holds what was said or answered.
+    assistant did (kind, tool or fixed word, outcome, one short line). For a
+    tool the line is the program's own fixed sentence about that tool, and a
+    skill or a tool of an integration is written under one fixed word: no
+    argument, path, recipient or text of a call is written, and no name
+    somebody else chose. It never holds what was said or answered. (As
+    first built the line was the card's summary, which carries the call's
+    own words; corrected before release, 19.12.2026.)
 12. **Away from the folder**, a seat goes on under the last manifest it
     believed; its audit lines and requests wait and are written when the
     folder is back. Pulling a cable loosens nothing.
@@ -189,8 +194,11 @@ approval or somebody else's audit lines without it being seen.
   the customer's part.
 - **The folder is not encrypted by the program.** Signatures say who wrote a
   file and that it was not changed; they do not hide it. Whoever can open the
-  folder can open the audit files and the library with any program. Access
-  to the folder is the company's to set.
+  folder can open the audit files, the library and the requests for an
+  approval with any program. A request holds what its card says, for the
+  approvers, and that can include the text to be sent; the audit log holds
+  nothing a call carried (a tool's line there is the program's own fixed
+  sentence about the tool). Access to the folder is the company's to set.
 - **The admin key lives on one computer.** There is no second copy and no
   recovery. Losing that computer means starting the office again with the
   same licence key and having everybody join again.

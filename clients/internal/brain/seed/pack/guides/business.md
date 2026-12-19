@@ -30,7 +30,9 @@ at the office**. Nothing is joined yet. You see the office's name, the
 company in its licence and a fingerprint in four groups: compare it with
 the one on the administrator's Business page. You also read what joining
 means: whether the office keeps a log of what your assistant does (never
-what you say, never its answers), and that the office may set rules. Then
+what you say, never its answers), that the office may set rules, and that
+when an action needs an approval, what its card says is written to the
+office folder for the approvers (it can include the text to be sent). Then
 **Join**. The administrator accepts you on their computer and gives you a
 role. Each computer is one seat.
 
@@ -56,7 +58,9 @@ For each of six actions (sending, publishing, saving code, changing files,
 buying, deleting) the office says whose yes is needed besides your own:
 nobody extra, the administrators, or the approvers. When one applies, the
 card says so before your yes. After your yes it stays a waiting card that
-says who it waits for, and you can take it back. After their yes it is
+says who it waits for, and you can take it back. What the card says is
+written to the office folder for the approvers, who must see what they
+approve: that can include the text to be sent. After their yes it is
 carried out by itself at the next look at the folder. A refusal comes with
 their note, shown as text. A request nobody decides ends after seven days.
 If the program stopped between the approval and the deed, the call ends as
@@ -72,7 +76,11 @@ of the office is never loaded, and the page names it with the reason.
 
 ## The log
 For each thing an assistant does: the tool, the time, how it ended and one
-short line. Each line is signed. The administrator's computer reads every
+short line, which is the program's own sentence about that tool. Nothing a
+use of a tool carried is in it: no path, no recipient, no text. A skill and
+a tool of an integration are written under one fixed word each. Each line
+is signed. Files in the office folder are signed, not encrypted: whoever
+can open the folder can read them. The administrator's computer reads every
 seat's log and each seat reads its own. The page says of each log
 "intact", or "broken at line N" with the reason. **Export CSV** saves the
 shown days as a file in your Documents folder.

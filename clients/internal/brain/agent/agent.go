@@ -2559,18 +2559,34 @@ func (l *Loop) count(ran tools.Tool, called string) {
 
 	name, through := ran.Name(), called
 
-	// Any skill: the pack's, a playbook, one read from a folder and one its
-	// owner taught it. Then anything else added at run time, which is an
-	// integration's tool.
-	if skill, ok := ran.(interface{ ASkill() bool }); ok && skill.ASkill() {
-		name, through = store.CountedSkill, ""
-	} else if _, runtime := ran.(tools.Replaceable); runtime {
-		name, through = store.CountedIntegration, ""
+	if fixed, counted := CountedAs(ran); counted {
+		name, through = fixed, ""
 	}
 
 	if err := l.DB.CountToolUse(name, through); err != nil && l.Log != nil {
 		l.Log.Debug("a call was not counted", "error", err)
 	}
+}
+
+/*
+ * CountedAs is the fixed word a tool that is not built in is written
+ * under wherever only the program's own names may stand (the counts, an
+ * office's log), and whether the tool is such a one.
+ *
+ * Any skill: the pack's, a playbook, one read from a folder and one its
+ * owner taught it. Then anything else added at run time, which is an
+ * integration's tool.
+ */
+func CountedAs(t tools.Tool) (string, bool) {
+	if skill, ok := t.(interface{ ASkill() bool }); ok && skill.ASkill() {
+		return store.CountedSkill, true
+	}
+
+	if _, runtime := t.(tools.Replaceable); runtime {
+		return store.CountedIntegration, true
+	}
+
+	return "", false
 }
 
 // compactJSON strips formatting whitespace, leaving the schema unchanged.

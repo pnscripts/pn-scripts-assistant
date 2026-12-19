@@ -638,7 +638,8 @@ type Status struct {
 	Changed time.Time `json:"changed,omitempty"`
 	Checked time.Time `json:"checked,omitempty"`
 
-	// WaitingLines and WaitingRequests are what waits here for the folder.
+	// WaitingLines and WaitingRequests are what waits here for the folder:
+	// log lines and requests not written into it yet.
 	WaitingLines    int `json:"waiting_lines"`
 	WaitingRequests int `json:"waiting_requests"`
 }

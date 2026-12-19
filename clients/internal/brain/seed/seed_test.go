@@ -170,3 +170,71 @@ func TestThePackCarriesTheOriginalityGuideInBothLanguages(t *testing.T) {
 		}
 	}
 }
+
+/*
+ * What the guides of the Business edition say about the office folder, in
+ * both languages, in the pack and in the repository's guide: the card of
+ * an action that waits for an approval is written there for the approvers
+ * (and can include the text to be sent), the log holds nothing a use of a
+ * tool carried, and the folder's files are signed, not encrypted.
+ */
+func TestTheBusinessGuidesSayWhatReachesTheOfficeFolder(t *testing.T) {
+	read := func(name string) string {
+		t.Helper()
+
+		var (
+			raw []byte
+			err error
+		)
+
+		if strings.HasPrefix(name, "pack/") {
+			raw, err = pack.ReadFile(name)
+		} else {
+			raw, err = os.ReadFile(filepath.Join("..", "..", "..", "..", filepath.FromSlash(name)))
+		}
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// One line: a sentence may be wrapped anywhere.
+		return strings.Join(strings.Fields(string(raw)), " ")
+	}
+
+	for name, want := range map[string][]string{
+		"pack/guides/business.md": {
+			"what its card says is written to the office folder for the approvers (it can include the text to be sent)",
+			"Nothing a use of a tool carried is in it: no path, no recipient, no text.",
+			"Files in the office folder are signed, not encrypted: whoever can open the folder can read them.",
+		},
+		"pack/guides/business.bg.md": {
+			"написаното на картата му се записва в папката на офиса за одобрителите (може да включва и текста, който ще се изпрати)",
+			"В него няма нищо от това, което носи едно използване на инструмент: нито път, нито получател, нито текст.",
+			"Файловете в папката на офиса са подписани, но не са шифровани: който може да отвори папката, може да ги прочете.",
+		},
+		"docs/guide/business.md": {
+			"**What the card says is written to the office folder for the approvers.**",
+			"that line can include the text to be sent",
+			"no file name or path, no address or recipient, no text of a mail or message",
+			"Files in the office folder are signed, not encrypted: whoever can open the folder can read them",
+		},
+		"docs/guide/business.bg.md": {
+			"**Написаното на картата се записва в папката на офиса за одобрителите.**",
+			"може да включва текста, който ще се изпрати",
+			"нито име или път на файл, нито адрес или получател, нито текст на писмо или съобщение",
+			"Файловете в папката на офиса са подписани, но не са шифровани: който може да отвори папката, може да ги прочете",
+		},
+		"docs/decisions/0013-business-edition.md": {
+			"**The folder is not encrypted by the program.**",
+			"A request holds what its card says, for the approvers, and that can include the text to be sent",
+		},
+	} {
+		text := read(name)
+
+		for _, sentence := range want {
+			if !strings.Contains(text, sentence) {
+				t.Errorf("%s does not say: %s", name, sentence)
+			}
+		}
+	}
+}

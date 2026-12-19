@@ -28,9 +28,13 @@ whenever something visible changed.
   comes with their note. A shared library of documents and skills,
   published once and read on every seat, named as sources in answers. A
   log of what each assistant did (the tool, the time, how it ended, one
-  short line; never what you say and never its answers), signed line by
-  line, checked on the page as "intact" or "broken at line N", and saved
-  as CSV.
+  short line that is the program's own sentence about the tool; never what
+  you say, never its answers and nothing a use of a tool carried), signed
+  line by line, checked on the page as "intact" or "broken at line N", and
+  saved as CSV. What the card of an action that waits for an approval says
+  is written to the office folder for the approvers, and can include the
+  text to be sent; the notice before joining says so. Files in the office
+  folder are signed, not encrypted.
 - **The other pages say what the office decides.** A group the office
   switched off is shown as off by your office on More tools and System;
   Settings shows private as the mode in force with the reason while the
@@ -78,16 +82,16 @@ whenever something visible changed.
 - **A skill of yours called `pdf_form` or `integrations`.**
   The name now belongs to a built-in tool and the skill is no longer
   offered: rename it on the Skills page.
-
-## 1.7.0 (2026-12-19)
-
-- **The phone as an app.** A connected phone can now keep the assistant on
 - **Fixed: with "Answer small talk with a quicker model" switched off, the
   assistant can do things again.** Switching it off pins one model for every
   turn, and from 0.2.0 to 1.7.0 that model was handed each turn without its
   tools: it answered, and could write no file, add no to-do and send
   nothing, with no word of why. It is now offered its tools exactly as with
   the switch on.
+
+## 1.7.0 (2026-12-19)
+
+- **The phone as an app.** A connected phone can now keep the assistant on
   its home screen, tell you when an answer is ready or something waits for
   your yes, take what you say through its own microphone (turned into text
   by your computer, up to a minute at a time), and send a photo or a
