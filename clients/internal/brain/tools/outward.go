@@ -195,3 +195,28 @@ func actionsOfWords(text string, vocabulary map[string][]string) []string {
 
 	return out
 }
+
+/*
+ * Approving is a tool that says a call in two parts for somebody ELSE who
+ * is asked to approve it (an office's approver, 2.0.0): who and what
+ * first (the recipient, the subject, the names of what is attached),
+ * then the text.
+ *
+ * A request for approval is one line of a few hundred characters, and a
+ * line that is cut loses its end: with the text first, a long mail would
+ * be approved by somebody who never saw where it goes or what is
+ * attached. So the head is never the part that is cut.
+ */
+type Approving interface {
+	ForApprover(args json.RawMessage) (head, text string)
+}
+
+// ForApprover is a call in the two parts an approver is shown: for a tool
+// that says nothing of its own, no head and its summary.
+func ForApprover(t Tool, args json.RawMessage) (head, text string) {
+	if a, ok := t.(Approving); ok {
+		return a.ForApprover(args)
+	}
+
+	return "", t.Summarize(args)
+}

@@ -200,26 +200,127 @@ func TestARequestEndsAfterSevenDays(t *testing.T) {
 		}
 	}
 
-	// A yes on the last second counts; one a second later does not, and
-	// neither does one dated before the request was asked.
+	// A yes on the last second counts; one a second later does not.
 	last := r.decide(req, r.ann, true, end.Add(-time.Second), "")
 	late := r.decide(req, r.ann, true, end, "")
-	early := r.decide(req, r.ann, true, t0.Add(-time.Second), "")
 
 	if got := Settle(req, []Decision{last}, r.m, end.Add(time.Hour)); got.State != Approved {
 		t.Errorf("a yes in the last second, read later: %+v", got)
 	}
 
-	if got := Settle(req, []Decision{late, early}, r.m, end.Add(time.Hour)); got.State != Expired {
-		t.Errorf("a yes after the end and one before the beginning: %+v", got)
+	if got := Settle(req, []Decision{late}, r.m, end.Add(time.Hour)); got.State != Expired {
+		t.Errorf("a yes after the end: %+v", got)
 	}
 
 	if _, err := Counts(req, late, r.m); Why(err) != TooLate {
 		t.Errorf("the late yes: %v", err)
 	}
+}
 
-	if got := Settle(req, []Decision{early}, r.m, t0.Add(time.Hour)); got.State != Waiting {
+/*
+ * The review's finding 9: the approver's clock is a few minutes behind
+ * the asker's, so their yes is dated before the request. It names the
+ * request by its hash, so it was made after the request whatever the
+ * clock says: it counts, and nobody is left waiting with no word.
+ */
+func TestAYesFromAClockThatIsBehindCounts(t *testing.T) {
+	r := newRoom(t)
+	req := r.ask(r.pat, "send")
+
+	early := r.decide(req, r.ann, true, t0.Add(-4*time.Minute), "")
+
+	if acts, err := Counts(req, early, r.m); err != nil || len(acts) != 1 {
+		t.Errorf("a yes dated four minutes before the request: %v, %v", acts, err)
+	}
+
+	if got := Settle(req, []Decision{early}, r.m, t0.Add(time.Hour)); got.State != Approved || got.By != "s-ann" {
 		t.Errorf("a yes dated before the request: %+v", got)
+	}
+
+	// The same for a no.
+	no := r.decide(req, r.bob, false, t0.Add(-time.Hour), "not this week")
+
+	if got := Settle(req, []Decision{no}, r.m, t0.Add(time.Hour)); got.State != Refused {
+		t.Errorf("a no dated before the request: %+v", got)
+	}
+
+	// A yes on ANOTHER request is still no yes on this one, whenever it
+	// is dated.
+	other := r.ask(r.pat, "send")
+	stray := r.decide(other, r.ann, true, t0.Add(-time.Minute), "")
+	stray.Request = req.ID
+
+	if got := Settle(req, []Decision{stray}, r.m, t0.Add(time.Hour)); got.State != Waiting {
+		t.Errorf("a yes to another request: %+v", got)
+	}
+}
+
+/*
+ * The review's finding 7: what the approver is shown. A long call is cut
+ * with a mark that says how much is not shown, never silently, and the
+ * request names the call it is for by the hash of its arguments.
+ */
+func TestALongRequestSaysThatItWasCut(t *testing.T) {
+	r := newRoom(t)
+
+	long := "Sends a mail. To: client@example.com. Attachments: offer.pdf. Text: " + strings.Repeat("word ", 300)
+	args := strings.Repeat("ab", 32)
+
+	req, err := AskFor(r.pat.seat.Seat, []string{"send"}, "send_draft", long, args, r.pat.key, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	all := len([]rune(strings.TrimSpace(long)))
+
+	if n := len([]rune(req.Summary)); n > MaxSummary || req.Cut == 0 || !strings.HasSuffix(req.Summary, CutMark(req.Cut)) {
+		t.Fatalf("%d characters, cut %d: …%q", n, req.Cut, req.Summary[len(req.Summary)-60:])
+	}
+
+	shownRunes := len([]rune(strings.TrimSuffix(req.Summary, CutMark(req.Cut))))
+	if shownRunes+req.Cut != all {
+		t.Errorf("%d shown and %d said to be left of %d", shownRunes, req.Cut, all)
+	}
+
+	if !strings.HasPrefix(req.Summary, "Sends a mail. To: client@example.com. Attachments: offer.pdf.") {
+		t.Errorf("who and what are not first: %q", req.Summary[:80])
+	}
+
+	if err := VerifyRequest(req, r.m.Roster); err != nil || req.Args != args {
+		t.Errorf("the request: %v, args %q", err, req.Args)
+	}
+
+	// The hash of the call is under the signature: another call is
+	// another request.
+	forged := req
+	forged.Args = strings.Repeat("cd", 32)
+
+	if err := VerifyRequest(forged, r.m.Roster); Why(err) != BadRequest {
+		t.Errorf("a request with another call's hash: %v", err)
+	}
+
+	// So is the count of what is not shown, and a cut request shows its mark.
+	quiet := req
+	quiet.Cut = 0
+
+	if err := VerifyRequest(quiet, r.m.Roster); Why(err) != BadRequest {
+		t.Errorf("a cut request that does not say so: %v", err)
+	}
+
+	// A short one is as it was, and a request from before the hash
+	// existed is still read.
+	short := r.ask(r.pat, "send")
+	if short.Cut != 0 || short.Args != "" || strings.Contains(short.Summary, "…") || VerifyRequest(short, r.m.Roster) != nil {
+		t.Errorf("a short request: %+v", short)
+	}
+
+	raw, _ := json.Marshal(short)
+	if strings.Contains(string(raw), "args") || strings.Contains(string(raw), "cut") {
+		t.Errorf("a short request with no hash is written with new fields: %s", raw)
+	}
+
+	if _, err := AskFor(r.pat.seat.Seat, []string{"send"}, "send_draft", "x", "not-a-hash", r.pat.key, t0); Why(err) != BadRequest {
+		t.Errorf("a hash that is none: %v", err)
 	}
 }
 

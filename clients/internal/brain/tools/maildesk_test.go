@@ -150,3 +150,48 @@ func TestADraftChangedAfterTheQuestionIsNotSent(t *testing.T) {
 		t.Errorf("an unchanged draft: %v", err)
 	}
 }
+
+/*
+ * For somebody else's approval (an office, 2.0.0) a mail is said in two
+ * parts: where it goes, its subject and what is attached, and then its
+ * text. The first part is what a cut line never loses.
+ */
+func TestADraftForAnApproverSaysWhereItGoesBeforeItsText(t *testing.T) {
+	desk, db := deskFor(t)
+
+	body := strings.Repeat("A long paragraph of the offer. ", 200)
+
+	dr, err := db.AddDraft("anna@example.org", "Our offer", body, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.AddDraftFile(dr.ID, "prices.pdf", "application/pdf", []byte("%PDF")); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, _ := json.Marshal(map[string]any{"id": dr.ID})
+
+	head, text := ForApprover(SendDraft{Desk: desk}, raw)
+	if head != "To: anna@example.org. Subject: Our offer. Attached: prices.pdf" || text != strings.TrimSpace(body) && text != body {
+		t.Errorf("the draft for an approver: %q, then %.40q", head, text)
+	}
+
+	// A draft that is not there says so, and shows no text as if it were one.
+	gone, _ := json.Marshal(map[string]any{"id": dr.ID + 100})
+
+	if head, text := ForApprover(SendDraft{Desk: desk}, gone); !strings.Contains(head, "could not be read") || text != "" {
+		t.Errorf("a draft that is not there: %q, %q", head, text)
+	}
+
+	mail, _ := json.Marshal(map[string]string{"to": "b@example.org", "subject": "Hi", "body": "The text."})
+
+	if head, text := ForApprover(SendEmail{}, mail); head != "To: b@example.org. Subject: Hi" || text != "The text." {
+		t.Errorf("a mail for an approver: %q, %q", head, text)
+	}
+
+	// A tool that says nothing of its own: no head, and its summary.
+	if head, text := ForApprover(ReadFile{}, json.RawMessage(`{"path":"/tmp/x"}`)); head != "" || text != (ReadFile{}).Summarize(json.RawMessage(`{"path":"/tmp/x"}`)) {
+		t.Errorf("an ordinary tool: %q, %q", head, text)
+	}
+}

@@ -45,6 +45,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -53,6 +54,8 @@ import (
 
 	"pn-scripts-assistant/internal/business/office"
 )
+
+var hashForm = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // Rule is an approval rule, as the manifest holds it.
 type Rule = office.Approval
@@ -210,7 +213,20 @@ type Request struct {
 	Tool    string    `json:"tool"`    // the tool that would run
 	Summary string    `json:"summary"` // what the person's own card says, redacted
 	Asked   time.Time `json:"asked"`
-	Sig     string    `json:"sig"`
+
+	// Args is the SHA-256, in hex, of the call exactly as it will run
+	// (the asker's program makes it from the tool's name and the pinned
+	// arguments). The asker's program holds the call it finally runs to
+	// it again: an approval is of that call and of no other. Empty in a
+	// request made before 2.0.0 was released.
+	Args string `json:"args,omitempty"`
+
+	// Cut is how many characters of the summary are not shown, when it
+	// was longer than a request carries: the summary then ends in the cut
+	// mark, and the approver is told.
+	Cut int `json:"cut,omitempty"`
+
+	Sig string `json:"sig"`
 }
 
 // Decision is an approver's answer. The order of the fields is the order
@@ -232,7 +248,7 @@ const (
 	NotNamed    = "approval.not_named" // by a seat no rule about the request's actions names now
 	OwnRequest  = "approval.own"       // a decision on one's own request
 	Other       = "approval.other"     // a decision on another request, or on this one as it was not written
-	TooLate     = "approval.late"      // made after the request had ended, or before it was asked
+	TooLate     = "approval.late"      // made after the request had ended
 	NoRule      = "approval.no_rule"   // the office has no rule about any of the request's actions any more
 )
 
@@ -308,18 +324,62 @@ func (d Decision) signedBytes() ([]byte, error) {
 	return json.Marshal(d)
 }
 
+/*
+ * Shorten is s as a request carries it: one line of at most MaxSummary
+ * characters. A longer one is cut, and the cut is SAID: it ends in
+ * CutMark with the number of characters not shown, which is also given
+ * back. Nothing is ever cut silently: what an approver does not see, they
+ * are told they do not see.
+ */
+func Shorten(s string) (string, int) {
+	s = shown(s, 1<<20)
+
+	all := utf8.RuneCountInString(s)
+	if all <= MaxSummary {
+		return s, 0
+	}
+
+	// Room for the mark with the largest number it can carry, and then
+	// as much more as the number it does carry leaves.
+	keep := MaxSummary - utf8.RuneCountInString(CutMark(all))
+
+	for keep+1+utf8.RuneCountInString(CutMark(all-keep-1)) <= MaxSummary {
+		keep++
+	}
+
+	return string([]rune(s)[:keep]) + CutMark(all-keep), all - keep
+}
+
+// CutMark is what a cut summary ends in.
+func CutMark(left int) string {
+	return fmt.Sprintf(" … (%d more characters not shown)", left)
+}
+
 // Ask is a new request by seat for a call with these actions (every action
 // a rule holds it under: ActionsOf(Needs(...))), signed with its key. The
-// summary is cut to MaxSummary characters and to one line.
+// summary is one line; when it is longer than MaxSummary characters it is
+// cut with a mark that says so (Shorten).
 func Ask(seat string, actions []string, tool, summary string, key ed25519.PrivateKey, now time.Time) (Request, error) {
+	return AskFor(seat, actions, tool, summary, "", key, now)
+}
+
+// AskFor is Ask for a call the asker's program names by the hash of its
+// pinned arguments (Request.Args).
+func AskFor(seat string, actions []string, tool, summary, args string, key ed25519.PrivateKey, now time.Time) (Request, error) {
 	id, err := office.NewID("r")
 	if err != nil {
 		return Request{}, err
 	}
 
+	short, cut := Shorten(summary)
+
 	r := Request{
 		ID: id, Seat: seat, Actions: append([]string{}, actions...), Tool: shown(tool, MaxTool),
-		Summary: shown(summary, MaxSummary), Asked: office.Stamp(now),
+		Summary: short, Asked: office.Stamp(now), Args: args, Cut: cut,
+	}
+
+	if args != "" && !hashForm.MatchString(args) {
+		return Request{}, refuse(BadRequest, "the hash of a call's arguments is 64 hex digits")
 	}
 
 	if !office.ValidID(seat) || !validActions(actions) {
@@ -342,8 +402,13 @@ func Ask(seat string, actions []string, tool, summary string, key ed25519.Privat
 // seat of roster.
 func VerifyRequest(r Request, roster []office.Seat) error {
 	if !office.ValidID(r.ID) || !office.ValidID(r.Seat) || !validActions(r.Actions) || r.Asked.IsZero() ||
-		!isShown(r.Tool, MaxTool) || !isShown(r.Summary, MaxSummary) {
+		!isShown(r.Tool, MaxTool) || !isShown(r.Summary, MaxSummary) || r.Cut < 0 || (r.Args != "" && !hashForm.MatchString(r.Args)) {
 		return refuse(BadRequest, "not a request")
+	}
+
+	// A request that says it was cut shows the mark that says so.
+	if r.Cut > 0 && !strings.HasSuffix(r.Summary, CutMark(r.Cut)) {
+		return refuse(BadRequest, "a cut request without its mark")
 	}
 
 	seat, ok := office.SeatIn(roster, r.Seat)
@@ -433,8 +498,17 @@ func Counts(r Request, d Decision, m office.Manifest) ([]string, error) {
 		return nil, refuse(BadDecision, "not signed by seat %s", d.By)
 	}
 
-	if d.At.Before(r.Asked) || !d.At.Before(r.Asked.Add(Expiry)) {
-		return nil, refuse(TooLate, "decided outside the seven days of the request")
+	/*
+	 * Not refused for being dated before the request: the two times are
+	 * read off two computers' clocks, and an approver whose clock is a
+	 * few minutes behind the asker's gave a yes that was thrown away with
+	 * no word to anybody. The decision names the request by its hash, so
+	 * it cannot have been made before the request existed, whatever its
+	 * clock said. The end still holds: a decision dated after the seven
+	 * days is late.
+	 */
+	if !d.At.Before(r.Asked.Add(Expiry)) {
+		return nil, refuse(TooLate, "decided after the seven days of the request")
 	}
 
 	return actions, nil

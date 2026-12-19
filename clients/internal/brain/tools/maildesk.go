@@ -509,6 +509,49 @@ type Pinning interface {
 // SendDraft sends one draft, as it stands, after the owner's yes.
 type SendDraft struct{ Desk MailDesk }
 
+/*
+ * ForApprover is the draft for somebody else's approval: where it goes,
+ * its subject and the names of what is attached first, then its text.
+ * A draft that cannot be read says so in the head: nobody approves a
+ * mail they were shown nothing of without knowing that.
+ */
+func (t SendDraft) ForApprover(raw json.RawMessage) (string, string) {
+	var a draftArgs
+
+	_ = json.Unmarshal(raw, &a)
+
+	if t.Desk.Drafts == nil {
+		return fmt.Sprintf("Draft %d (it could not be read)", a.ID), ""
+	}
+
+	dr, err := t.Desk.Drafts.Draft(a.ID)
+	if err != nil {
+		return fmt.Sprintf("Draft %d (it could not be read)", a.ID), ""
+	}
+
+	head := "To: " + dr.To + ". Subject: " + dr.Subject
+
+	if files, err := t.Desk.Drafts.DraftFiles(a.ID, false); err == nil && len(files) > 0 {
+		names := make([]string, len(files))
+		for i, f := range files {
+			names[i] = f.Name
+		}
+
+		head += ". Attached: " + strings.Join(names, ", ")
+	}
+
+	if dr.Warning != "" {
+		head += ". Warning about the message this answers: " + dr.Warning
+	}
+
+	body := dr.Body
+	if a.Polished != "" {
+		body = a.Polished
+	}
+
+	return head, body
+}
+
 func (SendDraft) Name() string { return "send_draft" }
 
 // Mutating, and asked every time: see Consent.

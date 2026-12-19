@@ -186,6 +186,16 @@ func (SendEmail) SummarizeIn(raw json.RawMessage, lang string) string {
 	return fmt.Sprintf(Say(lang, "Send to %s\nSubject: %s\n\n%s", "Изпращане до %s\nТема: %s\n\n%s"), a.To, a.Subject, a.Body)
 }
 
+// ForApprover is the mail for somebody else's approval: where it goes
+// and its subject first, then its text.
+func (SendEmail) ForApprover(raw json.RawMessage) (string, string) {
+	var a sendArgs
+
+	_ = json.Unmarshal(raw, &a)
+
+	return "To: " + a.To + ". Subject: " + a.Subject, a.Body
+}
+
 type sendArgs struct {
 	To      string `json:"to"`
 	Subject string `json:"subject"`
