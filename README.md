@@ -756,11 +756,14 @@ joins them into one office. The office sets rules that reach every
 assistant, asks for a second person's yes before the actions it chooses
 (sending, posting, committing, changing files, buying, deleting), shares a
 library of documents and skills, and keeps a signed audit log of what each
-assistant did, never of what was said or answered.
+assistant did, never of what was said or answered. Approval rules catch what
+the assistant recognises as one of those actions (its own tools and the
+commands it knows), not every way a command line can send or delete.
 
 - **No server.** An office works through one folder the company already has
   (a network share, or a folder its own tool keeps in step). Every file in it
-  is signed. Nothing about the office is sent to PN Scripts.
+  is signed, not encrypted: whoever can open the folder can read it. Nothing
+  about the office is sent to PN Scripts.
 - **It needs a licence key from PN Scripts**, issued to the company against
   an invoice and checked on its own computers, with no internet needed. For
   a key or an offer write to office@pnscripts.com; the current price is on
