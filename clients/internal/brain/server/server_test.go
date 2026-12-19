@@ -311,27 +311,29 @@ func TestRegisteredTools(t *testing.T) {
 	// everything waiting, the brain said it would and then did nothing at all,
 	// because it had no way to reach its own queue.
 	/*
-	 * 62 since 1.5.0, where 1.4.1 offered 121. Thirty-seven are in groups
-	 * that are off until switched on in Settings (tools.Extras), and 43
-	 * that did one job under several names are offered as 18
-	 * (tools.Merges). Nothing was removed: see the two checks below.
+	 * 56 since 2.0.0 (62 in 1.5.0 and 1.6.0), where 1.4.1 offered 121.
+	 * Thirty-seven are in groups that are off until switched on in
+	 * Settings or by a profile (tools.Extras), and 52 that did one job
+	 * under several names are offered as 21 (tools.Merges). One name was
+	 * removed in 2.0.0, stop_leftover (tools.Removed); every other still
+	 * runs: see the two checks below.
 	 */
 	want := []string{
-		"acquire_integration", "activate_integration", "ask_coding_agent", "ask_first", "brain_copies",
+		"ask_coding_agent", "ask_first", "background", "brain_copies",
 		"business_answers", "calculate_table", "calendar_read", "calendar_write", "change_a_setting",
 		"change_business_answers", "change_this_conversation", "check_claims", "compare_versions",
-		"customer_reply", "decide_waiting", "do_in_background", "draft_reply", "edit_document", "edit_file",
-		"fetch_url", "fill_pdf_form", "forget_how_to_do_this", "glossary", "install", "learn_from_folder",
-		"list_background", "list_directory", "list_drives", "list_integrations", "list_programs",
-		"list_waiting", "machine_needs", "machine_status", "pdf_form_fields", "places_it_learns_from",
-		"proofread", "put_it_back", "read_a_page", "read_document", "read_file", "read_integration",
-		"read_mail", "remind", "remove_a_part", "research", "run_command", "search_files", "stop_background",
+		"customer_reply", "decide_waiting", "draft_reply", "edit_document", "edit_file",
+		"fetch_url", "forget_how_to_do_this", "glossary", "install", "integrations", "learn_from_folder",
+		"list_directory", "list_drives", "list_programs",
+		"list_waiting", "machine_needs", "machine_status", "pdf_form", "places_it_learns_from",
+		"proofread", "put_it_back", "read_a_page", "read_document", "read_file",
+		"read_mail", "remind", "remove_a_part", "research", "run_command", "search_files",
 		"table_summary", "taught", "teach", "todo", "translate", "use_program", "voice_setup", "voice_status",
 		"web_search", "what_can_you_do", "what_you_know", "write_document", "write_file",
 	}
 
-	if len(want) != 62 {
-		t.Fatalf("the list above has %d names, and the pages and the README say 62", len(want))
+	if len(want) != 56 {
+		t.Fatalf("the list above has %d names, and the pages and the README say 56", len(want))
 	}
 
 	if strings.Join(names, ",") != strings.Join(want, ",") {
@@ -339,7 +341,7 @@ func TestRegisteredTools(t *testing.T) {
 	}
 
 	/*
-	 * Every old name still runs for one version: a skill somebody taught
+	 * Every old name still runs, in 2.0.0 too: a skill somebody taught
 	 * it, or a rule, that names list_todos must not break on an upgrade.
 	 * Registered, callable, and no longer offered.
 	 */

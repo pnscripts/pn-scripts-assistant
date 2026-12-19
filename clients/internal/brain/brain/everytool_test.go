@@ -511,7 +511,6 @@ var toolRows = map[string]toolRow{
 	"start_project":             {cannot: "sets the project up, which downloads what the project needs", card: `{"proposal":{N}}`, first: [][2]string{{"plan_project", `{"request":"a small website for a florist","folder":"{W}/florist"}`}}},
 	"stop_background":           {cannot: "stops a job that is still running, and every job a test can start here is over at once"},
 	"stop_hearing_this_machine": {cannot: "reroutes sound in the audio server", card: `{}`},
-	"stop_leftover":             {cannot: "stops a process of this computer; its own tests stop one they started (tools/machinecare_test.go)", card: `{"pid":999999,"command":"sleep 600"}`},
 	"study_progress":            {call: `{}`, says: "Nothing has been studied"},
 	"table_summary":             {call: `{"path":"{W}/table.csv"}`, says: "sum 3"},
 	"todo":                      {call: `{"action":"add","text":"Buy milk"}`, says: "Buy milk"},

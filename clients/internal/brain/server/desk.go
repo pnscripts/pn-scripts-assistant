@@ -261,7 +261,7 @@ var fromTheWindowOnly = []string{
 	// what may be spent (the resources policy).
 	"/api/resources/policy",
 
-	// And emptying the count of calls, which is what 2.0.0 is decided by:
+	// And emptying the count of calls, which is what slimming is decided by:
 	// its owner's to empty, not a program's.
 	"/api/upkeep/use/forget",
 

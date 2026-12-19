@@ -25,9 +25,9 @@ import (
  * exactly what they were. Merging changes what the model reads, never what a
  * person is asked to agree to.
  *
- * The parts keep their old names for one version (see Registry.For): a skill
- * somebody taught it, or a rule, that says "use list_todos" still works. They
- * stop being offered, which is the point.
+ * The parts keep their old names (see Registry.For, and OldNames for why
+ * they stay in 2.0.0): a skill somebody taught it, or a rule, that says "use
+ * list_todos" still works. They stop being offered, which is the point.
  */
 type Merged struct {
 	Name string
@@ -82,19 +82,6 @@ func (r *Registry) Merge(m Merged) {
 		if p.Tool != m.Name {
 			r.quiet[p.Tool] = true
 		}
-	}
-
-	r.version++
-}
-
-// Quiet keeps tools callable by name and stops offering them: an old name
-// kept for one version with nothing merged in its place.
-func (r *Registry) Quiet(names ...string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	for _, name := range names {
-		r.quiet[name] = true
 	}
 
 	r.version++

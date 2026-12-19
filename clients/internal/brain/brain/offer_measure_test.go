@@ -135,6 +135,25 @@ func TestWhatTheModelIsShown(t *testing.T) {
 
 	t.Log("\n" + table.String())
 
+	/*
+	 * A ceiling, so that the offer does not grow back without anybody
+	 * seeing it: 2.0.0 measured 56 tools in 45,007 bytes with nothing
+	 * chosen (1.6.0: 62 in 45,805) and 93 in 67,758 with every group on
+	 * (99 in 68,556). A new tool or a longer description that passes these
+	 * is a decision, and this is where it is made: raise the number in the
+	 * same change, and say what was bought with it.
+	 */
+	for label, most := range map[string]int{
+		"default (nothing chosen)":            45500,
+		"everything on (every group by hand)": 68300,
+	} {
+		for _, r := range rows {
+			if r.Label == label && r.Bytes > most {
+				t.Errorf("%s: the model is shown %d bytes of tools, more than the %d this version allows itself", label, r.Bytes, most)
+			}
+		}
+	}
+
 	if path := os.Getenv("PN_SCRIPTS_ASSISTANT_OFFER_TABLE"); path != "" {
 		if err := os.WriteFile(path, []byte(table.String()), 0o644); err != nil {
 			t.Fatal(err)

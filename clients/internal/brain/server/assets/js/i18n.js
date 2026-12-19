@@ -2039,7 +2039,7 @@
         'use.state.offered': ['Offered', 'Предлага се'],
         'use.state.old': ['Older name, still works', 'Старо име, още работи'],
         'use.state.off': ['Switched off', 'Изключено'],
-        'use.state.leaving': ['In a group planned to leave in 2.0.0', 'В група, предвидена да отпадне във версия 2.0.0'],
+        'use.state.removed': ['Removed in 2.0.0', 'Премахнат във версия 2.0.0'],
         'use.state.other': ['Counted together', 'Броят се заедно'],
         'use.skills': ['Skills, all together', 'Умения, общо'],
         'use.integrations': ['Integrations, all together', 'Интеграции, общо'],
@@ -6378,6 +6378,10 @@
         machine_status: ['How the computer stands', 'Състояние на компютъра'],
         machine_needs: ['What it runs on', 'На какво работи'],
         install: ['Install', 'Инсталиране'],
+        // Since 2.0.0: three more families under one name each.
+        background: ['Background work', 'Фонови задачи'],
+        pdf_form: ['PDF forms', 'PDF формуляри'],
+        integrations: ['Integrations', 'Работа с интеграции'],
         acquire_integration: ['Find and add an integration', 'Намиране и добавяне на интеграция'],
         activate_integration: ['Switch an integration on', 'Включване на интеграция'],
         ask_claude: ['Ask your own Claude', 'Въпрос към вашия Claude'],
@@ -6497,6 +6501,8 @@
         set_wake_word: ['Change the wake word', 'Промяна на думата за активиране'],
         start_project: ['Start a project', 'Започване на проект'],
         stop_background: ['Stop background work', 'Спиране на фонова работа'],
+        // Removed in 2.0.0. The name stays here for what an earlier version
+        // recorded under it (the count of calls, what was done).
         stop_leftover: ['Stop a leftover process', 'Спиране на останал процес'],
         study_progress: ['Learning progress', 'Напредък в ученето'],
         table_summary: ['Look a table over', 'Преглед на таблица'],

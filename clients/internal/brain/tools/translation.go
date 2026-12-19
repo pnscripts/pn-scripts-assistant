@@ -114,7 +114,7 @@ func (TranslateDocument) Description() string {
 		"(.md, code left alone), subtitles (.srt, .vtt, timings kept), Word (.docx) and OpenDocument (.odt) " +
 		"with their styles, tables, headers and pictures. Uses the owner's glossary and reports any term, " +
 		"number or link the translation did not keep. Never replaces a file: the new one is named like " +
-		"report.bg.docx unless out is given. A long document takes minutes; offer do_in_background."
+		"report.bg.docx unless out is given. A long document takes minutes; offer to run it with background."
 }
 
 func (TranslateDocument) Parameters() json.RawMessage {

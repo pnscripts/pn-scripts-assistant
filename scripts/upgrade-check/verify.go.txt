@@ -327,8 +327,8 @@ func main() {
 		}
 	}
 
-	// 62 and the nine in the two groups that stayed on.
-	check(offered == 71, "the upgraded brain offers 62 tools and the two groups it had used (%d)", offered)
+	// 56 and the nine in the two groups that stayed on.
+	check(offered == 65, "the upgraded brain offers 56 tools and the two groups it had used (%d)", offered)
 	check(b.Agent.Registry.IsOffered("vat_summary") && b.Agent.Registry.IsOffered("click") && !b.Agent.OffLimits("click"),
 		"what was used before is still offered")
 	check(!b.Agent.Registry.IsOffered("run_as_admin") && b.Agent.OffLimits("run_as_admin") && b.Agent.OffLimits("hire_agent"),

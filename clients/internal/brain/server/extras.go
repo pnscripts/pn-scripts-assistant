@@ -72,8 +72,9 @@ type toolUseLine struct {
 
 	// State says where the name stands now: "offered", "old" (an older
 	// name that still works and is no longer offered), "off" (in a group
-	// that is switched off), "leaving" (in a group 2.0.0 is announced to
-	// remove) or "other" (skills and integrations, counted together).
+	// that is switched off), "removed" (a name an earlier version had and
+	// this one does not: tools.Removed) or "other" (skills and
+	// integrations, counted together).
 	State string `json:"state"`
 }
 
@@ -91,14 +92,6 @@ func (s *Server) handleToolUse(w http.ResponseWriter, _ *http.Request) {
 		old[name] = true
 	}
 
-	leaving := map[string]bool{}
-
-	for _, e := range tools.Extras() {
-		if e.Leaving {
-			leaving[e.ID] = true
-		}
-	}
-
 	registry := s.brain.Agent.Registry
 	lines := []toolUseLine{}
 	total := 0
@@ -106,11 +99,11 @@ func (s *Server) handleToolUse(w http.ResponseWriter, _ *http.Request) {
 	for _, u := range used {
 		line := toolUseLine{ToolUsed: u, State: "offered"}
 
-		switch group := tools.ExtraOf(u.Name); {
+		switch {
 		case u.Name == store.CountedSkill || u.Name == store.CountedIntegration:
 			line.State = "other"
-		case group != "" && leaving[group]:
-			line.State = "leaving"
+		case tools.IsRemoved(u.Name):
+			line.State = "removed"
 		case registry.Hidden(u.Name):
 			line.State = "off"
 		case old[u.Name] && u.Through == "":
@@ -121,8 +114,9 @@ func (s *Server) handleToolUse(w http.ResponseWriter, _ *http.Request) {
 		lines = append(lines, line)
 	}
 
-	// The names never called, which is the half of the answer that decides
-	// what 2.0.0 removes: a list of what was used cannot show what was not.
+	// The names never called: a list of what was used cannot show what was
+	// not, and that half is what says which groups somebody could switch
+	// off again.
 	seen := map[string]bool{}
 
 	for _, u := range used {

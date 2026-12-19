@@ -265,10 +265,10 @@ data = json.load(sys.stdin)
 data = data.get("data", data)
 print(",".join(sorted(g["id"] for g in data["groups"] if g["on"])), data["offered"])
 ' 2>/dev/null || echo unreadable)"
-if [ "$groups_on" = "books,computer 71" ]; then
-    echo "  ok    the groups of tools used before stay on (books, computer), 71 tools offered"
+if [ "$groups_on" = "books,computer 65" ]; then
+    echo "  ok    the groups of tools used before stay on (books, computer), 65 tools offered"
 else
-    echo "  FAIL  groups on and tools offered: '$groups_on', want 'books,computer 71'"
+    echo "  FAIL  groups on and tools offered: '$groups_on', want 'books,computer 65'"
     missing=$((missing + 1))
 fi
 if curl -s -m 5 -X POST -H 'Content-Type: application/json' -d '{"id":"admin","on":true}' \
