@@ -9,6 +9,42 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## Unreleased
+
+- **Fewer tools offered, and nothing you rely on removed.** The model is
+  offered 56 built-in tools by default where 1.6.0 offered 62, and 93 with
+  every group on where it was 99 (measured as sent to a local model: 45,007
+  bytes of names, descriptions and argument lists by default, was 45,805).
+  Three families are one tool each now: `background` (start a long piece of
+  work, list what runs, stop one), `pdf_form` (read the fields, fill) and
+  `integrations` (list, read, switch on, find and add). What you are asked
+  to agree to, what a standing permission covers and what the record says
+  are unchanged: each is still the older tool by its own name.
+- **No group of tools leaves.** 1.5.0 said five groups might be removed in
+  2.0.0 if they were not used (projects, hiring and games; originality
+  checks; invoices and VAT; lessons and quizzes; subtitles). Since 1.6.0
+  each of them has a profile that switches it on, and a group with a
+  profile stays. All nine groups stay, switched on by the profiles that
+  need them or by hand, and the page no longer marks any as planned to
+  leave.
+- **The older tool names stay.** 1.5.0 said they would go in 2.0.0. They
+  were measured first: a name that is not offered is not sent to the model,
+  so removing them would save nothing and would break a skill, a rule or an
+  automatic task that names `list_todos`. They still run, and so do the
+  nine names of the three tools folded now (`do_in_background`,
+  `list_background`, `stop_background`, `pdf_form_fields`, `fill_pdf_form`,
+  `list_integrations`, `read_integration`, `activate_integration`,
+  `acquire_integration`).
+- **`stop_leftover` is removed, as announced.** The assistant lists
+  processes left running and stops none; the Stop button beside each on the
+  page What it runs on stays. A brain that still names it (a count, a line
+  of the record, a standing permission, a question left waiting) opens as
+  before: the count marks it "Removed in 2.0.0", and a yes to a waiting
+  question for it stops nothing.
+- **A skill of yours called `background`, `pdf_form` or `integrations`.**
+  The name now belongs to a built-in tool and the skill is no longer
+  offered: rename it on the Skills page.
+
 ## 1.6.0 (2026-12-19)
 
 - **A first run in three steps, not nine.** Setup now asks one thing, what

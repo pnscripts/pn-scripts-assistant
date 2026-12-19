@@ -91,13 +91,15 @@ AMD). What it does not do yet is written down in
   from real embedding similarity, not decoration.
 - **Listens and speaks.** Conversation mode hears you until you stop talking,
   answers, reads the answer aloud, and listens again. Both halves are local.
-- **Offers what you use, and counts it.** The model is offered 62 built-in
-  tools by default, where 1.4.1 offered 121: a small local model chooses
-  better from a short list, and reads it faster. Tools that did one job under
-  several names are one tool now (the diary, reminders and to-do lists were
-  eleven and are four); the older names still work for this version, so
-  skills and rules you taught it keep working. Nine groups are switched off
-  until you switch them on under System, More tools: projects, hiring and
+- **Offers what you use, and counts it.** The model is offered 56 built-in
+  tools by default, where 1.4.1 offered 121 and 1.6.0 offered 62: a small
+  local model chooses better from a short list, and reads it faster. Tools
+  that did one job under several names are one tool now (the diary,
+  reminders and to-do lists were eleven and are four; work in the
+  background, PDF forms and integrations were nine and are three); the
+  older names still work, in 2.0.0 too, so skills and rules you taught it
+  keep working. Nine groups are switched off until you switch them on under
+  System, More tools, or choose a profile that needs them: projects, hiring and
   games; originality checks; invoices and VAT; lessons and quizzes;
   subtitles; pictures and video; controlling the computer (seeing the
   screen, clicking, typing); a browser signed in as you; administrator
@@ -105,8 +107,9 @@ AMD). What it does not do yet is written down in
   switch one on, in the assistant's own window: nothing said in a
   conversation can. The page What it runs on shows how often each tool is
   called: a name and a number, counted on this computer and sent nowhere,
-  never what was asked or answered. The first five groups are planned to be
-  removed in 2.0.0 unless that count shows they are used.
+  never what was asked or answered. No group is removed in 2.0.0: each of
+  the five that 1.5.0 said might go has a profile that switches it on, and
+  a group with a profile stays.
 - **Hires and equips experts** (off by default from 1.5.0, see above). "Hire a game-development expert", "hire an
   electrician to help me plan this installation": it proposes who, what they
   may and may not touch, what the machine needs (with size, source, licence and
@@ -141,8 +144,9 @@ AMD). What it does not do yet is written down in
 - **Looks after the computer.** "Can I restart?" is answered from the machine
   (a waiting kernel and its DKMS drivers, installs, running and unpushed
   work); processes left running whose job is over are listed, and you stop
-  one yourself on the page What it runs on (from 1.5.0 the assistant looks
-  and no longer stops anything); after a power cut it says so and parks what
+  one yourself on the page What it runs on (the assistant looks and stops
+  nothing: from 1.5.0 it no longer offered to, and 2.0.0 removed the tool
+  `stop_leftover`); after a power cut it says so and parks what
   it was doing.
 - **Integrations, gated.** MCP servers, approved one by one, granted per agent
   and per project, confined to their own folders, with every call recorded. See

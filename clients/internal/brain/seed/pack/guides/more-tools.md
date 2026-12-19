@@ -51,7 +51,9 @@ Profiles are chosen in the assistant's own window, at this computer.
 Tools that did the same job under several names are one tool now: one for
 looking at the diary and what is next, one for changing the diary, one for
 reminders, one for to-do lists, one for reading mail, one for sending it,
-and so on. Skills and rules that name an older tool still work.
+one for work in the background, one for PDF forms, one for integrations,
+and so on. Skills and rules that name an older tool still work, in version
+2.0.0 too.
 
 ## How often each tool is used
 Open **What it runs on**: the card **How often each tool is used** shows,
@@ -60,8 +62,10 @@ tool's name and a number are kept, on this computer; nothing about what was
 asked or answered, and nothing is sent anywhere. **Empty the count** deletes
 it. The card also lists the tools under More tools that were never called.
 
-The first five groups above are planned to be removed in version 2.0.0 if
-they are not used. If you rely on one, switch it on and use it.
+No group is removed in version 2.0.0. Version 1.5.0 said the first five
+groups above might go if they were not used; since then each of them has a
+profile that switches it on, so all nine stay, switched on by the profiles
+that need them or by hand.
 
 ## The rest of System
 - **Connections with other programs**: each integration in one state:
