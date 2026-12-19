@@ -649,7 +649,8 @@ whichever model you point it at. How it came to be built this way is in
 [настройка](docs/guide/configuring.bg.md),
 [условия за ползване](docs/guide/terms.bg.md),
 [когато нещо не е наред](docs/guide/troubleshooting.bg.md),
-[известни ограничения](docs/guide/known-limits.bg.md).
+[известни ограничения](docs/guide/known-limits.bg.md),
+[издание Business](docs/guide/business.bg.md).
 
 | | |
 |---|---|
@@ -659,6 +660,7 @@ whichever model you point it at. How it came to be built this way is in
 | [Models](docs/guide/how-it-thinks.md) | which one answers, and why the second question is faster |
 | [When something is wrong](docs/guide/troubleshooting.md) | the log first ([на български](docs/guide/troubleshooting.bg.md)) |
 | [Known limits](docs/guide/known-limits.md) | what it does not do yet, written down ([на български](docs/guide/known-limits.bg.md)) |
+| [The Business edition](docs/guide/business.md) | an office for a company: the folder, rules, approvals, the library, the audit log ([на български](docs/guide/business.bg.md)) |
 | [Working on it](docs/guide/developing.md) | building, tests, expectations |
 | [Making a release](docs/guide/releasing.md) | `make release` |
 | [What changed](CHANGELOG.md) | between versions, in the terms you would notice |
@@ -729,6 +731,39 @@ How it is built, and the options it was chosen from:
 [ADR 0010](docs/decisions/0010-pro-through-freemius.md). The program holds no
 secret key: only the public ids of the product and the plan.
 
+## Business
+
+For a company whose people each have the assistant: the **Business edition**
+joins them into one office. The office sets rules that reach every
+assistant, asks for a second person's yes before the actions it chooses
+(sending, posting, committing, changing files, buying, deleting), shares a
+library of documents and skills, and keeps a signed audit log of what each
+assistant did, never of what was said or answered.
+
+- **No server.** An office works through one folder the company already has
+  (a network share, or a folder its own tool keeps in step). Every file in it
+  is signed. Nothing about the office is sent to PN Scripts.
+- **It needs a licence key from PN Scripts**, issued to the company against
+  an invoice and checked on its own computers, with no internet needed. For
+  a key or an offer write to office@pnscripts.com; the current price is on
+  the [product page](https://pnscripts.com/marketplace/pn-scripts-assistant).
+- **Nothing free is locked.** Everything above works without a key, with an
+  office or without. Pro is for individuals and is not part of Business.
+- **Its source is here to read**, in `clients/internal/business`, under
+  [its own licence](clients/internal/business/LICENSE), not MIT.
+
+How to use it: [the Business guide](docs/guide/business.md)
+([на български](docs/guide/business.bg.md)). How it is built, the options it
+was chosen from and its limits:
+[ADR 0013](docs/decisions/0013-business-edition.md).
+
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Yours to read, run, fork and sell.
+MIT, see [LICENSE](LICENSE), for everything in this repository except the
+folder `clients/internal/business`. What is MIT is yours to read, run, fork
+and sell.
+
+`clients/internal/business` is the Business edition and has
+[its own licence](clients/internal/business/LICENSE): you may read, build and
+audit it; using the Business functions needs a licence key from PN Scripts.
+The packages and installers are one build and carry both.
