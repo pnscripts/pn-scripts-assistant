@@ -10,9 +10,13 @@ a folder the company's own tool keeps in step). There is no server. The
 folder can be written by anybody who reaches it, so everything in it is
 signed and every seat decides by itself what to believe.
 
-The packages below are pure: they read no setting, start nothing, and are
-not wired into the core. No function here is, or should be, offered to the
-model as a tool. Every refusal carries a fixed reason key (`Why(err)`,
+The packages `licence`, `office`, `library`, `audit` and `approve` are pure:
+they read no setting and start nothing. Package `seat` keeps one computer's
+place in an office on top of them, and `internal/brain/brain/office.go` is
+the one place the core meets it (see "seat" and "Where the core meets it"
+below). No package here imports the core, a network or another program
+(`seat.TestNoBusinessPackageCanReachANetwork`). No function here is, or
+should be, offered to the model as a tool. Every refusal carries a fixed reason key (`Why(err)`,
 `ReasonKeys()` / `FindingKeys()`) for the pages to say in every language.
 
 ## The office folder
@@ -141,6 +145,58 @@ The key text `PNSB1.<payload>.<signature>`, Ed25519 over the encoded text.
   the whole request.
 - Files: `WriteRequest`, `WriteDecision`, `ReadRequests(folder, roster)`,
   `ReadDecisions(folder, id)`, `Forget(folder, id)`.
+
+## seat
+
+`seat.Keeper` is this computer's place in an office: the state between two
+looks at the folder, kept in `<brain>/office.json` through a `Sealer` the
+core hands in (sealed when the brain is; a plain file in a sealed brain is
+not read at all, `state.plain`).
+
+- State: the seat's id and key, the office's key on the computer that
+  started it, the pinned office key, the folder, the last believed manifest
+  and its version, the latest time seen, the audit cursor, the lines and
+  requests that wait, the keys of seats that were removed.
+- Steps: `Start`, `Look` and `Join(folder, name, fingerprint)` (two steps:
+  what is shown, then a yes to exactly that), `Joiners`, `Accept`,
+  `Decline`, `RemoveSeat`, `SetRole`, `SetPublishes`, `Rename`,
+  `SetLicence`, `SetRules`, `SetApprovals`, `Leave(closing)`, `Status`,
+  `Refresh`, `Applied` (what applies now, with no look at the folder).
+- Library: `Library`, `MayPublish`, `Publish`, `RemoveEntry`,
+  `Mirror(into)` (the mirror's folder is made by the caller's `Mkdir`).
+- Approvals: `Needs(actions) []Wait`, `WaitsFor`, `Hold(invocation, ...)`,
+  `HeldFor`, `HeldAll`, `Settle() []Settled`, `Done`, `WaitingForMe`,
+  `DecideRequest`. A request is kept here first and written to the folder
+  when the folder answers.
+- Log: `Note`, `SkipDeeds`, `FlushAudit(deeds)` (deeds by cursor and the
+  office's own events, merged in the order they happened), `Logs(filter)`,
+  `LogsCSV`.
+- Every step in the folder runs beside the caller with a time limit, one at
+  a time: a share that hangs is `folder.away`, with one goroutine waiting
+  on it and never one more per look.
+- With no office: no file, no step (`Steps()` stays 0), every question
+  answered from one flag.
+
+Known limits, stated: a program stopped between writing a log line and
+keeping its cursor writes that line twice (two lines, both valid); more
+than `MostWaiting` (5000) events gathered while the folder is away are not
+kept, and the log says so in one line; a brain copied to a second computer
+carries the same seat, and two writers of one seat's log break its chain.
+
+## Where the core meets it
+
+`internal/brain/brain/office.go` (and nothing else in the core):
+
+- rules text: `Brain.rulesBlock` appends them under `OfficeRulesHeading`;
+- `groups_off`: `Brain.extrasNow` subtracts them where groups are decided;
+- `private_only`: `Brain.applyOffice` sets the mode in force, `UsePrivacy`
+  refuses a wider one (`office.private_only`);
+- library: mirrored into `<brain>/office/{documents,skills}`, read by
+  `places` (a place while it is there) and `skills` (source "office");
+- approvals: `agent.Loop.OfficeWaits` / `OfficeHold`, the gate at the top
+  of `Brain.decide`, `tasks.Conductor.NotByItself`, `RunActionForOutside`;
+- log: `Brain.flushOfficeLog` from the deeds table;
+- routes: `internal/brain/server/business.go`.
 
 ## What the gate is and is not
 
