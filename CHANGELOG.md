@@ -40,7 +40,9 @@ whenever something visible changed.
   Settings shows private as the mode in force with the reason while the
   office keeps it, and your own setting returns when it no longer does;
   Documents names the office's shared folder; Skills names skills from
-  your office; every waiting card says "waits for" and who.
+  your office; every waiting card says "waits for" and who;
+  and a number beside Business says how many requests of other people wait
+  for your approval.
 - **Everything that is free stays free.** With no office nothing changes:
   no account, no key, the same pages. When a licence ends, the page says
   so 30 days ahead, everything keeps working for 14 days after the last

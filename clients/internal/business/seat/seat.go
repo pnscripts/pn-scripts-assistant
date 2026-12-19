@@ -276,8 +276,12 @@ type Keeper struct {
 	away     bool
 	awayWhy  string
 	checked  time.Time
-	saved    time.Time // the Seen that is on disk
-	shelf    []Item    // the library as last read
+
+	// forMe is how many requests of others waited for this seat's person
+	// at the last look into the folder that counted them.
+	forMe int
+	saved time.Time // the Seen that is on disk
+	shelf []Item    // the library as last read
 
 	has   atomic.Bool
 	gate  chan struct{}
@@ -642,6 +646,18 @@ type Status struct {
 	// log lines and requests not written into it yet.
 	WaitingLines    int `json:"waiting_lines"`
 	WaitingRequests int `json:"waiting_requests"`
+
+	/*
+	 * What waits for a person, each under its own name.
+	 *
+	 * WaitingForOthers are this computer's calls that wait for somebody
+	 * else in the office to approve them, whether the request has reached
+	 * the folder yet or not. WaitingForMe are the requests of others that
+	 * wait for this seat's person, as counted at the last look into the
+	 * folder (a round, the page's list, a decision here).
+	 */
+	WaitingForOthers int `json:"waiting_for_others"`
+	WaitingForMe     int `json:"waiting_for_me"`
 }
 
 // Status is the office as this computer knows it now.
@@ -686,6 +702,12 @@ func (k *Keeper) status() Status {
 	}
 
 	st.WaitingLines = len(s.Lines)
+	st.WaitingForOthers = len(s.Requests)
+
+	// Nothing waits for a seat the office does not apply to.
+	if k.applied() != nil {
+		st.WaitingForMe = k.forMe
+	}
 
 	st.State = StateWaiting
 	if s.Member {

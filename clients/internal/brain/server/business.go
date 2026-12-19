@@ -98,7 +98,7 @@ func (s *Server) handleBusiness(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{
 		"state": st.State, "applies": st.Applies, "office": st.Office, "held": st.Held, "reach": st.Reach,
 		"rules": []string{}, "groups_off": []string{}, "private_only": false, "audit": false,
-		"waiting": st.WaitingRequests,
+		"waiting_for_others": st.WaitingForOthers, "waiting_for_me": st.WaitingForMe,
 	}
 
 	if st.Applies {

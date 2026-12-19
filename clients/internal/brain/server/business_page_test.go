@@ -231,6 +231,17 @@ func TestTheOfficePagesWordsAreFitToRead(t *testing.T) {
 		!strings.Contains(on[1], "Никога какво казвате и никога неговите отговори") {
 		t.Errorf("the notice before joining: %q", on)
 	}
+
+	// And what it does hold for the approvers: the card of an action that
+	// needs an approval, with whatever text that card carries.
+	for _, key := range []string{"biz.notice.requests", "biz.appr.lead"} {
+		said := words[key]
+
+		if !strings.Contains(said[0], "what its card says is written to the office folder for the approvers. That can include the text to be sent.") ||
+			!strings.Contains(said[1], "написаното на картата му се записва в папката на офиса за одобрителите. То може да включва и текста, който ще се изпрати.") {
+			t.Errorf("%s does not say what an approval writes into the folder: %q", key, said)
+		}
+	}
 }
 
 func sorted(list []string) []string {
@@ -335,7 +346,10 @@ El.prototype.click = function () { if (!this.disabled) fire(this, 'click', { tar
 const lead = h('p', { id: 'biz-lead' });
 const bizBody = h('div', { id: 'biz-body' });
 const view = h('section', { class: 'view view-business' }, lead, bizBody);
-const body = h('body', {}, view);
+const rail = h('span', { id: 'nav-business', class: 'nav-count' });
+rail.hidden = true;
+const body = h('body', {}, view, rail);
+const railNow = () => (rail.hidden ? 'hidden' : String(rail.textContent));
 const document = { body, hidden: false, activeElement: null, documentElement: h('html'),
     getElementById: (id) => body.all().find((e) => e.id === id) || null,
     querySelector: (s) => body.querySelector(s), querySelectorAll: (s) => body.querySelectorAll(s),
@@ -343,7 +357,7 @@ const document = { body, hidden: false, activeElement: null, documentElement: h(
 let lang = 'en';
 const W = {};
 let inWindow = true;
-const window = { pnAddWords: (m) => Object.assign(W, m),
+const window = { pnCountOffice: (n) => { rail.textContent = String(n); rail.hidden = !(n > 0); }, pnAddWords: (m) => Object.assign(W, m),
     pnT: (k, v) => { let s = W[k] ? W[k][lang === 'bg' ? 1 : 0] : k; for (const [a, b] of Object.entries(v || {})) s = s.split('{' + a + '}').join(b); return s; },
     pnLang: () => lang, pnToolName: (t) => 'tool ' + t,
     pnDesk: { here: () => inWindow, read: (p, init) => init, refused: (status, b) => status === 403 && !!b && b.desk === 'not the window' },
@@ -393,10 +407,12 @@ const fetch = async (url, init) => {
         refused: [{ file: 'x.json', name: 'odd.pdf', by: 's9', why: 'entry.signature' }], may_publish: true });
     if (url === '/api/business/requests') return reply(200, requests);
     if (url === '/api/business/joiners') return reply(200, { joiners: [{ seat: 's3', name: 'Zed', asked: '2026-12-18T12:00:00Z', key: 'QRST-UVWX' }], refused: [] });
-    if (url.startsWith('/api/business/audit')) return reply(200, { logs: [{ seat: 's1', name: 'Vera', former: false, result: { intact: true, lines: 2 },
+    if (url.startsWith('/api/business/audit')) return reply(200, { logs: [{ seat: 's1', name: 'Vera', former: false, result: { intact: true, lines: 3 },
         lines: [{ n: 1, at: '2026-12-01T09:00:00Z', seat: 's1', kind: 'office', what: 'started', outcome: 'done', summary: 'Started the office Example Office' },
-            { n: 2, at: '2026-12-02T09:00:00Z', seat: 's1', kind: 'tool', what: 'send_mail', outcome: 'waiting', summary: 'Send the offer' }] },
-        { seat: 's8', name: 'Old', former: true, result: { intact: false, lines: 7, broken_at: 4, why: 'audit.missing' }, lines: [] }] });
+            { n: 2, at: '2026-12-02T09:00:00Z', seat: 's1', kind: 'tool', what: 'send_mail', outcome: 'waiting', summary: 'Sends a mail in your name.' },
+            { n: 3, at: '2026-12-03T09:00:00Z', seat: 's1', kind: 'tool', what: '(a skill)', outcome: 'done', summary: 'A skill.' }] },
+        { seat: 's8', name: 'Old', former: true, result: { intact: false, lines: 7, broken_at: 4, why: 'audit.missing' }, lines: [] }],
+        said_bg: { 'A skill.': 'Умение.', 'Sends a mail in your name.': 'Изпраща писмо от ваше име.' } });
     return reply(404, {});
 };
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -458,6 +474,8 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
     out.adminCards = bizBody.querySelectorAll('.biz-card').map((c) => c.id);
     out.adminLog = bizBody.querySelectorAll('.biz-verdict').map((v) => v.textContent);
     out.adminLines = bizBody.querySelectorAll('.biz-line-top').map((l) => l.textContent);
+    out.adminLineTexts = bizBody.querySelectorAll('.biz-line-text').map((l) => l.textContent);
+    out.rail = { admin: railNow() };
     out.adminLibrary = document.getElementById('biz-library').textContent;
     out.adminWho = bizBody.querySelectorAll('select').filter((s) => s.id.startsWith('biz-f-who-')).map((s) => s.id + '=' + s.value);
 
@@ -501,6 +519,9 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
     out.member = { screen: bizBody.dataset.screen, banners: banner(), cards: bizBody.querySelectorAll('.biz-card').map((c) => c.id), text: text(),
         switches: document.getElementById('biz-rules').querySelectorAll('.day-switch').length, selects: bizBody.querySelectorAll('select').map((s) => s.id),
         mine: document.getElementById('biz-mine').textContent, doubleStop: /г\.\./.test(text()) };
+    out.memberLines = bizBody.querySelectorAll('.biz-line').map((l) => l.textContent);
+    // Pat's own request waits for somebody else: nothing here waits for Pat.
+    out.rail.member = railNow();
     await press('Напускане на офиса');
     out.leave = body.querySelector('.biz-dialog').textContent;
     await press('Отказ');
@@ -511,10 +532,25 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
     lang = 'en';
     B.shown();
     await settle();
+    out.rail.approver = railNow();
     out.approver = { cards: bizBody.querySelectorAll('.biz-card').map((c) => c.id), forMe: document.getElementById('biz-forme').textContent, markup: bizBody.querySelectorAll('img').length };
     type('biz-f-decide-q9', 'Go ahead.');
+    requests = { for_me: [], mine: [], ended: [] };
     await press('Approve');
     out.decided = posted[posted.length - 1];
+    out.rail.decided = railNow();
+
+    // The list is what counts where it was read; the status's own count
+    // while it was not.
+    office.waiting_for_me = 6;
+    requests = { failed: true };
+    B.shown();
+    await settle();
+    out.rail.listUnread = railNow();
+    requests = { for_me: [], mine: [], ended: [] };
+    office.waiting_for_me = 0;
+    B.shown();
+    await settle();
 
     // Waiting, removed, a file that cannot be used.
     office = Object.assign(inOffice('waiting', 'member'), { me: null });
@@ -545,10 +581,11 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
     // A paired phone: the few lines, and nothing to press.
     inWindow = false;
     asked.length = 0;
-    smallView = { state: 'member', applies: true, office: 'Example Office', held: '', reach: 'away', rules: ['Name the date in every offer.'], groups_off: ['browser'], private_only: true, audit: true, waiting: 2 };
+    smallView = { state: 'member', applies: true, office: 'Example Office', held: '', reach: 'away', rules: ['Name the date in every offer.'], groups_off: ['browser'], private_only: true, audit: true, waiting_for_others: 2, waiting_for_me: 3 };
     lang = 'bg';
     B.shown();
     await settle();
+    out.rail.phone = railNow();
     out.phone = { screen: bizBody.dataset.screen, text: text(), buttons: buttons(), fields: bizBody.querySelectorAll('.biz-input').length, asked: asked.slice() };
 
     // Who approved is named with the yes, not as whoever carried it out
@@ -592,9 +629,14 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
 			Said     string
 			Buttons  []string
 		}
-		AdminCards   []string `json:"adminCards"`
-		AdminLog     []string `json:"adminLog"`
-		AdminLines   []string `json:"adminLines"`
+		AdminCards  []string `json:"adminCards"`
+		AdminLog    []string `json:"adminLog"`
+		AdminLines  []string `json:"adminLines"`
+		AdminTexts  []string `json:"adminLineTexts"`
+		MemberLines []string `json:"memberLines"`
+		Rail        struct {
+			Admin, Member, Approver, Decided, ListUnread, Phone string
+		}
 		AdminLibrary string   `json:"adminLibrary"`
 		AdminWho     []string `json:"adminWho"`
 		NewKey       struct {
@@ -763,13 +805,39 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
 		t.Errorf("the administrator's cards: %v", got.AdminCards)
 	}
 
-	if len(got.AdminLog) != 2 || got.AdminLog[0] != "intact, 2 lines" || got.AdminLog[1] != "broken at line 4: "+words["biz.why.audit.missing"][0] {
+	if len(got.AdminLog) != 2 || got.AdminLog[0] != "intact, 3 lines" || got.AdminLog[1] != "broken at line 4: "+words["biz.why.audit.missing"][0] {
 		t.Errorf("the verdicts of the log: %q", got.AdminLog)
 	}
 
 	// Newest first; a tool by its name in words.
-	if len(got.AdminLines) != 2 || !strings.Contains(got.AdminLines[0], "tool send_mail") || !strings.Contains(got.AdminLines[0], "waiting") || !strings.Contains(got.AdminLines[1], "office started") {
+	if len(got.AdminLines) != 3 || !strings.Contains(got.AdminLines[1], "tool send_mail") || !strings.Contains(got.AdminLines[1], "waiting") || !strings.Contains(got.AdminLines[2], "office started") {
 		t.Errorf("the lines of the log: %q", got.AdminLines)
+	}
+
+	// A skill and an integration's tool are said by one fixed word, never
+	// by a name somebody else gave them; and the line under a tool is the
+	// program's own sentence, in the page's language.
+	if len(got.AdminLines) != 3 || !strings.Contains(got.AdminLines[0], "a skill") || strings.Contains(got.AdminLines[0], "(a skill)") || strings.Contains(got.AdminLines[0], "tool ") {
+		t.Errorf("a skill in the log: %q", got.AdminLines)
+	}
+
+	if strings.Join(got.AdminTexts, "|") != "A skill.|Sends a mail in your name.|Started the office Example Office" {
+		t.Errorf("the lines under the entries: %q", got.AdminTexts)
+	}
+
+	if len(got.MemberLines) != 3 || !strings.HasSuffix(got.MemberLines[0], "Умение.") || !strings.Contains(got.MemberLines[0], "умение") ||
+		!strings.HasSuffix(got.MemberLines[1], "Изпраща писмо от ваше име.") || !strings.HasSuffix(got.MemberLines[2], "Started the office Example Office") {
+		t.Errorf("the log on a Bulgarian page: %q", got.MemberLines)
+	}
+
+	/*
+	 * The number on the rail is what waits for this person: the requests
+	 * of others. Hidden while only the person's own call waits for
+	 * somebody else; counted from the list where the list was read, and
+	 * from the status's count while it was not.
+	 */
+	if r := got.Rail; r.Admin != "hidden" || r.Member != "hidden" || r.Approver != "1" || r.Decided != "hidden" || r.ListUnread != "6" || r.Phone != "3" {
+		t.Errorf("the count on the rail: %+v", r)
 	}
 
 	has("the library", got.AdminLibrary, "prices.pdf", "1.5 MB", "Added by Pat", "Not believed, and never loaded", "odd.pdf", words["biz.why.entry.signature"][0])
@@ -871,7 +939,8 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
 
 	has("the look before joining", got.Look.Text, "Is this your office?", "Example Office Ltd", "2 of 5", "Compare these four groups",
 		"This office keeps a log of what your assistant does", "Never what you say, and never its answers", "The office may set rules",
-		"It has 1 rule in words now.", "Switched off for everybody: A browser signed in as you.", "Private only", "A second person's yes is needed for: Sending.")
+		"It has 1 rule in words now.", "Switched off for everybody: A browser signed in as you.", "Private only", "A second person's yes is needed for: Sending.",
+		"what its card says is written to the office folder for the approvers. That can include the text to be sent.")
 
 	if len(got.Joined.Post) != 2 || string(got.Joined.Post[1]) != `{"folder":"/srv/office","my_name":"Pat","fingerprint":"ABCD-EFGH-IJKL-MNOP"}` || got.Joined.Screen != "waiting" {
 		t.Errorf("joining: %s, then %q", got.Joined.Post, got.Joined.Screen)
@@ -882,7 +951,7 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
 		t.Errorf("a paired phone: %q, buttons %v, %d fields, asked %v", got.Phone.Screen, got.Phone.Buttons, got.Phone.Fields, got.Phone.Asked)
 	}
 
-	has("a paired phone", got.Phone.Text, "Example Office", "място в офиса", "папката не е достъпна", "2 действия чакат одобрение в офиса.",
+	has("a paired phone", got.Phone.Text, "Example Office", "място в офиса", "папката не е достъпна", "2 ваши действия чакат одобрение от друг човек в офиса.", "3 искания на други хора чакат вашето одобрение.",
 		"Name the date in every offer.", "Браузър с вашите профили", "Офисът се управлява в прозореца на асистента, на компютъра.")
 	hasNot("a paired phone", got.Phone.Text, "ABCD", "/srv/office")
 }

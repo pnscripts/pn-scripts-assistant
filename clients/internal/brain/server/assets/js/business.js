@@ -1673,7 +1673,10 @@
         );
 
         if (s.held) c.appendChild(node('p', 'sys-said is-bad', `${T('biz.held.title')}. ${reason(s.held)}`));
-        if (Number(s.waiting) > 0) c.appendChild(node('p', 'prefs-sub', plural(s.waiting, 'biz.small.waiting')));
+        // Two different things wait, and each is said by itself: this
+        // computer's actions for somebody else, and others' for this person.
+        if (Number(s.waiting_for_others) > 0) c.appendChild(node('p', 'prefs-sub', plural(s.waiting_for_others, 'biz.small.others')));
+        if (Number(s.waiting_for_me) > 0) c.appendChild(node('p', 'prefs-sub', plural(s.waiting_for_me, 'biz.small.forMe')));
 
         const rules = node('div', 'biz-sub');
         const list = node('ul', 'biz-list');
@@ -1708,8 +1711,37 @@
         return T('biz.lead.in', { office: o.office || '' });
     }
 
+    /* ---------- the count on the rail ---------- */
+
+    /*
+     * The number beside "Business" (shell.js draws it, from the status
+     * every page reads): the requests of others that wait for this
+     * person's yes or no. Never this computer's own calls that wait for
+     * somebody else: those need nothing from the person here.
+     *
+     * Counted again where the list is drawn (the rule of "Waiting for
+     * you", window.pnCountWaiting): from the list itself when the page
+     * has read it, from the status's own count while it has not.
+     */
+    function forMeNow() {
+        if (!here()) return small ? Number(small.waiting_for_me) || 0 : 0;
+
+        const o = (data && data.office) || {};
+
+        if (o.state !== 'member' && o.state !== 'admin') return 0;
+
+        const q = parts.requests;
+
+        if (q && !q.failed && !q.why && Array.isArray(q.for_me)) return q.for_me.length;
+
+        return Number(o.waiting_for_me) || 0;
+    }
+
     function draw(force) {
         const body = el('biz-body');
+
+        // Before anything that may leave the page as it is.
+        if (window.pnCountOffice) window.pnCountOffice(forMeNow());
 
         if (!body) return;
 

@@ -1004,7 +1004,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	pending, _ := s.brain.DB.CountPendingLessons()
 	conversations, _ := s.brain.DB.CountConversations()
 
-	ok(w, map[string]any{
+	out := map[string]any{
 		"name":  s.brain.Cfg.Name,
 		"owner": s.brain.Cfg.Owner,
 		// What it is waiting to hear, when it is waiting for anything. Shown in
@@ -1042,7 +1042,18 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 			"pending_lessons": pending,
 			"conversations":   conversations,
 		},
-	})
+	}
+
+	/*
+	 * In an office (2.0.0): what waits, each count under its own name, for
+	 * the number beside "Business". Two numbers and nothing else of the
+	 * office; a computer in none is sent nothing.
+	 */
+	if others, forMe, in := s.brain.OfficeWaits(); in {
+		out["office"] = map[string]any{"waiting_for_others": others, "waiting_for_me": forMe}
+	}
+
+	ok(w, out)
 }
 
 // handleApprovals lists actions waiting for a person to allow them.

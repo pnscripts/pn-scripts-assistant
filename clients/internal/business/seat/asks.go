@@ -448,6 +448,9 @@ func (k *Keeper) WaitingForMe() ([]Asked, error) {
 	k.mu.Unlock()
 
 	if err != nil {
+		// No office that applies here: nothing waits for this seat.
+		k.counted(0)
+
 		return []Asked{}, err
 	}
 
@@ -458,10 +461,21 @@ func (k *Keeper) WaitingForMe() ([]Asked, error) {
 
 		return err
 	}); err != nil {
+		// The folder did not answer: the last count stands.
 		return []Asked{}, err
 	}
 
+	k.counted(len(out))
+
 	return out, nil
+}
+
+// counted keeps how many requests wait for this seat's person, for the
+// status. Its own lock.
+func (k *Keeper) counted(n int) {
+	k.mu.Lock()
+	k.forMe = n
+	k.mu.Unlock()
 }
 
 /*
@@ -516,6 +530,12 @@ func (k *Keeper) DecideRequest(id string, yes bool, note string) (approve.Decisi
 	}
 
 	k.mu.Lock()
+
+	// Decided here: it waits for this seat no longer, whatever of it still
+	// waits for somebody else.
+	if k.forMe > 0 {
+		k.forMe--
+	}
 
 	if k.st != nil {
 		k.note(audit.Approval, said, "done", "Request "+req.ID+" of "+nameOf(m.Roster, req.Seat), now)

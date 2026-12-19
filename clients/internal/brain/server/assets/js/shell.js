@@ -267,7 +267,27 @@
     window.addEventListener('pn-status', (e) => {
         lastStatus = e.detail || null;
         sayStatus();
+
+        // In an office: what of others waits for this person (2.0.0).
+        window.pnCountOffice(lastStatus && lastStatus.office ? lastStatus.office.waiting_for_me : 0);
     });
+
+    /*
+     * The number beside "Business" on the rail: the requests of other
+     * people in the office that wait for this person's yes or no. Never
+     * this computer's own calls that wait for somebody else. Told by the
+     * status every page reads, and again by the Business page where it
+     * draws the list (business.js), as "Waiting for you" is counted.
+     */
+    window.pnCountOffice = (n) => {
+        const badge = el('nav-business');
+        const count = Math.max(0, Math.floor(Number(n) || 0));
+
+        if (!badge) return;
+
+        badge.textContent = count > 99 ? '99+' : String(count);
+        badge.hidden = count === 0;
+    };
 
     /* ---------- the profiles in use ---------- */
 

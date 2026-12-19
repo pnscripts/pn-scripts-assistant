@@ -216,6 +216,13 @@ func (b *Brain) OfficeRound(ctx context.Context) {
 	b.mirrorOffice()
 	b.settleOffice(ctx)
 	b.flushOfficeLog()
+
+	// Counted in the same round, for the status and the page's badge: what
+	// of others waits for this computer's person. Not asked of a folder
+	// that has just been found away: the last count stands.
+	if b.Office.Status().Reach == "reachable" {
+		_, _ = b.Office.WaitingForMe()
+	}
 }
 
 /*
@@ -1424,6 +1431,25 @@ func (b *Brain) OfficeEndedRequests(most int) []OfficeEnded {
 	}
 
 	return out
+}
+
+/*
+ * OfficeWaits are the two counts of what waits in the office, and whether
+ * this computer is a seat of one at all: its own calls that wait for
+ * somebody else, and the requests of others that wait for its person (as
+ * counted at the last look into the folder). No look at the folder.
+ */
+func (b *Brain) OfficeWaits() (forOthers, forMe int, in bool) {
+	if b.Office == nil || !b.Office.Has() {
+		return 0, 0, false
+	}
+
+	st := b.Office.Status()
+	if st.State != seat.StateMember && st.State != seat.StateAdmin {
+		return 0, 0, false
+	}
+
+	return st.WaitingForOthers, st.WaitingForMe, true
 }
 
 // OfficeWaitingForMe are the requests of others this seat may decide.

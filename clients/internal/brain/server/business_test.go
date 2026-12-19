@@ -277,7 +277,7 @@ func TestAnOfficeThroughItsRoutes(t *testing.T) {
 	// Nothing yet: the few lines say so, and the page is given all it
 	// chooses from and every reason it must be able to say.
 	code, few, _, _ := admin.call("GET", "/api/business", nil, false)
-	if code != http.StatusOK || few["state"] != seat.StateNone || few["applies"] != false || few["waiting"] != float64(0) {
+	if code != http.StatusOK || few["state"] != seat.StateNone || few["applies"] != false || few["waiting_for_others"] != float64(0) || few["waiting_for_me"] != float64(0) {
 		t.Fatalf("the few lines with no office: %d %v", code, few)
 	}
 
