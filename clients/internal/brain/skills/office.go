@@ -19,10 +19,10 @@ import (
  * there. Nothing here looks at the office folder itself: a skill whose
  * entry is not believed never reaches the mirror, so it is never loaded.
  *
- * They come after what the person wrote, taught or imported and before
- * the program's own playbooks and its pack: an office's way of doing a
- * job wins over the built-in one, and the person's own wins over the
- * office's. They are rationed like imported skills (a few places in a
+ * They come after what the person wrote, taught or imported: the
+ * person's own wins over the office's. And never in the place of one of
+ * the program's own: a shared skill named like a built-in playbook, a
+ * skill of the pack or a tool is not loaded (reserved.go). They are rationed like imported skills (a few places in a
  * turn), and the person can switch any of them off.
  */
 
@@ -45,7 +45,12 @@ func OfficeDir(root string) string { return filepath.Join(root, OfficeFolder, Of
  * file whose name will not do as a skill's, or that says nothing, is left
  * out. Two files that come to the same name: the first by file name wins.
  */
-func Office(root string) ([]Skill, error) {
+func Office(root string) ([]Skill, error) { return OfficeWith(root, nil) }
+
+// OfficeWith is Office by a caller that knows the names of the tools:
+// a shared skill with one of the program's own names (Reserved) is never
+// loaded.
+func OfficeWith(root string, isTool func(string) bool) ([]Skill, error) {
 	if root == "" {
 		return nil, nil
 	}
@@ -75,7 +80,7 @@ func Office(root string) ([]Skill, error) {
 
 		skill := officeSkill(string(raw), entry.Name())
 
-		if CheckName(skill.Name) != nil || strings.TrimSpace(skill.How) == "" || seen[skill.Name] {
+		if CheckName(skill.Name) != nil || strings.TrimSpace(skill.How) == "" || seen[skill.Name] || Reserved(skill.Name, isTool) {
 			continue
 		}
 

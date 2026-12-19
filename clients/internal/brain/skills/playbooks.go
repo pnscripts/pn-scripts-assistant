@@ -79,7 +79,11 @@ func Builtin() ([]Skill, error) {
  * the office shares, the playbooks it ships with and its pack, the first of
  * those winning where two have the same name.
  */
-func All(root string) ([]Skill, error) {
+func All(root string) ([]Skill, error) { return AllWith(root, nil) }
+
+// AllWith is All by a caller that knows the names of the tools, which an
+// office's skill may not take (reserved.go).
+func AllWith(root string, isTool func(string) bool) ([]Skill, error) {
 	own, err := Load(root)
 
 	builtin, berr := Builtin()
@@ -100,9 +104,10 @@ func All(root string) ([]Skill, error) {
 		err = perr
 	}
 
-	// What the office shares: after the person's own, before the
-	// program's (office.go). A mirror that cannot be read leaves the rest.
-	shared, _ := Office(root)
+	// What the office shares: after the person's own, and never under a
+	// name of the program's (office.go, reserved.go). A mirror that
+	// cannot be read leaves the rest.
+	shared, _ := OfficeWith(root, isTool)
 
 	for _, s := range append(append(shared, builtin...), pack...) {
 		if !mine[s.Name] {

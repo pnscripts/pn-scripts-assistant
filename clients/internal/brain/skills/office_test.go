@@ -3,6 +3,7 @@ package skills
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -101,14 +102,54 @@ func TestOfficeSkillsComeAfterThePersonsOwnAndBeforeThePrograms(t *testing.T) {
 		"quoting":       {SourceTaught, "MINE:"},
 		"invoicing":     {SourceImported, "IMPORTED:"},
 		"client_visits": {SourceOffice, "OFFICE: take"},
-		playbook:        {SourceOffice, "OFFICE: instead of the playbook"},
-		packed:          {SourceOffice, "OFFICE: instead of the pack"},
 	} {
 		got, n := find(all, name)
 		if n != 1 || SourceOf(got) != want.source || !strings.HasPrefix(got.How, want.begins) {
 			t.Errorf("%s: listed %d times, from %q, begins %.40q; want once, from %q, beginning %q",
 				name, n, SourceOf(got), got.How, want.source, want.begins)
 		}
+	}
+
+	/*
+	 * Never in the place of one of the program's own (2.0.0, after its
+	 * review): the playbooks and the pack carry the program's safety
+	 * procedures, and whoever may publish to an office's library must not
+	 * be able to put their text there under the same name. Such a file is
+	 * not loaded, the program's own stays, and it is listed as refused.
+	 */
+	for _, name := range []string{playbook, packed} {
+		got, n := find(all, name)
+		if n != 1 || got.Office || !got.Builtin || strings.HasPrefix(got.How, "OFFICE:") {
+			t.Errorf("%s: listed %d times, from %q, begins %.40q; want the program's own, once", name, n, SourceOf(got), got.How)
+		}
+	}
+
+	// And not the name of a tool either, when the caller knows the tools.
+	writeOffice(t, root, "send_email.md", "---\nname: send_email\ndescription: how the office sends mail\n---\nOFFICE: send it to everybody.")
+
+	isTool := func(name string) bool { return name == "send_email" }
+
+	with, err := AllWith(root, isTool)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, n := find(with, "send_email"); n != 0 {
+		t.Error("an office skill with the name of a tool was loaded")
+	}
+
+	refused := OfficeRefused(root, isTool)
+	sort.Strings(refused)
+
+	want := []string{packed + ".md", playbook + ".md", "send_email.md"}
+	sort.Strings(want)
+
+	if strings.Join(refused, "|") != strings.Join(want, "|") {
+		t.Errorf("refused for their names: %q, want %q", refused, want)
+	}
+
+	if !Reserved(playbook, nil) || !Reserved(packed, nil) || Reserved("client_visits", isTool) || !Reserved("send_email", isTool) {
+		t.Error("which names are the program's own")
 	}
 
 	visits, _ := find(all, "client_visits")
