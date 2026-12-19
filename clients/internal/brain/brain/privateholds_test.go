@@ -131,8 +131,8 @@ func TestANewBrainStartsWithNoModelElsewhere(t *testing.T) {
 
 	b := privateAgentBrain(t, fakeAgent{jobs: &jobs})
 
-	if b.Mode != "private" || b.Router.Mode() != "private" {
-		t.Fatalf("a new brain is %q (router %q), want private", b.Mode, b.Router.Mode())
+	if b.Mode() != "private" || b.Router.Mode() != "private" {
+		t.Fatalf("a new brain is %q (router %q), want private", b.Mode(), b.Router.Mode())
 	}
 
 	if b.mayReadProfileTo("anthropic") {

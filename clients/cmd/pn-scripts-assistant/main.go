@@ -2324,7 +2324,7 @@ func runMicTest(args []string) error {
 func printBanner(facts int, b *brain.Brain) {
 	work, _, _ := b.Roles()
 
-	fmt.Printf("  %d facts  ·  privacy: %s  ·  %s\n", facts, b.Mode, work)
+	fmt.Printf("  %d facts  ·  privacy: %s  ·  %s\n", facts, b.Mode(), work)
 }
 
 /*

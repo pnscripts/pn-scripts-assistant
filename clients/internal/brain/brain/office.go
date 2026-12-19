@@ -355,7 +355,7 @@ func (b *Brain) applyOfficeLocked() {
 	}
 
 	b.office.forced.Store(forced)
-	b.Mode = mode
+	b.SetMode(mode)
 
 	if b.Router != nil {
 		b.Router.UseMode(mode)

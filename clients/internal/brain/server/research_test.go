@@ -24,12 +24,12 @@ func TestTheResearchPage(t *testing.T) {
 
 	b.Router = nil
 
-	b.Mode = llm.ModePrivate
+	b.SetMode(llm.ModePrivate)
 	if code := sendJSON(t, ts.URL+"/api/research", map[string]any{"question": "What is the VAT rate?"}, nil); code != http.StatusForbidden {
 		t.Errorf("research with the web off answered %d", code)
 	}
 
-	b.Mode = llm.ModeResearch
+	b.SetMode(llm.ModeResearch)
 	if code := sendJSON(t, ts.URL+"/api/research", map[string]any{"question": "What is the VAT rate?"}, nil); code != http.StatusServiceUnavailable {
 		t.Errorf("research with no model answered %d", code)
 	}

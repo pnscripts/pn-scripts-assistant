@@ -30,7 +30,7 @@ func (b *Brain) researching() tools.Researching {
 		Ask: func(ctx context.Context, system, user string) (string, string, error) {
 			return b.writeWithModel(ctx, system, user, 6*time.Minute)
 		},
-		Web: func() bool { return b.Mode.AllowsWeb() },
+		Web: func() bool { return b.Mode().AllowsWeb() },
 	}
 }
 

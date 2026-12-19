@@ -108,7 +108,7 @@ func (b *Brain) thinkingWith(ctx context.Context) []environs.Thing {
 			 * service and cannot see why it is idle deserves the reason, and
 			 * the model cannot offer the reason it is not told.
 			 */
-			if !b.Mode.AllowsProvider(service.ID) {
+			if !b.Mode().AllowsProvider(service.ID) {
 				thing.State = environs.WantsSetting
 				thing.Needs = "privacy is set to keep everything on this machine"
 			}
@@ -180,7 +180,7 @@ func (b *Brain) abilitiesWaiting(ctx context.Context) []environs.Thing {
 	 * is told, so it can say "I could look that up if you open privacy"
 	 * instead of behaving as though searching had never been built.
 	 */
-	if !b.Mode.AllowsWeb() {
+	if !b.Mode().AllowsWeb() {
 		out = append(out, environs.Thing{
 			ID: "ability:web", Kind: environs.Ability, Title: "Searching and reading the web",
 			State: environs.WantsSetting, Local: false,

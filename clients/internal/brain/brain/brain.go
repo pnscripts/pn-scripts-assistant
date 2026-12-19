@@ -168,7 +168,10 @@ type Brain struct {
 	// passageindex.go.
 	passageIdx passageIndex
 
-	Mode llm.Mode
+	// mode is what may leave this computer now: Mode reads it, from any
+	// goroutine; SetMode and the two places that change the setting
+	// (usePrivacy, applyOfficeLocked) write it.
+	mode atomic.Pointer[llm.Mode]
 	Log  *slog.Logger
 
 	// Root is the data root, and DBPath the file inside it. Held so the
@@ -355,13 +358,14 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		DB:     db,
 		Router: llm.NewRouter(mode, cfg.DefaultProvider, providers...),
 		Cfg:    cfg,
-		Mode:   mode,
 		Log:    logger,
 		Root:   root,
 		DBPath: dbPath,
 		Pro:    pro.NewKeeper(root, release.Version),
 		Office: newOffice(root),
 	}
+
+	b.SetMode(mode)
 
 	available := []tools.Tool{
 		tools.SetAppearance{Look: look},
@@ -463,7 +467,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		tools.ComparePictures{},
 		tools.CompareMelody{},
 		tools.WriteOriginalityReport{},
-		tools.AuditOriginality{Search: tools.WebSearch{BraveKey: cfg.BraveKey}, Web: func() bool { return b.Mode.AllowsWeb() }},
+		tools.AuditOriginality{Search: tools.WebSearch{BraveKey: cfg.BraveKey}, Web: func() bool { return b.Mode().AllowsWeb() }},
 	)
 
 	/*
@@ -991,7 +995,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 			// two: it does not merely request a page, it runs whatever the
 			// page is made of.
 			case "fetch_url", "web_search", "read_a_page":
-				return !b.Mode.AllowsWeb()
+				return !b.Mode().AllowsWeb()
 
 			// A model elsewhere by another road than the router: only
 			// with privacy open (ADR 0011). Refused again where each is
@@ -1008,7 +1012,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 			if b.Agent != nil {
 				if t, ok := b.Agent.Registry.Get(tool); ok {
 					if leaves, ok := t.(interface{ LeavesTheMachine() bool }); ok && leaves.LeavesTheMachine() {
-						return !b.Mode.AllowsWeb()
+						return !b.Mode().AllowsWeb()
 					}
 				}
 			}
@@ -3212,7 +3216,7 @@ func trimForPrompt(s string, limit int) string {
 func (b *Brain) Capabilities() []string {
 	caps := []string{"memory", "recall", "memory-map"}
 
-	if b.Mode.AllowsWeb() {
+	if b.Mode().AllowsWeb() {
 		caps = append(caps, "web")
 	}
 
@@ -3439,6 +3443,23 @@ func (t talkingTo) History(id int64) ([]tools.Message, error) {
  * obtains a provider goes through the router, so there is no path that
  * captured the old mode and could go on using it.
  */
+/*
+ * Mode is what may leave this computer now. Read by every turn, by the
+ * pages and by the tools while a person, or the office, changes it: so it
+ * is read without the brain's lock, and never as a plain field (2.0.0).
+ */
+func (b *Brain) Mode() llm.Mode {
+	if m := b.mode.Load(); m != nil {
+		return *m
+	}
+
+	return ""
+}
+
+// SetMode puts a mode in force without writing it down as the person's
+// setting: what the office does, and a test. UsePrivacy is the setting.
+func (b *Brain) SetMode(mode llm.Mode) { b.mode.Store(&mode) }
+
 func (b *Brain) UsePrivacy(mode string) (llm.Mode, error) {
 	return b.usePrivacy(mode, true)
 }
@@ -3456,7 +3477,7 @@ func (b *Brain) usePrivacy(mode string, mayWiden bool) (llm.Mode, error) {
 	 * silently.
 	 */
 	if string(parsed) != strings.ToLower(strings.TrimSpace(mode)) {
-		return b.Mode, fmt.Errorf("there is no privacy setting called %q", mode)
+		return b.Mode(), fmt.Errorf("there is no privacy setting called %q", mode)
 	}
 
 	/*
@@ -3478,7 +3499,7 @@ func (b *Brain) usePrivacy(mode string, mayWiden bool) (llm.Mode, error) {
 	 * comes back when the office no longer says so.
 	 */
 	if parsed != llm.ModePrivate && b.OfficeKeepsPrivate() {
-		return b.Mode, ErrOfficePrivate
+		return b.Mode(), ErrOfficePrivate
 	}
 
 	b.mu.Lock()
@@ -3499,7 +3520,7 @@ func (b *Brain) usePrivacy(mode string, mayWiden bool) (llm.Mode, error) {
 			parsed = llm.ModePrivate
 		}
 
-		b.Mode = parsed
+		b.SetMode(parsed)
 
 		// Under the same lock, so two changes at once leave the router
 		// with the mode the brain and the file have.
@@ -3508,7 +3529,7 @@ func (b *Brain) usePrivacy(mode string, mayWiden bool) (llm.Mode, error) {
 		}
 	}
 
-	now := b.Mode
+	now := b.Mode()
 	b.mu.Unlock()
 
 	// Nothing changes when it cannot be written down (1.6.0): before, the

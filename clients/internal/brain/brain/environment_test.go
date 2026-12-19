@@ -82,7 +82,8 @@ func TestATurnDuringStartUpDoesNotWaitForTheMachine(t *testing.T) {
  */
 func TestWhatIsWaitingForSettingUpIsSaid(t *testing.T) {
 	// The privacy a fresh brain has: everything stays on this machine.
-	b := &Brain{Mode: llm.ModePrivate}
+	b := &Brain{}
+	b.SetMode(llm.ModePrivate)
 
 	things := b.abilitiesWaiting(context.Background())
 

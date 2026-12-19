@@ -48,7 +48,7 @@ func (b *Brain) organisationTools() []tools.Tool {
 		DB:        b.DB,
 		Log:       b.Log,
 		Ready:     func(recipe string) bool { return b.Recipes().Check(recipe, "").Ready() },
-		Online:    func() bool { return b.Mode.AllowsWeb() },
+		Online:    func() bool { return b.Mode().AllowsWeb() },
 		Unbounded: b.Unbounded,
 		Sources:   b.integrationSources,
 		Provide:   b.provideRecipe,

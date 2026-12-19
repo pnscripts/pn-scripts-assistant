@@ -304,8 +304,8 @@ func TestWithNoOfficeTheProgramIsAsItWas(t *testing.T) {
 		}
 	}
 
-	if b.OfficeKeepsPrivate() || b.Mode != llm.ParseMode(b.Cfg.Privacy) {
-		t.Errorf("the privacy in force is %q, the setting %q", b.Mode, b.Cfg.Privacy)
+	if b.OfficeKeepsPrivate() || b.Mode() != llm.ParseMode(b.Cfg.Privacy) {
+		t.Errorf("the privacy in force is %q, the setting %q", b.Mode(), b.Cfg.Privacy)
 	}
 
 	// A call that sends: asked of its person, and their yes carries it out.
@@ -895,8 +895,8 @@ func TestAnOfficeThatKeepsItsComputersPrivate(t *testing.T) {
 
 	w.join(admin, pat, "Pat", office.Member, false)
 
-	if pat.Mode != llm.ModeOpen {
-		t.Fatalf("before the office said anything: %q", pat.Mode)
+	if pat.Mode() != llm.ModeOpen {
+		t.Fatalf("before the office said anything: %q", pat.Mode())
 	}
 
 	if _, err := admin.SetOfficeRules(office.Rules{Text: []office.RuleText{}, GroupsOff: []string{}, PrivateOnly: true}); err != nil {
@@ -904,14 +904,14 @@ func TestAnOfficeThatKeepsItsComputersPrivate(t *testing.T) {
 	}
 
 	// The administrator's own computer too.
-	if admin.Mode != llm.ModePrivate || !admin.OfficeKeepsPrivate() {
-		t.Errorf("the administrator's computer: %q", admin.Mode)
+	if admin.Mode() != llm.ModePrivate || !admin.OfficeKeepsPrivate() {
+		t.Errorf("the administrator's computer: %q", admin.Mode())
 	}
 
 	round(pat)
 
-	if pat.Mode != llm.ModePrivate || pat.Router.Mode() != llm.ModePrivate || pat.Settings().Privacy != "open" {
-		t.Fatalf("in force %q, the router %q, the setting %q", pat.Mode, pat.Router.Mode(), pat.Settings().Privacy)
+	if pat.Mode() != llm.ModePrivate || pat.Router.Mode() != llm.ModePrivate || pat.Settings().Privacy != "open" {
+		t.Fatalf("in force %q, the router %q, the setting %q", pat.Mode(), pat.Router.Mode(), pat.Settings().Privacy)
 	}
 
 	if pat.mayReachAModelElsewhere() || pat.scamLookup() != nil {
@@ -920,7 +920,7 @@ func TestAnOfficeThatKeepsItsComputersPrivate(t *testing.T) {
 
 	for _, wider := range []string{"open", "research"} {
 		mode, err := pat.UsePrivacy(wider)
-		if !errors.Is(err, ErrOfficePrivate) || seat.Why(err) != seat.PrivateOnly || mode != llm.ModePrivate || pat.Mode != llm.ModePrivate {
+		if !errors.Is(err, ErrOfficePrivate) || seat.Why(err) != seat.PrivateOnly || mode != llm.ModePrivate || pat.Mode() != llm.ModePrivate {
 			t.Errorf("setting privacy to %s: %q, %v", wider, mode, err)
 		}
 	}
@@ -931,20 +931,20 @@ func TestAnOfficeThatKeepsItsComputersPrivate(t *testing.T) {
 
 	// After a restart it is private before anything is looked at.
 	again := w.brainAt(pat.Root)
-	if again.Mode != llm.ModePrivate || again.Router.Mode() != llm.ModePrivate || again.Office.Steps() != 0 {
-		t.Errorf("after a restart: %q, %d steps in the folder", again.Mode, again.Office.Steps())
+	if again.Mode() != llm.ModePrivate || again.Router.Mode() != llm.ModePrivate || again.Office.Steps() != 0 {
+		t.Errorf("after a restart: %q, %d steps in the folder", again.Mode(), again.Office.Steps())
 	}
 
 	if err := pat.LeaveOffice(false); err != nil {
 		t.Fatal(err)
 	}
 
-	if pat.Mode != llm.ModeOpen || pat.Router.Mode() != llm.ModeOpen {
-		t.Errorf("after leaving: %q", pat.Mode)
+	if pat.Mode() != llm.ModeOpen || pat.Router.Mode() != llm.ModeOpen {
+		t.Errorf("after leaving: %q", pat.Mode())
 	}
 
-	if _, err := pat.UsePrivacy("research"); err != nil || pat.Mode != llm.ModeResearch {
-		t.Errorf("the setting is not the person's again: %q, %v", pat.Mode, err)
+	if _, err := pat.UsePrivacy("research"); err != nil || pat.Mode() != llm.ModeResearch {
+		t.Errorf("the setting is not the person's again: %q, %v", pat.Mode(), err)
 	}
 }
 

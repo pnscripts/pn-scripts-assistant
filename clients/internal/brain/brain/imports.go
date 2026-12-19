@@ -64,7 +64,7 @@ var scamDNS = &scam.DNS{}
  */
 func (b *Brain) scamLookup() scam.Lookup {
 	// As it is in force: an office can keep this computer private.
-	if !b.Mode.AllowsWeb() {
+	if !b.Mode().AllowsWeb() {
 		return nil
 	}
 

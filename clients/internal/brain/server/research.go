@@ -57,7 +57,7 @@ func (s *Server) handleResearchList(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 
-	ok(w, map[string]any{"reports": list, "web": s.brain.Mode.AllowsWeb(), "depths": research.Depths})
+	ok(w, map[string]any{"reports": list, "web": s.brain.Mode().AllowsWeb(), "depths": research.Depths})
 }
 
 func (s *Server) researchOf(w http.ResponseWriter, r *http.Request) (store.ResearchReport, bool) {

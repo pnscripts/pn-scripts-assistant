@@ -406,7 +406,7 @@ func (b *Brain) pictureModel(on bool) TaskModel {
 	// With privacy open Painter answers "this computer" only when its image
 	// server answered; private mode answers it without asking, so the
 	// screen asks (once either way).
-	if !b.Mode.AllowsProvider("openai") && !pictures.Reachable(b.Settings().PicturesURL) {
+	if !b.Mode().AllowsProvider("openai") && !pictures.Reachable(b.Settings().PicturesURL) {
 		return TaskModel{Task: "pictures", Where: ModelStopped}
 	}
 

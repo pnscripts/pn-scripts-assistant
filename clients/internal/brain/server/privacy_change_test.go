@@ -20,8 +20,8 @@ func TestChangingPrivacyTakesEffectAtOnce(t *testing.T) {
 	_, _, b := newServer(t)
 
 	// Private since 1.6.0 (ADR 0011); open from ADR 0007 until then.
-	if b.Mode != llm.ModePrivate {
-		t.Fatalf("a fresh brain should be private, is %q", b.Mode)
+	if b.Mode() != llm.ModePrivate {
+		t.Fatalf("a fresh brain should be private, is %q", b.Mode())
 	}
 
 	got, err := b.UsePrivacy("research")
@@ -29,8 +29,8 @@ func TestChangingPrivacyTakesEffectAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got != llm.ModeResearch || b.Mode != llm.ModeResearch {
-		t.Fatalf("the brain still reports %q", b.Mode)
+	if got != llm.ModeResearch || b.Mode() != llm.ModeResearch {
+		t.Fatalf("the brain still reports %q", b.Mode())
 	}
 
 	// The router is what actually enforces it, and it is a separate copy.
@@ -54,13 +54,13 @@ func TestTighteningPrivacyStopsTheWebAtOnce(t *testing.T) {
 
 	b.UsePrivacy("research")
 
-	if !b.Mode.AllowsWeb() {
+	if !b.Mode().AllowsWeb() {
 		t.Fatal("research should allow the web")
 	}
 
 	b.UsePrivacy("private")
 
-	if b.Mode.AllowsWeb() || b.Router.Mode().AllowsWeb() {
+	if b.Mode().AllowsWeb() || b.Router.Mode().AllowsWeb() {
 		t.Fatal("the web is still allowed after going back to private")
 	}
 }
@@ -87,7 +87,7 @@ func TestAnUnknownPrivacySettingIsRefused(t *testing.T) {
 	}
 
 	// As a new brain has it (ADR 0011).
-	if b.Mode != llm.ModePrivate {
-		t.Fatalf("a refused change still moved the setting to %q", b.Mode)
+	if b.Mode() != llm.ModePrivate {
+		t.Fatalf("a refused change still moved the setting to %q", b.Mode())
 	}
 }

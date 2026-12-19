@@ -23,7 +23,7 @@ func TestAPictureIsMadeHereUnlessPrivacyIsOpen(t *testing.T) {
 	studio := studioOf{b}
 
 	for _, mode := range []llm.Mode{llm.ModePrivate, llm.ModeResearch} {
-		b.Mode = mode
+		b.SetMode(mode)
 
 		painter, err := studio.Painter()
 		if err != nil {
@@ -45,7 +45,7 @@ func TestAPictureIsMadeHereUnlessPrivacyIsOpen(t *testing.T) {
  */
 func TestAPaidServiceIsTheFallbackNotTheDefault(t *testing.T) {
 	b := testBrain(t)
-	b.Mode = llm.ModeOpen
+	b.SetMode(llm.ModeOpen)
 	b.Cfg.PicturesURL = "http://127.0.0.1:1" // nothing is listening there
 	b.Cfg.ProviderKeys = map[string]string{"openai": "sk-test"}
 
@@ -76,7 +76,7 @@ func TestAPaidServiceIsTheFallbackNotTheDefault(t *testing.T) {
  */
 func TestWithNothingAvailableItSaysWhatToDo(t *testing.T) {
 	b := testBrain(t)
-	b.Mode = llm.ModeOpen
+	b.SetMode(llm.ModeOpen)
 	b.Cfg.PicturesURL = "http://127.0.0.1:1"
 	b.Cfg.ProviderKeys = map[string]string{}
 
@@ -99,7 +99,7 @@ func TestWithNothingAvailableItSaysWhatToDo(t *testing.T) {
 // 404 four minutes later.
 func TestOnlyServicesThatCanDrawAreUsed(t *testing.T) {
 	b := testBrain(t)
-	b.Mode = llm.ModeOpen
+	b.SetMode(llm.ModeOpen)
 	b.Cfg.PicturesURL = "http://127.0.0.1:1"
 	b.Cfg.ProviderKeys = map[string]string{"groq": "gsk-test", "deepseek": "sk-test"}
 

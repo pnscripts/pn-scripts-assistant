@@ -150,11 +150,11 @@ func (b *Brain) handleLearnInstruction(ctx context.Context, message string) (str
 	if target.Link != "" {
 		// Saying plainly that this is switched off is better than fetching it
 		// anyway, and much better than the model promising to read it.
-		if !b.Mode.AllowsWeb() {
+		if !b.Mode().AllowsWeb() {
 			return fmt.Sprintf(
 				"I can't read %s: web access is off in %s mode. "+
 					"Change the privacy mode and ask again, or point me at a file on this machine.",
-				target.Link, b.Mode), true
+				target.Link, b.Mode()), true
 		}
 
 		return b.learnFromPage(ctx, target.Link)

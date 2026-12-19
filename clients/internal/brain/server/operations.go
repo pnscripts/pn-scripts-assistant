@@ -85,7 +85,7 @@ func (s *Server) handleOperations(w http.ResponseWriter, r *http.Request) {
 			"recent":     progress.Recent(),
 			"storage":    s.brain.Storage(),
 			"root":       s.brain.Root,
-			"privacy":    s.brain.Mode.Describe(),
+			"privacy":    s.brain.Mode().Describe(),
 			"capability": s.brain.Capabilities(),
 		},
 	})

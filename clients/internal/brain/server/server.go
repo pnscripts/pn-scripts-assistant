@@ -1030,7 +1030,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		// nobody has chosen one, which is the ordinary case — and showing the
 		// setting meant the interface named a model the brain was not using.
 		"model":   workModel(s.brain),
-		"privacy": s.brain.Mode.Describe(),
+		"privacy": s.brain.Mode().Describe(),
 		// Whether the office is why the mode in force is private (2.0.0).
 		"privacy_by_office": s.brain.OfficeKeepsPrivate(),
 		"providers":         s.brain.Router.Availabilities(r.Context()),

@@ -40,7 +40,7 @@ func (s studioOf) Painter() (pictures.Painter, error) {
 	 * the only honest answer is the machine, and Local says what to do about
 	 * it when asked.
 	 */
-	if !s.b.Mode.AllowsProvider("openai") {
+	if !s.b.Mode().AllowsProvider("openai") {
 		return local, nil
 	}
 
@@ -96,7 +96,7 @@ func (b *Brain) pictureService() (llm.Service, string) {
 
 			// Through the router, so a service privacy forbids is not reached
 			// by a side door that happens to draw rather than write.
-			if !b.Mode.AllowsProvider(id) {
+			if !b.Mode().AllowsProvider(id) {
 				continue
 			}
 
