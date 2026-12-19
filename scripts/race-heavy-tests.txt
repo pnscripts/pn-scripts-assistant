@@ -5,24 +5,40 @@
 # took 1195 of those 1200 seconds in CI, red with no fault in it, and these
 # 22 were 358 of its 1352 seconds measured here. `make race` and `make test`
 # still run everything together.
+# On 19.12.2026 the Tests job timed out in this package again, with no fault
+# (run 50508878411 on 8a2a3e1: 1200 s; 1026 and 1129 s in the two runs
+# before). That day brought the tests of an office (several whole brains on
+# one folder each) and the tests that measure what a model is shown. The ten
+# slowest office tests and those three measuring tests are in the list since
+# then: 329 s more of the 1502 s this package's tests took here under -race
+# (1706 s for the whole package), so 677 s here and 825 s in the Tests job.
 #
 # One test name a line, as it is written after `func`. race-split.sh refuses
 # a name that is not defined exactly once in the module, in
 # clients/internal/brain/brain, so a renamed test cannot drop out unseen.
 TestABrainCopiedBackOnlyPartlyIsNotOpenedUntilWhole
 TestABrainInATemporaryFolderNeverWritesTheNote
+TestACallApprovedAndThenStoppedEndsAndSaysSo
+TestACallUnderTwoRulesAndACallTakenBack
 TestADecisionSettlesItsRowInDoingNow
+TestAFoldedToolAsksRecordsAndCountsAsItsPart
 TestAGoalAsksOnceAtItsStartForWhatItWillInstall
 TestAGoalToldNoToItsInstallsGoesOnWithoutThem
 TestAModelCannotSayYesToItself
 TestAQuestionTheModelCannotAnswerIsSaidSoAndRecorded
+TestARestartNeitherLosesNorRepeatsAnApprovedCall
 TestAVoiceAnOlderReleaseInstalledIsMovedToTheDefaultOnOpen
+TestAnActionForAnotherProgramIsNotRunPastTheOffice
+TestAnOfficeOfThreeFromStartToEnd
+TestAnOfficeThatKeepsItsComputersPrivate
 TestAnUpgradeKeepsItsModelsAndFetchesNothing
 TestClosingBeforeAcceptingStartsNothing
 TestEverySettingsWriteKeepsAGroupSwitchedOffByHand
 TestEveryToolTakesACallItCannotRead
 TestHowAnActionEndedIsNotReadFromWhatItPrinted
 TestNoToolThatChangesThingsRunsWithoutAYes
+TestNoWayOfCarryingOutACallGoesPastTheOffice
+TestNothingOfACallReachesTheOfficesLog
 TestPauseHoldsTheReadingOverARestart
 TestReadingAPlaceDoesNotClearTheAnswerOnScreen
 TestSwitchesAtTheSameMomentLeaveTheRegistryAsTheSettingsSay
@@ -30,4 +46,8 @@ TestTheAnswerToDiscardingSaysTheNumberOnce
 TestTheFirstMeetingSaysWhatTheModelSaidAndNothingMore
 TestTheGreetingIsSaidByTheAssistant
 TestTheKnowledgeFolderIsReadToTheEndOnce
+TestTheOfficesLoopAndLeaving
 TestTurningASwitchOffTakesBackWhatIsInHand
+TestWhatATurnIsShown
+TestWhatIsNotPublishedToAnOffice
+TestWhatTheModelIsShown

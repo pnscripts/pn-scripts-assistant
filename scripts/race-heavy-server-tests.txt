@@ -1,0 +1,35 @@
+# The server package's slowest tests under the race detector, run in a CI job
+# of their own (scripts/race-split.sh heavy-server) while every other test
+# runs in the Tests job (race-split.sh light). Every test is still run, once,
+# with the same 20 minute limit for one package: on 19.12.2026 the server
+# package took 1160 of those 1200 seconds in CI (run 50508878411, and 1079 s
+# in a run that morning), one new test server away from red with no fault in
+# it. These 22 are every test that took 5 s or more here under -race: 276 of
+# the 1101 s its 536 tests took (1284 s for the whole package). `make race`
+# and `make test` still run everything together.
+#
+# One test name a line, as it is written after `func`. race-split.sh refuses
+# a name that is not defined exactly once in the module, in
+# clients/internal/brain/server, so a renamed test cannot drop out unseen.
+TestAFileIsWaitedForWhileItKeepsComing
+TestAKeyTypedOnTheModelsPageReachesTheProvidersAtOnce
+TestANewKeyIsReadBeforeItIsUsed
+TestAnOfficeThroughItsRoutes
+TestAnswerOnlyMeActsOnNothingItCannotRecognise
+TestEverySettingsPageKeepsAGroupSwitchedOffByHand
+TestEveryToolsCardIsInBulgarian
+TestNoDashStandsInForAMissingValue
+TestOneMorePermissionQuestionThanMayWaitIsToldSo
+TestPrivacyHidesAndRefusesTheWebTools
+TestTheFewLinesCountWhatWaitsForWhom
+TestTheHouseSaysWhichHalfIsMissing
+TestTheLogIsSavedAsAFileOfThePersons
+TestTheOfficesPlaceIsNotThePersonsToRemove
+TestTheOtherPagesSayWhatTheOfficeDecides
+TestThePageStaysWithinItsWeight
+TestTheRequestsCarryWhatTheOfficeEnded
+TestTheSettingsScreenDoesNotWaitForAProgramThatHangs
+TestThisMachineIsAlwaysLetIn
+TestWhatIsSwitchedOffIsSwitchedBackOnInTheWindowOnly
+TestWhatItAnswersToFollowsItsName
+TestWhatWidensOnTheSettingsScreenIsTheWindowsOwn

@@ -104,6 +104,12 @@ jobs:
       # every other test here; scripts/race-split.sh refuses a list name that
       # is not a test of that package, so none drops out unseen. `make race`
       # still runs them all together.
+      #
+      # In three since 19.12.2026: that day the brain package timed out here
+      # again (1200 s, after 1026 and 1129) and the server package took 1160
+      # of its 1200. More of the brain's slowest tests joined its list (the
+      # tests of an office among them), and the server's slowest have a list
+      # and a job of their own (scripts/race-heavy-server-tests.txt).
       # What the account the tests run under holds, written down before them
       # and compared after: the tests must leave it as it was. On 08.12.2026
       # a test run overwrote the file in which the owner's computer remembers
@@ -160,6 +166,50 @@ jobs:
         env:
           CGO_ENABLED: '1'
         run: bash scripts/race-split.sh heavy
+
+      - name: The tests left the account as it was
+        if: always()
+        run: bash scripts/account-untouched.sh after "$RUNNER_TEMP/account-before.txt"
+
+  # The server package's slowest tests, with the race detector (see the
+  # Tests job above and scripts/race-heavy-server-tests.txt).
+  tests-heavy-server:
+    name: Tests, the slowest of the server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: clients/go.mod
+          cache-dependency-path: clients/go.sum
+
+      - name: Install what the window needs
+        timeout-minutes: 25
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      # -race, which the release workflow does not run: this program answers
+      # on HTTP while a learning worker writes to the same database, and a data
+      # race there is a corrupted brain rather than a crash somebody notices.
+      #
+      # Twenty minutes for one package, not go's ten (as `make race`): the
+      # server's tests took 560 of the 600 seconds here at 1.2.0 and the next
+      # eight took the run over, red with no fault in it. The limit still
+      # stops a test that hangs.
+      # What the account the tests run under holds, written down before them
+      # and compared after: the tests must leave it as it was. On 08.12.2026
+      # a test run overwrote the file in which the owner's computer remembers
+      # where his brain is (see clients/internal/account, which now moves
+      # every test binary away; this is the same promise checked from outside).
+      - name: Write down the account before the tests
+        run: bash scripts/account-untouched.sh before "$RUNNER_TEMP/account-before.txt"
+
+      - name: Tests, with the race detector
+        env:
+          CGO_ENABLED: '1'
+        run: bash scripts/race-split.sh heavy-server
 
       - name: The tests left the account as it was
         if: always()
