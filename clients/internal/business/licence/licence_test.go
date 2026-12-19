@@ -382,3 +382,40 @@ func TestOnlyTheEndOfAKeyIsShown(t *testing.T) {
 		t.Error("something too short to be a key has an end")
 	}
 }
+
+/*
+ * The review's finding 16: a test licence is signed with the same key as
+ * a company's. It is believed only when it is short.
+ */
+func TestATestLicenceIsBelievedOnlyWhenItIsShort(t *testing.T) {
+	key := testKey(t)
+
+	for until, want := range map[string]string{
+		"2027-01-01": "", "2027-03-01": "", "2027-03-04": "", "2027-03-05": TestTooLong, "2027-12-31": TestTooLong,
+	} {
+		text := issued(t, key, func(l *Licence) { l.Test, l.Until = true, until })
+
+		l, err := Read(text)
+		if Why(err) != want {
+			t.Errorf("a test licence from 2027-01-01 until %s: %v, want %q", until, err, want)
+		}
+
+		if want == "" && !l.Test {
+			t.Errorf("until %s: not read as a test licence", until)
+		}
+	}
+
+	// A company's licence runs as long as it says.
+	if _, err := Read(issued(t, key, func(l *Licence) { l.Until = "2029-12-31" })); err != nil {
+		t.Errorf("a licence for three years: %v", err)
+	}
+
+	found := false
+	for _, k := range ReasonKeys() {
+		found = found || k == TestTooLong
+	}
+
+	if !found {
+		t.Error("the reason is not among the fixed ones a page says")
+	}
+}

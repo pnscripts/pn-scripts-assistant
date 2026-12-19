@@ -210,18 +210,19 @@ const (
 	BadSignature = "bad_signature" // not signed by the key it names, or changed after signing
 	UnknownKey   = "unknown_key"   // signed with a key this version does not know
 	WrongEdition = "wrong_edition" // a real key for something else
+	TestTooLong  = "test_too_long" // a licence of ours for trying things out, for longer than such a one runs
 	NotYetKey    = "not_yet"       // its first day has not come
 	EndedKey     = "ended"         // its last day and the days of grace are over
 )
 
 // ReasonKeys are every reason Why gives, in a fixed order.
 func ReasonKeys() []string {
-	return []string{BadShape, BadSignature, UnknownKey, WrongEdition, NotYetKey, EndedKey}
+	return []string{BadShape, BadSignature, UnknownKey, WrongEdition, NotYetKey, EndedKey, TestTooLong}
 }
 
 // FindingKeys are every reason this package gives, in a fixed order.
 func FindingKeys() []string {
-	return []string{BadShape, BadSignature, UnknownKey, WrongEdition, NotYetKey, EndedKey}
+	return []string{BadShape, BadSignature, UnknownKey, WrongEdition, NotYetKey, EndedKey, TestTooLong}
 }
 
 // Refusal is why a key was not read. Key is one of the fixed reasons; What
@@ -232,6 +233,10 @@ type Refusal struct {
 }
 
 func (r *Refusal) Error() string { return "licence: " + r.What }
+
+// MaxTestDays is the most days there may be from the first day of a test
+// licence to its last.
+const MaxTestDays = 62
 
 // Why is the fixed reason in an error from Read; empty for nil, BadShape
 // for an error that is not a Refusal.
@@ -369,6 +374,17 @@ func Read(text string) (Licence, error) {
 
 	if until.Before(from) {
 		return none, refuse(BadShape, "the last day is before the first")
+	}
+
+	/*
+	 * A test licence is ours, for trying the program out, and signed with
+	 * the same key as a company's. It is believed only for a short while:
+	 * one that runs for longer than MaxTestDays from its first day to its
+	 * last is refused, so a key made for a trial is never a year's
+	 * licence for an office.
+	 */
+	if l.Test && until.Sub(from) > MaxTestDays*24*time.Hour {
+		return none, refuse(TestTooLong, "a test licence runs for at most %d days", MaxTestDays)
 	}
 
 	return l, nil
