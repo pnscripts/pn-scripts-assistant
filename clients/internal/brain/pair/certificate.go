@@ -80,7 +80,10 @@ func Certificate(root string) (*tls.Certificate, error) {
 			return existing, nil
 		}
 
-		return nil, fmt.Errorf("the authority of this computer cannot be read: %w", err)
+		// And none left to hand out: one of its own, as before there was
+		// an authority, so the program still starts and the window can
+		// say what is wrong. The authority's certificate is not touched.
+		return makeOne(root, names)
 	}
 
 	if existing, err := load(root); err == nil && covers(existing, names) {

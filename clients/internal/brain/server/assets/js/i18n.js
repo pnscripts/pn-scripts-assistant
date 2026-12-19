@@ -369,6 +369,11 @@
         'app.notes.many': ['{n} notes written on this phone are on your list.', '{n} бележки, написани на този телефон, са в списъка ви.'],
         'app.notes.noPro': ['Pro is not active on the computer, so the notes written on this phone are in the message box instead of your list. They stay on the phone until you send the message.', 'Pro не е активен на компютъра, затова бележките, написани на този телефон, са в полето за съобщение, а не в списъка ви. Остават на телефона, докато не изпратите съобщението.'],
         'app.prefsGo': ['Set up', 'Настрой'],
+        'app.prefsAgain': ['Start over', 'Започни отначало'],
+        'app.prefsUnreadable': [
+            'The certificate of this computer is here, but its key cannot be read. If the assistant\'s memory is on a drive, check that the drive is connected and whole. If the key is gone, start over: every phone that trusted this computer will need the new certificate.',
+            'Сертификатът на този компютър е налице, но ключът му не може да се прочете. Ако паметта на асистента е на външен диск, проверете дали дискът е свързан и изправен. Ако ключът е изгубен, започнете отначало: всеки телефон, който се е доверил на този компютър, ще има нужда от новия сертификат.',
+        ],
         'app.prefsReady': [
             'Ready. On the phone open the menu, “This phone”, “As an app”, and follow the three steps there.',
             'Готово. На телефона отворете менюто, „Този телефон“, „Като приложение“ и следвайте трите стъпки там.',

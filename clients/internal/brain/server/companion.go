@@ -59,11 +59,41 @@ const AuthorityPath = "/pair/authority.crt"
 // handlePairApp makes this computer the authority for itself (the
 // window's own decision), so a phone told to trust it keeps the page as
 // an app. Asked twice, it answers with the one it has.
+//
+// One whose key cannot be read is not replaced by that: the window is
+// told, and starts over only on the person's word ({"again": true}),
+// because every phone that trusted the old one then needs the new one.
 func (s *Server) handlePairApp(w http.ResponseWriter, r *http.Request) {
-	if _, err := pair.MakeAuthority(s.brain.Root); err != nil {
+	var asked struct {
+		Again bool `json:"again"`
+	}
+
+	// No body is the plain asking.
+	if raw, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024)); len(raw) > 0 {
+		if err := json.Unmarshal(raw, &asked); err != nil {
+			fail(w, http.StatusBadRequest, "that is not a request it can read")
+
+			return
+		}
+	}
+
+	ask := pair.MakeAuthority
+	if asked.Again {
+		ask = pair.MakeAuthorityAgain
+	}
+
+	if _, err := ask(s.brain.Root); errors.Is(err, pair.ErrAuthorityUnreadable) {
+		failWith(w, http.StatusConflict, "the certificate of this computer is there and its key cannot be read", "unreadable")
+
+		return
+	} else if err != nil {
 		failWith(w, http.StatusInternalServerError, "the certificate could not be made: "+err.Error(), "made")
 
 		return
+	}
+
+	if asked.Again {
+		s.log.Warn("the certificate of this computer was started over: phones that trusted the old one need the new one")
 	}
 
 	// The certificate under it is made now, so what the window shows next
@@ -83,6 +113,7 @@ func (s *Server) handlePairApp(w http.ResponseWriter, r *http.Request) {
 func (s *Server) appView() map[string]any {
 	return map[string]any{
 		"ready":       pair.HasAuthority(s.brain.Root),
+		"unreadable":  pair.AuthorityUnreadable(s.brain.Root),
 		"fingerprint": pair.AuthorityFingerprint(s.brain.Root),
 		"certificate": AuthorityPath,
 	}
@@ -144,9 +175,43 @@ func (s *Server) handlePhone(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// mostPhoneSending is how long a phone has to send a recording or a file.
-// A variable for the test.
-var mostPhoneSending = 3 * time.Minute
+// mostPhoneSilence is how long a phone that is sending a recording or a
+// file may send nothing before it is given up on. A variable for the test.
+var mostPhoneSilence = 30 * time.Second
+
+// coming reads what a phone sends for as long as it keeps coming: each
+// read has the silence's length to bring something, however long the
+// whole takes on a slow connection.
+type coming struct {
+	from io.ReadCloser
+	conn *http.ResponseController
+}
+
+func whileItComes(w http.ResponseWriter, body io.ReadCloser) io.ReadCloser {
+	return &coming{from: body, conn: http.NewResponseController(w)}
+}
+
+func (c *coming) Read(p []byte) (int, error) {
+	// A writer that has no connection under it (a test's) has no deadline
+	// to set, and reads as it always did.
+	_ = c.conn.SetReadDeadline(time.Now().Add(mostPhoneSilence))
+
+	n, err := c.from.Read(p)
+	if err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
+		// All of it came: the limit was for the sending. Left in force it
+		// would end the request while the answer is still being worked
+		// out (the recogniser takes longer than the silence).
+		//
+		// Not when the phone went silent: the limit stays as it ran out,
+		// because the server reads what is left of a request before it
+		// answers, and would wait there for a phone that sends nothing.
+		_ = c.conn.SetReadDeadline(time.Time{})
+	}
+
+	return n, err
+}
+
+func (c *coming) Close() error { return c.from.Close() }
 
 // The recogniser, as variables so a test needs no model on the machine.
 var (
@@ -173,8 +238,8 @@ var oneDictation sync.Mutex
  * are sent by the person, as typed words are.
  */
 func (s *Server) handlePhoneHeard(w http.ResponseWriter, r *http.Request) {
-	// A phone that stops sending does not hold the one turn for speech.
-	http.NewResponseController(w).SetReadDeadline(time.Now().Add(mostPhoneSending))
+	// A phone that stops sending is not waited for.
+	r.Body = whileItComes(w, r.Body)
 
 	if ready, why := haveRecogniser(); !ready {
 		failWith(w, http.StatusServiceUnavailable, "this computer cannot turn speech into text yet: "+why, "recogniser")
@@ -183,6 +248,12 @@ func (s *Server) handlePhoneHeard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, mostSpokenBytes))
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		failWith(w, http.StatusRequestTimeout, "the recording stopped arriving", "slow")
+
+		return
+	}
+
 	if err != nil {
 		failWith(w, http.StatusRequestEntityTooLarge, "that is longer than it takes at once", "long")
 
@@ -282,10 +353,9 @@ const mostPhoneFileBody = brain.MostFromPhoneBytes + (1 << 20)
  * attaches a file to a message. One file a request.
  */
 func (s *Server) handlePhoneFile(w http.ResponseWriter, r *http.Request) {
-	// Nor does a file that stops arriving stay open for ever.
-	http.NewResponseController(w).SetReadDeadline(time.Now().Add(mostPhoneSending))
-
-	r.Body = http.MaxBytesReader(w, r.Body, mostPhoneFileBody)
+	// Nor is a file that stops arriving waited for. A slow one that keeps
+	// arriving is: the limit is on the silence, not on the whole file.
+	r.Body = http.MaxBytesReader(w, whileItComes(w, r.Body), mostPhoneFileBody)
 
 	form, err := r.MultipartReader()
 	if err != nil {
@@ -318,6 +388,8 @@ func (s *Server) handlePhoneFile(w http.ResponseWriter, r *http.Request) {
 			failWith(w, http.StatusRequestEntityTooLarge, "that file is larger than it takes from a phone", "large")
 		case errors.Is(err, brain.ErrFromPhoneFull):
 			failWith(w, http.StatusInsufficientStorage, "the folder for what phones hand over is full", "full")
+		case errors.Is(err, os.ErrDeadlineExceeded):
+			failWith(w, http.StatusRequestTimeout, "the file stopped arriving", "slow")
 		case errors.Is(err, brain.ErrNotTaken):
 			failWith(w, http.StatusUnsupportedMediaType, "that is not a picture or a document it can read", "kind")
 		case err != nil:

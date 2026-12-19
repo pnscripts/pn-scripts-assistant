@@ -259,8 +259,9 @@ against the code on 9 November 2026.
   the computer, in Settings, Phone, to vouch for itself, and install its
   certificate on the phone. From then on that phone believes, without a
   warning, whoever holds this computer's key at an address of a home
-  network (10.x, 172.16 to 172.31, 192.168.x, the tunnel's, names ending
-  in .local), and nobody at an address on the internet. The key stays on
+  network (10.x, 172.16 to 172.31, 192.168.x, the tunnel's and the other
+  private ranges, this computer itself, names ending in .local), and
+  nobody at an address on the internet. The key stays on
   the computer, sealed with the assistant's memory. The limit to home
   networks is applied by the program that checks the certificate: Chrome
   applies it; other apps on Android do not trust certificates you install
@@ -272,7 +273,11 @@ against the code on 9 November 2026.
   to a minute at a time, and turned into text there. Photos and documents
   from the phone are kept as ordinary files in the folder from-phone of
   the assistant's folder, not sealed, up to 25 MB each and 2 GB in all;
-  when it is full the phone is told and nothing is deleted for you.
+  when it is full the phone is told and nothing is deleted for you. A file
+  or a recording from a phone that sends nothing for 30 seconds is given up
+  on. If the certificate's key can no longer be read, Settings says so and
+  offers to start over; every phone that trusted the computer then needs
+  the new certificate.
   Installing as an app, notices, the microphone and photos were checked in
   Chrome with a phone's screen size on Linux, not on a real Android phone
   or an iPhone. Approving from the lock screen is not there.

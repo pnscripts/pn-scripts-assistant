@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"math/big"
 	"net"
@@ -199,9 +200,56 @@ func MakeAuthority(root string) (*x509.Certificate, error) {
 	// One that is there and cannot be read just now is not replaced: every
 	// phone that trusts it would become a stranger.
 	if authorityThere(root) {
-		return nil, fmt.Errorf("the authority of this computer is there and cannot be read: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrAuthorityUnreadable, err)
 	}
 
+	return makeAuthority(root)
+}
+
+// ErrAuthorityUnreadable is said when the authority's certificate is in
+// the brain and its key cannot be read.
+var ErrAuthorityUnreadable = errors.New("the authority of this computer is there and cannot be read")
+
+// AuthorityUnreadable reports an authority whose certificate is there
+// and whose key cannot be read: the drive is not whole just now, or the
+// key is gone for good. Only the person can tell which.
+func AuthorityUnreadable(root string) bool {
+	if _, _, err := loadAuthority(root); err == nil {
+		return false
+	}
+
+	return authorityThere(root)
+}
+
+/*
+ * MakeAuthorityAgain starts over, when the person says so: an authority
+ * that cannot be read is put aside and a new one made, with a new
+ * certificate under it at the next asking. Every phone that trusted the
+ * old one meets a stranger until it is handed the new one, which is why
+ * nothing but the person's own word does this. One that can be read is
+ * returned as it is.
+ */
+func MakeAuthorityAgain(root string) (*x509.Certificate, error) {
+	making.Lock()
+	defer making.Unlock()
+
+	if existing, _, err := loadAuthority(root); err == nil {
+		return existing, nil
+	}
+
+	// The certificate first: without it there is no authority, and a
+	// stop in the middle leaves what MakeAuthority makes whole again.
+	for _, old := range []string{authorityFile, authorityKeyFile} {
+		if err := os.Remove(filepath.Join(root, old)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("putting the old authority aside: %w", err)
+		}
+	}
+
+	return makeAuthority(root)
+}
+
+// makeAuthority makes the authority and writes it. The caller holds the lock.
+func makeAuthority(root string) (*x509.Certificate, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, fmt.Errorf("making a key: %w", err)

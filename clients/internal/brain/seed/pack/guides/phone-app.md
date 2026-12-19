@@ -39,6 +39,11 @@ the certificate: Chrome applies it. Other apps on an Android phone do not
 trust certificates you install unless they choose to, and one that does
 might not apply the limit.
 
+If the computer can no longer read that key (the memory was restored
+without it, or a file was damaged), Settings, Phone says so and offers
+**Start over**. That makes a new certificate, and each phone installs it
+again in the same three steps.
+
 On an iPhone the same file is installed as a profile: after the download
 open **Settings**, **Profile Downloaded**, install it, then turn it on under
 **General**, **About**, **Certificate Trust Settings**. Installing an app and

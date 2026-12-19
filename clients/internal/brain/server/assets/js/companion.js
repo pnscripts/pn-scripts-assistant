@@ -180,8 +180,13 @@
 
         const ready = Boolean(hello.app && hello.app.ready);
 
+        // There, and its key cannot be read: said, and started over only
+        // when the person presses the button that says so.
+        const unreadable = !ready && Boolean(hello.app && hello.app.unreadable);
+
         el('prefs-app-go').hidden = ready;
-        el('prefs-app-sub').textContent = T(ready ? 'app.prefsReady' : 'app.prefsSub');
+        el('prefs-app-go').textContent = T(unreadable ? 'app.prefsAgain' : 'app.prefsGo');
+        el('prefs-app-sub').textContent = T(ready ? 'app.prefsReady' : unreadable ? 'app.prefsUnreadable' : 'app.prefsSub');
 
         const print = el('prefs-app-print');
 
@@ -195,11 +200,20 @@
         button.disabled = true;
 
         try {
-            const res = await json('/api/pair/app', { method: 'POST' });
+            // Starting over is asked for only by the button that says it.
+            const again = Boolean(hello.app && hello.app.unreadable);
+            const res = await json('/api/pair/app', again
+                ? { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ again: true }) }
+                : { method: 'POST' });
 
             if (!res.ok) {
                 if (window.pnDesk && window.pnDesk.refused && window.pnDesk.refused(res.status, res.body)) {
                     say('prefs-phone-said', T('desk.notHere'), 'bad');
+                } else if (res.body.why === 'unreadable') {
+                    // It became unreadable since the page was told: shown, not replaced.
+                    hello.app = { ...(hello.app || {}), ready: false, unreadable: true };
+                    say('prefs-phone-said', '');
+                    drawPrefs();
                 } else {
                     say('prefs-phone-said', T('app.prefsFailed'), 'bad');
                 }

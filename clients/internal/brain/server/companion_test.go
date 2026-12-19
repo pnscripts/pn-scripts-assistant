@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -843,5 +844,157 @@ func TestAPhonesNotesAtOnceStayWithinTheHour(t *testing.T) {
 
 	if len(list) != mostPhoneNotesAnHour {
 		t.Errorf("%d notes on the list from one phone in one hour, want %d", len(list), mostPhoneNotesAnHour)
+	}
+}
+
+// An authority whose key cannot be read is said so to the window, is not
+// replaced by a press of Set up, and is started over only when the
+// person says so.
+func TestAnUnreadableAuthorityIsStartedOverOnlyWhenTheWindowSaysSo(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+
+	made := saidBy(t, tell(s, "POST", "/api/pair/app", "127.0.0.1:5555", "", theWindow))
+	if made["ready"] != true || made["unreadable"] != false {
+		t.Fatalf("the window was told %v", made)
+	}
+
+	if err := os.Remove(filepath.Join(s.brain.Root, "network-authority.key")); err != nil {
+		t.Fatal(err)
+	}
+
+	view := saidBy(t, tell(s, "GET", "/api/phone", "127.0.0.1:5555", "", nil))["app"].(map[string]any)
+	if view["ready"] != false || view["unreadable"] != true {
+		t.Errorf("the page is told %v, want not ready and unreadable", view)
+	}
+
+	w := tell(s, "POST", "/api/pair/app", "127.0.0.1:5555", "", theWindow)
+	if w.Code != http.StatusConflict || saidBy(t, w)["why"] != "unreadable" {
+		t.Fatalf("a press of Set up over an unreadable authority: %d %s", w.Code, w.Body)
+	}
+
+	w = tell(s, "POST", "/api/pair/app", "127.0.0.1:5555", `{"again":true}`, theWindow)
+	if w.Code != http.StatusOK {
+		t.Fatalf("starting over: %d %s", w.Code, w.Body)
+	}
+
+	again := saidBy(t, w)
+	if again["ready"] != true || again["unreadable"] != false || again["fingerprint"] == made["fingerprint"] {
+		t.Errorf("after starting over the window was told %v (before: %v)", again, made["fingerprint"])
+	}
+}
+
+// sendingSlowly posts one photo to the server over a real connection, as
+// a paired phone, in pieces with a wait between them; with stall, it
+// stops after the first piece and sends nothing more.
+func sendingSlowly(t *testing.T, s *Server, phone func(*http.Request), pieces int, wait time.Duration, stall bool) (*http.Response, map[string]any) {
+	t.Helper()
+
+	asPhone := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.RemoteAddr = "192.168.1.9:4000"
+		r.Host = "192.168.1.4:8897"
+		s.Handler().ServeHTTP(w, r)
+	})
+
+	served := httptest.NewServer(asPhone)
+	t.Cleanup(served.Close)
+
+	var form bytes.Buffer
+
+	parts := multipart.NewWriter(&form)
+
+	file, err := parts.CreateFormFile("file", "slow.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	file.Write(append([]byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00}, bytes.Repeat([]byte{0x11}, 6000)...))
+	parts.Close()
+
+	whole := form.Bytes()
+	out, in := io.Pipe()
+	let := make(chan struct{})
+
+	go func() {
+		defer in.Close()
+
+		size := len(whole) / pieces
+
+		for i := 0; i < pieces; i++ {
+			end := (i + 1) * size
+			if i == pieces-1 {
+				end = len(whole)
+			}
+
+			if _, err := in.Write(whole[i*size : end]); err != nil {
+				return
+			}
+
+			if stall {
+				<-let
+
+				return
+			}
+
+			time.Sleep(wait)
+		}
+	}()
+
+	r, err := http.NewRequest("POST", served.URL+"/api/phone/file", out)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r.Header.Set("Content-Type", parts.FormDataContentType())
+	r.ContentLength = int64(len(whole))
+	phone(r)
+
+	res, err := (&http.Client{Timeout: 10 * time.Second}).Do(r)
+	close(let)
+
+	if err != nil {
+		t.Fatalf("no answer: %v", err)
+	}
+
+	defer res.Body.Close()
+
+	var said map[string]any
+
+	json.NewDecoder(res.Body).Decode(&said)
+
+	return res, said
+}
+
+// The limit is on a phone's silence, not on how long the whole file
+// takes: a slow connection that keeps sending is waited for, and a phone
+// that stopped in the middle is given up on and told.
+func TestAFileIsWaitedForWhileItKeepsComing(t *testing.T) {
+	s := plain(t, config.ReachNetwork)
+	phone := aPairedPhone(t, s, pair.Limited)
+
+	was := mostPhoneSilence
+	mostPhoneSilence = 400 * time.Millisecond
+
+	t.Cleanup(func() { mostPhoneSilence = was })
+
+	// Three times the silence in all, never silent for as long as it.
+	res, said := sendingSlowly(t, s, phone, 12, 100*time.Millisecond, false)
+	if res.StatusCode != http.StatusOK || said["name"] != "slow.jpg" {
+		t.Errorf("a slow file that kept coming: %d %v", res.StatusCode, said)
+	}
+
+	began := time.Now()
+
+	res, said = sendingSlowly(t, s, phone, 4, 0, true)
+	if res.StatusCode != http.StatusRequestTimeout || said["why"] != "slow" {
+		t.Errorf("a file that stopped arriving: %d %v", res.StatusCode, said)
+	}
+
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("it waited %s for a phone that sends nothing", took)
+	}
+
+	left, _ := os.ReadDir(filepath.Join(s.brain.Root, brain.FromPhoneFolder))
+	if len(left) != 1 {
+		t.Errorf("%d entries in the folder, want only the file that arrived", len(left))
 	}
 }

@@ -3,6 +3,7 @@ package pair
 import (
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -523,5 +524,94 @@ func TestAnAuthorityThatCannotBeReadIsNotReplaced(t *testing.T) {
 
 	if back, err := MakeAuthority(root); err != nil || string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: back.Raw})) != string(was) {
 		t.Errorf("with its key back it is not the same authority: %v", err)
+	}
+}
+
+// With its key gone for good, the person may start over, and only by
+// saying so: a new authority, and a certificate under it.
+func TestAnAuthorityWithoutItsKeyIsStartedOverOnlyWhenAsked(t *testing.T) {
+	root := t.TempDir()
+
+	first, err := MakeAuthority(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if AuthorityUnreadable(root) {
+		t.Fatal("a whole authority is said to be unreadable")
+	}
+
+	// Started over while it is whole: nothing changes.
+	if same, err := MakeAuthorityAgain(root); err != nil || !same.Equal(first) {
+		t.Fatalf("starting over replaced an authority that can be read: %v", err)
+	}
+
+	if err := os.Remove(filepath.Join(root, authorityKeyFile)); err != nil {
+		t.Fatal(err)
+	}
+
+	if !AuthorityUnreadable(root) {
+		t.Fatal("an authority without its key is not said to be unreadable")
+	}
+
+	if _, err := MakeAuthority(root); !errors.Is(err, ErrAuthorityUnreadable) {
+		t.Fatalf("MakeAuthority said %v, want ErrAuthorityUnreadable", err)
+	}
+
+	second, err := MakeAuthorityAgain(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if second.Equal(first) || AuthorityUnreadable(root) || !HasAuthority(root) {
+		t.Fatal("starting over did not make a new authority that can be read")
+	}
+
+	leaf, err := Certificate(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pool := x509.NewCertPool()
+	pool.AddCert(second)
+
+	if _, err := leaf.Leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "localhost"}); err != nil {
+		t.Errorf("the certificate is not under the new authority: %v", err)
+	}
+}
+
+// The program starts even when the authority cannot be read and there is
+// no certificate left to hand out: with one of its own, as before there
+// was an authority. The authority's certificate is not touched.
+func TestWithoutAuthorityKeyAndCertificateTheProgramStillHasOne(t *testing.T) {
+	root := t.TempDir()
+
+	if _, err := MakeAuthority(root); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Certificate(root); err != nil {
+		t.Fatal(err)
+	}
+
+	was, _ := os.ReadFile(filepath.Join(root, authorityFile))
+
+	for _, gone := range []string{authorityKeyFile, keyFile} {
+		if err := os.Remove(filepath.Join(root, gone)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	made, err := Certificate(root)
+	if err != nil {
+		t.Fatalf("no certificate to listen with, so the program would not start: %v", err)
+	}
+
+	if made.Leaf == nil || len(made.Leaf.IPAddresses) == 0 {
+		t.Error("the certificate it made names no address")
+	}
+
+	if now, _ := os.ReadFile(filepath.Join(root, authorityFile)); string(now) != string(was) {
+		t.Error("the authority's certificate was touched")
 	}
 }
