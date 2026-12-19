@@ -355,12 +355,23 @@
         // A refusal stops at that card and is said (act); the ones before
         // it stay answered.
         return act(async () => {
+            let sent = '';
+
             for (const card of run.waiting || []) {
-                await post(`/api/approvals/${card.id}/approve`);
+                // Its yes is given already; the office's is awaited.
+                if (window.pnOffice && window.pnOffice.waiting(card)) {
+                    sent = sent || window.pnOffice.line(card);
+
+                    continue;
+                }
+
+                const answer = await post(`/api/approvals/${card.id}/approve`);
+
+                if (window.pnOffice) sent = sent || window.pnOffice.sent(answer && answer.invocation);
             }
 
             window.dispatchEvent(new Event('pn-decided'));
-            say(T('rt.approved'), 'ok');
+            say(sent || T('rt.approved'), sent ? '' : 'ok');
         });
     }
 
@@ -376,6 +387,10 @@
             if (card.taken_back === 'yes' || card.taken_back === 'no') {
                 li.appendChild(span('day-ask-back ' + (card.taken_back === 'yes' ? 'can' : 'cannot'), T(card.taken_back === 'yes' ? 'cc.canUndo' : 'cc.cannotUndo')));
             }
+
+            // Waits for the office after its person's yes (2.0.0).
+            const atOffice = window.pnOffice ? window.pnOffice.line(card) : '';
+            if (atOffice) li.appendChild(span('day-hint', atOffice));
 
             ul.appendChild(li);
         }

@@ -427,6 +427,13 @@
             </svg>
         </button>
         <div class="nav-more" id="nav-more" hidden>
+        <!-- Business (2.0.0, business.js): the office this computer is a seat of. -->
+        <button type="button" class="nav-item" data-view="business">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path d="M4 20V6l8-3 8 3v14M2.5 20h19M9 20v-4h6v4M8.5 9h2M13.5 9h2M8.5 12.5h2M13.5 12.5h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span data-i18n="nav.business">Business</span>
+        </button>
         <button type="button" class="nav-item" data-view="room">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
                 <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -2357,6 +2364,20 @@
                     <ul class="rt-runs" id="rt-runs"></ul>
                     <p class="day-empty" id="rt-runs-empty" hidden data-i18n="rt.runsEmpty">Nothing has run yet. Each run is written here with what came of it.</p>
                 </aside>
+            </div>
+        </section>
+
+        <section class="view view-business" data-view="business" hidden>
+            <!-- Business (2.0.0): drawn by business.js with textContent. Its
+                 script, words and styles are asked for when the page is
+                 first opened (shell.js), so nothing here is paid for at the
+                 start by a computer in no office. -->
+            <div class="prefs biz" id="biz">
+                <div class="prefs-head">
+                    <h2 class="sys-title" id="biz-title" data-i18n="nav.business">Business</h2>
+                    <p class="sys-lead" id="biz-lead">…</p>
+                </div>
+                <div class="biz-body" id="biz-body" aria-live="polite"></div>
             </div>
         </section>
 

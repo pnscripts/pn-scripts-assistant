@@ -28,7 +28,13 @@ const bg = () => window.pnLang && window.pnLang() === 'bg';
 
 // The knowledge folder keeps the name the server gives it (places.KnowledgeName)
 // until somebody renames it; that one name is said in the page's language.
-const placeName = (p) => (window.pnEnglish && p.name === window.pnEnglish('sys.knowledgeName') ? T('sys.knowledgeName') : p.name);
+// The office's shared documents (2.0.0) are named by the page, and are not
+// their person's to rename or take off the list.
+const placeName = (p) => {
+    if (p.office) return T('office.place');
+
+    return window.pnEnglish && p.name === window.pnEnglish('sys.knowledgeName') ? T('sys.knowledgeName') : p.name;
+};
 
 // A count, grouped the way the page's language groups it.
 const num = (n) => Number(n || 0).toLocaleString(bg() ? 'bg-BG' : 'en-GB');
@@ -200,6 +206,16 @@ function actions(p) {
         };
 
         holder.appendChild(look);
+    }
+
+    // The office's: it stays for as long as this computer is in the office.
+    if (p.office) {
+        const note = document.createElement('span');
+        note.className = 'place-office';
+        note.textContent = T('office.placeNote');
+        holder.appendChild(note);
+
+        return holder;
     }
 
     const rename = document.createElement('button');

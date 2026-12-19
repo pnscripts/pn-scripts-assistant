@@ -14,7 +14,7 @@ import (
 func TestThe20ScreensOtherThanTheConversationHaveNoQuestionBox(t *testing.T) {
 	css, _ := assets.ReadFile("assets/css/console.css")
 
-	for _, view := range []string{"documents", "memory", "day", "mail", "code", "routines", "system", "models", "profiles"} {
+	for _, view := range []string{"documents", "memory", "day", "mail", "code", "routines", "system", "models", "profiles", "business"} {
 		if !strings.Contains(string(css), `[data-theme] .shell[data-view="`+view+`"] .talkbar { display: none; }`) {
 			t.Errorf("%s is drawn with the conversation's question box", view)
 		}

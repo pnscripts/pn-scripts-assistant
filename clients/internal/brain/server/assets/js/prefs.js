@@ -278,7 +278,13 @@
 
         el('prefs-private').setAttribute('aria-pressed', String(!!p.private));
         el('prefs-private-name').classList.toggle('is-on', !!p.private);
-        el('prefs-private-sub').textContent = T(p.private ? 'prefs.privateOn' : (p.cloud ? 'prefs.privateOffCloud' : 'prefs.privateOff'));
+        el('prefs-private-sub').textContent = p.by_office
+            ? T('office.private')
+            : T(p.private ? 'prefs.privateOn' : (p.cloud ? 'prefs.privateOffCloud' : 'prefs.privateOff'));
+        // Kept private by the office (2.0.0): the switches stay and say why
+        // they change nothing.
+        el('prefs-private').setAttribute('aria-disabled', String(!!p.by_office));
+        el('prefs-cloud').setAttribute('aria-disabled', String(!!p.by_office));
 
         el('prefs-cloud').setAttribute('aria-pressed', String(!!p.cloud));
         el('prefs-cloud-sub').textContent = p.services > 0
@@ -609,11 +615,22 @@
             if (open.more) window.dispatchEvent(new CustomEvent('pn-prefs-more'));
         });
 
-        el('prefs-private').addEventListener('click', () => { if (data) setPrivacy((data.privacy || {}).private ? 'research' : 'private'); });
+        // While the office keeps this computer private, neither switch
+        // asks the server: the reason is said, and the setting is as it was.
+        const byOffice = () => {
+            if (!data || !(data.privacy || {}).by_office) return false;
+
+            open.cloud = false;
+            say('prefs-privacy-said', T('office.private'), true);
+
+            return true;
+        };
+
+        el('prefs-private').addEventListener('click', () => { if (data && !byOffice()) setPrivacy((data.privacy || {}).private ? 'research' : 'private'); });
 
         // A company's model: asked once more before the conversation may leave.
         el('prefs-cloud').addEventListener('click', () => {
-            if (!data) return;
+            if (!data || byOffice()) return;
 
             if ((data.privacy || {}).cloud) {
                 setPrivacy('research');

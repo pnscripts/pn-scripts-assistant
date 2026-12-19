@@ -125,10 +125,15 @@
         // refused here, and says why.
         if (item.programs_stopped) row.appendChild(note(T('prg.ap.stopped')));
 
+        // Waits for the office after its person's yes (2.0.0).
+        const atOffice = window.pnOffice ? window.pnOffice.line(item) : '';
+
+        if (atOffice) row.appendChild(note(atOffice));
+
         const buttons = document.createElement('div');
         buttons.className = 'agent-controls';
-        if (!item.programs_stopped) buttons.appendChild(button(T('room.approve'), () => decide(item.id, true)));
-        buttons.appendChild(button(T('room.reject'), () => decide(item.id, false)));
+        if (!item.programs_stopped && !atOffice) buttons.appendChild(button(T('room.approve'), () => decide(item.id, true)));
+        buttons.appendChild(button(T(atOffice ? 'office.takeBack' : 'room.reject'), () => decide(item.id, false)));
         row.appendChild(buttons);
 
         return row;

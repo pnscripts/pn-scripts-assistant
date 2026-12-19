@@ -44,6 +44,17 @@ import (
 // out-of-reach page are compiled in. The five rows it passed are measured
 // again on that day, with less room than before (about one in a hundred);
 // the others keep their measure of 14.12.2026.
+// On 19.12.2026 (2.0.0) the Business page joined, and is NOT among what is
+// loaded before the first click: its script, its words and its styles are
+// asked for when the page is first opened (askedLater, shell.js), so a
+// computer in no office pays nothing for them at the start. They have a row
+// of their own, and they are compiled in, so the last row is measured again
+// with them. What every page needs at once did grow: the cards and the
+// pages that say what an office decides ("waits for ... in your office",
+// "off, by your office", private by the office) are words and a few lines
+// of script on the first screen, about 13 000 bytes, and the row of every
+// script loaded at the start is measured again with them. Both rows keep
+// about one in a hundred of room.
 var weightBudgets = []struct {
 	what     string
 	measured int // on 14.12.2026, or on the later day the comment above names
@@ -53,12 +64,20 @@ var weightBudgets = []struct {
 	{"index.html, bytes", 331_677, 341_000, func(t *testing.T) int { return sizeOf(t, "index.html") }},
 	{"css/console.css, bytes", 376_634, 388_000, func(t *testing.T) int { return sizeOf(t, "css/console.css") }},
 	{"js/i18n.js, bytes", 650_247, 657_000, func(t *testing.T) int { return sizeOf(t, "js/i18n.js") }},
-	{"every script under js/, bytes", 1_974_978, 1_995_000, func(t *testing.T) int { return sizeOfAll(t, ".js") }},
+	{"every script under js/ that is loaded at the start, bytes", 1_995_243, 2_015_000, func(t *testing.T) int { return sizeOfAll(t, ".js") }},
+	{"the Business page, asked for when it is first opened (script, words, styles), bytes", 140_249, 144_000, func(t *testing.T) int {
+		total := 0
+		for _, name := range askedLater {
+			total += sizeOf(t, name)
+		}
+
+		return total
+	}},
 	{"scripts the page names plainly, loaded before the first click, count", 75, 76, func(t *testing.T) int { return len(upFront(t)) }},
 	{"addresses fetched to show the page (the page, styles, scripts, modules and what they import), count", 96, 97, func(t *testing.T) int { return len(fetchedFirst(t)) }},
 	{"the first screen as it is, bytes", 3_474_502, 3_579_000, func(t *testing.T) int { return firstScreen(t, false) }},
 	{"the first screen as it is sent to a phone that reads gzip, bytes", 1_022_510, 1_053_000, func(t *testing.T) int { return firstScreen(t, true) }},
-	{"every file of the interface compiled into the program, bytes", 2_757_167, 2_785_000, func(t *testing.T) int { return everythingBuiltIn(t) }},
+	{"every file of the interface compiled into the program, bytes", 2_919_913, 2_948_000, func(t *testing.T) int { return everythingBuiltIn(t) }},
 }
 
 func sizeOf(t *testing.T, name string) int {
@@ -72,13 +91,28 @@ func sizeOf(t *testing.T, name string) int {
 	return len(raw)
 }
 
+// askedLater are the files no page asks for until their view is opened
+// (shell.js asks for them then). TestTheOfficePageIsAskedForWhenItIsOpened
+// holds that index.html names none of them.
+var askedLater = []string{"js/business.js", "js/business-words.js", "css/business.css"}
+
+func isAskedLater(path string) bool {
+	for _, name := range askedLater {
+		if path == "assets/"+name {
+			return true
+		}
+	}
+
+	return false
+}
+
 func sizeOfAll(t *testing.T, ext string) int {
 	t.Helper()
 
 	total := 0
 
 	err := fs.WalkDir(assets, "assets/js", func(path string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.HasSuffix(path, ext) {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ext) && !isAskedLater(path) {
 			info, _ := d.Info()
 			total += int(info.Size())
 		}

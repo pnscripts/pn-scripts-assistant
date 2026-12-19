@@ -21,6 +21,9 @@ const el = (id) => document.getElementById(id);
 const T = (key, vars) => (window.pnT ? window.pnT(key, vars) : key);
 const bg = () => window.pnLang && window.pnLang() === 'bg';
 
+// Whether the person's office keeps this computer private (2.0.0).
+let privateByOffice = false;
+
 /*
  * Every status, in the order it happens during a turn.
  *
@@ -118,6 +121,12 @@ async function load() {
         el('set-owner').value = status.owner || '';
         el('set-wake').value = status.wake_word || '';
         el('set-privacy').value = (status.privacy && status.privacy.mode) || 'private';
+        // Kept private by the office (2.0.0): shown as the mode in force,
+        // not changed here, and not saved back over the person's own
+        // setting, which returns when the office no longer says so.
+        privateByOffice = status.privacy_by_office === true;
+        el('set-privacy').disabled = privateByOffice;
+        el('set-privacy').title = privateByOffice ? T('office.private') : '';
         el('set-always').checked = status.always_name !== false;
         el('set-auto-model').checked = status.auto_model !== false;
         el('set-goal-mode').checked = status.goal_mode === true;
@@ -316,7 +325,7 @@ if (form) {
             name: el('set-name').value,
             owner: el('set-owner').value,
             wake_word: el('set-wake').value,
-            privacy: el('set-privacy').value,
+            privacy: privateByOffice ? undefined : el('set-privacy').value,
             always_name: el('set-always').checked,
             auto_model: el('set-auto-model').checked,
             goal_mode: el('set-goal-mode').checked,

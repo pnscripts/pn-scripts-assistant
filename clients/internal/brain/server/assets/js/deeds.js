@@ -199,7 +199,10 @@
         // page's language; everything else is the tool's own words.
         const came = asker && window.pnPrograms.outsideResult ? window.pnPrograms.outsideResult(d) : '';
 
-        if (came) body.appendChild(field(T('deeds.result'), came));
+        // And what the office ended (2.0.0, status.js).
+        const ended = window.pnOffice ? window.pnOffice.result(d.result) : '';
+
+        if (came || ended) body.appendChild(field(T('deeds.result'), came || ended));
         else if (d.result) body.appendChild(field(T('deeds.result'), d.result, true));
 
         item.appendChild(body);

@@ -148,6 +148,9 @@
 
     // Why it is on or off now: a chosen profile, or the person's own switch.
     function groupState(g) {
+        // Off for everybody in the office (2.0.0), whatever is chosen here.
+        if (g.by_office) return T('office.groupOff');
+
         const from = (g.givers || []).filter((p) => (g.from || []).includes(p.key)).map(nameOf);
 
         if (g.by_hand === 'on' && g.on) return T('sys2.onByYou');
@@ -173,7 +176,14 @@
                 node('span', 'sys-group-state', groupState(g)));
             li.appendChild(words);
 
-            if (here()) {
+            if (here() && g.by_office) {
+                // The switch stays, and says why it does nothing.
+                const sw = toggle(false, T('sys2.switchOn', { name }), () => say('sys-said', T('office.groupOffSaid'), true));
+
+                sw.setAttribute('aria-disabled', 'true');
+                sw.classList.add('is-office');
+                li.appendChild(sw);
+            } else if (here()) {
                 li.appendChild(toggle(g.on, T(g.on ? 'sys2.switchOff' : 'sys2.switchOn', { name }), () => setGroup(g.id, !g.on, name)));
             } else {
                 li.appendChild(node('span', 'sys-pill' + (g.on ? ' is-on' : ''), T(g.on ? 'sys2.pillOn' : 'sys2.pillOff')));

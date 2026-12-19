@@ -11373,3 +11373,10 @@ html.on-device[data-theme] .composer #talk, html.on-device #talk { display: none
 .books-pack { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; }
 [data-theme] .books-pack .model-action { display: inline-flex; align-items: center; gap: 8px; height: auto; min-height: 44px; }
 .books-pack .note { margin: 0; overflow-wrap: anywhere; }
+
+/* The office (2.0.0, Business): a card that waits for it, its shared
+   documents among the places, a switch it has set. The Business page's own
+   styles are in business.css, asked for with the page. */
+[data-theme] .shell[data-view="business"] .talkbar { display: none; }
+.approval-office, .place-office { margin: 0; font-size: 14px; color: var(--text-dim); overflow-wrap: anywhere; }
+.day-switch[aria-disabled="true"] { opacity: 0.5; cursor: default; }

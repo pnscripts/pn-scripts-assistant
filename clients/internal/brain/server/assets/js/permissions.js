@@ -245,9 +245,13 @@
              * than claiming this switch decides it. For a while it said the
              * opposite, which was true then and is not now.
              */
-            const mode = data.privacy ? T('privacy.' + data.privacy) : '…';
+            // The mode in force: private while the office says so (2.0.0).
+            const inForce = data.privacy_in_force || data.privacy;
+            const mode = inForce ? T('privacy.' + inForce) : '…';
 
-            note.textContent = T('control.privacyNote', { p: mode.startsWith('privacy.') ? data.privacy : mode });
+            note.textContent = data.privacy_by_office
+                ? T('office.private')
+                : T('control.privacyNote', { p: mode.startsWith('privacy.') ? inForce : mode });
         }
 
         const cite = el('cite-sources');

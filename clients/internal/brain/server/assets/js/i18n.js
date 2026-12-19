@@ -2308,6 +2308,28 @@
 
         // What I did and why.
         'nav.deeds': ['What I did', 'Какво направих'],
+
+        // The office (2.0.0, Business): what the other pages say where the
+        // office decides. The Business page's own words are in
+        // business-words.js, asked for when that page is first opened.
+        'nav.business': ['Business', 'Бизнес'],
+        'office.groupOff': ['off, by your office', 'изключено от офиса ви'],
+        'office.groupOffSaid': ['Your office switched this group off for everybody. Only its administrator can change that.', 'Офисът ви е изключил тази група за всички. Само администраторът му може да промени това.'],
+        'office.place': ['Shared by the office', 'Споделено от офиса'],
+        'office.placeNote': ['Documents your office shares. They stay while this computer is in the office.', 'Документи, които офисът ви споделя. Остават, докато този компютър е в офиса.'],
+        'office.private': ['Kept private by your office: no model outside this computer is used. Only its administrator can change that. Your own setting is kept for later.', 'Офисът ви държи разговорите на този компютър: не се използва модел извън него. Само администраторът му може да промени това. Вашата настройка се пази за после.'],
+        'office.waits': ['Waits for {who} in your office', 'Чака {who} във вашия офис'],
+        'office.waitsFolder': ['Waits for {who} in your office. The request is sent when the office folder is back.', 'Чака {who} във вашия офис. Искането ще се изпрати, когато папката на офиса отново е достъпна.'],
+        'office.sent': ['Sent for approval: it waits for {who} in your office and runs by itself after their yes.', 'Изпратено за одобрение: чака {who} във вашия офис и ще се изпълни само след тяхното „да“.'],
+        'office.takeBack': ['Take it back', 'Оттегляне'],
+        'office.or': [' or ', ' или '],
+        'office.nobody': ['somebody the office has not named yet', 'човек, когото офисът още не е посочил'],
+        'office.refused': ['Not done: refused in your office.', 'Не е направено: отказано във вашия офис.'],
+        'office.refusedBy': ['Not done: refused in your office by {who}.', 'Не е направено: отказано във вашия офис от {who}.'],
+        'office.note': ['Their note, shown as typed: “{note}”', 'Бележката им, както е написана: „{note}“'],
+        'office.expired': ['Not done: nobody in your office approved it within seven days.', 'Не е направено: никой във вашия офис не го одобри за седем дни.'],
+        'office.stopped': ['Not done: approved in your office, but the program stopped before this was carried out. It was not started again by itself: check, and ask again if it is still needed.', 'Не е направено: одобрено във вашия офис, но програмата спря, преди това да бъде изпълнено. Не е започнато отново от само себе си: проверете и поискайте пак, ако още е нужно.'],
+        'mdl.test.office': ['Your office keeps conversations on this computer, so this one is not used.', 'Офисът ви държи разговорите на този компютър, затова този доставчик не се използва.'],
         'deeds.title': ['What I did and why', 'Какво направих и защо'],
         'deeds.intro': [
             'Every action I took, put to you or refused, with what was asked, who did it, '
@@ -3122,6 +3144,7 @@
         'sk.src.playbook': ['built-in playbook', 'вграден наръчник'],
         'sk.src.imported': ['from a skill folder', 'от папка с умения'],
         'sk.src.taught': ['yours', 'ваше'],
+        'sk.src.office': ['from your office', 'от офиса ви'],
         'sk.foldersTitle': ['Where skills are read from', 'Откъде се четат уменията'],
         'sk.foldersIntro': [
             'Every folder is read on start, on every learning pass and when you press Reload, so a skill added or changed there is picked up. A skill that is yours wins over one of the same name from a folder.',
@@ -6744,6 +6767,9 @@
     }
 
     window.pnLang = () => lang;
+    // The words of a page that is asked for when it is first opened
+    // (business-words.js): added once, in both languages like the rest.
+    window.pnAddWords = (more) => { Object.assign(STRINGS, more); };
     window.pnT = T;
     // The English of a string whatever the page's language: the shape of a
     // line the server writes in English, which status.js recognises.

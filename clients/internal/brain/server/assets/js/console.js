@@ -1796,6 +1796,17 @@ async function refreshApprovals() {
             summary.textContent = offer.seen.text;
         }
 
+        // Its person's yes is given and the office's is awaited (2.0.0):
+        // nothing more to approve here, only to take it back.
+        const atOffice = window.pnOffice ? window.pnOffice.line(item) : '';
+
+        if (atOffice) {
+            offer.approve = false;
+            offer.forProgram = null;
+            offer.anyProgram = null;
+            reject.textContent = words('office.takeBack');
+        }
+
         if (offer.approve) buttons.push(approve);
 
         if (offer.forProgram) {
@@ -1896,6 +1907,14 @@ async function refreshApprovals() {
 
         card.append(summary);
         if (stoppedNote) card.append(stoppedNote);
+
+        if (atOffice) {
+            const office = document.createElement('p');
+            office.className = 'approval-office';
+            office.textContent = atOffice;
+            card.append(office);
+        }
+
         card.append(actions);
         list.appendChild(card);
     });
@@ -1962,7 +1981,12 @@ async function decide(id, decision, programName) {
             ? window.pnPrograms.permitDecided(done, approving, answer.error)
             : '';
 
-        const note = permit || (approving
+        // Sent to the office for a second yes, not carried out (2.0.0);
+        // or ended there, said in the page's language.
+        const office = window.pnOffice
+            ? (approving ? window.pnOffice.sent(done) : '') || window.pnOffice.result(said) : '';
+
+        const note = permit || office || (approving
             ? (answer.error
                 ? words('cc.failed', { why: answer.error })
                 : (said ? words('cc.doneWith', { said }) : words('cc.done')))

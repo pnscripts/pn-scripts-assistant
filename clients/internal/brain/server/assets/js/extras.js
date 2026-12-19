@@ -117,6 +117,9 @@
             box.setAttribute('aria-label', T(`extras.g.${g.id}.name`));
             box.addEventListener('change', () => change(g.id, box));
 
+            // Off for everybody in the office (2.0.0): not this person's to switch.
+            if (g.by_office) box.disabled = true;
+
             const state = document.createElement('span');
             state.textContent = T(g.on ? 'extras.on' : 'extras.off');
 
@@ -126,7 +129,8 @@
             const from = (g.from || []).map(profileName).filter(Boolean).join(', ');
             let why = '';
 
-            if (g.by_hand === 'on') why = T('extras.byYouOn');
+            if (g.by_office) why = T('office.groupOffSaid');
+            else if (g.by_hand === 'on') why = T('extras.byYouOn');
             else if (g.by_hand === 'off') why = from ? T('extras.byYouOffFrom', { names: from }) : T('extras.byYouOff');
             else if (g.on && from) why = T('extras.byProfile', { names: from });
 

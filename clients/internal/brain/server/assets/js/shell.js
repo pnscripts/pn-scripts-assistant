@@ -44,6 +44,8 @@
             title.textContent = titleOf(name);
         }
 
+        if (name === 'business') business();
+
         // Automatic tasks are a tab of the Day screen on a phone.
         const tabbed = name === 'routines' ? 'day' : name;
 
@@ -66,6 +68,45 @@
         closeMenu(false);
 
         if (wasOpen && title) title.focus();
+    }
+
+    /* ---------- the Business page ---------- */
+
+    /*
+     * Its styles, words and script are asked for when the page is first
+     * opened (2.0.0), in that order: a computer in no office pays nothing
+     * for them at the start. A file that did not arrive is asked for
+     * again at the next opening.
+     */
+    let businessAsked = false;
+
+    function business() {
+        if (businessAsked) {
+            if (window.pnBusiness) window.pnBusiness.shown();
+
+            return;
+        }
+
+        businessAsked = true;
+
+        const again = () => { businessAsked = false; };
+        const css = document.createElement('link');
+
+        css.rel = 'stylesheet';
+        css.href = '/css/business.css';
+        css.onerror = again;
+        document.head.appendChild(css);
+
+        const script = (src, then) => {
+            const s = document.createElement('script');
+
+            s.src = src;
+            s.onload = then || null;
+            s.onerror = again;
+            document.body.appendChild(s);
+        };
+
+        script('/js/business-words.js', () => script('/js/business.js'));
     }
 
     /* ---------- more sections ---------- */

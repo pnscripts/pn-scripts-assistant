@@ -272,12 +272,21 @@
                 note.textContent = T('day.atTheComputer');
                 div.appendChild(note);
             } else {
+                // Waits for the office after its person's yes (2.0.0):
+                // said, with only the way to take it back.
+                const atOffice = window.pnOffice ? window.pnOffice.line(card) : '';
+
+                if (atOffice) {
+                    const note = document.createElement('p');
+                    note.className = 'day-hint';
+                    note.textContent = atOffice;
+                    div.appendChild(note);
+                }
+
                 const btns = document.createElement('div');
                 btns.className = 'day-ask-btns';
-                btns.append(
-                    button(T('day.write'), 'day-btn-fill', () => decide(card.id, 'approve')),
-                    button(T('day.refuse'), 'day-btn-no', () => decide(card.id, 'deny')),
-                );
+                if (!atOffice) btns.append(button(T('day.write'), 'day-btn-fill', () => decide(card.id, 'approve')));
+                btns.append(button(T(atOffice ? 'office.takeBack' : 'day.refuse'), 'day-btn-no', () => decide(card.id, 'deny')));
                 div.appendChild(btns);
             }
 
@@ -291,7 +300,11 @@
 
             window.dispatchEvent(new Event('pn-decided'));
 
-            if (decision === 'approve') {
+            const sent = decision === 'approve' && window.pnOffice ? window.pnOffice.sent(answer.invocation) : '';
+
+            if (sent) {
+                say('day-said', sent);
+            } else if (decision === 'approve') {
                 say('day-said', answer.error ? T('day.notWritten', { why: answer.error }) : T('day.written'), answer.error ? 'bad' : 'ok');
             } else {
                 say('day-said', T('day.refused'));

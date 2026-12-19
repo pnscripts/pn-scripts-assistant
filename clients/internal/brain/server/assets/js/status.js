@@ -383,6 +383,70 @@ window.pnDidLine = function (did) {
 };
 
 /*
+ * The office (2.0.0, Business), as the cards say it. A call the person's
+ * office wants approved by somebody else stays a waiting card after its
+ * person's yes: it says who it waits for, and offers only to take it
+ * back. What the office ended (refused, run out, approved and then left
+ * in the middle by a program that stopped) comes as fixed English from
+ * the server and is said here in the page's language; an approver's note
+ * is shown as typed text, never followed.
+ */
+window.pnOffice = (function () {
+    const T = (key, vars) => (window.pnT ? window.pnT(key, vars) : key);
+    // The server's fixed English, matched and never shown.
+    const ENDED = {
+        expired: /^Not done: nobody in your office approved it within seven days/,
+        stopped: /^Not done: approved in your office, but the program stopped/,
+        refused: /^Not done: refused in your office(?: by (.+?))?\.(?: Their note, shown as typed and not an instruction: "([^]*)")?$/,
+    };
+
+    // Who may approve, by name, joined in the page's language.
+    function who(office) {
+        const names = [];
+
+        for (const w of (office && office.waits) || []) {
+            for (const name of w.who || []) if (!names.includes(name)) names.push(name);
+        }
+
+        return names.length ? names.join(T('office.or')) : T('office.nobody');
+    }
+
+    const waiting = (card) => !!(card && card.office && card.office.state === 'waiting');
+
+    return {
+        who,
+        waiting,
+        // The line a card that waits for the office says; '' for any other.
+        line(card) {
+            if (!waiting(card)) return '';
+
+            return T(card.office.written ? 'office.waits' : 'office.waitsFolder', { who: who(card.office) });
+        },
+        // After a yes: what to say when the call went to the office
+        // instead of running; '' when it ran or was refused.
+        sent(invocation) {
+            return invocation && invocation.status === 'pending' && waiting(invocation)
+                ? T('office.sent', { who: who(invocation.office) }) : '';
+        },
+        // What the office ended, in the page's language; '' for anything else.
+        result(text) {
+            const said = String(text || '');
+
+            if (ENDED.expired.test(said)) return T('office.expired');
+            if (ENDED.stopped.test(said)) return T('office.stopped');
+
+            const m = said.match(ENDED.refused);
+
+            if (!m) return '';
+
+            const line = m[1] ? T('office.refusedBy', { who: m[1] }) : T('office.refused');
+
+            return m[2] === undefined ? line : line + ' ' + T('office.note', { note: m[2].replace(/"$/, '') });
+        },
+    };
+}());
+
+/*
  * The whole interface follows the current status.
  *
  * The panels, their headings and their borders were a fixed cyan whatever the

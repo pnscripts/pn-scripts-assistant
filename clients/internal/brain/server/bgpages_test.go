@@ -32,7 +32,7 @@ import (
 var bilingualViews = []string{
 	"console", "models", "system", "operations", "room",
 	"teaching", "organisation", "tasks", "reach", "privacy",
-	"programs",
+	"programs", "business",
 }
 
 // Text that reads the same in both languages: names, not words.
@@ -283,7 +283,8 @@ func TestTheTenPagesAreSaidInBothLanguages(t *testing.T) {
 // Every key the pages and their scripts name is in i18n.js in both languages.
 func TestEveryKeyThePagesNameIsInBothLanguages(t *testing.T) {
 	page := readAsset(t, "index.html")
-	js := readAsset(t, filepath.Join("js", "i18n.js"))
+	// The Business page's words are its own file, asked for with the page.
+	js := readAsset(t, filepath.Join("js", "i18n.js")) + readAsset(t, filepath.Join("js", "business-words.js"))
 	cyrillic := regexp.MustCompile(`[а-яА-Я]`)
 
 	keys := map[string]string{}
@@ -328,6 +329,7 @@ var bilingualScripts = []string{
 	"programs.js", "transcript.js",
 	"pro.js",
 	"firstrun.js", "pairbox.js", "downloads.js",
+	"business.js",
 }
 
 // Literals in those scripts that are code, not words a person reads.
@@ -342,7 +344,8 @@ var scriptWordsThatAreCode = regexp.MustCompile(`^(use strict|Content-Type|Accep
 func cssClasses(t *testing.T) map[string]bool {
 	t.Helper()
 
-	css := readAsset(t, filepath.Join("css", "console.css"))
+	// The Business page brings its own sheet (asked for with the page).
+	css := readAsset(t, filepath.Join("css", "console.css")) + readAsset(t, filepath.Join("css", "business.css"))
 	out := map[string]bool{}
 
 	for _, m := range regexp.MustCompile(`\.([a-zA-Z][\w-]*)`).FindAllStringSubmatch(css, -1) {
