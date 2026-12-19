@@ -586,11 +586,13 @@ func (e *bench) ready(t *testing.T, name string) json.RawMessage {
 }
 
 // How many tools there are, and how many of them cannot be called here.
-// Written down so that adding to either is a line somebody reads.
+// Written down so that adding to either is a line somebody reads. One
+// less of each since 2.0.0 removed stop_leftover, which changed things and
+// could not be called in a test.
 const (
-	ownTools        = 126
-	toolsThatCannot = 49
-	toolsThatChange = 45
+	ownTools        = 125
+	toolsThatCannot = 48
+	toolsThatChange = 44
 
 	// Of those that change things, how many have a call that works here.
 	toolsThatChangeAndCanRun = 18
