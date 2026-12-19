@@ -23,8 +23,10 @@
  *
  * One place, one name. Two names that a disk may keep as one file are one
  * place in the library (Fold): names that are equal once every letter is
- * made lower case and every combining mark (an accent written as a mark
- * of its own after its letter) is dropped. "Rules.md", "rules.md" and
+ * made lower case and every combining diacritical mark (an accent of
+ * Latin, Greek or Cyrillic written as a mark of its own after its letter,
+ * U+0300 to U+036F) is dropped. The marks of other scripts are letters
+ * there (vowel signs) and stay. "Rules.md", "rules.md" and
  * "Ru\u0301les.md" are one place. The first of them to be published
  * holds the place under its own spelling; a later one under another
  * spelling is refused (NameClash), when it is published and by every seat
@@ -223,11 +225,17 @@ func CleanName(given string) (string, error) {
 
 /*
  * Fold is a name as the library keeps places by: every letter lower case,
- * every combining mark dropped. Two names with one fold are one place.
+ * and the combining diacritical marks (U+0300 to U+036F: the accents of
+ * Latin, Greek and Cyrillic written as marks of their own) dropped. Two
+ * names with one fold are one place.
+ *
+ * Only that block. In Devanagari, Thai, Arabic, Hebrew and many other
+ * scripts a combining mark is a letter (a vowel sign), and dropping it
+ * would make two different words one place.
  */
 func Fold(name string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || unicode.Is(unicode.Mc, r) {
+		if r >= 0x0300 && r <= 0x036F {
 			return -1
 		}
 

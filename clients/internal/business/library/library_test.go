@@ -881,3 +881,39 @@ func TestTheMirrorsFolderIsMadeByTheCallerOrNotAtAll(t *testing.T) {
 		t.Errorf("the mirror holds %q, %v", got, err)
 	}
 }
+
+/*
+ * Folding a name (the second review of 2.0.0): case, and the accents of
+ * Latin, Greek and Cyrillic written as marks of their own (U+0300 to
+ * U+036F). In scripts where a mark IS a letter (a vowel sign), nothing is
+ * dropped: two different words stay two places.
+ */
+func TestFoldingMergesNoDifferentWords(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"\u0915\u093f.md", "\u0915\u0940.md"},                                                 // Devanagari: ki, kee
+		{"\u0e01\u0e34\u0e19.md", "\u0e01\u0e31\u0e19.md"},                                     // Thai: kin, kan
+		{"\u0643\u064e\u062a\u064e\u0628\u064e.md", "\u0643\u064f\u062a\u0650\u0628\u064e.md"}, // Arabic: kataba, kutiba
+		{"\u05d3\u05b8\u05bc\u05d1\u05b8\u05e8.md", "\u05d3\u05b6\u05bc\u05d1\u05b6\u05e8.md"}, // Hebrew: davar, dever
+		{"\u0915.md", "\u0915\u093f.md"},
+	} {
+		if Fold(pair[0]) == Fold(pair[1]) {
+			t.Errorf("%q and %q are one place", pair[0], pair[1])
+		}
+	}
+
+	for _, same := range [][2]string{
+		{"Rules.md", "rules.md"}, {"Rules.md", "RULES.MD"}, {"Rules.md", "Ru\u0301les.md"},
+		{"\u041f\u0440\u0430\u0432\u0438\u043b\u0430.md", "\u043f\u0440\u0430\u0432\u0438\u043b\u0430.md"}, // Cyrillic, case
+		{"\u0391\u0301.md", "\u03b1.md"}, // Greek alpha with a combining acute
+	} {
+		if Fold(same[0]) != Fold(same[1]) {
+			t.Errorf("%q and %q are two places", same[0], same[1])
+		}
+	}
+
+	// As the README says it: "e" + mark and "e" are one place; "é" as one
+	// character is another.
+	if Fold("e\u0301.md") != Fold("e.md") || Fold("\u00e9.md") == Fold("e.md") {
+		t.Error("the accent rule is not the one written down")
+	}
+}
