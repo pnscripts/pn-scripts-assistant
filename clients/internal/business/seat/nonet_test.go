@@ -1,6 +1,7 @@
 package seat
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
@@ -37,6 +38,15 @@ func TestNoBusinessPackageCanReachANetwork(t *testing.T) {
 		for _, imp := range file.Imports {
 			name, _ := strconv.Unquote(imp.Path.Value)
 
+			// One file names three constants of syscall and nothing else
+			// of it (held below): the flag that makes an open refuse a
+			// link, and the two errors that say it did.
+			if name == "syscall" && filepath.ToSlash(path) == "../office/nofollow_unix.go" {
+				onlyTheLinkFlag(t, path)
+
+				continue
+			}
+
 			for _, bad := range never {
 				if name == bad || strings.HasPrefix(name, bad+"/") {
 					t.Errorf("%s imports %q", path, name)
@@ -58,5 +68,41 @@ func TestNoBusinessPackageCanReachANetwork(t *testing.T) {
 
 	if packages < 12 {
 		t.Fatalf("only %d files were looked at: the walk is in the wrong place", packages)
+	}
+}
+
+// onlyTheLinkFlag holds the one file that imports syscall to the three
+// names it is there for: nothing of syscall that opens a socket or
+// starts a program is named in it.
+func onlyTheLinkFlag(t *testing.T, path string) {
+	t.Helper()
+
+	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	allowed := map[string]bool{"O_NOFOLLOW": true, "ELOOP": true, "EMLINK": true}
+	named := 0
+
+	ast.Inspect(file, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+
+		if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "syscall" {
+			named++
+
+			if !allowed[sel.Sel.Name] {
+				t.Errorf("%s uses syscall.%s: only the flag against links and its two errors are meant to be here", path, sel.Sel.Name)
+			}
+		}
+
+		return true
+	})
+
+	if named == 0 {
+		t.Errorf("%s imports syscall and names nothing of it", path)
 	}
 }

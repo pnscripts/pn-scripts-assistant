@@ -215,6 +215,162 @@ func folderOf(folder, rel string) (string, error) {
 }
 
 /*
+ * openRead opens a file for reading without following a link in its last
+ * part (finding 19 of the review of 2.0.0). Every part of a path is looked
+ * at with Lstat first (inside), and a link put in the file's place between
+ * that look and the open would otherwise be followed. On Unix the open
+ * itself refuses it (O_NOFOLLOW); Windows has no such flag here and keeps
+ * to the look.
+ */
+func openRead(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|noFollow, 0)
+}
+
+// notALink says an open that met a link as the refusal a link is.
+func notALink(rel string, err error) error {
+	if isLinkError(err) {
+		return refuse(FileLink, "%s in the office folder is a link", rel)
+	}
+
+	return err
+}
+
+// Piece is how much of a large file is read or written at a time.
+const Piece = 256 << 10
+
+/*
+ * WriteStream writes rel in the office folder from src, a piece at a
+ * time, whole or not at all: to a temporary file beside it, renamed over
+ * it only when src ended and check (when not nil) agrees with what was
+ * written. tick, when not nil, is told after every piece how many bytes
+ * it was, so whoever waits knows the file still comes.
+ */
+func WriteStream(folder, rel string, src io.Reader, tick func(n int64), check func(written int64) error) error {
+	account.Guard(folder)
+
+	if info, err := os.Stat(folder); err != nil {
+		return err
+	} else if !info.IsDir() {
+		return fmt.Errorf("office: %s is not a folder", folder)
+	}
+
+	path, err := folderOf(folder, rel)
+	if err != nil {
+		return err
+	}
+
+	dir := filepath.Dir(path)
+
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+
+	name := tmp.Name()
+
+	fail := func(err error) error {
+		tmp.Close()
+		os.Remove(name)
+
+		return err
+	}
+
+	var (
+		written int64
+		buf     = make([]byte, Piece)
+	)
+
+	for {
+		n, rerr := io.ReadFull(src, buf)
+
+		if n > 0 {
+			if _, err := tmp.Write(buf[:n]); err != nil {
+				return fail(err)
+			}
+
+			written += int64(n)
+
+			if tick != nil {
+				tick(int64(n))
+			}
+		}
+
+		if rerr == io.EOF || rerr == io.ErrUnexpectedEOF {
+			break
+		}
+
+		if rerr != nil {
+			return fail(rerr)
+		}
+	}
+
+	if check != nil {
+		if err := check(written); err != nil {
+			return fail(err)
+		}
+	}
+
+	if err := tmp.Chmod(0o644); err != nil && runtime.GOOS != "windows" {
+		return fail(err)
+	}
+
+	if err := tmp.Sync(); err != nil {
+		return fail(fmt.Errorf("flushing %s: %w", rel, err))
+	}
+
+	if err := tmp.Close(); err != nil {
+		os.Remove(name)
+
+		return err
+	}
+
+	if err := os.Rename(name, path); err != nil {
+		os.Remove(name)
+
+		return err
+	}
+
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
+
+	return nil
+}
+
+/*
+ * OpenFile opens rel in the office folder for reading, when it is a plain
+ * file of at most max bytes: for a file too large to hold whole. The
+ * caller closes it, and reads no more than max of it.
+ */
+func OpenFile(folder, rel string, max int64) (*os.File, int64, error) {
+	path, err := inside(folder, rel)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if !info.Mode().IsRegular() {
+		return nil, 0, refuse(FileLink, "%s in the office folder is not a file", rel)
+	}
+
+	if info.Size() > max {
+		return nil, 0, refuse(FileTooBig, "%s is %d bytes, more than the %d it may be", rel, info.Size(), max)
+	}
+
+	f, err := openRead(path)
+	if err != nil {
+		return nil, 0, notALink(rel, err)
+	}
+
+	return f, info.Size(), nil
+}
+
+/*
  * WriteFile writes rel in the office folder, whole or not at all. The
  * folders it lies in are made when they are not there; the office folder
  * itself is not (a folder that is away is away, not to be made anew
@@ -301,9 +457,9 @@ func AppendFile(folder, rel string, data []byte) error {
 		return err
 	}
 
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND|noFollow, 0o644)
 	if err != nil {
-		return err
+		return notALink(rel, err)
 	}
 
 	if _, err := f.Write(data); err != nil {
@@ -346,9 +502,9 @@ func ReadFile(folder, rel string, max int64) ([]byte, error) {
 		return nil, refuse(FileTooBig, "%s is %d bytes, more than the %d it may be", rel, info.Size(), max)
 	}
 
-	f, err := os.Open(path)
+	f, err := openRead(path)
 	if err != nil {
-		return nil, err
+		return nil, notALink(rel, err)
 	}
 	defer f.Close()
 
@@ -594,9 +750,9 @@ func ReadTail(folder, rel string, max int64) (tail []byte, size int64, err error
 		return nil, 0, refuse(FileLink, "%s in the office folder is not a file", rel)
 	}
 
-	f, err := os.Open(path)
+	f, err := openRead(path)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, notALink(rel, err)
 	}
 	defer f.Close()
 
@@ -636,7 +792,18 @@ func TruncateFile(folder, rel string, size int64) error {
 		return refuse(FileLink, "%s in the office folder cannot be cut to %d bytes", rel, size)
 	}
 
-	return os.Truncate(path, size)
+	f, err := os.OpenFile(path, os.O_WRONLY|noFollow, 0)
+	if err != nil {
+		return notALink(rel, err)
+	}
+
+	if err := f.Truncate(size); err != nil {
+		f.Close()
+
+		return err
+	}
+
+	return f.Close()
 }
 
 // Reachable is nil when the office folder is there now: a share that is
