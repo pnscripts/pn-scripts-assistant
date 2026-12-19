@@ -17,10 +17,18 @@
  *
  * Verify says "intact" or "broken at line N" with a fixed reason.
  *
- * What it cannot say, and does not claim: a seat that cuts whole lines off
- * the END of its own log, or never writes one, leaves a shorter log that
- * is intact as far as it goes. The log proves what is in it; it is not a
- * proof that nothing else happened.
+ * Lines cut off the END of a log (or the whole file taken away) leave no
+ * such trace in the file itself. Two memories outside the folder close
+ * that: each seat remembers the last line it wrote and chains its next
+ * line to THAT (AppendAfter), so a cut shows as a gap from then on; and
+ * whoever reads a log remembers the last line they saw (Against) and is
+ * told when it is shorter than it was.
+ *
+ * What it cannot say, and does not claim: a seat that never writes a line
+ * about something leaves a log that is intact. And a cut that nobody had
+ * read past, at a seat that never writes again, is not seen by anybody.
+ * The log proves what is in it; it is not a proof that nothing else
+ * happened.
  *
  * A crash while a line is being written leaves a torn line at the end of
  * the file: bytes with no line break after them. That must not end the
@@ -107,11 +115,12 @@ const (
 	WrongSeat    = "audit.seat"      // a line of another seat in this seat's log
 	TooBig       = "audit.too_big"   // the log is larger than this program reads
 	BadEvent     = "audit.event"     // not something that can be written down
+	Cut          = "audit.cut"       // shorter than whoever reads it saw it before: lines were cut off its end
 )
 
 // ReasonKeys are every reason this package gives, in a fixed order.
 func ReasonKeys() []string {
-	return []string{Changed, Missing, BadSignature, WrongSeat, TooBig, BadEvent}
+	return []string{Changed, Missing, BadSignature, WrongSeat, TooBig, BadEvent, Cut}
 }
 
 func (l Line) signedBytes() ([]byte, error) {
@@ -158,6 +167,23 @@ func tornFile(seat string) (string, error) {
 	return office.AuditDir + "/" + seat + ".torn", nil
 }
 
+// Mark is where a log ended for whoever remembers it: the number of its
+// last line and that line's hash.
+type Mark struct {
+	N    int64  `json:"n"`
+	Hash string `json:"hash"`
+}
+
+// MarkOf is the mark of a log whose last line is l.
+func MarkOf(l Line) Mark {
+	raw, err := json.Marshal(l)
+	if err != nil {
+		return Mark{}
+	}
+
+	return Mark{N: l.N, Hash: hashOf(raw)}
+}
+
 /*
  * Append writes the next line of seat's log: numbered one after the last
  * whole line, carrying that line's hash, signed with key, in one write.
@@ -168,22 +194,49 @@ func tornFile(seat string) (string, error) {
  * back.
  */
 func Append(folder, seat string, key ed25519.PrivateKey, e Event, now time.Time) (Line, error) {
+	l, _, err := AppendAfter(folder, seat, key, e, now, Mark{})
+
+	return l, err
+}
+
+/*
+ * AppendAfter is Append by a seat that remembers the last line it wrote
+ * (known; the zero Mark remembers nothing and is Append).
+ *
+ * The folder can be written by anybody, and a log whose end was cut off,
+ * or that was taken away whole, looks like a shorter log that is intact.
+ * So the seat does not take the end of its log from the folder alone.
+ * When the log in the folder does not end where the seat remembers:
+ *
+ *   - and what follows the remembered line there is the seat's own (every
+ *     line signed by its key and chained, which nobody else can make: a
+ *     program stopped between writing a line and remembering it, or the
+ *     same seat on a second computer), the log goes on from the folder's
+ *     end;
+ *   - otherwise the next line is numbered after, and carries the hash of,
+ *     the line the seat REMEMBERS. Verify then finds a gap where the cut
+ *     is ("missing"), on every computer that reads the log, for good.
+ *
+ * It gives back the mark to remember next.
+ */
+func AppendAfter(folder, seat string, key ed25519.PrivateKey, e Event, now time.Time, known Mark) (Line, Mark, error) {
 	var none Line
 
-	known := false
+	valid := false
+
 	for _, k := range Kinds() {
-		known = known || k == e.Kind
+		valid = valid || k == e.Kind
 	}
 
 	what, outcome := oneLine(e.What, MaxWord), oneLine(e.Outcome, MaxWord)
 
-	if !known || what == "" || len(key) != ed25519.PrivateKeySize {
-		return none, fmt.Errorf("audit: not an event to write down (%s)", BadEvent)
+	if !valid || what == "" || len(key) != ed25519.PrivateKeySize {
+		return none, known, fmt.Errorf("audit: not an event to write down (%s)", BadEvent)
 	}
 
 	rel, err := office.AuditFile(seat)
 	if err != nil {
-		return none, err
+		return none, known, err
 	}
 
 	appending.Lock()
@@ -191,7 +244,11 @@ func Append(folder, seat string, key ed25519.PrivateKey, e Event, now time.Time)
 
 	n, prev, err := end(folder, seat, rel)
 	if err != nil {
-		return none, err
+		return none, known, err
+	}
+
+	if known.N > 0 && (n != known.N || prev != known.Hash) && !ownSince(folder, rel, seat, key, known) {
+		n, prev = known.N, known.Hash
 	}
 
 	l := Line{
@@ -201,25 +258,73 @@ func Append(folder, seat string, key ed25519.PrivateKey, e Event, now time.Time)
 
 	raw, err := l.signedBytes()
 	if err != nil {
-		return none, err
+		return none, known, err
 	}
 
 	if l.Sig, err = office.Sign(key, office.PurposeAudit, raw); err != nil {
-		return none, err
+		return none, known, err
 	}
 
 	written, err := json.Marshal(l)
 	if err != nil {
-		return none, err
+		return none, known, err
 	}
 
 	// The line and its line break in ONE write: a crash leaves all of it,
 	// or a piece with no line break, which is how a torn line is known.
 	if err := office.AppendFile(folder, rel, append(written, '\n')); err != nil {
-		return none, err
+		return none, known, err
 	}
 
-	return l, nil
+	return l, Mark{N: l.N, Hash: hashOf(written)}, nil
+}
+
+/*
+ * ownSince is whether the log in the folder is whole, holds the line the
+ * seat remembers where it wrote it, and goes on after it: lines only this
+ * seat's key can have signed.
+ */
+func ownSince(folder, rel, seat string, key ed25519.PrivateKey, known Mark) bool {
+	raw, err := office.ReadFile(folder, rel, MaxFile)
+	if err != nil {
+		return false
+	}
+
+	lines, res := Verify(raw, office.Seat{Seat: seat, Key: office.KeyOf(key)})
+
+	return res.Intact && int64(len(lines)) > known.N && MarkOf(lines[known.N-1]).Hash == known.Hash
+}
+
+/*
+ * Against holds a log that was read and verified (lines, res) against
+ * what its reader saw of it before (seen: the last line then). A log that
+ * verifies and is shorter than it was had lines cut off its end: not
+ * intact, Why Cut, CutAfter the last line that is still there. It gives
+ * back the mark to remember next: further on when the log grew, the same
+ * when it is broken or cut.
+ */
+func Against(lines []Line, res Result, seen Mark) (Result, Mark) {
+	if !res.Intact {
+		return res, seen
+	}
+
+	if seen.N > 0 {
+		if int64(len(lines)) < seen.N {
+			return Result{Lines: len(lines), Why: Cut, CutAfter: len(lines), Torn: res.Torn}, seen
+		}
+
+		// The line that was the last one then is another line now: its
+		// seat wrote its own log over.
+		if MarkOf(lines[seen.N-1]).Hash != seen.Hash {
+			return Result{Lines: int(seen.N) - 1, BrokenAt: int(seen.N), Why: Changed, Torn: res.Torn}, seen
+		}
+	}
+
+	if len(lines) == 0 {
+		return res, seen
+	}
+
+	return res, MarkOf(lines[len(lines)-1])
 }
 
 /*
@@ -312,6 +417,9 @@ type Result struct {
 	// file) that does not fit, and Why the fixed reason.
 	BrokenAt int    `json:"broken_at,omitempty"`
 	Why      string `json:"why,omitempty"`
+
+	// CutAfter is, with Why Cut, the last line that is still there.
+	CutAfter int `json:"cut_after,omitempty"`
 
 	// Torn is whether the file ends in a piece of a line: a crash while
 	// writing. Not a break.

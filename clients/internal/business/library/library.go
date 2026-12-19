@@ -21,6 +21,27 @@
  * A seat that was removed from the office is in no roster, so everything it
  * published stops being believed and leaves every mirror by itself.
  *
+ * One place, one name. Two names that a disk may keep as one file are one
+ * place in the library (Fold): names that are equal once every letter is
+ * made lower case and every combining mark (an accent written as a mark
+ * of its own after its letter) is dropped. "Rules.md", "rules.md" and
+ * "Ru\u0301les.md" are one place. The first of them to be published
+ * holds the place under its own spelling; a later one under another
+ * spelling is refused (NameClash), when it is published and by every seat
+ * that reads it. The standard library has no table to tell that an
+ * accented letter written as ONE character and the same letter written
+ * with a combining mark are the same letter, so those two are still two
+ * places: a known limit, on the disks that keep them as one file (macOS).
+ *
+ * Nothing comes back by deleting a file. An entry is a file anybody who
+ * reaches the folder can delete, and the history is read from the files
+ * that are there. So each seat remembers, with its own sealed state, the
+ * newest entry it believed for every place (Memory), a removal among
+ * them, and takes nothing older for that place: an older publication the
+ * folder offers after the newer entry was deleted is refused (Older), and
+ * what the seat had stays. A newer entry, a removal by an admin among
+ * them, wins as before.
+ *
  * Each seat keeps a mirror of what it believes, inside its own brain.
  * Mirror works out what to copy and what to take away and writes nothing;
  * Plan.Apply does it, and never writes outside the folder it was given. A
@@ -30,12 +51,14 @@
 package library
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -105,13 +128,15 @@ const (
 	TooBig       = "entry.too_big"
 	BadName      = "entry.name"
 	BadKind      = "entry.kind"
-	NotThere     = "entry.not_there" // a removal of something that is not in the library
-	NotText      = "entry.not_text"  // a skill that is not text
+	NotThere     = "entry.not_there"  // a removal of something that is not in the library
+	NotText      = "entry.not_text"   // a skill that is not text
+	Older        = "entry.older"      // older than what this computer already had in that place: not taken
+	NameClash    = "entry.name_clash" // a name that differs from one in the library only by case or by accents
 )
 
 // ReasonKeys are every reason this package gives, in a fixed order.
 func ReasonKeys() []string {
-	return []string{BadEntry, BadSignature, SeatUnknown, NotPublisher, NotYours, BadFile, TooBig, BadName, BadKind, NotThere, NotText}
+	return []string{BadEntry, BadSignature, SeatUnknown, NotPublisher, NotYours, BadFile, TooBig, BadName, BadKind, NotThere, NotText, Older, NameClash}
 }
 
 // Refusal is why something was not done or not believed.
@@ -194,6 +219,55 @@ func CleanName(given string) (string, error) {
 	}
 
 	return name, nil
+}
+
+/*
+ * Fold is a name as the library keeps places by: every letter lower case,
+ * every combining mark dropped. Two names with one fold are one place.
+ */
+func Fold(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || unicode.Is(unicode.Mc, r) {
+			return -1
+		}
+
+		return unicode.ToLower(r)
+	}, strings.ToLower(name))
+}
+
+// Place is the place in the library a kind and a name are: one item at
+// most is there at a time.
+func Place(kind Kind, name string) string { return string(kind) + "/" + Fold(name) }
+
+/*
+ * Memory is what a seat remembers of the library: for each place, the
+ * newest entry it believed there, a removal or a publication whose file it
+ * had checked. Kept by the seat with its sealed state.
+ */
+type Memory map[string]Entry
+
+// newer is whether a comes after b in the one order every seat reads the
+// library's history in: by time, then by id.
+func newer(a, b Entry) bool {
+	if !a.At.Equal(b.At) {
+		return a.At.After(b.At)
+	}
+
+	return a.ID > b.ID
+}
+
+// Take remembers e for its place when it is newer than what is there.
+// It reports whether anything changed.
+func (m Memory) Take(e Entry) bool {
+	p := Place(e.Kind, e.Name)
+
+	if had, ok := m[p]; ok && !newer(e, had) {
+		return false
+	}
+
+	m[p] = e
+
+	return true
 }
 
 func (e Entry) signedBytes() ([]byte, error) {
@@ -283,6 +357,15 @@ func Verify(e Entry, roster []office.Seat) error {
  * and every seat checks again by itself when it reads the entry.
  */
 func Publish(folder string, kind Kind, name string, data []byte, seat string, key ed25519.PrivateKey, now time.Time) (Entry, error) {
+	return PublishIn(folder, kind, name, data, seat, key, now, nil)
+}
+
+/*
+ * PublishIn is Publish with the file written a piece at a time: tick, when
+ * not nil, is told after every piece how many bytes it was, so a large
+ * document over a slow share is known to be still on its way.
+ */
+func PublishIn(folder string, kind Kind, name string, data []byte, seat string, key ed25519.PrivateKey, now time.Time, tick func(n int64)) (Entry, error) {
 	var none Entry
 
 	if kind != Document && kind != Skill {
@@ -329,7 +412,7 @@ func Publish(folder string, kind Kind, name string, data []byte, seat string, ke
 		return none, err
 	}
 
-	if err := office.WriteFile(folder, fileRel, data); err != nil {
+	if err := office.WriteStream(folder, fileRel, bytes.NewReader(data), tick, nil); err != nil {
 		return none, err
 	}
 
@@ -399,6 +482,32 @@ type Shelf struct {
 
 	// Refused are the entry files that were not believed, sorted by file.
 	Refused []Refused `json:"refused"`
+
+	// Newest is what to remember of this reading: for each place, the
+	// entry that decided it, when that is a removal or a publication whose
+	// file is known to be right (Memory).
+	Newest Memory `json:"-"`
+}
+
+// Reading is how a seat reads the library.
+type Reading struct {
+	// Have, when not nil, says a file is already known to be right (the
+	// mirror has it), so a 50 MB document is not hashed again on every
+	// look.
+	Have func(Entry) bool
+
+	// Unchecked reads the entries only: no file is opened. For a list,
+	// and for a mirror that checks each file while it brings it over.
+	Unchecked bool
+
+	// Bad, when not nil, says the file of an entry is known NOT to be
+	// what the entry says (it failed while being brought over): the entry
+	// is refused as if it had been checked here.
+	Bad func(Entry) bool
+
+	// Known is what the seat remembers (Memory). Nothing older than it is
+	// taken for a place.
+	Known Memory
 }
 
 /*
@@ -420,7 +529,30 @@ type Shelf struct {
  * has it), so a 50 MB document is not hashed again on every look.
  */
 func Read(folder string, roster []office.Seat, have func(Entry) bool) (Shelf, error) {
-	var shelf Shelf
+	return ReadWith(folder, roster, Reading{Have: have})
+}
+
+/*
+ * ReadWith is Read as a seat does it that remembers what it believed
+ * before (r.Known) and may leave the checking of files to the bringing
+ * over (r.Unchecked, r.Bad).
+ *
+ * A place is a kind and a folded name (Place). In it, the first
+ * publication holds the place under its own spelling for as long as it is
+ * there: a publication under another spelling of the same place is
+ * refused (NameClash).
+ *
+ * Then the memory. When what the folder gives for a place is older than
+ * the entry the seat remembers there, or the folder gives nothing for it,
+ * the entry files that said otherwise are gone from the folder: the
+ * remembered entry stands (its item stays, or its removal stays a
+ * removal) and what the folder offers instead is refused (Older). A
+ * remembered entry counts only while it is still believed under the
+ * roster: what a seat that left published leaves with it, as before.
+ */
+func ReadWith(folder string, roster []office.Seat, r Reading) (Shelf, error) {
+	shelf := Shelf{Newest: Memory{}}
+	have := r.Have
 
 	names, err := office.List(folder, office.EntriesDir)
 	if err != nil {
@@ -475,17 +607,12 @@ func Read(folder string, roster []office.Seat, have func(Entry) bool) (Shelf, er
 		return believed[a].ID < believed[b].ID
 	})
 
-	type place struct {
-		kind Kind
-		name string
-	}
+	history := map[string][]Entry{}
 
-	history := map[place][]Entry{}
-
-	var places []place
+	var places []string
 
 	for _, e := range believed {
-		p := place{e.Kind, e.Name}
+		p := Place(e.Kind, e.Name)
 		if _, seen := history[p]; !seen {
 			places = append(places, p)
 		}
@@ -493,73 +620,136 @@ func Read(folder string, roster []office.Seat, have func(Entry) bool) (Shelf, er
 		history[p] = append(history[p], e)
 	}
 
-	sort.Slice(places, func(a, b int) bool {
-		if places[a].kind != places[b].kind {
-			return places[a].kind < places[b].kind
+	// What the seat remembers and still believes, the places the folder
+	// says nothing about any more among them.
+	known := Memory{}
+
+	for p, e := range r.Known {
+		if p != Place(e.Kind, e.Name) || Verify(e, roster) != nil {
+			continue
 		}
 
-		return places[a].name < places[b].name
-	})
+		known[p] = e
+
+		if _, seen := history[p]; !seen {
+			places = append(places, p)
+		}
+	}
+
+	sort.Strings(places)
 
 	badFile := map[string]bool{}
 
 	for _, p := range places {
 		for {
 			var (
-				current  *Entry
-				notYours []Refused
+				current, decider *Entry
+				checked          bool
+				aside            []Refused
 			)
 
 			for i := range history[p] {
 				e := history[p][i]
-
 				if badFile[e.ID] {
 					continue
 				}
 
 				if !e.Removed {
-					current = &history[p][i]
+					// The place is held under another spelling.
+					if current != nil && current.Name != e.Name {
+						aside = append(aside, Refused{File: fileOf[e.ID], Name: e.Name, By: e.By, Why: NameClash})
+
+						continue
+					}
+
+					current, decider = &history[p][i], &history[p][i]
 
 					continue
 				}
 
 				// A removal of nothing removes nothing.
-				if current == nil {
+				if current == nil || current.Name != e.Name {
 					continue
 				}
 
 				if remover, _ := office.SeatIn(roster, e.By); remover.Role == office.Admin || e.By == current.By {
-					current = nil
+					current, decider = nil, &history[p][i]
 				} else {
-					notYours = append(notYours, Refused{File: fileOf[e.ID], Name: e.Name, By: e.By, Why: NotYours})
+					aside = append(aside, Refused{File: fileOf[e.ID], Name: e.Name, By: e.By, Why: NotYours})
 				}
 			}
 
-			if current != nil && !(have != nil && have(*current)) {
-				if _, err := Fetch(folder, *current); err != nil {
-					if Why(err) == "" {
-						return shelf, err // the folder went away: not the entry's fault
-					}
+			had, remembered := known[p]
 
-					// Gone through again without it.
-					badFile[current.ID] = true
-					shelf.Refused = append(shelf.Refused, Refused{File: fileOf[current.ID], Name: current.Name, By: current.By, Why: Why(err)})
-
-					continue
+			// Older than what this seat had there, or nothing at all:
+			// the remembered entry stands.
+			if remembered && (decider == nil || newer(had, *decider)) {
+				offered := Refused{Name: had.Name, By: had.By, Why: Older}
+				if decider != nil {
+					offered = Refused{File: fileOf[decider.ID], Name: decider.Name, By: decider.By, Why: Older}
 				}
+
+				shelf.Refused = append(append(shelf.Refused, offered), aside...)
+				shelf.Newest[p] = had
+
+				if !had.Removed {
+					shelf.Items = append(shelf.Items, had)
+				}
+
+				break
 			}
 
 			if current != nil {
+				switch {
+				case r.Bad != nil && r.Bad(*current):
+					badFile[current.ID] = true
+					shelf.Refused = append(shelf.Refused, Refused{File: fileOf[current.ID], Name: current.Name, By: current.By, Why: BadFile})
+
+					continue
+				case have != nil && have(*current):
+					checked = true
+				case r.Unchecked:
+				default:
+					if _, err := Fetch(folder, *current); err != nil {
+						if Why(err) == "" {
+							return shelf, err // the folder went away: not the entry's fault
+						}
+
+						// Gone through again without it.
+						badFile[current.ID] = true
+						shelf.Refused = append(shelf.Refused, Refused{File: fileOf[current.ID], Name: current.Name, By: current.By, Why: Why(err)})
+
+						continue
+					}
+
+					checked = true
+				}
+
 				shelf.Items = append(shelf.Items, *current)
 			}
 
-			shelf.Refused = append(shelf.Refused, notYours...)
+			// Remembered: a removal, or a publication whose file is right.
+			if decider != nil && (decider.Removed || checked) {
+				shelf.Newest[p] = *decider
+			} else if remembered {
+				shelf.Newest[p] = had
+			}
+
+			shelf.Refused = append(shelf.Refused, aside...)
 
 			break
 		}
 	}
 
-	sort.Slice(shelf.Refused, func(a, b int) bool { return shelf.Refused[a].File < shelf.Refused[b].File })
+	sort.SliceStable(shelf.Items, func(a, b int) bool {
+		if shelf.Items[a].Kind != shelf.Items[b].Kind {
+			return shelf.Items[a].Kind < shelf.Items[b].Kind
+		}
+
+		return shelf.Items[a].Name < shelf.Items[b].Name
+	})
+
+	sort.SliceStable(shelf.Refused, func(a, b int) bool { return shelf.Refused[a].File < shelf.Refused[b].File })
 
 	return shelf, nil
 }
@@ -645,6 +835,10 @@ type Plan struct {
 	Keep    []Entry   `json:"keep"`   // there already, and right
 	Refused []Refused `json:"refused"`
 
+	// Newest is what to remember of the reading this plan was made from
+	// (Shelf.Newest); an entry of Add is remembered when it was brought.
+	Newest Memory `json:"-"`
+
 	folder, into string
 }
 
@@ -701,6 +895,16 @@ func fresh(into string, idx index, e Entry) bool {
  * stays the person's.
  */
 func Mirror(folder string, roster []office.Seat, into string) (Plan, error) {
+	return MirrorWith(folder, roster, into, Reading{})
+}
+
+/*
+ * MirrorWith is Mirror by a seat that remembers (r.Known) and that may
+ * leave the checking of a new file to the bringing over (r.Unchecked: the
+ * file is then read once, by Bring, and not once to check and once to
+ * copy). r.Have is the mirror's own and is not asked.
+ */
+func MirrorWith(folder string, roster []office.Seat, into string, r Reading) (Plan, error) {
 	plan := Plan{folder: folder, into: into}
 
 	if into == "" {
@@ -708,13 +912,14 @@ func Mirror(folder string, roster []office.Seat, into string) (Plan, error) {
 	}
 
 	idx := readIndex(into)
+	r.Have = func(e Entry) bool { return fresh(into, idx, e) }
 
-	shelf, err := Read(folder, roster, func(e Entry) bool { return fresh(into, idx, e) })
+	shelf, err := ReadWith(folder, roster, r)
 	if err != nil {
 		return plan, err
 	}
 
-	plan.Refused = shelf.Refused
+	plan.Refused, plan.Newest = shelf.Refused, shelf.Newest
 	wanted := map[string]bool{}
 
 	for _, e := range shelf.Items {
@@ -774,6 +979,48 @@ func (p Plan) Apply() error {
  * is written.
  */
 func (p Plan) ApplyWith(mkdir func(dir string) error) error {
+	var failed []string
+
+	if err := p.Clear(mkdir); err != nil {
+		var some *notAll
+		if !errors.As(err, &some) {
+			return err
+		}
+
+		failed = append(failed, some.files...)
+	}
+
+	for _, c := range p.Add {
+		rel := DirOf(c.Entry.Kind) + "/" + c.Entry.Name
+		if c.To != rel || !inMirror(rel) {
+			return fmt.Errorf("library: %q is not where %s belongs in the mirror", c.To, c.Entry.Name)
+		}
+
+		if err := p.Bring(c, nil); err != nil {
+			failed = append(failed, rel)
+		}
+	}
+
+	if len(failed) > 0 {
+		return &notAll{files: failed}
+	}
+
+	return nil
+}
+
+// notAll is a mirror that could not be brought up to date in every file.
+type notAll struct{ files []string }
+
+func (e *notAll) Error() string {
+	return fmt.Sprintf("library: %d of the mirror's files could not be brought up to date: %s", len(e.files), strings.Join(e.files, ", "))
+}
+
+/*
+ * Clear is the first half of carrying a plan out: the mirror's folder is
+ * made, and what left the library is removed from it. Quick: nothing is
+ * read from the office folder.
+ */
+func (p Plan) Clear(mkdir func(dir string) error) error {
 	if p.into == "" || mkdir == nil {
 		return errors.New("library: not a plan made by Mirror")
 	}
@@ -782,6 +1029,10 @@ func (p Plan) ApplyWith(mkdir func(dir string) error) error {
 
 	if err := mkdir(p.into); err != nil {
 		return err
+	}
+
+	if len(p.Remove) == 0 {
+		return nil
 	}
 
 	idx := readIndex(p.into)
@@ -802,43 +1053,89 @@ func (p Plan) ApplyWith(mkdir func(dir string) error) error {
 		delete(idx.Files, rel)
 	}
 
-	for _, c := range p.Add {
-		rel := DirOf(c.Entry.Kind) + "/" + c.Entry.Name
-
-		if c.To != rel || !inMirror(rel) {
-			return fmt.Errorf("library: %q is not where %s belongs in the mirror", c.To, c.Entry.Name)
-		}
-
-		data, err := Fetch(p.folder, c.Entry)
-		if err != nil {
-			failed = append(failed, rel)
-
-			continue
-		}
-
-		if err := office.WriteFile(p.into, rel, data); err != nil {
-			failed = append(failed, rel)
-
-			continue
-		}
-
-		idx.Files[rel] = indexed{SHA256: c.Entry.SHA256, Size: c.Entry.Size}
+	if err := writeIndex(p.into, idx); err != nil {
+		return err
 	}
 
+	if len(failed) > 0 {
+		return &notAll{files: failed}
+	}
+
+	return nil
+}
+
+func writeIndex(into string, idx index) error {
 	raw, err := json.Marshal(idx)
 	if err != nil {
 		return err
 	}
 
-	if err := office.WriteFile(p.into, indexFile, raw); err != nil {
+	return office.WriteFile(into, indexFile, raw)
+}
+
+/*
+ * Bring brings one file of a plan into the mirror: read from the office
+ * folder a piece at a time and written beside its place, hashed on the
+ * way, and put in its place only when it is exactly what its entry says.
+ * The file is read ONCE. tick, when not nil, is told after every piece
+ * how many bytes it was.
+ *
+ * A file that is not what was published (BadFile) leaves the mirror as it
+ * was. Clear has made the mirror's folder.
+ */
+func (p Plan) Bring(c Copy, tick func(n int64)) error {
+	if p.into == "" {
+		return errors.New("library: not a plan made by Mirror")
+	}
+
+	rel := DirOf(c.Entry.Kind) + "/" + c.Entry.Name
+	if c.To != rel || !inMirror(rel) {
+		return fmt.Errorf("library: %q is not where %s belongs in the mirror", c.To, c.Entry.Name)
+	}
+
+	account.Guard(p.into)
+
+	from, err := office.LibraryFile(c.Entry.SHA256, c.Entry.Name)
+	if err != nil {
+		return refuse(BadEntry, "not an entry")
+	}
+
+	src, _, err := office.OpenFile(p.folder, from, c.Entry.Size)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			if _, gone := os.Stat(p.folder); gone != nil {
+				return gone
+			}
+
+			return refuse(BadFile, "the file of %s is not in the folder", c.Entry.Name)
+		}
+
+		if office.Why(err) != "" {
+			return refuse(BadFile, "the file of %s is not what was published: %v", c.Entry.Name, err)
+		}
+
+		return err
+	}
+	defer src.Close()
+
+	sum := sha256.New()
+
+	// One byte more than the entry says is enough to know it is larger.
+	err = office.WriteStream(p.into, rel, io.TeeReader(io.LimitReader(src, c.Entry.Size+1), sum), tick, func(written int64) error {
+		if written != c.Entry.Size || hex.EncodeToString(sum.Sum(nil)) != c.Entry.SHA256 {
+			return refuse(BadFile, "the file of %s is not what was published", c.Entry.Name)
+		}
+
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 
-	if len(failed) > 0 {
-		return fmt.Errorf("library: %d of the mirror's files could not be brought up to date: %s", len(failed), strings.Join(failed, ", "))
-	}
+	idx := readIndex(p.into)
+	idx.Files[rel] = indexed{SHA256: c.Entry.SHA256, Size: c.Entry.Size}
 
-	return nil
+	return writeIndex(p.into, idx)
 }
 
 // inMirror reports whether rel is a plain file name in one of the two
