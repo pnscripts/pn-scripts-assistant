@@ -9,7 +9,9 @@
  * person at this seat is not one of those it names, their own yes on the
  * card is not the end: a signed Request goes into the office folder, and
  * the call runs only when a Decision signed by a seat that the CURRENT
- * believed manifest names for that action says yes (Settle).
+ * believed manifest names for that action says yes (Settle). A call that
+ * falls under several such rules names every one of its actions in the
+ * request and needs a yes for each of them.
  *
  * What holds, and is tested:
  *
@@ -18,9 +20,12 @@
  *     signed before.
  *   - A decision is bound to the request as it was written, by its hash:
  *     a request changed after the yes has no yes.
- *   - The first valid decision ends it, by time and then by seat id, so
- *     every seat reaches the same answer from the same files. A later no
- *     does not undo a yes, and a later yes does not undo a no.
+ *   - For each action the first valid decision is its answer, by time
+ *     and then by seat id, so every seat reaches the same answer from the
+ *     same files. A later no does not undo a yes, and a later yes does not
+ *     undo a no. One decision by a seat named for several of the actions
+ *     answers each of them. A no for any action refuses the whole request;
+ *     it is approved only when every action has its yes.
  *   - Nobody decides their own request.
  *   - A request ends by itself after seven days.
  *
@@ -113,50 +118,87 @@ func RuleFor(rules []Rule, action string) (Rule, bool) {
 }
 
 /*
- * Needs is whether a call with these actions, made at seat, must wait for
- * somebody else, and under which rule.
- *
- * The rules are gone through in the manifest's order. The first one that
- * matches an action of the call and does not name this seat is the answer:
- * needsOthers is true and the person's own yes is not the end. When every
- * matching rule names this seat, the first of them is given back with
- * needsOthers false: the person is asked exactly as without an office, on
- * their own card. When no rule matches, the rule given back is empty.
+ * Needs is every rule a call with these actions, made at seat, must wait
+ * for somebody else under: each rule, in the manifest's order, that
+ * matches an action of the call and does not name this seat. Empty when
+ * the person's own yes is the end: no rule matches, or every matching rule
+ * names this seat, and the person is then asked exactly as without an
+ * office, on their own card.
  *
  * A seat the roster does not know is named by no rule, so it always needs
  * others. A rule that names nobody who is in the office still holds: the
  * request then waits until it ends, and the admin sees why.
  *
- * A call with several actions that fall under several rules is asked for
- * under the first of them: one request, one decision.
+ * A call with several actions that fall under several such rules needs a
+ * yes under EVERY one of them: the request names all those actions
+ * (ActionsOf), and Settle approves it only when each has its yes.
  */
-func Needs(rules []Rule, actions []string, seat string, roster []office.Seat) (rule Rule, needsOthers bool) {
+func Needs(rules []Rule, actions []string, seat string, roster []office.Seat) []Rule {
 	does := map[string]bool{}
 	for _, a := range actions {
 		does[a] = true
 	}
 
-	var own *Rule
+	out := []Rule{}
+	seen := map[string]bool{}
 
-	for i, r := range rules {
-		if !does[r.Action] {
+	for _, r := range rules {
+		if !does[r.Action] || seen[r.Action] || MayApprove(r, seat, roster) {
 			continue
 		}
 
-		if !MayApprove(r, seat, roster) {
-			return r, true
-		}
+		seen[r.Action] = true
+		out = append(out, r)
+	}
 
-		if own == nil {
-			own = &rules[i]
+	return out
+}
+
+// ActionsOf are the actions of rules, each once, in the order of
+// office.Actions: what a request for a call held by those rules names.
+func ActionsOf(rules []Rule) []string {
+	has := map[string]bool{}
+	for _, r := range rules {
+		has[r.Action] = true
+	}
+
+	out := []string{}
+
+	for _, a := range office.Actions() {
+		if has[a] {
+			out = append(out, a)
 		}
 	}
 
-	if own != nil {
-		return *own, false
+	return out
+}
+
+// validActions reports whether actions is what a request may name: one
+// action or more, each known, each once, in the order of office.Actions.
+func validActions(actions []string) bool {
+	if len(actions) == 0 {
+		return false
 	}
 
-	return Rule{}, false
+	at := -1
+
+	for _, a := range actions {
+		found := -1
+
+		for i, known := range office.Actions() {
+			if a == known {
+				found = i
+			}
+		}
+
+		if found <= at {
+			return false
+		}
+
+		at = found
+	}
+
+	return true
 }
 
 // Request is a seat asking for an approval. The order of the fields is the
@@ -164,7 +206,7 @@ func Needs(rules []Rule, actions []string, seat string, roster []office.Seat) (r
 type Request struct {
 	ID      string    `json:"id"`
 	Seat    string    `json:"seat"`    // who asks
-	Action  string    `json:"action"`  // the action of the rule it falls under
+	Actions []string  `json:"actions"` // every action of the call a rule holds: each needs its yes
 	Tool    string    `json:"tool"`    // the tool that would run
 	Summary string    `json:"summary"` // what the person's own card says, redacted
 	Asked   time.Time `json:"asked"`
@@ -187,11 +229,11 @@ type Decision struct {
 const (
 	BadRequest  = "approval.request"   // not a request, or not signed by the seat it names
 	BadDecision = "approval.decision"  // not a decision, or not signed by the seat it names
-	NotNamed    = "approval.not_named" // by a seat the rule does not name now
+	NotNamed    = "approval.not_named" // by a seat no rule about the request's actions names now
 	OwnRequest  = "approval.own"       // a decision on one's own request
 	Other       = "approval.other"     // a decision on another request, or on this one as it was not written
 	TooLate     = "approval.late"      // made after the request had ended, or before it was asked
-	NoRule      = "approval.no_rule"   // the office has no rule about that action any more
+	NoRule      = "approval.no_rule"   // the office has no rule about any of the request's actions any more
 )
 
 // ReasonKeys are every reason this package gives, in a fixed order.
@@ -266,20 +308,22 @@ func (d Decision) signedBytes() ([]byte, error) {
 	return json.Marshal(d)
 }
 
-// Ask is a new request by seat, signed with its key. The summary is cut to
-// MaxSummary characters and to one line.
-func Ask(seat, action, tool, summary string, key ed25519.PrivateKey, now time.Time) (Request, error) {
+// Ask is a new request by seat for a call with these actions (every action
+// a rule holds it under: ActionsOf(Needs(...))), signed with its key. The
+// summary is cut to MaxSummary characters and to one line.
+func Ask(seat string, actions []string, tool, summary string, key ed25519.PrivateKey, now time.Time) (Request, error) {
 	id, err := office.NewID("r")
 	if err != nil {
 		return Request{}, err
 	}
 
 	r := Request{
-		ID: id, Seat: seat, Action: action, Tool: shown(tool, MaxTool), Summary: shown(summary, MaxSummary), Asked: office.Stamp(now),
+		ID: id, Seat: seat, Actions: append([]string{}, actions...), Tool: shown(tool, MaxTool),
+		Summary: shown(summary, MaxSummary), Asked: office.Stamp(now),
 	}
 
-	if !office.ValidID(seat) || !office.ValidAction(action) {
-		return Request{}, refuse(BadRequest, "a request names a seat and an action")
+	if !office.ValidID(seat) || !validActions(actions) {
+		return Request{}, refuse(BadRequest, "a request names a seat and its actions, each once and in their order")
 	}
 
 	raw, err := r.signedBytes()
@@ -297,7 +341,7 @@ func Ask(seat, action, tool, summary string, key ed25519.PrivateKey, now time.Ti
 // VerifyRequest is whether r is a request signed by the seat it names, a
 // seat of roster.
 func VerifyRequest(r Request, roster []office.Seat) error {
-	if !office.ValidID(r.ID) || !office.ValidID(r.Seat) || !office.ValidAction(r.Action) || r.Asked.IsZero() ||
+	if !office.ValidID(r.ID) || !office.ValidID(r.Seat) || !validActions(r.Actions) || r.Asked.IsZero() ||
 		!isShown(r.Tool, MaxTool) || !isShown(r.Summary, MaxSummary) {
 		return refuse(BadRequest, "not a request")
 	}
@@ -337,43 +381,63 @@ func Decide(r Request, seat string, yes bool, note string, key ed25519.PrivateKe
 }
 
 /*
- * Counts is whether d decides r under manifest m: nil, or the reason it
- * does not. The manifest is the one the seat believes NOW.
+ * Counts is which of r's actions d decides under manifest m, or the reason
+ * it decides none. The manifest is the one the seat believes NOW.
+ *
+ * A decision is one yes or no on the whole request; it counts for each of
+ * the request's actions whose rule names the deciding seat now. A seat
+ * named for several of them answers each with the one decision.
  */
-func Counts(r Request, d Decision, m office.Manifest) error {
+func Counts(r Request, d Decision, m office.Manifest) ([]string, error) {
 	if !office.ValidID(d.By) || d.At.IsZero() || !isShown(d.Note, MaxNote) {
-		return refuse(BadDecision, "not a decision")
+		return nil, refuse(BadDecision, "not a decision")
 	}
 
 	if d.Request != r.ID || d.Of != r.Digest() {
-		return refuse(Other, "a decision on another request")
+		return nil, refuse(Other, "a decision on another request")
 	}
 
 	if d.By == r.Seat {
-		return refuse(OwnRequest, "seat %s decided its own request", d.By)
+		return nil, refuse(OwnRequest, "seat %s decided its own request", d.By)
 	}
 
-	rule, ok := RuleFor(m.Approvals, r.Action)
-	if !ok {
-		return refuse(NoRule, "the office has no rule about %s", r.Action)
+	var actions []string
+
+	ruled := false
+
+	for _, a := range r.Actions {
+		rule, ok := RuleFor(m.Approvals, a)
+		if !ok {
+			continue
+		}
+
+		ruled = true
+
+		if MayApprove(rule, d.By, m.Roster) {
+			actions = append(actions, a)
+		}
 	}
 
-	if !MayApprove(rule, d.By, m.Roster) {
-		return refuse(NotNamed, "seat %s is not named by the rule now", d.By)
+	if !ruled {
+		return nil, refuse(NoRule, "the office has no rule about %s", strings.Join(r.Actions, ", "))
+	}
+
+	if len(actions) == 0 {
+		return nil, refuse(NotNamed, "seat %s is not named by a rule about this now", d.By)
 	}
 
 	seat, _ := office.SeatIn(m.Roster, d.By)
 
 	raw, err := d.signedBytes()
 	if err != nil || !office.Fits(seat.Key, office.PurposeDecision, raw, d.Sig) {
-		return refuse(BadDecision, "not signed by seat %s", d.By)
+		return nil, refuse(BadDecision, "not signed by seat %s", d.By)
 	}
 
 	if d.At.Before(r.Asked) || !d.At.Before(r.Asked.Add(Expiry)) {
-		return refuse(TooLate, "decided outside the seven days of the request")
+		return nil, refuse(TooLate, "decided outside the seven days of the request")
 	}
 
-	return nil
+	return actions, nil
 }
 
 // State is where a request stands.
@@ -386,15 +450,29 @@ const (
 	Expired  State = "expired"
 )
 
+// Part is the answer to one action of a request.
+type Part struct {
+	Action string    `json:"action"`
+	By     string    `json:"by"`
+	Yes    bool      `json:"yes"`
+	At     time.Time `json:"at"`
+	Note   string    `json:"note,omitempty"`
+}
+
 // Outcome is what Settle found.
 type Outcome struct {
 	State State `json:"state"`
 
-	// By, At and Note are the deciding seat, its time and its note, when
-	// approved or refused by a decision.
+	// By, At and Note are the deciding seat, its time and its note: of
+	// the no that refused it, or of the yes that was the last one needed.
 	By   string    `json:"by,omitempty"`
 	At   time.Time `json:"at,omitempty"`
 	Note string    `json:"note,omitempty"`
+
+	// Parts are the actions answered so far, in the request's order, and
+	// Waits the actions nobody the manifest names has answered yet.
+	Parts []Part   `json:"parts,omitempty"`
+	Waits []string `json:"waits,omitempty"`
 
 	// Why is the fixed reason when the request itself does not count
 	// (BadRequest: it is then Refused with nobody deciding).
@@ -410,13 +488,19 @@ type Outcome struct {
  *
  * Decisions that do not count (Counts) are left out, whatever they say.
  * Those that count are put in order by their time, then by the deciding
- * seat's id, then no before yes; the first one is the outcome and nothing
- * after it changes that. The order is the same on every computer, whatever
- * order the files were found in and however often one was copied.
+ * seat's id, then no before yes. For each action of the request, the
+ * first decision in that order that counts for it is its answer, and
+ * nothing after it changes that. The order is the same on every computer,
+ * whatever order the files were found in and however often one was copied.
  *
- * With no decision that counts, the request waits until seven days after
- * it was asked and is then expired. A decision made in time still stands
- * when it is read later.
+ * A no for any action refuses the whole request, at once: nothing else
+ * can make it run. It is approved when every action has its yes, and not
+ * before: a yes under one rule is not a yes under another. A rule the
+ * office has dropped since leaves its action with nobody who can answer.
+ *
+ * With an action still unanswered, the request waits until seven days
+ * after it was asked and is then expired. A decision made in time still
+ * stands when it is read later.
  *
  * A request that is not signed by a seat of the office is Refused with
  * Why BadRequest: nothing runs on it.
@@ -426,16 +510,21 @@ func Settle(r Request, decisions []Decision, m office.Manifest, now time.Time) O
 		return Outcome{State: Refused, Why: BadRequest}
 	}
 
-	var valid []Decision
+	type counted struct {
+		d    Decision
+		acts []string
+	}
+
+	var valid []counted
 
 	for _, d := range decisions {
-		if Counts(r, d, m) == nil {
-			valid = append(valid, d)
+		if actions, err := Counts(r, d, m); err == nil {
+			valid = append(valid, counted{d: d, acts: actions})
 		}
 	}
 
 	sort.SliceStable(valid, func(a, b int) bool {
-		x, y := valid[a], valid[b]
+		x, y := valid[a].d, valid[b].d
 
 		switch {
 		case !x.At.Equal(y.At):
@@ -447,23 +536,67 @@ func Settle(r Request, decisions []Decision, m office.Manifest, now time.Time) O
 		return !x.Yes && y.Yes
 	})
 
-	if len(valid) > 0 {
-		first := valid[0]
+	var out Outcome
 
-		state := Refused
-		if first.Yes {
-			state = Approved
+	answered := map[string]Part{}
+
+	for _, c := range valid {
+		for _, a := range c.acts {
+			if _, done := answered[a]; !done {
+				answered[a] = Part{Action: a, By: c.d.By, Yes: c.d.Yes, At: c.d.At, Note: c.d.Note}
+			}
+		}
+	}
+
+	for _, a := range r.Actions {
+		if p, done := answered[a]; done {
+			out.Parts = append(out.Parts, p)
+		} else {
+			out.Waits = append(out.Waits, a)
+		}
+	}
+
+	var no, last *Part
+
+	for i := range out.Parts {
+		p := &out.Parts[i]
+
+		if !p.Yes && (no == nil || earlier(*p, *no)) {
+			no = p
 		}
 
-		return Outcome{State: state, By: first.By, At: first.At, Note: first.Note}
+		if last == nil || earlier(*last, *p) {
+			last = p
+		}
 	}
 
-	until := r.Asked.Add(Expiry)
-	if !now.Before(until) {
-		return Outcome{State: Expired}
+	switch {
+	case no != nil:
+		out.State, out.By, out.At, out.Note = Refused, no.By, no.At, no.Note
+	case len(out.Waits) == 0:
+		out.State, out.By, out.At, out.Note = Approved, last.By, last.At, last.Note
+	default:
+		until := r.Asked.Add(Expiry)
+		if !now.Before(until) {
+			out.State = Expired
+
+			return out
+		}
+
+		out.State, out.Until = Waiting, until
 	}
 
-	return Outcome{State: Waiting, Until: until}
+	return out
+}
+
+// earlier is whether a was decided before b, in the order every seat
+// puts decisions in.
+func earlier(a, b Part) bool {
+	if !a.At.Equal(b.At) {
+		return a.At.Before(b.At)
+	}
+
+	return a.By < b.By
 }
 
 // ---- the files ----

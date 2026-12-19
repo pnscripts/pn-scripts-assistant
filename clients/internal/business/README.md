@@ -122,16 +122,23 @@ The key text `PNSB1.<payload>.<signature>`, Ed25519 over the encoded text.
 
 ## approve
 
-- `Needs(rules, actions, seat, roster) (rule, needsOthers)`, `RuleFor`,
+- `Needs(rules, actions, seat, roster) []Rule`: EVERY rule the call waits
+  for somebody else under (empty: the person's own yes is the end);
+  `ActionsOf(rules)` are the actions a request for it names. `RuleFor`,
   `MayApprove(rule, seat, roster)`, `Approvers(rule, roster)`. "approvers"
   are the seats with the role approver and the admins.
-- `Ask(seat, action, tool, summary, seatPriv, now) (Request, error)`,
+- `Ask(seat, actions, tool, summary, seatPriv, now) (Request, error)`,
   `Decide(request, seat, yes, note, seatPriv, now) (Decision, error)`,
-  `VerifyRequest`, `Counts(request, decision, manifest)`.
+  `VerifyRequest`, `Counts(request, decision, manifest) (actions, error)`:
+  the actions of the request a decision answers.
 - `Settle(request, decisions, manifest, now) Outcome`: `Waiting`, `Approved`,
-  `Refused`, `Expired` (seven days), with the deciding seat and its note.
-  Only decisions by seats the given manifest names count; the first valid
-  one (time, seat id, no before yes) ends it.
+  `Refused`, `Expired` (seven days), with the deciding seat and its note,
+  the `Parts` answered and the actions it still `Waits` for. Only decisions
+  by seats the given manifest names for an action's rule count for it; for
+  each action the first valid one (time, seat id, no before yes) is its
+  answer. Approved only when every action has its yes (one decision by a
+  seat named for several rules answers each); a no for any action refuses
+  the whole request.
 - Files: `WriteRequest`, `WriteDecision`, `ReadRequests(folder, roster)`,
   `ReadDecisions(folder, id)`, `Forget(folder, id)`.
 
