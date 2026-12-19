@@ -98,6 +98,10 @@ type Skill struct {
 	Pack   bool   `json:"pack,omitempty"`
 	Folder string `json:"folder,omitempty"`
 
+	// Office is a skill shared by the office this computer is a seat of
+	// (see office.go): read from the mirror of its shared library.
+	Office bool `json:"office,omitempty"`
+
 	// WhenBG and HowBG are its words in Bulgarian, when it has them.
 	WhenBG string `json:"when_bg,omitempty"`
 	HowBG  string `json:"how_bg,omitempty"`
@@ -433,12 +437,12 @@ func (t asTool) Cues() []string {
 	return out
 }
 
-// IsSkill says a skill is one of the many — the built-in pack's, or one read
-// from a skill folder — so the agent gives those their own few places in a
+// IsSkill says a skill is one of the many — the built-in pack's, one read
+// from a skill folder, or one the office shares — so the agent gives those their own few places in a
 // turn rather than let a hundred of them crowd out the tools. The program's
 // own playbooks and its owner's skills are few, and keep being offered on
 // one word of what they are for.
-func (t asTool) IsSkill() bool { return t.skill.Pack || t.skill.Imported != "" }
+func (t asTool) IsSkill() bool { return t.skill.Pack || t.skill.Imported != "" || t.skill.Office }
 
 // ASkill says this is a skill of any kind, the owner's own and the
 // program's playbooks included: what the count of calls keeps under one

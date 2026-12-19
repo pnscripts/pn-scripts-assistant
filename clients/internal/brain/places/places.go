@@ -56,6 +56,26 @@ const KnowledgeFolder = "knowledge"
 func Knowledge(root string) string { return filepath.Join(root, KnowledgeFolder) }
 
 /*
+ * OfficeFolder is the mirror of an office's shared library inside the
+ * brain (2.0.0, Business), and OfficeDocuments the documents in it: the
+ * second folder inside the brain it learns from, for the same reason as
+ * the knowledge folder. The program itself keeps what is in it (only what
+ * the office's signed entries say), and it is a place for as long as it
+ * is there: a person does not take it off the list while their computer
+ * is a seat of the office. Leaving the office removes the folder.
+ */
+const (
+	OfficeFolder    = "office"
+	OfficeDocuments = "documents"
+)
+
+// OfficeName is what the list calls it.
+const OfficeName = "Shared by the office"
+
+// Office is the folder of the office's shared documents in a given brain.
+func Office(root string) string { return filepath.Join(root, OfficeFolder, OfficeDocuments) }
+
+/*
  * PackSkillsFolder, inside the knowledge folder, holds the program's built-in
  * skills (skills.PackFolder), written there so a skill's references and
  * scripts can be opened like any file.
@@ -148,7 +168,7 @@ func List(root string) ([]Place, error) {
 		}
 	}
 
-	return withKnowledge(root, out), nil
+	return withOffice(root, withKnowledge(root, out)), nil
 }
 
 // withKnowledge adds the brain's knowledge folder when it exists and is not
@@ -173,15 +193,43 @@ func withKnowledge(root string, list []Place) []Place {
 	return append(list, Place{Path: folder, Name: KnowledgeName, Kind: Documents, Added: time.Now().UTC()})
 }
 
-// isKnowledge reports whether a path is the brain's knowledge folder or in it.
+// withOffice adds the office's shared documents when the folder exists
+// and is not already on the list.
+func withOffice(root string, list []Place) []Place {
+	if root == "" {
+		return list
+	}
+
+	folder := Office(root)
+
+	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+		return list
+	}
+
+	for _, p := range list {
+		if p.Path == folder {
+			return list
+		}
+	}
+
+	return append(list, Place{Path: folder, Name: OfficeName, Kind: Documents, Added: time.Now().UTC()})
+}
+
+// isKnowledge reports whether a path is one of the folders inside the brain
+// it learns from (the knowledge folder, the office's shared documents) or
+// in one of them.
 func isKnowledge(root, path string) bool {
 	if root == "" {
 		return false
 	}
 
-	folder := Knowledge(root)
+	for _, folder := range []string{Knowledge(root), Office(root)} {
+		if path == folder || within(path, folder) {
+			return true
+		}
+	}
 
-	return path == folder || within(path, folder)
+	return false
 }
 
 func save(root string, list []Place) error {

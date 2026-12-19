@@ -75,8 +75,9 @@ func Builtin() ([]Skill, error) {
 }
 
 /*
- * All is what the assistant knows how to do: the playbooks it ships with and
- * what its owner taught it, his winning where both have the same name.
+ * All is what the assistant knows how to do: what its owner taught it, what
+ * the office shares, the playbooks it ships with and its pack, the first of
+ * those winning where two have the same name.
  */
 func All(root string) ([]Skill, error) {
 	own, err := Load(root)
@@ -99,7 +100,11 @@ func All(root string) ([]Skill, error) {
 		err = perr
 	}
 
-	for _, s := range append(builtin, pack...) {
+	// What the office shares: after the person's own, before the
+	// program's (office.go). A mirror that cannot be read leaves the rest.
+	shared, _ := Office(root)
+
+	for _, s := range append(append(shared, builtin...), pack...) {
 		if !mine[s.Name] {
 			mine[s.Name] = true
 			out = append(out, s)

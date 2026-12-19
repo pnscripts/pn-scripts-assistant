@@ -22,15 +22,17 @@ import (
  * shows it: where each skill came from, whether it is switched on, and its
  * words in Bulgarian when it has them.
  *
- * Four sources, and the first wins where two share a name: what its owner
+ * Five sources, and the first wins where two share a name: what its owner
  * wrote or taught, what was imported from another agent's skill folders,
- * the playbooks built into the program, and the built-in skill pack.
+ * what the office shares (2.0.0, office.go), the playbooks built into the
+ * program, and the built-in skill pack.
  */
 
 // Sources of a skill.
 const (
 	SourceTaught   = "taught"   // written or taught by its owner
 	SourceImported = "imported" // from a folder of agent skills
+	SourceOffice   = "office"   // shared by the office this computer is a seat of
 	SourcePlaybook = "playbook" // a playbook built into the program
 	SourcePack     = "pack"     // the built-in skill pack
 )
@@ -42,6 +44,8 @@ func SourceOf(s Skill) string {
 		return SourcePack
 	case s.Builtin:
 		return SourcePlaybook
+	case s.Office:
+		return SourceOffice
 	case s.Imported != "":
 		return SourceImported
 	}
