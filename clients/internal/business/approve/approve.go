@@ -1,0 +1,615 @@
+/*
+ * Package approve is the approval rules of an office: for an action the
+ * office has a rule about, somebody the rule names must say yes before the
+ * assistant of anybody else does it.
+ *
+ * How it goes. A call's actions (send, post, commit, files, purchase,
+ * delete: the same words the assistant's own rules use) are held against
+ * the rules in the believed manifest (Needs). When a rule matches and the
+ * person at this seat is not one of those it names, their own yes on the
+ * card is not the end: a signed Request goes into the office folder, and
+ * the call runs only when a Decision signed by a seat that the CURRENT
+ * believed manifest names for that action says yes (Settle).
+ *
+ * What holds, and is tested:
+ *
+ *   - A decision counts only from a seat the manifest names NOW. An
+ *     approver removed yesterday decides nothing today, whatever they
+ *     signed before.
+ *   - A decision is bound to the request as it was written, by its hash:
+ *     a request changed after the yes has no yes.
+ *   - The first valid decision ends it, by time and then by seat id, so
+ *     every seat reaches the same answer from the same files. A later no
+ *     does not undo a yes, and a later yes does not undo a no.
+ *   - Nobody decides their own request.
+ *   - A request ends by itself after seven days.
+ *
+ * Everything here is a pure function of what it is given, plus the reading
+ * and writing of the two kinds of file. Deciding is done by a person in
+ * the approver's own window: nothing in this package is offered to the
+ * model as a tool, and the summary of a request is text to show, never
+ * something to follow.
+ */
+package approve
+
+import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"pn-scripts-assistant/internal/business/office"
+)
+
+// Rule is an approval rule, as the manifest holds it.
+type Rule = office.Approval
+
+// Expiry is how long a request waits for a decision.
+const Expiry = 7 * 24 * time.Hour
+
+// Limits of what a request and a decision may say.
+const (
+	MaxSummary = 500
+	MaxNote    = 500
+	MaxTool    = 100
+)
+
+// MayApprove reports whether seat is one of those rule names, in roster.
+// "approvers" are the seats with the role approver and the admins: an
+// admin may always do what an approver may.
+func MayApprove(rule Rule, seat string, roster []office.Seat) bool {
+	s, ok := office.SeatIn(roster, seat)
+	if !ok {
+		return false
+	}
+
+	switch rule.Who.Role {
+	case office.WhoAdmin:
+		return s.Role == office.Admin
+	case office.WhoApprovers:
+		return s.Role == office.Approver || s.Role == office.Admin
+	}
+
+	for _, named := range rule.Who.Seats {
+		if named == seat {
+			return true
+		}
+	}
+
+	return false
+}
+
+// Approvers are the seats of roster that rule names, in roster order.
+func Approvers(rule Rule, roster []office.Seat) []office.Seat {
+	out := []office.Seat{}
+
+	for _, s := range roster {
+		if MayApprove(rule, s.Seat, roster) {
+			out = append(out, s)
+		}
+	}
+
+	return out
+}
+
+// RuleFor is the rule about an action: the first one that names it. (A
+// manifest holds at most one for each action.)
+func RuleFor(rules []Rule, action string) (Rule, bool) {
+	for _, r := range rules {
+		if r.Action == action {
+			return r, true
+		}
+	}
+
+	return Rule{}, false
+}
+
+/*
+ * Needs is whether a call with these actions, made at seat, must wait for
+ * somebody else, and under which rule.
+ *
+ * The rules are gone through in the manifest's order. The first one that
+ * matches an action of the call and does not name this seat is the answer:
+ * needsOthers is true and the person's own yes is not the end. When every
+ * matching rule names this seat, the first of them is given back with
+ * needsOthers false: the person is asked exactly as without an office, on
+ * their own card. When no rule matches, the rule given back is empty.
+ *
+ * A seat the roster does not know is named by no rule, so it always needs
+ * others. A rule that names nobody who is in the office still holds: the
+ * request then waits until it ends, and the admin sees why.
+ *
+ * A call with several actions that fall under several rules is asked for
+ * under the first of them: one request, one decision.
+ */
+func Needs(rules []Rule, actions []string, seat string, roster []office.Seat) (rule Rule, needsOthers bool) {
+	does := map[string]bool{}
+	for _, a := range actions {
+		does[a] = true
+	}
+
+	var own *Rule
+
+	for i, r := range rules {
+		if !does[r.Action] {
+			continue
+		}
+
+		if !MayApprove(r, seat, roster) {
+			return r, true
+		}
+
+		if own == nil {
+			own = &rules[i]
+		}
+	}
+
+	if own != nil {
+		return *own, false
+	}
+
+	return Rule{}, false
+}
+
+// Request is a seat asking for an approval. The order of the fields is the
+// order they are signed in.
+type Request struct {
+	ID      string    `json:"id"`
+	Seat    string    `json:"seat"`    // who asks
+	Action  string    `json:"action"`  // the action of the rule it falls under
+	Tool    string    `json:"tool"`    // the tool that would run
+	Summary string    `json:"summary"` // what the person's own card says, redacted
+	Asked   time.Time `json:"asked"`
+	Sig     string    `json:"sig"`
+}
+
+// Decision is an approver's answer. The order of the fields is the order
+// they are signed in.
+type Decision struct {
+	Request string    `json:"request"` // the request's id
+	Of      string    `json:"of"`      // SHA-256 of the request as it was signed
+	By      string    `json:"by"`      // the seat that decides
+	Yes     bool      `json:"yes"`
+	At      time.Time `json:"at"`
+	Note    string    `json:"note"`
+	Sig     string    `json:"sig"`
+}
+
+// The fixed reasons.
+const (
+	BadRequest  = "approval.request"   // not a request, or not signed by the seat it names
+	BadDecision = "approval.decision"  // not a decision, or not signed by the seat it names
+	NotNamed    = "approval.not_named" // by a seat the rule does not name now
+	OwnRequest  = "approval.own"       // a decision on one's own request
+	Other       = "approval.other"     // a decision on another request, or on this one as it was not written
+	TooLate     = "approval.late"      // made after the request had ended, or before it was asked
+	NoRule      = "approval.no_rule"   // the office has no rule about that action any more
+)
+
+// ReasonKeys are every reason this package gives, in a fixed order.
+func ReasonKeys() []string {
+	return []string{BadRequest, BadDecision, NotNamed, OwnRequest, Other, TooLate, NoRule}
+}
+
+// Refusal is why a request or a decision does not count.
+type Refusal struct {
+	Key  string
+	What string
+}
+
+func (r *Refusal) Error() string { return "approve: " + r.What }
+
+// Why is the fixed reason in an error: this package's or the office
+// folder's; empty for anything else.
+func Why(err error) string {
+	var r *Refusal
+	if errors.As(err, &r) {
+		return r.Key
+	}
+
+	return office.Why(err)
+}
+
+func refuse(key, format string, args ...any) error {
+	return &Refusal{Key: key, What: fmt.Sprintf(format, args...)}
+}
+
+// shown is s as text to show: no control characters, at most max runes.
+func shown(s string, max int) string {
+	s = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == 0x2028 || r == 0x2029 {
+			return ' '
+		}
+
+		return r
+	}, strings.ToValidUTF8(s, "?")))
+
+	if utf8.RuneCountInString(s) > max {
+		s = string([]rune(s)[:max])
+	}
+
+	return s
+}
+
+func isShown(s string, max int) bool { return s == shown(s, max) }
+
+func (r Request) signedBytes() ([]byte, error) {
+	r.Sig = ""
+
+	return json.Marshal(r)
+}
+
+// Digest is what a decision names a request by: the SHA-256 of the request
+// as it was signed.
+func (r Request) Digest() string {
+	raw, err := r.signedBytes()
+	if err != nil {
+		return ""
+	}
+
+	sum := sha256.Sum256(raw)
+
+	return hex.EncodeToString(sum[:])
+}
+
+func (d Decision) signedBytes() ([]byte, error) {
+	d.Sig = ""
+
+	return json.Marshal(d)
+}
+
+// Ask is a new request by seat, signed with its key. The summary is cut to
+// MaxSummary characters and to one line.
+func Ask(seat, action, tool, summary string, key ed25519.PrivateKey, now time.Time) (Request, error) {
+	id, err := office.NewID("r")
+	if err != nil {
+		return Request{}, err
+	}
+
+	r := Request{
+		ID: id, Seat: seat, Action: action, Tool: shown(tool, MaxTool), Summary: shown(summary, MaxSummary), Asked: office.Stamp(now),
+	}
+
+	if !office.ValidID(seat) || !office.ValidAction(action) {
+		return Request{}, refuse(BadRequest, "a request names a seat and an action")
+	}
+
+	raw, err := r.signedBytes()
+	if err != nil {
+		return Request{}, err
+	}
+
+	if r.Sig, err = office.Sign(key, office.PurposeRequest, raw); err != nil {
+		return Request{}, err
+	}
+
+	return r, nil
+}
+
+// VerifyRequest is whether r is a request signed by the seat it names, a
+// seat of roster.
+func VerifyRequest(r Request, roster []office.Seat) error {
+	if !office.ValidID(r.ID) || !office.ValidID(r.Seat) || !office.ValidAction(r.Action) || r.Asked.IsZero() ||
+		!isShown(r.Tool, MaxTool) || !isShown(r.Summary, MaxSummary) {
+		return refuse(BadRequest, "not a request")
+	}
+
+	seat, ok := office.SeatIn(roster, r.Seat)
+	if !ok {
+		return refuse(BadRequest, "seat %s is not in the office", r.Seat)
+	}
+
+	raw, err := r.signedBytes()
+	if err != nil || !office.Fits(seat.Key, office.PurposeRequest, raw, r.Sig) {
+		return refuse(BadRequest, "not signed by seat %s", r.Seat)
+	}
+
+	return nil
+}
+
+// Decide is seat's answer to r, signed with its key. Whether seat may
+// decide is Settle's to say, on every computer that reads the answer.
+func Decide(r Request, seat string, yes bool, note string, key ed25519.PrivateKey, now time.Time) (Decision, error) {
+	if !office.ValidID(seat) || !office.ValidID(r.ID) {
+		return Decision{}, refuse(BadDecision, "a decision names a seat and a request")
+	}
+
+	d := Decision{Request: r.ID, Of: r.Digest(), By: seat, Yes: yes, At: office.Stamp(now), Note: shown(note, MaxNote)}
+
+	raw, err := d.signedBytes()
+	if err != nil {
+		return Decision{}, err
+	}
+
+	if d.Sig, err = office.Sign(key, office.PurposeDecision, raw); err != nil {
+		return Decision{}, err
+	}
+
+	return d, nil
+}
+
+/*
+ * Counts is whether d decides r under manifest m: nil, or the reason it
+ * does not. The manifest is the one the seat believes NOW.
+ */
+func Counts(r Request, d Decision, m office.Manifest) error {
+	if !office.ValidID(d.By) || d.At.IsZero() || !isShown(d.Note, MaxNote) {
+		return refuse(BadDecision, "not a decision")
+	}
+
+	if d.Request != r.ID || d.Of != r.Digest() {
+		return refuse(Other, "a decision on another request")
+	}
+
+	if d.By == r.Seat {
+		return refuse(OwnRequest, "seat %s decided its own request", d.By)
+	}
+
+	rule, ok := RuleFor(m.Approvals, r.Action)
+	if !ok {
+		return refuse(NoRule, "the office has no rule about %s", r.Action)
+	}
+
+	if !MayApprove(rule, d.By, m.Roster) {
+		return refuse(NotNamed, "seat %s is not named by the rule now", d.By)
+	}
+
+	seat, _ := office.SeatIn(m.Roster, d.By)
+
+	raw, err := d.signedBytes()
+	if err != nil || !office.Fits(seat.Key, office.PurposeDecision, raw, d.Sig) {
+		return refuse(BadDecision, "not signed by seat %s", d.By)
+	}
+
+	if d.At.Before(r.Asked) || !d.At.Before(r.Asked.Add(Expiry)) {
+		return refuse(TooLate, "decided outside the seven days of the request")
+	}
+
+	return nil
+}
+
+// State is where a request stands.
+type State string
+
+const (
+	Waiting  State = "waiting"
+	Approved State = "approved"
+	Refused  State = "refused"
+	Expired  State = "expired"
+)
+
+// Outcome is what Settle found.
+type Outcome struct {
+	State State `json:"state"`
+
+	// By, At and Note are the deciding seat, its time and its note, when
+	// approved or refused by a decision.
+	By   string    `json:"by,omitempty"`
+	At   time.Time `json:"at,omitempty"`
+	Note string    `json:"note,omitempty"`
+
+	// Why is the fixed reason when the request itself does not count
+	// (BadRequest: it is then Refused with nobody deciding).
+	Why string `json:"why,omitempty"`
+
+	// Until is when a waiting request ends.
+	Until time.Time `json:"until,omitempty"`
+}
+
+/*
+ * Settle is where request r stands at now, given every decision found for
+ * it and the manifest the seat believes now.
+ *
+ * Decisions that do not count (Counts) are left out, whatever they say.
+ * Those that count are put in order by their time, then by the deciding
+ * seat's id, then no before yes; the first one is the outcome and nothing
+ * after it changes that. The order is the same on every computer, whatever
+ * order the files were found in and however often one was copied.
+ *
+ * With no decision that counts, the request waits until seven days after
+ * it was asked and is then expired. A decision made in time still stands
+ * when it is read later.
+ *
+ * A request that is not signed by a seat of the office is Refused with
+ * Why BadRequest: nothing runs on it.
+ */
+func Settle(r Request, decisions []Decision, m office.Manifest, now time.Time) Outcome {
+	if err := VerifyRequest(r, m.Roster); err != nil {
+		return Outcome{State: Refused, Why: BadRequest}
+	}
+
+	var valid []Decision
+
+	for _, d := range decisions {
+		if Counts(r, d, m) == nil {
+			valid = append(valid, d)
+		}
+	}
+
+	sort.SliceStable(valid, func(a, b int) bool {
+		x, y := valid[a], valid[b]
+
+		switch {
+		case !x.At.Equal(y.At):
+			return x.At.Before(y.At)
+		case x.By != y.By:
+			return x.By < y.By
+		}
+
+		return !x.Yes && y.Yes
+	})
+
+	if len(valid) > 0 {
+		first := valid[0]
+
+		state := Refused
+		if first.Yes {
+			state = Approved
+		}
+
+		return Outcome{State: state, By: first.By, At: first.At, Note: first.Note}
+	}
+
+	until := r.Asked.Add(Expiry)
+	if !now.Before(until) {
+		return Outcome{State: Expired}
+	}
+
+	return Outcome{State: Waiting, Until: until}
+}
+
+// ---- the files ----
+
+// WriteRequest writes a request into the office folder.
+func WriteRequest(folder string, r Request) error {
+	rel, err := office.RequestFile(r.ID)
+	if err != nil {
+		return err
+	}
+
+	raw, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+
+	return office.WriteFile(folder, rel, append(raw, '\n'))
+}
+
+// WriteDecision writes a decision into the office folder: one file for
+// each request and deciding seat.
+func WriteDecision(folder string, d Decision) error {
+	rel, err := office.DecisionFile(d.Request, d.By)
+	if err != nil {
+		return err
+	}
+
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return err
+	}
+
+	return office.WriteFile(folder, rel, append(raw, '\n'))
+}
+
+/*
+ * ReadRequests is every request in the folder that is signed by a seat of
+ * roster and sits in the file named for it, oldest first, and the names of
+ * the files that are not one.
+ */
+func ReadRequests(folder string, roster []office.Seat) (requests []Request, refused []office.RefusedFile, err error) {
+	names, err := office.List(folder, office.RequestsDir)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	for _, name := range names {
+		id, ok := office.IDOfFile(name, ".json")
+
+		var r Request
+
+		if ok {
+			raw, err := office.ReadFile(folder, office.RequestsDir+"/"+name, office.MaxSmall)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+
+			ok = err == nil && office.Strict(raw, &r) == nil && r.ID == id && VerifyRequest(r, roster) == nil
+		}
+
+		if !ok {
+			refused = append(refused, office.RefusedFile{Name: name, Why: BadRequest})
+
+			continue
+		}
+
+		requests = append(requests, r)
+	}
+
+	sort.SliceStable(requests, func(a, b int) bool {
+		if !requests[a].Asked.Equal(requests[b].Asked) {
+			return requests[a].Asked.Before(requests[b].Asked)
+		}
+
+		return requests[a].ID < requests[b].ID
+	})
+
+	return requests, refused, nil
+}
+
+/*
+ * ReadDecisions is every decision in the folder filed under request id,
+ * whose file is named for the request and the seat it says. Whether each
+ * counts is Settle's to say.
+ */
+func ReadDecisions(folder, id string) ([]Decision, error) {
+	if !office.ValidID(id) {
+		return nil, refuse(BadRequest, "%q is not the id of a request", id)
+	}
+
+	names, err := office.List(folder, office.DecisionsDir)
+	if err != nil {
+		return nil, err
+	}
+
+	var out []Decision
+
+	for _, name := range names {
+		rest, ok := strings.CutPrefix(name, id+".")
+		if !ok {
+			continue
+		}
+
+		seat, ok := office.IDOfFile(rest, ".json")
+		if !ok {
+			continue
+		}
+
+		raw, err := office.ReadFile(folder, office.DecisionsDir+"/"+name, office.MaxSmall)
+		if err != nil {
+			continue
+		}
+
+		var d Decision
+		if office.Strict(raw, &d) != nil || d.Request != id || d.By != seat {
+			continue
+		}
+
+		out = append(out, d)
+	}
+
+	return out, nil
+}
+
+// Forget removes a request and its decisions from the folder: settled and
+// acted on, or ended.
+func Forget(folder, id string) error {
+	rel, err := office.RequestFile(id)
+	if err != nil {
+		return err
+	}
+
+	names, err := office.List(folder, office.DecisionsDir)
+	if err != nil {
+		return err
+	}
+
+	for _, name := range names {
+		if rest, ok := strings.CutPrefix(name, id+"."); ok {
+			if _, ok := office.IDOfFile(rest, ".json"); ok {
+				if err := office.RemoveFile(folder, office.DecisionsDir+"/"+name); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	return office.RemoveFile(folder, rel)
+}
