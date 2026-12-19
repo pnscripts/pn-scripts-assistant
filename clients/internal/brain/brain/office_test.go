@@ -24,6 +24,7 @@ import (
 	"pn-scripts-assistant/internal/brain/otherprograms"
 	"pn-scripts-assistant/internal/brain/permits"
 	"pn-scripts-assistant/internal/brain/places"
+	"pn-scripts-assistant/internal/brain/redact"
 	"pn-scripts-assistant/internal/brain/rules"
 	"pn-scripts-assistant/internal/brain/skills"
 	"pn-scripts-assistant/internal/brain/store"
@@ -1537,20 +1538,25 @@ func TestTheOfficesLoopAndLeaving(t *testing.T) {
 
 	go pat.keepOffice(ctx)
 
-	deadline := time.Now().Add(10 * time.Second)
-	for pat.OfficeRounds() == before || !strings.Contains(pat.rulesBlock(RulesInPrompt), "Be brief.") {
+	// The whole round: the rules are read when the manifest is believed,
+	// and the library is brought over a moment later in the same round.
+	brought := func() bool {
+		_, ok := pat.Agent.Registry.Get("briefness")
+
+		return ok
+	}
+
+	deadline := time.Now().Add(30 * time.Second)
+	for pat.OfficeRounds() == before || !strings.Contains(pat.rulesBlock(RulesInPrompt), "Be brief.") || !brought() {
 		if time.Now().After(deadline) {
-			t.Fatal("the loop never looked at the office")
+			t.Fatalf("the loop did not look at the office and bring its library over (%d rounds, the skill here: %v)",
+				pat.OfficeRounds()-before, brought())
 		}
 
 		time.Sleep(20 * time.Millisecond)
 	}
 
 	stop()
-
-	if _, ok := pat.Agent.Registry.Get("briefness"); !ok {
-		t.Error("the loop did not bring the office's skill over")
-	}
 
 	// A setting changed is a line of the log.
 	if err := pat.SetExtra("pictures", true); err != nil {
@@ -1638,6 +1644,39 @@ func TestTheOfficesLoopAndLeaving(t *testing.T) {
 
 	if _, err := os.Lstat(OfficeMirror(again.Root)); !errors.Is(err, fs.ErrNotExist) {
 		t.Error("the copy left behind was not removed")
+	}
+}
+
+// The licence key is on the list of what is taken out of everything the
+// program writes down, from the moment it is typed and after a restart.
+func TestTheLicenceKeyIsNeverWrittenDown(t *testing.T) {
+	w := newOfficeWorld(t)
+	key := w.key(5)
+
+	admin := w.brain()
+
+	if got := redact.Text("the key is " + key); !strings.Contains(got, key) {
+		t.Fatalf("the key was known before it was typed: %q", got)
+	}
+
+	if _, err := admin.StartOffice(w.folder, "Example Office", key, "Vera"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := redact.Text("the key is " + key + " and more"); strings.Contains(got, key) {
+		t.Errorf("the key is written down as it is: %q", got)
+	}
+
+	// The status a page reads has its end only.
+	raw, _ := json.Marshal(admin.OfficeStatus())
+	if strings.Contains(string(raw), key) || admin.OfficeStatus().Licence == nil || !strings.HasSuffix(key, admin.OfficeStatus().Licence.End) ||
+		len(admin.OfficeStatus().Licence.End) > 8 {
+		t.Errorf("the status carries the key: %s", raw)
+	}
+
+	// And the state in the brain is not a file a page or a tool is given.
+	if !admin.inTheBrainItself(filepath.Join(admin.Root, seat.FileName)) {
+		t.Error("the office's state is not the brain's own")
 	}
 }
 
