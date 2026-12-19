@@ -809,6 +809,10 @@ func TestAPhonesNotesAtOnceStayWithinTheHour(t *testing.T) {
 
 	withPro(t, s)
 
+	// The program builds its handler once, at its start, before anybody
+	// asks: so does the test, before many ask at once.
+	s.Handler()
+
 	var wg sync.WaitGroup
 
 	for r := 0; r < 12; r++ {
@@ -889,10 +893,12 @@ func TestAnUnreadableAuthorityIsStartedOverOnlyWhenTheWindowSaysSo(t *testing.T)
 func sendingSlowly(t *testing.T, s *Server, phone func(*http.Request), pieces int, wait time.Duration, stall bool) (*http.Response, map[string]any) {
 	t.Helper()
 
+	program := s.Handler()
+
 	asPhone := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.RemoteAddr = "192.168.1.9:4000"
 		r.Host = "192.168.1.4:8897"
-		s.Handler().ServeHTTP(w, r)
+		program.ServeHTTP(w, r)
 	})
 
 	served := httptest.NewServer(asPhone)
@@ -1012,10 +1018,12 @@ func TestARefusalDoesNotWaitForASilentPhone(t *testing.T) {
 
 	t.Cleanup(func() { mostPhoneSilence, haveRecogniser = was, had })
 
+	program := s.Handler()
+
 	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.RemoteAddr = "192.168.1.9:4000"
 		r.Host = "192.168.1.4:8897"
-		s.Handler().ServeHTTP(w, r)
+		program.ServeHTTP(w, r)
 	}))
 	t.Cleanup(func() {
 		// A connection the server still waits on would hold Close for ever.
