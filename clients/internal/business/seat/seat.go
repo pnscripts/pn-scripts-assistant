@@ -104,6 +104,8 @@ const (
 	NotApprover    = "approval.not_approver" // this seat is not named for that request
 	OwnAsk         = "approval.own_request"  // a seat does not decide its own request
 	FolderNotEmpty = "folder.not_empty"      // an office is started in an empty folder
+	FolderMoved    = "folder.moved"          // the office folder is not where it was when it was chosen: a link leads elsewhere now
+	SeatFormer     = "join.former"           // that seat was removed from the office: its id is not given out again
 	FileDamaged    = "state.damaged"         // the office's file in the brain cannot be read
 	FilePlain      = "state.plain"           // a plain file where a sealed one belongs: not read
 	FileMissing    = "state.missing"         // the office's file is gone from a brain that is a seat of an office
@@ -127,7 +129,7 @@ func ReasonKeys() []string {
 		NoOffice, HasOffice, NotAdmin, NotMember, OfficeHeld, FolderAway, FolderTaken, FolderEmpty, FolderBad,
 		JoinChanged, JoinNone, OwnSeat, AdminKeyHere, MayNotPublish, NoEntry, NoRequest, NotApprover, OwnAsk,
 		FileDamaged, FilePlain, Failed, Protected, NotAFile, PrivateOnly, BadRequest,
-		FolderNotEmpty, FileMissing, ReservedName,
+		FolderNotEmpty, FileMissing, ReservedName, FolderMoved, SeatFormer,
 	}
 }
 
@@ -214,11 +216,17 @@ type state struct {
 	// the office and nowhere else.
 	AdminKey string `json:"admin_key,omitempty"`
 
-	Pinned     office.Key `json:"pinned"` // the office's public key, as seen at joining
-	Folder     string     `json:"folder"`
-	OfficeID   string     `json:"office_id"`
-	OfficeName string     `json:"office_name"`
-	Asked      time.Time  `json:"asked"`
+	Pinned office.Key `json:"pinned"` // the office's public key, as seen at joining
+	Folder string     `json:"folder"`
+
+	// Real is where the folder really was when the office was started or
+	// joined (every link followed): a folder that is a link to somewhere
+	// else later is away, never followed (reach).
+	Real string `json:"real,omitempty"`
+
+	OfficeID   string    `json:"office_id"`
+	OfficeName string    `json:"office_name"`
+	Asked      time.Time `json:"asked"`
 
 	// Member is whether a believed manifest ever named this seat: a seat
 	// that is not named yet waits to be accepted, one that is not named
@@ -311,13 +319,25 @@ type Keeper struct {
 	// the office this brain is a seat of, whose rules keep applying.
 	fall      *fallen
 	markerRaw []byte
-	manifest  *office.Manifest
-	lic       licence.Licence
-	held      string // why the manifest found is not believed
-	heldLic   string
-	away      bool
-	awayWhy   string
-	checked   time.Time
+
+	// doc is the office part of the store's row as last read or written,
+	// and owed what is still to be written into the log of an office this
+	// computer left (owed.go).
+	doc  *marked
+	owed []owed
+
+	// reals is where each office folder this keeper goes to really was
+	// when it was chosen (reach).
+	realMu sync.Mutex
+	reals  map[string]string
+
+	manifest *office.Manifest
+	lic      licence.Licence
+	held     string // why the manifest found is not believed
+	heldLic  string
+	away     bool
+	awayWhy  string
+	checked  time.Time
 
 	// forMe is how many requests of others waited for this seat's person
 	// at the last look into the folder that counted them.
@@ -418,6 +438,8 @@ func (k *Keeper) load() {
 		return
 	}
 
+	k.markerLoad()
+
 	// not is a state that is not whole: when the store says this brain is
 	// a seat of an office, the keeper fails closed (marker.go).
 	not := func(why string) {
@@ -465,8 +487,29 @@ func (k *Keeper) load() {
 		return
 	}
 
+	/*
+	 * A state that reads well is held against the store's marker: one
+	 * that names another seat, key or folder, or holds no manifest of the
+	 * office naming this seat, was written over the file by hand. It is
+	 * a damaged one, and the rules the store remembers keep applying.
+	 */
+	if f := k.recall(); f != nil {
+		ok, removed := f.agrees(&s)
+		if !ok {
+			not(FileDamaged)
+
+			return
+		}
+
+		// The office removed this seat: nothing holds it any more.
+		if removed {
+			k.forget()
+		}
+	}
+
 	k.has.Store(true)
 	k.st, k.saved = &s, s.Seen
+	k.real(s.Folder, s.Real)
 
 	if len(s.Manifest) > 0 {
 		if m, err := office.Decode(s.Manifest); err == nil && office.Signed(m, s.Pinned) {
@@ -702,7 +745,8 @@ type Status struct {
 
 	Folder string `json:"folder,omitempty"`
 
-	// Reach is "reachable" or "away"; AwayWhy is FolderAway or FolderEmpty.
+	// Reach is "reachable" or "away"; AwayWhy is FolderAway, FolderEmpty or
+	// FolderMoved.
 	Reach   string `json:"reach,omitempty"`
 	AwayWhy string `json:"away_why,omitempty"`
 
@@ -993,6 +1037,68 @@ func realOf(path string) string {
 	}
 }
 
+// whereReally is where a folder that is there really is, every link
+// followed; empty when that cannot be told.
+func whereReally(folder string) string {
+	real, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		return ""
+	}
+
+	return real
+}
+
+// real keeps where an office folder really was when it was chosen.
+func (k *Keeper) real(folder, real string) {
+	if folder == "" || real == "" {
+		return
+	}
+
+	k.realMu.Lock()
+	defer k.realMu.Unlock()
+
+	if k.reals == nil {
+		k.reals = map[string]string{}
+	}
+
+	k.reals[folder] = real
+}
+
+/*
+ * reach is nil when the office folder is there now AND is where it was
+ * when it was chosen. The folder's own path may be a link (that one the
+ * person chose); where it led then is kept, and a path that leads
+ * somewhere else later (the folder renamed on the share and a link put
+ * in its place) is FolderMoved: every step asks this before it reads or
+ * writes, so nothing goes through such a link.
+ *
+ * Asked at the start of a step, not at every file: a link put there in
+ * the middle of one step is met by that step.
+ */
+func (k *Keeper) reach(folder string) error {
+	k.realMu.Lock()
+	real := k.reals[folder]
+	k.realMu.Unlock()
+
+	return reachAt(folder, real)
+}
+
+func reachAt(folder, real string) error {
+	if err := office.Reachable(folder); err != nil {
+		return err
+	}
+
+	if real == "" {
+		return nil
+	}
+
+	if now := whereReally(folder); now != real {
+		return refuse(FolderMoved, "the office folder is not where it was when it was chosen")
+	}
+
+	return nil
+}
+
 func inside(path, base string) bool {
 	rel, err := filepath.Rel(base, path)
 
@@ -1022,16 +1128,17 @@ func (k *Keeper) Refresh() (changed bool) {
 	type looked struct {
 		found office.Manifest
 		rerr  error
+		real  string
 	}
 
 	got, err := stepIn(k, k.wait(), func() (looked, error) {
-		if err := office.Reachable(folder); err != nil {
+		if err := k.reach(folder); err != nil {
 			return looked{}, err
 		}
 
 		found, rerr := office.ReadManifest(folder)
 
-		return looked{found, rerr}, nil
+		return looked{found, rerr, whereReally(folder)}, nil
 	}, nil)
 
 	found, rerr := got.found, got.rerr
@@ -1046,7 +1153,16 @@ func (k *Keeper) Refresh() (changed bool) {
 
 	k.checked = now
 
+	// A state from before the real place was kept learns it now.
+	if err == nil && k.st.Real == "" && got.real != "" {
+		k.st.Real = got.real
+		k.real(folder, got.real)
+		_ = k.save()
+	}
+
 	switch {
+	case Why(err) == FolderMoved:
+		k.away, k.awayWhy = true, FolderMoved
 	case err != nil:
 		k.away, k.awayWhy = true, FolderAway
 	case errors.Is(rerr, fs.ErrNotExist):
@@ -1074,6 +1190,12 @@ func (k *Keeper) Refresh() (changed bool) {
 
 			if k.manifest == nil || k.manifest.Sig != found.Sig {
 				_ = k.keep(found)
+			}
+
+			// The office names this seat no more: the store stops saying
+			// it is a seat of it.
+			if _, named := found.SeatByID(k.st.Seat); !named && k.st.Member && k.doc != nil {
+				k.forget()
 			}
 		}
 	}

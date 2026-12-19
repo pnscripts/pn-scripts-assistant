@@ -213,7 +213,9 @@ func (b *Brain) keepOffice(ctx context.Context) {
 	wake := b.officeWake()
 
 	for {
-		if !b.Office.Has() {
+		// With no office and nothing still owed to the log of one that
+		// was left, there is nothing to do and no timer.
+		if !b.Office.Has() && !b.Office.Owes() {
 			select {
 			case <-ctx.Done():
 				return
@@ -270,7 +272,19 @@ func (b *Brain) OfficeRound(ctx context.Context) { b.officeRound(ctx, true) }
  * caller that wants the whole round done does.
  */
 func (b *Brain) officeRound(ctx context.Context, wait bool) {
-	if b.Office == nil || !b.Office.Has() {
+	if b.Office == nil {
+		return
+	}
+
+	if !b.Office.Has() {
+		// In no office, and something is still to be said in the log of
+		// one that was left while its folder was away: nothing else.
+		if b.Office.Owes() {
+			b.office.round.Lock()
+			b.Office.SayOwed()
+			b.office.round.Unlock()
+		}
+
 		return
 	}
 
@@ -748,7 +762,9 @@ func (b *Brain) JoinOffice(folder, myName, fingerprint string) (seat.Status, err
 func (b *Brain) LeaveOffice(closing bool) error {
 	held := b.Office.HeldAll()
 
-	if err := b.Office.Leave(closing); err != nil {
+	// The deeds not yet in the log are said before "left", now or when
+	// the folder answers.
+	if err := b.Office.LeaveWith(closing, b.officeDeeds()); err != nil {
 		return err
 	}
 
@@ -1346,6 +1362,58 @@ func (b *Brain) officeAskLine(tool tools.Tool, args json.RawMessage) string {
 	return redact.Text(strings.Join(parts, " | "))
 }
 
+/*
+ * OfficeAskLead is the fixed sentence a request's line begins with (the
+ * program's own words about the tool, in English, as officeAskLine wrote
+ * them) and the same sentence in Bulgarian, for a page that shows the
+ * request: empty when the line begins with no sentence of the program's.
+ * The line itself is what its seat signed and is not changed.
+ */
+func (b *Brain) OfficeAskLead(tool, summary string) (en, bg string) {
+	lead, _, _ := strings.Cut(summary, " | ")
+
+	var reg *tools.Registry
+	if b.Agent != nil {
+		reg = b.Agent.Registry
+	}
+
+	what, _ := OfficeLogLine(reg, tool)
+
+	// By the tool as this computer knows it, else by the two fixed lines
+	// of a tool that is somebody else's (the asker's skill or integration).
+	for _, name := range []string{what, tool, store.CountedIntegration, store.CountedSkill} {
+		if said := OfficeLogLineBG(name, lead); said != "" {
+			return lead, said
+		}
+	}
+
+	return "", ""
+}
+
+/*
+ * ShownFolder is a folder as a page names it: "~" for the person's home
+ * folder at its beginning, so a line on a page (and a picture of it)
+ * carries no account name.
+ */
+func ShownFolder(folder string) string {
+	home, err := account.Home()
+	if err != nil || home == "" {
+		return folder
+	}
+
+	home = filepath.Clean(home)
+
+	if folder == home {
+		return "~"
+	}
+
+	if rest, in := strings.CutPrefix(folder, home+string(filepath.Separator)); in {
+		return "~" + string(filepath.Separator) + rest
+	}
+
+	return folder
+}
+
 // OfficeFileGoneResult is what a person is told when a call needs the
 // office's approval and this computer's own office file cannot be used.
 const OfficeFileGoneResult = "Not sent for approval: the office's file on this computer cannot be used, so nothing can be sent to your office. " +
@@ -1753,6 +1821,12 @@ func (b *Brain) flushOfficeLog() {
 	if _, err := b.Office.FlushAudit(src); err != nil && seat.Why(err) != seat.FolderAway {
 		b.Log.Info("the office's log was not written this time", "why", seat.Why(err))
 	}
+
+	// And what is still owed to the log of an office that was left, or by
+	// a seat whose file is gone.
+	if b.Office.Owes() {
+		b.Office.SayOwed()
+	}
 }
 
 // officeSetting writes a changed setting into the office's log.
@@ -1778,7 +1852,11 @@ type OfficeLogSaved struct {
 	Path   string `json:"path"`
 	Name   string `json:"name"`
 	Folder string `json:"folder"`
-	Lines  int    `json:"lines"`
+
+	// FolderShown is the folder as a page says it: with "~" for the home
+	// folder, so the line names no account.
+	FolderShown string `json:"folder_shown"`
+	Lines       int    `json:"lines"`
 }
 
 /*
@@ -1841,7 +1919,7 @@ func (b *Brain) SaveOfficeLog(f seat.LogFilter, lang string, now time.Time) (Off
 			return OfficeLogSaved{}, err
 		}
 
-		return OfficeLogSaved{Path: path, Name: name, Folder: folder, Lines: lines}, nil
+		return OfficeLogSaved{Path: path, Name: name, Folder: folder, FolderShown: ShownFolder(folder), Lines: lines}, nil
 	}
 
 	return OfficeLogSaved{}, errors.New("there are already 99 copies of today's log in that folder")

@@ -127,6 +127,10 @@ func (k *Keeper) Library() ([]Item, []library.Refused, error) {
 	}
 
 	shelf, err := stepIn(k, k.wait(), func() (library.Shelf, error) {
+		if err := k.reach(folder); err != nil {
+			return library.Shelf{}, err
+		}
+
 		return library.ReadWith(folder, m.Roster, how)
 	}, nil)
 	if err != nil {
@@ -199,7 +203,7 @@ func (k *Keeper) Publish(kind library.Kind, name string, data []byte) (library.E
 	}
 
 	if _, err := stepIn(k, k.wait(), func() (struct{}, error) {
-		if err := office.Reachable(folder); err != nil {
+		if err := k.reach(folder); err != nil {
 			return struct{}{}, err
 		}
 
@@ -223,29 +227,46 @@ func (k *Keeper) Publish(kind library.Kind, name string, data []byte) (library.E
 
 	got := make(chan library.Entry, 1)
 
+	// landed is what follows a publication that is in the folder:
+	// remembered here, and written in this seat's log.
+	landed := func(entry library.Entry) {
+		k.learned(folder, nil, entry)
+
+		k.mu.Lock()
+
+		if k.st != nil && k.st.Folder == folder {
+			k.note(audit.Library, "published", "done", "Published the "+string(entry.Kind)+" "+entry.Name+" to the shared library", now)
+			_ = k.save()
+		}
+
+		k.mu.Unlock()
+	}
+
 	if err := k.carry(clean, int64(len(data)), func(tick func(n int64)) error {
+		if err := k.reach(folder); err != nil {
+			return err
+		}
+
 		e, err := library.PublishIn(folder, kind, clean, data, me.Seat, key, now, tick)
 		if err == nil {
 			got <- e
 		}
 
 		return err
+	}, func(err error) {
+		// It landed after "away" was said: the entry is in the folder,
+		// signed and listed, so it is taken up like every other late
+		// write, and not left out of the publisher's log.
+		if err == nil {
+			landed(<-got)
+		}
 	}); err != nil {
 		return library.Entry{}, err
 	}
 
 	entry = <-got
 
-	k.learned(folder, nil, entry)
-
-	k.mu.Lock()
-
-	if k.st != nil {
-		k.note(audit.Library, "published", "done", "Published the "+string(entry.Kind)+" "+entry.Name+" to the shared library", now)
-		_ = k.save()
-	}
-
-	k.mu.Unlock()
+	landed(entry)
 
 	return entry, nil
 }
@@ -272,6 +293,10 @@ func (k *Keeper) RemoveEntry(id string) error {
 	type removed struct{ was, removal library.Entry }
 
 	got, err := stepIn(k, k.wait(), func() (removed, error) {
+		if err := k.reach(folder); err != nil {
+			return removed{}, err
+		}
+
 		shelf, err := library.ReadWith(folder, m.Roster, how)
 		if err != nil {
 			return removed{}, err
@@ -375,7 +400,7 @@ func (k *Keeper) Mirror(into string) (Mirrored, error) {
 	}
 
 	got, err := stepIn(k, k.wait(), func() (planned, error) {
-		if err := office.Reachable(folder); err != nil {
+		if err := k.reach(folder); err != nil {
 			return planned{}, err
 		}
 
@@ -409,7 +434,13 @@ func (k *Keeper) Mirror(into string) (Mirrored, error) {
 	for _, c := range plan.Add {
 		c := c
 
-		err := k.carry(c.Entry.Name, c.Entry.Size, func(tick func(n int64)) error { return plan.Bring(c, tick) })
+		err := k.carry(c.Entry.Name, c.Entry.Size, func(tick func(n int64)) error {
+			if err := k.reach(folder); err != nil {
+				return err
+			}
+
+			return plan.Bring(c, tick)
+		}, nil)
 
 		switch {
 		case err == nil:

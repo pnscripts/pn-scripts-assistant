@@ -142,11 +142,12 @@ type Carry struct {
  * piece at a time and calls tick after every piece. The caller waits for
  * as long as pieces keep coming; when none came for longer than a long
  * step may take, the folder is away (and what work does after that is
- * told to nobody). One file at a time: a second one is told "away" after
+ * told to late, when there is one: a file that arrived whole after all is
+ * taken up). One file at a time: a second one is told "away" after
  * the wait of a short step, so a share that hangs holds one goroutine
  * here too.
  */
-func (k *Keeper) carry(name string, of int64, work func(tick func(n int64)) error) error {
+func (k *Keeper) carry(name string, of int64, work func(tick func(n int64)) error, late func(err error)) error {
 	k.laneOnce.Do(func() { k.lane = make(chan struct{}, 1) })
 	k.steps.Add(1)
 
@@ -196,7 +197,15 @@ func (k *Keeper) carry(name string, of int64, work func(tick func(n int64)) erro
 			done <- err
 		}
 
+		given := gaveUp
+
 		mu.Unlock()
+
+		// It came back to nobody: what it wrote is taken up, before the
+		// lane is free for the next file.
+		if given && late != nil {
+			late(err)
+		}
 	}()
 
 	still := k.longWait()

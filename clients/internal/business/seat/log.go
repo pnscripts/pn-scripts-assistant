@@ -242,7 +242,7 @@ func (k *Keeper) FlushAudit(src Deeds) (int, error) {
 	got, err := stepIn(k, k.longWait(), func() (written, error) {
 		w := written{deed: cursor, mark: known}
 
-		if err := office.Reachable(folder); err != nil {
+		if err := k.reach(folder); err != nil {
 			return w, err
 		}
 
@@ -346,7 +346,7 @@ func (k *Keeper) sayEnded() {
 	k.mu.Unlock()
 
 	mark, err := stepIn(k, k.wait(), func() (audit.Mark, error) {
-		if err := office.Reachable(folder); err != nil {
+		if err := k.reach(folder); err != nil {
 			return known, err
 		}
 
@@ -483,7 +483,7 @@ func (k *Keeper) Logs(f LogFilter) ([]SeatLog, error) {
 	got, err := stepIn(k, k.longWait(), func() (read, error) {
 		res := read{logs: []SeatLog{}, marks: map[string]audit.Mark{}}
 
-		if err := office.Reachable(folder); err != nil {
+		if err := k.reach(folder); err != nil {
 			return res, err
 		}
 

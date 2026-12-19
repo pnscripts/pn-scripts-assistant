@@ -263,6 +263,10 @@ func (k *Keeper) Done(invocation int64, said string) {
 
 	if written {
 		_ = k.within(k.wait(), func() error {
+			if k.reach(where) != nil {
+				return nil
+			}
+
 			forget(where, id)
 
 			return nil
@@ -333,7 +337,7 @@ func (k *Keeper) Settle() []Settled {
 	got, err := stepIn(k, k.wait(), func() (settled, error) {
 		res := settled{wrote: map[string]bool{}}
 
-		if err := office.Reachable(folder); err != nil {
+		if err := k.reach(folder); err != nil {
 			return res, err
 		}
 
@@ -481,6 +485,10 @@ func (k *Keeper) WaitingForMe() ([]Asked, error) {
 	}
 
 	out, err := stepIn(k, k.wait(), func() ([]Asked, error) {
+		if err := k.reach(folder); err != nil {
+			return nil, err
+		}
+
 		out, _, err := k.waiting(folder, m, me, now)
 
 		return out, err
@@ -528,6 +536,10 @@ func (k *Keeper) DecideRequest(id string, yes bool, note string) (approve.Decisi
 	}
 
 	got, err := stepIn(k, k.wait(), func() (decided, error) {
+		if err := k.reach(folder); err != nil {
+			return decided{}, err
+		}
+
 		_, byID, err := k.waiting(folder, m, me, now)
 		if err != nil {
 			return decided{}, err
@@ -564,8 +576,14 @@ func (k *Keeper) DecideRequest(id string, yes bool, note string) (approve.Decisi
 		k.forMe--
 	}
 
+	/*
+	 * The approver's own deed, in the approver's own log: a line of the
+	 * kind "decision" with the request's number, whose it is, and yes or
+	 * no. Not a word of the card and not the note: those are the
+	 * request's and the decision's, for the people they are for.
+	 */
 	if k.st != nil {
-		k.note(audit.Approval, said, "done", "Request "+req.ID+" of "+nameOf(m.Roster, req.Seat), now)
+		k.note(audit.Decision, said, "done", "Request "+req.ID+" of "+nameOf(m.Roster, req.Seat), now)
 		_ = k.save()
 	}
 
