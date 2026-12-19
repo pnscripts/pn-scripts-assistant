@@ -121,8 +121,20 @@ On each other computer:
 
 On the administrator's computer the request appears under *Asking to join*
 with the person's name, when they asked and their computer's own
-fingerprint. The administrator chooses a role, presses *Accept* (or
-*Decline*), and can then let that person add to the library.
+fingerprint.
+
+**The administrator compares that fingerprint before accepting.** The person
+who asked reads out the fingerprint their own *Waiting to be accepted* page
+shows (*This computer's fingerprint*), by voice or side by side, and the
+administrator accepts only when it is the one shown beside the request. A
+name proves nothing: anybody who can write to the folder can put a request
+there under any name, and only the fingerprint says whose computer asked.
+When the two differ, press *Decline*.
+
+The administrator then chooses a role, presses *Accept*, and can let that
+person add to the library. A seat that was removed keeps its number for
+good: a request under the number of a removed seat is refused, and the
+person asks again from their own computer.
 
 Why the fingerprint matters: a folder many people can write to could be
 swapped for another. The fingerprint is how a new seat knows whose office it
@@ -197,10 +209,24 @@ A change reaches a seat at its next look at the folder.
 
 **What "cannot be switched off" means.** A person has no switch for the
 office's rules in the program, and removing the office's file from their
-assistant's folder does not shed them: the program goes on with the last
-rules it knew until the person leaves the office or joins again. Leaving is
-the person's own choice, it is written to the log, and the administrator
-sees it. Two things are outside the program's reach. The end of a licence is
+assistant's folder, or writing another file over it, does not shed them: the
+program goes on with the last rules it knew until the person leaves the
+office or joins again. Leaving is the person's own choice and it is written
+to the log, where the administrator sees it: at once when the office folder
+can be reached, and otherwise when it next can (the assistant keeps the
+line, and the lines that waited for the folder, for up to 30 days). It is
+written when the office keeps a log.
+
+How strong that hold is: as strong as the lock on the assistant's own data.
+What the assistant remembers about its office is encrypted with the key of
+its data, and a plain file put in its place is not believed. That key is
+kept on the same computer, in the keyring of the person's user account (or
+in a key file only that account reads). Somebody who works in that account
+with other tools and takes the key can take the office out of the
+assistant's data, and with it the rules, without a line in the log. The
+administrator then sees a seat whose log went silent.
+
+Two more things are outside the program's reach. The end of a licence is
 judged by each computer's own clock, so a computer with a wrong date can
 find the office ended before the others do; it writes that as its last log
 line, and the administrator sees a seat that ended early or went silent by
@@ -322,7 +348,9 @@ and the file is exactly the one that was signed. Anything else is never
 loaded and is listed under *Not believed, and never loaded* with its reason.
 Each seat also remembers the newest library entry it accepted for a name and
 does not go back to an older one, so putting an old copy of the folder back
-does not bring an old document back.
+does not bring an old document back on a seat that had the newer one. A
+seat that joins afterwards remembers nothing yet and gets what the folder
+holds then.
 
 - **Documents** are read like the person's own. They appear among the
   person's documents as the place *Shared by the office*, which stays while
@@ -346,7 +374,9 @@ For each seat, a list of **what its assistant did**. The page calls it *Log*
 
 - a number and a time (the clock of the computer that wrote it);
 - the seat;
-- the kind: tool, decision (the person said yes or no on a card), setting,
+- the kind: tool, decision (an approver said yes or no to somebody's
+  request: the request's number, whose it is, and approved or refused;
+  never the text of the card and never the approver's note), setting,
   library, approval, or office (started, joined, left, a seat accepted or
   removed, rules changed and the like);
 - the tool's name, or a fixed word;
@@ -545,9 +575,12 @@ do not count on it.
   assistant recognises as one of the six actions: its own tools and the
   commands it knows. A command line or a script can send or delete in ways
   it does not recognise.
-- **It does not keep a person in the office.** A person can leave; that is
-  written to the log and the administrator sees it. Nothing here stops a
-  person from using another program.
+- **It does not keep a person in the office.** A person can leave; when the
+  office keeps a log that is written to it, at once or when the folder can
+  next be reached, and the administrator sees it. Somebody who takes the
+  key of the assistant's data from that user account and edits the data
+  with other tools can take the office out of it with no line in the log.
+  Nothing here stops a person from using another program.
 - **It does not keep one clock.** Every time in the log and on a request is
   the clock of the computer that wrote it, and each computer judges the end
   of the licence by its own clock.

@@ -841,8 +841,23 @@ instead, is in [the Business guide](business.md#what-business-does-not-do).
   actions: its own tools and the commands it knows. Not every way a command
   line or a script can send, change or delete.
 - **Office rules are not switched off in the program**, and removing the
-  office's file from the assistant's folder does not shed them. A person can
-  still leave the office; that is written to the log.
+  office's file from the assistant's folder, or writing another over it,
+  does not shed them. A person can still leave the office; when the office
+  keeps a log that is written to it, at once or when the folder can next be
+  reached (kept for up to 30 days).
+- **That hold is as strong as the assistant's own lock.** What the
+  assistant remembers about its office is encrypted with the key of its
+  data, and that key is kept on the same computer, in the keyring of the
+  person's user account. Somebody who takes the key there and edits the
+  data with other tools can take the office out of it, and the rules with
+  it, with no line in the log.
+- **A licence key is taken out of what the program writes by its shape**
+  when it is whole or wrapped over lines. A key broken up by plain spaces
+  is not recognised by shape; the key this computer holds is still taken
+  out by its exact text.
+- **An office folder that became a link to another place** is treated as
+  away and is not followed. The check is made when each piece of work in
+  the folder begins, not for every file within it.
 - **Each computer's own clock.** Times in the log and on requests, and the
   end of the licence, go by the clock of the computer concerned. A seat
   whose office ended early is seen by the administrator from its last log

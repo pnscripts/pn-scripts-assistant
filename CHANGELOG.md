@@ -19,8 +19,10 @@ whenever something visible changed.
   with the administrator's and reading what joining means. The page is
   **Business**, under More sections. A key comes from PN Scripts:
   office@pnscripts.com.
-- **What an office adds.** Rules that reach every assistant and cannot be
-  switched off on a seat: rules in words, groups of tools off for
+- **What an office adds.** Rules that reach every assistant and have no
+  switch in the program on a seat (removing or overwriting the office's
+  file on a computer does not shed them; a person can leave, and that is
+  written to the log): rules in words, groups of tools off for
   everybody, "private only", and whether a log is kept. Approval rules: for
   sending, publishing, saving code, changing files, buying and deleting,
   the office says whose yes is needed besides your own; the card says who
@@ -40,8 +42,16 @@ whenever something visible changed.
   own page; a request changed in the folder after that is refused, and a
   computer is a seat only under its own key. A computer whose office file
   is deleted or damaged keeps the office's rules and can send nothing for
-  approval until it leaves, which the administrator reads in the log, or
-  leaves and joins again. A request for approval says where it goes and
+  approval until it leaves, which the administrator reads in the log (when
+  the folder is away at that moment, as soon as it can be reached again), or
+  leaves and joins again. This hold is as strong as the lock on the
+  assistant's own data: its key is kept in the keyring of the same user
+  account, and somebody who takes it there and edits the data with other
+  tools can remove it. The administrator compares the
+  fingerprint of whoever asks to join before accepting, and the page says
+  so; the number of a removed seat is not accepted again. An office folder
+  that became a link to another place is treated as away and never
+  followed. An approver's yes or no is a log line of its own kind. A request for approval says where it goes and
   what is attached first, says when it was cut and by how much, and what
   is carried out after the yes is exactly the call that was approved; a
   rule added while a card waits is waited for too. A seat keeps the newest
@@ -49,7 +59,8 @@ whenever something visible changed.
   shared skill cannot take the name of a built-in procedure or a tool. An
   office is started only in an empty folder that is not a protected place.
   A licence key is taken out of everything the program writes down by its
-  shape, on computers that never held it too. A test key is believed for
+  shape (whole, or wrapped over lines), on computers that never held it
+  too. A test key is believed for
   at most 62 days. The end of a licence is judged by each computer's own
   clock, and a seat that sees the end writes it as its last line.
 - **The other pages say what the office decides.** A group the office

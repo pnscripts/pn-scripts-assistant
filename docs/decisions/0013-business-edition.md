@@ -136,10 +136,14 @@ key from PN Scripts.
    is given after the person's own rules; groups of tools nobody in the
    office may switch on; private only (no model outside the computer, and
    the web is not read); and whether the audit log is kept. A person has no
-   switch for them in the program, and removing the seat's local file does
-   not shed them: the seat goes on under the last rules it knew until its
-   person leaves the office or joins again, and leaving is written to the
-   log.
+   switch for them in the program, and removing the seat's local file, or
+   writing a well-formed one over it, does not shed them: the seat goes on
+   under the last rules it knew until its person leaves the office or joins
+   again, and leaving is written to the log (when the folder is away, at a
+   later round, kept for up to 30 days). What holds this is a row in the
+   brain's store, so it is as strong as the brain's seal (ADR 0008): the
+   key is in the keyring of the same user account, and somebody who takes
+   it there and edits the brain's files with other tools can remove it.
 9. **Approval rules** name one of the six actions the core already knows
    (send, post, commit, files, purchase, delete) and who may approve it.
    When a call matches a rule and the person asking is not one of those
@@ -246,7 +250,8 @@ an older library entry. They do not show a line that was never written.
   the person set as local and does not check that the address is this
   computer.
 - **A person can leave.** Nothing keeps a seat in an office against its
-  person; leaving is written to the log and the administrator sees it.
+  person; where a log is kept, leaving is written to it (at once or when
+  the folder next answers) and the administrator sees it.
 - **A test licence** works for at most 62 days.
 - **Approvals travel as fast as the folder syncs.** A network share is the
   quickest; with a sync tool it is whatever that tool does, and a laptop

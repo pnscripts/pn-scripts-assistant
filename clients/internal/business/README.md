@@ -113,15 +113,16 @@ The key text `PNSB1.<payload>.<signature>`, Ed25519 over the encoded text.
   believed current items and the refused files with their reasons. For one
   place the newest believed entry wins (time, then id).
 - A PLACE is a kind and a folded name (`Place`, `Fold`): lower case, with
-  the combining marks taken out. Two names that differ only by capital
-  letters or by accents written as combining marks are one place, because
-  a disk may keep them as one file. The first spelling holds the place; a
-  later entry under another spelling is refused (`entry.name_clash`), at
-  publish and on read. The same name again replaces, as before. Not
-  folded: a precomposed letter and its decomposed form are told apart only
-  when the mark is a combining one (there is no Unicode normalisation in
-  the standard library); "é" typed as one character and "e" + mark are one
-  place, "é" and "e" are not.
+  the combining accents of U+0300..U+036F taken out and nothing else. Two
+  names that differ only by capital letters, or by an accent written as one
+  of those marks ("e" + U+0301 and "e"), are one place, because a disk may
+  keep them as one file. The first spelling holds the place; a later entry
+  under another spelling is refused (`entry.name_clash`), at publish and on
+  read. The same name again replaces, as before. Marks that are letters of
+  their script (Devanagari and Thai vowel signs, Arabic and Hebrew points)
+  are kept: names that differ by them are different places. There is no
+  Unicode normalisation (none in the standard library): a precomposed "é"
+  (one character) is a different place from "e" + U+0301 and from "e".
 - What a seat remembers (`Memory`, `ReadWith`, `Reading.Known`): per place
   the newest entry it believed, removals included, sealed with its state.
   The folder cannot take a seat back: an entry file deleted there leaves
@@ -202,12 +203,13 @@ The key text `PNSB1.<payload>.<signature>`, Ed25519 over the encoded text.
 looks at the folder, kept in `<brain>/office.json` through a `Sealer` the
 core hands in.
 
-When the state is sealed, exactly: only when the brain is (its owner set
-a passphrase, so the brain's vault is open). Then the file is encrypted
-with the brain's key, and a plain file found in its place is not read at
-all (`state.plain`). In a brain that is not sealed the state is a plain
-file with mode 0600: the seat's key, and on the computer that started the
-office the office's key, are then as safe as that user account's files.
+When the state is sealed, exactly: when the brain is (`vault.Active()`).
+The running program always opens its brain sealed (ADR 0008: the key
+comes from this machine's keyring, or a key file only the account reads,
+and a brain with none is given one), so there the file is encrypted with
+the brain's key and a plain file found in its place is not read at all
+(`state.plain`). Without a key (the tests, or code that opens a store with
+none) the state is a plain file with mode 0600.
 
 The marker (`Marker`, marker.go): that this brain is a seat of an office
 is written a second time in the brain's own store (its database): the
@@ -223,11 +225,42 @@ The licence in the marker is judged by a clock that never goes back
 before the latest time the seat had seen. A seat that only asked to join
 has no marker.
 
+A WELL-FORMED state does not shed the marker either (`fallen.agrees`, in
+`load`): with the marker there, a state that names another seat, seat key,
+pinned key or folder, or holds no manifest signed by the pinned key, at
+least as new as the marker's, naming this seat under its key, is treated
+as damaged (`state.damaged`) and the keeper fails closed as above. A newer
+believed manifest that no longer names the seat id lets go of the marker
+(the seat was removed). HOW STRONG THIS IS: as strong as the brain's seal.
+The marker is a row of the brain's store, sealed with the brain's key.
+That key is on the same computer, in the keyring of the same user
+account: somebody who takes it there can rewrite the state and the row
+with other tools (and without a key, in an unsealed store, by editing the
+files), and then nothing of the office is left on that computer and no
+line says so.
+
+OWED lines (owed.go, kept in the same row): a seat that leaves while the
+folder is away, with the log on and the office not on hold, keeps its seat
+key, the folder with its real path, the lines that waited (the office's
+events and the deeds after the cursor, `LeaveWith(closing, deeds)`) and
+the line "left". `SayOwed` writes them in order at later rounds when that
+folder answers and then clears them; no rule of the office applies
+meanwhile; they are dropped after `OwedFor` (30 days). Joining another
+office meanwhile keeps both apart (each owed record has its own key and
+folder). A fallen seat whose licence ended by the clock says "ended" the
+same way, once (`EndSaid`). Not owed: join requests and approval requests
+left in a folder that was away at the leave stay there until an admin
+tidies them.
+
 A seat is in the office only under ITS OWN key: when the roster gives its
 seat id to another key (somebody wrote their own request to join over
-its, and was accepted), it is not a member, nothing of the office applies
-to it, nothing it signs is offered as valid, and the page says
-`held.seat_key`. `Accept(seat, shownKey, ...)` names the key the admin's
+its, and was accepted), it is not a member of that list: the manifest is
+not believed (`held.seat_key`), nothing new is taken from the folder and
+nothing it signs is offered as valid. A seat that only waits has no rules
+and gets none. A seat that WAS a member keeps the rules of the last
+manifest it believed (fail closed, as with every hold) until its person
+leaves. `Accept` also refuses a seat id that is among the removed seats
+(`join.former`): a removed seat's number is not given out again. `Accept(seat, shownKey, ...)` names the key the admin's
 page showed: the request is read again at that moment, and one that
 carries another key by then is refused (`join.swapped`).
 
@@ -257,6 +290,17 @@ carries another key by then is refused (`join.swapped`).
   up as this computer's or taken back out of the folder (its key is never
   thrown away with an office.json left behind), a request to join the
   same, a change of the manifest is believed here.
+- The folder's REAL PATH is remembered when the office is started or
+  joined (`state.Real`, symlinks resolved then). Every step begins with
+  `reach`: reachable, and still resolving to that path. A folder that
+  became a link to another place is `folder.moved`: away, with that reason,
+  never followed. The check is at the start of a step, not per file.
+- A publication that lands after its step was given up as away is taken up
+  (`carry`'s `late`): remembered as the newest entry of its place and
+  logged, so the next round does not refuse or repeat it.
+- An approver's yes or no is a line of kind `decision` (what `approved` or
+  `refused`, summary "Request <id> of <name>"): never the card's text and
+  never the note.
 - Large files go in their own lane (`carry`): a piece at a time, given as
   long as they keep moving (the long limit is for a stall, not the whole
   file), and holding up no other step. `Status.Carrying` says what is on
@@ -302,7 +346,10 @@ carries the same seat, and two writers of one seat's log break its chain.
   (`library.reserved`) and is refused at publish;
 - the marker: `store.OfficeMarker` / `SetOfficeMarker` (one sealed row);
 - the licence key is redacted by its shape too (`redact`), wherever text
-  is redacted;
+  is redacted: whole, or wrapped over lines (a newline with optional
+  spaces and quote marks around it). A plain space ends a key, so the
+  words after a cut key are not eaten; a key broken by plain spaces is
+  then caught only by its exact text on the computer that holds it;
 - log: `Brain.flushOfficeLog` from the deeds table, which gives a line
   three things only: the name the tool runs by, how it ended and the
   sentence of `tools.Plain` (`brain.OfficeLogLine`). A skill and a tool of
