@@ -44,6 +44,7 @@ import (
 	"pn-scripts-assistant/internal/brain/voiceprint"
 	"pn-scripts-assistant/internal/brain/vouch"
 	"pn-scripts-assistant/internal/brain/wake"
+	"pn-scripts-assistant/internal/business/seat"
 )
 
 // Server serves the interface and the API.
@@ -591,6 +592,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/business/seat/{what}", s.handleBusinessSeat)
 	s.mux.HandleFunc("POST /api/business/rename", s.handleBusinessRename)
 	s.mux.HandleFunc("POST /api/business/licence", s.handleBusinessLicence)
+	s.mux.HandleFunc("POST /api/business/licence/check", s.handleBusinessLicenceCheck)
 	s.mux.HandleFunc("POST /api/business/rules", s.handleBusinessRules)
 	s.mux.HandleFunc("POST /api/business/approvals", s.handleBusinessApprovals)
 	s.mux.HandleFunc("GET /api/business/library", s.handleBusinessLibrary)
@@ -600,6 +602,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/business/requests/decide", s.handleBusinessDecide)
 	s.mux.HandleFunc("GET /api/business/audit", s.handleBusinessAudit)
 	s.mux.HandleFunc("GET /api/business/audit/export", s.handleBusinessAuditExport)
+	s.mux.HandleFunc("POST /api/business/audit/save", s.handleBusinessAuditSave)
 	s.mux.HandleFunc("POST /api/profiles", s.handleProfilesSet)
 	s.mux.HandleFunc("POST /api/profiles/guide", s.handleGuideDone)
 	s.mux.HandleFunc("GET /api/upkeep/use", s.handleToolUse)
@@ -1026,11 +1029,13 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		// The model actually in use, not the setting. They differ whenever
 		// nobody has chosen one, which is the ordinary case — and showing the
 		// setting meant the interface named a model the brain was not using.
-		"model":        workModel(s.brain),
-		"privacy":      s.brain.Mode.Describe(),
-		"providers":    s.brain.Router.Availabilities(r.Context()),
-		"capabilities": s.brain.Capabilities(),
-		"storage":      s.brain.Storage(),
+		"model":   workModel(s.brain),
+		"privacy": s.brain.Mode.Describe(),
+		// Whether the office is why the mode in force is private (2.0.0).
+		"privacy_by_office": s.brain.OfficeKeepsPrivate(),
+		"providers":         s.brain.Router.Availabilities(r.Context()),
+		"capabilities":      s.brain.Capabilities(),
+		"storage":           s.brain.Storage(),
 		"memory": map[string]any{
 			"facts":           facts,
 			"categories":      categories,
@@ -2779,6 +2784,16 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 
+				// Kept private by the office (2.0.0): said with its
+				// fixed reason, for the page to say in its language.
+				if errors.Is(err, brain.ErrOfficePrivate) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusConflict)
+					_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error(), "why": seat.Why(err)})
+
+					return
+				}
+
 				fail(w, http.StatusBadRequest, err.Error())
 
 				return
@@ -2847,18 +2862,22 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		speech.SetPace(cfg.VoicePace)
 	}
 
+	inForce, byOffice := s.brain.PrivacyInForce()
+
 	ok(w, map[string]any{
-		"voice_pace":    speech.Pace(),
-		"name":          cfg.Name,
-		"owner":         cfg.Owner,
-		"wake_word":     cfg.WakeWord,
-		"privacy":       cfg.Privacy,
-		"always_name":   cfg.AlwaysName,
-		"auto_model":    cfg.AutoModel,
-		"goal_mode":     cfg.GoalMode,
-		"quiet_hours":   cfg.QuietHours,
-		"always_speak":  cfg.AlwaysSpeak,
-		"always_listen": cfg.AlwaysListen,
+		"voice_pace":        speech.Pace(),
+		"name":              cfg.Name,
+		"owner":             cfg.Owner,
+		"wake_word":         cfg.WakeWord,
+		"privacy":           cfg.Privacy,
+		"privacy_in_force":  inForce,
+		"privacy_by_office": byOffice,
+		"always_name":       cfg.AlwaysName,
+		"auto_model":        cfg.AutoModel,
+		"goal_mode":         cfg.GoalMode,
+		"quiet_hours":       cfg.QuietHours,
+		"always_speak":      cfg.AlwaysSpeak,
+		"always_listen":     cfg.AlwaysListen,
 	})
 }
 

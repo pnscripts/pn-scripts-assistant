@@ -122,9 +122,15 @@ func (s *Server) handlePermissions(w http.ResponseWriter, r *http.Request) {
 		out = append(out, c)
 	}
 
+	inForce, byOffice := s.brain.PrivacyInForce()
+
 	ok(w, map[string]any{
 		"freedom": string(s.brain.Freedom()),
 		"privacy": s.brain.Cfg.Privacy,
+
+		// The mode in force, and whether the office is why (2.0.0).
+		"privacy_in_force":  inForce,
+		"privacy_by_office": byOffice,
 
 		// Its own switch, on this page, because it is a permission and not a
 		// privacy setting: it asks public servers questions that contain

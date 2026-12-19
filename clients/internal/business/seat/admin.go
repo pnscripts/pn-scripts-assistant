@@ -633,6 +633,41 @@ func (k *Keeper) SetLicence(keyText string) (Status, error) {
 	return k.Status(), nil
 }
 
+/*
+ * ReadLicence is what a key says, for the page to show before anything is
+ * done with it: the company, the seats, the days and where it stands
+ * today. Nothing is kept and nothing changes. For the computer that holds
+ * the office's key, which is the one that may use a new key.
+ */
+func (k *Keeper) ReadLicence(keyText string) (LicenceView, error) {
+	if k.Secret != nil {
+		k.Secret(licence.Clean(keyText))
+	}
+
+	k.mu.Lock()
+
+	// For whoever may use it: the computer that holds the office's key.
+	if err := k.admin(); err != nil {
+		k.mu.Unlock()
+
+		return LicenceView{}, err
+	}
+
+	now := k.clock()
+
+	k.mu.Unlock()
+
+	l, err := licence.Read(keyText)
+	if err != nil {
+		return LicenceView{}, &office.Refusal{Key: office.BadLicence, What: err.Error(), Licence: licence.Why(err)}
+	}
+
+	return LicenceView{
+		ID: l.ID, Company: l.Company, Seats: l.Seats, From: l.From, Until: l.Until, Test: l.Test,
+		End: licence.End(keyText), Status: licence.Decide(l, now),
+	}, nil
+}
+
 // SetRules replaces the office's rules.
 func (k *Keeper) SetRules(r office.Rules) (Status, error) {
 	if _, _, err := k.change(func(m office.Manifest, now time.Time) (office.Manifest, error) {

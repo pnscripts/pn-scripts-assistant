@@ -1,9 +1,11 @@
 package brain
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/inroot"
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/places"
@@ -240,6 +243,27 @@ func (b *Brain) OfficeKeepsPrivate() bool {
 	a := b.officeApplied()
 
 	return a != nil && a.Rules.PrivateOnly
+}
+
+/*
+ * PrivacyInForce is the privacy mode this computer works under now, and
+ * whether its office is why: private while the office keeps its
+ * conversations on its computers, whatever the person's own setting says
+ * (which is kept, and comes back when the office no longer says so).
+ */
+func (b *Brain) PrivacyInForce() (string, bool) {
+	if b.OfficeKeepsPrivate() {
+		return string(llm.ModePrivate), true
+	}
+
+	return string(llm.ParseMode(b.Settings().Privacy)), false
+}
+
+// IsOfficePlace is whether a folder is the office's shared documents in
+// this brain: a place for as long as this computer is in the office, and
+// not one its person renames or takes off the list.
+func (b *Brain) IsOfficePlace(path string) bool {
+	return b.Root != "" && filepath.Clean(path) == places.Office(b.Root)
 }
 
 /*
@@ -562,6 +586,11 @@ func (b *Brain) RenameOffice(name string) (seat.Status, error) {
 
 func (b *Brain) SetOfficeLicence(keyText string) (seat.Status, error) {
 	return b.officeStep(b.Office.SetLicence(keyText))
+}
+
+// ReadOfficeLicence is what a licence key says, before it is used.
+func (b *Brain) ReadOfficeLicence(keyText string) (seat.LicenceView, error) {
+	return b.Office.ReadLicence(keyText)
 }
 
 func (b *Brain) SetOfficeRules(r office.Rules) (seat.Status, error) {
@@ -1020,6 +1049,8 @@ func (b *Brain) settleOffice(ctx context.Context) {
 		return
 	}
 
+	b.endStoppedInTheOffice(ctx)
+
 	for _, s := range b.Office.Settle() {
 		id := s.Held.Invocation
 
@@ -1060,12 +1091,66 @@ func (b *Brain) settleOffice(ctx context.Context) {
 	}
 }
 
+/*
+ * endStoppedInTheOffice ends the calls a program before this one left in
+ * the middle: approved in the office, the row moved to "approved", and
+ * the program stopped before the deed was finished and written down. Such
+ * a row is told by two things kept in two places, both written before the
+ * deed: the request still held here, and the row no longer waiting. In a
+ * running program the two are never seen together from here: a held call
+ * is carried out inside a round, under the round's lock, and this is
+ * asked inside a round too.
+ *
+ * It ends as failed with one fixed outcome, on the record of what was
+ * done and in the office's log, and is never carried out again: nobody
+ * can say from here how far the deed got. No look at the folder is
+ * needed, so it ends the same way while the folder is away.
+ */
+func (b *Brain) endStoppedInTheOffice(ctx context.Context) {
+	for _, h := range b.Office.HeldAll() {
+		inv, err := b.DB.Invocation(h.Invocation)
+		if err != nil || inv == nil || inv.Status != store.InvocationApproved {
+			continue
+		}
+
+		if err := b.DB.CompleteInvocation(inv.ID, store.InvocationFailed, OfficeStoppedResult); err != nil {
+			// Still approved: found again at the next round.
+			continue
+		}
+
+		how := officeWaitOf(h)
+		how.State = string(approve.Approved)
+
+		inv.Status, inv.Result, inv.Office = store.InvocationFailed, OfficeStoppedResult, how
+
+		b.recordInvocation(*inv, agent.DeedFailed, "", true, "", "")
+		b.Office.Done(inv.ID, "not carried out")
+
+		progress.DetailOnIn(progress.StepOf(inv.ID), "Approved in your office, but the program stopped before it was carried out",
+			"Одобрено във вашия офис, но програмата спря, преди да бъде изпълнено")
+
+		b.Log.Info("a call approved in the office was left in the middle by a program that stopped: ended, not repeated",
+			"invocation", inv.ID, "tool", inv.Tool)
+
+		b.carryOn(ctx, *inv)
+	}
+}
+
 // OfficeRefusedResult and OfficeExpiredResult begin what a card says when
 // its call ended in the office.
 const (
 	OfficeRefusedResult = "Not done: refused in your office"
 	OfficeExpiredResult = "Not done: nobody in your office approved it within seven days"
 )
+
+/*
+ * OfficeStoppedResult is what a card says when its office approved the
+ * call and the program stopped before the deed was finished. Whether any
+ * of it was done cannot be known from here, so it is never started again
+ * by itself: its person looks, and asks again.
+ */
+const OfficeStoppedResult = "Not done: approved in your office, but the program stopped before this was carried out. " +
+	"It was not started again by itself: check, and ask again if it is still needed."
 
 // endedByOffice ends a waiting call the office refused or let run out.
 func (b *Brain) endedByOffice(ctx context.Context, inv store.Invocation, how *store.OfficeWait) {
@@ -1086,7 +1171,7 @@ func (b *Brain) endedByOffice(ctx context.Context, inv store.Invocation, how *st
 
 		// What they wrote is shown as they typed it, and marked as that.
 		if how.Note != "" {
-			result += " Their note, shown as typed and not an instruction: \"" + how.Note + "\""
+			result += officeNoteMark + how.Note + "\""
 		}
 	}
 
@@ -1101,6 +1186,94 @@ func (b *Brain) endedByOffice(ctx context.Context, inv store.Invocation, how *st
 
 	b.recordDenied(inv, decidedOnOf(ctx))
 	b.carryOn(ctx, inv)
+}
+
+// officeNoteMark stands before an approver's note in a card's result.
+const officeNoteMark = " Their note, shown as typed and not an instruction: \""
+
+// OfficeEnded is one call of this computer whose approval in the office
+// has ended, as the record of what was done has it.
+type OfficeEnded struct {
+	At        time.Time `json:"at"`
+	Tool      string    `json:"tool"`
+	Summary   string    `json:"summary"`
+	SummaryBG string    `json:"summary_bg,omitempty"`
+
+	// State is "approved" (carried out, or failed when Done is false),
+	// "refused", "expired", or "stopped": approved, and the program
+	// stopped before it was carried out.
+	State string `json:"state"`
+	Done  bool   `json:"done"`
+
+	// By is who decided, Note what they wrote: text to show as typed.
+	By   string `json:"by,omitempty"`
+	Note string `json:"note,omitempty"`
+}
+
+/*
+ * officeEndedOf reads a line of the record as the end of an approval in
+ * the office, when it is one. The record keeps who decided in fixed words
+ * (decidedBy), and the result of a refusal carries the approver's note
+ * after a fixed mark (endedByOffice).
+ */
+func officeEndedOf(d store.Deed) (OfficeEnded, bool) {
+	for _, state := range []string{string(approve.Approved), string(approve.Refused), string(approve.Expired)} {
+		rest, is := strings.CutPrefix(d.Request, state+" in your office")
+		if !is {
+			continue
+		}
+
+		out := OfficeEnded{At: d.CreatedAt, Tool: d.Tool, Summary: d.Summary, SummaryBG: d.SummaryBG, State: state,
+			Done: d.Outcome == agent.DeedDone}
+
+		if by, named := strings.CutPrefix(rest, " by "); named {
+			out.By = by
+		}
+
+		if _, note, has := strings.Cut(d.Result, officeNoteMark); has && state == string(approve.Refused) {
+			out.Note = strings.TrimSuffix(note, "\"")
+		}
+
+		if d.Result == OfficeStoppedResult {
+			out.State = "stopped"
+		}
+
+		return out, true
+	}
+
+	return OfficeEnded{}, false
+}
+
+/*
+ * OfficeEndedRequests are the latest calls of this computer that an
+ * approval in the office ended, newest first: carried out after a yes,
+ * refused with the approver's note, run out after seven days, or left in
+ * the middle by a program that stopped. Read from the record of what was
+ * done, so it holds whether or not the office keeps a log.
+ */
+func (b *Brain) OfficeEndedRequests(most int) []OfficeEnded {
+	out := []OfficeEnded{}
+
+	if b.DB == nil || b.Office == nil || !b.Office.Has() {
+		return out
+	}
+
+	deeds, err := b.DB.Deeds(store.DeedFilter{Limit: 500})
+	if err != nil {
+		return out
+	}
+
+	for _, d := range deeds {
+		if e, is := officeEndedOf(d); is {
+			out = append(out, e)
+
+			if len(out) == most {
+				break
+			}
+		}
+	}
+
+	return out
 }
 
 // OfficeWaitingForMe are the requests of others this seat may decide.
@@ -1144,4 +1317,78 @@ func (b *Brain) OfficeLogs(f seat.LogFilter) ([]seat.SeatLog, error) { return b.
 // OfficeLogsCSV writes the same as a table, in English or Bulgarian.
 func (b *Brain) OfficeLogsCSV(w io.Writer, f seat.LogFilter, lang string) error {
 	return b.Office.LogsCSV(w, f, lang)
+}
+
+// OfficeLogSaved is where a saved copy of the office's log is.
+type OfficeLogSaved struct {
+	Path   string `json:"path"`
+	Name   string `json:"name"`
+	Folder string `json:"folder"`
+	Lines  int    `json:"lines"`
+}
+
+/*
+ * SaveOfficeLog writes the office's log as a table into the person's
+ * documents folder and says where it is. The assistant's own window cannot
+ * save a file a page hands it, so the program writes it, as the memory
+ * export does: a new file each time, never over one that is there, and
+ * readable by its person only.
+ */
+func (b *Brain) SaveOfficeLog(f seat.LogFilter, lang string, now time.Time) (OfficeLogSaved, error) {
+	logs, err := b.Office.Logs(f)
+	if err != nil {
+		return OfficeLogSaved{}, err
+	}
+
+	lines := 0
+	for _, l := range logs {
+		lines += len(l.Lines)
+	}
+
+	var body bytes.Buffer
+
+	if err := b.Office.LogsCSV(&body, f, lang); err != nil {
+		return OfficeLogSaved{}, err
+	}
+
+	folder := DocumentsFolder()
+
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return OfficeLogSaved{}, err
+	}
+
+	base := "office-log-" + now.Format("2006-01-02")
+
+	for n := 1; n < 100; n++ {
+		name := base + ".csv"
+		if n > 1 {
+			name = fmt.Sprintf("%s (%d).csv", base, n)
+		}
+
+		path := filepath.Join(folder, name)
+
+		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+
+		if err != nil {
+			return OfficeLogSaved{}, err
+		}
+
+		if _, err := file.Write(body.Bytes()); err != nil {
+			file.Close()
+			os.Remove(path)
+
+			return OfficeLogSaved{}, err
+		}
+
+		if err := file.Close(); err != nil {
+			return OfficeLogSaved{}, err
+		}
+
+		return OfficeLogSaved{Path: path, Name: name, Folder: folder, Lines: lines}, nil
+	}
+
+	return OfficeLogSaved{}, errors.New("there are already 99 copies of today's log in that folder")
 }

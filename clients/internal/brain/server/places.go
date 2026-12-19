@@ -52,6 +52,13 @@ func (s *Server) handlePlaces(w http.ResponseWriter, r *http.Request) {
 			row["trouble_key"] = key
 		}
 
+		// The office's shared documents (2.0.0): there for as long as
+		// this computer is in the office, and not its person's to rename
+		// or take off the list.
+		if s.brain.IsOfficePlace(p.Path) {
+			row["office"] = true
+		}
+
 		if !p.Never() {
 			row["last_learned"] = p.LastLearned
 			row["age_seconds"] = int(time.Since(p.LastLearned).Seconds())
@@ -195,6 +202,12 @@ func (s *Server) handleForgetPlace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.brain.IsOfficePlace(body.Path) {
+		s.officePlace(w)
+
+		return
+	}
+
 	if err := places.Forget(s.brain.Root, body.Path); err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
 
@@ -207,6 +220,20 @@ func (s *Server) handleForgetPlace(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// OfficePlaceWhy is the fixed reason a step on the office's shared
+// documents is refused: the folder is the office's.
+const OfficePlaceWhy = "office.place"
+
+// officePlace refuses to rename or forget the office's shared documents.
+func (s *Server) officePlace(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"error": "these are the documents your office shares: they stay for as long as this computer is in the office",
+		"why":   OfficePlaceWhy,
+	})
+}
+
 func (s *Server) handleRenamePlace(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Path string `json:"path"`
@@ -215,6 +242,12 @@ func (s *Server) handleRenamePlace(w http.ResponseWriter, r *http.Request) {
 
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 		fail(w, http.StatusBadRequest, "could not read that request")
+
+		return
+	}
+
+	if s.brain.IsOfficePlace(body.Path) {
+		s.officePlace(w)
 
 		return
 	}

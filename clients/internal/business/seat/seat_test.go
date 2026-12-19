@@ -1193,3 +1193,55 @@ func TestEveryReasonIsAFixedKeyUsedOnce(t *testing.T) {
 		t.Error("Why does not say the three plain cases")
 	}
 }
+
+// A new key is read before it is used: what it is for, where it stands on
+// the office's clock, or why it is none. Only on the computer that holds
+// the office's key, and nothing changes.
+func TestANewKeyIsReadWithoutChangingAnything(t *testing.T) {
+	w := newWorld(t)
+	admin := w.started(5)
+
+	var kept []string
+
+	admin.Secret = func(text string) { kept = append(kept, text) }
+
+	before := admin.Status()
+	longer := w.key(9, "2028-12-31")
+
+	view, err := admin.ReadLicence("  " + longer + "\n")
+	if err != nil || view.Company != "Example Office Ltd" || view.Seats != 9 || view.Until != "2028-12-31" || view.ID != "B-2027-0001" ||
+		!view.Test || view.Status.State != licence.Active || !view.Status.Works || view.End != licence.End(longer) {
+		t.Fatalf("reading a key: %+v, %v", view, err)
+	}
+
+	// The key is kept out of everything the program writes.
+	if len(kept) != 1 || kept[0] != licence.Clean(longer) {
+		t.Errorf("the key was not put on the list of what is never written: %d", len(kept))
+	}
+
+	// One that is over says so, on the office's clock.
+	over, err := admin.ReadLicence(w.key(5, "2027-01-31"))
+	if err != nil || over.Status.State != licence.Ended || over.Status.Works {
+		t.Errorf("reading a key that is over: %+v, %v", over, err)
+	}
+
+	for text, why := range map[string]string{
+		"not a key":                     "bad_shape",
+		longer[:len(longer)-4] + "AAAA": "bad_signature",
+	} {
+		_, err := admin.ReadLicence(text)
+		if Why(err) != office.BadLicence || LicenceWhy(err) != why {
+			t.Errorf("reading %q: %v (%s, %s)", text[:9], err, Why(err), LicenceWhy(err))
+		}
+	}
+
+	if after := admin.Status(); after.Version != before.Version || after.Licence.ID != before.Licence.ID || after.Licence.Until != before.Licence.Until {
+		t.Errorf("reading a key changed the office: %+v", after)
+	}
+
+	// Not for a seat that cannot use one, and not with no office.
+	member := w.keeper()
+	if _, err := member.ReadLicence(longer); Why(err) != NoOffice {
+		t.Errorf("reading a key with no office: %v", err)
+	}
+}

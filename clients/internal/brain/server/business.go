@@ -116,6 +116,21 @@ func (s *Server) handleBusiness(w http.ResponseWriter, r *http.Request) {
 	ok(w, out)
 }
 
+/*
+ * withPrivacyInForce adds, to an answer that shows the person's own
+ * privacy setting, the mode this computer works under now and whether
+ * the office is why (2.0.0): while an office keeps its conversations on
+ * its computers the two differ, and a page that showed only the setting
+ * would say a hosted model may be used when none is.
+ */
+func (s *Server) withPrivacyInForce(out map[string]any) map[string]any {
+	mode, byOffice := s.brain.PrivacyInForce()
+
+	out["privacy_in_force"], out["privacy_by_office"] = mode, byOffice
+
+	return out
+}
+
 // businessOptions is everything a page chooses from, and every fixed
 // reason it must be able to say.
 func businessOptions() map[string]any {
@@ -372,6 +387,30 @@ func (s *Server) handleBusinessLicence(w http.ResponseWriter, r *http.Request) {
 	s.businessDone(w, st, err)
 }
 
+/*
+ * handleBusinessLicenceCheck says what a key is for, before it is used:
+ * the company, the seats, the days and where it stands today. Nothing is
+ * kept and nothing changes; the page shows it and asks before a renewal.
+ */
+func (s *Server) handleBusinessLicenceCheck(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Key string `json:"key"`
+	}
+
+	if !s.businessBody(w, r, &body, 32<<10) {
+		return
+	}
+
+	view, err := s.brain.ReadOfficeLicence(body.Key)
+	if err != nil {
+		s.businessFailed(w, err)
+
+		return
+	}
+
+	ok(w, map[string]any{"licence": view})
+}
+
 func (s *Server) handleBusinessRules(w http.ResponseWriter, r *http.Request) {
 	var body office.Rules
 
@@ -526,7 +565,7 @@ func (s *Server) handleBusinessRequests(w http.ResponseWriter, r *http.Request) 
 		})
 	}
 
-	out := map[string]any{"for_me": []seat.Asked{}, "mine": mine}
+	out := map[string]any{"for_me": []seat.Asked{}, "mine": mine, "ended": s.brain.OfficeEndedRequests(20)}
 
 	forMe, err := s.brain.OfficeWaitingForMe()
 
@@ -628,4 +667,38 @@ func (s *Server) handleBusinessAuditExport(w http.ResponseWriter, r *http.Reques
 	w.Header().Set("Cache-Control", "no-store")
 
 	_ = s.brain.OfficeLogsCSV(w, filter, lang)
+}
+
+/*
+ * handleBusinessAuditSave writes the same table into the person's
+ * documents folder and answers where it is: what "Export CSV" presses in
+ * the assistant's own window, which cannot save a file a page hands it.
+ */
+func (s *Server) handleBusinessAuditSave(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Seat string `json:"seat"`
+		From string `json:"from"`
+		To   string `json:"to"`
+		Lang string `json:"lang"`
+	}
+
+	if !s.businessBody(w, r, &body, 1<<10) {
+		return
+	}
+
+	if body.Lang != "bg" {
+		body.Lang = "en"
+	}
+
+	saved, err := s.brain.SaveOfficeLog(seat.LogFilter{
+		Seat: strings.TrimSpace(body.Seat), First: strings.TrimSpace(body.From),
+		Last: strings.TrimSpace(body.To), Place: time.Local,
+	}, body.Lang, time.Now())
+	if err != nil {
+		s.businessFailed(w, err)
+
+		return
+	}
+
+	ok(w, map[string]any{"saved": saved})
 }

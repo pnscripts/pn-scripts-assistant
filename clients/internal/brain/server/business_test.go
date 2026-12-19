@@ -33,7 +33,7 @@ var businessPosts = []string{
 	"/api/business/accept", "/api/business/decline", "/api/business/seat/remove", "/api/business/seat/role",
 	"/api/business/seat/publishes", "/api/business/rename", "/api/business/licence", "/api/business/rules",
 	"/api/business/approvals", "/api/business/library/publish", "/api/business/library/remove",
-	"/api/business/requests/decide",
+	"/api/business/requests/decide", "/api/business/licence/check", "/api/business/audit/save",
 }
 
 var businessReads = []string{

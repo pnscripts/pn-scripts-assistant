@@ -190,6 +190,16 @@ type PrivacyWords struct {
 
 	// Services is how many companies' models have a key here.
 	Services int `json:"services"`
+
+	/*
+	 * ByOffice is true while the person's office keeps its conversations
+	 * on its computers (2.0.0): Mode, Private and Cloud are then the mode
+	 * in force (private), Own is the person's own setting, which is kept
+	 * and comes back when the office no longer says so, and no switch
+	 * here changes anything.
+	 */
+	ByOffice bool   `json:"by_office,omitempty"`
+	Own      string `json:"own,omitempty"`
 }
 
 // VoiceWords is its voice.
@@ -253,7 +263,7 @@ func (b *Brain) SettingsNow(ctx context.Context) SettingsScreen {
 	s := SettingsScreen{
 		Machine: machineWords(power),
 		Talk:    b.modelsPerTask(asked, false)[0],
-		Privacy: privacyWords(cfg),
+		Privacy: b.privacyInForceWords(cfg),
 		Asking:  string(b.Freedom()),
 		Voice:   voiceWords(cfg),
 		Models:  []ModelCard{},
@@ -296,6 +306,19 @@ func machineWords(p models.Power) MachineWords {
 	round := func(bytes float64) int { return int(bytes/gb + 0.5) }
 
 	return MachineWords{MemoryGB: round(float64(p.RAMBytes)), CardGB: round(float64(p.VRAMBytes)), Accelerated: p.Accelerated}
+}
+
+// privacyInForceWords is privacyWords as this computer works now: private
+// while its office says so, with the person's own setting beside it.
+func (b *Brain) privacyInForceWords(cfg config.Config) PrivacyWords {
+	out := privacyWords(cfg)
+
+	if b.OfficeKeepsPrivate() {
+		out.Own, out.ByOffice = out.Mode, true
+		out.Mode, out.Private, out.Cloud = string(llm.ModePrivate), true, false
+	}
+
+	return out
 }
 
 func privacyWords(cfg config.Config) PrivacyWords {

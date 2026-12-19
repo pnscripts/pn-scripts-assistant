@@ -121,10 +121,10 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
-	ok(w, map[string]any{
+	ok(w, s.withPrivacyInForce(map[string]any{
 		"privacy":   cfg.Privacy,
 		"providers": list,
-	})
+	}))
 }
 
 /*
@@ -234,6 +234,23 @@ func (s *Server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 
 		switch {
 		case !a.Permitted:
+			// Kept private by the office (2.0.0): the person's own
+			// setting may allow this one, and it is still not used.
+			if inForce, byOffice := s.brain.PrivacyInForce(); byOffice {
+				ok(w, map[string]any{
+					"name":      name,
+					"reachable": false,
+					"why": "Your office keeps conversations on this computer, so this one is not used " +
+						"and I have not tried to reach it.",
+					"why_key":           "office",
+					"privacy":           inForce,
+					"privacy_in_force":  inForce,
+					"privacy_by_office": true,
+				})
+
+				break
+			}
+
 			ok(w, map[string]any{
 				"name":      name,
 				"reachable": false,

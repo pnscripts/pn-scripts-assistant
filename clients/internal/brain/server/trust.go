@@ -88,7 +88,7 @@ func (s *Server) handleDeeds(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	ok(w, map[string]any{"deeds": deeds, "counts": counts, "privacy": s.brain.Cfg.Privacy})
+	ok(w, s.withPrivacyInForce(map[string]any{"deeds": deeds, "counts": counts, "privacy": s.brain.Cfg.Privacy}))
 }
 
 /*
