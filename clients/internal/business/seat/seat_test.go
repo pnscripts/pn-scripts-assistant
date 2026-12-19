@@ -490,6 +490,13 @@ func TestAwayHeldAndEnded(t *testing.T) {
 		t.Fatalf("in the days of grace: %+v", st)
 	}
 
+	// A line written while the office still works: it is read after the end.
+	pat.Note(audit.Setting, "privacy", "done", "Privacy was set to private")
+
+	if n, err := pat.FlushAudit(&fakeDeeds{}); n == 0 || err != nil {
+		t.Fatalf("written in the days of grace: %d, %v", n, err)
+	}
+
 	w.now = time.Date(2028, 1, 20, 12, 0, 0, 0, time.UTC)
 
 	// Over by the clock at once, without a look at the folder.
@@ -524,6 +531,29 @@ func TestAwayHeldAndEnded(t *testing.T) {
 
 	if _, err := admin.Accept("s-nobody", office.Member, false); err == nil {
 		t.Error("an ended office accepted somebody")
+	}
+
+	// An ended office stops writing its log, not reading it: what was
+	// written before is still read, verified and exported by the admin.
+	logs, err := admin.Logs(LogFilter{})
+	if err != nil || len(logs) == 0 {
+		t.Fatalf("the log after the end: %+v, %v", logs, err)
+	}
+
+	lines := 0
+
+	for _, l := range logs {
+		if !l.Result.Intact || l.Error != "" {
+			t.Errorf("the log of %s after the end: %+v", l.Name, l)
+		}
+
+		lines += len(l.Lines)
+	}
+
+	var csv bytes.Buffer
+
+	if err := admin.LogsCSV(&csv, LogFilter{}, "en"); err != nil || lines == 0 || strings.Count(csv.String(), "\n") < lines {
+		t.Errorf("the export after the end: %v, %d lines read, %d bytes", err, lines, csv.Len())
 	}
 
 	renewed, err := licence.Issue(licence.Licence{
