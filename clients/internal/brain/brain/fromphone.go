@@ -41,6 +41,33 @@ var ErrNotTaken = errors.New("not a picture or a document it can read")
 // ErrTooLarge is a file from a phone over MostFromPhoneBytes.
 var ErrTooLarge = errors.New("larger than it takes from a phone")
 
+// ErrFromPhoneFull is a file from a phone when the folder already holds as
+// much as it may.
+var ErrFromPhoneFull = errors.New("the folder for what phones hand over is full")
+
+// mostFromPhoneFolderBytes bounds everything phones handed over that is
+// still in the folder (2 GB): a paired phone, or a page open on it, cannot
+// fill the computer's disk. A variable for the test.
+var mostFromPhoneFolderBytes int64 = 2 << 30
+
+// heldFromPhone is how much the folder holds now.
+func heldFromPhone(folder string) int64 {
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return 0
+	}
+
+	var total int64
+
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
+			total += info.Size()
+		}
+	}
+
+	return total
+}
+
 // phonePictures are the kinds of picture taken from a phone, each with what
 // its first bytes must say it is.
 var phonePictures = map[string]string{
@@ -102,6 +129,15 @@ func (b *Brain) AddFromPhone(name string, r io.Reader, at time.Time) (string, er
 		return "", err
 	}
 
+	// Room for the largest file it takes, or for none: a file is not
+	// taken in part.
+	held := heldFromPhone(folder)
+	room := mostFromPhoneFolderBytes - held
+
+	if room <= 0 {
+		return "", ErrFromPhoneFull
+	}
+
 	var (
 		f    *os.File
 		path string
@@ -130,6 +166,10 @@ func (b *Brain) AddFromPhone(name string, r io.Reader, at time.Time) (string, er
 
 	if err == nil && written > MostFromPhoneBytes {
 		err = ErrTooLarge
+	}
+
+	if err == nil && written > room {
+		err = ErrFromPhoneFull
 	}
 
 	if err != nil {

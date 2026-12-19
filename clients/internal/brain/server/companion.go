@@ -286,6 +286,8 @@ func (s *Server) handlePhoneFile(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, brain.ErrTooLarge) || errors.As(err, &tooLarge):
 			failWith(w, http.StatusRequestEntityTooLarge, "that file is larger than it takes from a phone", "large")
+		case errors.Is(err, brain.ErrFromPhoneFull):
+			failWith(w, http.StatusInsufficientStorage, "the folder for what phones hand over is full", "full")
 		case errors.Is(err, brain.ErrNotTaken):
 			failWith(w, http.StatusUnsupportedMediaType, "that is not a picture or a document it can read", "kind")
 		case err != nil:

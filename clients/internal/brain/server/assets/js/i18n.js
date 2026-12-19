@@ -358,6 +358,7 @@
             'Pictures and documents only: JPEG, PNG, WebP, GIF, PDF, Word, Excel, text.',
             'Само снимки и документи: JPEG, PNG, WebP, GIF, PDF, Word, Excel, текст.',
         ],
+        'app.fileFull': ['The folder for files from phones is full on the computer. Move some out of “from-phone” there, then try again.', 'Папката за файлове от телефони на компютъра е пълна. Преместете част от тях от „from-phone“ там и опитайте отново.'],
         'app.fileFailed': ['The file did not reach the computer. Try again.', 'Файлът не стигна до компютъра. Опитайте отново.'],
         'app.prefs': ['The phone as an app', 'Телефонът като приложение'],
         'app.prefsSub': [

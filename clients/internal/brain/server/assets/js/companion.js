@@ -479,7 +479,7 @@
                     const why = res.body.why;
 
                     say('phone-said', why === 'large' ? T('app.fileLarge', { mb: most })
-                        : why === 'kind' ? T('app.fileKind') : T('app.fileFailed'), 'bad');
+                        : why === 'kind' ? T('app.fileKind') : why === 'full' ? T('app.fileFull') : T('app.fileFailed'), 'bad');
 
                     return;
                 }

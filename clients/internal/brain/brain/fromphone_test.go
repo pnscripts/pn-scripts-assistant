@@ -154,3 +154,39 @@ func TestTheFolderFromThePhoneIsTheProgramsOwn(t *testing.T) {
 
 	t.Error("from-phone is not among the names the program makes in a brain")
 }
+
+// A phone cannot fill the disk of the computer: when the folder holds as
+// much as it may, the next file is refused whole, and what is there stays.
+func TestTheFolderFromThePhoneHasALimit(t *testing.T) {
+	b := phoneBrain(t)
+	at := time.Date(2026, 12, 19, 10, 45, 12, 0, time.UTC)
+
+	was := mostFromPhoneFolderBytes
+	mostFromPhoneFolderBytes = int64(2*len(jpegBytes) + 10)
+
+	t.Cleanup(func() { mostFromPhoneFolderBytes = was })
+
+	for i := 0; i < 2; i++ {
+		if _, err := b.AddFromPhone("image.jpg", bytes.NewReader(jpegBytes), at); err != nil {
+			t.Fatalf("file %d: %v", i+1, err)
+		}
+	}
+
+	if _, err := b.AddFromPhone("image.jpg", bytes.NewReader(jpegBytes), at); !errors.Is(err, ErrFromPhoneFull) {
+		t.Fatalf("a third file into a full folder: %v", err)
+	}
+
+	left, err := os.ReadDir(filepath.Join(b.Root, FromPhoneFolder))
+	if err != nil || len(left) != 2 {
+		t.Fatalf("%d files in the folder, want the two that fitted: %v", len(left), err)
+	}
+
+	// Room made at the computer is room again.
+	if err := os.Remove(filepath.Join(b.Root, FromPhoneFolder, left[0].Name())); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.AddFromPhone("image.jpg", bytes.NewReader(jpegBytes), at); err != nil {
+		t.Errorf("after room was made: %v", err)
+	}
+}
