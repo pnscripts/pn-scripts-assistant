@@ -309,6 +309,20 @@ else
     echo "  FAIL  /api/upkeep/use: $(curl -s -m 5 "http://127.0.0.1:$PORT/api/upkeep/use" | head -c 200)"
     missing=$((missing + 1))
 fi
+# 2.0.0: an upgraded brain is in no office. Business adds nothing to it:
+# no office, no office file in the brain, nothing of it applies.
+business="$(curl -s -m 5 "http://127.0.0.1:$PORT/api/business" | python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+data = data.get("data", data)
+print(data["state"], data["applies"])
+' 2>/dev/null || echo unreadable)"
+if [ "$business" = "none False" ] && [ -z "$(find "$WORK/DATA" -name office.json 2>/dev/null)" ]; then
+    echo "  ok    the upgraded brain is in no office and has no office file"
+else
+    echo "  FAIL  /api/business says '$business'; office files: $(find "$WORK/DATA" -name office.json 2>/dev/null | tr '\n' ' ')"
+    missing=$((missing + 1))
+fi
 stop
 
 if grep -qx 'BRAIN_EXTRAS=books,computer' "$WORK/DATA/brain.conf"; then

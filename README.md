@@ -79,7 +79,7 @@ AMD). What it does not do yet is written down in
   register stay as they are.
 - **Fills in PDF forms.** Into a new file beside the form, any language drawn
   with a font that has it, every value read back before it is saved.
-- **Follows skills.** 138 built-in skills in English and Bulgarian, the skill
+- **Follows skills.** 152 built-in skills in English and Bulgarian, the skill
   folders of other agents on the computer (SKILL.md, as Claude Code keeps
   them) and your own, each with a switch; a skill is offered only when your request matches it, and
   anything it changes still asks you first.
@@ -92,7 +92,8 @@ AMD). What it does not do yet is written down in
 - **Listens and speaks.** Conversation mode hears you until you stop talking,
   answers, reads the answer aloud, and listens again. Both halves are local.
 - **Offers what you use, and counts it.** The model is offered 58 built-in
-  tools by default, where 1.4.1 offered 121 and 1.6.0 offered 62: a small
+  tools by default (95 with every group on), where 1.4.1 offered 121 and
+  1.6.0 offered 62: a small
   local model chooses better from a short list, and reads it faster. Tools
   that did one job under several names are one tool now (the diary,
   reminders and to-do lists were eleven and are four; PDF forms and

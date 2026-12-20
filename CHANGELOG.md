@@ -9,7 +9,7 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
-## Unreleased
+## 2.0.0 (2026-12-20)
 
 - **Business: one office for a company's assistants.** For a company in
   which several people each have the assistant on their own computer. One
@@ -123,6 +123,12 @@ whenever something visible changed.
   tools: it answered, and could write no file, add no to-do and send
   nothing, with no word of why. It is now offered its tools exactly as with
   the switch on.
+
+Known limits: an office was tried in tests and with three assistants on one
+Linux computer sharing one folder; shares on Windows and macOS,
+mapped drives and remounted volumes were not tried in practice. The office's
+key stays on the administrator's computer and cannot be moved from the
+program. The whole list is in Known limits, "Business".
 
 ## 1.7.0 (2026-12-19)
 
