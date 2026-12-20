@@ -19,8 +19,8 @@ func TestReadableStripsWhatShouldNotBeSpoken(t *testing.T) {
 	}{
 		{
 			name:    "long path",
-			in:      "It lives at /media/alex/c8fc2986/DEV/Projects/xplorer/xplorer-golang-api now.",
-			absent:  []string{"c8fc2986", "xplorer-golang-api"},
+			in:      "It lives at /media/alex/3e1f7a52/DEV/Projects/xplorer/xplorer-golang-api now.",
+			absent:  []string{"3e1f7a52", "xplorer-golang-api"},
 			present: []string{"It lives at", "that path", "now."},
 		},
 		{

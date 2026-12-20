@@ -79,5 +79,5 @@ document answers, most 0.507, half 0.416. Passages are offered unasked with a
 question from 0.52 (`docindex.OfferFloor`).
 
 Every way, its numbers for all, worded and reworded, and the spreads are
-printed by the check; logs in `~/.cache/pn-assistant-1.6-docs/m3/` on the
+printed by the check; its logs stay on the
 machine that ran it.

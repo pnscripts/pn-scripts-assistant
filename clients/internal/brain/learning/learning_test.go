@@ -227,7 +227,7 @@ func TestGuardDoesNotDiscardScannedFacts(t *testing.T) {
 // model restating the conversation, not learning something about anybody.
 func TestFragmentsAreNotFacts(t *testing.T) {
 	notFacts := []string{
-		"/media/alex/c8fc2986-4b79-4d7b-9a8c-e6db653915ac/DEV/Projects/xplorer/xplorer-golang-api",
+		"/media/alex/3e1f7a52-9c04-4d6b-8e2a-5b7d90c1f468/DEV/Projects/xplorer/xplorer-golang-api",
 		"xplorer-golang-api",
 		"https://github.com/pnscripts/pn-scripts-assistant",
 		"the path /home/alex/Projects",

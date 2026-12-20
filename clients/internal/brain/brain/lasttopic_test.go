@@ -100,7 +100,7 @@ func TestWhatCountsAsTheSameConversation(t *testing.T) {
  */
 func TestALongTopicIsCutShort(t *testing.T) {
 	long := "I want you to learn from every documentation inside " +
-		"/media/alex/c8fc2986-4b79-4d7b-9a8c-e6db653915ac/DEV and tell me about it"
+		"/media/alex/3e1f7a52-9c04-4d6b-8e2a-5b7d90c1f468/DEV and tell me about it"
 
 	line := lastTopicLine(said(long, time.Hour), true)
 

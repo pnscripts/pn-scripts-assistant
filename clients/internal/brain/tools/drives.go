@@ -21,7 +21,7 @@ import (
  *
  * A mount point is not something anybody knows or should have to. "The
  * external one" is how people refer to a drive, and turning that into
- * /media/name/c8fc2986-4b79-4d7b-9a8c-e6db653915ac is exactly the sort of
+ * /media/name/3e1f7a52-9c04-4d6b-8e2a-5b7d90c1f468 is exactly the sort of
  * translation a program should do rather than demand.
  */
 type ListDrives struct {

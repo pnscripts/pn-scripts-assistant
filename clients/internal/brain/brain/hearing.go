@@ -208,7 +208,7 @@ func (b *Brain) somewhereToStart() []tools.Candidate {
 		/*
 		 * A name somebody would use for the drive, not its mount point.
 		 *
-		 * "DEV on /media/alex/c8fc2986-4b79-4d7b-9a8c-e6db653915ac" is a
+		 * "DEV on /media/alex/3e1f7a52-9c04-4d6b-8e2a-5b7d90c1f468" is a
 		 * path with a folder glued to the front of it. What somebody calls
 		 * that is the external drive.
 		 */
