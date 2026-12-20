@@ -482,7 +482,10 @@ func TestAFolderThatBecameALinkIsAwayAndNeverFollowed(t *testing.T) {
 
 	decoy := t.TempDir()
 
-	for what, target := range map[string]string{"an empty folder": decoy, "the office, moved": moved} {
+	// A link to the office itself, moved, is the one way that is taken
+	// since the third review (TestAShareThatComesBackAtAnotherPlaceIsTakenUp);
+	// a link to anything else is what this test holds.
+	for what, target := range map[string]string{"an empty folder": decoy} {
 		if err := os.Symlink(target, w.folder); err != nil {
 			t.Skip("no links here")
 		}

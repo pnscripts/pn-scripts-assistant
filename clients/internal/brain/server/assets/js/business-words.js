@@ -522,6 +522,7 @@
         'biz.aw.approvals': ['approval rules changed', 'променени правила за одобрение'],
         'biz.aw.published': ['published', 'публикувано'],
         'biz.aw.not_kept': ['lines not kept', 'незаписани редове'],
+        'biz.aw.folder_moved': ['folder moved', 'преместена папка'],
         'biz.aw.privacy': ['privacy', 'поверителност'],
         'biz.aw.tools': ['tool group', 'група инструменти'],
 
@@ -621,8 +622,8 @@
             'Това място е премахнато от офиса и номерът му не се дава повторно. Човекът подава нова заявка от своя компютър и получава нов номер.',
         ],
         'biz.why.folder.moved': [
-            'The office folder is not where it was when it was chosen: its path leads somewhere else now. Nothing is read or written there until it is back in its place.',
-            'Папката на офиса не е там, където беше при избирането ѝ: пътят ѝ вече води другаде. Нищо не се чете и не се записва там, докато не се върне на мястото си.',
+            'The office folder is not where it was when it was chosen: its path leads somewhere else now, and not to this office. Nothing is read or written there until the path leads to the office again.',
+            'Папката на офиса не е там, където беше при избирането ѝ: пътят ѝ вече води другаде, и то не до този офис. Нищо не се чете и не се записва там, докато пътят не води отново до офиса.',
         ],
         'biz.why.join.swapped': [
             'The request to join changed since you looked: it carries another key now. Look again and compare the key with the person before you accept.',

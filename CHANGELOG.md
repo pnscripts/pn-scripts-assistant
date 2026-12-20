@@ -51,7 +51,12 @@ whenever something visible changed.
   fingerprint of whoever asks to join before accepting, and the page says
   so; the number of a removed seat is not accepted again. An office folder
   that became a link to another place is treated as away and never
-  followed. An approver's yes or no is a log line of its own kind. A request for approval says where it goes and
+  followed, unless that place holds the same office, signed by its key and
+  no older than what the computer believes: a share that came back at
+  another place is then taken there, and the log says "folder moved". Lines
+  that wait longer or in greater numbers than a computer keeps (30 days
+  after leaving, 5000 while the folder is away) are counted in one line of
+  the log, never dropped without a trace. An approver's yes or no is a log line of its own kind. A request for approval says where it goes and
   what is attached first, says when it was cut and by how much, and what
   is carried out after the yes is exactly the call that was approved; a
   rule added while a card waits is waited for too. A seat keeps the newest

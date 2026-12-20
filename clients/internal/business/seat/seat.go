@@ -327,9 +327,10 @@ type Keeper struct {
 	owed []owed
 
 	// reals is where each office folder this keeper goes to really was
-	// when it was chosen (reach).
+	// when it was chosen, and what must be found at another place for the
+	// folder to be taken as moved there (reach).
 	realMu sync.Mutex
-	reals  map[string]string
+	reals  map[string]place
 
 	manifest *office.Manifest
 	lic      licence.Licence
@@ -572,6 +573,7 @@ func (k *Keeper) believed(m office.Manifest) {
 	}
 
 	k.st.OfficeName, k.st.OfficeID = m.Name, m.OfficeID
+	k.expect(k.st.Folder, k.st.Pinned, m.OfficeID, m.Version)
 
 	// The first line of a seat's log: it was taken into the office. (The
 	// computer that started the office wrote "started" instead.)
@@ -614,6 +616,10 @@ func (k *Keeper) keep(m office.Manifest) error {
 		return err
 	}
 
+	if k.manifest != nil {
+		k.formerFrom(*k.manifest, m)
+	}
+
 	k.believed(m)
 	k.st.Manifest, k.st.Version = raw, m.Version
 
@@ -624,6 +630,33 @@ func (k *Keeper) keep(m office.Manifest) error {
 	k.remember()
 
 	return nil
+}
+
+/*
+ * formerFrom remembers, on the computer that holds the office's key, every
+ * seat of was that next does not name: a seat removed, by a change that
+ * came back in time or late, keeps its id for good (Accept) and its log
+ * is verified with the key it had. Called with mu held and a state.
+ */
+func (k *Keeper) formerFrom(was, next office.Manifest) {
+	if k.st.AdminKey == "" || was.OfficeID != next.OfficeID {
+		return
+	}
+
+	for _, seat := range was.Roster {
+		if _, still := next.SeatByID(seat.Seat); still {
+			continue
+		}
+
+		known := false
+		for _, gone := range k.st.Former {
+			known = known || gone.Seat == seat.Seat
+		}
+
+		if !known {
+			k.st.Former = append(k.st.Former, seat)
+		}
+	}
 }
 
 func (k *Keeper) seatKey() ed25519.PrivateKey {
@@ -1058,10 +1091,51 @@ func (k *Keeper) real(folder, real string) {
 	defer k.realMu.Unlock()
 
 	if k.reals == nil {
-		k.reals = map[string]string{}
+		k.reals = map[string]place{}
 	}
 
-	k.reals[folder] = real
+	p := k.reals[folder]
+	p.real = real
+	k.reals[folder] = p
+}
+
+/*
+ * place is where an office folder really is, and the office that must be
+ * found at another place for the folder to be taken as moved there: the
+ * office's key, its id, and the version of its manifest last believed.
+ */
+type place struct {
+	real     string
+	pinned   office.Key
+	officeID string
+	version  int64
+}
+
+// expect says which office a folder holds, as last believed.
+func (k *Keeper) expect(folder string, pinned office.Key, officeID string, version int64) {
+	if folder == "" {
+		return
+	}
+
+	k.realMu.Lock()
+	defer k.realMu.Unlock()
+
+	if k.reals == nil {
+		k.reals = map[string]place{}
+	}
+
+	p := k.reals[folder]
+	p.pinned, p.officeID = pinned, officeID
+	p.version = max(p.version, version)
+	k.reals[folder] = p
+}
+
+// placeNow is where k holds that a folder really is now.
+func (k *Keeper) placeNow(folder string) string {
+	k.realMu.Lock()
+	defer k.realMu.Unlock()
+
+	return k.reals[folder].real
 }
 
 /*
@@ -1072,17 +1146,30 @@ func (k *Keeper) real(folder, real string) {
  * in its place) is FolderMoved: every step asks this before it reads or
  * writes, so nothing goes through such a link.
  *
+ * One way to another place is taken (moved): a share that came back
+ * under another name, and the link pointed at it. When the folder there
+ * is one the program would let an office be chosen in, and holds a
+ * manifest signed by the office's key, of the same office, no older than
+ * the one believed, that place is the folder's place from then on. A link
+ * to anything else stays FolderMoved.
+ *
  * Asked at the start of a step, not at every file: a link put there in
  * the middle of one step is met by that step.
  */
 func (k *Keeper) reach(folder string) error {
 	k.realMu.Lock()
-	real := k.reals[folder]
+	p := k.reals[folder]
 	k.realMu.Unlock()
 
-	return reachAt(folder, real)
+	err := reachAt(folder, p.real)
+	if Why(err) == FolderMoved && k.moved(folder, p) {
+		return nil
+	}
+
+	return err
 }
 
+// reachAt is reach with no move taken: real is the place kept.
 func reachAt(folder, real string) error {
 	if err := office.Reachable(folder); err != nil {
 		return err
@@ -1097,6 +1184,80 @@ func reachAt(folder, real string) error {
 	}
 
 	return nil
+}
+
+/*
+ * movedTo is where the folder is now, when the office at p moved there
+ * (reach); empty when it did not.
+ */
+func (k *Keeper) movedTo(folder string, p place) string {
+	if p.real == "" || p.officeID == "" || !p.pinned.Valid() {
+		return ""
+	}
+
+	now := whereReally(folder)
+	if now == "" || now == p.real {
+		return ""
+	}
+
+	// Held to the rule a folder is chosen by: never into the brain, a
+	// place the program protects, the top of a disk or the home folder.
+	if _, err := k.cleanFolder(folder); err != nil {
+		return ""
+	}
+
+	m, err := office.ReadManifest(folder)
+	if err != nil || !office.Signed(m, p.pinned) || m.OfficeID != p.officeID || m.Version < p.version {
+		return ""
+	}
+
+	// Still the place that was read.
+	if whereReally(folder) != now {
+		return ""
+	}
+
+	return now
+}
+
+// moved takes the folder's new place when the office moved there. The
+// state learns it at its next round (settleMove).
+func (k *Keeper) moved(folder string, p place) bool {
+	now := k.movedTo(folder, p)
+	if now == "" {
+		return false
+	}
+
+	k.realMu.Lock()
+	defer k.realMu.Unlock()
+
+	if cur := k.reals[folder]; cur.real == p.real {
+		cur.real = now
+		k.reals[folder] = cur
+	}
+
+	return k.reals[folder].real == now
+}
+
+/*
+ * settleMove writes down a new place the folder was taken at (reach), and
+ * one line in the log that says so. Called with mu held.
+ */
+func (k *Keeper) settleMove() {
+	if k.st == nil || k.st.Real == "" {
+		return
+	}
+
+	now := k.placeNow(k.st.Folder)
+	if now == "" || now == k.st.Real {
+		return
+	}
+
+	k.st.Real = now
+	k.note(audit.Office, "folder moved", "done", "Folder moved: the office folder is reached at another place now, the same office in it", k.now())
+
+	if k.save() == nil {
+		k.remember()
+	}
 }
 
 func inside(path, base string) bool {
@@ -1152,6 +1313,7 @@ func (k *Keeper) Refresh() (changed bool) {
 	}
 
 	k.checked = now
+	k.settleMove()
 
 	// A state from before the real place was kept learns it now.
 	if err == nil && k.st.Real == "" && got.real != "" {

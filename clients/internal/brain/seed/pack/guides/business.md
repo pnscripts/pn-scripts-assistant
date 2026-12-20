@@ -103,7 +103,12 @@ CSV** saves the shown days as a file in your Documents folder.
 A seat reads the folder every minute while the Business page is open and
 every five minutes otherwise; **Look now** reads it at once. If the folder
 cannot be reached, the office's rules keep applying and log lines and
-requests wait on the computer until it is back. If what is in the folder
+requests wait on the computer until it is back (log lines up to a limit of
+5000; more are counted in one line of the log). If the share comes back at another
+place, point the path the office was chosen with (a link or a mapped drive)
+at it: when the same office is there, the assistant takes the new place and
+the log says "folder moved"; a path that leads anywhere else is not
+followed. If what is in the folder
 cannot be believed (changed by hand, an old copy put back), the office is
 on hold on that computer: the page says why and what to do, and the rules
 it already had keep applying. If the office's own file on a computer is

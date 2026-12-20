@@ -856,8 +856,18 @@ instead, is in [the Business guide](business.md#what-business-does-not-do).
   is not recognised by shape; the key this computer holds is still taken
   out by its exact text.
 - **An office folder that became a link to another place** is treated as
-  away and is not followed. The check is made when each piece of work in
-  the folder begins, not for every file within it.
+  away and is not followed, unless the place it leads to holds the same
+  office, signed by its key and no older than what the computer believes:
+  then that is the folder's place from now on, and one line "folder moved"
+  says so in the log. The check is made when each piece of work in the
+  folder begins, not for every file within it. A folder that moved without
+  such a path is away until it is back (see "The folder moved" in the
+  Business guide). Shown on Linux; on Windows and macOS the same rule
+  applies to a mapped drive or a remounted volume, not yet tried there.
+- **How long lines wait.** Up to 5000 of the office's own lines and up to
+  5000 of what the assistant did wait for a folder that cannot be reached,
+  and what a person who left still owes the log is kept for 30 days. Lines
+  over a limit are counted in one line of the log instead.
 - **Each computer's own clock.** Times in the log and on requests, and the
   end of the licence, go by the clock of the computer concerned. A seat
   whose office ended early is seen by the administrator from its last log

@@ -454,13 +454,35 @@ A laptop that cannot reach the folder (at home, on a train) goes on working:
 - The office rules and approval rules it last received keep applying.
   Leaving the network does not loosen anything.
 - Log lines and requests for approval wait on the laptop and are written to
-  the folder when it is back. Nothing is lost.
+  the folder when it is back, within the limits below.
 - New rules, new library items and decisions on its requests arrive when
   the folder is back.
 
 The page says so across the top: the office folder cannot be reached now,
 the office's rules keep applying, and how many log lines and requests for an
 approval wait on this computer.
+
+How long things wait: a computer keeps up to 5000 of the office's own lines
+and up to 5000 of what its assistant did while the folder cannot be reached.
+What a person who left still owes the log is kept for 30 days. Lines over
+either limit are not dropped without a trace: one line in the log says how
+many were not kept, written when the folder answers (after leaving, that
+line is kept for 30 days more).
+
+### The folder moved
+
+The office folder is believed only where it really was when the office was
+started or joined. If the share comes back at another place (mounted again
+under another name, or a drive letter that changed), point the path the
+office was chosen with at the new place, for example the link or the mapped
+drive the office was chosen through. The assistant takes the new place when
+the folder there holds the same office, signed by the office's key and no
+older than the rules it already has. It remembers the new place and writes
+one line "folder moved" in its log. When the path leads anywhere else, the
+page says the folder is not where it was when it was chosen, and nothing is
+read or written there: put the share back where it was, or point the path
+at it. A member can also leave and join again; the administrator's computer
+has only these two ways, or closing the office.
 
 One thing to know: a seat that was away while somebody was removed from the
 office still believes the list it last saw. If a person who can write to the

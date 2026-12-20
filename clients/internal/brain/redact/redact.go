@@ -49,7 +49,6 @@ var shapes = []*regexp.Regexp{
 	regexp.MustCompile(`AKIA[0-9A-Z]{16}`),
 	regexp.MustCompile(`AIza[0-9A-Za-z_\-]{30,}`),
 	regexp.MustCompile(`eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}`),
-	licenceShape,
 	regexp.MustCompile(`(?i)\b(bearer)\s+[A-Za-z0-9_\-\.~+/=]{12,}`),
 	regexp.MustCompile(`(?i)((?:api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|passwd|token)["']?\s*[:=]\s*["']?)[^\s"',;]{8,}`),
 	regexp.MustCompile(`(?i)(-{1,2}(?:access-?token|api-?key|token|password|secret)[\s=]+)[^\s"']{8,}`),
@@ -64,9 +63,14 @@ var shapes = []*regexp.Regexp{
  * As pasted: whole, or wrapped by a mail program. White space inside a
  * key is a LINE WRAP and nothing else: a new line, with spaces, tabs or a
  * reply's quote mark around it. A plain space between words is where a
- * key ends, so the words after one are never taken with it. A key whose
- * signature was cut short is taken out up to where its unbroken run of
- * characters ends, and the sentence on the next line stays.
+ * key ends, so the words after one are never taken with it.
+ *
+ * A wrapped signature is taken as wrapped only when it is whole: its
+ * pieces add up to the 86 characters and the last one ends there (the
+ * character after it is no key character). Otherwise the signature was
+ * cut short, and the key is taken out up to where its unbroken run of
+ * characters ends: the words on the next lines stay, also when a word
+ * would have made up the missing characters (the third review).
  *
  * Not seen by shape: a key somebody broke up with plain spaces. The key
  * this program was told is taken out as the exact text it is, as before.
@@ -74,11 +78,49 @@ var shapes = []*regexp.Regexp{
 const (
 	licenceWrap = `(?:[ \t]*\r?\n[ \t>]*)?`
 	licenceChar = `[A-Za-z0-9_\-]`
+	licenceHead = `PNSB1` + licenceWrap + `\.` + licenceWrap + `e` + licenceWrap + `y` + licenceWrap + `J(?:` + licenceWrap + licenceChar + `){37,}` +
+		licenceWrap + `\.` + licenceWrap
 )
 
-var licenceShape = regexp.MustCompile(
-	`PNSB1` + licenceWrap + `\.` + licenceWrap + `e` + licenceWrap + `y` + licenceWrap + `J(?:` + licenceWrap + licenceChar + `){37,}` +
-		licenceWrap + `\.` + licenceWrap + `(?:` + licenceChar + `(?:` + licenceWrap + licenceChar + `){85}|` + licenceChar + `{20,})`)
+var (
+	// licenceShape finds a key: its head and the unbroken run of its
+	// signature that follows.
+	licenceShape = regexp.MustCompile(licenceHead + licenceChar + `+`)
+
+	// licenceWrapped is a whole wrapped signature, from the key's start.
+	licenceWrapped = regexp.MustCompile(`^` + licenceHead + licenceChar + `(?:` + licenceWrap + licenceChar + `){85}`)
+)
+
+// keyChar is whether b is a character a key is written in.
+func keyChar(b byte) bool {
+	return b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '_' || b == '-'
+}
+
+// licences takes out every licence key by its shape.
+func licences(text string) string {
+	var out strings.Builder
+
+	for {
+		at := licenceShape.FindStringIndex(text)
+		if at == nil {
+			out.WriteString(text)
+
+			return out.String()
+		}
+
+		end := at[1]
+
+		if w := licenceWrapped.FindStringIndex(text[at[0]:]); w != nil {
+			if whole := at[0] + w[1]; whole > end && (whole == len(text) || !keyChar(text[whole])) {
+				end = whole
+			}
+		}
+
+		out.WriteString(text[:at[0]])
+		out.WriteString(Mark)
+		text = text[end:]
+	}
+}
 
 // Text is text with every secret taken out.
 func Text(text string) string {
@@ -101,6 +143,8 @@ func Text(text string) string {
 	for _, v := range values {
 		text = strings.ReplaceAll(text, v, Mark)
 	}
+
+	text = licences(text)
 
 	for _, shape := range shapes {
 		if shape.NumSubexp() > 0 {

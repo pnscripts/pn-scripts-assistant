@@ -111,3 +111,31 @@ func TestTheWordsAfterACutKeyAreNotEaten(t *testing.T) {
 		t.Errorf("the words after: %q", got)
 	}
 }
+
+/*
+ * The third review of 2.0.0: a key cut short and then wrapped words. A
+ * wrapped piece of a key is a whole run of key characters ending at a
+ * line end or at the key's end, never the first letters of a word on the
+ * next line.
+ */
+func TestACutKeyDoesNotEatTheNextLinesWords(t *testing.T) {
+	payload := strings.Repeat("eyJ2IjoxLCJpZCI6IkItMjAyNy0wMDAxIiwia2lkIjoiazEi", 4) + "fQ"
+	sig := strings.Repeat("Qz7_x-", 14) + "Ab"
+	head := "PNSB1." + payload + "."
+
+	// The reviewer's example: cut at 80, then a greeting and a name.
+	if got := Text(head + sig[:80] + "\nRegards,\nAnn"); got != Mark+"\nRegards,\nAnn" {
+		t.Errorf("cut at 80: %q", got)
+	}
+
+	// Cut at 10, then one word on each line.
+	words := "\nRegards\nfrom\nthe\noffice\nof\nExample\nLtd\nand\nall\nof\nus\nhere\ntoday"
+	if got := Text(head + sig[:10] + words); got != Mark+words {
+		t.Errorf("cut at 10: %q", got)
+	}
+
+	// Whole and wrapped at a line end, then words: the key, and the words.
+	if got := Text(head + sig[:40] + "\n" + sig[40:] + "\nRegards, Ann"); got != Mark+"\nRegards, Ann" {
+		t.Errorf("wrapped whole: %q", got)
+	}
+}

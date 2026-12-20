@@ -245,7 +245,10 @@ key, the folder with its real path, the lines that waited (the office's
 events and the deeds after the cursor, `LeaveWith(closing, deeds)`) and
 the line "left". `SayOwed` writes them in order at later rounds when that
 folder answers and then clears them; no rule of the office applies
-meanwhile; they are dropped after `OwedFor` (30 days). Joining another
+meanwhile. After `OwedFor` (30 days) they become one line "N lines were
+not kept" followed by the last line ("left", "ended"), kept `OwedFor` more
+and then dropped (`Expired`); deeds over `MostWaiting` at leaving are
+counted into such a line too. Joining another
 office meanwhile keeps both apart (each owed record has its own key and
 folder). A fallen seat whose licence ended by the clock says "ended" the
 same way, once (`EndSaid`). Not owed: join requests and approval requests
@@ -260,7 +263,10 @@ nothing it signs is offered as valid. A seat that only waits has no rules
 and gets none. A seat that WAS a member keeps the rules of the last
 manifest it believed (fail closed, as with every hold) until its person
 leaves. `Accept` also refuses a seat id that is among the removed seats
-(`join.former`): a removed seat's number is not given out again. `Accept(seat, shownKey, ...)` names the key the admin's
+(`join.former`): a removed seat's number is not given out again. Every
+manifest the admin keeps adds to `Former` each seat of the one before it
+that it no longer names (`formerFrom`), so a removal whose step came back
+late is remembered too. `Accept(seat, shownKey, ...)` names the key the admin's
 page showed: the request is read again at that moment, and one that
 carries another key by then is refused (`join.swapped`).
 
@@ -294,7 +300,13 @@ carries another key by then is refused (`join.swapped`).
   joined (`state.Real`, symlinks resolved then). Every step begins with
   `reach`: reachable, and still resolving to that path. A folder that
   became a link to another place is `folder.moved`: away, with that reason,
-  never followed. The check is at the start of a step, not per file.
+  never followed, with one exception (`moved`): the place it leads to now
+  passes `cleanFolder` and holds a manifest signed by the pinned key, with
+  the same office id and a version not lower than the one believed. That
+  place is then kept as the real one (`settleMove`: the state and the
+  marker, and one log line "folder moved"); what is owed to such a folder
+  follows it the same way (`owed.Pinned/OfficeID/Version`). The check is at
+  the start of a step, not per file.
 - A publication that lands after its step was given up as away is taken up
   (`carry`'s `late`): remembered as the newest entry of its place and
   logged, so the next round does not refuse or repeat it.

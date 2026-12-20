@@ -479,7 +479,7 @@ func (k *Keeper) change(edit func(m office.Manifest, now time.Time) (office.Mani
 	type changed struct{ was, is office.Manifest }
 
 	// kept takes the manifest that was written as the one believed here.
-	kept := func(next office.Manifest) error {
+	kept := func(was, next office.Manifest) error {
 		k.mu.Lock()
 		defer k.mu.Unlock()
 
@@ -487,9 +487,13 @@ func (k *Keeper) change(edit func(m office.Manifest, now time.Time) (office.Mani
 			return refuse(NoOffice, "this computer is in no office")
 		}
 
+		// Whatever is believed by now, a seat this change removed is
+		// remembered as removed.
+		k.formerFrom(was, next)
+
 		// A later change of this computer's own is already believed.
 		if k.manifest != nil && k.manifest.Version >= next.Version {
-			return nil
+			return k.save()
 		}
 
 		if err := k.keep(next); err != nil {
@@ -541,14 +545,14 @@ func (k *Keeper) change(edit func(m office.Manifest, now time.Time) (office.Mani
 		// Written after "away" was said: it is the office's manifest
 		// now, so it is believed here without waiting for the next look.
 		if err == nil {
-			_ = kept(got.is)
+			_ = kept(got.was, got.is)
 		}
 	})
 	if err != nil {
 		return was, is, err
 	}
 
-	if err := kept(got.is); err != nil {
+	if err := kept(got.was, got.is); err != nil {
 		return was, is, err
 	}
 
@@ -634,6 +638,37 @@ func (k *Keeper) Accept(seat, shown string, role office.Role, publishes bool) (S
 	return k.Status(), nil
 }
 
+/*
+ * moreThan counts the deeds after the last of got, when got is a full
+ * MostWaiting: those are what leaving does not keep. Counted a page at a
+ * time, and only so far.
+ */
+func moreThan(src Deeds, got []Deed) int {
+	if len(got) < MostWaiting {
+		return 0
+	}
+
+	const page, most = 1000, 1_000_000
+
+	n, after := 0, got[len(got)-1].ID
+
+	for n < most {
+		next, err := src.After(after, page)
+		if err != nil || len(next) == 0 {
+			break
+		}
+
+		n += len(next)
+		after = next[len(next)-1].ID
+
+		if len(next) < page {
+			break
+		}
+	}
+
+	return n
+}
+
 // Decline takes a request to join out of the folder without accepting it.
 func (k *Keeper) Decline(seat string) error {
 	k.mu.Lock()
@@ -684,15 +719,7 @@ func (k *Keeper) RemoveSeat(seat string) (Status, error) {
 		return k.Status(), err
 	}
 
-	k.mu.Lock()
-
-	if gone, ok := was.SeatByID(seat); ok && k.st != nil {
-		k.st.Former = append(k.st.Former, gone)
-		_ = k.save()
-	}
-
-	k.mu.Unlock()
-
+	// The removed seat is in Former by now (formerFrom, in change).
 	k.noted("removed", "Removed "+nameOf(was.Roster, seat)+" from the office")
 
 	return k.Status(), nil
@@ -874,28 +901,47 @@ func (k *Keeper) LeaveWith(closing bool, src Deeds) error {
 
 	now := k.now()
 
+	// A new place the folder was taken at is the place the lines are owed.
+	k.settleMove()
+
 	switch {
 	case k.st != nil:
 		folder, seat, held, member = k.st.Folder, k.st.Seat, append(held, k.st.Requests...), k.st.Member
-		say = owed{Seat: seat, SeatKey: k.st.SeatKey, Folder: folder, Real: k.st.Real, Known: audit.Mark{N: k.st.LogN, Hash: k.st.LogHash}, Since: now}
+		say = owed{
+			Seat: seat, SeatKey: k.st.SeatKey, Folder: folder, Real: k.st.Real, Known: audit.Mark{N: k.st.LogN, Hash: k.st.LogHash}, Since: now,
+			Pinned: k.st.Pinned, OfficeID: k.st.OfficeID, Version: k.st.Version,
+		}
 
 		if a := k.applied(); a != nil && a.Rules.Audit && k.held == "" {
 			logs = true
 
 			// What waited for the folder: the office's own events and the
 			// deeds since the last one written, in the order they happened.
-			var deeds []Deed
+			var (
+				deeds []Deed
+				more  int
+			)
+
 			if src != nil {
 				deeds, _ = src.After(k.st.Deeds, MostWaiting)
+				more = moreThan(src, deeds)
 			}
 
 			say.Lines = together(k.st.Lines, deeds)
+
+			// More than this computer keeps: not dropped without a trace.
+			if more > 0 {
+				say.Lines = append(say.Lines, notKept(more, "more of what the assistant did waited for the office folder than this computer keeps", now))
+			}
 		}
 	case k.fall != nil:
 		// The state is not whole; the store knows the seat and its key.
 		// Leaving is said in the log all the same.
 		folder, seat, member = k.fall.folder, k.fall.seat, true
-		say = owed{Seat: seat, SeatKey: office.PrivateText(k.fall.key), Folder: folder, Real: k.fall.real, Since: now}
+		say = owed{
+			Seat: seat, SeatKey: office.PrivateText(k.fall.key), Folder: folder, Real: k.fall.real, Since: now,
+			Pinned: k.fall.pinned, OfficeID: k.fall.manifest.OfficeID, Version: k.fall.manifest.Version,
+		}
 
 		if a := k.applied(); a != nil && a.Rules.Audit {
 			logs = true
@@ -922,7 +968,7 @@ func (k *Keeper) LeaveWith(closing bool, src Deeds) error {
 
 	if folder != "" {
 		_ = k.within(k.wait(), func() error {
-			if reachAt(folder, say.Real) != nil {
+			if _, err := k.reachOwed(say); err != nil {
 				return nil
 			}
 
