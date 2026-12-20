@@ -631,10 +631,10 @@ do not count on it.
   included. Access rights and backups of the office folder are the
   company's.
 - **It does not stop somebody who rebuilds the program.** The source can be
-  read, in the repository, under
-  [its own licence](../../clients/internal/business/LICENSE). The key check
-  stops mistakes: a changed key, more seats than were bought, a clock turned
-  back. A person who builds the program with the check taken out is stopped
+  read, in the repository, under the
+  [Elastic License 2.0](../../clients/internal/business/LICENSE), which
+  forbids taking the key check out. The key check stops mistakes: a changed
+  key, more seats than were bought, a clock turned back. A person who builds the program with the check taken out is stopped
   by the licence and the contract, not by the program.
 - **It does not tie a key to one office.** One key per office is a term of
   the contract.

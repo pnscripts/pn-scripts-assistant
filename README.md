@@ -772,7 +772,7 @@ commands it knows), not every way a command line can send or delete.
 - **Nothing free is locked.** Everything above works without a key, with an
   office or without. Pro is for individuals and is not part of Business.
 - **Its source is here to read**, in `clients/internal/business`, under
-  [its own licence](clients/internal/business/LICENSE), not MIT.
+  the [Elastic License 2.0](clients/internal/business/LICENSE), not MIT.
 
 How to use it: [the Business guide](docs/guide/business.md)
 ([на български](docs/guide/business.bg.md)). How it is built, the options it
@@ -785,7 +785,9 @@ MIT, see [LICENSE](LICENSE), for everything in this repository except the
 folder `clients/internal/business`. What is MIT is yours to read, run, fork
 and sell.
 
-`clients/internal/business` is the Business edition and has
-[its own licence](clients/internal/business/LICENSE): you may read, build and
-audit it; using the Business functions needs a licence key from PN Scripts.
+`clients/internal/business` is the Business edition and is under the
+[Elastic License 2.0](clients/internal/business/LICENSE), with PN SCRIPTS EOOD
+as the licensor: you may read, build, audit and test it; the Business
+functions need a licence key from PN Scripts, and the key check may not be
+moved, changed, disabled or circumvented.
 The packages and installers are one build and carry both.

@@ -1,8 +1,16 @@
 # PN Scripts Assistant, Business edition
 
 This folder is the part of the program a company needs a Business licence to
-use. It is NOT under the repository's MIT licence: see `LICENSE` here. The
+use. It is NOT under the repository's MIT licence: it is under the
+[Elastic License 2.0](LICENSE) (SPDX `Elastic-2.0`), with PN SCRIPTS EOOD as
+the licensor. The code may be read, built, audited and tested; the licence
+key check may not be moved, changed, disabled or circumvented, and the
+software may not be offered to others as a hosted or managed service. The
 free core does not change and nothing free is locked.
+
+Pull requests that change anything in this folder are not accepted. Report a
+problem found here to office@pnscripts.com (a security problem as
+[SECURITY.md](../../../SECURITY.md) says).
 
 An office is several people's assistants sharing rules, a library, approvals
 and an audit log through ONE FOLDER every seat can reach (a network share, or
