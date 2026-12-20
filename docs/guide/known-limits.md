@@ -854,16 +854,29 @@ instead, is in [the Business guide](business.md#what-business-does-not-do).
 - **A licence key is taken out of what the program writes by its shape**
   when it is whole or wrapped over lines. A key broken up by plain spaces
   is not recognised by shape; the key this computer holds is still taken
-  out by its exact text.
+  out by its exact text. A key cut short and followed on the next line by
+  a word of exactly the missing length that ends in A, Q, g or w takes
+  that word out with it.
 - **An office folder that became a link to another place** is treated as
-  away and is not followed, unless the place it leads to holds the same
-  office, signed by its key and no older than what the computer believes:
-  then that is the folder's place from now on, and one line "folder moved"
-  says so in the log. The check is made when each piece of work in the
-  folder begins, not for every file within it. A folder that moved without
-  such a path is away until it is back (see "The folder moved" in the
-  Business guide). Shown on Linux; on Windows and macOS the same rule
-  applies to a mapped drive or a remounted volume, not yet tried there.
+  away and is not followed, unless the place it leads to is the very same
+  folder on its disk, as the system reports it, and holds the same office,
+  signed by its key and no older than what the computer believes: then
+  that is the folder's place from now on, and one line "folder moved" says
+  so in the log. A copy of the office is not followed, however current.
+  The check is made when each piece of work in the folder begins, not for
+  every file within it. A folder that moved without such a path is away
+  until it is back (see "The folder moved" in the Business guide). Shown
+  on Linux; on Windows and macOS the same rule applies, not yet tried
+  there.
+- **The same folder, as the disk reports it.** A share mounted again under
+  another name, a FAT or exFAT drive on Linux, a folder renamed to a longer
+  name on a FAT drive on Windows, or a path longer than Windows' old limit
+  of 260 characters can make the same folder look like another one: it is
+  then not followed, and is mounted or mapped back where it was. The other
+  way is rarer: on FAT, exFAT and ReFS drives, and for a writable btrfs
+  snapshot shown inside the same network share, a copy put where a folder
+  was removed can be reported as that folder, and is then followed when
+  the link the office was chosen through is also pointed at it.
 - **How long lines wait.** Up to 5000 of the office's own lines and up to
   5000 of what the assistant did wait for a folder that cannot be reached,
   and what a person who left still owes the log is kept for 30 days. Lines
