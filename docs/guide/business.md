@@ -472,16 +472,27 @@ line is kept for 30 days more).
 ### The folder moved
 
 The office folder is believed only where it really was when the office was
-started or joined. If the share comes back at another place (mounted again
-under another name, or a drive letter that changed), point the path the
-office was chosen with at the new place, for example the link or the mapped
-drive the office was chosen through. The assistant takes the new place when
+started or joined. If the folder is renamed or reached at another path,
+point the path the office was chosen with at the new place, for example the
+link or the mapped drive the office was chosen through. The assistant takes
+the new place only when it is the very same folder, as the system knows it
+(the same folder on the same disk, not a folder with the same files), and
 the folder there holds the same office, signed by the office's key and no
 older than the rules it already has. It remembers the new place and writes
-one line "folder moved" in its log. When the path leads anywhere else, the
-page says the folder is not where it was when it was chosen, and nothing is
-read or written there: put the share back where it was, or point the path
-at it. A member can also leave and join again; the administrator's computer
+one line "folder moved" in its log.
+
+A copy of the office is never followed, however current it is: a backup put
+back, a snapshot, or the folder copied somewhere else. What would be written
+there never reaches the real folder, so a person removed on the
+administrator's computer would still be in the office, and the lines of a
+member's log would be lost. A share that is mounted or mapped again under
+another name can count as another folder too: then mount or map it back
+where it was. When the path leads anywhere else, the page says the folder is
+not where it was when it was chosen, and nothing is read or written there:
+put the share back where it was, or point the path at it. An office from
+2.0.0 learns which folder is its own at its first look after the update that
+finds the folder at its place; until then a folder at another place is not
+followed. A member can also leave and join again; the administrator's computer
 has only these two ways, or closing the office.
 
 One thing to know: a seat that was away while somebody was removed from the

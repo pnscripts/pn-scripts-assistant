@@ -66,11 +66,18 @@ var shapes = []*regexp.Regexp{
  * key ends, so the words after one are never taken with it.
  *
  * A wrapped signature is taken as wrapped only when it is whole: its
- * pieces add up to the 86 characters and the last one ends there (the
- * character after it is no key character). Otherwise the signature was
+ * pieces add up to the 86 characters, the last one ends there (the
+ * character after it is no key character), and its last character is
+ * one a signature can end with. An ed25519 signature is 64 bytes, so in
+ * base64url its 86th character carries two bits and four zero bits: it
+ * is A, Q, g or w, in every key ever issued. Otherwise the signature was
  * cut short, and the key is taken out up to where its unbroken run of
  * characters ends: the words on the next lines stay, also when a word
- * would have made up the missing characters (the third review).
+ * makes up the missing characters (the third review) and is followed by
+ * a comma or a full stop (the fourth). One case is still taken with the
+ * key, the safe way: a word of exactly the missing length that ends in
+ * one of those four letters ("Long,"), since nothing in the text tells
+ * it from the end of a key.
  *
  * Not seen by shape: a key somebody broke up with plain spaces. The key
  * this program was told is taken out as the exact text it is, as before.
@@ -90,6 +97,10 @@ var (
 	// licenceWrapped is a whole wrapped signature, from the key's start.
 	licenceWrapped = regexp.MustCompile(`^` + licenceHead + licenceChar + `(?:` + licenceWrap + licenceChar + `){85}`)
 )
+
+// sigEnd is whether b can be the last character of a signature: the
+// 86th character of 64 bytes in base64url, its low four bits zero.
+func sigEnd(b byte) bool { return b == 'A' || b == 'Q' || b == 'g' || b == 'w' }
 
 // keyChar is whether b is a character a key is written in.
 func keyChar(b byte) bool {
@@ -111,7 +122,7 @@ func licences(text string) string {
 		end := at[1]
 
 		if w := licenceWrapped.FindStringIndex(text[at[0]:]); w != nil {
-			if whole := at[0] + w[1]; whole > end && (whole == len(text) || !keyChar(text[whole])) {
+			if whole := at[0] + w[1]; whole > end && sigEnd(text[whole-1]) && (whole == len(text) || !keyChar(text[whole])) {
 				end = whole
 			}
 		}

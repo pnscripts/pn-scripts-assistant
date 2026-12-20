@@ -591,22 +591,40 @@ type officeDeeds struct {
 	reg *tools.Registry
 }
 
+// After gives up to limit deeds: the store reads at most a page at a
+// time (DeedsAfter), so a larger limit (leaving, seat.MostWaiting) is
+// read page after page.
 func (d officeDeeds) After(id int64, limit int) ([]seat.Deed, error) {
-	rows, err := d.db.DeedsAfter(id, limit)
-	if err != nil {
-		return nil, err
-	}
+	const page = 1000
 
-	out := make([]seat.Deed, 0, len(rows))
+	var out []seat.Deed
 
-	for _, r := range rows {
-		what, line := OfficeLogLine(d.reg, r.Tool)
+	for len(out) < limit {
+		ask := min(page, limit-len(out))
 
-		out = append(out, seat.Deed{ID: r.ID, At: r.At, Tool: what, Outcome: officeOutcome(r.Outcome), Summary: line})
+		rows, err := d.db.DeedsAfter(id, ask)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, r := range rows {
+			what, line := OfficeLogLine(d.reg, r.Tool)
+
+			out = append(out, seat.Deed{ID: r.ID, At: r.At, Tool: what, Outcome: officeOutcome(r.Outcome), Summary: line})
+		}
+
+		if len(rows) < ask {
+			break
+		}
+
+		id = rows[len(rows)-1].ID
 	}
 
 	return out, nil
 }
+
+// CountAfter counts the deeds after id in one query (seat.DeedCounter).
+func (d officeDeeds) CountAfter(id int64) (int, error) { return d.db.CountDeedsAfter(id) }
 
 func (d officeDeeds) Latest() (int64, error) { return d.db.LatestDeed() }
 

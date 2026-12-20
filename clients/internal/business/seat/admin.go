@@ -82,6 +82,10 @@ func (k *Keeper) Start(folder, name, keyText, myName string) (Status, error) {
 		return k.Status(), err
 	}
 
+	// id is which folder that was on its disk, read in the step that
+	// wrote the manifest (before what it gave is handed on).
+	var id string
+
 	// adopt makes the office this computer's: it holds the office's key.
 	// real is where the folder really was when the office was written.
 	adopt := func(real string) (Status, error) {
@@ -94,9 +98,9 @@ func (k *Keeper) Start(folder, name, keyText, myName string) (Status, error) {
 
 		k.st = &state{
 			V: 1, Seat: m.Roster[0].Seat, Name: m.Roster[0].Name, SeatKey: office.PrivateText(seatPriv),
-			AdminKey: office.PrivateText(adminPriv), Pinned: adminPub, Folder: folder, Real: real, Asked: office.Stamp(now), Seen: now,
+			AdminKey: office.PrivateText(adminPriv), Pinned: adminPub, Folder: folder, Real: real, RealID: id, Asked: office.Stamp(now), Seen: now,
 		}
-		k.real(folder, real)
+		k.real(folder, real, id)
 		k.held, k.heldLic, k.away, k.awayWhy, k.checked = "", "", false, "", now
 
 		if err := k.keep(m); err != nil {
@@ -128,6 +132,8 @@ func (k *Keeper) Start(folder, name, keyText, myName string) (Status, error) {
 		if err := emptyEnough(folder); err != nil {
 			return "", err
 		}
+
+		id = folderID(checked)
 
 		return checked, office.WriteManifest(folder, m)
 	}, func(real string, err error) {
@@ -322,6 +328,10 @@ func (k *Keeper) Join(folder, myName, fingerprint string) (Status, error) {
 
 	checked := realOf(folder)
 
+	// id is which folder that was on its disk, read in the step that
+	// wrote the request.
+	var id string
+
 	adopt := func() (Status, error) {
 		k.mu.Lock()
 		defer k.mu.Unlock()
@@ -332,9 +342,9 @@ func (k *Keeper) Join(folder, myName, fingerprint string) (Status, error) {
 
 		k.st = &state{
 			V: 1, Seat: join.Seat, Name: join.Name, SeatKey: office.PrivateText(seatPriv),
-			Pinned: m.AdminKey, Folder: folder, Real: checked, Asked: join.Asked, Seen: now,
+			Pinned: m.AdminKey, Folder: folder, Real: checked, RealID: id, Asked: join.Asked, Seen: now,
 		}
-		k.real(folder, checked)
+		k.real(folder, checked, id)
 		k.held, k.heldLic, k.away, k.awayWhy, k.checked = "", "", false, "", now
 
 		if err := k.keep(m); err != nil {
@@ -352,6 +362,8 @@ func (k *Keeper) Join(folder, myName, fingerprint string) (Status, error) {
 		if err := reachAt(folder, checked); err != nil {
 			return err
 		}
+
+		id = folderID(checked)
 
 		return office.WriteJoin(folder, join)
 	}, func(err error) {
@@ -639,13 +651,91 @@ func (k *Keeper) Accept(seat, shown string, role office.Role, publishes bool) (S
 }
 
 /*
+ * waiting is what leaving says of the deeds not written yet: the first
+ * MostWaiting after the cursor (from), and how many more there are. It is
+ * read with k's lock held only for the cursor.
+ */
+type waiting struct {
+	read  bool
+	from  int64
+	deeds []Deed
+	more  int
+}
+
+// waitingDeeds reads what waits after the cursor, outside the lock.
+func (k *Keeper) waitingDeeds(src Deeds) waiting {
+	k.mu.Lock()
+	k.load()
+
+	st := k.st
+	from := int64(0)
+
+	if st != nil {
+		from = st.Deeds
+	}
+	k.mu.Unlock()
+
+	if st == nil {
+		return waiting{}
+	}
+
+	deeds, err := src.After(from, MostWaiting)
+	if err != nil {
+		return waiting{}
+	}
+
+	return waiting{read: true, from: from, deeds: deeds, more: moreThan(src, deeds)}
+}
+
+/*
+ * fits is whether what was read says what waits after cursor: read at
+ * that cursor, or at an earlier one that the log has since moved past
+ * by fewer deeds than were read (those are left out, since).
+ */
+func (w waiting) fits(cursor int64) bool {
+	if !w.read || cursor < w.from {
+		return false
+	}
+
+	if cursor == w.from {
+		return true
+	}
+
+	return len(w.deeds) > 0 && cursor < w.deeds[len(w.deeds)-1].ID
+}
+
+// since is what waits after cursor, of what was read (fits).
+func (w waiting) since(cursor int64) ([]Deed, int) {
+	i := 0
+	for i < len(w.deeds) && w.deeds[i].ID <= cursor {
+		i++
+	}
+
+	return w.deeds[i:], w.more
+}
+
+// DeedCounter is a record of deeds that counts them in one asking.
+type DeedCounter interface {
+	// CountAfter is how many deeds have an id above id.
+	CountAfter(id int64) (int, error)
+}
+
+/*
  * moreThan counts the deeds after the last of got, when got is a full
- * MostWaiting: those are what leaving does not keep. Counted a page at a
- * time, and only so far.
+ * MostWaiting: those are what leaving does not keep. In one asking when
+ * the record can (DeedCounter); otherwise a page at a time, and only so
+ * far. Never with k's lock held, but in the rare round of LeaveWith that
+ * has to.
  */
 func moreThan(src Deeds, got []Deed) int {
 	if len(got) < MostWaiting {
 		return 0
+	}
+
+	if c, ok := src.(DeedCounter); ok {
+		if n, err := c.CountAfter(got[len(got)-1].ID); err == nil {
+			return max(n, 0)
+		}
 	}
 
 	const page, most = 1000, 1_000_000
@@ -877,8 +967,26 @@ func (k *Keeper) Leave(closing bool) error { return k.LeaveWith(closing, nil) }
 // LeaveWith is Leave with the brain's record of what the assistant did:
 // the deeds not yet written into the log are said before "left".
 func (k *Keeper) LeaveWith(closing bool, src Deeds) error {
-	k.mu.Lock()
-	k.load()
+	// What waited is read and counted before the lock is taken (waitingDeeds):
+	// a large record must not hold every other call while it is read.
+	var pre waiting
+
+	for try := 0; ; try++ {
+		if src != nil {
+			pre = k.waitingDeeds(src)
+		}
+
+		k.mu.Lock()
+		k.load()
+
+		// The cursor moved past what was read (the log was written in
+		// between): read again, a few times at most.
+		if src == nil || k.st == nil || pre.fits(k.st.Deeds) || try == 2 {
+			break
+		}
+
+		k.mu.Unlock()
+	}
 
 	if k.st == nil && k.broken == "" {
 		k.mu.Unlock()
@@ -908,7 +1016,7 @@ func (k *Keeper) LeaveWith(closing bool, src Deeds) error {
 	case k.st != nil:
 		folder, seat, held, member = k.st.Folder, k.st.Seat, append(held, k.st.Requests...), k.st.Member
 		say = owed{
-			Seat: seat, SeatKey: k.st.SeatKey, Folder: folder, Real: k.st.Real, Known: audit.Mark{N: k.st.LogN, Hash: k.st.LogHash}, Since: now,
+			Seat: seat, SeatKey: k.st.SeatKey, Folder: folder, Real: k.st.Real, RealID: k.st.RealID, Known: audit.Mark{N: k.st.LogN, Hash: k.st.LogHash}, Since: now,
 			Pinned: k.st.Pinned, OfficeID: k.st.OfficeID, Version: k.st.Version,
 		}
 
@@ -923,8 +1031,12 @@ func (k *Keeper) LeaveWith(closing bool, src Deeds) error {
 			)
 
 			if src != nil {
-				deeds, _ = src.After(k.st.Deeds, MostWaiting)
-				more = moreThan(src, deeds)
+				if pre.fits(k.st.Deeds) {
+					deeds, more = pre.since(k.st.Deeds)
+				} else {
+					deeds, _ = src.After(k.st.Deeds, MostWaiting)
+					more = moreThan(src, deeds)
+				}
 			}
 
 			say.Lines = together(k.st.Lines, deeds)
@@ -939,7 +1051,7 @@ func (k *Keeper) LeaveWith(closing bool, src Deeds) error {
 		// Leaving is said in the log all the same.
 		folder, seat, member = k.fall.folder, k.fall.seat, true
 		say = owed{
-			Seat: seat, SeatKey: office.PrivateText(k.fall.key), Folder: folder, Real: k.fall.real, Since: now,
+			Seat: seat, SeatKey: office.PrivateText(k.fall.key), Folder: folder, Real: k.fall.real, RealID: k.fall.realID, Since: now,
 			Pinned: k.fall.pinned, OfficeID: k.fall.manifest.OfficeID, Version: k.fall.manifest.Version,
 		}
 

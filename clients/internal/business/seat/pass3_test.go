@@ -217,6 +217,125 @@ func TestALinkToAnythingButTheSameOfficeStaysMoved(t *testing.T) {
 	}
 }
 
+// Review pass 4, finding 1: a plain copy of the office as it is now (a
+// restored backup, a snapshot, a copy somebody made) holds the same office,
+// signed, of the same version. Its content says nothing of which folder it
+// is, so it is never followed: a removal made on the administrator's
+// computer must not land in the copy while the real folder still lists the
+// person, and a member's lines must not be written into it.
+func TestACurrentCopyOfTheOfficeIsNotFollowed(t *testing.T) {
+	w, share, admin, ann := linked(t)
+	seat := ann.Status().MySeat
+
+	copied := filepath.Join(t.TempDir(), "copy")
+	copyDir(t, w.folder, copied)
+
+	point(t, share, copied)
+
+	for who, k := range map[string]*Keeper{"admin": admin, "member": ann} {
+		k.Refresh()
+
+		if st := k.Status(); st.Reach != "away" || st.AwayWhy != FolderMoved {
+			t.Errorf("%s: a current copy: reach %q, why %q", who, st.Reach, st.AwayWhy)
+		}
+
+		if kept, want := k.placeNow(share), must[string](t)(filepath.EvalSymlinks(w.folder)); kept != want {
+			t.Errorf("%s: the place kept became %q", who, kept)
+		}
+	}
+
+	if _, err := admin.RemoveSeat(seat); Why(err) != FolderMoved {
+		t.Errorf("a removal through the link to a copy: %v", err)
+	}
+
+	if n, _ := ann.FlushAudit(nil); n != 0 {
+		t.Errorf("the member wrote %d lines into the copy", n)
+	}
+
+	for name, at := range map[string]string{"the real folder": w.folder, "the copy": copied} {
+		m := must[office.Manifest](t)(office.ReadManifest(at))
+		if _, in := m.SeatByID(seat); !in {
+			t.Errorf("%s no longer lists Ann", name)
+		}
+	}
+
+	// Back at the real place: nothing is stuck, and the removal lands there.
+	point(t, share, w.folder)
+
+	for who, k := range map[string]*Keeper{"admin": admin, "member": ann} {
+		k.Refresh()
+
+		if st := k.Status(); st.Reach != "reachable" {
+			t.Errorf("%s back at its place: reach %q (%q)", who, st.Reach, st.AwayWhy)
+		}
+	}
+
+	must[Status](t)(admin.RemoveSeat(seat))
+
+	if m := must[office.Manifest](t)(office.ReadManifest(w.folder)); func() bool { _, in := m.SeatByID(seat); return in }() {
+		t.Error("the real folder still lists Ann after the removal")
+	}
+}
+
+// Review pass 4, finding 1: what 2.0.0 kept does not say which folder the
+// office was in. It learns that at the next look that finds the folder at
+// its own place; until then a folder at another place is not followed.
+func TestWhatTwoZeroKeptLearnsWhichFolderItIs(t *testing.T) {
+	w, share, admin, _ := linked(t)
+
+	forget := func() {
+		admin.mu.Lock()
+		admin.st.RealID = ""
+		must[struct{}](t)(struct{}{}, admin.save())
+		admin.mu.Unlock()
+	}
+
+	// Moved before it learned: not followed.
+	forget()
+	again := w.keeperAt(admin.Root)
+
+	mnt2 := filepath.Join(t.TempDir(), "mnt2")
+	if err := os.Rename(w.folder, mnt2); err != nil {
+		t.Fatal(err)
+	}
+
+	point(t, share, mnt2)
+	again.Refresh()
+
+	if st := again.Status(); st.Reach != "away" || st.AwayWhy != FolderMoved {
+		t.Errorf("not known which folder it was: reach %q, why %q", st.Reach, st.AwayWhy)
+	}
+
+	// Back at its place it learns, and a move after that is followed.
+	if err := os.Rename(mnt2, w.folder); err != nil {
+		t.Fatal(err)
+	}
+
+	point(t, share, w.folder)
+	again.Refresh()
+
+	again.mu.Lock()
+	id := again.st.RealID
+	again.mu.Unlock()
+
+	if want := folderID(must[string](t)(filepath.EvalSymlinks(w.folder))); id == "" || id != want {
+		t.Fatalf("learned %q, want %q", id, want)
+	}
+
+	if err := os.Rename(w.folder, mnt2); err != nil {
+		t.Fatal(err)
+	}
+
+	point(t, share, mnt2)
+
+	later := w.keeperAt(admin.Root)
+	later.Refresh()
+
+	if st := later.Status(); st.Reach != "reachable" {
+		t.Errorf("after learning, a rename: reach %q, why %q", st.Reach, st.AwayWhy)
+	}
+}
+
 // Finding 1: a member who left while the share was away pays what it owes
 // when the share comes back at another place.
 func TestWhatIsOwedFollowsAShareThatCameBackElsewhere(t *testing.T) {

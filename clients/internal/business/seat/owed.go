@@ -46,14 +46,16 @@ type owed struct {
 	SeatKey string        `json:"seat_key"`
 	Folder  string        `json:"folder"`
 	Real    string        `json:"real,omitempty"`
+	RealID  string        `json:"real_id,omitempty"` // which folder Real was (folderID)
 	Known   audit.Mark    `json:"known"`
 	Since   time.Time     `json:"since"`
 	Lines   []waitingLine `json:"lines"`
 
 	// The office the folder holds, as last believed: a folder that came
 	// back at another place is followed there only when it holds this
-	// office (reach). Absent in what a build before 2.0.0's last review
-	// kept, which then is not followed.
+	// office (reach) and is the very folder (RealID). Absent in what a
+	// build before 2.0.0's last review kept (RealID: before 2.0.1), which
+	// then is not followed.
 	Pinned   office.Key `json:"pinned,omitempty"`
 	OfficeID string     `json:"office_id,omitempty"`
 	Version  int64      `json:"version,omitempty"`
@@ -65,7 +67,7 @@ type owed struct {
 
 // place is what is known of the folder o is owed to.
 func (o owed) place() place {
-	return place{real: o.Real, pinned: o.Pinned, officeID: o.OfficeID, version: o.Version}
+	return place{real: o.Real, id: o.RealID, pinned: o.Pinned, officeID: o.OfficeID, version: o.Version}
 }
 
 // reachOwed is reach for a folder something is owed to: nil, and where the
@@ -154,7 +156,7 @@ func (k *Keeper) SayOwed() int {
 			at := f.clock(now)
 
 			k.owed = append(k.owed, owed{
-				Seat: f.seat, SeatKey: office.PrivateText(f.key), Folder: f.folder, Real: f.real, Since: now,
+				Seat: f.seat, SeatKey: office.PrivateText(f.key), Folder: f.folder, Real: f.real, RealID: f.realID, Since: now,
 				Pinned: f.pinned, OfficeID: f.manifest.OfficeID, Version: f.manifest.Version,
 				Lines: []waitingLine{{
 					At: office.Stamp(at), Kind: audit.Office, What: "ended", Outcome: "done",

@@ -1,6 +1,9 @@
 package redact
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
 	"strings"
 	"testing"
 )
@@ -14,7 +17,7 @@ import (
  */
 func TestALicenceKeyIsTakenOutByItsShape(t *testing.T) {
 	payload := strings.Repeat("eyJ2IjoxLCJpZCI6IkItMjAyNy0wMDAxIiwia2lkIjoiazEi", 4) + "fQ"
-	sig := strings.Repeat("Qz7_x-", 14) + "Ab"
+	sig := strings.Repeat("Qz7_x-", 14) + "Aw" // ends as a signature can (sigEnd)
 
 	if len(sig) != 86 {
 		t.Fatalf("the test's signature is %d characters", len(sig))
@@ -72,7 +75,7 @@ func TestALicenceKeyIsTakenOutByItsShape(t *testing.T) {
  */
 func TestTheWordsAfterACutKeyAreNotEaten(t *testing.T) {
 	payload := strings.Repeat("eyJ2IjoxLCJpZCI6IkItMjAyNy0wMDAxIiwia2lkIjoiazEi", 4) + "fQ"
-	sig := strings.Repeat("Qz7_x-", 14) + "Ab"
+	sig := strings.Repeat("Qz7_x-", 14) + "Aw" // ends as a signature can (sigEnd)
 
 	// A key whose signature was cut at 60 characters, then a new line and
 	// a sentence.
@@ -120,7 +123,7 @@ func TestTheWordsAfterACutKeyAreNotEaten(t *testing.T) {
  */
 func TestACutKeyDoesNotEatTheNextLinesWords(t *testing.T) {
 	payload := strings.Repeat("eyJ2IjoxLCJpZCI6IkItMjAyNy0wMDAxIiwia2lkIjoiazEi", 4) + "fQ"
-	sig := strings.Repeat("Qz7_x-", 14) + "Ab"
+	sig := strings.Repeat("Qz7_x-", 14) + "Aw" // ends as a signature can (sigEnd)
 	head := "PNSB1." + payload + "."
 
 	// The reviewer's example: cut at 80, then a greeting and a name.
@@ -137,5 +140,57 @@ func TestACutKeyDoesNotEatTheNextLinesWords(t *testing.T) {
 	// Whole and wrapped at a line end, then words: the key, and the words.
 	if got := Text(head + sig[:40] + "\n" + sig[40:] + "\nRegards, Ann"); got != Mark+"\nRegards, Ann" {
 		t.Errorf("wrapped whole: %q", got)
+	}
+}
+
+/*
+ * The fourth review of 2.0.0: a key cut short, then on the next line a
+ * word of exactly the missing length and a comma. The word stays, as the
+ * comment on licences says: it cannot end a signature (an ed25519
+ * signature in base64url ends in A, Q, g or w).
+ */
+func TestACutKeyLeavesAWordOfTheMissingLength(t *testing.T) {
+	payload := strings.Repeat("eyJ2IjoxLCJpZCI6IkItMjAyNy0wMDAxIiwia2lkIjoiazEi", 4) + "fQ"
+	sig := strings.Repeat("Qz7_x-", 14) + "Aw"
+	head := "PNSB1." + payload + "."
+
+	// Cut at 80: "Thanks" is the six characters missing.
+	if got := Text(head + sig[:80] + "\nThanks,\nAnn"); got != Mark+"\nThanks,\nAnn" {
+		t.Errorf("cut at 80, then a word of six: %q", got)
+	}
+
+	// Cut at 81, then "Hello." on a reply's quoted line.
+	if got := Text(head + sig[:81] + "\n> Hello.\n> Ann"); got != Mark+"\n> Hello.\n> Ann" {
+		t.Errorf("cut at 81, then a quoted word of five: %q", got)
+	}
+
+	// The same lengths, the real end of the key: still taken whole.
+	for _, at := range []int{80, 81} {
+		if got := Text(head + sig[:at] + "\n" + sig[at:] + ",\nAnn"); got != Mark+",\nAnn" {
+			t.Errorf("wrapped at %d, then a comma: %q", at, got)
+		}
+	}
+}
+
+// Every signature a key is issued with ends in one of the four letters
+// sigEnd names, and taken out wrapped at any place.
+func TestEverySignatureEndsAsSigEndSays(t *testing.T) {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	head := "PNSB1." + strings.Repeat("eyJ2IjoxLCJpZCI6IkItMjAyNy0wMDAxIiwia2lkIjoiazEi", 4) + "fQ."
+
+	for i := 0; i < 300; i++ {
+		sig := base64.RawURLEncoding.EncodeToString(ed25519.Sign(priv, []byte{byte(i), byte(i >> 8)}))
+		if len(sig) != 86 || !sigEnd(sig[85]) {
+			t.Fatalf("a signature %q (%d characters)", sig, len(sig))
+		}
+
+		at := 1 + i%85
+		if got := Text(head + sig[:at] + "\n" + sig[at:] + ",\nAnn"); got != Mark+",\nAnn" {
+			t.Fatalf("wrapped at %d: %q", at, got)
+		}
 	}
 }

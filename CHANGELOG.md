@@ -9,6 +9,36 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## 2.0.1 (2026-12-20)
+
+Fixes from an independent review of 2.0.0. Nothing to do when updating.
+
+- **A copy of the office folder is never taken for the folder.** 2.0.0
+  followed the office folder to another place when that place held the same
+  office, signed and current. A plain copy qualified: a backup put back, a
+  snapshot, or the folder copied elsewhere. On the administrator's computer
+  a removal then landed in the copy while the real folder still listed the
+  person, and pointing the path back left the office away; members wrote
+  their log lines into the copy, where the office never saw them. Now the
+  folder is followed only when it is the very same folder on its disk, as
+  the system knows it (renamed, or reached through another path), never a
+  folder that only holds the same files. A share mounted or mapped again
+  under another name can count as another folder: mount or map it back
+  where it was. An office from 2.0.0 learns which folder is its own at the
+  first look after the update that finds it at its place. The guide's
+  section "The folder moved" says this.
+- **Leaving with a long backlog no longer stops the program.** When a member
+  leaves after the folder was away for long, what the assistant did in the
+  meantime is read and counted without holding the office's other work, and
+  counted in one question to the brain's record. The office's log also gets
+  up to 5000 of those lines, as 2.0.0 said: it got only the first 200, and
+  the rest were not counted at all.
+- **A word after a cut licence key stays.** A licence key cut short, then on
+  the next line a word of exactly the missing length followed by a comma or
+  a full stop ("Thanks,"), took the word out with the key. It stays now:
+  the last character of a real key is always A, Q, g or w. A word that ends
+  in one of those four is still taken out with the key, the safe way.
+
 ## 2.0.0 (2026-12-20)
 
 - **Business: one office for a company's assistants.** For a company in

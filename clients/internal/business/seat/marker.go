@@ -76,6 +76,7 @@ type marked struct {
 	Pinned   office.Key      `json:"pinned,omitempty"`
 	Folder   string          `json:"folder,omitempty"`
 	Real     string          `json:"real,omitempty"`
+	RealID   string          `json:"real_id,omitempty"`
 	Manifest json.RawMessage `json:"manifest,omitempty"`
 
 	// Seen is the latest time this seat had seen when the marker was
@@ -107,6 +108,7 @@ func (m marked) core() []byte {
 // fallen is what a keeper whose state is not whole goes by.
 type fallen struct {
 	seat, name, folder, real string
+	realID                   string
 	key                      ed25519.PrivateKey
 	pinned                   office.Key
 	manifest                 office.Manifest
@@ -192,7 +194,7 @@ func (k *Keeper) remember() {
 	}
 
 	m := marked{
-		V: 1, Seat: k.st.Seat, Name: k.st.Name, SeatKey: k.st.SeatKey, Pinned: k.st.Pinned, Folder: k.st.Folder, Real: k.st.Real, Manifest: k.st.Manifest,
+		V: 1, Seat: k.st.Seat, Name: k.st.Name, SeatKey: k.st.SeatKey, Pinned: k.st.Pinned, Folder: k.st.Folder, Real: k.st.Real, RealID: k.st.RealID, Manifest: k.st.Manifest,
 	}
 
 	// Written when what it says changed, not at every tick of the clock.
@@ -250,7 +252,7 @@ func (k *Keeper) recall() *fallen {
 		return nil
 	}
 
-	f := &fallen{seat: m.Seat, name: m.Name, folder: m.Folder, real: m.Real, key: key, pinned: m.Pinned, manifest: manifest, seen: m.Seen, endSaid: m.EndSaid}
+	f := &fallen{seat: m.Seat, name: m.Name, folder: m.Folder, real: m.Real, realID: m.RealID, key: key, pinned: m.Pinned, manifest: manifest, seen: m.Seen, endSaid: m.EndSaid}
 	f.lic, _ = licence.Read(manifest.Licence)
 
 	k.markerRaw = m.core()

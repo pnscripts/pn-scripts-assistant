@@ -38,11 +38,13 @@ func TestNoBusinessPackageCanReachANetwork(t *testing.T) {
 		for _, imp := range file.Imports {
 			name, _ := strconv.Unquote(imp.Path.Value)
 
-			// One file names three constants of syscall and nothing else
-			// of it (held below): the flag that makes an open refuse a
-			// link, and the two errors that say it did.
-			if name == "syscall" && filepath.ToSlash(path) == "../office/nofollow_unix.go" {
-				onlyTheLinkFlag(t, path)
+			// Three files name a few things of syscall and nothing else of
+			// it (held below): the flag that makes an open refuse a link
+			// and the two errors that say it did; and which folder a path
+			// is on its disk (folderID), read from a stat or from a handle
+			// opened for nothing but that.
+			if allowed, held := syscallHeld[filepath.ToSlash(path)]; name == "syscall" && held {
+				onlyThese(t, path, allowed)
 
 				continue
 			}
@@ -71,10 +73,22 @@ func TestNoBusinessPackageCanReachANetwork(t *testing.T) {
 	}
 }
 
-// onlyTheLinkFlag holds the one file that imports syscall to the three
-// names it is there for: nothing of syscall that opens a socket or
-// starts a program is named in it.
-func onlyTheLinkFlag(t *testing.T, path string) {
+// syscallHeld is every file that may import syscall, with the names of
+// it each is there for.
+var syscallHeld = map[string]map[string]bool{
+	"../office/nofollow_unix.go": {"O_NOFOLLOW": true, "ELOOP": true, "EMLINK": true},
+	"../seat/folderid_unix.go":   {"Stat_t": true},
+	"../seat/folderid_windows.go": {
+		"UTF16PtrFromString": true, "CreateFile": true, "CloseHandle": true, "GetFileInformationByHandle": true, "ByHandleFileInformation": true,
+		"FILE_SHARE_READ": true, "FILE_SHARE_WRITE": true, "FILE_SHARE_DELETE": true, "OPEN_EXISTING": true, "FILE_FLAG_BACKUP_SEMANTICS": true,
+		"FILE_ATTRIBUTE_DIRECTORY": true,
+	},
+}
+
+// onlyThese holds a file that imports syscall to the names it is there
+// for: nothing of syscall that opens a socket or starts a program is
+// named in it.
+func onlyThese(t *testing.T, path string, allowed map[string]bool) {
 	t.Helper()
 
 	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
@@ -82,7 +96,6 @@ func onlyTheLinkFlag(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 
-	allowed := map[string]bool{"O_NOFOLLOW": true, "ELOOP": true, "EMLINK": true}
 	named := 0
 
 	ast.Inspect(file, func(n ast.Node) bool {
@@ -95,7 +108,7 @@ func onlyTheLinkFlag(t *testing.T, path string) {
 			named++
 
 			if !allowed[sel.Sel.Name] {
-				t.Errorf("%s uses syscall.%s: only the flag against links and its two errors are meant to be here", path, sel.Sel.Name)
+				t.Errorf("%s uses syscall.%s: only %v are meant to be here", path, sel.Sel.Name, allowed)
 			}
 		}
 

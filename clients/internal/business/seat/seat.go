@@ -224,6 +224,12 @@ type state struct {
 	// else later is away, never followed (reach).
 	Real string `json:"real,omitempty"`
 
+	// RealID is which folder that was on its disk (folderID): a folder
+	// at another place is followed only when it is that very folder, never
+	// a copy of it. Absent in what 2.0.0 kept: learned at the next look
+	// that finds the folder at Real.
+	RealID string `json:"real_id,omitempty"`
+
 	OfficeID   string    `json:"office_id"`
 	OfficeName string    `json:"office_name"`
 	Asked      time.Time `json:"asked"`
@@ -510,7 +516,7 @@ func (k *Keeper) load() {
 
 	k.has.Store(true)
 	k.st, k.saved = &s, s.Seen
-	k.real(s.Folder, s.Real)
+	k.real(s.Folder, s.Real, s.RealID)
 
 	if len(s.Manifest) > 0 {
 		if m, err := office.Decode(s.Manifest); err == nil && office.Signed(m, s.Pinned) {
@@ -1081,8 +1087,9 @@ func whereReally(folder string) string {
 	return real
 }
 
-// real keeps where an office folder really was when it was chosen.
-func (k *Keeper) real(folder, real string) {
+// real keeps where an office folder really was when it was chosen, and
+// which folder that was on its disk (folderID).
+func (k *Keeper) real(folder, real, id string) {
 	if folder == "" || real == "" {
 		return
 	}
@@ -1095,7 +1102,7 @@ func (k *Keeper) real(folder, real string) {
 	}
 
 	p := k.reals[folder]
-	p.real = real
+	p.real, p.id = real, id
 	k.reals[folder] = p
 }
 
@@ -1106,6 +1113,7 @@ func (k *Keeper) real(folder, real string) {
  */
 type place struct {
 	real     string
+	id       string // folderID of the folder at real
 	pinned   office.Key
 	officeID string
 	version  int64
@@ -1146,12 +1154,16 @@ func (k *Keeper) placeNow(folder string) string {
  * in its place) is FolderMoved: every step asks this before it reads or
  * writes, so nothing goes through such a link.
  *
- * One way to another place is taken (moved): a share that came back
- * under another name, and the link pointed at it. When the folder there
- * is one the program would let an office be chosen in, and holds a
- * manifest signed by the office's key, of the same office, no older than
- * the one believed, that place is the folder's place from then on. A link
- * to anything else stays FolderMoved.
+ * One way to another place is taken (moved): the very folder, renamed or
+ * reached at another path, and the link pointed at it. When the folder
+ * there is the same folder on its disk (folderID), is one the program
+ * would let an office be chosen in, and holds a manifest signed by the
+ * office's key, of the same office, no older than the one believed, that
+ * place is the folder's place from then on. A link to anything else stays
+ * FolderMoved, and so does a copy of the office however current (a backup
+ * put back, a snapshot, a copy somebody made): what it holds says nothing
+ * of which folder it is, and a removal or a log line written there would
+ * never reach the real folder.
  *
  * Asked at the start of a step, not at every file: a link put there in
  * the middle of one step is met by that step.
@@ -1191,12 +1203,17 @@ func reachAt(folder, real string) error {
  * (reach); empty when it did not.
  */
 func (k *Keeper) movedTo(folder string, p place) string {
-	if p.real == "" || p.officeID == "" || !p.pinned.Valid() {
+	if p.real == "" || p.id == "" || p.officeID == "" || !p.pinned.Valid() {
 		return ""
 	}
 
 	now := whereReally(folder)
 	if now == "" || now == p.real {
+		return ""
+	}
+
+	// The very folder, not a copy of it.
+	if folderID(now) != p.id {
 		return ""
 	}
 
@@ -1211,8 +1228,8 @@ func (k *Keeper) movedTo(folder string, p place) string {
 		return ""
 	}
 
-	// Still the place that was read.
-	if whereReally(folder) != now {
+	// Still the place that was read, and still that folder.
+	if whereReally(folder) != now || folderID(now) != p.id {
 		return ""
 	}
 
@@ -1290,6 +1307,7 @@ func (k *Keeper) Refresh() (changed bool) {
 		found office.Manifest
 		rerr  error
 		real  string
+		id    string
 	}
 
 	got, err := stepIn(k, k.wait(), func() (looked, error) {
@@ -1299,7 +1317,9 @@ func (k *Keeper) Refresh() (changed bool) {
 
 		found, rerr := office.ReadManifest(folder)
 
-		return looked{found, rerr, whereReally(folder)}, nil
+		real := whereReally(folder)
+
+		return looked{found, rerr, real, folderID(real)}, nil
 	}, nil)
 
 	found, rerr := got.found, got.rerr
@@ -1317,9 +1337,20 @@ func (k *Keeper) Refresh() (changed bool) {
 
 	// A state from before the real place was kept learns it now.
 	if err == nil && k.st.Real == "" && got.real != "" {
-		k.st.Real = got.real
-		k.real(folder, got.real)
+		k.st.Real, k.st.RealID = got.real, got.id
+		k.real(folder, got.real, got.id)
 		_ = k.save()
+	}
+
+	// One from before which folder it was was kept (2.0.0) learns it
+	// now, found at its own place.
+	if err == nil && k.st.RealID == "" && got.id != "" && got.real == k.st.Real {
+		k.st.RealID = got.id
+		k.real(folder, got.real, got.id)
+
+		if k.save() == nil {
+			k.remember()
+		}
 	}
 
 	switch {
