@@ -580,6 +580,18 @@ func fromAddress(r *http.Request) string {
 func askedByThisMachinesName(host string) bool {
 	name := hostOnly(host)
 
+	/*
+	 * And what follows the name is a port, a number, or nothing. "127.0.0.1:
+	 * 8896@evil.test" reads as this computer with a strange port; no
+	 * browser writes a name so (it sends the name and port of the address
+	 * it was given), so this was no way in for a page, and a name is still
+	 * not taken for this computer on the strength of its first half
+	 * (advisory sweep, 2.0.2).
+	 */
+	if _, port, err := net.SplitHostPort(host); err == nil && strings.Trim(port, "0123456789") != "" {
+		return false
+	}
+
 	switch strings.ToLower(name) {
 	case "localhost", "":
 		// Empty is HTTP/1.0 or a program that sent no Host at all, which is
