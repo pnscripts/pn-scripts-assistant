@@ -152,4 +152,9 @@ BENCHMARK_TODAY="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1
     bash "$ROOT/scripts/benchmark.sh" --compare "$WORK/ours.json" --check "$ROOT/docs/benchmark/published.json" > "$WORK/out.txt" ||
     fail "the shipped numbers cannot be compared: $(cat "$WORK/out.txt")"
 
+# The help is the whole header, to its last line, however long it grows.
+bash "$ROOT/scripts/benchmark.sh" --help > "$WORK/help.txt"
+tail -1 "$WORK/help.txt" | grep -q 'xdotool for M6\.$' || fail "the help does not end with the header's last line: $(tail -1 "$WORK/help.txt")"
+head -2 "$WORK/help.txt" | grep -q 'benchmark.sh: what the assistant costs' || fail "the help does not begin with the header"
+
 echo "benchmark comparison: ok"
