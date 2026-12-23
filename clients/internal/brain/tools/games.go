@@ -489,13 +489,21 @@ func (t GameBuild) ExecuteShowing(ctx context.Context, raw json.RawMessage) (str
 			}
 		}
 
-		// The last line: a build writes a folder full of files, and the
-		// folder is named by the call (review of 2.0.2).
-		// Asked of the folder and of a file in it: the rules for a
-		// folder are about what is inside, and a link to a protected
-		// folder is one only by what it holds.
+		/*
+		 * The last line: a build writes a folder full of files. Asked of
+		 * the folder and of a file in it (the rules for a folder are
+		 * about what is inside, and a link to a protected folder is one
+		 * only by what it holds), and covered by the yes of what the
+		 * call named: the folder itself when the call gave a whole path,
+		 * the project when the folder was worked out from it.
+		 */
+		named := a.Project
+		if filepath.IsAbs(a.Into) {
+			named = a.Into
+		}
+
 		for _, written := range []string{into, filepath.Join(into, "game")} {
-			if err := GuardSensitive(ctx, written); err != nil {
+			if err := guardWritten(ctx, named, written); err != nil {
 				return "", nil, err
 			}
 		}

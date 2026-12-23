@@ -36,7 +36,9 @@ allowed. What you allow it stops asking about, with these exceptions, asked
 every time: sending mail, installing or removing a program with its own tools,
 and a command it recognises as deleting or as one that cannot be undone. A
 command you have allowed can still do such things in a way it does not
-recognise. In Settings you can have it ask about everything, about less, or
+recognise. Goal mode, which you switch on yourself after an agreement of its
+own, installs what a goal needs and deletes inside the goal's folder without
+asking. In Settings you can have it ask about everything, about less, or
 never. Every action is recorded and can be looked at again. You are
 responsible for what it does on your behalf and for what you send.
 

@@ -369,6 +369,6 @@ func firstLine(out string, err error) string {
 // What the last line answered when the count was taken (review of 2.0.2,
 // pass 1): a floor, so a tool that stops asking it is noticed.
 const (
-	leastRefused  = 120
+	leastRefused  = 130
 	leastRefusing = 8
 )

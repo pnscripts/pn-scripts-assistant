@@ -337,19 +337,42 @@ func realPath(p string) string {
 // taken for a circle (the system's own limit is 40).
 const mostLinks = 40
 
-// longestPath is more characters than any system opens as one path
-// (Linux 4096, macOS 1024, Windows 32 767 with its long form).
-const longestPath = 32768
+/*
+ * longestPath is more characters than this system opens as one path
+ * (Linux 4096, macOS 1024, Windows 32 767 with its long form). Longer
+ * than that, a string is a text and not a path, on this system.
+ */
+var longestPath = longestPathOn(runtime.GOOS)
 
-// followed walks an absolute path one name at a time. The second value is
-// false when it cannot say where the path leads (a circle of links).
+func longestPathOn(system string) int {
+	if system == "windows" {
+		return 32768
+	}
+
+	return 4096
+}
+
+/*
+ * followed walks an absolute path one name at a time. The second value is
+ * false when it cannot say where the path leads (a circle of links).
+ *
+ * One look a name while the names are there, and none behind a name that
+ * is not (review of 2.0.2, pass 2): nothing under a folder that does not
+ * exist is a link, so a long text that happens to begin with a slash costs
+ * one look and not one for every slash in it.
+ */
 func followed(p string) (string, bool) {
 	sep := string(filepath.Separator)
 	volume := filepath.VolumeName(p)
 
-	at := volume + sep
+	root := volume + sep
 	todo := names(p[len(volume):])
-	links := 0
+
+	// The names walked so far, and how many at the end of them are known
+	// not to be there.
+	var at []string
+
+	missing, links := 0, 0
 
 	for len(todo) > 0 {
 		name := todo[0]
@@ -358,18 +381,43 @@ func followed(p string) (string, bool) {
 		if name == ".." {
 			// Up from where the walk really is, which is what makes this
 			// the system's reading and not the text's.
-			at = filepath.Dir(at)
+			if len(at) > 0 {
+				at = at[:len(at)-1]
+			}
+
+			if missing > 0 {
+				missing--
+			}
 
 			continue
 		}
 
-		next := filepath.Join(at, name)
+		if missing > 0 {
+			at = append(at, name)
+			missing++
+
+			continue
+		}
+
+		next := root + strings.Join(append(at[:len(at):len(at)], name), sep)
 
 		info, err := os.Lstat(next)
-		if err != nil || info.Mode()&os.ModeSymlink == 0 {
-			// A plain name, or one not made yet: the walk goes on through
-			// it, so what comes after a missing folder is still read.
-			at = next
+		if err != nil {
+			// Not made yet, or not to be read: the walk goes on through
+			// it by its name, so what comes after is still counted.
+			at = append(at, name)
+			missing = 1
+
+			continue
+		}
+
+		target, link, read := linkAt(next, info)
+		if !read {
+			return "", false
+		}
+
+		if !link {
+			at = append(at, name)
 
 			continue
 		}
@@ -378,24 +426,50 @@ func followed(p string) (string, bool) {
 			return "", false
 		}
 
-		target, err := os.Readlink(next)
-		if err != nil {
-			return "", false
-		}
-
 		// A link's own words are walked like any others, from the top
 		// when they begin there and from the folder the link is in when
 		// they do not; what was left of the path follows them.
 		if filepath.IsAbs(target) {
 			volume = filepath.VolumeName(target)
-			at = volume + sep
+			root = volume + sep
+			at = at[:0]
 			target = target[len(volume):]
 		}
 
 		todo = append(names(target), todo...)
 	}
 
-	return spelled(at), true
+	return spelled(root + strings.Join(at, sep)), true
+}
+
+/*
+ * linkAt is where a name leads when it is a link, by what the system says
+ * of it: a symbolic link everywhere, and on Windows a junction too, which
+ * anybody may make without a right to and which Go reports as an
+ * irregular file, not as a link (review of 2.0.2, pass 2).
+ */
+func linkAt(path string, info os.FileInfo) (target string, link, read bool) {
+	if !leadsOn(runtime.GOOS, info.Mode()) {
+		return "", false, true
+	}
+
+	target, err := os.Readlink(path)
+	if err != nil {
+		// A symbolic link that cannot be read stops the walk, as it did
+		// before; anything else irregular is a plain name.
+		return "", false, info.Mode()&os.ModeSymlink == 0
+	}
+
+	return target, true, true
+}
+
+// leadsOn is whether a name with this mode may lead somewhere else.
+func leadsOn(system string, mode os.FileMode) bool {
+	if mode&os.ModeSymlink != 0 {
+		return true
+	}
+
+	return system == "windows" && mode&os.ModeIrregular != 0
 }
 
 // names are the names of a path in order, "." and empty ones left out.
@@ -590,6 +664,52 @@ func On(id string) bool {
  * be stepped around by typing a capital letter is not being asked.
  */
 func Ask(path string) (Rule, bool) {
+	// Already answered for this file. The point of remembering is not being
+	// asked again.
+	if WasAllowed(path) {
+		return Rule{}, false
+	}
+
+	return AskAnyway(path)
+}
+
+// WasAllowed is whether this path, in these words, was asked about and
+// allowed (Learn).
+func WasAllowed(path string) bool {
+	for _, allowed := range InForce().Allowed {
+		if strings.EqualFold(strings.TrimSpace(allowed), strings.TrimSpace(path)) {
+			return true
+		}
+	}
+
+	return false
+}
+
+/*
+ * Within is whether a path is really inside a folder: both followed to
+ * where they lead, so a link in the folder that points out of it is not
+ * inside, whatever its name says.
+ */
+func Within(path, folder string) bool {
+	inner, _ := ledTo(path)
+	outer, _ := ledTo(folder)
+
+	if inner == "" || outer == "" {
+		return false
+	}
+
+	rel, err := filepath.Rel(outer, inner)
+
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
+/*
+ * AskAnyway is Ask whatever was answered before: the rule a path is
+ * under, allowed or not. For a caller that has to know what a yes was
+ * given about (a build asks which rule its project is under before it
+ * takes the project's yes for the folder it builds into).
+ */
+func AskAnyway(path string) (Rule, bool) {
 	normalised := normalise(path)
 	name := filepath.Base(normalised)
 	ext := strings.TrimPrefix(filepath.Ext(normalised), ".")
@@ -598,14 +718,6 @@ func Ask(path string) (Rule, bool) {
 	// takes the slash off the front of a relative "./.ssh/config", which is
 	// the slash a folder rule looks for (review pass 2, 06.12.2026).
 	written := strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
-
-	// Already answered for this file. The point of remembering is not being
-	// asked again.
-	for _, allowed := range InForce().Allowed {
-		if strings.EqualFold(strings.TrimSpace(allowed), strings.TrimSpace(path)) {
-			return Rule{}, false
-		}
-	}
 
 	// Where the path really goes, when a link on the way takes it somewhere
 	// else, whether or not anything is there yet.
@@ -616,6 +728,23 @@ func Ask(path string) (Rule, bool) {
 		led = normalise(real)
 		ledName = filepath.Base(led)
 		ledExt = strings.TrimPrefix(filepath.Ext(led), ".")
+	}
+
+	// A folder is asked about as a folder, with the slash the rules name
+	// folders by, however it was written: by its own name, through a link
+	// to it, or back up from inside it (review of 2.0.2, pass 2).
+	if isFolder(real) {
+		normalised = withSlash(normalised)
+
+		if linked {
+			led = withSlash(led)
+		}
+	}
+
+	// And one written as a folder is asked about as one where it leads,
+	// made yet or not.
+	if linked && strings.HasSuffix(written, "/") {
+		led = withSlash(led)
 	}
 
 	for _, r := range BuiltIn {
@@ -653,6 +782,25 @@ func Ask(path string) (Rule, bool) {
 	}
 
 	return Rule{}, false
+}
+
+// isFolder is whether something is at this place and is a folder.
+func isFolder(real string) bool {
+	if real == "" {
+		return false
+	}
+
+	info, err := os.Stat(real)
+
+	return err == nil && info.IsDir()
+}
+
+func withSlash(normalised string) string {
+	if normalised == "" || strings.HasSuffix(normalised, "/") {
+		return normalised
+	}
+
+	return normalised + "/"
 }
 
 // rooted puts a slash in front of a relative cleaned path, so a rule

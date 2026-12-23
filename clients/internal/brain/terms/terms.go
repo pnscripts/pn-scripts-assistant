@@ -130,9 +130,11 @@ var sections = [][2]Section{
 				"allow it stops asking about, with these exceptions, asked every time: sending mail, " +
 				"installing or removing a program with its own tools, and a command it recognises as " +
 				"deleting or as one that cannot be undone. A command you have allowed can still do such " +
-				"things in a way it does not recognise. In Settings you can have it ask about everything, " +
-				"about less, or never. Every action is recorded and can be looked at again. You are " +
-				"responsible for what it does on your behalf and for what you send.",
+				"things in a way it does not recognise. Goal mode, which you switch on yourself after an " +
+				"agreement of its own, installs what a goal needs and deletes inside the goal's folder " +
+				"without asking. In Settings you can have it ask about everything, about less, or never. " +
+				"Every action is recorded and can be looked at again. You are responsible for what it " +
+				"does on your behalf and for what you send.",
 		},
 		{
 			Heading: "Действа от ваше име",
@@ -141,9 +143,11 @@ var sections = [][2]Section{
 				"позволеното спира да пита, с тези изключения, за които пита всеки път: изпращане на " +
 				"писмо, инсталиране или премахване на програма с инструментите на асистента и команда, " +
 				"която разпознава като изтриваща или необратима. Позволена команда все пак може да " +
-				"направи такова нещо по начин, който не разпознава. В настройките можете да изберете да " +
-				"пита за всичко, за по-малко или никога. Всяко действие се записва и може да се прегледа. " +
-				"Вие отговаряте за това, което прави от ваше име, и за това, което изпращате.",
+				"направи такова нещо по начин, който не разпознава. Режимът „цел“, който включвате сами " +
+				"след отделно съгласие, инсталира нужното за целта и изтрива в папката на целта, без да " +
+				"пита. В настройките можете да изберете да пита за всичко, за по-малко или никога. Всяко " +
+				"действие се записва и може да се прегледа. Вие отговаряте за това, което прави от ваше " +
+				"име, и за това, което изпращате.",
 		},
 	},
 	{

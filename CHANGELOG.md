@@ -20,8 +20,9 @@ accept the terms once more; nothing else to do.
   before it changes anything you have not allowed. The terms now also name
   what is asked every time whatever you allowed (sending mail, installing
   or removing a program with its own tools, a command it recognises as
-  deleting or as one that cannot be undone), and say that a command you
-  have allowed can still do such things in a way it does not recognise. Version 1
+  deleting or as one that cannot be undone), say that a command you
+  have allowed can still do such things in a way it does not recognise, and
+  that goal mode has an agreement of its own. Version 1
   also called the whole program MIT; since 2.0.0 the Business part has a
   licence of its own. The new terms say both, that a new install starts in
   private mode, and that a Pro key is checked with Freemius about once a
@@ -44,7 +45,10 @@ accept the terms once more; nothing else to do.
   led to an SSH key, to the assistant's own files, or to a file not made
   yet, was written with no question about the protected place. Protection
   now follows links the way the system does, so `project/d/../x` with `d`
-  a link into another folder is asked about as the place it really is. The
+  a link into another folder is asked about as the place it really is. A
+  protected folder is asked about as itself too (by its own name, or
+  through a link to it), and on Windows a junction is followed like a
+  link. The
   document editor, the browser tool's page photograph, the two game
   builds, subtitles and putting a file back check the place themselves as
   well, and putting back the most recent change asks you to name the file

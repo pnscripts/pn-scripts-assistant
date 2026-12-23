@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"pn-scripts-assistant/internal/brain/engines"
+	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/undo"
 	"strings"
 	"testing"
@@ -269,5 +270,113 @@ func TestAProtectedFileIsNotPutBackUnasked(t *testing.T) {
 
 	if now, _ := os.ReadFile(key); string(now) != "before" {
 		t.Errorf("the key file reads %q", now)
+	}
+}
+
+/*
+ * What a build writes that the call did not name is covered by the yes
+ * the call's own folder got, and by nothing else (review of 2.0.2, pass
+ * 2). The folder a build goes into is worked out from the project, so an
+ * approval, which remembers the words of the call, never named it: a
+ * project under one of its owner's own rules could not be built again,
+ * whatever he answered. And an export "into" a folder was asked about by
+ * the folder's name alone, which a link to a protected folder passes.
+ */
+func TestABuildIntoAnApprovedProjectIsNotRefusedForEver(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	home := t.TempDir()
+	project := filepath.Join(home, "clients", "game")
+
+	os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
+	os.MkdirAll(project, 0o755)
+	os.WriteFile(filepath.Join(project, "project.godot"), []byte("[application]\nconfig/name=\"Game\"\n"), 0o644)
+
+	games := Games{Engines: engines.NewRegistry(engines.Godot{})}
+	build := func(into string) error {
+		t.Helper()
+
+		args := map[string]string{"project": project, "what": "build"}
+		if into != "" {
+			args["into"] = into
+		}
+
+		raw, _ := json.Marshal(args)
+
+		_, _, err := (GameBuild{games}).ExecuteShowing(context.Background(), raw)
+
+		return err
+	}
+
+	protected := func(err error) bool { return err != nil && strings.Contains(err.Error(), "protected") }
+
+	t.Cleanup(func() { protect.Use(protect.Choices{}) })
+
+	// Its owner's own rule covers everything under "clients". Nobody was
+	// asked: the build is refused.
+	protect.Use(protect.Choices{Extra: []string{"clients"}})
+
+	if err := build(""); !protected(err) {
+		t.Fatalf("a build in a folder under its owner's own rule was not refused unasked: %v", err)
+	}
+
+	// He was asked about the project and said yes: the folder the build
+	// works out for itself, inside that project, is covered by that yes.
+	protect.Use(protect.Choices{Extra: []string{"clients"}, Allowed: []string{project}})
+
+	if err := build(""); protected(err) {
+		t.Errorf("a build in a project its owner allowed is still refused: %v", err)
+	}
+
+	if err := build("out"); protected(err) {
+		t.Errorf("a build into a folder of a project its owner allowed is still refused: %v", err)
+	}
+
+	// The yes covers the project and nothing it only points at: a link in
+	// it to the SSH folder, and a place under another rule.
+	if err := os.Symlink(filepath.Join(home, ".ssh"), filepath.Join(project, "k")); err == nil {
+		if err := build("k"); !protected(err) {
+			t.Errorf("a build through a link out of an allowed project was not refused: %v", err)
+		}
+	}
+
+	if err := build(filepath.Join(home, ".ssh", "out")); !protected(err) {
+		t.Errorf("a build into the SSH folder was not refused because another folder was allowed: %v", err)
+	}
+}
+
+func TestAnExportIntoAFolderAsksAboutWhatGoesIntoIt(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	home := t.TempDir()
+	project := filepath.Join(home, "game")
+
+	os.MkdirAll(project, 0o755)
+	os.WriteFile(filepath.Join(project, "project.godot"), []byte("[application]\nconfig/name=\"Game\"\n"), 0o644)
+
+	// A link to an SSH folder that is not made yet: the name says nothing
+	// and nothing is there to be a folder, and the export would make it.
+	link := filepath.Join(project, "k")
+	if err := os.Symlink(filepath.Join(home, ".ssh"), link); err != nil {
+		t.Skipf("links cannot be made here: %v", err)
+	}
+
+	for what, into := range map[string]string{
+		"a link to a folder not made yet": link,
+		"the same with a slash":           link + string(filepath.Separator),
+	} {
+		raw, _ := json.Marshal(map[string]string{"project": project, "what": "export", "into": into})
+
+		if _, _, err := (GodotBuild{}).ExecuteShowing(context.Background(), raw); err == nil || !strings.Contains(err.Error(), "protected") {
+			t.Errorf("an export into %s was not refused as protected: %v", what, err)
+		}
+	}
+
+	os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
+
+	raw, _ := json.Marshal(map[string]string{"project": project, "what": "export", "into": link})
+
+	if _, _, err := (GodotBuild{}).ExecuteShowing(context.Background(), raw); err == nil || !strings.Contains(err.Error(), "protected") {
+		t.Errorf("an export into a link to the SSH folder was not refused as protected: %v", err)
 	}
 }

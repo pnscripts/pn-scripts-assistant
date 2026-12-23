@@ -370,6 +370,14 @@ func (GodotBuild) ExecuteShowing(ctx context.Context, args json.RawMessage) (str
 		if err := GuardSensitive(ctx, a.Into); err != nil {
 			return "", nil, err
 		}
+
+		// A folder named: what goes into it is asked about too, since a
+		// link to a protected folder is one only by what it holds.
+		if filepath.Ext(a.Into) == "" {
+			if err := guardWritten(ctx, a.Into, filepath.Join(a.Into, "game")); err != nil {
+				return "", nil, err
+			}
+		}
 	}
 
 	if _, installed := adapter.Engine(); !installed {

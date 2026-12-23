@@ -102,11 +102,14 @@ tests stay in the tree and run on every push. What they found:
 - **A link was judged by its own name, not by where it leads (fixed).** A
   write or an edit through a symbolic link was not asked about when the link
   led to a protected place: an SSH key, the brain's own files, a file not made
-  yet (a dangling link), or a link to a link. Protection now follows links the
-  way the system does, one name at a time, missing targets included, so two
-  dots after a link are counted from where the link leads (`project/d/../x`
-  with `d` a link into another folder is not `project/x`; the independent
-  review of the candidate found the first fix read that path as text). Six
+  yet (a dangling link), or a link to a link. Protection now walks a path one
+  name at a time, as the system does, missing targets included, so two dots
+  after a link are counted from where the link leads (`project/d/../x` with
+  `d` a link into another folder is not `project/x`; the independent review of
+  the candidate found the first fix read that path as text). A protected
+  folder is asked about as itself, by its own name or through a link to it,
+  and not only by what is inside it. On Windows a junction is followed like a
+  link (proved on a Windows runner with the system's own `mklink /J`). Six
   tools that write a file had no last check of their own and have it now: the
   document editor, the page photograph of the browser tool, the two game
   builds, subtitles (which also refuse a link under the name they would write)
@@ -118,9 +121,9 @@ tests stay in the tree and run on every push. What they found:
   Tools that start other programs with words of the model's choosing
   (commands, coding agents, other programs) write wherever those programs
   write, and are asked about as commands, not as paths. Known and left: a link
-  swapped in between the check and the write, hard links, and a relative path
-  that a tool counts from its own folder and the check counts from the
-  program's.
+  swapped in between the check and the write, hard links, a relative path that
+  a tool counts from its own folder and the check counts from the program's,
+  and on Windows a path with no drive letter (`\x\y`, `C:x`).
 - **An answer of the local server could name a folder of the brain (fixed in
   two places).** Undoing a code change with an id that does not exist answered
   with the system's own message, path included; it now says only that the

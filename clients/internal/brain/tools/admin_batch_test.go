@@ -24,6 +24,17 @@ func TestABatchFileIsNotStartedAsTheAdministratorWithWordsCmdActsOn(t *testing.T
 		}
 	}
 
+	// A name with no ending that cannot be found here may be a batch
+	// file where Windows looks and this program does not (the current
+	// folder, App Paths): it gets only plain words (review, pass 2).
+	if got, err := (RunAsAdmin{}).elevatedOn("windows", []string{"a-tool-nobody-has-here", "a&calc"}); err == nil {
+		t.Errorf("a program that could not be found would be started as the administrator with a word cmd.exe acts on: %q", got)
+	}
+
+	if _, err := (RunAsAdmin{}).elevatedOn("windows", []string{"a-tool-nobody-has-here", "plain"}); err != nil {
+		t.Errorf("a program that could not be found was refused its plain words: %v", err)
+	}
+
 	// Ordinary words, and any words for a program that is not a batch
 	// file, are handed on as before.
 	for _, argv := range [][]string{

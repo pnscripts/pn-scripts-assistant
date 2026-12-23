@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"pn-scripts-assistant/internal/brain/sandbox"
 	"runtime"
 	"strings"
@@ -113,6 +114,16 @@ func (t RunAsAdmin) elevatedOn(system string, argv []string) ([]string, error) {
 		// cmd.exe reads them with the administrator's rights.
 		if err := sandbox.BatchRefusal(argv[0], "", argv[1:]); err != nil {
 			return nil, err
+		}
+
+		// Start-Process looks in places this program does not (the
+		// current folder, App Paths). A name with no ending that cannot
+		// be found here may be a batch file there, and is given only
+		// the words a batch file may have.
+		if _, err := exec.LookPath(argv[0]); err != nil && filepath.Ext(argv[0]) == "" {
+			if err := sandbox.BatchRefusal(argv[0]+".cmd", "", argv[1:]); err != nil {
+				return nil, err
+			}
 		}
 
 		quoted := make([]string, 0, len(argv)-1)

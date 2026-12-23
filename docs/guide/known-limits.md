@@ -421,14 +421,20 @@ against the code on 9 November 2026.
   need the Linux build. Plain page fetching works.
 - **A batch file is started only with plain words.** Windows runs `.bat` and
   `.cmd` files through `cmd.exe`, which acts on quotes, `%`, `!`, `&`, `|`,
-  `<`, `>`, `^` and new lines inside the words it is given. The assistant
-  does not start a batch file with such a word, and says which file and
-  which word. A coding agent installed through npm is such a file
-  (`claude.cmd`, `codex.cmd`), so a task for it that holds one of those
-  characters, or more than one line, is refused: install the agent's own
-  program (an `.exe`) to hand it any task. Asking your own Claude a question
-  is not affected. Proved with a real batch file on a Windows runner, not
-  yet with the agents themselves.
+  `<`, `>`, `^` and new lines inside the words it is given. The assistant does
+  not start a batch file with such a word, and says which file and which word.
+  A coding agent installed through npm is such a file (`claude.cmd`,
+  `codex.cmd`), so a task for it that holds one of those characters, or more
+  than one line, is refused: install the agent's own program (an `.exe`) to
+  hand it any task. Asking your own Claude a question is not affected. Proved
+  with a real batch file on a Windows runner, not yet with the agents
+  themselves. The same holds for the folder the batch file is in: with one of
+  those characters in a folder's name on the way to it (a profile folder
+  called `R&D`, say), no batch file from there is started, and that takes the
+  npm tools with it (`npx.cmd` for MCP servers, the agents). Install Node, or
+  the tool, in a folder without those characters. A junction is followed like
+  a link when a path is checked against the protected places; a hard link is
+  not.
 - **The window needs Microsoft Edge WebView2**, which Windows 11 has and almost
   every Windows 10 has. Without it the assistant opens in your browser and
   works the same.

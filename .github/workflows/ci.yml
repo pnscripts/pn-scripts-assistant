@@ -582,6 +582,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (-not (Select-String -Path batch.txt -Pattern '--- PASS: TestARealBatchFileOnWindowsGetsOnlyWordsCmdReadsAsWritten' -SimpleMatch)) { Write-Error 'the batch test did not run'; exit 1 }
 
+      # A junction is followed like a link (2.0.2): anybody may make one on
+      # Windows, and Go reports it as an irregular file, not as a link. Made
+      # here with the runner's own mklink.
+      - name: A junction is asked about by where it leads
+        working-directory: clients
+        shell: pwsh
+        run: |
+          go test -count=1 -v -run 'TestAJunctionIsAskedAboutByWhereItLeads' ./internal/brain/protect/ | Tee-Object -FilePath junction.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Select-String -Path junction.txt -Pattern '--- PASS: TestAJunctionIsAskedAboutByWhereItLeads' -SimpleMatch)) { Write-Error 'the junction test did not run'; exit 1 }
+
       # Package account moves every test binary away from the account: its
       # own tests run here too, where the folders are named by APPDATA and
       # LOCALAPPDATA and not by HOME, and the guard that a test binary doing

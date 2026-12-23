@@ -172,3 +172,35 @@ func IsOpenToOtherPrograms(t Tool) bool {
 
 	return ok && o.OpenToOtherPrograms()
 }
+
+/*
+ * guardWritten is the last line for a place a tool works out for itself
+ * from a folder the call named: the folder a build goes into, a file in
+ * the folder an export was pointed at (review of 2.0.2, pass 2).
+ *
+ * An approval remembers the words of the call, so a place the call never
+ * named can not have been allowed by name. It is covered by the yes its
+ * folder got when, and only when, that folder was asked about and allowed,
+ * the place is under the same rule as the folder, and it is really inside
+ * it (a link in the folder that points out of it is not). Anything else
+ * is refused as GuardSensitive refuses it.
+ */
+func guardWritten(ctx context.Context, named, worked string) error {
+	err := GuardSensitive(ctx, worked)
+	if err == nil {
+		return nil
+	}
+
+	if !protect.WasAllowed(named) || !protect.Within(worked, named) {
+		return err
+	}
+
+	under, held := protect.AskAnyway(named)
+	rule, _ := protect.AskAnyway(worked)
+
+	if held && under.ID == rule.ID {
+		return nil
+	}
+
+	return err
+}

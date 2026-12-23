@@ -228,3 +228,113 @@ func TestALongTextThatBeginsWithASlashIsNotWalkedAsAPath(t *testing.T) {
 		t.Errorf("a path of %d characters through a link to the SSH folder was not asked about", len(path))
 	}
 }
+
+/*
+ * A protected folder is asked about as itself, not only what is in it
+ * (review of 2.0.2, pass 2). The rules name folders with their slash
+ * ("/.ssh/"), and a path to the folder has none: the folder by its own
+ * name, a link to it, the link with a slash or a dot after it, and the
+ * way back up from inside it were all nobody's business. A build "into"
+ * such a path fills the folder.
+ */
+func TestAProtectedFolderIsAskedAboutAsItself(t *testing.T) {
+	fresh(t)
+
+	home := t.TempDir()
+	project := filepath.Join(home, "project")
+	keys := filepath.Join(home, ".ssh")
+
+	for _, dir := range []string{project, filepath.Join(keys, "sub"), filepath.Join(home, "plain")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	k := filepath.Join(project, "k")
+	if err := os.Symlink(keys, k); err != nil {
+		t.Skipf("links cannot be made here: %v", err)
+	}
+
+	ks := filepath.Join(project, "ks")
+	os.Symlink(filepath.Join(keys, "sub"), ks)
+
+	sep := string(filepath.Separator)
+
+	for what, path := range map[string]string{
+		"the folder by its own name":          keys,
+		"a link to the folder":                k,
+		"the link with a slash after it":      k + sep,
+		"the link with a dot after it":        k + sep + ".",
+		"up from a link to a folder inside":   ks + sep + "..",
+		"the folder through its own two dots": keys + sep + "sub" + sep + "..",
+	} {
+		if _, ask := Ask(path); !ask {
+			t.Errorf("%s was not asked about (%s)", what, path)
+		}
+	}
+
+	// A folder that is nobody's secret, and a link to one, are not.
+	p := filepath.Join(project, "p")
+	os.Symlink(filepath.Join(home, "plain"), p)
+
+	for what, path := range map[string]string{
+		"an ordinary folder":           filepath.Join(home, "plain"),
+		"a link to an ordinary folder": p,
+		"the project":                  project,
+		"the home folder":              home,
+	} {
+		if rule, ask := Ask(path); ask {
+			t.Errorf("%s was asked about as %q (%s)", what, rule.ID, path)
+		}
+	}
+}
+
+/*
+ * The walk costs one look a name, and none at all behind a name that is
+ * not there (review of 2.0.2, pass 2). Under the cap it had become slower
+ * than before: every name was joined onto the whole path walked so far
+ * and looked up, so a text of 32 000 characters took seconds and a call
+ * with ten of them minutes.
+ */
+func TestTheWalkOfAPathAsLongAsTheCapIsQuick(t *testing.T) {
+	fresh(t)
+
+	home := t.TempDir()
+
+	texts := map[string]string{
+		"a source file that begins with a comment": ("/* a comment */\n" + strings.Repeat("int a = b / c; // half\n", 1500))[:32000],
+		"a path of sixteen thousand names":         strings.Repeat("/a", 16000),
+		"the same under a folder that is there":    home + strings.Repeat("/a", 15000),
+		"ups and downs through nothing":            home + strings.Repeat("/a/..", 6000),
+	}
+
+	began := time.Now()
+
+	for what, text := range texts {
+		one := time.Now()
+
+		for i := 0; i < 10; i++ {
+			followed(text)
+		}
+
+		if took := time.Since(one); took > 2*time.Second {
+			t.Errorf("%s (%d characters): ten walks took %s", what, len(text), took.Round(time.Millisecond))
+		}
+	}
+
+	// And asked about as a call's argument, whatever the cap is here.
+	for _, text := range texts {
+		for i := 0; i < 10; i++ {
+			Ask(text)
+		}
+	}
+
+	if took := time.Since(began); took > 8*time.Second {
+		t.Errorf("forty texts as long as the cap took %s to be asked about", took.Round(time.Millisecond))
+	}
+
+	// A text longer than this system opens as a path is not walked at all.
+	if longestPath > 4096 && filepath.Separator == '/' {
+		t.Errorf("the cap is %d characters where no path longer than 4096 can be opened", longestPath)
+	}
+}

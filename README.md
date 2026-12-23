@@ -38,7 +38,8 @@ AMD). What it does not do yet is written down in
   the web, and control a smart home. Out of the box it asks before it changes
   anything you have not allowed, and every time before it sends mail,
   installs or removes a program with its own tools, or runs a command it
-  recognises as deleting or as one that cannot be undone. Everything it does is written
+  recognises as deleting or as one that cannot be undone (goal mode, which
+  you switch on yourself, has an agreement of its own). Everything it does is written
   down, and a file it changed can be put back. The Permissions panel has four
   settings: ask about everything, about anything new (the default), only
   about what matters, or never.
