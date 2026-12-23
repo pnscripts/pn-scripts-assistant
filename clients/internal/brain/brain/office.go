@@ -1023,6 +1023,14 @@ func (b *Brain) PublishToOffice(kind library.Kind, path string) (library.Entry, 
 		return library.Entry{}, seat.Refused(seat.Protected, "%s is the brain's own: it is not published", filepath.Base(path))
 	}
 
+	// A link is refused as a link, before anything is said about where it
+	// leads: since 2.0.2 the protection below follows links, and a refusal
+	// that named the rule a link's target falls under would tell whoever
+	// asked what is at the other end.
+	if linked, err := os.Lstat(path); err == nil && linked.Mode()&os.ModeSymlink != 0 {
+		return library.Entry{}, seat.Refused(seat.NotAFile, "that is not one ordinary file")
+	}
+
 	if rule, held := protect.Ask(path); held {
 		return library.Entry{}, seat.Refused(seat.Protected, "%s is in a place this program protects (%s): it is not published", filepath.Base(path), rule.ID)
 	}
