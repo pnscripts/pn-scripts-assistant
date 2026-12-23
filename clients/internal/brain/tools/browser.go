@@ -159,6 +159,15 @@ func (d DriveBrowser) Execute(ctx context.Context, raw json.RawMessage) (string,
 		return "", err
 	}
 
+	// The photograph of a page is a file written where the call says: the
+	// last line holds for it as for write_file, before a browser is even
+	// looked for (advisory sweep, 2.0.2).
+	if a.Action == "screenshot" && a.Path != "" {
+		if err := GuardSensitive(ctx, a.Path); err != nil {
+			return "", err
+		}
+	}
+
 	if err := d.ensure(ctx); err != nil {
 		return "", err
 	}

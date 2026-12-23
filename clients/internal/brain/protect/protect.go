@@ -304,29 +304,110 @@ func OwnFolder(root string) {
  * realPath is where an absolute path really is, its links followed as far
  * as the path exists (the rest of it, not made yet, joined on). A relative
  * path, or one that cannot be read, is given back as it is.
+ *
+ * A link whose target is not there yet is followed too (advisory sweep,
+ * 2.0.2): a write through it makes the target, so where it points is where
+ * the write lands. It was given back as the link's own path, and a link in
+ * a project to a key file not made yet was a plain file by every rule.
  */
 func realPath(p string) string {
 	if !filepath.IsAbs(p) {
 		return p
 	}
 
+	if real, ok := followed(filepath.Clean(p), mostLinks); ok {
+		return real
+	}
+
+	return p
+}
+
+// mostLinks is how many links not there yet are followed one after another
+// before the path is taken for a circle (the system's own limit is 40).
+const mostLinks = 40
+
+func followed(p string, left int) (string, bool) {
 	rest := ""
-	at := filepath.Clean(p)
+	at := p
 
 	for {
 		if resolved, err := filepath.EvalSymlinks(at); err == nil {
-			return filepath.Join(resolved, rest)
+			return filepath.Join(resolved, rest), true
+		}
+
+		/*
+		 * Not there, or a link to something that is not: the second is
+		 * read by hand, from the folder it is really in (a ".." in its
+		 * target is counted from there, not from the name it was reached
+		 * by), and the walk goes on from where it points.
+		 */
+		if info, err := os.Lstat(at); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			if left <= 0 {
+				return "", false
+			}
+
+			target, err := os.Readlink(at)
+			if err != nil {
+				return "", false
+			}
+
+			if !filepath.IsAbs(target) {
+				folder, err := filepath.EvalSymlinks(filepath.Dir(at))
+				if err != nil {
+					return "", false
+				}
+
+				target = filepath.Join(folder, target)
+			}
+
+			return followed(filepath.Join(target, rest), left-1)
 		}
 
 		parent := filepath.Dir(at)
 		if parent == at {
-			return p
+			return "", false
 		}
 
 		rest = filepath.Join(filepath.Base(at), rest)
 		at = parent
 	}
 }
+
+/*
+ * ledTo is where a path really goes when a link on the way takes it
+ * somewhere else, and whether one does. A relative path is counted from
+ * the folder the program runs in, as opening it would be; without a link
+ * it is left alone, so words that are not a path at all are not judged by
+ * the folder the program happens to run in.
+ */
+func ledTo(path string) (string, bool) {
+	if path == "" || strings.ContainsRune(path, 0) {
+		return "", false
+	}
+
+	written := filepath.Clean(path)
+
+	if !filepath.IsAbs(written) {
+		// Longer than any system opens as a relative path: a text, not a
+		// path, and not worth a walk up every slash in it.
+		if len(written) > longestRelative {
+			return "", false
+		}
+
+		in, err := os.Getwd()
+		if err != nil {
+			return "", false
+		}
+
+		written = filepath.Join(realPath(in), written)
+	}
+
+	real := realPath(written)
+
+	return real, real != written
+}
+
+const longestRelative = 4096
 
 /*
  * insideOwnFolder is a path in the brain's own folder, except its knowledge
@@ -456,6 +537,17 @@ func Ask(path string) (Rule, bool) {
 		}
 	}
 
+	// Where the path really goes, when a link on the way takes it somewhere
+	// else, whether or not anything is there yet.
+	led, ledName, ledExt := "", "", ""
+
+	real, linked := ledTo(path)
+	if linked {
+		led = normalise(real)
+		ledName = filepath.Base(led)
+		ledExt = strings.TrimPrefix(filepath.Ext(led), ".")
+	}
+
 	for _, r := range BuiltIn {
 		if !r.Fixed && !On(r.ID) {
 			continue
@@ -467,7 +559,13 @@ func Ask(path string) (Rule, bool) {
 
 		// The brain's own folder, wherever its owner put it, as the path
 		// really goes (cleaned).
-		if r.ID == "brain" && (insideOwnFolder(normalised) || linksIntoOwnFolder(path)) {
+		if r.ID == "brain" && (insideOwnFolder(normalised) || linksIntoOwnFolder(path) || (linked && insideOwnFolder(led))) {
+			return r, true
+		}
+
+		// And where a link on the way really leads, by every rule: a link
+		// called notes.txt to a key is the key (advisory sweep, 2.0.2).
+		if linked && matches(r, led, ledName, ledExt) {
 			return r, true
 		}
 	}
@@ -476,7 +574,15 @@ func Ask(path string) (Rule, bool) {
 		return rule, true
 	}
 
-	return ownRule(normalised, name)
+	if rule, ask := ownRule(normalised, name); ask {
+		return rule, true
+	}
+
+	if linked {
+		return ownRule(led, ledName)
+	}
+
+	return Rule{}, false
 }
 
 // rooted puts a slash in front of a relative cleaned path, so a rule
@@ -509,7 +615,18 @@ func AskOwn(path string) (Rule, bool) {
 		return rule, true
 	}
 
-	return ownRule(normalised, filepath.Base(normalised))
+	if rule, ask := ownRule(normalised, filepath.Base(normalised)); ask {
+		return rule, true
+	}
+
+	// And where a link on the way really leads.
+	if real, linked := ledTo(path); linked {
+		led := normalise(real)
+
+		return ownRule(led, filepath.Base(led))
+	}
+
+	return Rule{}, false
 }
 
 /*

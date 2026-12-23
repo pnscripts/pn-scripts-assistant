@@ -92,7 +92,7 @@ var wordsIn = map[string][]string{
 	".xlsx": {"xl/sharedStrings.xml"},
 }
 
-func (t EditDocument) Execute(_ context.Context, raw json.RawMessage) (string, error) {
+func (t EditDocument) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
 	var a editDocArgs
 
 	if err := json.Unmarshal(raw, &a); err != nil {
@@ -101,6 +101,13 @@ func (t EditDocument) Execute(_ context.Context, raw json.RawMessage) (string, e
 
 	if !filepath.IsAbs(a.Path) {
 		return "", fmt.Errorf("give the full path to the document")
+	}
+
+	// The last line, as in write_file and edit_file: a document in a
+	// protected place, or behind a link to one, that nobody was asked about
+	// is not rewritten (advisory sweep, 2.0.2).
+	if err := GuardSensitive(ctx, a.Path); err != nil {
+		return "", err
 	}
 
 	if a.Find == "" {
