@@ -358,6 +358,11 @@ which reads its tools again with every question. A graphics card, or a
 hosted model, are what change the order of magnitude: see *Speed, honestly*
 below.
 
+How these numbers stand beside what Jan, LM Studio, Msty Studio, AnythingLLM
+and Open WebUI publish about themselves, and the script that measures ours:
+[docs/benchmark.md](docs/benchmark.md)
+([на български](docs/benchmark.bg.md)).
+
 Setup picks the column from the memory the system reports, which is a
 little less than the computer was sold with: one sold as 16 GB gets the
 first column, and one sold as 8 GB reports under 8 and gets `llama3.2:1b`

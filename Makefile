@@ -19,7 +19,7 @@ GO := CGO_ENABLED=1 go
 # program and helpers a test runs as a subprocess. See speech/silent.go.
 QUIET := PN_SCRIPTS_ASSISTANT_SILENT=1
 
-.PHONY: help clean check test race vulns build package packages validate checksums reproducible ci release version install-deps
+.PHONY: help clean check test race vulns build package packages validate checksums reproducible ci release version install-deps benchmark
 
 help:
 	@echo "  make release   everything below, in order, ending in files to publish"
@@ -33,6 +33,7 @@ help:
 	@echo "  make clean     remove build/"
 	@echo "  make ci        everything CI runs, in the same order"
 	@echo "  make version   what this would be released as"
+	@echo "  make benchmark the packages in build/ measured and compared (docs/benchmark.md)"
 
 version:
 	@echo "declared:  $(VERSION)   (VERSION)"
@@ -41,6 +42,17 @@ version:
 
 clean:
 	rm -rf build
+
+# The packages already in build/ measured, and the numbers compared with what
+# other local assistants publish about themselves. Builds nothing: run
+# `make packages` first. Opens the window on a private display, so it needs
+# xvfb and xdotool; BENCHMARK="--no-window" leaves that part out.
+benchmark:
+	@deb="$$(ls build/*.deb 2>/dev/null | head -1)"; \
+	 [ -n "$$deb" ] || { echo "no .deb in build/: run make package first"; exit 1; }; \
+	 setup="$$(ls build/*setup*.exe build/*Setup*.exe 2>/dev/null | head -1)"; \
+	 bash scripts/benchmark.sh --deb "$$deb" $${setup:+--windows-setup "$$setup"} \
+	     --check docs/benchmark/published.json $(BENCHMARK)
 
 # Formatting and vet, which is the cheapest check there is and the one most
 # worth failing on: a build that has not been formatted has not been read.
@@ -59,6 +71,7 @@ check:
 	@bash scripts/version-order-test.sh
 	@bash scripts/release-versions-test.sh
 	@bash scripts/release-followers-test.sh
+	@bash scripts/benchmark-test.sh
 
 test:
 	@echo "→ go test"

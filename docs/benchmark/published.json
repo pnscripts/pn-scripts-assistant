@@ -1,0 +1,74 @@
+{
+  "read": "2026-12-23",
+  "note": "What other local assistants publish about themselves, each number with the page or file it was read from. Sizes are the release files' own sizes in bytes from the public GitHub API of the named repository (releases/latest). A value of null means the pages read do not state it: nothing is estimated. Read again before every release, and change the day above.",
+  "rows": [
+    {
+      "measure": "download_linux_bytes",
+      "title": "Download for Linux, x64, the smallest installer offered",
+      "unit": "bytes",
+      "published": [
+        {"who": "Jan 0.8.8", "value": 712755704, "what": "Jan_0.8.8_amd64.AppImage (the .deb is 1062747932)", "source": "https://github.com/janhq/jan/releases/tag/v0.8.8"},
+        {"who": "AnythingLLM Desktop 1.21.0", "value": 959262899, "what": "AnythingLLMDesktop.AppImage", "source": "https://github.com/Mintplex-Labs/anything-llm/releases/tag/v1.21.0"},
+        {"who": "Open WebUI Desktop 0.1.4", "value": 115595892, "what": "open-webui_amd64.deb (the AppImage is 147057438); the program itself is fetched at the first start", "source": "https://github.com/open-webui/desktop/releases/tag/v0.1.4"},
+        {"who": "LM Studio", "value": null, "what": "not published", "source": "https://lmstudio.ai/download"},
+        {"who": "Msty Studio", "value": null, "what": "not published", "source": "https://docs.msty.ai/studio/v3/getting-started/install-and-upgrade"}
+      ]
+    },
+    {
+      "measure": "download_windows_bytes",
+      "title": "Download for Windows, x64, the setup file",
+      "unit": "bytes",
+      "published": [
+        {"who": "Jan 0.8.8", "value": 571697752, "what": "Jan_0.8.8_x64-setup.exe", "source": "https://github.com/janhq/jan/releases/tag/v0.8.8"},
+        {"who": "AnythingLLM Desktop 1.21.0", "value": 303995208, "what": "AnythingLLMDesktop.exe", "source": "https://github.com/Mintplex-Labs/anything-llm/releases/tag/v1.21.0"},
+        {"who": "Open WebUI Desktop 0.1.4", "value": 132291365, "what": "open-webui-x64-setup.exe", "source": "https://github.com/open-webui/desktop/releases/tag/v0.1.4"},
+        {"who": "LM Studio", "value": null, "what": "not published", "source": "https://lmstudio.ai/download"},
+        {"who": "Msty Studio", "value": null, "what": "not published", "source": "https://docs.msty.ai/studio/v3/getting-started/install-and-upgrade"}
+      ]
+    },
+    {
+      "measure": "download_with_engine_linux_bytes",
+      "title": "Download for Linux with the engine that runs the models",
+      "unit": "bytes",
+      "known_loss": "the engine is the whole Ollama release archive, 1.5 GB, which setup downloads; a smaller engine download is not built",
+      "published": [
+        {"who": "Jan 0.8.8", "value": 712755704, "what": "Jan_0.8.8_amd64.AppImage, llama.cpp inside", "source": "https://github.com/janhq/jan/releases/tag/v0.8.8"},
+        {"who": "AnythingLLM Desktop 1.21.0", "value": 959262899, "what": "AnythingLLMDesktop.AppImage, its engine inside", "source": "https://github.com/Mintplex-Labs/anything-llm/releases/tag/v1.21.0"}
+      ]
+    },
+    {
+      "measure": "download_with_engine_windows_bytes",
+      "title": "Download for Windows with the engine that runs the models",
+      "unit": "bytes",
+      "known_loss": "the engine is the whole Ollama release archive for Windows, 1.6 GB; a smaller engine download is not built",
+      "published": [
+        {"who": "Jan 0.8.8", "value": 571697752, "what": "Jan_0.8.8_x64-setup.exe, llama.cpp inside", "source": "https://github.com/janhq/jan/releases/tag/v0.8.8"},
+        {"who": "AnythingLLM Desktop 1.21.0", "value": 303995208, "what": "AnythingLLMDesktop.exe, its engine inside", "source": "https://github.com/Mintplex-Labs/anything-llm/releases/tag/v1.21.0"}
+      ]
+    },
+    {
+      "measure": "server_memory_mib",
+      "title": "Memory the server holds while nobody uses it, no window",
+      "unit": "MiB",
+      "published": [
+        {"who": "Open WebUI 0.12.3 (slim image)", "value": 300, "what": "\"about 300 MiB of RAM at idle\", their test of 16.10.2026 on Linux/arm64 in Docker Desktop", "source": "https://docs.openwebui.com/getting-started/quick-start/"},
+        {"who": "Jan", "value": null, "what": "not published", "source": "https://docs.jan.ai/desktop"},
+        {"who": "LM Studio", "value": null, "what": "not published", "source": "https://lmstudio.ai/docs/app/system-requirements"},
+        {"who": "Msty Studio", "value": null, "what": "not published", "source": "https://docs.msty.ai/studio"},
+        {"who": "AnythingLLM", "value": null, "what": "not published", "source": "https://docs.anythingllm.com/installation-desktop/system-requirements"}
+      ]
+    },
+    {
+      "measure": "window_resting_percent",
+      "title": "One core used by the open window while nobody touches it",
+      "unit": "%",
+      "published": [
+        {"who": "Jan", "value": null, "what": "not published", "source": "https://docs.jan.ai/desktop"},
+        {"who": "LM Studio", "value": null, "what": "not published", "source": "https://lmstudio.ai/docs/app/system-requirements"},
+        {"who": "Msty Studio", "value": null, "what": "not published", "source": "https://docs.msty.ai/studio"},
+        {"who": "AnythingLLM", "value": null, "what": "not published", "source": "https://docs.anythingllm.com/installation-desktop/system-requirements"},
+        {"who": "Open WebUI", "value": null, "what": "not published", "source": "https://docs.openwebui.com/getting-started/quick-start/"}
+      ]
+    }
+  ]
+}

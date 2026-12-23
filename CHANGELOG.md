@@ -9,6 +9,18 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## Unreleased
+
+- **Measured beside the others.** `docs/benchmark.md` (and in Bulgarian)
+  puts the download, the memory at rest and the start time beside what Jan,
+  LM Studio, Msty Studio, AnythingLLM and Open WebUI publish about
+  themselves, each of their numbers with its source and the day it was
+  read, and says where this program loses: with the engine counted, the
+  download is larger than Jan's and AnythingLLM's. `make benchmark`
+  (`scripts/benchmark.sh`) measures the packages, and fails when a row
+  somebody publishes is lost that `docs/benchmark/published.json` does not
+  already name as a known loss.
+
 ## 2.0.2 (2026-12-23)
 
 New terms of use, a Bulgarian Permissions screen with no English left, and

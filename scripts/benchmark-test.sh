@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+#
+# The benchmark's comparison says won, lost, known and not compared, and
+# stops a release only for a loss nobody has written down.
+#
+# A gate that passes when it should fail is worse than none, and this one
+# compares numbers that change with every release on both sides. Tried here
+# with numbers made up for the purpose, so nothing is measured and nothing
+# is started: scripts/benchmark.sh --compare.
+#
+# Run by `make check`. Needs python3.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/pnsa-benchmark-test.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+
+fail() { printf '✗ %s\n' "$1" >&2; exit 1; }
+
+cat > "$WORK/ours.json" << 'JSON'
+{
+  "download": {"deb_bytes": 12000000, "windows_setup_bytes": null},
+  "engine": {"linux_bytes": 1500000000, "windows_bytes": 1600000000},
+  "server": {"memory_mib": 84.0},
+  "window": {"state": "not measured"}
+}
+JSON
+
+published() { # $1 = the Linux row's best value, $2 = extra field of the engine row or nothing
+    cat << JSON
+{
+  "read": "2026-12-23",
+  "rows": [
+    {"measure": "download_linux_bytes", "title": "Linux download", "unit": "bytes",
+     "published": [{"who": "Other A", "value": $1}, {"who": "Other B", "value": null}]},
+    {"measure": "download_windows_bytes", "title": "Windows download", "unit": "bytes",
+     "published": [{"who": "Other A", "value": 300000000}]},
+    {"measure": "download_with_engine_linux_bytes", "title": "Linux with the engine", "unit": "bytes"$2,
+     "published": [{"who": "Other A", "value": 700000000}]},
+    {"measure": "server_memory_mib", "title": "Server memory", "unit": "MiB",
+     "published": [{"who": "Other C", "value": 300}]},
+    {"measure": "window_resting_percent", "title": "Window resting", "unit": "%",
+     "published": [{"who": "Other A", "value": null}]}
+  ]
+}
+JSON
+}
+
+run() { bash "$ROOT/scripts/benchmark.sh" --compare "$WORK/ours.json" --check "$1"; }
+row() { grep -F "| $1 |" "$WORK/out.txt" || true; }
+
+# Everything won or known: the gate passes, and each row says what it is.
+published 100000000 ', "known_loss": "the engine carries every graphics library"' > "$WORK/known.json"
+run "$WORK/known.json" > "$WORK/out.txt" || fail "a comparison with nothing lost but a known loss failed: $(cat "$WORK/out.txt")"
+
+case "$(row 'Linux download')" in *'| 12.0 MB | 100.0 MB | Other A | WON |') ;; *) fail "a smaller download is not said to be won: $(row 'Linux download')" ;; esac
+case "$(row 'Windows download')" in *'| not measured |'*'| SKIPPED |') ;; *) fail "a row this build did not measure is not skipped: $(row 'Windows download')" ;; esac
+case "$(row 'Linux with the engine')" in *'| 1512.0 MB | 700.0 MB | Other A | LOST (known: the engine carries every graphics library) |') ;; *) fail "a known loss is not said so: $(row 'Linux with the engine')" ;; esac
+case "$(row 'Server memory')" in *'| 84.0 MiB | 300 MiB | Other C | WON |') ;; *) fail "less memory is not said to be won: $(row 'Server memory')" ;; esac
+case "$(row 'Window resting')" in *'| published by nobody | | NOT COMPARED |') ;; *) fail "a number nobody publishes was compared: $(row 'Window resting')" ;; esac
+
+# The same loss with nobody having written it down stops the release.
+published 100000000 '' > "$WORK/unknown.json"
+if run "$WORK/unknown.json" > "$WORK/out.txt"; then
+    fail "a loss nobody wrote down passed the gate: $(cat "$WORK/out.txt")"
+fi
+grep -q 'FAIL: 1 row(s) lost' "$WORK/out.txt" || fail "the failure does not say how many rows were lost: $(cat "$WORK/out.txt")"
+
+# A competitor that became smaller than this build is a new loss, and equal
+# is not a win.
+published 11000000 ', "known_loss": "x"' > "$WORK/smaller.json"
+if run "$WORK/smaller.json" > "$WORK/out.txt"; then
+    fail "a competitor with a smaller download passed the gate: $(cat "$WORK/out.txt")"
+fi
+
+published 12000000 ', "known_loss": "x"' > "$WORK/equal.json"
+if run "$WORK/equal.json" > "$WORK/out.txt"; then
+    fail "an equal number was taken for a win: $(cat "$WORK/out.txt")"
+fi
+
+# A known loss that is won says so, so the note is taken out of the file.
+sed 's/"value": 700000000/"value": 9000000000/' "$WORK/known.json" > "$WORK/stale.json"
+run "$WORK/stale.json" > "$WORK/out.txt" || fail "a won row named as a known loss failed the gate"
+case "$(row 'Linux with the engine')" in *'WON (it is named a known loss: take that out of the file)'*) ;; *) fail "a known loss that is won does not say so: $(row 'Linux with the engine')" ;; esac
+
+# The file shipped in the tree is one the comparison can read, every row
+# names where each number was read, and no number is there without a source.
+python3 - "$ROOT/docs/benchmark/published.json" << 'PY' || fail "docs/benchmark/published.json is not well formed"
+import json, re, sys
+d = json.load(open(sys.argv[1]))
+assert re.fullmatch(r'\d{4}-\d{2}-\d{2}', d['read']), 'no day the numbers were read on'
+known = {'download_linux_bytes', 'download_windows_bytes', 'download_with_engine_linux_bytes',
+         'download_with_engine_windows_bytes', 'server_memory_mib', 'window_resting_percent'}
+for row in d['rows']:
+    assert row['measure'] in known, f"{row['measure']} is not a measure the benchmark takes"
+    assert row['title'] and row['unit'] and row['published'], row['measure']
+    for c in row['published']:
+        assert c['who'] and c['source'].startswith('https://'), f"{row['measure']}: {c}"
+        assert c['value'] is None or (isinstance(c['value'], (int, float)) and c['value'] > 0), f"{row['measure']}: {c}"
+        assert c['value'] is not None or c['what'] == 'not published', f"{row['measure']}: {c}"
+PY
+bash "$ROOT/scripts/benchmark.sh" --compare "$WORK/ours.json" --check "$ROOT/docs/benchmark/published.json" > "$WORK/out.txt" ||
+    fail "the shipped numbers cannot be compared: $(cat "$WORK/out.txt")"
+
+echo "benchmark comparison: ok"
