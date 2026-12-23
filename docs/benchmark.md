@@ -26,21 +26,38 @@ as read on 23.12.2026.
 
 | | PN Scripts Assistant 2.0.1 | Jan 0.8.8 | AnythingLLM Desktop 1.21.0 | Open WebUI Desktop 0.1.4 | LM Studio | Msty Studio |
 |---|---|---|---|---|---|---|
-| Download for Linux (x64) | **11.5 MB** (`.deb`) | 712.8 MB (AppImage), 1,062.7 MB (`.deb`) | 959.3 MB (AppImage) | 115.6 MB (`.deb`), the program itself is fetched at the first start | not published | not published |
-| Download for Windows (x64) | **12.0 MB** | 571.7 MB | 304.0 MB | 132.3 MB | not published | not published |
-| The same with the engine that runs the models, Linux | 1,557 MB (Ollama, downloaded by setup) | **712.8 MB** (engine inside) | 959.3 MB (engine inside) | no engine of its own | not published | not published |
-| The same, Windows | 1,630 MB | 571.7 MB | **304.0 MB** | no engine of its own | not published | not published |
-| Memory held by the server while nobody uses it | **74 MiB** | not published | not published | about 300 MiB (Open WebUI 0.12.3, slim image, their test of 16.10.2026) | not published | not published |
+| Download for Linux (x64) | 11.5 MB (`.deb`), no engine inside | 712.8 MB (AppImage), 1,062.7 MB (`.deb`), engine inside | 959.3 MB (AppImage), engine inside | 115.6 MB (`.deb`), no engine of its own; the program itself is fetched at the first start | not published | not published |
+| Download for Windows (x64) | 12.0 MB, no engine inside | 571.7 MB, engine inside | 304.0 MB, engine inside | 132.3 MB, no engine of its own | not published | not published |
+| Download with the engine that runs the models, Linux | 1,557.0 MB (Ollama, downloaded by setup) | 712.8 MB | 959.3 MB | no engine of its own | not published | not published |
+| The same, Windows | 1,630.5 MB | 571.7 MB | 304.0 MB | no engine of its own | not published | not published |
 | Memory they say the computer needs | the two default models hold 4.1 GB on a computer that reports 8 to under 16 GB | 8 GB for 3B models, 16 GB for 7B (macOS) | 16 GB | not published (5 GB of disk) | 16 GB recommended | not published |
+
+The first two rows are like for like only against Open WebUI Desktop:
+Jan's and AnythingLLM's files carry their engine, ours does not, and the
+third and fourth rows are the ones to read against them.
+
+### Memory at rest
+
+The server of PN Scripts Assistant 2.0.1, with no window, no model loaded
+and no data, held 88 MiB while nobody used it (85 to 88 MiB in three
+measurements). The only figure any of the five publishes is Open WebUI's,
+for its server and not for Open WebUI Desktop: "about 300 MiB of RAM at
+idle", their own test of 16.10.2026 of Open WebUI 0.12.3, the slim image,
+on Linux/arm64 in Docker Desktop. The two were not measured the same way
+or on the same kind of computer, so this is two published facts side by
+side and not a race. Jan, LM Studio, Msty Studio and AnythingLLM publish
+no such number.
+
+### Nothing to set beside these
 
 Also measured, with nothing published by anybody to set beside it:
 
 | | PN Scripts Assistant 2.0.1 |
 |---|---|
 | On disk after installing, Linux, without the engine and the models | 38.1 MB |
-| From starting the server to its first answer (median of three) | 0.7 s |
+| From starting the server to its first answer (median of three: 0.9, 1.4 and 0.9 s) | 0.9 s |
 | One core used by the server while nobody uses it | 0.07 % |
-| The first screen | 81 files, 2.6 MB, all from the computer itself |
+| The files of the first page (markup, scripts with what they import, styles with their fonts) | 96 files, 3.5 MB, all from the computer itself |
 | Sentences of the interface that have Bulgarian | 4,265 of 4,285 (18 of the rest are written the same in both languages) |
 
 The window's own cost (one core and memory, in use and at rest) is measured
@@ -81,8 +98,8 @@ written.
 |---|---|---|
 | M1 | Download and disk | The size of the package files; the unpacked size of the `.deb`; the pinned Ollama archive's size as written in `clients/internal/preflight/pinned.go` |
 | M2 | Server at rest | `serve` with no window, left alone for 20 s, then 30 s measured: memory as the sum of `Pss` of the program and its children, processor time from `/proc` |
-| M3 | Start | From starting the process to the first `200` on `/health`, on new data each time; the median of the runs (5 unless `--runs` says otherwise) |
-| M5 | First screen | Every file the first page names, fetched from the program and counted |
+| M3 | Start | From the moment before the process is started to the first `200` on `/health`, on new data each time; the median of the runs (3 unless `--runs` says otherwise) |
+| M5 | Files of the first page | The page, every script, style and picture it names, the scripts those import and the fonts and pictures the styles name, fetched from the program and counted. What the page asks the program afterwards (`/api/`) is not counted |
 | M6 | Window | `scripts/load-check.sh` on a private display (needs `xvfb` and `xdotool`; `--no-window` leaves it out) |
 | M8 | Bulgarian | Entries of the interface's word list with a Bulgarian sentence |
 
@@ -93,20 +110,28 @@ with their own method in
 README under *What it needs*.
 
 The numbers move with what else the computer is doing: start time most,
-memory by a few MiB, sizes not at all.
+memory by some MiB (74 to 88 MiB were seen on this computer on one day),
+sizes not at all.
 
 ## The comparison is a check
 
 `docs/benchmark/published.json` holds every published number with its
 source. `--check` compares this build with the best number anybody
 publishes for each row, and fails when a row is lost that the file does not
-already name as a known loss, with the reason. So a release that grows past
-a competitor, or a competitor that shrinks past us, is seen before the
-release and not after. `scripts/benchmark-test.sh`, run by `make check`,
-tries the comparison itself: won, lost, known, equal, and not published.
+already name as a known loss, with the reason and a ceiling: past the
+ceiling a known loss is a new one. It fails as well when a row somebody
+publishes was not measured (`--without-windows` leaves the Windows rows
+out on purpose, on a computer that cannot build the setup file), and when
+the numbers in the file were read more than 45 days ago. So whoever runs
+it sees a release that has grown past a competitor, or a competitor that
+has shrunk past us. `scripts/benchmark-test.sh`, run by `make check`,
+tries the comparison itself: won, lost, known, past the ceiling, equal,
+not published, not measured, left out, and too old.
 
-Before every release the published numbers are read again from the sources
-in the file, and the day in it is changed.
+`make benchmark` is run by hand before a release; it is not part of
+`make release`, because it needs the Windows setup file, which the
+release workflow builds. The published numbers are read again from the
+sources in the file then, and the day in it is changed.
 
 ## Sources
 

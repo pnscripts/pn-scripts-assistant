@@ -12,14 +12,16 @@ whenever something visible changed.
 ## Unreleased
 
 - **Measured beside the others.** `docs/benchmark.md` (and in Bulgarian)
-  puts the download, the memory at rest and the start time beside what Jan,
-  LM Studio, Msty Studio, AnythingLLM and Open WebUI publish about
-  themselves, each of their numbers with its source and the day it was
-  read, and says where this program loses: with the engine counted, the
+  puts the download and the memory at rest beside what Jan, LM Studio,
+  Msty Studio, AnythingLLM and Open WebUI publish about themselves, each of
+  their numbers with its source and the day it was read, gives the start
+  time and the first page's weight, which nobody else publishes, and says
+  where this program loses: with the engine counted, the
   download is larger than Jan's and AnythingLLM's. `make benchmark`
   (`scripts/benchmark.sh`) measures the packages, and fails when a row
   somebody publishes is lost that `docs/benchmark/published.json` does not
-  already name as a known loss.
+  already name as a known loss, when such a row was not measured, or when
+  the published numbers are more than 45 days old.
 
 ## 2.0.2 (2026-12-23)
 

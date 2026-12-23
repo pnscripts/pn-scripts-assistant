@@ -31,6 +31,7 @@
       "title": "Download for Linux with the engine that runs the models",
       "unit": "bytes",
       "known_loss": "the engine is the whole Ollama release archive, 1.5 GB, which setup downloads; a smaller engine download is not built",
+      "known_up_to": 1700000000,
       "published": [
         {"who": "Jan 0.8.8", "value": 712755704, "what": "Jan_0.8.8_amd64.AppImage, llama.cpp inside", "source": "https://github.com/janhq/jan/releases/tag/v0.8.8"},
         {"who": "AnythingLLM Desktop 1.21.0", "value": 959262899, "what": "AnythingLLMDesktop.AppImage, its engine inside", "source": "https://github.com/Mintplex-Labs/anything-llm/releases/tag/v1.21.0"}
@@ -41,6 +42,7 @@
       "title": "Download for Windows with the engine that runs the models",
       "unit": "bytes",
       "known_loss": "the engine is the whole Ollama release archive for Windows, 1.6 GB; a smaller engine download is not built",
+      "known_up_to": 1800000000,
       "published": [
         {"who": "Jan 0.8.8", "value": 571697752, "what": "Jan_0.8.8_x64-setup.exe, llama.cpp inside", "source": "https://github.com/janhq/jan/releases/tag/v0.8.8"},
         {"who": "AnythingLLM Desktop 1.21.0", "value": 303995208, "what": "AnythingLLMDesktop.exe, its engine inside", "source": "https://github.com/Mintplex-Labs/anything-llm/releases/tag/v1.21.0"}

@@ -4,21 +4,26 @@
 #
 #   scripts/benchmark.sh [--deb FILE] [--program FILE] [--windows-setup FILE]
 #                        [--runs N] [--port N] [--out FILE] [--no-window]
-#                        [--check FILE] [--compare FILE]
+#                        [--check FILE] [--compare FILE] [--without-windows]
 #
 # One run measures this build and writes the numbers as JSON (--out, default
 # build/benchmark.json) and as a table on standard output:
 #
 #   M1  what is downloaded and what it takes on disk: the .deb in bytes, its
 #       Installed-Size, the unpacked files in bytes, the Windows setup file
-#       when one is given. Ollama and the models are not the assistant's and
-#       are not counted (the README says what they take).
+#       when one is given, and the size of the pinned Ollama archive that
+#       setup downloads, as written in this tree. The models are not counted
+#       (the README says what they take).
 #   M2  the server by itself, no window, resting: memory (proportional set
 #       size) and percent of one core over 30 seconds.
-#   M3  start to ready: from starting the program to its first answer on
-#       /health, in milliseconds, the median of --runs starts (default 3).
-#   M5  the first screen: every file the first page asks for from the
-#       program, how many and how many bytes.
+#   M3  start to ready: from the moment before the program is started to
+#       its first answer on /health, in milliseconds, the median of --runs
+#       starts (default 3).
+#   M5  the files of the first page: the page, the scripts and styles it
+#       names, what those import (scripts they import, fonts and pictures
+#       the styles name), how many and how many bytes. What the page asks
+#       the program afterwards (/api/) is not a file and is not counted. A
+#       file that is named and cannot be fetched fails the run.
 #   M6  the window: scripts/load-check.sh with its budgets (awake, calm,
 #       resting, hidden, memory). Left out with --no-window, or when Xvfb or
 #       xdotool is missing; the table then says "not measured".
@@ -26,26 +31,33 @@
 #       have Bulgarian words of their own.
 #
 # Not measured here, and said so in docs/benchmark.md: the first word of an
-# answer and words a second (they are the model's and the machine's, M4),
-# and the steps from a downloaded file to a first answer (counted by hand
-# from the installing guide, M7).
+# answer and words a second (M4) and how many answers are right (M7). They
+# are the model's and the machine's, and ADR 0012 measures them.
 #
 # --check FILE compares the numbers with what other local assistants publish
 # about themselves (docs/benchmark/published.json: a number, where it was
 # read and when). A row somebody publishes and this build does not beat
 # fails the run, unless the file itself names it as a loss already known,
 # with the reason: a known loss is printed as lost and does not stop a
-# release, a new one does. Rows nobody publishes are printed and never
-# compared: a number nobody states cannot be won or lost.
+# release, a new one does. A known loss may carry a ceiling ("known_up_to"):
+# past it the loss is a new one. Rows nobody publishes are printed and never
+# compared: a number nobody states cannot be won or lost. A row somebody
+# publishes that this run did not measure fails the run too, so a run that
+# measured nothing cannot pass; --without-windows says the Windows rows are
+# left out on purpose (a Linux machine does not build the setup file). A
+# file of published numbers read more than 45 days ago fails: read the
+# sources again and change its day.
 #
 # --compare FILE measures nothing: it compares numbers written by an
 # earlier run (its --out file) with --check. scripts/benchmark-test.sh
 # tries the comparison this way.
 #
-# Touches nothing outside its scratch folder: own HOME and XDG folders, a key
-# file instead of the keyring, no sound, no microphone, no model, no D-Bus.
-# Everything it starts is stopped by pid. Needs python3 and curl; dpkg-deb
-# for M1; Xvfb and xdotool for M6.
+# Touches nothing outside its scratch folder: own HOME, XDG and temporary
+# folders, a key file instead of the keyring, no sound, no microphone, no
+# model, no D-Bus. The program is started in a process group of its own and
+# the whole group is stopped. The port and the one after it (the window's)
+# must be free. Needs python3 and curl; dpkg-deb for M1; setsid; Xvfb and
+# xdotool for M6.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -58,6 +70,7 @@ OUT="$HERE/build/benchmark.json"
 WINDOW=1
 CHECK=""
 COMPARE=""
+WITHOUT=""
 REST_SECONDS="${BENCHMARK_REST_SECONDS:-30}"
 SETTLE_SECONDS="${BENCHMARK_SETTLE_SECONDS:-20}"
 
@@ -72,7 +85,8 @@ while [ $# -gt 0 ]; do
         --no-window) WINDOW=0; shift ;;
         --check) CHECK="$2"; shift 2 ;;
         --compare) COMPARE="$2"; shift 2 ;;
-        -h | --help) sed -n '2,46p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --without-windows) WITHOUT="windows"; shift ;;
+        -h | --help) sed -n '2,59p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -84,9 +98,12 @@ case "$PORT" in '' | *[!0-9]*) echo "--port takes a number" >&2; exit 2 ;; esac
 # of the file and fails when a row is lost that the file does not name as a
 # known loss.
 compare() {
-    python3 - "$1" "$2" << 'PY'
-import json, sys
+    python3 - "$1" "$2" "$WITHOUT" "${BENCHMARK_TODAY:-}" << 'PY'
+import datetime, json, sys
 result, published = json.load(open(sys.argv[1])), json.load(open(sys.argv[2]))
+without, today = sys.argv[3], sys.argv[4]
+today = datetime.date.fromisoformat(today) if today else datetime.date.today()
+age = (today - datetime.date.fromisoformat(published['read'])).days
 d, engine = result.get('download', {}), result.get('engine', {})
 both = lambda a, b: None if a is None or b is None else a + b
 ours = {
@@ -103,7 +120,7 @@ def shown(value, unit):
     return f'{value} {unit}'
 print(f"\nAgainst what the others publish (read {published.get('read', 'on no stated day')}):\n")
 print('| Row | This build | Best published | Whose | Result |'); print('|---|---|---|---|---|')
-lost = 0
+lost = unmeasured = 0
 for row in published['rows']:
     mine = ours.get(row['measure'])
     stated = [(c['value'], c['who']) for c in row.get('published', []) if c.get('value') is not None]
@@ -111,10 +128,16 @@ for row in published['rows']:
         print(f"| {row['title']} | {'not measured' if mine is None else shown(mine, row['unit'])} | published by nobody | | NOT COMPARED |"); continue
     best, who = min(stated)
     if mine is None:
-        print(f"| {row['title']} | not measured | {shown(best, row['unit'])} | {who} | SKIPPED |"); continue
-    known = row.get('known_loss')
+        if without and without in row['measure']:
+            verdict = 'LEFT OUT (asked)'
+        else:
+            verdict = 'NOT MEASURED'; unmeasured += 1
+        print(f"| {row['title']} | not measured | {shown(best, row['unit'])} | {who} | {verdict} |"); continue
+    known, ceiling = row.get('known_loss'), row.get('known_up_to')
     if mine < best:
         verdict = 'WON' + (' (it is named a known loss: take that out of the file)' if known else '')
+    elif known and ceiling is not None and mine > ceiling:
+        verdict = f"LOST (past the {shown(ceiling, row['unit'])} the known loss allows)"; lost += 1
     elif known:
         verdict = 'LOST (known: ' + known + ')'
     else:
@@ -122,7 +145,11 @@ for row in published['rows']:
     print(f"| {row['title']} | {shown(mine, row['unit'])} | {shown(best, row['unit'])} | {who} | {verdict} |")
 if lost:
     print(f'\nFAIL: {lost} row(s) lost that the file does not name as known')
-sys.exit(1 if lost else 0)
+if unmeasured:
+    print(f'\nFAIL: {unmeasured} row(s) somebody publishes were not measured by this run')
+if age > 45:
+    print(f"\nFAIL: the published numbers were read {age} days ago: read the sources again and change the day in the file")
+sys.exit(1 if lost or unmeasured or age > 45 else 0)
 PY
 }
 
@@ -142,12 +169,14 @@ APP_PID=""
 # shellcheck disable=SC2317 # called by the EXIT trap
 stop_app() {
     [ -n "$APP_PID" ] || return 0
-    kill "$APP_PID" 2> /dev/null || true
+    # The program leads a group of its own (setsid), so whatever it started
+    # goes with it.
+    kill -- "-$APP_PID" 2> /dev/null || kill "$APP_PID" 2> /dev/null || true
     for _ in $(seq 1 40); do
         kill -0 "$APP_PID" 2> /dev/null || break
         sleep 0.25
     done
-    kill -KILL "$APP_PID" 2> /dev/null || true
+    kill -KILL -- "-$APP_PID" 2> /dev/null || kill -KILL "$APP_PID" 2> /dev/null || true
     wait "$APP_PID" 2> /dev/null || true
     APP_PID=""
 }
@@ -208,17 +237,26 @@ if curl -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/health"; then
     exit 1
 fi
 
-BRAINS=0
-# A brain of its own for every start, the terms accepted as its owner does
+# Both ports must be nobody's: a server already there would be measured as
+# if it were this build.
+for port in "$PORT" "$((PORT + 1))"; do
+    if ! python3 -c 'import socket, sys; s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", int(sys.argv[1])))' "$port" 2> /dev/null; then
+        echo "port $port is taken: give another with --port" >&2
+        exit 1
+    fi
+done
+
+STARTS_DATA=0
+# Data of its own for every start, the terms accepted as its owner does
 # once: what is measured is the program in use, not the agreement before it.
-fresh_brain() {
+fresh_data() {
     # A folder of its own each time: the program stopped a moment ago may
     # still be writing its last lines into the one before.
     if [ -e "$WORK/run-home" ]; then
-        BRAINS=$((BRAINS + 1))
-        mv "$WORK/run-home" "$WORK/run-home.$BRAINS"
+        STARTS_DATA=$((STARTS_DATA + 1))
+        mv "$WORK/run-home" "$WORK/run-home.$STARTS_DATA"
     fi
-    mkdir -p "$WORK/run-home"/{home,config,DATA,run}
+    mkdir -p "$WORK/run-home"/{home,config,DATA,run,tmp}
     chmod 700 "$WORK/run-home/run"
     echo '{"id":"benchmark","schema":1}' > "$WORK/run-home/DATA/.brain-root.json"
     printf '{"version": %s, "accepted_at": "2026-11-13T00:00:00Z", "language": "en"}\n' "$TERMS_VERSION" \
@@ -229,25 +267,28 @@ start_server() {
     local h="$WORK/run-home"
     env -i HOME="$h/home" XDG_CONFIG_HOME="$h/config" XDG_DATA_HOME="$h/home/.local/share" \
         XDG_CACHE_HOME="$h/home/.cache" XDG_STATE_HOME="$h/home/.local/state" XDG_RUNTIME_DIR="$h/run" \
+        TMPDIR="$h/tmp" \
         PN_SCRIPTS_ASSISTANT_DATA_ROOT="$h/DATA" PN_SCRIPTS_ASSISTANT_KEYRING=file PN_SCRIPTS_ASSISTANT_SILENT=1 \
         BRAIN_CANCEL_ROOM=false BRAIN_ALWAYS_LISTEN=false BRAIN_ALWAYS_SPEAK=false BRAIN_SETUP_DONE=true \
         OLLAMA_BASE_URL=http://127.0.0.1:9 BRAIN_ADDR="127.0.0.1:$PORT" PATH=/usr/bin:/bin \
         DBUS_SESSION_BUS_ADDRESS=disabled: NO_AT_BRIDGE=1 \
-        "$PROGRAM" serve -addr "127.0.0.1:$PORT" > "$h/serve.log" 2>&1 < /dev/null &
+        setsid "$PROGRAM" serve -addr "127.0.0.1:$PORT" > "$h/serve.log" 2>&1 < /dev/null &
     APP_PID=$!
 }
 
-# M3: milliseconds from the start to the first answer on /health.
+# M3: milliseconds from the moment before the start to the first answer on
+# /health. The clock is read before the program is started, so the time the
+# measuring itself takes to begin counts against the program, never for it.
 ready_ms() {
-    python3 - "$PORT" "$APP_PID" << 'PY'
+    python3 - "$PORT" "$APP_PID" "$BEGAN_NS" << 'PY'
 import sys, time, urllib.request, os
-port, pid = sys.argv[1], int(sys.argv[2])
+port, pid, began_ns = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 began = time.monotonic()
 while time.monotonic() - began < 90:
     try:
         with urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=1) as r:
             if r.status == 200:
-                print(round((time.monotonic() - began) * 1000))
+                print(round((time.time_ns() - began_ns) / 1_000_000))
                 sys.exit(0)
     except OSError:
         pass
@@ -260,7 +301,8 @@ PY
 
 STARTS=()
 for run in $(seq 1 "$RUNS"); do
-    fresh_brain
+    fresh_data
+    BEGAN_NS="$(date +%s%N)"
     start_server
     if ! ms="$(ready_ms)"; then
         echo "the program did not answer on its start $run" >&2
@@ -275,27 +317,55 @@ done
 VERSION="$(curl -fs -m 5 "http://127.0.0.1:$PORT/api/v1/version" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("version") or d.get("data",{}).get("version") or "")' 2> /dev/null || true)"
 [ -n "$VERSION" ] || VERSION="$("$PROGRAM" version 2> /dev/null | head -1 || true)"
 
-# M5: the first page and every file it asks the program for.
+# M5: the first page and every file it loads from the program: what the
+# markup names, what those scripts import and what those styles name.
 python3 - "$PORT" > "$WORK/page.json" << 'PY'
-import json, re, sys, urllib.request
+import json, posixpath, re, sys, urllib.request
 base = f'http://127.0.0.1:{sys.argv[1]}'
 def get(path):
     with urllib.request.urlopen(base + path, timeout=20) as r:
         return r.read()
+def local(ref, frm):
+    ref = ref.split('#')[0].split('?')[0].strip()
+    if not ref or ref.startswith(('http:', 'https:', 'data:', '//', 'blob:')):
+        return None
+    return ref if ref.startswith('/') else posixpath.normpath(posixpath.join(posixpath.dirname(frm), ref))
 page = get('/')
-seen, files, total = set(), 0, len(page)
-refs = re.findall(rb'<script[^>]+src="([^"]+)"', page) + re.findall(rb'<link[^>]+href="([^"]+)"', page) + re.findall(rb'<img[^>]+src="([^"]+)"', page)
-for ref in refs:
-    ref = ref.decode()
-    if ref.startswith(('http:', 'https:', 'data:', '//')) or ref in seen:
+# Names a script imports by a short name are written in the page's import map.
+names = {}
+for block in re.findall(rb'<script type="importmap">(.*?)</script>', page, re.S):
+    names.update(json.loads(block).get('imports', {}))
+def imported(ref, frm):
+    if ref.startswith(('.', '/')):
+        return local(ref, frm)
+    for short in sorted(names, key=len, reverse=True):
+        if ref == short or (short.endswith('/') and ref.startswith(short)):
+            return local(names[short] + ref[len(short):], '/')
+    return None
+todo = [local(r.decode(), '/') for r in
+        re.findall(rb'<script[^>]+src="([^"]+)"', page) + re.findall(rb'<link[^>]+href="([^"]+)"', page) + re.findall(rb'<img[^>]+src="([^"]+)"', page)]
+seen, total, missing = set(), len(page), []
+while todo:
+    path = todo.pop()
+    if not path or path in seen:
         continue
-    seen.add(ref)
+    seen.add(path)
     try:
-        body = get(ref if ref.startswith('/') else '/' + ref)
-    except OSError:
-        continue
-    files += 1; total += len(body)
-print(json.dumps({'requests': files + 1, 'bytes': total}))
+        body = get(path)
+    except OSError as e:
+        missing.append(f'{path}: {e}'); continue
+    total += len(body)
+    if path.endswith(('.js', '.mjs')):
+        # Imports written at the start of a line: what the script cannot run without.
+        found = re.findall(rb"""(?m)^\s*(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]""", body) + re.findall(rb"""(?m)^\s*import\s*['"]([^'"]+)['"]""", body)
+        todo += [imported(r.decode(), path) for r in found]
+    elif path.endswith('.css'):
+        found = re.findall(rb"""url\(\s*['"]?([^'")]+)['"]?\s*\)""", body) + re.findall(rb"""@import\s+['"]([^'"]+)['"]""", body)
+        todo += [local(r.decode(), path) for r in found]
+if missing:
+    sys.stderr.write('files the first page names that the program does not give:\n  ' + '\n  '.join(missing) + '\n')
+    sys.exit(1)
+print(json.dumps({'requests': len(seen) + 1, 'bytes': total}))
 PY
 
 # M8: the interface's sentences, and how many have Bulgarian of their own.
@@ -418,7 +488,7 @@ rows = [
     ('M2', 'Server resting, memory', f"{result['server']['memory_mib']} MiB"),
     ('M2', 'Server resting, one core', f"{result['server']['cpu_percent']} %"),
     ('M3', 'Start to ready (median)', f"{result['start']['ready_ms_median']} ms"),
-    ('M5', 'First screen', f"{result['first_screen']['requests']} files, {result['first_screen']['bytes'] / 1_000_000:.2f} MB"),
+    ('M5', 'Files of the first page', f"{result['first_screen']['requests']} files, {result['first_screen']['bytes'] / 1_000_000:.2f} MB"),
     ('M6', 'Window', window_state + seen),
     ('M8', 'Sentences with Bulgarian', f"{b['bulgarian']} of {b['sentences']} ({b['share_percent']} %)"),
 ]

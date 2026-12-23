@@ -46,7 +46,10 @@ clean:
 # The packages already in build/ measured, and the numbers compared with what
 # other local assistants publish about themselves. Builds nothing: run
 # `make packages` first. Opens the window on a private display, so it needs
-# xvfb and xdotool; BENCHMARK="--no-window" leaves that part out.
+# xvfb and xdotool; BENCHMARK="--no-window" leaves that part out. A Linux
+# machine does not build the Windows setup file: put the released one in
+# build/, or say BENCHMARK="--without-windows" and those rows are left out
+# and said so.
 benchmark:
 	@deb="$$(ls build/*.deb 2>/dev/null | head -1)"; \
 	 [ -n "$$deb" ] || { echo "no .deb in build/: run make package first"; exit 1; }; \
