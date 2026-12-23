@@ -1686,6 +1686,21 @@ func TestWhatIsNotPublishedToAnOffice(t *testing.T) {
 		}
 	}
 
+	// A folder on the way that is a link: refused, and the refusal does
+	// not say which rule the other end is under (review of 2.0.2, pass 1).
+	if err := os.Symlink(filepath.Join(home, ".ssh"), filepath.Join(dir, "d")); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = admin.PublishToOffice(library.Document, filepath.Join(dir, "d", "id_ed25519"))
+	if seat.Why(err) != seat.Protected {
+		t.Errorf("publishing through a folder that is a link: %v", err)
+	}
+
+	if err != nil && (strings.Contains(err.Error(), "ssh") || strings.Contains(err.Error(), "()")) {
+		t.Errorf("the refusal says what is at the other end of the link: %v", err)
+	}
+
 	items, _, err := admin.OfficeLibrary()
 	if err != nil || len(items) != 0 {
 		t.Fatalf("the library after the refusals: %+v, %v", items, err)

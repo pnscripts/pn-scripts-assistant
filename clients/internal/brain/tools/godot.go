@@ -364,6 +364,14 @@ func (GodotBuild) ExecuteShowing(ctx context.Context, args json.RawMessage) (str
 		return "", nil, fmt.Errorf("%s is not a Godot project: there is no project.godot in it", a.Project)
 	}
 
+	// The last line, before the engine is looked for: an export writes
+	// the file the call names (review of 2.0.2).
+	if a.What == "export" && strings.TrimSpace(a.Into) != "" {
+		if err := GuardSensitive(ctx, a.Into); err != nil {
+			return "", nil, err
+		}
+	}
+
 	if _, installed := adapter.Engine(); !installed {
 		return "", nil, fmt.Errorf("Godot is not installed on this machine")
 	}

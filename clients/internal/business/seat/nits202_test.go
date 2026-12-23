@@ -225,3 +225,41 @@ var _ = syscall2.Kill
 		}
 	}
 }
+
+/*
+ * The guard names what a Business file may import, not what it may not
+ * (review of 2.0.2, pass 1). The list of refused packages let through
+ * everything nobody had thought of: C, unsafe, a module from outside,
+ * the system's log over a socket, and os.StartProcess, which starts a
+ * program without os/exec.
+ */
+func TestWhatNobodyDecidedOnIsRefusedInABusinessFile(t *testing.T) {
+	for what, src := range map[string]string{
+		"C":                       "package x\n\nimport \"C\"\n",
+		"unsafe":                  "package x\n\nimport _ \"unsafe\"\n",
+		"a module from outside":   "package x\n\nimport \"golang.org/x/sys/unix\"\n\nvar _ = unix.Socket\n",
+		"the system's log":        "package x\n\nimport \"log/syslog\"\n\nvar _ = syslog.Dial\n",
+		"the network":             "package x\n\nimport \"net\"\n\nvar _ = net.Dial\n",
+		"starting a program":      "package x\n\nimport \"os\"\n\nvar _ = os.StartProcess\n",
+		"the same, os renamed":    "package x\n\nimport sys \"os\"\n\nvar _ = sys.StartProcess\n",
+		"the same, os with a dot": "package x\n\nimport . \"os\"\n\nvar _ = StartProcess\n",
+		"finding a process":       "package x\n\nimport \"os\"\n\nvar _ = os.FindProcess\n",
+	} {
+		faults, err := importFaults("x.go", src)
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+
+		if len(faults) == 0 {
+			t.Errorf("%s was let through", what)
+		}
+	}
+
+	// What the packages are made of is let through.
+	plain := "package x\n\nimport (\n\t\"crypto/ed25519\"\n\t\"os\"\n\t\"path/filepath\"\n)\n\n" +
+		"var _ = ed25519.Verify\nvar _ = os.Open\nvar _ = filepath.Join\n"
+
+	if faults, err := importFaults("x.go", plain); err != nil || len(faults) != 0 {
+		t.Errorf("an ordinary file was refused: %v %v", faults, err)
+	}
+}

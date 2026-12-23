@@ -489,6 +489,17 @@ func (t GameBuild) ExecuteShowing(ctx context.Context, raw json.RawMessage) (str
 			}
 		}
 
+		// The last line: a build writes a folder full of files, and the
+		// folder is named by the call (review of 2.0.2).
+		// Asked of the folder and of a file in it: the rules for a
+		// folder are about what is inside, and a link to a protected
+		// folder is one only by what it holds.
+		for _, written := range []string{into, filepath.Join(into, "game")} {
+			if err := GuardSensitive(ctx, written); err != nil {
+				return "", nil, err
+			}
+		}
+
 		progress.DetailFor(ctx, "building "+p.Name)
 
 		run := adapter.Build(ctx, p, into)

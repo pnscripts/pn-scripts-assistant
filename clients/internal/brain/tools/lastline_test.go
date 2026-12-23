@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/brain/engines"
+	"pn-scripts-assistant/internal/brain/undo"
 	"strings"
 	"testing"
 )
@@ -98,5 +100,174 @@ func TestAPagesPhotographIsNotSavedIntoAProtectedPlaceUnasked(t *testing.T) {
 
 	if _, err := (DriveBrowser{}).Execute(context.Background(), raw); err == nil || strings.Contains(err.Error(), "protected") {
 		t.Errorf("an ordinary place was refused as protected: %v", err)
+	}
+}
+
+/*
+ * Four more writers had no second lock (review of 2.0.2, pass 1): a build
+ * goes into a folder the call names, an export into a file it names,
+ * subtitles into a file beside the film, and put_it_back writes over or
+ * removes a file it is given only sometimes.
+ */
+func TestABuildDoesNotGoIntoAProtectedPlaceUnasked(t *testing.T) {
+	// No engine can be found: the refusal has to come before one is
+	// looked for, and nothing is ever built here.
+	t.Setenv("PATH", t.TempDir())
+
+	home := t.TempDir()
+	project := filepath.Join(home, "game")
+
+	os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
+	os.MkdirAll(project, 0o755)
+	os.WriteFile(filepath.Join(project, "project.godot"), []byte("[application]\nconfig/name=\"Game\"\n"), 0o644)
+
+	games := Games{Engines: engines.NewRegistry(engines.Godot{})}
+
+	places := map[string]string{"the SSH folder": filepath.Join(home, ".ssh", "out")}
+
+	if err := os.Symlink(filepath.Join(home, ".ssh"), filepath.Join(project, "build")); err == nil {
+		places["a link in the project to the SSH folder"] = "build"
+	}
+
+	for what, into := range places {
+		raw, _ := json.Marshal(map[string]string{"project": project, "what": "build", "into": into})
+
+		if _, _, err := (GameBuild{games}).ExecuteShowing(context.Background(), raw); err == nil || !strings.Contains(err.Error(), "protected") {
+			t.Errorf("game_build into %s was not refused as protected: %v", what, err)
+		}
+
+		file := into
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(project, into)
+		}
+
+		raw, _ = json.Marshal(map[string]string{"project": project, "what": "export", "into": filepath.Join(file, "game.x86_64")})
+
+		if _, _, err := (GodotBuild{}).ExecuteShowing(context.Background(), raw); err == nil || !strings.Contains(err.Error(), "protected") {
+			t.Errorf("godot_build into %s was not refused as protected: %v", what, err)
+		}
+	}
+
+	// An ordinary folder gets as far as the engine.
+	raw, _ := json.Marshal(map[string]string{"project": project, "what": "build", "into": filepath.Join(home, "out")})
+
+	if _, _, err := (GameBuild{games}).ExecuteShowing(context.Background(), raw); err != nil && strings.Contains(err.Error(), "protected") {
+		t.Errorf("an ordinary output folder was refused as protected: %v", err)
+	}
+
+	raw, _ = json.Marshal(map[string]string{"project": project, "what": "export", "into": filepath.Join(home, "out", "game.x86_64")})
+
+	if _, _, err := (GodotBuild{}).ExecuteShowing(context.Background(), raw); err == nil || strings.Contains(err.Error(), "protected") {
+		t.Errorf("an ordinary export was refused as protected, or ran with no engine: %v", err)
+	}
+}
+
+func TestSubtitlesAreNotWrittenThroughALinkBesideTheFilm(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	home := t.TempDir()
+
+	os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
+	os.MkdirAll(filepath.Join(home, "films"), 0o755)
+
+	film := filepath.Join(home, "films", "holiday.mkv")
+	os.WriteFile(film, []byte("not a film"), 0o644)
+
+	// The name the subtitles would take is already there, as a link to a
+	// key file not made yet.
+	if err := os.Symlink(filepath.Join(home, ".ssh", "authorized_keys"), filepath.Join(home, "films", "holiday.srt")); err != nil {
+		t.Skipf("links cannot be made here: %v", err)
+	}
+
+	tool := MakeSubtitles{Recogniser: func() (string, string, string) { return "whisper-cli", "ggml-small.bin", "bg" }}
+
+	raw, _ := json.Marshal(map[string]string{"film": film})
+
+	if _, err := tool.Execute(context.Background(), raw); err == nil || !strings.Contains(err.Error(), "protected") {
+		t.Errorf("subtitles would be written through a link to a key file: %v", err)
+	}
+
+	// And a film in a protected folder is not listened to unasked.
+	secret := filepath.Join(home, ".ssh", "talk.mkv")
+	os.WriteFile(secret, []byte("not a film"), 0o600)
+
+	raw, _ = json.Marshal(map[string]string{"film": secret})
+
+	if _, err := tool.Execute(context.Background(), raw); err == nil || !strings.Contains(err.Error(), "protected") {
+		t.Errorf("a film in a protected folder was listened to unasked: %v", err)
+	}
+
+	// An ordinary film gets as far as looking for ffmpeg.
+	plain := filepath.Join(home, "films", "plain.mkv")
+	os.WriteFile(plain, []byte("not a film"), 0o644)
+
+	raw, _ = json.Marshal(map[string]string{"film": plain})
+
+	if _, err := tool.Execute(context.Background(), raw); err == nil || strings.Contains(err.Error(), "protected") {
+		t.Errorf("an ordinary film was refused as protected, or made with no ffmpeg: %v", err)
+	}
+}
+
+func TestAProtectedFileIsNotPutBackUnasked(t *testing.T) {
+	root := t.TempDir()
+	home := t.TempDir()
+
+	os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
+
+	key := filepath.Join(home, ".ssh", "authorized_keys")
+	plain := filepath.Join(home, "notes.txt")
+
+	// Each was changed once by the brain, with a yes at the time; the
+	// copy of before is kept, and the file reads differently now.
+	for _, path := range []string{plain, key} {
+		os.WriteFile(path, []byte("before"), 0o600)
+		undo.Keep(root, path, "edited")
+		os.WriteFile(path, []byte("now"), 0o600)
+	}
+
+	tool := PutBack{Root: root}
+
+	// By its name, from somewhere that asked nobody.
+	raw, _ := json.Marshal(map[string]string{"path": key})
+
+	if _, err := tool.Execute(context.Background(), raw); err == nil || !strings.Contains(err.Error(), "protected") {
+		t.Errorf("a key file was put back with no question anywhere: %v", err)
+	}
+
+	// With no name at all, where the newest change is the key file: the
+	// question before the tool saw no path to ask about.
+	if _, err := tool.Execute(context.Background(), json.RawMessage(`{}`)); err == nil || !strings.Contains(err.Error(), "protected") {
+		t.Errorf("the newest change, to a key file, was put back with no question anywhere: %v", err)
+	}
+
+	if now, _ := os.ReadFile(key); string(now) != "now" {
+		t.Fatalf("the key file was changed: %q", now)
+	}
+
+	// Listing changes nothing and is not refused.
+	if _, err := tool.Execute(context.Background(), json.RawMessage(`{"list":true}`)); err != nil {
+		t.Errorf("listing was refused: %v", err)
+	}
+
+	// An ordinary file is put back as before, and so is a protected one
+	// by somebody who allows everything.
+	raw, _ = json.Marshal(map[string]string{"path": plain})
+
+	if _, err := tool.Execute(context.Background(), raw); err != nil {
+		t.Fatalf("an ordinary file was not put back: %v", err)
+	}
+
+	if now, _ := os.ReadFile(plain); string(now) != "before" {
+		t.Errorf("the ordinary file reads %q", now)
+	}
+
+	raw, _ = json.Marshal(map[string]string{"path": key})
+
+	if _, err := tool.Execute(WithEverythingAllowed(context.Background()), raw); err != nil {
+		t.Fatalf("with everything allowed the key file was not put back: %v", err)
+	}
+
+	if now, _ := os.ReadFile(key); string(now) != "before" {
+		t.Errorf("the key file reads %q", now)
 	}
 }

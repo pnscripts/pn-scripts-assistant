@@ -17,8 +17,11 @@ accept the terms once more; nothing else to do.
 
 - **Terms of use, version 2.** Version 1 said the assistant acts without
   asking first. That stopped being so for a new install in 1.6.0: it asks
-  before it changes anything you have not allowed, and every time before it
-  sends something, installs or removes a program, or deletes. Version 1
+  before it changes anything you have not allowed. The terms now also name
+  what is asked every time whatever you allowed (sending mail, installing
+  or removing a program with its own tools, a command it recognises as
+  deleting or as one that cannot be undone), and say that a command you
+  have allowed can still do such things in a way it does not recognise. Version 1
   also called the whole program MIT; since 2.0.0 the Business part has a
   licence of its own. The new terms say both, that a new install starts in
   private mode, and that a Pro key is checked with Freemius about once a
@@ -40,9 +43,15 @@ accept the terms once more; nothing else to do.
   symbolic link was judged by the link's own name: a link in a project that
   led to an SSH key, to the assistant's own files, or to a file not made
   yet, was written with no question about the protected place. Protection
-  now follows the link, in every tool that writes or reads. The document
-  editor and the browser tool's page photograph check the place themselves
-  as well.
+  now follows links the way the system does, so `project/d/../x` with `d`
+  a link into another folder is asked about as the place it really is. The
+  document editor, the browser tool's page photograph, the two game
+  builds, subtitles and putting a file back check the place themselves as
+  well, and putting back the most recent change asks you to name the file
+  when that change was to a protected one. A very long text that begins
+  with a slash (a source file that starts with a comment) is no longer
+  walked as a path: a file of 275 000 characters took a minute to be
+  asked about.
 - **On Linux the window stays on the program's own addresses.** A script, a
   link, a form or a refresh in the page could take the window to another
   site, which without an address bar looks like the program. No way to put
@@ -54,14 +63,18 @@ accept the terms once more; nothing else to do.
   `|`, `<`, `>`, `^` and new lines in what it is given, so a word from a
   model or from an imported list of servers could run a command of its
   own. Such a start is now refused, with the file and the number of the
-  word named, and so is a program whose name ends in a dot or a space.
+  word named, and so is a batch file in a folder whose name holds one of
+  those characters, a program whose name ends in a dot or a space, and the
+  same start asked for as the administrator.
   One consequence: a coding agent installed through npm (`claude.cmd`,
   `codex.cmd`) is refused a task that holds one of those characters or
   more than one line. Before, such a task could reach the agent changed,
   or run a command of its own. The agent's own program (an `.exe`) takes
   any task. Asking your own Claude is not affected.
 - **Smaller fixes.** Undoing a code change that is not kept any more no
-  longer shows a folder path in its answer. The local server refuses a
+  longer shows a folder path in its answer, and neither does an acceptance
+  of the terms that could not be saved. A refusal to publish a file to an
+  office no longer says which rule protects the place. The local server refuses a
   Host value whose port is not a number. The README, the installing guides
   and the doctor's README say what the program does today: it asks by
   default, `apt` recommends `xdotool` and `espeak-ng`, setup installs

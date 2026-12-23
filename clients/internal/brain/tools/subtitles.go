@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -102,6 +103,20 @@ func (t MakeSubtitles) Execute(ctx context.Context, args json.RawMessage) (strin
 
 	if !subtitles.Kinds[strings.ToLower(filepath.Ext(film))] {
 		return "", fmt.Errorf("%s is not a film I know how to listen to", filepath.Base(film))
+	}
+
+	/*
+	 * The last line (review of 2.0.2): the film is read, and the file of
+	 * subtitles is written beside it under a name nobody typed. A link
+	 * waiting under that name would take the words wherever it leads.
+	 */
+	if err := GuardSensitive(ctx, film); err != nil {
+		return "", err
+	}
+
+	if into := subtitles.Path(film); leadsElsewhere(into) {
+		return "", fmt.Errorf("%s is protected (a link, not a file of subtitles) and nothing is written through it; "+
+			"remove the link and ask again", into)
 	}
 
 	command, model, language := "", "", ""
@@ -256,4 +271,11 @@ func (MakeSubtitles) Touches(raw json.RawMessage) ([]string, []string) {
 	}
 
 	return []string{a.Folder}, nil
+}
+
+// leadsElsewhere is whether something under this name is a link.
+func leadsElsewhere(path string) bool {
+	info, err := os.Lstat(path)
+
+	return err == nil && info.Mode()&os.ModeSymlink != 0
 }

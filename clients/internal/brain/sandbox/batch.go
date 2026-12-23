@@ -2,9 +2,78 @@ package sandbox
 
 import (
 	"fmt"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 )
+
+// lookPath finds a program by its name as the system would; a variable so
+// the rule for Windows can be asked on any system by its tests.
+var lookPath = exec.LookPath
+
+/*
+ * BatchRefusal is the rule for batch files on Windows, for a start that
+ * does not go through Command (the administrator's, which Windows itself
+ * starts): why this program must not be started there with these words,
+ * or nil.
+ */
+func BatchRefusal(name, dir string, args []string) error {
+	return batchRefusalFor(name, dir, args, lookPath)
+}
+
+// batchRefusalFor asks batchRefusal of every file a name may turn out to
+// be when it is started in dir.
+func batchRefusalFor(name, dir string, args []string, look func(string) (string, error)) error {
+	for _, file := range startedAs(name, dir, look) {
+		if err := batchRefusal("windows", file, args); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+/*
+ * startedAs is every file a program's name may turn out to be: the name as
+ * it was given, what the system finds for it, and, for a name with a folder
+ * in it that is not a full path, what is found for it in the folder the
+ * program is started in. Go looks there when it starts the program (its
+ * Dir), not in the folder this program runs in, so the rule has to look
+ * there too: "node_modules\.bin\tool" started in a project is that
+ * project's tool.cmd.
+ */
+func startedAs(name, dir string, look func(string) (string, error)) []string {
+	out := []string{name}
+
+	if found, err := look(name); err == nil {
+		out = append(out, found)
+	}
+
+	if dir == "" || !strings.ContainsAny(name, `\/`) || fullOnWindows(name) {
+		return out
+	}
+
+	for _, joined := range []string{dir + `\` + name, filepath.Join(dir, name)} {
+		out = append(out, joined)
+
+		if found, err := look(joined); err == nil {
+			out = append(out, found)
+		}
+	}
+
+	return out
+}
+
+// fullOnWindows is whether a name is a full path there: a drive and a
+// slash, or a share.
+func fullOnWindows(name string) bool {
+	if len(name) >= 3 && name[1] == ':' && (name[2] == '\\' || name[2] == '/') {
+		return true
+	}
+
+	return strings.HasPrefix(name, `\\`) || strings.HasPrefix(name, "//")
+}
 
 // startedOn is the system programs are started on: a variable so the rule
 // for Windows can be asked on any system by its tests.
@@ -57,6 +126,12 @@ func batchRefusal(goos, resolved string, args []string) error {
 		return nil
 	}
 
+	// Its own path is the first word cmd.exe reads.
+	if at := strings.IndexAny(resolved, batchMarks); at >= 0 {
+		return fmt.Errorf("%s is a batch file, which Windows runs through cmd.exe, and the path it is in has %s in it, "+
+			"which cmd.exe would act on; it was not started", strings.Map(plainOnly, name), markName(resolved[at]))
+	}
+
 	for i, word := range args {
 		if at := strings.IndexAny(word, batchMarks); at >= 0 {
 			return fmt.Errorf("%s is a batch file, which Windows runs through cmd.exe, and word %d given to it has %s in it, "+
@@ -93,4 +168,13 @@ func markName(c byte) string {
 	}
 
 	return "a new line"
+}
+
+// plainOnly takes the marks out of a name that is said back in a refusal.
+func plainOnly(r rune) rune {
+	if strings.ContainsRune(batchMarks, r) {
+		return '_'
+	}
+
+	return r
 }

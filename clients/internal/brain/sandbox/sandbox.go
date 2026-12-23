@@ -170,12 +170,7 @@ func Command(ctx context.Context, spec Spec, argv ...string) (*exec.Cmd, error) 
 	 * file that would really be started, with its ending. See batch.go.
 	 */
 	if startedOn == "windows" {
-		resolved := name
-		if found, err := exec.LookPath(name); err == nil {
-			resolved = found
-		}
-
-		if err := batchRefusal(startedOn, resolved, args); err != nil {
+		if err := batchRefusalFor(name, spec.Dir, args, lookPath); err != nil {
 			return nil, err
 		}
 	}

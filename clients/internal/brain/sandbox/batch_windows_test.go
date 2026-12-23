@@ -96,4 +96,34 @@ func TestARealBatchFileOnWindowsGetsOnlyWordsCmdReadsAsWritten(t *testing.T) {
 	if _, err := Command(ctx, Spec{Dir: dir, Inherit: true}, batch+".", "plain"); err == nil {
 		t.Error("a name that ends in a dot would be started")
 	}
+
+	/*
+	 * And by a name with a folder in it, counted from the folder it is
+	 * started in, which is not the folder this test runs in: found there
+	 * without its ending, as "node_modules\.bin\tool" is.
+	 */
+	sub := filepath.Join(dir, "sub")
+
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(sub, "tool.cmd"), []byte("@echo off\r\necho tool %*\r\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{`sub\tool`, `.\sub\tool`, "sub/tool"} {
+		if _, err := Command(ctx, Spec{Dir: dir, Inherit: true}, name, `x" & echo got & "`); err == nil {
+			t.Errorf("%s, found in the folder it is started in, would be started with a word cmd.exe acts on", name)
+		}
+	}
+
+	cmd, err = Command(ctx, Spec{Dir: dir, Inherit: true}, `sub\tool`, "plain")
+	if err != nil {
+		t.Fatalf("a batch file in the start folder with an ordinary word was refused: %v", err)
+	}
+
+	if out, err := cmd.Output(); err != nil || !strings.Contains(string(out), "tool plain") {
+		t.Errorf("the batch file in the start folder said %q (%v)", out, err)
+	}
 }

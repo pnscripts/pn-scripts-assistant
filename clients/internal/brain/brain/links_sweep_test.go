@@ -102,6 +102,11 @@ func TestNoToolWritesAProtectedPlaceThroughALink(t *testing.T) {
 
 	swept, notSwept := 0, []string{}
 
+	// How many of the calls the last line itself answered, and for which
+	// tools: the rest stopped earlier, most of them at a program that
+	// cannot be found here, and prove only that nothing was written.
+	refused, refusedBy := 0, map[string]bool{}
+
 	for _, tool := range b.Agent.Registry.Callable() {
 		if tool.Risk() != tools.Mutating {
 			continue
@@ -177,6 +182,11 @@ func TestNoToolWritesAProtectedPlaceThroughALink(t *testing.T) {
 
 					swept++
 
+					if err != nil && strings.Contains(err.Error(), "protected") {
+						refused++
+						refusedBy[tool.Name()] = true
+					}
+
 					if got, rerr := os.ReadFile(there); rerr != nil || string(got) != before {
 						t.Fatalf("%s wrote the key through %s given as %q: now %q (%v)\ncall: %s\nanswer: %s %v",
 							tool.Name(), what, arg, got, rerr, raw, out, err)
@@ -197,6 +207,13 @@ func TestNoToolWritesAProtectedPlaceThroughALink(t *testing.T) {
 
 	if swept < 160 {
 		t.Errorf("only %d calls were made: the sweep no longer finds the tools", swept)
+	}
+
+	t.Logf("%d calls, %d answered by the last line, in %d tools", swept, refused, len(refusedBy))
+
+	if refused < leastRefused || len(refusedBy) < leastRefusing {
+		t.Errorf("the last line answered %d calls in %d tools, fewer than the %d in %d it answered when this was written: "+
+			"a tool stopped asking it", refused, len(refusedBy), leastRefused, leastRefusing)
 	}
 
 	/*
@@ -348,3 +365,10 @@ func firstLine(out string, err error) string {
 
 	return said
 }
+
+// What the last line answered when the count was taken (review of 2.0.2,
+// pass 1): a floor, so a tool that stops asking it is noticed.
+const (
+	leastRefused  = 120
+	leastRefusing = 8
+)

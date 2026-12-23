@@ -32,9 +32,12 @@ is checked on this computer and contacts nobody.
 
 It acts on this computer in your name: it can send mail, install programs and
 change files. A new install asks before it changes anything you have not
-allowed, and every time before it sends something, installs or removes a
-program, or deletes. In Settings you can have it ask about everything, about
-less, or never. Every action is recorded and can be looked at again. You are
+allowed. What you allow it stops asking about, with these exceptions, asked
+every time: sending mail, installing or removing a program with its own tools,
+and a command it recognises as deleting or as one that cannot be undone. A
+command you have allowed can still do such things in a way it does not
+recognise. In Settings you can have it ask about everything, about less, or
+never. Every action is recorded and can be looked at again. You are
 responsible for what it does on your behalf and for what you send.
 
 ## What it sends is marked

@@ -1031,8 +1031,10 @@ func (b *Brain) PublishToOffice(kind library.Kind, path string) (library.Entry, 
 		return library.Entry{}, seat.Refused(seat.NotAFile, "that is not one ordinary file")
 	}
 
-	if rule, held := protect.Ask(path); held {
-		return library.Entry{}, seat.Refused(seat.Protected, "%s is in a place this program protects (%s): it is not published", filepath.Base(path), rule.ID)
+	// Which rule is not said: a folder on the way may be a link, and the
+	// rule's name would say what is at the other end (review of 2.0.2).
+	if _, held := protect.Ask(path); held {
+		return library.Entry{}, seat.Refused(seat.Protected, "%s is in a place this program protects: it is not published", filepath.Base(path))
 	}
 
 	if protect.IsSensitive(path) {
@@ -1046,8 +1048,8 @@ func (b *Brain) PublishToOffice(kind library.Kind, path string) (library.Entry, 
 
 	// And where it really is, when a folder on the way is a link.
 	if real, err := filepath.EvalSymlinks(path); err == nil && real != path {
-		if rule, held := protect.Ask(real); held || protect.IsSensitive(real) || b.inTheBrainItself(real) {
-			return library.Entry{}, seat.Refused(seat.Protected, "%s is in a place this program protects (%s): it is not published", filepath.Base(path), rule.ID)
+		if _, held := protect.Ask(real); held || protect.IsSensitive(real) || b.inTheBrainItself(real) {
+			return library.Entry{}, seat.Refused(seat.Protected, "%s is in a place this program protects: it is not published", filepath.Base(path))
 		}
 	}
 

@@ -36,8 +36,9 @@ AMD). What it does not do yet is written down in
   approve; anything it can verify against the disk promotes itself.
 - **Acts.** It can read files, list directories, run commands, search and read
   the web, and control a smart home. Out of the box it asks before it changes
-  anything you have not allowed, and every time before it sends something,
-  installs or removes a program, or deletes. Everything it does is written
+  anything you have not allowed, and every time before it sends mail,
+  installs or removes a program with its own tools, or runs a command it
+  recognises as deleting or as one that cannot be undone. Everything it does is written
   down, and a file it changed can be put back. The Permissions panel has four
   settings: ask about everything, about anything new (the default), only
   about what matters, or never.

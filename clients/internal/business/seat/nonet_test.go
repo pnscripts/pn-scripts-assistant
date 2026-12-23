@@ -36,6 +36,19 @@ func TestNoBusinessPackageCanReachANetwork(t *testing.T) {
 
 		packages++
 
+		if !strings.HasSuffix(path, "_test.go") {
+			faults, err := importFaults(path, nil)
+			if err != nil {
+				return err
+			}
+
+			for _, fault := range faults {
+				if !strings.Contains(fault, "imports") {
+					t.Error(fault)
+				}
+			}
+		}
+
 		for _, imp := range file.Imports {
 			name, _ := strconv.Unquote(imp.Path.Value)
 
@@ -48,6 +61,12 @@ func TestNoBusinessPackageCanReachANetwork(t *testing.T) {
 				onlyThese(t, path, allowed)
 
 				continue
+			}
+
+			// A file that is shipped imports only what is named below.
+			if !strings.HasSuffix(path, "_test.go") && !businessMayImport[name] &&
+				!strings.HasPrefix(name, "pn-scripts-assistant/internal/business/") {
+				t.Errorf("%s imports %q, which nobody has decided a Business package may", path, name)
 			}
 
 			for _, bad := range never {
@@ -143,6 +162,66 @@ func syscallFaults(path string, src any, allowed map[string]bool) ([]string, err
 	if named == 0 {
 		faults = append(faults, fmt.Sprintf("%s imports syscall and names nothing of it", path))
 	}
+
+	return faults, nil
+}
+
+/*
+ * businessMayImport is everything of the standard library a shipped
+ * Business file imports today. None of it opens a socket or starts a
+ * program by itself (os can, through two names importFaults refuses;
+ * syscall is held file by file above). A new import fails the guard until
+ * somebody reads what it can reach and adds it here.
+ */
+var businessMayImport = map[string]bool{
+	"bytes": true, "crypto/ed25519": true, "crypto/rand": true, "crypto/sha256": true,
+	"encoding/base32": true, "encoding/base64": true, "encoding/csv": true, "encoding/hex": true,
+	"encoding/json": true, "errors": true, "fmt": true, "io": true, "io/fs": true, "os": true,
+	"os/user": true, "path/filepath": true, "regexp": true, "runtime": true, "sort": true,
+	"strconv": true, "strings": true, "sync": true, "sync/atomic": true, "syscall": true,
+	"time": true, "unicode": true, "unicode/utf8": true,
+
+	// Asked one thing only, whether this is a test binary: a key made
+	// for tests is trusted nowhere else (licence).
+	"testing": true,
+
+	// The guard that keeps a test away from the real account's files,
+	// and the only package of the core Business may name.
+	"pn-scripts-assistant/internal/account": true,
+}
+
+/*
+ * importFaults is what a shipped Business file does that nobody decided
+ * it may: an import that is not in businessMayImport or of Business
+ * itself, and the two names of package os that reach another program
+ * (StartProcess starts one without os/exec, FindProcess takes hold of
+ * one), under whatever name os was imported.
+ */
+func importFaults(path string, src any) ([]string, error) {
+	file, err := parser.ParseFile(token.NewFileSet(), path, src, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	var faults []string
+
+	for _, imp := range file.Imports {
+		name, _ := strconv.Unquote(imp.Path.Value)
+
+		if !businessMayImport[name] && !strings.HasPrefix(name, "pn-scripts-assistant/internal/business/") {
+			faults = append(faults, fmt.Sprintf("%s imports %q", path, name))
+		}
+	}
+
+	// By the name alone, wherever it stands: a file that has its own
+	// StartProcess is asked to call it something else.
+	ast.Inspect(file, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && (id.Name == "StartProcess" || id.Name == "FindProcess") {
+			faults = append(faults, fmt.Sprintf("%s uses %s, which reaches another program", path, id.Name))
+		}
+
+		return true
+	})
 
 	return faults, nil
 }

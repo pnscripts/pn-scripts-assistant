@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -130,5 +131,112 @@ func TestTheBatchRuleIsOnTheWayEveryCommandIsStarted(t *testing.T) {
 
 	if _, err := Command(context.Background(), Spec{Dir: dir}, filepath.Join(dir, "node.exe"), `a"b&c`); err != nil {
 		t.Errorf("an ordinary program was refused: %v", err)
+	}
+}
+
+/*
+ * A name with a folder in it that is not a full path is looked for in the
+ * folder the program is started in, not in the one this program runs in:
+ * "node_modules\.bin\tool" started in a project is that project's
+ * tool.cmd (review of 2.0.2, pass 1). The rule looked from its own folder,
+ * found nothing, saw a name with no ending and let the words through.
+ */
+func TestABatchFileIsFoundInTheFolderItIsStartedIn(t *testing.T) {
+	const project = `C:\work\project`
+
+	// As Windows would find it: only in the project, with its ending.
+	look := func(name string) (string, error) {
+		if name == project+`\node_modules\.bin\tool` {
+			return name + ".cmd", nil
+		}
+
+		return "", errors.New("not found")
+	}
+
+	for _, name := range []string{`node_modules\.bin\tool`, `node_modules/.bin/tool`, `.\node_modules\.bin\tool`} {
+		in := project
+
+		if strings.HasPrefix(name, "node_modules/") || strings.HasPrefix(name, `.\`) {
+			// The same file, written the other ways a name with a folder
+			// in it is written.
+			look = func(asked string) (string, error) {
+				if asked == project+`\`+name {
+					return asked + ".cmd", nil
+				}
+
+				return "", errors.New("not found")
+			}
+		}
+
+		if err := batchRefusalFor(name, in, []string{"-y", `pkg" & calc.exe & "`}, look); err == nil || !strings.Contains(err.Error(), "batch file") {
+			t.Errorf("%s started in %s would get a word cmd.exe acts on: %v", name, in, err)
+		}
+
+		if err := batchRefusalFor(name, in, []string{"-y", "pkg@1.0.0"}, look); err != nil {
+			t.Errorf("%s with ordinary words was refused: %v", name, err)
+		}
+	}
+
+	// A full path, and a bare name found on PATH, are asked about as before.
+	onPath := func(name string) (string, error) {
+		if name == "npx" {
+			return `C:\Program Files\nodejs\npx.cmd`, nil
+		}
+
+		return "", errors.New("not found")
+	}
+
+	if err := batchRefusalFor("npx", project, []string{"a&b"}, onPath); err == nil {
+		t.Error("npx found on PATH would get a word cmd.exe acts on")
+	}
+
+	if err := batchRefusalFor(`C:\tools\run.bat`, project, []string{"100%"}, onPath); err == nil {
+		t.Error("a batch file named in full would get a word cmd.exe acts on")
+	}
+
+	if err := batchRefusalFor(`C:\tools\node.exe`, project, []string{`a"b&c`}, onPath); err != nil {
+		t.Errorf("an ordinary program was refused: %v", err)
+	}
+
+	// What counts as a full path on Windows, which is never looked for in
+	// the folder the program is started in.
+	for name, full := range map[string]bool{
+		`C:\x\y.cmd`: true, `c:/x/y.cmd`: true, `\\server\share\y.cmd`: true, `//server/share/y.cmd`: true,
+		`x\y.cmd`: false, `.\y.cmd`: false, `\x\y.cmd`: false, `C:y.cmd`: false, `y.cmd`: false,
+	} {
+		if fullOnWindows(name) != full {
+			t.Errorf("%s: full path %v, want %v", name, !full, full)
+		}
+	}
+}
+
+/*
+ * The batch file's own name is one of the words cmd.exe reads (review of
+ * 2.0.2, pass 1): "C:\t\a&calc&\..\..\npm\npx.cmd" is npx.cmd to the
+ * system and "a", then calc, to cmd.exe.
+ */
+func TestABatchFileWhoseOwnPathCmdWouldActOnIsNotStarted(t *testing.T) {
+	none := func(string) (string, error) { return "", errors.New("not found") }
+
+	for _, name := range []string{
+		`C:\t\a&calc&\..\..\npm\npx.cmd`,
+		`C:\t\100%\run.bat`,
+		`C:\t\a^b\run.cmd`,
+		`C:\t\"x"\run.cmd`,
+	} {
+		if err := batchRefusalFor(name, "", []string{"plain"}, none); err == nil {
+			t.Errorf("%s would be started", name)
+		}
+	}
+
+	// A path with spaces and brackets is an ordinary one.
+	if err := batchRefusalFor(`C:\Program Files (x86)\nodejs\npx.cmd`, "", []string{"plain"}, none); err != nil {
+		t.Errorf("a batch file in Program Files was refused: %v", err)
+	}
+
+	// And the marks mean nothing in the path of a program that is not a
+	// batch file: cmd.exe never reads its line.
+	if err := batchRefusalFor(`C:\Tom & Jerry\node.exe`, "", []string{"plain"}, none); err != nil {
+		t.Errorf("an ordinary program in a folder with an ampersand was refused: %v", err)
 	}
 }

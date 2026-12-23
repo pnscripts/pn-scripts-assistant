@@ -125,21 +125,25 @@ var sections = [][2]Section{
 	{
 		{
 			Heading: "It acts for you",
-			Body: "It acts on this computer in your name: it can send mail, install programs and " +
-				"change files. A new install asks before it changes anything you have not allowed, " +
-				"and every time before it sends something, installs or removes a program, or " +
-				"deletes. In Settings you can have it ask about everything, about less, or never. " +
-				"Every action is recorded and can be looked at again. You are responsible for what " +
-				"it does on your behalf and for what you send.",
+			Body: "It acts on this computer in your name: it can send mail, install programs and change " +
+				"files. A new install asks before it changes anything you have not allowed. What you " +
+				"allow it stops asking about, with these exceptions, asked every time: sending mail, " +
+				"installing or removing a program with its own tools, and a command it recognises as " +
+				"deleting or as one that cannot be undone. A command you have allowed can still do such " +
+				"things in a way it does not recognise. In Settings you can have it ask about everything, " +
+				"about less, or never. Every action is recorded and can be looked at again. You are " +
+				"responsible for what it does on your behalf and for what you send.",
 		},
 		{
 			Heading: "Действа от ваше име",
-			Body: "Действа на този компютър от ваше име: може да изпраща писма, да инсталира " +
-				"програми и да променя файлове. Нова инсталация пита, преди да промени нещо, което " +
-				"не сте позволили, и всеки път, преди да изпрати нещо, да инсталира или премахне " +
-				"програма или да изтрие. В настройките можете да изберете да пита за всичко, за " +
-				"по-малко или никога. Всяко действие се записва и може да се прегледа. Вие " +
-				"отговаряте за това, което прави от ваше име, и за това, което изпращате.",
+			Body: "Действа на този компютър от ваше име: може да изпраща писма, да инсталира програми и да " +
+				"променя файлове. Нова инсталация пита, преди да промени нещо, което не сте позволили. За " +
+				"позволеното спира да пита, с тези изключения, за които пита всеки път: изпращане на " +
+				"писмо, инсталиране или премахване на програма с инструментите на асистента и команда, " +
+				"която разпознава като изтриваща или необратима. Позволена команда все пак може да " +
+				"направи такова нещо по начин, който не разпознава. В настройките можете да изберете да " +
+				"пита за всичко, за по-малко или никога. Всяко действие се записва и може да се прегледа. " +
+				"Вие отговаряте за това, което прави от ваше име, и за това, което изпращате.",
 		},
 	},
 	{
@@ -165,7 +169,7 @@ var sections = [][2]Section{
 				"is, without warranty of any kind, as their licences say.",
 		},
 		{
-			Heading: "Лиценз и без гаранция",
+			Heading: "Лиценз, без гаранция",
 			Body: "Програмата е свободен софтуер с лиценз MIT, с изключение на частта Business " +
 				"(папката clients/internal/business в изходния код), която е с лиценз Elastic " +
 				"License 2.0 и работи само с лицензен ключ от PN Scripts. И двете части се " +

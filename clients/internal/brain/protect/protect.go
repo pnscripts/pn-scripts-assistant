@@ -36,6 +36,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -301,76 +302,143 @@ func OwnFolder(root string) {
 }
 
 /*
- * realPath is where an absolute path really is, its links followed as far
- * as the path exists (the rest of it, not made yet, joined on). A relative
+ * realPath is where an absolute path really is: its links followed the way
+ * the system follows them, one name at a time from the top, as far as the
+ * path exists, and the rest of it (not made yet) joined on. A relative
  * path, or one that cannot be read, is given back as it is.
+ *
+ * One name at a time, and never the path cleaned as text first (review of
+ * 2.0.2): "project/d/../x" with d a link into another folder is not
+ * "project/x". The system goes where d leads and up from there, so that is
+ * where a write lands, and that is the place that is asked about.
  *
  * A link whose target is not there yet is followed too (advisory sweep,
  * 2.0.2): a write through it makes the target, so where it points is where
  * the write lands. It was given back as the link's own path, and a link in
  * a project to a key file not made yet was a plain file by every rule.
+ *
+ * Longer than any system opens as a path, it is a text that begins with a
+ * slash (a source file that starts with a comment), and is left alone:
+ * every string of every call is asked about, a file's content included.
  */
 func realPath(p string) string {
-	if !filepath.IsAbs(p) {
+	if !filepath.IsAbs(p) || len(p) > longestPath {
 		return p
 	}
 
-	if real, ok := followed(filepath.Clean(p), mostLinks); ok {
+	if real, ok := followed(p); ok {
 		return real
 	}
 
 	return p
 }
 
-// mostLinks is how many links not there yet are followed one after another
-// before the path is taken for a circle (the system's own limit is 40).
+// mostLinks is how many links are followed on the way before the path is
+// taken for a circle (the system's own limit is 40).
 const mostLinks = 40
 
-func followed(p string, left int) (string, bool) {
-	rest := ""
-	at := p
+// longestPath is more characters than any system opens as one path
+// (Linux 4096, macOS 1024, Windows 32 767 with its long form).
+const longestPath = 32768
 
-	for {
-		if resolved, err := filepath.EvalSymlinks(at); err == nil {
-			return filepath.Join(resolved, rest), true
+// followed walks an absolute path one name at a time. The second value is
+// false when it cannot say where the path leads (a circle of links).
+func followed(p string) (string, bool) {
+	sep := string(filepath.Separator)
+	volume := filepath.VolumeName(p)
+
+	at := volume + sep
+	todo := names(p[len(volume):])
+	links := 0
+
+	for len(todo) > 0 {
+		name := todo[0]
+		todo = todo[1:]
+
+		if name == ".." {
+			// Up from where the walk really is, which is what makes this
+			// the system's reading and not the text's.
+			at = filepath.Dir(at)
+
+			continue
 		}
 
-		/*
-		 * Not there, or a link to something that is not: the second is
-		 * read by hand, from the folder it is really in (a ".." in its
-		 * target is counted from there, not from the name it was reached
-		 * by), and the walk goes on from where it points.
-		 */
-		if info, err := os.Lstat(at); err == nil && info.Mode()&os.ModeSymlink != 0 {
-			if left <= 0 {
-				return "", false
-			}
+		next := filepath.Join(at, name)
 
-			target, err := os.Readlink(at)
-			if err != nil {
-				return "", false
-			}
+		info, err := os.Lstat(next)
+		if err != nil || info.Mode()&os.ModeSymlink == 0 {
+			// A plain name, or one not made yet: the walk goes on through
+			// it, so what comes after a missing folder is still read.
+			at = next
 
-			if !filepath.IsAbs(target) {
-				folder, err := filepath.EvalSymlinks(filepath.Dir(at))
-				if err != nil {
-					return "", false
-				}
+			continue
+		}
 
-				target = filepath.Join(folder, target)
-			}
+		if links++; links > mostLinks {
+			return "", false
+		}
 
-			return followed(filepath.Join(target, rest), left-1)
+		target, err := os.Readlink(next)
+		if err != nil {
+			return "", false
+		}
+
+		// A link's own words are walked like any others, from the top
+		// when they begin there and from the folder the link is in when
+		// they do not; what was left of the path follows them.
+		if filepath.IsAbs(target) {
+			volume = filepath.VolumeName(target)
+			at = volume + sep
+			target = target[len(volume):]
+		}
+
+		todo = append(names(target), todo...)
+	}
+
+	return spelled(at), true
+}
+
+// names are the names of a path in order, "." and empty ones left out.
+func names(p string) []string {
+	var out []string
+
+	for _, name := range strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == filepath.Separator }) {
+		if name != "." {
+			out = append(out, name)
+		}
+	}
+
+	return out
+}
+
+/*
+ * spelled is a walked path as the system itself spells it. Only Windows
+ * has more than one spelling of a name (a short 8.3 form, another case):
+ * the part of the path that exists is asked for its own, as the walk
+ * before 2.0.2 did, and the part not made yet is joined back on.
+ */
+func spelled(p string) string {
+	if runtime.GOOS != "windows" {
+		return p
+	}
+
+	rest := ""
+
+	for at, tries := p, 0; tries < 64; tries++ {
+		if real, err := filepath.EvalSymlinks(at); err == nil {
+			return filepath.Join(real, rest)
 		}
 
 		parent := filepath.Dir(at)
 		if parent == at {
-			return "", false
+			break
 		}
 
 		rest = filepath.Join(filepath.Base(at), rest)
 		at = parent
 	}
+
+	return p
 }
 
 /*
@@ -381,15 +449,17 @@ func followed(p string, left int) (string, bool) {
  * the folder the program happens to run in.
  */
 func ledTo(path string) (string, bool) {
-	if path == "" || strings.ContainsRune(path, 0) {
+	if path == "" || len(path) > longestPath || strings.ContainsRune(path, 0) {
 		return "", false
 	}
 
-	written := filepath.Clean(path)
+	// As it was written, two dots and all: the walk reads them where
+	// they stand (realPath).
+	written := path
 
 	if !filepath.IsAbs(written) {
 		// Longer than any system opens as a relative path: a text, not a
-		// path, and not worth a walk up every slash in it.
+		// path, and not worth a walk through every name in it.
 		if len(written) > longestRelative {
 			return "", false
 		}
@@ -399,12 +469,12 @@ func ledTo(path string) (string, bool) {
 			return "", false
 		}
 
-		written = filepath.Join(realPath(in), written)
+		written = realPath(in) + string(filepath.Separator) + written
 	}
 
 	real := realPath(written)
 
-	return real, real != written
+	return real, real != filepath.Clean(written)
 }
 
 const longestRelative = 4096

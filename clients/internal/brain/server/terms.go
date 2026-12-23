@@ -120,7 +120,10 @@ func (s *Server) handleAcceptTerms(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		s.log.Error("the acceptance of the terms could not be kept", "error", err)
-		fail(w, http.StatusInternalServerError, "The acceptance could not be saved: "+err.Error())
+		// In the log, not in the answer: the system's own message names
+		// the brain's folder, and this address answers before the terms
+		// are accepted (review of 2.0.2).
+		fail(w, http.StatusInternalServerError, "The acceptance could not be saved.")
 
 		return
 	}

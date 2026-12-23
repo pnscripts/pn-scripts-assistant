@@ -291,7 +291,7 @@ an older library entry. They do not show a line that was never written.
 ## Amendment of 20.12.2026: the licence text
 
 **Status:** accepted · **Date:** 2026-12-20 (the owner left the choice to
-the company's main session)
+the maintainers)
 
 The first `LICENSE` of the folder was a text of our own, six sentences long.
 It allowed reading, building and auditing and said a key was needed, but it

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -296,5 +297,41 @@ func TestThePageNoLongerAnnouncesAnAI(t *testing.T) {
 
 	if !strings.Contains(page, `/js/terms.js`) {
 		t.Error("the terms card has no script")
+	}
+}
+
+/*
+ * An acceptance that cannot be kept says so and nothing more (review of
+ * 2.0.2, pass 1). The answer carried the system's own message, which
+ * names the brain's folder, from an address that answers anybody on this
+ * computer before the terms are accepted.
+ */
+func TestAnAcceptanceThatCannotBeKeptNamesNoFolder(t *testing.T) {
+	ts, b := notAgreed(t)
+
+	if err := os.Chmod(b.Root, 0o555); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { os.Chmod(b.Root, 0o755) })
+
+	if probe, err := os.CreateTemp(b.Root, "probe"); err == nil {
+		probe.Close()
+		os.Remove(probe.Name())
+		t.Skip("this account writes into a folder it may not write into (root)")
+	}
+
+	code, body := call(t, "POST", ts.URL+"/api/terms", `{"version":`+itoa(int64(terms.Version))+`,"language":"en"}`)
+
+	if code != 500 {
+		t.Fatalf("an acceptance that could not be kept answered %d: %s", code, body)
+	}
+
+	if strings.Contains(body, b.Root) || strings.Contains(body, filepath.Base(b.Root)) || strings.Contains(body, "permission denied") {
+		t.Errorf("the answer names the brain's folder or carries the system's message: %s", body)
+	}
+
+	if code, body := call(t, "GET", ts.URL+"/api/terms", ""); code != 200 || !strings.Contains(body, `"accepted":false`) {
+		t.Errorf("the terms read as accepted after an acceptance that was not kept (%d): %s", code, body)
 	}
 }

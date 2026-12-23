@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"pn-scripts-assistant/internal/brain/sandbox"
 	"runtime"
 	"strings"
 	"time"
@@ -81,7 +82,13 @@ func (t RunAsAdmin) elevated(argv []string) ([]string, error) {
 		return append(append([]string{}, t.Elevate...), argv...), nil
 	}
 
-	switch runtime.GOOS {
+	return t.elevatedOn(runtime.GOOS, argv)
+}
+
+// elevatedOn is elevated for a named system, so each system's way is
+// tested on every other.
+func (t RunAsAdmin) elevatedOn(system string, argv []string) ([]string, error) {
+	switch system {
 	case "linux":
 		if _, err := exec.LookPath("pkexec"); err != nil {
 			return nil, errors.New("pkexec is not installed, so the system cannot be asked for the password " +
@@ -102,6 +109,12 @@ func (t RunAsAdmin) elevated(argv []string) ([]string, error) {
 		return []string{"osascript", "-e", `do shell script "` + script + `" with administrator privileges`}, nil
 
 	case "windows":
+		// Start-Process hands a batch file its words as they are, and
+		// cmd.exe reads them with the administrator's rights.
+		if err := sandbox.BatchRefusal(argv[0], "", argv[1:]); err != nil {
+			return nil, err
+		}
+
 		quoted := make([]string, 0, len(argv)-1)
 		for _, a := range argv[1:] {
 			quoted = append(quoted, "'"+strings.ReplaceAll(a, "'", "''")+"'")

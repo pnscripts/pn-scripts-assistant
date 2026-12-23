@@ -102,17 +102,36 @@ tests stay in the tree and run on every push. What they found:
 - **A link was judged by its own name, not by where it leads (fixed).** A
   write or an edit through a symbolic link was not asked about when the link
   led to a protected place: an SSH key, the brain's own files, a file not made
-  yet (a dangling link), or a link to a link. Protection now follows the link,
-  missing targets included, for every tool, reading as well as writing. Two
-  tools that had no last check of their own, the document editor and the page
-  photograph of the browser tool, now have it. A test calls every tool that
-  changes something, with every path argument, through four kinds of link.
-- **An answer of the local server could name a folder of the brain (fixed).**
-  Undoing a code change with an id that does not exist answered with the
-  system's own message, path included. It now says only that the change is not
-  kept any more. A test sends hostile ids through every address that takes one
-  (62 addresses) and checks that nothing outside the brain is read, written,
-  removed or named.
+  yet (a dangling link), or a link to a link. Protection now follows links the
+  way the system does, one name at a time, missing targets included, so two
+  dots after a link are counted from where the link leads (`project/d/../x`
+  with `d` a link into another folder is not `project/x`; the independent
+  review of the candidate found the first fix read that path as text). Six
+  tools that write a file had no last check of their own and have it now: the
+  document editor, the page photograph of the browser tool, the two game
+  builds, subtitles (which also refuse a link under the name they would write)
+  and putting a file back. A test calls every tool that asks before it acts,
+  with every argument it can recognise as a path, through four kinds of link,
+  and checks that nothing protected was written or made. It proves that and no
+  more: 134 of its 624 calls are answered by the last check itself, in 8
+  tools, and the others stop earlier, most at a program the test keeps away.
+  Tools that start other programs with words of the model's choosing
+  (commands, coding agents, other programs) write wherever those programs
+  write, and are asked about as commands, not as paths. Known and left: a link
+  swapped in between the check and the write, hard links, and a relative path
+  that a tool counts from its own folder and the check counts from the
+  program's.
+- **An answer of the local server could name a folder of the brain (fixed in
+  two places).** Undoing a code change with an id that does not exist answered
+  with the system's own message, path included; it now says only that the
+  change is not kept any more. Accepting the terms when the acceptance cannot
+  be written did the same, from an address that answers before the terms are
+  accepted; the message is in the log now, not in the answer. A test sends
+  hostile ids through every address that takes one in its path (62 addresses)
+  and checks that nothing outside the brain is read, written, removed or
+  named. It does not cover ids in a JSON body or a query, and other answers
+  still carry an error's own words: those were read by hand for this release,
+  not swept.
 - **A Host value with a port that is not a number was read as this computer
   (fixed, hardening).** `127.0.0.1:8896@evil.test` and a value with a comma
   passed the name check. No browser sends such a value, so this was not a way
@@ -126,22 +145,32 @@ tests stay in the tree and run on every push. What they found:
   door. The window now stays on the addresses the program itself opened. A
   web address that a person pressed goes to the system's browser; one that
   nobody pressed goes nowhere. Tested with a real window on a private
-  virtual display, eight ways of leaving, and with the real program opened
-  the same way.
+  virtual display, eight ways of leaving (a script, a link, a form, a
+  refresh, a new window among them). Not tested there: a redirect by a
+  server, a frame inside the page, and that a pressed address does reach the
+  browser (the test checks only that nothing was opened for the others). A
+  script that runs inside a real press counts as the press.
 - **Batch files on Windows (new guard).** Windows runs `.bat` and `.cmd`
   through `cmd.exe`, which reads quotes, `%`, `!`, `&`, `|`, `<`, `>`, `^` and
   new lines in arguments as commands, and no quoting is safe for every batch
   file. The program now refuses to start a batch file with such an argument,
-  and refuses a program name that ends in a dot or a space, at the one place
-  every command it starts for a model, a person or an imported configuration
-  goes through. The refusal names the file and the number of the word, never
-  the word. The rule is tested as a function on every system, and on a
-  Windows runner with a real batch file and its `cmd.exe` (plain words
-  arrive as written; a word with one of those characters starts nothing).
-  It has not been tried with the coding agents themselves. One consequence:
-  a coding agent installed on Windows as an npm `.cmd` file is refused when
-  the task text itself holds one of those characters. Ask Claude is not
-  affected, because the question goes to it on standard input.
+  or from a path that holds one, and refuses a program name that ends in a dot
+  or a space. The rule sits where the commands of a model, of a coding agent,
+  of an MCP server from an imported configuration and of a person's own
+  actions are started, and in the start as the administrator. A name with a
+  folder in it is looked for in the folder the program is started in as well,
+  as Windows does (the independent review found the first rule looked only
+  from the program's own folder). Not under the rule: programs the assistant
+  starts by names of its own (its recogniser, ffmpeg, the installers of its
+  parts) and commands a person typed into Settings. The refusal names the file
+  and the number of the word, never the word. The rule is tested as a function
+  on every system, and on a Windows runner with a real batch file and its
+  `cmd.exe` (plain words arrive as written; a word with one of those
+  characters starts nothing). It has not been tried with the coding agents
+  themselves. One consequence: a coding agent installed on Windows as an npm
+  `.cmd` file is refused when the task text itself holds one of those
+  characters. Ask Claude is not affected, because the question goes to it on
+  standard input.
 - **Proved without a change.** Listening on the network keeps both the name
   check and the origin check, and the program writes no `Access-Control`
   header anywhere. Every address that changes something refuses a request

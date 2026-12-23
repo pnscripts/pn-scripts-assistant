@@ -79,7 +79,7 @@ func (PutBack) SummarizeIn(raw json.RawMessage, lang string) string {
 	return Say(lang, "Undo the last change to a file", "Отмяна на последната промяна във файл")
 }
 
-func (t PutBack) Execute(_ context.Context, raw json.RawMessage) (string, error) {
+func (t PutBack) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
 	var a struct {
 		Path string `json:"path"`
 		List bool   `json:"list"`
@@ -106,6 +106,22 @@ func (t PutBack) Execute(_ context.Context, raw json.RawMessage) (string, error)
 		}
 
 		return "I have not changed any file recently, so there is nothing to put back.", nil
+	}
+
+	/*
+	 * The last line, as every tool that writes a file has it (review of
+	 * 2.0.2). The file is written over or removed, and with no path in
+	 * the call the question before the tool had nothing to ask about:
+	 * the newest change may be to a protected file. Said with the file's
+	 * name, so the next call names it and the question is put.
+	 */
+	if err := GuardSensitive(ctx, change.Path); err != nil {
+		if strings.TrimSpace(a.Path) == "" {
+			return "", fmt.Errorf("the most recent change was to %s, which is protected: "+
+				"name that file in the call, so the request comes to its owner for a decision", change.Path)
+		}
+
+		return "", err
 	}
 
 	done, err := undo.PutBack(root, change.ID)
