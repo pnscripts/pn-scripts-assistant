@@ -163,6 +163,23 @@ func Command(ctx context.Context, spec Spec, argv ...string) (*exec.Cmd, error) 
 
 	name, args := argv[0], argv[1:]
 
+	/*
+	 * On Windows a batch file (npx.cmd, an agent installed with npm) is
+	 * read by cmd.exe, by rules the words below were not written for: it
+	 * is started only with words cmd.exe reads as written. Asked of the
+	 * file that would really be started, with its ending. See batch.go.
+	 */
+	if startedOn == "windows" {
+		resolved := name
+		if found, err := exec.LookPath(name); err == nil {
+			resolved = found
+		}
+
+		if err := batchRefusal(startedOn, resolved, args); err != nil {
+			return nil, err
+		}
+	}
+
 	if spec.Closed {
 		if !CanClose() {
 			return nil, ErrNotClosed
