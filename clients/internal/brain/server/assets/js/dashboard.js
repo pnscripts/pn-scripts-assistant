@@ -936,6 +936,28 @@
             (storage.used_bytes / storage.total_bytes) * 100);
     }
 
+    // machine words: begin
+    // What the note under the dials says: why answers take the time they
+    // do where the load is read, and otherwise exactly what is missing. A
+    // system that reports its memory and not its load (Windows) is not told
+    // that no figure is shown.
+    function machineNoteKey(load) {
+        if (load.available) return 'cc.machine.why';
+
+        return load.memory_total_bytes ? 'cc.machine.memoryOnly' : 'cc.machine.noLoad';
+    }
+
+    // Memory in words. Used memory of 0 is a system that says only how much
+    // there is, never a computer using none.
+    function memoryWords(load) {
+        if (!load.memory_total_bytes) return T('cc.machine.notMeasurable');
+
+        if (!load.memory_used_bytes) return T('cc.machine.total', { total: gigabytes(load.memory_total_bytes) });
+
+        return T('cc.machine.of', { used: gigabytes(load.memory_used_bytes), total: gigabytes(load.memory_total_bytes) });
+    }
+    // machine words: end
+
     async function pollMachine() {
         try {
             const load = await get('/api/machine');
@@ -957,9 +979,7 @@
                     [T('cc.machine.processors'), load.cores ? T('cc.machine.cores', { n: load.cores }) : T('cc.unknown')],
                     [T('cc.machine.load'), load.cpu_percent >= 0
                         ? `${load.cpu_percent.toFixed(0)}%` : T('cc.machine.notMeasurable')],
-                    [T('cc.machine.memory'), load.memory_total_bytes
-                        ? T('cc.machine.of', { used: gigabytes(load.memory_used_bytes), total: gigabytes(load.memory_total_bytes) })
-                        : T('cc.machine.notMeasurable')],
+                    [T('cc.machine.memory'), memoryWords(load)],
                     [T('cc.machine.graphics'), load.gpu_known
                         ? T('cc.machine.clock', { n: load.gpu_percent.toFixed(0) })
                         : T('cc.machine.noGraphics')],
@@ -983,9 +1003,7 @@
             const note = el('machine-note');
 
             if (note) {
-                note.textContent = load.available
-                    ? T('cc.machine.why')
-                    : T('cc.machine.noLoad');
+                note.textContent = T(machineNoteKey(load));
 
                 // One line in the panel, the whole sentence on hover: the
                 // panel is as tall as the dials, and a second line was cut

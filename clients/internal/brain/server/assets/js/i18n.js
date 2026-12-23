@@ -3912,6 +3912,7 @@
         'cc.machine.load': ['Processor load', 'Натоварване на процесора'],
         'cc.machine.memory': ['Memory in use', 'Използвана памет'],
         'cc.machine.of': ['{used} of {total}', '{used} от {total}'],
+        'cc.machine.total': ['{total} in all; how much is in use is not reported', 'общо {total}; колко се използва, не се съобщава'],
         'cc.machine.graphics': ['Graphics', 'Графика'],
         'cc.machine.clock': ['{n}% of its top clock', '{n}% от най-високата си честота'],
         'cc.machine.notMeasurable': ['not measurable', 'не може да се измери'],
@@ -3923,6 +3924,10 @@
         'cc.machine.noLoad': [
             'This platform does not report its load, so no figure is shown rather than a guessed one.',
             'Тази платформа не съобщава натоварването си, затова не се показва число, вместо предполагаемо.',
+        ],
+        'cc.machine.memoryOnly': [
+            'This platform reports its memory and not its load, so the load is not shown rather than guessed.',
+            'Тази платформа съобщава паметта си, но не и натоварването, затова натоварването не се показва, вместо да се предполага.',
         ],
 
         // Conversations kept, in the panel of that name.

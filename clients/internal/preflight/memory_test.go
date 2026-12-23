@@ -36,8 +36,8 @@ func TestMemoryIsCountedInWholeGigabytes(t *testing.T) {
 }
 
 // Memory that could not be read is said so and is not taken for none: the
-// computer is not called too small, and the model suggested says why it is
-// the smallest.
+// computer is not called too small, no model is called too large, and the
+// model suggested says why it is the one.
 func TestMemoryThatCouldNotBeReadIsNotTakenForNone(t *testing.T) {
 	was := readMemory
 	readMemory = func() (uint64, error) { return 0, sysmem.ErrNoReader }

@@ -39,7 +39,9 @@ type Load struct {
 
 // MemoryPercent is how full memory is, or -1 when it is not known.
 func (l Load) MemoryPercent() float64 {
-	if l.MemoryTotalBytes == 0 {
+	// Used memory of 0 is a system that says only how much there is
+	// (macOS here), never a computer using none: unknown, not 0 %.
+	if l.MemoryTotalBytes == 0 || l.MemoryUsedBytes == 0 {
 		return -1
 	}
 
