@@ -92,9 +92,9 @@ where the code is fetched from, not what it does: the core reaches Business
 only through a few named hooks.
 
 Business is therefore **not closed source**. Its source is readable in the
-repository; what it is not is MIT. `clients/internal/business/LICENSE` allows
-reading, building and auditing, and makes using the Business functions need a
-key from PN Scripts.
+repository; what it is not is MIT. `clients/internal/business/LICENSE` is the
+Elastic License 2.0 (see "Amendment of 20.12.2026" below): reading, building
+and auditing are allowed, and the licence key check may not be taken out.
 
 ## Decision
 
@@ -277,8 +277,9 @@ an older library entry. They do not show a line that was never written.
 
 ## Consequences
 
-- The repository holds two licences. `README.md`, the Debian copyright file
-  and the winget manifest say so; `LICENSE` at the top stays the MIT text
+- The repository holds two licences, MIT and (in `clients/internal/business`)
+  the Elastic License 2.0. `README.md`, the Debian copyright file and the
+  winget manifest say so; `LICENSE` at the top stays the MIT text
   for everything outside `clients/internal/business`.
 - Each sale is an invoice and a key issued by hand with a tool that is not
   in this repository. That fits offices counted in tens; it is the thing to
@@ -286,6 +287,51 @@ an older library entry. They do not show a line that was never written.
 - The contract carries what the program cannot: one office per key, the key
   kept inside the company, and the company's own duty to tell its people
   about the audit log.
+
+## Amendment of 20.12.2026: the licence text
+
+**Status:** accepted · **Date:** 2026-12-20 (the owner left the choice to
+the company's main session)
+
+The first `LICENSE` of the folder was a text of our own, six sentences long.
+It allowed reading, building and auditing and said a key was needed, but it
+did not say what may not be done with the code (take the key check out,
+offer it as a service, remove our notices), gave no patent licence and no
+way back for somebody who stopped a violation, and a court would have read
+it with no other text to compare it to. It was replaced by a well-known
+licence, adopted unchanged, with a short notice on top that names the
+licensor (PN SCRIPTS EOOD), the folder it covers and office@pnscripts.com.
+
+| | Elastic License 2.0 (chosen) | FSL 1.1 (Sentry) | BUSL 1.1 (MariaDB) | GitLab EE licence | Our own text |
+|---|---|---|---|---|---|
+| The key check may not be taken out | yes, in so many words | no such clause | no such clause | only through the subscription terms | only as we wrote it |
+| Use without a paid key | not possible without circumventing the check, which is forbidden | allowed: internal use is a permitted purpose | allowed outside production, and in production as far as an "additional use grant" says | development and testing allowed | as we wrote it |
+| A competing hosted service | forbidden | forbidden, any competing product | as the grant says | forbidden | as we wrote it |
+| Turns into an open licence later | never | Apache 2.0 or MIT two years after each release | the change licence four years after each release at the latest | never | never |
+| Known to companies and their lawyers, SPDX id | yes, `Elastic-2.0`, used by Elastic and others since 2021 | yes, `FSL-1.1-ALv2` | yes, `BUSL-1.1` | no, GitLab's own | no |
+| Fits a part beside MIT code in one repository | yes | yes | yes | yes, it was written for that | yes |
+
+FSL and BUSL are made for code that becomes open after a few years and that
+anybody may use inside a company in the meantime; both would let a company
+run the Business functions without a key, and each release would be free
+under Apache, MIT or the change licence a few years later. The GitLab EE
+licence works only together with GitLab's own subscription terms and is not
+a text another company can take. A text of our own protects only as well as
+it is written and is the hardest for a customer's lawyer to accept. The
+Elastic License 2.0 says the three things this folder needs in plain words:
+the key check may not be moved, changed, disabled or circumvented, the
+functions it protects may not be removed or obscured, and the software may
+not be provided as a hosted or managed service. Elastic wrote it so that
+others could adopt it. Reading, building, auditing, testing and changing
+the code for oneself stay allowed, and a lawful user keeps the rights
+Bulgarian law gives over a computer program whatever a licence says
+(article 71 of the Copyright and Related Rights Act, from Directive
+2009/24/EC).
+
+The paid right to use the Business functions comes from the contract and
+the key, not from this licence. Pull requests that change the folder are
+not accepted (`CONTRIBUTING.md`), so all of its code stays the licensor's
+and no contributor's rights have to be asked for.
 
 For the person using it: [the Business guide](../guide/business.md)
 ([на български](../guide/business.bg.md)). For the code:

@@ -42,7 +42,7 @@ licence="MIT"
 licence_url="https://github.com/${repo}/blob/main/LICENSE"
 
 if [ "${version%%.*}" -ge 2 ] 2>/dev/null; then
-    licence="MIT; the Business edition part has its own licence"
+    licence="MIT; the Business edition part is under the Elastic License 2.0"
     licence_url="https://github.com/${repo}/blob/main/README.md#licence"
 fi
 

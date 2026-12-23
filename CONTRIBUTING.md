@@ -69,6 +69,10 @@ This is MIT. By opening a pull request you are offering your change under the
 same licence. There is no CLA and there will not be one.
 
 One folder is the exception: `clients/internal/business` (the Business
-edition) is not MIT and has its own licence, in that folder. Changes to it
-are not taken as pull requests for now; if you have found something there,
-write to office@pnscripts.com.
+edition) is not MIT. It is under the Elastic License 2.0, in
+[that folder's LICENSE](clients/internal/business/LICENSE), with
+PN SCRIPTS EOOD as the licensor. Pull requests that change anything in that
+folder are not accepted and are closed without review, and patches for it
+are not taken by mail either. If you have found a problem there, describe it
+to office@pnscripts.com (a security problem as [SECURITY.md](SECURITY.md)
+says), and PN Scripts fixes it itself.
