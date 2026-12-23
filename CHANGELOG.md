@@ -9,6 +9,72 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## 2.0.2 (2026-12-23)
+
+New terms of use, a Bulgarian Permissions screen with no English left, and
+the fixes of a security sweep. After updating, the program asks you to
+accept the terms once more; nothing else to do.
+
+- **Terms of use, version 2.** Version 1 said the assistant acts without
+  asking first. That stopped being so for a new install in 1.6.0: it asks
+  before it changes anything you have not allowed, and every time before it
+  sends something, installs or removes a program, or deletes. Version 1
+  also called the whole program MIT; since 2.0.0 the Business part has a
+  licence of its own. The new terms say both, that a new install starts in
+  private mode, and that a Pro key is checked with Freemius about once a
+  day. Whoever accepted version 1 is asked once more, at the first start
+  after the update.
+- **The Business part is under the Elastic License 2.0**, unchanged, in
+  place of a text of our own: you may read, build, audit and test it; the
+  licence key check may not be moved, changed or switched off, and the
+  software may not be offered to others as a hosted service. Everything
+  else stays MIT. The README, the notices, the Business guides and the
+  Debian and winget packages name it.
+- **The Permissions screen in Bulgarian has no English left.** Six lines
+  that say what a capability can send (asking your own Claude, a coding
+  agent, research, checking claims) were shown in English, and so were the
+  names of the 152 built-in skills and the five playbooks. Each is now said
+  in Bulgarian, and mail says whose server it goes to. The private mode
+  has one Bulgarian name everywhere, „частен режим“.
+- **A link is asked about by where it leads.** Writing or editing through a
+  symbolic link was judged by the link's own name: a link in a project that
+  led to an SSH key, to the assistant's own files, or to a file not made
+  yet, was written with no question about the protected place. Protection
+  now follows the link, in every tool that writes or reads. The document
+  editor and the browser tool's page photograph check the place themselves
+  as well.
+- **On Linux the window stays on the program's own addresses.** A script, a
+  link, a form or a refresh in the page could take the window to another
+  site, which without an address bar looks like the program. No way to put
+  such a thing into the page was found; the Windows window has refused this
+  since 1.0, and the Linux one does now. A web address you press opens in
+  your browser; one that nobody pressed goes nowhere.
+- **On Windows a batch file is started only with plain words.** A `.bat` or
+  `.cmd` file is run by `cmd.exe`, which acts on quotes, `%`, `!`, `&`,
+  `|`, `<`, `>`, `^` and new lines in what it is given, so a word from a
+  model or from an imported list of servers could run a command of its
+  own. Such a start is now refused, with the file and the number of the
+  word named, and so is a program whose name ends in a dot or a space.
+  One consequence: a coding agent installed through npm (`claude.cmd`,
+  `codex.cmd`) is refused a task that holds one of those characters or
+  more than one line. Before, such a task could reach the agent changed,
+  or run a command of its own. The agent's own program (an `.exe`) takes
+  any task. Asking your own Claude is not affected.
+- **Smaller fixes.** Undoing a code change that is not kept any more no
+  longer shows a folder path in its answer. The local server refuses a
+  Host value whose port is not a number. The README, the installing guides
+  and the doctor's README say what the program does today: it asks by
+  default, `apt` recommends `xdotool` and `espeak-ng`, setup installs
+  Ollama.
+- **Checked again, unchanged:** the pinned Ollama 0.40.17, its four
+  archives, sizes and SHA-256 digests, read from the release on 23.12.2026.
+
+Not in 2.0.2: the batch rule is proved with a real batch file on a Windows
+runner, not with the coding agents themselves; handing an agent its task
+on standard input, which would lift the refusal, is not built. The folder
+of an office on FAT, exFAT or ReFS drives stays as the known limits say.
+The notes of the sweep are in SECURITY.md.
+
 ## 2.0.1 (2026-12-20)
 
 Fixes from an independent review of 2.0.0. Nothing to do when updating.

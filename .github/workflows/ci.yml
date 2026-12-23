@@ -71,6 +71,20 @@ jobs:
 
       - run: make check
 
+      # The Linux window stays on the program's own addresses (2.0.2). The
+      # test opens a real WebKit window, so it runs only where it is asked
+      # for by name and given a display: here, on a virtual one. Without
+      # this step it would be skipped on every push and prove nothing.
+      - name: The Linux window is not moved to another site
+        timeout-minutes: 15
+        working-directory: clients
+        shell: bash
+        run: |
+          sudo apt-get install -y xvfb
+          CGO_ENABLED=1 PN_SCRIPTS_ASSISTANT_SILENT=1 PN_SCRIPTS_ASSISTANT_WINDOW_TEST=1 \
+            xvfb-run -a go test -count=1 -v -run 'TestTheWindowIsNotMovedToAnotherSite' ./internal/brain/window/ | tee window-stays.txt
+          grep -q -- '--- PASS: TestTheWindowIsNotMovedToAnotherSite' window-stays.txt
+
   # Every test in the module, with the window compiled in.
   tests:
     name: Tests
@@ -556,6 +570,17 @@ jobs:
       - name: Test the window package
         working-directory: clients
         run: go test ./internal/brain/window/
+
+      # A batch file is started only with words cmd.exe reads as written
+      # (2.0.2): the rule is tried as a function on every system, and here
+      # with a real batch file and the runner's cmd.exe.
+      - name: A batch file gets only words cmd.exe reads as written
+        working-directory: clients
+        shell: pwsh
+        run: |
+          go test -count=1 -v -run 'Batch' ./internal/brain/sandbox/ | Tee-Object -FilePath batch.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Select-String -Path batch.txt -Pattern '--- PASS: TestARealBatchFileOnWindowsGetsOnlyWordsCmdReadsAsWritten' -SimpleMatch)) { Write-Error 'the batch test did not run'; exit 1 }
 
       # Package account moves every test binary away from the account: its
       # own tests run here too, where the folders are named by APPDATA and

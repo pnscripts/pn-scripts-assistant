@@ -147,7 +147,10 @@ func Node() (Pinned, error) {
  * weeks old, mostly Apple silicon work, and each had open reports of models
  * that stopped loading. The project moved the v0.40.17 tag on 2026-11-21 and
  * rebuilt every archive, so the digests below are of that build; a tag moved
- * again would be refused by its checksum, never installed.
+ * again would be refused by its checksum, never installed. Read again on
+ * 2026-12-23 for 2.0.2, from the release's sha256sum.txt and from GitHub's
+ * asset list: the tag, the four archives, their sizes and digests are as
+ * written here, unchanged since 2026-11-21.
  *
  * A person who already has a newer Ollama keeps it: installOllama uses that
  * one rather than putting this older release over it.

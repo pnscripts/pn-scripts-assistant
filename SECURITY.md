@@ -135,8 +135,10 @@ tests stay in the tree and run on every push. What they found:
   and refuses a program name that ends in a dot or a space, at the one place
   every command it starts for a model, a person or an imported configuration
   goes through. The refusal names the file and the number of the word, never
-  the word. This rule is tested as a function on Linux and compiled for
-  Windows; it has not been run on a real Windows machine yet. One consequence:
+  the word. The rule is tested as a function on every system, and on a
+  Windows runner with a real batch file and its `cmd.exe` (plain words
+  arrive as written; a word with one of those characters starts nothing).
+  It has not been tried with the coding agents themselves. One consequence:
   a coding agent installed on Windows as an npm `.cmd` file is refused when
   the task text itself holds one of those characters. Ask Claude is not
   affected, because the question goes to it on standard input.

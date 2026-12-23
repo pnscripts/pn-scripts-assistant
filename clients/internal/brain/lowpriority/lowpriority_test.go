@@ -3,7 +3,9 @@
 package lowpriority
 
 import (
+	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -15,9 +17,29 @@ func TestABackgroundChildRunsNiced(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	/*
+	 * 10, or what the test itself runs at when that is more: a program
+	 * cannot ask for more of the processor than it was started with, so
+	 * under "nice -n 15" (a busy build machine) the child stays at 15. The
+	 * test said 10 flatly and failed there for a reason that was not the
+	 * program's.
+	 */
+	want := 10
+
+	if raw, err := os.ReadFile("/proc/self/stat"); err == nil {
+		// After the name in brackets, which may hold spaces.
+		rest := string(raw[strings.LastIndex(string(raw), ")")+1:])
+
+		if fields := strings.Fields(rest); len(fields) > 16 {
+			if own, err := strconv.Atoi(fields[16]); err == nil && own > want {
+				want = own
+			}
+		}
+	}
+
 	lines := strings.Fields(string(out))
-	if len(lines) != 2 || lines[0] != "10" || lines[1] != "done" {
-		t.Fatalf("got %q, want the nice value 10 and the output", out)
+	if len(lines) != 2 || lines[0] != strconv.Itoa(want) || lines[1] != "done" {
+		t.Fatalf("got %q, want the nice value %d and the output", out, want)
 	}
 }
 
