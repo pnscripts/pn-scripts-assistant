@@ -92,6 +92,61 @@ that is a report worth making too.
 The latest release. This is a young project with one maintainer, and a claim to
 support older versions would not be true.
 
+## Notes from the advisory sweep of 2.0.2
+
+Two advisories about other local assistants (29.10.2026 and 26.11.2026) named
+eleven classes of fault. Each class was tried against this program with a test
+that either passed on the code as it was or failed and was then fixed. The
+tests stay in the tree and run on every push. What they found:
+
+- **A link was judged by its own name, not by where it leads (fixed).** A
+  write or an edit through a symbolic link was not asked about when the link
+  led to a protected place: an SSH key, the brain's own files, a file not made
+  yet (a dangling link), or a link to a link. Protection now follows the link,
+  missing targets included, for every tool, reading as well as writing. Two
+  tools that had no last check of their own, the document editor and the page
+  photograph of the browser tool, now have it. A test calls every tool that
+  changes something, with every path argument, through four kinds of link.
+- **An answer of the local server could name a folder of the brain (fixed).**
+  Undoing a code change with an id that does not exist answered with the
+  system's own message, path included. It now says only that the change is not
+  kept any more. A test sends hostile ids through every address that takes one
+  (62 addresses) and checks that nothing outside the brain is read, written,
+  removed or named.
+- **A Host value with a port that is not a number was read as this computer
+  (fixed, hardening).** `127.0.0.1:8896@evil.test` and a value with a comma
+  passed the name check. No browser sends such a value, so this was not a way
+  in for DNS rebinding, but the check now refuses any port that is not digits.
+- **Batch files on Windows (new guard).** Windows runs `.bat` and `.cmd`
+  through `cmd.exe`, which reads quotes, `%`, `!`, `&`, `|`, `<`, `>`, `^` and
+  new lines in arguments as commands, and no quoting is safe for every batch
+  file. The program now refuses to start a batch file with such an argument,
+  and refuses a program name that ends in a dot or a space, at the one place
+  every command it starts for a model, a person or an imported configuration
+  goes through. The refusal names the file and the number of the word, never
+  the word. This rule is tested as a function on Linux and compiled for
+  Windows; it has not been run on a real Windows machine yet. One consequence:
+  a coding agent installed on Windows as an npm `.cmd` file is refused when
+  the task text itself holds one of those characters. Ask Claude is not
+  affected, because the question goes to it on standard input.
+- **Proved without a change.** Listening on the network keeps both the name
+  check and the origin check, and the program writes no `Access-Control`
+  header anywhere. Every address that changes something refuses a request
+  from another site, with or without a preflight. An agent or Claude Code is
+  started with words, never with a shell line, so metacharacters in the task,
+  the model name, the folder name or the environment arrive as text. An
+  imported MCP entry cannot bring an approval with it, and a copy of a brain
+  carries no standing answers. Nothing in the folder the program is started in
+  (a `.env`, a settings file, a whole brain) is read. The page moves the
+  window only to its own first page, and a link from content is handed to the
+  system's browser.
+- **Test dependencies.** Two npm packages that only the tests install, and
+  that are never shipped, were moved to fixed versions: cross-spawn 7.1.2
+  (GHSA-ghv9-86vm-4v8m and GHSA-w3gc-668g-rf8f) and hono 4.13.26
+  (GHSA-fchq-xxfc-3c5m). `npm audit` is clean for both lock files.
+
+What the sweep left open is listed under "What is honestly not there yet".
+
 ## What is honestly not there yet
 
 Written here rather than discovered by somebody who assumed otherwise:
@@ -122,6 +177,18 @@ Written here rather than discovered by somebody who assumed otherwise:
   toolchain (read from `go.mod`, so it is the same everywhere) and the Debian
   libraries installed on the build machine, which decide the `Depends` line. A
   different Ubuntu release will legitimately produce a different package.
+- **A copy of a brain is believed whole.** A copy carries no approvals and
+  can be made the brain only from the window, but its files are not sealed. A
+  copy that somebody else prepared or changed (its settings, its memory, or a
+  file of answers placed beside them) is taken as it is once you choose it.
+  Use only copies you made yourself.
+- **Putting a file back trusts the path it wrote before.** The undo of a
+  write restores the earlier contents to the same path with no last check of
+  its own. The question before the tool runs is still asked.
+- **Ids inside request bodies were not swept one by one.** The sweep of
+  addresses covers every id in a path. Ids sent in a JSON body or a query
+  string are checked by each handler and by its own tests, not by one test
+  that lists them all.
 - **No third party has audited this.** The audits in `docs/audit/` are the
   maintainer's own, written to a fixed vocabulary that distinguishes what was
   measured from what was merely implemented. They are honest, and they are not
