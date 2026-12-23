@@ -318,6 +318,33 @@ void pnassistant_name_this_program(const char *name) {
     gdk_set_program_class(name);
 }
 
+// Asked by WebKit before the page moves anywhere: a link, a form, a script
+// setting location, a refresh, a new window. Only an address of the
+// program's own is let through; see stays_linux.go, which decides.
+//
+// Returning FALSE leaves the decision to WebKit, which is to go on: that is
+// the answer for the program's own addresses, and for the two kinds of
+// question that are not about where the page goes (a response, a download).
+extern int pnassistantStays(char *uri, int pressed);
+
+static gboolean pnassistant_on_decide(WebKitWebView *view, WebKitPolicyDecision *decision, WebKitPolicyDecisionType type, gpointer data) {
+    if (type != WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION && type != WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
+        return FALSE;
+    }
+
+    WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(decision));
+    WebKitURIRequest *request = action != NULL ? webkit_navigation_action_get_request(action) : NULL;
+    const char *uri = request != NULL ? webkit_uri_request_get_uri(request) : NULL;
+
+    if (uri != NULL && pnassistantStays((char *)uri, webkit_navigation_action_is_user_gesture(action) ? 1 : 0)) {
+        return FALSE;
+    }
+
+    webkit_policy_decision_ignore(decision);
+
+    return TRUE;
+}
+
 static void pnassistant_open_window(const char *url, const char *title, int width, int height, const char *icon_path) {
     if (!gtk_init_check(NULL, NULL)) {
         return;
@@ -375,6 +402,10 @@ static void pnassistant_open_window(const char *url, const char *title, int widt
     // The console is served from localhost and its own assets only, so nothing
     // here needs to reach the wider web; leaving developer tools available is
     // useful and costs nothing on a single-user desktop app.
+    // Before anything is loaded, so there is no first page that is not asked
+    // about.
+    g_signal_connect(view, "decide-policy", G_CALLBACK(pnassistant_on_decide), NULL);
+
     WebKitSettings *settings = webkit_web_view_get_settings(view);
     webkit_settings_set_enable_developer_extras(settings, TRUE);
 
@@ -495,6 +526,8 @@ func init() {
 func OpenWithNavigation(url, title string, width, height int, navigate <-chan string) error {
 	go func() {
 		for next := range navigate {
+			noteOwn(next)
+
 			cNext := C.CString(next)
 			C.pnassistant_request_navigation(cNext)
 			C.free(unsafe.Pointer(cNext))
@@ -511,6 +544,8 @@ func Open(url, title string, width, height int) error {
 	cClass := C.CString(paths.Name)
 	C.pnassistant_name_this_program(cClass)
 	C.free(unsafe.Pointer(cClass))
+
+	noteOwn(url)
 
 	cURL := C.CString(url)
 	defer C.free(unsafe.Pointer(cURL))

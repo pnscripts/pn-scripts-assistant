@@ -28,3 +28,35 @@ func sameOrigin(a, b string) bool {
 
 	return strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(ua.Host, ub.Host)
 }
+
+/*
+ * staysHere says whether target is an address of the program's own: the
+ * same scheme, host and port as one the program itself opened.
+ *
+ * More than one, because the program moves its own window: first-run setup
+ * hands over to the brain on another port, and for a moment both are its
+ * own. A blob: address made by a page of the program's (a file it offers to
+ * save) carries that page's address inside it and counts as that page's.
+ * Nothing else does: not about:blank, not a file, not data:, not another
+ * port of this computer.
+ */
+func staysHere(own []string, target string) bool {
+	if rest, ok := strings.CutPrefix(target, "blob:"); ok {
+		target = rest
+	}
+
+	for _, mine := range own {
+		if sameOrigin(mine, target) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// isWeb says whether an address is one a browser opens: http or https.
+func isWeb(target string) bool {
+	u, err := url.Parse(target)
+
+	return err == nil && u.Host != "" && (strings.EqualFold(u.Scheme, "http") || strings.EqualFold(u.Scheme, "https"))
+}

@@ -117,6 +117,17 @@ tests stay in the tree and run on every push. What they found:
   (fixed, hardening).** `127.0.0.1:8896@evil.test` and a value with a comma
   passed the name check. No browser sends such a value, so this was not a way
   in for DNS rebinding, but the check now refuses any port that is not digits.
+- **On Linux the window followed any address (fixed).** The Windows window
+  has refused to leave the program's own address since 1.0. The Linux window
+  had no such rule: a script, a link, a form or a refresh in the page could
+  take it to another site, where a page with no address bar above it looks
+  like the program. No way to put such a thing into the page was found (see
+  the last but one note), so this was the second lock missing, not an open
+  door. The window now stays on the addresses the program itself opened. A
+  web address that a person pressed goes to the system's browser; one that
+  nobody pressed goes nowhere. Tested with a real window on a private
+  virtual display, eight ways of leaving, and with the real program opened
+  the same way.
 - **Batch files on Windows (new guard).** Windows runs `.bat` and `.cmd`
   through `cmd.exe`, which reads quotes, `%`, `!`, `&`, `|`, `<`, `>`, `^` and
   new lines in arguments as commands, and no quoting is safe for every batch
@@ -137,9 +148,9 @@ tests stay in the tree and run on every push. What they found:
   the model name, the folder name or the environment arrive as text. An
   imported MCP entry cannot bring an approval with it, and a copy of a brain
   carries no standing answers. Nothing in the folder the program is started in
-  (a `.env`, a settings file, a whole brain) is read. The page moves the
-  window only to its own first page, and a link from content is handed to the
-  system's browser.
+  (a `.env`, a settings file, a whole brain) is read. The page itself moves
+  the window only to its own first page, and a link from content is handed to
+  the system's browser; a test reads every script and page for this.
 - **Test dependencies.** Two npm packages that only the tests install, and
   that are never shipped, were moved to fixed versions: cross-spawn 7.1.2
   (GHSA-ghv9-86vm-4v8m and GHSA-w3gc-668g-rf8f) and hono 4.13.26

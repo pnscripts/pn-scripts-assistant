@@ -87,3 +87,7 @@ func opener(goos, url string) []string {
 		return []string{"xdg-open", url}
 	}
 }
+
+// openOutside hands a web address to the system's browser; a variable so
+// that a test of the window never starts a real one.
+var openOutside = OpenInBrowser
