@@ -15,14 +15,15 @@ New terms of use, a Bulgarian Permissions screen with no English left, and
 the fixes of a security sweep. After updating, the program asks you to
 accept the terms once more; nothing else to do.
 
-- **On Windows, setup reads the computer's memory.** It never did: a
-  Windows computer with 32 GB and no graphics card was offered the smallest
-  model, and setup said it had "0GB of RAM" and advised a paid service. It
-  now reads what Windows reports and chooses by it, as on Linux. Where the
-  memory cannot be read, on any system, setup and the checker say so,
-  suggest the smallest model with the reason, and no longer call the
-  computer too small. A model setup chose before stays until you choose
-  another under Models.
+- **On Windows, the computer's memory is read.** It never was: setup
+  offered a Windows computer with 32 GB the smallest model, said it had
+  "0GB of RAM" and advised a paid service, and Settings showed "0 GB of
+  memory" and called every model larger than the computer's memory. Setup
+  and the running program now read what Windows reports and choose and
+  judge by it, as on Linux. Where setup cannot read the memory, on any
+  system, it and the checker say so, suggest a small model with the reason,
+  and call neither the computer nor any model too small or too large. A
+  model setup chose before stays until you choose another under Models.
 - **Terms of use, version 2.** Version 1 said the assistant acts without
   asking first. That stopped being so for a new install in 1.6.0: it asks
   before it changes anything you have not allowed. The terms now also name

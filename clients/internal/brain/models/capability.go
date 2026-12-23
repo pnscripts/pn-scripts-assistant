@@ -162,7 +162,7 @@ func (p Power) WorkOrder(tierOrder []string) []string {
 	}
 
 	// Led only where the memory was read: a computer whose memory is not
-	// known (machine.Current says nothing off Linux) keeps its tier's order.
+	// known (machine.Current could not read it) keeps its tier's order.
 	if !p.Accelerated && p.RAMBytes > 0 {
 		add(table)
 	}

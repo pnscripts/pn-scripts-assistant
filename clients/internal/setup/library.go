@@ -109,7 +109,7 @@ func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 				Can:       m.Can,
 				Size:      size,
 				NeedsGB:   needs,
-				Fits:      needs == 0 || hw.RAMGB >= needs,
+				Fits:      fitsHere(hw, needs),
 				Installed: here[name] || here[strings.TrimSuffix(name, ":latest")],
 				Pulls:     m.Pulls,
 			})
@@ -128,4 +128,11 @@ func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 	})
 
 	s.writeJSON(w, map[string]any{"ok": true, "models": out})
+}
+
+// fitsHere says whether a model that wants this much memory fits this
+// computer. A model of unknown size is not said not to fit, and neither is
+// any model on a computer whose memory could not be read.
+func fitsHere(hw preflight.Hardware, needsGB int) bool {
+	return needsGB == 0 || hw.RAMUnread || hw.RAMGB >= needsGB
 }

@@ -593,9 +593,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (-not (Select-String -Path junction.txt -Pattern '--- PASS: TestAJunctionIsAskedAboutByWhereItLeads' -SimpleMatch)) { Write-Error 'the junction test did not run'; exit 1 }
 
-      # Setup chooses a model by the computer's memory (2.0.2): on Windows it
-      # read none, so 32 GB without a graphics card was offered the smallest
-      # model. Read here from the runner's own Windows.
+      # Setup chooses a model by the computer's memory and the running
+      # program judges models by it (2.0.2): on Windows neither read any, so
+      # 32 GB was offered the smallest model and Settings said 0 GB. Read
+      # here from the runner's own Windows, by both.
       - name: The memory of a Windows computer is read
         working-directory: clients
         shell: pwsh
@@ -603,6 +604,9 @@ jobs:
           go test -count=1 -v -run 'TestThisComputersMemoryIsRead' ./internal/preflight/ | Tee-Object -FilePath memory.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (-not (Select-String -Path memory.txt -Pattern '--- PASS: TestThisComputersMemoryIsRead' -SimpleMatch)) { Write-Error 'the memory test did not run'; exit 1 }
+          go test -count=1 -v -run 'TestTheRunningProgramKnowsThisComputersMemory' ./internal/brain/machine/ | Tee-Object -FilePath memory-running.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Select-String -Path memory-running.txt -Pattern '--- PASS: TestTheRunningProgramKnowsThisComputersMemory' -SimpleMatch)) { Write-Error 'the running program memory test did not run'; exit 1 }
 
       # Package account moves every test binary away from the account: its
       # own tests run here too, where the folders are named by APPDATA and

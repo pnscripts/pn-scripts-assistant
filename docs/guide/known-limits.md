@@ -457,12 +457,14 @@ against the code on 9 November 2026.
   (the release pinned in the program, with no administrator; an Ollama you
   already have is used instead). On a machine without a graphics card the
   first answer after a start can take minutes while the model loads.
-- **Setup chooses the model by the memory the system reports.** If that
-  cannot be read, setup says so, suggests the smallest model and leaves the
-  choice of a larger one to you. Until 2.0.2 the memory was never read on
-  Windows, so every Windows computer without a graphics card was offered the
-  smallest model; a model chosen then stays until you choose another under
-  Models.
+- **Models are chosen and judged by the memory the system reports.** If
+  setup cannot read it, it says so, suggests a small model that runs on most
+  computers and calls no model too large; the choice is yours. If the
+  running program cannot read it, Settings still shows 0 GB and calls every
+  model larger than the computer's memory: that is the unread memory, not
+  the computer. Until 2.0.2 the memory was never read on Windows: setup
+  offered every Windows computer the smallest model, and Settings showed
+  0 GB. A model chosen then stays until you choose another under Models.
 - **Setup installs Ollama 0.40.17, not the newest.** Like the voice, the
   listening parts, Godot and Node.js, it is one fixed release checked against
   its SHA-256, so a model published after it may need a newer Ollama. An

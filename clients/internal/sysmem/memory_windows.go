@@ -1,4 +1,4 @@
-package preflight
+package sysmem
 
 import (
 	"errors"
@@ -19,10 +19,11 @@ type memoryStatusEx struct {
 	availExtendedVirtual uint64
 }
 
-// totalMemory is the physical memory Windows reports, in bytes: ullTotalPhys
-// of GlobalMemoryStatusEx, the number Task Manager counts from. Until 2.0.2
-// nothing read it, and setup chose models as if the computer had none.
-func totalMemory() (uint64, error) {
+// read is the physical memory Windows reports: ullTotalPhys and
+// ullAvailPhys of GlobalMemoryStatusEx, the numbers Task Manager counts
+// from. Until 2.0.2 nothing read them, and both setup and the running
+// program chose models as if the computer had no memory.
+func read() (total, available uint64, err error) {
 	status := memoryStatusEx{}
 	status.length = uint32(unsafe.Sizeof(status))
 
@@ -30,17 +31,17 @@ func totalMemory() (uint64, error) {
 	// nothing from a folder somebody could write to.
 	call := syscall.NewLazyDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx")
 	if err := call.Find(); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 
-	ok, _, err := call.Call(uintptr(unsafe.Pointer(&status)))
+	ok, _, failed := call.Call(uintptr(unsafe.Pointer(&status)))
 	if ok == 0 {
-		return 0, err
+		return 0, 0, failed
 	}
 
 	if status.totalPhys == 0 {
-		return 0, errors.New("Windows reports no physical memory")
+		return 0, 0, errors.New("Windows reports no physical memory")
 	}
 
-	return status.totalPhys, nil
+	return status.totalPhys, status.availPhys, nil
 }

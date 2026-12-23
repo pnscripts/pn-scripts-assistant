@@ -70,7 +70,7 @@ const BG = {
   "Update": "Обнови",
   "Done": "Готово",
   "answers immediately, and is easily confused": "отговаря веднага, но лесно се обърква",
-  "the smallest, suggested because this computer's memory could not be read; with 8 GB or more choose a larger one": "най-малкият, предложен, защото паметта на този компютър не можа да се прочете; при 8 GB или повече изберете по-голям",
+  "suggested because this computer's memory could not be read; with 16 GB or more choose a larger one, with less than 8 GB the smallest": "предложен, защото паметта на този компютър не можа да се прочете; при 16 GB или повече изберете по-голям, при по-малко от 8 GB най-малкия",
   "the quickest to load and to start writing, and weaker in Bulgarian": "зарежда се и започва да пише най-бързо, по-слаб на български",
   "slower to load, and better in Bulgarian": "зарежда се по-бавно, по-добър на български",
   "asks for its tools in the proper form, and takes about 1 GB more memory": "извиква инструментите си в правилния вид и заема около 1 GB повече памет",

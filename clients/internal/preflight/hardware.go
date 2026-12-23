@@ -1,13 +1,11 @@
 package preflight
 
 import (
-	"errors"
-	"fmt"
 	"runtime"
-	"strconv"
 	"strings"
 
 	"pn-scripts-assistant/internal/modeldefaults"
+	"pn-scripts-assistant/internal/sysmem"
 )
 
 // Hardware is what the machine can realistically run.
@@ -41,43 +39,17 @@ func DetectHardware() Hardware {
 }
 
 // readMemory is how the memory is read; a test puts its own in its place.
-var readMemory = totalMemory
+var readMemory = func() (uint64, error) {
+	total, _, err := sysmem.Read()
 
-// errNoMemoryReader is what a system the program cannot ask answers with.
-var errNoMemoryReader = errors.New("this system is not one the program can ask for its memory")
+	return total, err
+}
 
 // wholeGB counts memory in whole gigabytes, rounding down: what a computer
 // reports is a little under what it is sold as, and the classes are written
 // for the reported number (docs/decisions/0012-default-models-for-1.6.md).
 func wholeGB(bytes uint64) int {
 	return int(bytes >> 30)
-}
-
-// memoryInMeminfo is MemTotal of /proc/meminfo, in bytes.
-func memoryInMeminfo(text string) (uint64, error) {
-	for _, line := range strings.Split(text, "\n") {
-		if !strings.HasPrefix(line, "MemTotal:") {
-			continue
-		}
-
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			return 0, errors.New("MemTotal has no number")
-		}
-
-		kb, err := strconv.ParseUint(fields[1], 10, 64)
-		if err != nil {
-			return 0, fmt.Errorf("MemTotal: %w", err)
-		}
-
-		if kb == 0 {
-			return 0, errors.New("MemTotal is 0")
-		}
-
-		return kb * 1024, nil
-	}
-
-	return 0, errors.New("no MemTotal line")
 }
 
 // detectGPU looks for a discrete GPU with usable acceleration. Integrated
@@ -124,9 +96,10 @@ func RecommendModel(hw Hardware) ModelChoice {
 	d := modeldefaults.For(modeldefaults.ClassOf(hw.RAMGB, hw.HasGPU))
 
 	if hw.RAMUnread {
-		// Nothing is known, so nothing is guessed: the model every
-		// computer runs, and the reason said with it.
-		d = modeldefaults.For(modeldefaults.ClassOf(0, false))
+		// Nothing is known, so nothing is guessed: the model the program
+		// itself names when it knows nothing of the computer, and the
+		// reason said with it.
+		d = modeldefaults.Unknown()
 
 		return ModelChoice{Model: d.Chat, SizeNote: d.ChatSize, SpeedNote: UnreadMemoryNote}
 	}
@@ -136,15 +109,16 @@ func RecommendModel(hw Hardware) ModelChoice {
 
 // UnreadMemoryNote is said with the model suggested when the memory of the
 // computer could not be read.
-const UnreadMemoryNote = "the smallest, suggested because this computer's memory could not be read; " +
-	"with 8 GB or more choose a larger one"
+const UnreadMemoryNote = "suggested because this computer's memory could not be read; " +
+	"with 16 GB or more choose a larger one, with less than 8 GB the smallest"
 
 // RecommendMemoryModel is the model setup downloads for memory and for
 // documents on this machine, and what it costs to download.
 func RecommendMemoryModel(hw Hardware) (model, size string) {
-	// With the memory unread RAMGB is 0, which is the smallest class here
-	// too: the model for memory every computer runs.
 	d := modeldefaults.For(modeldefaults.ClassOf(hw.RAMGB, hw.HasGPU))
+	if hw.RAMUnread {
+		d = modeldefaults.Unknown()
+	}
 
 	return d.Embedder, d.EmbedderSize
 }
@@ -255,8 +229,9 @@ func ModelOptions(hw Hardware) []ModelOption {
 			ModelChoice: ModelChoice{Model: c.model, SizeNote: c.size, SpeedNote: c.speed},
 			Label:       c.label,
 			Recommended: c.model == recommended.Model,
-			Fits:        hw.RAMGB >= c.needsGB,
-			NeedsGB:     c.needsGB,
+			// A memory nobody read is not one a model does not fit.
+			Fits:    hw.RAMUnread || hw.RAMGB >= c.needsGB,
+			NeedsGB: c.needsGB,
 		})
 	}
 

@@ -316,3 +316,19 @@ func TestMemoryThatWasNotReadIsSaidInTheState(t *testing.T) {
 		}
 	}
 }
+
+// In the whole library too, no model is said not to fit a memory nobody
+// read: every row carried "wants N GB" and sank to the bottom of the list.
+func TestNoModelOfTheLibraryIsUnfitForAnUnreadMemory(t *testing.T) {
+	unread := preflight.Hardware{RAMUnread: true}
+
+	if !fitsHere(unread, 32) || !fitsHere(unread, 0) {
+		t.Error("a model is said not to fit a computer whose memory was not read")
+	}
+
+	read := preflight.Hardware{RAMGB: 15}
+
+	if fitsHere(read, 16) || !fitsHere(read, 8) || !fitsHere(read, 0) {
+		t.Error("15 GB read: 16 must not fit, 8 and a model of unknown size must")
+	}
+}
