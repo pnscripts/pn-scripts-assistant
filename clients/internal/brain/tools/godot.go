@@ -371,12 +371,11 @@ func (GodotBuild) ExecuteShowing(ctx context.Context, args json.RawMessage) (str
 			return "", nil, err
 		}
 
-		// A folder named: what goes into it is asked about too, since a
-		// link to a protected folder is one only by what it holds.
-		if filepath.Ext(a.Into) == "" {
-			if err := guardWritten(ctx, a.Into, filepath.Join(a.Into, "game")); err != nil {
-				return "", nil, err
-			}
+		// What would go into it, were it a folder, is asked about too: a
+		// link to a protected folder is one only by what it holds, and a
+		// protected folder not made yet (".aws") reads as a file's name.
+		if err := guardWritten(ctx, a.Into, filepath.Join(a.Into, "game")); err != nil {
+			return "", nil, err
 		}
 	}
 

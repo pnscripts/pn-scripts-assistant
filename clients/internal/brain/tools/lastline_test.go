@@ -372,9 +372,17 @@ func TestAnExportIntoAFolderAsksAboutWhatGoesIntoIt(t *testing.T) {
 		}
 	}
 
+	// A protected folder not made yet, named without its slash: its dot
+	// reads as a file's ending, and the export would make the folder.
+	raw, _ := json.Marshal(map[string]string{"project": project, "what": "export", "into": filepath.Join(home, ".aws")})
+
+	if _, _, err := (GodotBuild{}).ExecuteShowing(context.Background(), raw); err == nil || !strings.Contains(err.Error(), "protected") {
+		t.Errorf("an export into a protected folder not made yet was not refused as protected: %v", err)
+	}
+
 	os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
 
-	raw, _ := json.Marshal(map[string]string{"project": project, "what": "export", "into": link})
+	raw, _ = json.Marshal(map[string]string{"project": project, "what": "export", "into": link})
 
 	if _, _, err := (GodotBuild{}).ExecuteShowing(context.Background(), raw); err == nil || !strings.Contains(err.Error(), "protected") {
 		t.Errorf("an export into a link to the SSH folder was not refused as protected: %v", err)

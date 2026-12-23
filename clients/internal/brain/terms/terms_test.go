@@ -148,7 +148,7 @@ func TestTheTermsSayItIsAnAIAndWhatIsMarked(t *testing.T) {
 
 	for _, want := range []string{"artificial intelligence (AI) system", "language model", "can be wrong",
 		"encrypted", "hosted model", "private mode", "A new install starts in private mode",
-		"asks before it changes anything you have not allowed", "with these exceptions, asked every time", "in a way it does not recognise", "Goal mode, which you switch on yourself", "Freemius",
+		"asks before it changes anything you have not allowed", "with these exceptions, asked every time", "in a way it does not recognise", "Goal mode (\"Work on goals on its own\" in Settings), which you switch on yourself", "Freemius",
 		"AI-Disclosure: mode=ai-originated",
 		"AI-generated", "MIT licence", "Elastic License 2.0", "clients/internal/business", "licence key from PN Scripts",
 		"asks you again", "docs/guide/terms.md", "Version 2, 23 December 2026"} {
@@ -159,7 +159,7 @@ func TestTheTermsSayItIsAnAIAndWhatIsMarked(t *testing.T) {
 
 	for _, want := range []string{"система с изкуствен интелект", "езиков модел", "грешни", "шифровано",
 		"модел в облака", "частен режим", "Нова инсталация започва в частен режим",
-		"пита, преди да промени нещо, което не сте позволили", "с тези изключения, за които пита всеки път", "по начин, който не разпознава", "Режимът „цел“, който включвате сами", "Freemius",
+		"пита, преди да промени нещо, което не сте позволили", "с тези изключения, за които пита всеки път", "по начин, който не разпознава", "Режимът „цел“ („Самостоятелна работа по цели“ в настройките), който включвате сами", "Freemius",
 		"AI-Disclosure: mode=ai-originated",
 		"AI-generated", "лиценз MIT", "Elastic License 2.0", "clients/internal/business", "лицензен ключ от PN Scripts",
 		"асистентът ще ви попита", "docs/guide/terms.bg.md", "Версия 2, 23.12.2026"} {
