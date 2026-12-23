@@ -3888,7 +3888,7 @@
         'cc.fact.folder': ['Data folder', 'Папка с данните'],
         'cc.mode.open': ['open', 'отворен'],
         'cc.mode.research': ['research', 'проучване'],
-        'cc.mode.private': ['private', 'поверителен'],
+        'cc.mode.private': ['private', 'частен'],
         'cc.unknown': ['unknown', 'неизвестно'],
         'cc.none': ['none', 'няма'],
         'cc.category.project': ['project', 'проект'],
@@ -4119,7 +4119,7 @@
         ],
         'mdl.privacy.open': ['open', 'отворен режим'],
         'mdl.privacy.research': ['research', 'режим за проучване'],
-        'mdl.privacy.private': ['private', 'поверителен режим'],
+        'mdl.privacy.private': ['private', 'частен режим'],
         'mdl.lookingOff': [
             'The list of models lives on the internet and looking things up is switched off. Turn it on under Permissions: it is not your privacy setting, and asking what models exist sends nothing about you.',
             'Списъкът с модели е в интернет, а търсенето онлайн е изключено. Включете го в „Контрол“: това не е настройката ви за поверителност и въпросът какви модели съществуват не изпраща нищо за вас.',
@@ -4499,7 +4499,7 @@
         'sys.privResearch': ['research · may read the web', 'проучване · може да чете в интернет'],
         'sys.privPrivate': [
             'private · nothing leaves this machine (default)',
-            'поверителен · нищо не напуска този компютър (по подразбиране)',
+            'частен · нищо не напуска този компютър (по подразбиране)',
         ],
         'sys.save': ['Save', 'Запази'],
         'sys.modelsTitle': ['Models in use', 'Използвани модели'],
@@ -4706,7 +4706,7 @@
         ],
         'sys.env.needs.web': [
             'privacy set to research or open; it is private, so nothing is asked of anybody',
-            'поверителност „проучване“ или „отворен“; сега е „поверителен“ и затова не се изпращат запитвания навън',
+            'поверителност „проучване“ или „отворен“; сега е „частен“ и затова не се изпращат запитвания навън',
         ],
         'sys.env.needs.serviceKey': ['a key for {name}, in the System tab', 'ключ за {name}, в изгледа „Система“'],
         'sys.env.needs.servicePrivate': [
@@ -6496,6 +6496,16 @@
         'your mail server': 'вашия пощенски сървър',
         'an integration off this machine': 'интеграция извън компютъра',
         'Claude (Anthropic), under your own sign-in or key': 'Claude (Anthropic), с вашия собствен вход или ключ',
+        'the search words, to a search engine, and a request for each page it reads':
+            'думите за търсене, към търсачка, и заявка за всяка страница, която прочете',
+        'a request for each web page it is given as a source; files stay here':
+            'заявка за всяка уеб страница, посочена като източник; файловете остават тук',
+        'the task and what the agent reads, to the agent\'s own service, under your sign-in':
+            'задачата и прочетеното от агента, към услугата на самия агент, с вашия вход',
+        'the question and the files you approved, to Anthropic, under your own sign-in or key':
+            'въпроса и одобрените от вас файлове, към Anthropic, с вашия собствен вход или ключ',
+        'web search and the pages it reads': 'търсене в интернет и страниците, които прочете',
+        'the coding agent\'s own service': 'услугата на самия агент за код',
     };
 
     // Each capability's name, for people rather than for the model.
@@ -6705,11 +6715,19 @@
 
         if (pair) return pair[lang === 'bg' ? 1 : 0];
 
+        // One of the program's own playbooks, which is run like a tool.
+        const playbook = STRINGS['teach.playbook.' + name];
+
+        if (playbook) return playbook[lang === 'bg' ? 1 : 0];
+
         return String(name || '').replace(/_/g, ' ');
     }
 
     function leavesWhat(what) {
         if (lang !== 'bg' || !what) return what || '';
+
+        // Mail says whose server it goes to (tools.Reaches).
+        if (what.startsWith('mail to ')) return 'поща до ' + what.slice('mail to '.length);
 
         return LEAVES[what] || what;
     }

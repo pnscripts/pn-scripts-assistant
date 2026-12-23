@@ -2,7 +2,7 @@
 
 На български: [условия за ползване](terms.bg.md).
 
-Version 1, 13 November 2026
+Version 2, 23 December 2026
 
 Please read these before you start. You accept them once; if they change, you
 are asked again.
@@ -19,18 +19,23 @@ can be wrong, incomplete or out of date, so check anything that matters
 What it learns about you (conversations, memory, settings) is kept in its
 folder on this computer or on the drive you chose, encrypted. It leaves the
 computer only for what you use: with a hosted model, your message, the memory
-recalled for it and your profile go to the provider you chose, under that
-provider's terms; reading the web fetches the pages; mail goes through your
-mail server. In private mode it uses only local models and does not read the
-web. Once a day it asks GitHub whether a new version is out and sends nothing
-about you; that can be switched off.
+recalled for it and, if you allow it, your profile go to the provider you
+chose, under that provider's terms; reading the web fetches the pages; mail
+goes through your mail server. A new install starts in private mode, which
+uses only local models and does not read the web, until you choose otherwise.
+Once a day it asks GitHub whether a new version is out and sends nothing about
+you; that can be switched off. With a Pro licence key typed in, it asks
+Freemius, the seller, about that key about once a day; a Business licence key
+is checked on this computer and contacts nobody.
 
 ## It acts for you
 
-Unless you change it in Settings, it acts without asking first, including when
-it sends mail, installs programs and changes files. Every action is recorded
-and can be looked at again. You are responsible for what it does on your
-behalf and for what you send.
+It acts on this computer in your name: it can send mail, install programs and
+change files. A new install asks before it changes anything you have not
+allowed, and every time before it sends something, installs or removes a
+program, or deletes. In Settings you can have it ask about everything, about
+less, or never. Every action is recorded and can be looked at again. You are
+responsible for what it does on your behalf and for what you send.
 
 ## What it sends is marked
 
@@ -39,10 +44,12 @@ PDF and Word documents it writes say "AI-generated" in their properties, so
 others can tell they were written with AI. The words themselves are not
 changed.
 
-## No warranty
+## Licence and no warranty
 
-It is free software under the MIT licence and comes as is, without warranty of
-any kind, as that licence says.
+The program is free software under the MIT licence, except its Business part
+(the folder clients/internal/business of the source), which is under the
+Elastic License 2.0 and works only with a licence key from PN Scripts. Both
+parts come as is, without warranty of any kind, as their licences say.
 
 ## When the terms change
 

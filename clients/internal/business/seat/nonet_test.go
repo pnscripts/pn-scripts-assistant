@@ -1,6 +1,7 @@
 package seat
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -91,9 +92,33 @@ var syscallHeld = map[string]map[string]bool{
 func onlyThese(t *testing.T, path string, allowed map[string]bool) {
 	t.Helper()
 
-	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	faults, err := syscallFaults(path, nil, allowed)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	for _, fault := range faults {
+		t.Error(fault)
+	}
+}
+
+// syscallFaults is what is wrong with how a file that may import syscall
+// uses it. src is the file's text, or nil to read it from path.
+func syscallFaults(path string, src any, allowed map[string]bool) ([]string, error) {
+	file, err := parser.ParseFile(token.NewFileSet(), path, src, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	var faults []string
+
+	// Only under its own name: a second import with another name, a dot
+	// import or a blank one would put the rest of syscall out of sight of
+	// the look below, which reads names written "syscall.X".
+	for _, imp := range file.Imports {
+		if name, _ := strconv.Unquote(imp.Path.Value); name == "syscall" && imp.Name != nil {
+			faults = append(faults, fmt.Sprintf("%s imports syscall as %q: only under its own name in a file that may use a few names of it", path, imp.Name.Name))
+		}
 	}
 
 	named := 0
@@ -108,7 +133,7 @@ func onlyThese(t *testing.T, path string, allowed map[string]bool) {
 			named++
 
 			if !allowed[sel.Sel.Name] {
-				t.Errorf("%s uses syscall.%s: only %v are meant to be here", path, sel.Sel.Name, allowed)
+				faults = append(faults, fmt.Sprintf("%s uses syscall.%s: only %v are meant to be here", path, sel.Sel.Name, allowed))
 			}
 		}
 
@@ -116,6 +141,8 @@ func onlyThese(t *testing.T, path string, allowed map[string]bool) {
 	})
 
 	if named == 0 {
-		t.Errorf("%s imports syscall and names nothing of it", path)
+		faults = append(faults, fmt.Sprintf("%s imports syscall and names nothing of it", path))
 	}
+
+	return faults, nil
 }

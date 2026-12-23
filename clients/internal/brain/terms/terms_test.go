@@ -147,18 +147,37 @@ func TestTheTermsSayItIsAnAIAndWhatIsMarked(t *testing.T) {
 	}
 
 	for _, want := range []string{"artificial intelligence (AI) system", "language model", "can be wrong",
-		"encrypted", "hosted model", "private mode", "without asking first", "AI-Disclosure: mode=ai-originated",
-		"AI-generated", "MIT licence", "asks you again", "docs/guide/terms.md", "Version 1, 13 November 2026"} {
+		"encrypted", "hosted model", "private mode", "A new install starts in private mode",
+		"asks before it changes anything you have not allowed", "every time before it sends", "Freemius",
+		"AI-Disclosure: mode=ai-originated",
+		"AI-generated", "MIT licence", "Elastic License 2.0", "clients/internal/business", "licence key from PN Scripts",
+		"asks you again", "docs/guide/terms.md", "Version 2, 23 December 2026"} {
 		if !strings.Contains(all(en), want) {
 			t.Errorf("the English terms do not say %q", want)
 		}
 	}
 
 	for _, want := range []string{"система с изкуствен интелект", "езиков модел", "грешни", "шифровано",
-		"модел в облака", "поверителен режим", "без да пита", "AI-Disclosure: mode=ai-originated",
-		"AI-generated", "лиценз MIT", "асистентът ще ви попита", "docs/guide/terms.bg.md", "Версия 1, 13.11.2026"} {
+		"модел в облака", "частен режим", "Нова инсталация започва в частен режим",
+		"пита, преди да промени нещо, което не сте позволили", "всеки път, преди да изпрати", "Freemius",
+		"AI-Disclosure: mode=ai-originated",
+		"AI-generated", "лиценз MIT", "Elastic License 2.0", "clients/internal/business", "лицензен ключ от PN Scripts",
+		"асистентът ще ви попита", "docs/guide/terms.bg.md", "Версия 2, 23.12.2026"} {
 		if !strings.Contains(all(bg), want) {
 			t.Errorf("the Bulgarian terms do not say %q", want)
+		}
+	}
+
+	/*
+	 * What version 1 said and the program stopped doing: since 1.6.0 a new
+	 * install asks (ADR 0009), and since 2.0.0 one part of the program is not
+	 * under the MIT licence. Terms that say otherwise are accepted under a
+	 * wrong belief.
+	 */
+	for _, gone := range []string{"it acts without asking first", "It is free software under the MIT licence and comes as is",
+		"действа, без да пита предварително", "Това е свободен софтуер с лиценз MIT и се предоставя", "поверителен режим"} {
+		if strings.Contains(all(en)+all(bg), gone) {
+			t.Errorf("the terms still say %q", gone)
 		}
 	}
 

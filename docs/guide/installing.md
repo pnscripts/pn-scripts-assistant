@@ -114,8 +114,10 @@ with it. Everything else is optional and checked on the first run:
 - **whisper.cpp** (`whisper-cli` on the PATH) to listen.
 - **`xdotool`** to type and click on your behalf.
 
-`apt` lists the last two as *recommended*, so an ordinary `apt install` takes
-them unless you said `--no-install-recommends`.
+`apt` lists `xdotool` and `espeak-ng` as *recommended*, so an ordinary
+`apt install` takes them unless you said `--no-install-recommends`.
+whisper.cpp does not come through `apt`: the first run checks for it and the
+assistant offers to fetch and build it, one pinned release.
 
 ### The first run asks for no password
 

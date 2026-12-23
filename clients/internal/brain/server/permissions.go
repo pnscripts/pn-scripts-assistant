@@ -49,6 +49,11 @@ func (s *Server) handlePermissions(w http.ResponseWriter, r *http.Request) {
 		Name string `json:"name"`
 		What string `json:"what"`
 
+		// NameBG is what a skill calls itself in Bulgarian (the heading of
+		// its Bulgarian text). A tool's name in both languages is the
+		// page's own (i18n.js TOOLS).
+		NameBG string `json:"name_bg,omitempty"`
+
 		// Plain is the same in a sentence for a person, in both languages.
 		// See tools.Plain.
 		PlainEN  string `json:"what_en,omitempty"`
@@ -98,6 +103,10 @@ func (s *Server) handlePermissions(w http.ResponseWriter, r *http.Request) {
 			Changes:  t.Risk() == tools.Mutating,
 			Decision: string(permits.Ask),
 			ThisRun:  forThisRun[t.Name()],
+		}
+
+		if named, ok := t.(interface{ NameBG() string }); ok {
+			c.NameBG = named.NameBG()
 		}
 
 		// The standing decision, as recorded. While everything is allowed

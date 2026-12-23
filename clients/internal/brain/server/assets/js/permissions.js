@@ -325,6 +325,20 @@
         return list;
     }
 
+    /*
+     * What a capability is called. A skill says its own Bulgarian name (the
+     * heading of its Bulgarian text, name_bg); everything else is named by
+     * the page (i18n.js). Until 2.0.2 a skill of the built-in set stood on a
+     * Bulgarian screen under its English name.
+     */
+    function called(c) {
+        const bg = window.pnLang && window.pnLang() === 'bg';
+
+        if (bg && c.name_bg) return c.name_bg;
+
+        return window.pnToolName ? window.pnToolName(c.name) : c.name.replace(/_/g, ' ');
+    }
+
     function row(c) {
         const item = document.createElement('div');
         item.className = 'permit';
@@ -335,7 +349,7 @@
 
         const name = document.createElement('span');
         name.className = 'permit-name human';
-        name.textContent = window.pnToolName ? window.pnToolName(c.name) : c.name.replace(/_/g, ' ');
+        name.textContent = called(c);
         name.title = c.name;
 
         const what = document.createElement('span');
@@ -457,7 +471,7 @@
         box.disabled = narrowOnly && c.off === true;
         box.setAttribute('role', 'switch');
         box.setAttribute('aria-label', T('control.switch', {
-            name: window.pnToolName ? window.pnToolName(c.name) : c.name,
+            name: called(c),
         }));
 
         const word = document.createElement('span');

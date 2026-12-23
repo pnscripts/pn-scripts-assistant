@@ -35,10 +35,10 @@ import (
 
 // Version is the terms' own number. Raise it whenever a word below changes in
 // a way somebody who accepted the old ones would want to read again.
-const Version = 1
+const Version = 2
 
 // Dated is when this version was written, as YYYY-MM-DD.
-const Dated = "2026-11-13"
+const Dated = "2026-12-23"
 
 // AcceptedFile is the record of acceptance, in the brain's own folder: one per
 // brain, so a brain carried to another computer has been agreed to already,
@@ -64,9 +64,17 @@ type Text struct {
  * changed in one is seen to need changing in the other.
  *
  * Every claim here is what the program does today, and the README says the
- * same: "out of the box everything is allowed" (ADR 0007), what leaves the
- * machine in each privacy mode, the daily update question, the marks of the
- * aidisclosure package, the MIT licence.
+ * same: a new install asks (ADR 0009) and is private (ADR 0011), what leaves
+ * the machine in each privacy mode, the daily update question, what a Pro
+ * key sends (ADR 0010), the marks of the aidisclosure package, the MIT
+ * licence and the licence of the Business part (ADR 0013).
+ *
+ * Version 2 (2.0.2, 23.12.2026). Version 1 said "it acts without asking
+ * first", which stopped being so for a new install in 1.6.0, and "free
+ * software under the MIT licence" of the whole program, which stopped being
+ * so in 2.0.0: the Business part has a licence of its own. It also said
+ * nothing of the question a Pro key asks Freemius. Whoever accepted version
+ * 1 is asked once more.
  */
 var sections = [][2]Section{
 	{
@@ -90,38 +98,48 @@ var sections = [][2]Section{
 			Heading: "What stays on this computer",
 			Body: "What it learns about you (conversations, memory, settings) is kept in its folder " +
 				"on this computer or on the drive you chose, encrypted. It leaves the computer only " +
-				"for what you use: with a hosted model, your message, the memory recalled for it and " +
-				"your profile go to the provider you chose, under that provider's terms; reading the " +
-				"web fetches the pages; mail goes through your mail server. In private mode it uses " +
-				"only local models and does not read the web. Once a day it asks GitHub whether a " +
-				"new version is out and sends nothing about you; that can be switched off.",
+				"for what you use: with a hosted model, your message, the memory recalled for it and, " +
+				"if you allow it, your profile go to the provider you chose, under that provider's " +
+				"terms; reading the web fetches the pages; mail goes through your mail server. A new " +
+				"install starts in private mode, which uses only local models and does not read the " +
+				"web, until you choose otherwise. Once a day it asks GitHub whether a new version is " +
+				"out and sends nothing about you; that can be switched off. With a Pro licence key " +
+				"typed in, it asks Freemius, the seller, about that key about once a day; a Business " +
+				"licence key is checked on this computer and contacts nobody.",
 		},
 		{
 			Heading: "Какво остава на този компютър",
 			Body: "Каквото научава за вас (разговори, памет, настройки), се пази шифровано в " +
 				"неговата папка на този компютър или на избрания от вас диск. Излиза от компютъра " +
 				"само за това, което използвате: с модел в облака съобщението ви, извиканата за " +
-				"него памет и профилът ви отиват при избрания от вас доставчик според неговите " +
-				"условия; четенето в интернет изтегля страниците; писмата минават през вашия " +
-				"пощенски сървър. В поверителен режим използва само локални модели и не чете " +
-				"интернет. Веднъж на ден проверява в GitHub дали има нова версия и не изпраща " +
-				"нищо за вас; това може да се изключи.",
+				"него памет и, ако позволите, профилът ви отиват при избрания от вас доставчик " +
+				"според неговите условия; четенето в интернет изтегля страниците; писмата минават " +
+				"през вашия пощенски сървър. Нова инсталация започва в частен режим, който " +
+				"използва само локални модели и не чете интернет, докато не изберете друго. " +
+				"Веднъж на ден проверява в GitHub дали има нова версия и не изпраща нищо за вас; " +
+				"това може да се изключи. С въведен лицензен ключ за Pro пита Freemius, продавача, " +
+				"за този ключ около веднъж на ден; лицензен ключ за Business се проверява на този " +
+				"компютър и не се свързва с никого.",
 		},
 	},
 	{
 		{
 			Heading: "It acts for you",
-			Body: "Unless you change it in Settings, it acts without asking first, including when " +
-				"it sends mail, installs programs and changes files. Every action is recorded and " +
-				"can be looked at again. You are responsible for what it does on your behalf and " +
-				"for what you send.",
+			Body: "It acts on this computer in your name: it can send mail, install programs and " +
+				"change files. A new install asks before it changes anything you have not allowed, " +
+				"and every time before it sends something, installs or removes a program, or " +
+				"deletes. In Settings you can have it ask about everything, about less, or never. " +
+				"Every action is recorded and can be looked at again. You are responsible for what " +
+				"it does on your behalf and for what you send.",
 		},
 		{
 			Heading: "Действа от ваше име",
-			Body: "Ако не промените това в настройките, действа, без да пита предварително, " +
-				"включително когато изпраща писма, инсталира програми и променя файлове. Всяко " +
-				"действие се записва и може да се прегледа. Вие отговаряте за това, което прави " +
-				"от ваше име, и за това, което изпращате.",
+			Body: "Действа на този компютър от ваше име: може да изпраща писма, да инсталира " +
+				"програми и да променя файлове. Нова инсталация пита, преди да промени нещо, което " +
+				"не сте позволили, и всеки път, преди да изпрати нещо, да инсталира или премахне " +
+				"програма или да изтрие. В настройките можете да изберете да пита за всичко, за " +
+				"по-малко или никога. Всяко действие се записва и може да се прегледа. Вие " +
+				"отговаряте за това, което прави от ваше име, и за това, което изпращате.",
 		},
 	},
 	{
@@ -140,14 +158,19 @@ var sections = [][2]Section{
 	},
 	{
 		{
-			Heading: "No warranty",
-			Body: "It is free software under the MIT licence and comes as is, without warranty of " +
-				"any kind, as that licence says.",
+			Heading: "Licence and no warranty",
+			Body: "The program is free software under the MIT licence, except its Business part " +
+				"(the folder clients/internal/business of the source), which is under the Elastic " +
+				"License 2.0 and works only with a licence key from PN Scripts. Both parts come as " +
+				"is, without warranty of any kind, as their licences say.",
 		},
 		{
-			Heading: "Без гаранция",
-			Body: "Това е свободен софтуер с лиценз MIT и се предоставя такъв, какъвто е, без " +
-				"каквато и да е гаранция, както гласи лицензът.",
+			Heading: "Лиценз и без гаранция",
+			Body: "Програмата е свободен софтуер с лиценз MIT, с изключение на частта Business " +
+				"(папката clients/internal/business в изходния код), която е с лиценз Elastic " +
+				"License 2.0 и работи само с лицензен ключ от PN Scripts. И двете части се " +
+				"предоставят такива, каквито са, без каквато и да е гаранция, както гласят " +
+				"лицензите им.",
 		},
 	},
 	{

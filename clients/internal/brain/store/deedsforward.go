@@ -58,7 +58,6 @@ func (d *DB) DeedsAfter(id int64, limit int) ([]DeedLine, error) {
 	return out, rows.Err()
 }
 
-// LatestDeed is the id of the newest deed, 0 when there is none.
 // CountDeedsAfter is how many deeds have an id above id, in one query.
 func (d *DB) CountDeedsAfter(id int64) (int, error) {
 	var n int
@@ -68,6 +67,7 @@ func (d *DB) CountDeedsAfter(id int64) (int, error) {
 	return n, err
 }
 
+// LatestDeed is the id of the newest deed, 0 when there is none.
 func (d *DB) LatestDeed() (int64, error) {
 	var id int64
 

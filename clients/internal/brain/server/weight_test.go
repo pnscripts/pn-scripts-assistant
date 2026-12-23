@@ -80,6 +80,14 @@ import (
 // for only when the page is opened. And i18n.js carries one more heading
 // ("Waits for your office"), which the conversation's cards need before
 // any page is opened: 75 bytes.
+// In 2.0.2 (23.12.2026) i18n.js and the whole are measured again: six
+// sentences of what a capability can send were missing in Bulgarian (the
+// Permissions screen showed them in English), a playbook is named in the
+// page's language wherever a tool is, mail says whose server in Bulgarian,
+// and the Permissions screen names a skill by its Bulgarian heading. About
+// 1 500 bytes in i18n.js and 600 in permissions.js, all needed before the
+// screen is opened from the menu; one in a hundred of room, as the other
+// rows have (i18n.js had under a tenth of that left).
 var weightBudgets = []struct {
 	what     string
 	measured int // on 14.12.2026, or on the later day the comment above names
@@ -88,7 +96,7 @@ var weightBudgets = []struct {
 }{
 	{"index.html, bytes", 331_677, 341_000, func(t *testing.T) int { return sizeOf(t, "index.html") }},
 	{"css/console.css, bytes", 376_634, 388_000, func(t *testing.T) int { return sizeOf(t, "css/console.css") }},
-	{"js/i18n.js, bytes", 657_045, 657_600, func(t *testing.T) int { return sizeOf(t, "js/i18n.js") }},
+	{"js/i18n.js, bytes", 658_563, 665_000, func(t *testing.T) int { return sizeOf(t, "js/i18n.js") }},
 	{"every script under js/ that is loaded at the start, bytes", 1_995_243, 2_015_000, func(t *testing.T) int { return sizeOfAll(t, ".js") }},
 	{"the Business page, asked for when it is first opened (script, words, styles), bytes", 165_700, 167_300, func(t *testing.T) int {
 		total := 0
@@ -102,7 +110,7 @@ var weightBudgets = []struct {
 	{"addresses fetched to show the page (the page, styles, scripts, modules and what they import), count", 96, 97, func(t *testing.T) int { return len(fetchedFirst(t)) }},
 	{"the first screen as it is, bytes", 3_474_502, 3_579_000, func(t *testing.T) int { return firstScreen(t, false) }},
 	{"the first screen as it is sent to a phone that reads gzip, bytes", 1_022_510, 1_053_000, func(t *testing.T) int { return firstScreen(t, true) }},
-	{"every file of the interface compiled into the program, bytes", 2_919_913, 2_948_000, func(t *testing.T) int { return everythingBuiltIn(t) }},
+	{"every file of the interface compiled into the program, bytes", 2_949_313, 2_978_000, func(t *testing.T) int { return everythingBuiltIn(t) }},
 }
 
 func sizeOf(t *testing.T, name string) int {

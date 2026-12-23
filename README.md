@@ -35,11 +35,12 @@ AMD). What it does not do yet is written down in
   worth remembering after conversations. Anything it inferred waits for you to
   approve; anything it can verify against the disk promotes itself.
 - **Acts.** It can read files, list directories, run commands, search and read
-  the web, and control a smart home. Out of the box it does what you ask
-  without stopping to confirm each step, and everything it does is written
-  down, and a file it changed can be put back. If you would rather be asked,
-  the Permissions panel has three settings: ask every time, ask about what you
-  have not already allowed, or act freely.
+  the web, and control a smart home. Out of the box it asks before it changes
+  anything you have not allowed, and every time before it sends something,
+  installs or removes a program, or deletes. Everything it does is written
+  down, and a file it changed can be put back. The Permissions panel has four
+  settings: ask about everything, about anything new (the default), only
+  about what matters, or never.
 - **Writes, proofreads and translates, in English and Bulgarian.** Proofreading
   is done by rules, offline, each correction with its reason; a tone and a
   word limit are checked too, and a rewrite is shown as changes before it is
@@ -587,9 +588,10 @@ setting.** What was said decides whether tools are offered, not how it arrived:
 small talk is answered without them either way, and a request is
 understood in Bulgarian as well as in English. A Bulgarian verb that is also
 a past tense („оправи") counts as a request only where a request stands, so
-a plain story („Той оправи колата") is not taken for one. Under the default *act freely*
-setting a spoken request can change something without stopping to ask, and is
-recorded like any other; set Permissions to ask if you would rather confirm.
+a plain story („Той оправи колата") is not taken for one. A spoken request
+that changes something waits for your yes like a typed one, and is recorded
+like any other; only with Permissions set to *never* does it change
+something without stopping to ask.
 
 If it does not hear you, `pn-scripts-assistant mic-test` reports the three numbers that make
 that answerable: your room's noise floor, what therefore counted as speech, and

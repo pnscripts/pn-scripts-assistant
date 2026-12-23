@@ -449,6 +449,12 @@ func (t asTool) IsSkill() bool { return t.skill.Pack || t.skill.Imported != "" |
 // word, because a skill's name is its owner's (agent.Loop.count).
 func (t asTool) ASkill() bool { return true }
 
+// NameBG is what the skill is called in Bulgarian, when it says: the
+// heading of its Bulgarian text. A page that lists what can run (the
+// Permissions screen) names it by this on a Bulgarian page; without it a
+// skill of the built-in set stood there under its English name.
+func (t asTool) NameBG() string { return t.skill.NameBG }
+
 func notALetter(r rune) bool {
 	return !(r >= 'a' && r <= 'z') && !(r >= '0' && r <= '9') && r < 128
 }

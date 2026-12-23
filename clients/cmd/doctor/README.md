@@ -37,9 +37,12 @@ Optional requirements are reported and never block startup.
 
 Two deliberate refusals:
 
-- **Ollama is not auto-installed.** Its official instructions pipe a remote
-  script into a shell. Normalising that in a tool that also runs `sudo` is a
-  bad habit to build, so it links to the download page instead.
+- **The doctor does not install Ollama.** Ollama's official instructions pipe
+  a remote script into a shell. Normalising that in a tool that also runs
+  `sudo` is a bad habit to build, so the doctor links to the download page
+  instead. The assistant's own setup is what installs Ollama: one pinned
+  release, checked against its SHA-256, into the person's own folder, with no
+  administrator password.
 - **Installs are re-checked afterwards.** An `apt` command can exit zero having
   installed something that still doesn't satisfy the check; reporting success
   on the strength of an exit code would be a lie.
