@@ -86,7 +86,7 @@ while [ $# -gt 0 ]; do
         --check) CHECK="$2"; shift 2 ;;
         --compare) COMPARE="$2"; shift 2 ;;
         --without-windows) WITHOUT="windows"; shift ;;
-        -h | --help) sed -n '2,59p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
