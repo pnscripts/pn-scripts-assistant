@@ -338,6 +338,15 @@ func LoadKept(dir string) (Kept, error) {
 func Undo(dir string) (Kept, error) {
 	k, err := LoadKept(dir)
 	if err != nil {
+		// Not there, or not readable: said without the system's own
+		// words, which name the folder the brain keeps changes in
+		// (advisory sweep, 2.0.2).
+		var where *fs.PathError
+
+		if errors.As(err, &where) {
+			return k, errors.New("this change is not kept any more")
+		}
+
 		return k, fmt.Errorf("this change is not kept any more: %w", err)
 	}
 
