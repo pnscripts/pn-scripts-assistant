@@ -52,6 +52,7 @@
       "measure": "server_memory_mib",
       "title": "Memory the server holds while nobody uses it, no window",
       "unit": "MiB",
+      "side_by_side": "theirs is a container on Linux/arm64 in Docker Desktop, by their own test",
       "published": [
         {"who": "Open WebUI 0.12.3 (slim image)", "value": 300, "what": "\"about 300 MiB of RAM at idle\", their test of 16.10.2026 on Linux/arm64 in Docker Desktop", "source": "https://docs.openwebui.com/getting-started/quick-start/"},
         {"who": "Jan", "value": null, "what": "not published", "source": "https://docs.jan.ai/desktop"},

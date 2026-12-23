@@ -78,10 +78,12 @@ downloaded on top by every one of these programs.
 
 ```
 make packages
-make benchmark
+make benchmark BENCHMARK="--without-windows"
 ```
 
-or, on any released package:
+on Linux, where the Windows setup file is not built (with the released one
+put in `build/`, plain `make benchmark` compares the Windows rows too), or,
+on any released package:
 
 ```
 bash scripts/benchmark.sh --deb pn-scripts-assistant_2.0.1_amd64.deb \
@@ -110,8 +112,7 @@ with their own method in
 README under *What it needs*.
 
 The numbers move with what else the computer is doing: start time most,
-memory by some MiB (74 to 88 MiB were seen on this computer on one day),
-sizes not at all.
+memory by a few MiB, sizes not at all.
 
 ## The comparison is a check
 
@@ -126,7 +127,9 @@ the numbers in the file were read more than 45 days ago. So whoever runs
 it sees a release that has grown past a competitor, or a competitor that
 has shrunk past us. `scripts/benchmark-test.sh`, run by `make check`,
 tries the comparison itself: won, lost, known, past the ceiling, equal,
-not published, not measured, left out, and too old.
+not published, not measured, left out, side by side, and too old. The
+memory row is marked side by side in the file: it is printed and neither
+won nor lost.
 
 `make benchmark` is run by hand before a release; it is not part of
 `make release`, because it needs the Windows setup file, which the

@@ -43,7 +43,9 @@
 # past it the loss is a new one. Rows nobody publishes are printed and never
 # compared: a number nobody states cannot be won or lost. A row somebody
 # publishes that this run did not measure fails the run too, so a run that
-# measured nothing cannot pass; --without-windows says the Windows rows are
+# measured nothing cannot pass. A row marked "side_by_side" in the file is
+# printed beside the published number and neither won nor lost: the two
+# were not measured the same way. --without-windows says the Windows rows are
 # left out on purpose (a Linux machine does not build the setup file). A
 # file of published numbers read more than 45 days ago fails: read the
 # sources again and change its day.
@@ -55,8 +57,8 @@
 # Touches nothing outside its scratch folder: own HOME, XDG and temporary
 # folders, a key file instead of the keyring, no sound, no microphone, no
 # model, no D-Bus. The program is started in a process group of its own and
-# the whole group is stopped. The port and the one after it (the window's)
-# must be free. Needs python3 and curl; dpkg-deb for M1; setsid; Xvfb and
+# the whole group is stopped. The port, and for the window the one after
+# it, must be free. Needs python3 and curl; dpkg-deb for M1; setsid; Xvfb and
 # xdotool for M6.
 set -euo pipefail
 
@@ -124,6 +126,10 @@ lost = unmeasured = 0
 for row in published['rows']:
     mine = ours.get(row['measure'])
     stated = [(c['value'], c['who']) for c in row.get('published', []) if c.get('value') is not None]
+    if stated and row.get('side_by_side'):
+        # Published, and not measured the way this build is: shown, never won or lost.
+        best, who = min(stated)
+        print(f"| {row['title']} | {'not measured' if mine is None else shown(mine, row['unit'])} | {shown(best, row['unit'])} | {who} | SIDE BY SIDE ({row['side_by_side']}) |"); continue
     if not stated:
         print(f"| {row['title']} | {'not measured' if mine is None else shown(mine, row['unit'])} | published by nobody | | NOT COMPARED |"); continue
     best, who = min(stated)
@@ -149,7 +155,9 @@ if unmeasured:
     print(f'\nFAIL: {unmeasured} row(s) somebody publishes were not measured by this run')
 if age > 45:
     print(f"\nFAIL: the published numbers were read {age} days ago: read the sources again and change the day in the file")
-sys.exit(1 if lost or unmeasured or age > 45 else 0)
+if age < 0:
+    print(f"\nFAIL: the file says its numbers were read on {published['read']}, a day that has not come")
+sys.exit(1 if lost or unmeasured or age > 45 or age < 0 else 0)
 PY
 }
 
@@ -239,7 +247,9 @@ fi
 
 # Both ports must be nobody's: a server already there would be measured as
 # if it were this build.
-for port in "$PORT" "$((PORT + 1))"; do
+PORTS=("$PORT")
+[ "$WINDOW" = 1 ] && PORTS+=("$((PORT + 1))")
+for port in "${PORTS[@]}"; do
     if ! python3 -c 'import socket, sys; s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("127.0.0.1", int(sys.argv[1])))' "$port" 2> /dev/null; then
         echo "port $port is taken: give another with --port" >&2
         exit 1

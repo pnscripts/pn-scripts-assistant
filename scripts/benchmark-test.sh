@@ -39,6 +39,8 @@ published() { # $1 = the Linux row's best value, $2 = extra field of the engine 
      "published": [{"who": "Other A", "value": 700000000}]},
     {"measure": "server_memory_mib", "title": "Server memory", "unit": "MiB",
      "published": [{"who": "Other C", "value": 300}]},
+    {"measure": "server_memory_mib", "title": "Memory measured another way", "unit": "MiB",
+     "side_by_side": "theirs is a container", "published": [{"who": "Other D", "value": 50}]},
     {"measure": "window_resting_percent", "title": "Window resting", "unit": "%",
      "published": [{"who": "Other A", "value": null}]}
   ]
@@ -60,6 +62,7 @@ case "$(row 'Linux download')" in *'| 12.0 MB | 100.0 MB | Other A | WON |') ;; 
 case "$(row 'Windows download')" in *'| 13.0 MB | 300.0 MB | Other A | WON |') ;; *) fail "a smaller Windows download is not said to be won: $(row 'Windows download')" ;; esac
 case "$(row 'Linux with the engine')" in *'| 1512.0 MB | 700.0 MB | Other A | LOST (known: the engine carries every graphics library) |') ;; *) fail "a known loss is not said so: $(row 'Linux with the engine')" ;; esac
 case "$(row 'Server memory')" in *'| 84.0 MiB | 300 MiB | Other C | WON |') ;; *) fail "less memory is not said to be won: $(row 'Server memory')" ;; esac
+case "$(row 'Memory measured another way')" in *'| 84.0 MiB | 50 MiB | Other D | SIDE BY SIDE (theirs is a container) |') ;; *) fail "a number measured another way was won or lost: $(row 'Memory measured another way')" ;; esac
 case "$(row 'Window resting')" in *'| published by nobody | | NOT COMPARED |') ;; *) fail "a number nobody publishes was compared: $(row 'Window resting')" ;; esac
 
 # The same loss with nobody having written it down stops the release.
@@ -123,6 +126,9 @@ if BENCHMARK_TODAY=2027-02-07 run "$WORK/known.json" > "$WORK/out.txt"; then
     fail "numbers read 46 days ago passed the gate: $(cat "$WORK/out.txt")"
 fi
 grep -q 'were read 46 days ago' "$WORK/out.txt" || fail "the failure does not say how old the numbers are: $(cat "$WORK/out.txt")"
+if BENCHMARK_TODAY=2026-12-22 run "$WORK/known.json" > "$WORK/out.txt"; then
+    fail "numbers read on a day that has not come passed the gate: $(cat "$WORK/out.txt")"
+fi
 
 # The file shipped in the tree is one the comparison can read, every row
 # names where each number was read, and no number is there without a source.
@@ -134,7 +140,7 @@ known = {'download_linux_bytes', 'download_windows_bytes', 'download_with_engine
          'download_with_engine_windows_bytes', 'server_memory_mib', 'window_resting_percent'}
 assert len(d['rows']) >= 5, 'rows are missing'
 for row in d['rows']:
-    assert ('known_up_to' not in row) or row.get('known_loss'), f"{row['measure']}: a ceiling without a known loss"
+    assert ('known_up_to' in row) == ('known_loss' in row), f"{row['measure']}: a known loss and its ceiling go together"
     assert row['measure'] in known, f"{row['measure']} is not a measure the benchmark takes"
     assert row['title'] and row['unit'] and row['published'], row['measure']
     for c in row['published']:
