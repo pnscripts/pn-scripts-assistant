@@ -710,13 +710,7 @@ func (s *Server) state() map[string]any {
 		"percent":      percentOf(logText),
 		"apply_failed": failed,
 		"log":          logText,
-		"hardware": map[string]any{
-			"cores":     hw.CPUCores,
-			"ram_gb":    hw.RAMGB,
-			"gpu":       hw.GPUName,
-			"has_gpu":   hw.HasGPU,
-			"can_local": preflight.CanRunLocalModels(hw),
-		},
+		"hardware":     hardwareState(hw),
 		"recommended_model": map[string]any{
 			"model": model.Model,
 			"size":  model.SizeNote,
@@ -1693,4 +1687,18 @@ func (s *Server) paidBrain() bool {
 	cfg, err := config.LoadFrom(s.envPath)
 
 	return err == nil && cfg.HasPaidProvider()
+}
+
+// hardwareState is what the page is told about the computer. Memory the
+// system did not report is said as not known (ram_known), so the page says
+// that and not "0GB".
+func hardwareState(hw preflight.Hardware) map[string]any {
+	return map[string]any{
+		"cores":     hw.CPUCores,
+		"ram_gb":    hw.RAMGB,
+		"ram_known": !hw.RAMUnread,
+		"gpu":       hw.GPUName,
+		"has_gpu":   hw.HasGPU,
+		"can_local": preflight.CanRunLocalModels(hw),
+	}
 }

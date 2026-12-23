@@ -1,8 +1,8 @@
 package preflight
 
 import (
-	"os"
-	"os/exec"
+	"errors"
+	"fmt"
 	"runtime"
 	"strconv"
 	"strings"
@@ -21,56 +21,63 @@ type Hardware struct {
 	RAMGB    int
 	HasGPU   bool
 	GPUName  string
+
+	// RAMUnread says the system did not tell how much memory there is, and
+	// RAMGB is then 0 and means nothing. It is said, never guessed around:
+	// a computer is not called too small for a model on a number nobody read.
+	RAMUnread bool
 }
 
 func DetectHardware() Hardware {
 	hw := Hardware{CPUCores: runtime.NumCPU()}
-	hw.RAMGB = detectRAMGB()
+	if bytes, err := readMemory(); err == nil {
+		hw.RAMGB = wholeGB(bytes)
+	} else {
+		hw.RAMUnread = true
+	}
 	hw.HasGPU, hw.GPUName = detectGPU()
 
 	return hw
 }
 
-func detectRAMGB() int {
-	switch runtime.GOOS {
-	case "linux":
-		data, err := os.ReadFile("/proc/meminfo")
+// readMemory is how the memory is read; a test puts its own in its place.
+var readMemory = totalMemory
+
+// errNoMemoryReader is what a system the program cannot ask answers with.
+var errNoMemoryReader = errors.New("this system is not one the program can ask for its memory")
+
+// wholeGB counts memory in whole gigabytes, rounding down: what a computer
+// reports is a little under what it is sold as, and the classes are written
+// for the reported number (docs/decisions/0012-default-models-for-1.6.md).
+func wholeGB(bytes uint64) int {
+	return int(bytes >> 30)
+}
+
+// memoryInMeminfo is MemTotal of /proc/meminfo, in bytes.
+func memoryInMeminfo(text string) (uint64, error) {
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(line, "MemTotal:") {
+			continue
+		}
+
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			return 0, errors.New("MemTotal has no number")
+		}
+
+		kb, err := strconv.ParseUint(fields[1], 10, 64)
 		if err != nil {
-			return 0
+			return 0, fmt.Errorf("MemTotal: %w", err)
 		}
 
-		for _, line := range strings.Split(string(data), "\n") {
-			if !strings.HasPrefix(line, "MemTotal:") {
-				continue
-			}
-
-			fields := strings.Fields(line)
-			if len(fields) < 2 {
-				return 0
-			}
-
-			kb, err := strconv.Atoi(fields[1])
-			if err != nil {
-				return 0
-			}
-
-			return kb / 1024 / 1024
-		}
-	case "darwin":
-		out, err := exec.Command("sysctl", "-n", "hw.memsize").Output()
-		if err != nil {
-			return 0
+		if kb == 0 {
+			return 0, errors.New("MemTotal is 0")
 		}
 
-		bytes, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
-		if err != nil {
-			return 0
-		}
-
-		return int(bytes / 1024 / 1024 / 1024)
+		return kb * 1024, nil
 	}
 
-	return 0
+	return 0, errors.New("no MemTotal line")
 }
 
 // detectGPU looks for a discrete GPU with usable acceleration. Integrated
@@ -116,12 +123,27 @@ func RecommendModel(hw Hardware) ModelChoice {
 	// docs/decisions/0012-default-models-for-1.6.md.
 	d := modeldefaults.For(modeldefaults.ClassOf(hw.RAMGB, hw.HasGPU))
 
+	if hw.RAMUnread {
+		// Nothing is known, so nothing is guessed: the model every
+		// computer runs, and the reason said with it.
+		d = modeldefaults.For(modeldefaults.ClassOf(0, false))
+
+		return ModelChoice{Model: d.Chat, SizeNote: d.ChatSize, SpeedNote: UnreadMemoryNote}
+	}
+
 	return ModelChoice{Model: d.Chat, SizeNote: d.ChatSize, SpeedNote: d.Speed}
 }
+
+// UnreadMemoryNote is said with the model suggested when the memory of the
+// computer could not be read.
+const UnreadMemoryNote = "the smallest, suggested because this computer's memory could not be read; " +
+	"with 8 GB or more choose a larger one"
 
 // RecommendMemoryModel is the model setup downloads for memory and for
 // documents on this machine, and what it costs to download.
 func RecommendMemoryModel(hw Hardware) (model, size string) {
+	// With the memory unread RAMGB is 0, which is the smallest class here
+	// too: the model for memory every computer runs.
 	d := modeldefaults.For(modeldefaults.ClassOf(hw.RAMGB, hw.HasGPU))
 
 	return d.Embedder, d.EmbedderSize
@@ -131,7 +153,8 @@ func RecommendMemoryModel(hw Hardware) (model, size string) {
 // Below this, the honest advice is to use an API rather than to sell someone a
 // local setup that will disappoint them.
 func CanRunLocalModels(hw Hardware) bool {
-	return hw.RAMGB >= 6
+	// Memory nobody read is not little memory.
+	return hw.RAMUnread || hw.RAMGB >= 6
 }
 
 /*

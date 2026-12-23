@@ -453,9 +453,16 @@ against the code on 9 November 2026.
 
 ## Models and providers
 
-- **A local model needs Ollama.** Setup installs it on Linux; on Windows it is
-  installed from ollama.com first. On a machine without a graphics card the
+- **A local model needs Ollama.** Setup installs it, on Linux and on Windows
+  (the release pinned in the program, with no administrator; an Ollama you
+  already have is used instead). On a machine without a graphics card the
   first answer after a start can take minutes while the model loads.
+- **Setup chooses the model by the memory the system reports.** If that
+  cannot be read, setup says so, suggests the smallest model and leaves the
+  choice of a larger one to you. Until 2.0.2 the memory was never read on
+  Windows, so every Windows computer without a graphics card was offered the
+  smallest model; a model chosen then stays until you choose another under
+  Models.
 - **Setup installs Ollama 0.40.17, not the newest.** Like the voice, the
   listening parts, Godot and Node.js, it is one fixed release checked against
   its SHA-256, so a model published after it may need a newer Ollama. An

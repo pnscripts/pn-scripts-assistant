@@ -60,7 +60,7 @@ func reportMachine() {
 		gpu = "GPU: " + hw.GPUName
 	}
 
-	fmt.Printf("  %s%d cores  ·  %dGB RAM  ·  %s%s\n", dim, hw.CPUCores, hw.RAMGB, gpu, reset)
+	fmt.Printf("  %s%s%s\n", dim, machineLine(hw, gpu), reset)
 
 	choice := preflight.RecommendModel(hw)
 
@@ -248,4 +248,15 @@ func sayWhichBrain(find func() (paths.Root, error), lastKnown func() (string, bo
 	preflight.RememberWith(model)
 
 	return ""
+}
+
+// machineLine is the computer in one line. Memory the system did not report
+// is said so and never shown as 0.
+func machineLine(hw preflight.Hardware, gpu string) string {
+	memory := fmt.Sprintf("%dGB RAM", hw.RAMGB)
+	if hw.RAMUnread {
+		memory = "memory could not be read"
+	}
+
+	return fmt.Sprintf("%d cores  ·  %s  ·  %s", hw.CPUCores, memory, gpu)
 }

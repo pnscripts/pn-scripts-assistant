@@ -751,7 +751,8 @@ async function post(p, body){
 }
 
 function machineLine(h){
-  const bits = [h.cores + " cores", h.ram_gb + "GB RAM"];
+  // Memory the system did not report is said so, never shown as 0.
+  const bits = [h.cores + " cores", h.ram_known === false ? "memory could not be read" : h.ram_gb + "GB RAM"];
   bits.push(h.has_gpu ? "GPU: " + h.gpu : "no discrete GPU");
   return bits.join("  ·  ");
 }

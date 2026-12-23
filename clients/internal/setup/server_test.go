@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/preflight"
 	"strings"
 	"testing"
 	"time"
@@ -285,5 +286,33 @@ func TestAFolderThatCannotBeWrittenIsNotOffered(t *testing.T) {
 	// And the probe leaves nothing behind.
 	if _, err := os.Stat(usable); err == nil {
 		t.Error("checking a folder created it and left it there")
+	}
+}
+
+// Memory the system did not report is said so on the page, in the state it
+// is drawn from: on Windows until 2.0.2 the state said 0 GB and that the
+// computer could not run a local model.
+func TestMemoryThatWasNotReadIsSaidInTheState(t *testing.T) {
+	unread := hardwareState(preflight.Hardware{CPUCores: 8, RAMUnread: true})
+
+	if unread["ram_known"] != false {
+		t.Errorf("unread memory is reported as known: %v", unread)
+	}
+
+	if unread["can_local"] != true {
+		t.Errorf("a computer whose memory was not read is said to be too small for a local model: %v", unread)
+	}
+
+	read := hardwareState(preflight.Hardware{CPUCores: 8, RAMGB: 31})
+
+	if read["ram_known"] != true || read["ram_gb"] != 31 || read["can_local"] != true {
+		t.Errorf("31 GB read is reported as %v", read)
+	}
+
+	// The page says it in words, and never "0GB RAM".
+	for _, want := range []string{"h.ram_known === false", "memory could not be read"} {
+		if !strings.Contains(setupPage, want) {
+			t.Errorf("the page does not carry %q", want)
+		}
 	}
 }

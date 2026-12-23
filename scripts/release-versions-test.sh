@@ -85,4 +85,11 @@ if bash "$ROOT/scripts/check-versions.sh" "$version" "$work/stamped/SHA256SUMS" 
     fail "check-versions.sh passed when it found no program at all"
 fi
 
+# 3. The README states no version of its own: it said "Version 1.0" through
+#    2.0.1, because nothing changed it when VERSION changed. The version is
+#    in VERSION and the changelog.
+if grep -nE '^Version [0-9]' "$ROOT/README.md"; then
+    fail "README.md states a version in its text; it goes stale with the next release"
+fi
+
 printf '✓ every released program carries its version, and the check refuses one that does not\n'

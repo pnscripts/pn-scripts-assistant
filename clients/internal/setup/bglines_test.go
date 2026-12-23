@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"pn-scripts-assistant/internal/preflight"
 	"regexp"
 	"strings"
 	"testing"
@@ -38,6 +39,9 @@ func TestTheServersLinesAreSaidInBulgarian(t *testing.T) {
 		"nobody on the roster is working: every agent is suspended or retired",
 		`the lead developer seat names a job it does not know, "night-watch"`,
 		"give it a name, or leave Assistant",
+		"8 cores  ·  memory could not be read  ·  no discrete GPU",
+		"8 cores  ·  memory could not be read  ·  GPU: NVIDIA GeForce RTX 4070",
+		preflight.UnreadMemoryNote,
 		"that is a long name, keep it under 40 letters",
 		"I do not know that language",
 		"I could not read that.",
@@ -66,7 +70,7 @@ func TestTheServersLinesAreSaidInBulgarian(t *testing.T) {
 		}
 
 		// The seat's and the job's own names stay as they were written.
-		names := strings.NewReplacer("night-watch", "", "lead developer", "", "Ollama", "", "Assistant", "")
+		names := strings.NewReplacer("night-watch", "", "lead developer", "", "Ollama", "", "Assistant", "", "NVIDIA GeForce RTX", "")
 		if said == "" || latin.MatchString(names.Replace(said)) {
 			t.Errorf("%q is said as %q", *pair[0], said)
 		}
