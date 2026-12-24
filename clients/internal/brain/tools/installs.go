@@ -126,7 +126,11 @@ var (
 // that project's.
 func packageVerb(argv []string, own bool) (puts, takes bool) {
 	program, args := ProgramName(argv[0]), argv[1:]
-	own = own || inAnEnvironment.MatchString(argv[0])
+
+	// The environment's own by its place, or named with no folder in a line
+	// that has entered one; and not told to install somewhere else.
+	own = inAnEnvironment.MatchString(argv[0]) || (own && !strings.ContainsAny(argv[0], `/\`))
+	own = own && !installsElsewhere(args)
 
 	if pythonName.MatchString(program) {
 		module := moduleOf(args)
@@ -261,6 +265,21 @@ func packageVerb(argv []string, own bool) (puts, takes bool) {
 	return false, false
 }
 
+// installsElsewhere is whether pip is told to install outside the environment it
+// belongs to.
+func installsElsewhere(args []string) bool {
+	for _, a := range args {
+		name, _, _ := strings.Cut(a, "=")
+
+		switch name {
+		case "--user", "--break-system-packages", "--python", "--prefix", "--root", "--target", "-t":
+			return true
+		}
+	}
+
+	return false
+}
+
 /*
  * moduleOf is the module python is told to run and its words, or nil: -m in
  * any of its spellings (-m pip, -mpip, -Im pip), past the options before it.
@@ -300,42 +319,58 @@ func moduleOf(args []string) []string {
 	return nil
 }
 
-// onlySays is whether a command only says what it would do, or how it is
-// used.
+// helps are the programs known to print how they are used for --help and do
+// nothing else, wherever it stands.
+var helps = map[string]bool{"pip": true, "pipx": true, "apt": true, "apt-get": true, "aptitude": true, "dnf": true, "dnf5": true,
+	"yum": true, "zypper": true, "brew": true, "flatpak": true, "snap": true, "cargo": true, "gem": true, "conda": true,
+	"winget": true, "choco": true, "make": true, "gmake": true}
+
+/*
+ * onlySays is whether a command only says what it would do, or how it is
+ * used. In doubt it does not: such a word right after another flag may be
+ * that flag's value ("--log --help"), and a flag that takes a dry run back
+ * ("--no-simulate", "--simulate=false", "-o ...") leaves no exemption (review
+ * of 2.0.3, pass 2, Q3).
+ */
 func onlySays(program string, args []string) bool {
+	if !helps[program] {
+		return false
+	}
+
 	says := map[string]bool{"--help": true}
+
+	var dry []string
 
 	switch program {
 	case "pip":
-		says["--dry-run"], says["-h"] = true, true
+		dry = []string{"--dry-run"}
 	case "apt", "apt-get", "aptitude":
-		says["-h"] = true
-
-		for _, word := range []string{"-s", "--simulate", "--just-print", "--dry-run", "--no-act", "--recon"} {
-			says[word] = true
-		}
-
-		// A setting given after it may take it back.
-		for _, a := range args {
-			if strings.HasPrefix(a, "-o") || strings.HasPrefix(a, "-c") || strings.HasPrefix(a, "--option") || strings.HasPrefix(a, "--config") {
-				return false
-			}
-		}
+		dry = []string{"-s", "--simulate", "--just-print", "--dry-run", "--no-act", "--recon"}
 	case "make", "gmake":
-		for _, word := range []string{"-n", "--just-print", "--dry-run", "--recon"} {
-			says[word] = true
-		}
-	case "npm", "pnpm", "bun", "msiexec":
-		// "--help false" is no help at all to npm.
-		return false
+		dry = []string{"-n", "--just-print", "--dry-run", "--recon"}
+	}
+
+	for _, word := range dry {
+		says[word] = true
 	}
 
 	for _, a := range args {
 		if a == "--" {
+			break
+		}
+
+		if strings.HasPrefix(a, "-") && !says[a] && (strings.Contains(a, "=") || strings.HasPrefix(a, "--no-") ||
+			strings.HasPrefix(a, "-o") || strings.HasPrefix(a, "-c") || strings.HasPrefix(a, "--option") || strings.HasPrefix(a, "--config")) {
+			return false
+		}
+	}
+
+	for i, a := range args {
+		if a == "--" {
 			return false
 		}
 
-		if says[a] {
+		if says[a] && (i == 0 || !strings.HasPrefix(args[i-1], "-")) {
 			return true
 		}
 	}

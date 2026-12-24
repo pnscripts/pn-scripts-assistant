@@ -40,3 +40,43 @@ func TestCallsAreReadForWhatTheyDoOutward(t *testing.T) {
 		}
 	}
 }
+
+/*
+ * A rule about committing or pushing holds however the command is written
+ * (review of 2.0.3, pass 2): "A=1 git push" was read by its first word, so a
+ * person's "never push" and an office's approval did not reach it.
+ */
+func TestAPushIsAPushHoweverItIsWritten(t *testing.T) {
+	has := func(argv []string, want string) bool {
+		raw, _ := json.Marshal(commandArgs{Argv: argv})
+
+		for _, a := range ActionsOf(RunCommand{}, raw) {
+			if a == want {
+				return true
+			}
+		}
+
+		return false
+	}
+
+	for _, argv := range [][]string{
+		{"git", "push"}, {"bash", "-c", "A=1 git push"}, {"bash", "-c", `GIT_SSH_COMMAND="ssh -i k" git push`}, {"env", "A=1", "git", "push"},
+		{"timeout", "60", "git", "push"}, {"bash", "-c", "if true; then git push; fi"}, {"git.exe", "push"}, {"sudo", "git", "push"},
+		{"sudo", "-u", "you", "git", "push"}, {"su", "-c", "git push"}, {"bash", "-c", "A=1 git commit -m x"}, {"cmd", "/c", "call git push"}, {"find", ".", "-exec", "git", "push", ";"},
+		{"bash", "-c", `c="git push"; $c`},
+	} {
+		if !has(argv, rules.Commit) {
+			t.Errorf("%q is not seen as a commit or a push", argv)
+		}
+	}
+
+	for _, argv := range [][]string{{"git", "status"}, {"bash", "-c", "A=1 git log"}, {"echo", "git", "push"}, {"bash", "-c", "A='git push' ls"}} {
+		if has(argv, rules.Commit) {
+			t.Errorf("%q is taken for a commit or a push", argv)
+		}
+	}
+
+	if !has([]string{"bash", "-c", "A=1 rm x"}, rules.Delete) {
+		t.Error("a deletion with a setting in front is not seen as one")
+	}
+}

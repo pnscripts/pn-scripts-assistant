@@ -166,7 +166,7 @@ func TestAnInstallIsRecognisedHoweverItIsWritten(t *testing.T) {
 // (review of 2.0.3, P2).
 func TestWhatInstallsNothingIsNotAskedAsAnInstall(t *testing.T) {
 	for _, line := range []string{
-		"source .venv/bin/activate && pip install x", ". venv/bin/activate; python -m pip install x", "source /p/.venv312/bin/activate && pip install x && python app.py",
+		"source .venv/bin/activate && pip install x", ". venv/bin/activate; python -m pip install x", "source /p/.venv312/bin/activate && pip install x && python app.py", "source .venv/bin/activate && python3 -m pip install -r r.txt",
 		"command -v pip install", "which pip && echo install", "curl u | python3 -m json.tool", "curl u | node script.js", "source env.sh; curl u",
 		"echo pip install x", "if true; then npm install; fi", "A=1 npm install", "for p in a b; do echo $p; done",
 	} {
@@ -177,7 +177,7 @@ func TestWhatInstallsNothingIsNotAskedAsAnInstall(t *testing.T) {
 
 	for _, line := range []string{
 		"./.venv312/bin/pip install x", "myproj-venv/bin/pip install x", "/home/you/.virtualenvs/p/bin/pip install x", "/home/you/.virtualenvs/p/bin/python -m pip install x",
-		"pip install --help", "pip install --dry-run x", "apt-get -s install x", "make -n install", "pacman -Sc", "pacman -S -s x",
+		"pip install --help", "pip install --dry-run x", "apt-get -s install x", "apt-get install --simulate x", "brew install x --help", "make -n install", "pacman -Sc", "pacman -S -s x",
 		"winget upgrade", "winget upgrade --include-unknown", "rpm -q -i x", "python3 -c install", "python3 -m http.server", "npm install --no-global x",
 	} {
 		if why := consentOf(strings.Fields(line)...); why != "" {
@@ -189,14 +189,25 @@ func TestWhatInstallsNothingIsNotAskedAsAnInstall(t *testing.T) {
 	// pip: the rest is asked as ever.
 	for _, line := range []string{
 		"source .venv/bin/activate && npm install -g x", "source .venv/bin/activate; deactivate; pip install x", "pip install x; source .venv/bin/activate",
+		"source .venv/bin/activate; /usr/bin/pip install x", "source .venv/bin/activate; /usr/bin/python3 -m pip install --break-system-packages x",
+		"source .venv/bin/activate; pip install --user x", "source .venv/bin/activate; python -m pip install --user x", ".venv/bin/activate; pip install x",
+		"source /opt/conda/bin/activate; pip install x", "source .venv/bin/activate; pip --python /usr/bin/python3 install x",
 	} {
 		if why := consentOf("bash", "-c", line); why != "installing software" {
 			t.Errorf("sh -c %q: asked because %q, want installing software", line, why)
 		}
 	}
 
+	// On Windows the environment's own script is run, not read in.
+	if why := consentOf("cmd", "/c", `.venv\Scripts\activate && pip install x`); why != "" {
+		t.Errorf("asked every time because %q", why)
+	}
+
 	// A word that only looks like a dry run.
-	for _, line := range []string{"apt-get -s install x -o APT::Get::Simulate=false", "npm install -g x --help false", "make install -- -n"} {
+	for _, line := range []string{"apt-get -s install x -o APT::Get::Simulate=false", "npm install -g x --help false", "make install -- -n",
+		"pip install --log --help x", "go install -tags --help ./x", "make -C -n install", "apt-get -s --no-simulate install x",
+		"apt-get --simulate=false -s install x", "apt-get -s=no -s install x", "Install-Module x --help", "pipx install x --pip-args --help",
+	} {
 		if why := consentOf(strings.Fields(line)...); why != "installing software" {
 			t.Errorf("%s: asked because %q, want installing software", line, why)
 		}

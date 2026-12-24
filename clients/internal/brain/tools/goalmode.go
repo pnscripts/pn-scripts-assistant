@@ -123,13 +123,27 @@ func commandAsks(a commandArgs, text bool, inside func(string) bool) string {
 	 * argument that happens to sit inside the goal's folder. What only
 	 * stands in front of a command (env, "A=1") is read past the same way.
 	 */
-	if commands, hidden, ok := commandsIn(a.Argv, text); ok {
+	program, args := "", []string(nil)
+	if len(a.Argv) > 0 {
+		program, args = ProgramName(a.Argv[0]), a.Argv[1:]
+	}
+
+	// How Windows starts something is asked before what it starts, as in
+	// destructive: "Start-Process x -Verb RunAs" is the administrator's.
+	why := windowsDestructive(program, args)
+
+	if commands, hidden, ok := commandsIn(a.Argv, text); ok && why == "" {
 		if hidden {
 			return AskSystemWide
 		}
 
+		dir := a.Dir
+		if program == "env" {
+			dir = envFolder(args, dir)
+		}
+
 		for _, command := range commands {
-			if why := commandAsks(commandArgs{Argv: command, Dir: a.Dir}, text || readsALine(a.Argv), inside); why != "" {
+			if why := commandAsks(commandArgs{Argv: command, Dir: dir}, text || readsALine(a.Argv), inside); why != "" {
 				return why
 			}
 		}
@@ -137,7 +151,10 @@ func commandAsks(a commandArgs, text bool, inside func(string) bool) string {
 		return ""
 	}
 
-	why := Destructive(a.Argv)
+	if why == "" {
+		why = Destructive(a.Argv)
+	}
+
 	if why == "" {
 		return ""
 	}
@@ -192,6 +209,37 @@ func commandAsks(a commandArgs, text bool, inside func(string) bool) string {
 	}
 
 	return ""
+}
+
+// envFolder is the folder env starts its command in (-C, --chdir), or dir. One
+// the shell fills in is none: a deletion there is asked about.
+func envFolder(args []string, dir string) string {
+	for i, a := range args {
+		to, given := strings.CutPrefix(a, "--chdir=")
+
+		if (a == "-C" || a == "--chdir") && i+1 < len(args) {
+			to, given = args[i+1], true
+		}
+
+		switch {
+		case !given && strings.HasPrefix(a, "-"), !given && strings.Contains(a, "="):
+			continue
+		case !given:
+			if i > 0 && (args[i-1] == "-u" || args[i-1] == "--unset") {
+				continue
+			}
+
+			return dir
+		case strings.ContainsAny(to, "$~%"):
+			return ""
+		case filepath.IsAbs(to):
+			return filepath.Clean(to)
+		}
+
+		return filepath.Join(dir, to)
+	}
+
+	return dir
 }
 
 // looksLikePath leaves out git words and the like ("reset", "HEAD").

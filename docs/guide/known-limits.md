@@ -557,7 +557,12 @@ against the code on 9 November 2026.
   its own; and what a project installs into its own folder (`npm install`, a
   virtual environment). A command is recognised by how it is written, so one
   hidden in a script or put together while it runs is not. The same goes for
-  recognising a command that deletes.
+  recognising a command that deletes. After `source .venv/bin/activate` in a
+  line, the `pip` of that line is taken for the project's own, also where
+  entering the environment failed or stood in brackets.
+- **In a goal a deletion is judged by the paths it names**, counted from the
+  goal's folder. After a `cd` to another folder in the same line
+  (`cd /other && rm -rf x`) it is not asked about.
 - **Private is about your words, not about every connection (from 1.6.0 the
   default for a new install).** In `private` no hosted model is asked, no
   coding agent that sends what it reads to its own service (Claude Code,

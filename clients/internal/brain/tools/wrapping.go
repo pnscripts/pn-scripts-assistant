@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -48,6 +47,10 @@ func commandsIn(argv []string, text bool) (commands [][]string, hidden bool, ok 
 	}
 
 	if line, ok := lineOf(named); ok {
+		if text {
+			line = lineToTheEnd(named, line)
+		}
+
 		commands, hidden, _ := Inline([]string{"sh", "-c", line})
 
 		return commands, hidden, true
@@ -58,6 +61,18 @@ func commandsIn(argv []string, text bool) (commands [][]string, hidden bool, ok 
 	}
 
 	return nil, false, false
+}
+
+// lineToTheEnd is a wrapper's line with every word after its first: the
+// quotes that held them together are gone.
+func lineToTheEnd(argv []string, line string) string {
+	for i, word := range argv[1:] {
+		if word == line {
+			return strings.Join(argv[i+1:], " ")
+		}
+	}
+
+	return line
 }
 
 // lineJoined is a shell's words with everything after its -c as one line.
@@ -91,13 +106,18 @@ func pastShellWords(argv []string, keepEval bool) (rest []string, stripped bool)
 		word := argv[0]
 
 		// "@" before a command in a batch line only keeps it quiet.
-		if quiet := strings.TrimLeft(word, "@"); quiet != word && quiet != "" {
-			argv, stripped = append([]string{quiet}, argv[1:]...), true
+		if quiet := strings.TrimLeft(word, "@"); quiet != word {
+			argv, stripped = argv[1:], true
+			if quiet != "" {
+				argv = append([]string{quiet}, argv...)
+			}
 
 			continue
 		}
 
-		if setsAVariable.MatchString(word) {
+		// One that opens a quote is not the whole of its value: the line was
+		// read once more with that value as one word (readBothWays).
+		if setsAVariable.MatchString(word) && !strings.Contains(word, `="`) && !strings.Contains(word, `='`) {
 			argv, stripped = argv[1:], true
 
 			continue
@@ -224,24 +244,65 @@ func fetchedIntoAShell(commands [][]string) bool {
 var fetches = map[string]bool{"curl": true, "wget": true, "iwr": true, "irm": true, "invoke-webrequest": true, "invoke-restmethod": true}
 
 // entersAnEnvironment is a line's "source .venv/bin/activate", after which
-// its pip and python are the project's own.
+// the pip and python it names without a folder are the project's own. On
+// Windows the environment's script is run by its name.
 func entersAnEnvironment(argv []string) bool {
 	if len(argv) == 0 {
 		return false
 	}
 
 	place := argv[0]
+	read := false
 
 	if program := ProgramName(argv[0]); program == "source" || program == "." {
 		if len(argv) < 2 {
 			return false
 		}
 
-		place = argv[1]
+		place, read = argv[1], true
 	}
 
-	place = strings.ReplaceAll(strings.ToLower(place), `\`, "/")
-	folder := filepath.Base(filepath.Dir(place))
+	where := inAnEnvironment.FindStringSubmatch(place)
+	if where == nil || !strings.HasPrefix(ProgramName(place), "activate") {
+		return false
+	}
 
-	return strings.HasPrefix(filepath.Base(place), "activate") && (folder == "bin" || folder == "scripts")
+	return read || strings.EqualFold(where[len(where)-1], "scripts")
+}
+
+/*
+ * eachCommand says every command a command line comes down to, past whatever
+ * stands in front of it: also past the administrator and find -exec, which
+ * are said themselves as well.
+ */
+func eachCommand(argv []string, text bool, depth int, say func([]string)) {
+	if len(argv) == 0 || depth > 12 {
+		return
+	}
+
+	if commands, _, ok := commandsIn(argv, text); ok {
+		text = text || readsALine(argv)
+
+		for _, command := range commands {
+			eachCommand(command, text, depth+1, say)
+		}
+
+		return
+	}
+
+	say(argv)
+
+	named := append([]string{ProgramName(argv[0])}, argv[1:]...)
+
+	switch named[0] {
+	case "find", "sudo", "doas", "pkexec", "su", "runuser":
+		if line, ok := lineOf(named); ok {
+			eachCommand([]string{"sh", "-c", line}, text, depth+1, say)
+		} else if inside, was := insideOf(named); was {
+			eachCommand(inside, text, depth+1, say)
+		}
+	case "run0":
+		eachCommand(pastOptions(named[1:], "uDg", "--user", "--group", "--chdir", "--unit", "--property", "--description", "--slice",
+			"--nice", "--setenv", "--background"), text, depth+1, say)
+	}
 }

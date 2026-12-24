@@ -33,7 +33,10 @@ it is done, and npm tools start on Windows from where Node puts them.
 - **A command that deletes is recognised with something in front of it too**:
   a setting (`A=1 rm -rf y`), a word of the shell (`then rm`, `eval rm`) or a
   program that runs another (`env -u A rm`, `flock`, `find -exec`). In a goal
-  such a deletion outside the goal's folder is asked about, like any other.
+  such a deletion is asked about when a path it names, or the folder `env -C`
+  starts it in, is outside the goal's folder.
+- **Your rule about committing and pushing holds however it is written**:
+  `A=1 git push`, `timeout 60 git push` and `sudo git push` are pushes too.
 - **Memory that cannot be read is said, not shown as 0 GB.** Settings and
   Models no longer call every model too large for such a computer, and
   recommend the small one setup suggests.

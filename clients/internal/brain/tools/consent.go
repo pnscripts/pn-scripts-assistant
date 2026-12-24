@@ -242,17 +242,35 @@ func ProgramName(path string) string {
  * dropped rather than parsed: the question is only which programs appear.
  */
 func Inline(argv []string) (commands [][]string, hidden bool, ok bool) {
+	script, hidden, ok := scriptOf(argv)
+	if hidden || !ok {
+		return nil, hidden, ok
+	}
+
+	return readBothWays(script), false, true
+}
+
+// scriptOf is the program a shell was handed as a string, as it was handed.
+func scriptOf(argv []string) (script string, hidden bool, ok bool) {
 	if len(argv) < 2 {
-		return nil, false, false
+		return "", false, false
 	}
 
 	program := ProgramName(argv[0])
 	args := argv[1:]
 
-	var script string
+	// busybox is a shell only when its shell is named: "busybox find -exec"
+	// holds a "c" too.
+	if program == "busybox" {
+		if !shellNames[ProgramName(args[0])] {
+			return "", false, false
+		}
+
+		program = "sh"
+	}
 
 	switch program {
-	case "sh", "bash", "dash", "zsh", "fish", "ksh", "ash", "busybox":
+	case "sh", "bash", "dash", "zsh", "fish", "ksh", "ash":
 		for i, a := range args {
 			if strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a[1:], 'c') && i+1 < len(args) {
 				script = args[i+1]
@@ -276,13 +294,13 @@ func Inline(argv []string) (commands [][]string, hidden bool, ok bool) {
 
 			switch {
 			case l == "-e" || l == "-ec" || strings.HasPrefix(l, "-enc"):
-				return nil, true, true
+				return "", true, true
 			case l == "-c" || strings.HasPrefix(l, "-com"):
 				script = strings.Join(args[i+1:], " ")
 				ok = true
 			case l == "-f" || strings.HasPrefix(l, "-fi"):
 				// A script file: run like any program, judged like one.
-				return nil, false, false
+				return "", false, false
 			case strings.HasPrefix(l, "-"):
 				// -NoProfile, -ExecutionPolicy Bypass and the like.
 				if l == "-executionpolicy" || l == "-ep" || l == "-windowstyle" || l == "-w" ||
@@ -301,15 +319,15 @@ func Inline(argv []string) (commands [][]string, hidden bool, ok bool) {
 		}
 	}
 
-	if !ok {
-		return nil, false, false
-	}
+	return script, false, ok
+}
 
-	// The quoted value of a setting is one word, spaces and all.
-	script = quotedSetting.ReplaceAllString(script, "${1}${2}=x")
-
+// splitCommands is a line as the commands in it, quotes dropped.
+func splitCommands(script string) [][]string {
 	split := strings.NewReplacer(";", "\n", "&", "\n", "|", "\n", "$(", "\n", "`", "\n",
 		"(", "\n", ")", "\n", "{", "\n", "}", "\n", "\r", "\n")
+
+	var commands [][]string
 
 	for _, line := range strings.Split(split.Replace(script), "\n") {
 		var words []string
@@ -325,17 +343,74 @@ func Inline(argv []string) (commands [][]string, hidden bool, ok bool) {
 		}
 	}
 
-	return commands, false, true
+	return commands
 }
 
 // quotedSetting is A="b c" in front of a command, with nothing in the value
 // that runs by itself ($( and back quotes).
-var quotedSetting = regexp.MustCompile("(^|[\\s;&|({])([A-Za-z_][A-Za-z0-9_]*)=(?:\"[^\"$`]*\"|'[^']*')")
+var quotedSetting = regexp.MustCompile("(^|[\\s;&|({])([A-Za-z_][A-Za-z0-9_]*)=(?:\"((?:[^\"$`]|\\$[^(\"`])*)\"|'([^']*)')")
+
+/*
+ * readBothWays is the commands of a line that may have quoted settings in
+ * it. The line is read with each such value as one word (A="b c" rm y is rm),
+ * and as it stands, because a value may hold commands that are run later and
+ * the quotes may not be what they look like (review of 2.0.3, pass 2, Q2). A
+ * value the line then runs ($cmd, eval "$cmd", sh -c "$cmd") is read as a
+ * line of its own.
+ */
+func readBothWays(script string) [][]string {
+	settings := quotedSetting.FindAllStringSubmatch(script, -1)
+	if len(settings) == 0 {
+		return splitCommands(script)
+	}
+
+	commands := splitCommands(quotedSetting.ReplaceAllString(script, "${1}${2}=x"))
+	seen := map[string]bool{}
+
+	for _, c := range commands {
+		seen[strings.Join(c, "\x00")] = true
+	}
+
+	// again adds what another reading of the line found and none before it.
+	// Each reading begins outside any project's environment (installs).
+	again := func(found [][]string) {
+		apart := false
+
+		for _, c := range found {
+			key := strings.Join(c, "\x00")
+			if seen[key] {
+				continue
+			}
+
+			if !apart {
+				commands, apart = append(commands, []string{"deactivate"}), true
+			}
+
+			seen[key] = true
+			commands = append(commands, c)
+		}
+	}
+
+	again(splitCommands(script))
+
+	for _, m := range settings {
+		if !strings.Contains(script, "$"+m[2]) && !strings.Contains(script, "${"+m[2]) {
+			continue
+		}
+
+		runs := regexp.MustCompile(`(?:^|[;&|(){\n]|\b(?:then|do|else|exec|time)\s|\b(?:eval|sh|bash|dash|zsh|ksh|ash|fish)\s[^;|&\n]*?)\s*["']?\$\{?` + m[2] + `\b`)
+		if runs.MatchString(script) {
+			again(splitCommands(m[3] + m[4]))
+		}
+	}
+
+	return commands
+}
 
 // readsALine is whether what a command runs came out of a line of text, its
 // quotes dropped.
 func readsALine(argv []string) bool {
-	if _, _, ok := Inline(argv); ok {
+	if _, _, ok := scriptOf(argv); ok {
 		return true
 	}
 

@@ -2,7 +2,6 @@ package tools
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"strings"
 	"unicode"
 
@@ -103,32 +102,23 @@ func commandActions(raw json.RawMessage) []string {
 
 	_ = json.Unmarshal(raw, &a)
 
-	commands := [][]string{a.Argv}
-	if inner, _, ok := Inline(a.Argv); ok {
-		commands = inner
-	}
-
 	found := map[string]bool{}
 
-	for _, argv := range commands {
-		if len(argv) == 0 {
-			continue
+	eachCommand(a.Argv, false, 0, func(argv []string) {
+		if ProgramName(argv[0]) != "git" {
+			return
 		}
 
-		program := strings.ToLower(filepath.Base(argv[0]))
-
-		if program == "git" && len(argv) > 1 {
-			for _, word := range argv[1:] {
-				switch word {
-				case "commit", "push", "merge", "rebase", "cherry-pick", "tag":
-					found[rules.Commit] = true
-				}
+		for _, word := range argv[1:] {
+			switch word {
+			case "commit", "push", "merge", "rebase", "cherry-pick", "tag":
+				found[rules.Commit] = true
 			}
 		}
+	})
 
-		if Destructive(argv) != "" {
-			found[rules.Delete] = true
-		}
+	if Destructive(a.Argv) != "" {
+		found[rules.Delete] = true
 	}
 
 	var out []string

@@ -161,15 +161,78 @@ func TestAGoalAsksAboutAWrappedDeletionOutsideItsFolder(t *testing.T) {
 	for _, argv := range [][]string{
 		{"env", "-u", "A", "rm", "-rf", "/other/x"}, {"bash", "-c", "A=1 rm -rf /other/x"}, {"flock", "l", "-c", "rm -rf /other/x"},
 		{"bash", "-c", "if true; then rm -rf ~/x; fi"},
+		{"env", "busybox", "find", "/other", "-exec", "shred", "{}", ";"}, {"busybox", "find", "/other", "-exec", "rm", "{}", ";"},
+		{"busybox", "sh", "-c", "rm -rf /other/x"}, {"env", "-C", "/other", "rm", "-rf", "x"}, {"env", "-u", "A", "--chdir=/other", "rm", "-rf", "x"},
+		{"env", "-C", "..", "rm", "x"}, {"env", "-C", "$D", "rm", "x"}, {"bash", "-c", "flock l -c 'rm -rf /other/x'"}, {"bash", "-c", "script -c 'rm -rf /other/x'"},
 	} {
 		if asks(argv...) != AskDeleting {
 			t.Errorf("%q: %q", argv, asks(argv...))
 		}
 	}
 
-	for _, argv := range [][]string{{"env", "-u", "A", "rm", "-rf", "build"}, {"bash", "-c", "A=1 rm -rf build"}, {"flock", "l", "-c", "rm -rf build"}} {
+	for _, argv := range [][]string{{"env", "-u", "A", "rm", "-rf", "build"}, {"bash", "-c", "A=1 rm -rf build"}, {"flock", "l", "-c", "rm -rf build"},
+		{"env", "-C", "build", "rm", "-rf", "x"}, {"env", "-u", "A", "tar", "-C", "/other", "x"}} {
 		if why := asks(argv...); why != "" {
 			t.Errorf("%q is asked about: %q", argv, why)
+		}
+	}
+}
+
+/*
+ * Starting something as the administrator is a change to the whole system in
+ * goal mode, however it is written (review of 2.0.3, pass 2, Q1: read past
+ * "Start-Process", the "-Verb RunAs" behind it was lost).
+ */
+func TestAGoalAsksAboutAnAdministratorStartOnWindows(t *testing.T) {
+	for _, argv := range [][]string{
+		{"powershell", "-Command", "Start-Process cmd -Verb RunAs"}, {"powershell", "-Command", "Start-Process -FilePath powershell -Verb RunAs"},
+		{"cmd", "/c", `powershell -Command "Start-Process cmd -Verb RunAs"`}, {"powershell", "start -FilePath x -Verb RunAs"},
+		{"powershell", "-Command", "if ($x) { Start-Process x -Verb RunAs }"}, {"Start-Process", "x", "-Verb", "RunAs"},
+		{"env", "A=1", "powershell", "-Command", "saps x -Verb RunAs"}, {"cmd", "/c", "taskkill /im x"}, {"cmd", "/c", "start /b taskkill /im x"},
+	} {
+		raw, _ := json.Marshal(commandArgs{Argv: argv, Dir: "/goal"})
+
+		if why := GoalModeAsks(RunCommand{}, raw, func(string) bool { return true }); why != AskSystemWide {
+			t.Errorf("%q: goal mode asks because %q, want %q", argv, why, AskSystemWide)
+		}
+	}
+}
+
+/*
+ * A command put into a setting and run from it is still that command (review
+ * of 2.0.3, pass 2, Q2): the line is read with the quoted value as one word
+ * and without.
+ */
+func TestADeletionKeptInASettingIsKnown(t *testing.T) {
+	inside := func(p string) bool { return p == "/goal" || strings.HasPrefix(p, "/goal/") }
+
+	for _, line := range []string{
+		`cmd='cd /x && rm -rf /x/y'; eval "$cmd"`, `CMD="cd /x; rm -rf /x/y"; bash -c "$CMD"`, `echo " A='"; rm -rf /x/y; echo "'"`,
+		`cmd='rm -rf /x/y'; eval "$cmd"`, `cmd="rm -rf /x/y"; $cmd`, `cmd='rm -rf /x/y'; if true; then ${cmd}; fi`, `cmd='rm -rf /x/y'; sh -c "$cmd"`,
+		`A="b c" rm -rf /x/y`,
+	} {
+		argv := []string{"bash", "-c", line}
+		raw, _ := json.Marshal(commandArgs{Argv: argv, Dir: "/goal"})
+
+		if Destructive(argv) == "" {
+			t.Errorf("%s: not asked about", line)
+		}
+
+		if GoalModeAsks(RunCommand{}, raw, inside) != AskDeleting {
+			t.Errorf("%s: not asked about in goal mode", line)
+		}
+	}
+
+	for _, line := range []string{`cmd='cd b && pip install x'; eval "$cmd"`, `cmd="pip install x"; $cmd`, `A="b c" pip install x; source .venv/bin/activate`} {
+		if why := Installs([]string{"bash", "-c", line}); why == "" {
+			t.Errorf("%s: not asked about as an install", line)
+		}
+	}
+
+	// A text that is only said deletes nothing.
+	for _, line := range []string{`A='rm -rf y' ls`, `MSG="please rm it"; echo "$MSG"`, `git commit -m "rm old files"`} {
+		if why := Destructive([]string{"bash", "-c", line}); why != "" {
+			t.Errorf("%s: asked about because %q", line, why)
 		}
 	}
 }
