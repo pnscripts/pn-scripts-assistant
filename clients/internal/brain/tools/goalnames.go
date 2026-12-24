@@ -126,9 +126,15 @@ func pathsWhole(line, dir string, posix bool, inside func(string) bool) string {
 
 		if direct && before.from >= done && (before.from == 0 || beginsAWord(line[before.from-1])) &&
 			inTheGoal(line[before.to:this.from], dir, inside) && endsWithoutUp(line[this.to:]) {
-			// Without its quotes: behind A= they say that a value goes on
-			// (pastShellWords).
-			take(before.from, this.to, line[before.to:this.from])
+			from, to := before.to, this.from
+
+			// Behind A= an open quote says that the value goes on
+			// (pastShellWords), and here it does not.
+			if before.from > 0 && line[before.from-1] == '=' {
+				from, to = before.from, this.to
+			}
+
+			take(from, to, line[before.to:this.from])
 		}
 	}
 
