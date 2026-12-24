@@ -1,0 +1,564 @@
+package tools
+
+import (
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"pn-scripts-assistant/internal/account"
+)
+
+/*
+ * Where a line deletes, in goal mode.
+ *
+ * The agreement says a deletion outside the goal's folder is asked about. So
+ * a deletion is judged by its paths, from the folder the line is in at that
+ * moment (cd), and one whose paths cannot be read from the line is asked
+ * about: worked out by another command, filled in by the shell, or handed in
+ * from a pipe that does not begin in the goal's folder.
+ */
+
+// lineGiven is the line a command hands to a shell, as it was handed.
+func lineGiven(argv []string) (line string, kind byte, ok bool) {
+	if len(argv) == 0 {
+		return "", 0, false
+	}
+
+	program := ProgramName(argv[0])
+
+	if line, hidden, ok := scriptOf(argv); ok && !hidden {
+		switch program {
+		case "cmd":
+			return line, batchLine, true
+		case "powershell", "pwsh":
+			return line, pwshLine, true
+		}
+
+		return line, posixLine, true
+	}
+
+	line, ok = lineOf(append([]string{program}, argv[1:]...))
+
+	return line, posixLine, ok
+}
+
+// place is the folder a line is in: dir, "" when it cannot be read.
+type place struct {
+	dir, before string
+	pushed      []string
+}
+
+// mostValues is how many values of one setting are followed, longestValue how
+// long one may be.
+const mostValues, longestValue = 16, 4096
+
+// mostDeep is how many commands may stand in each other. Nobody writes a line
+// like that; what it does cannot be told, so it is asked about.
+const mostDeep = 50
+
+// lineAsks is why goal mode asks about a line of a shell that starts in dir.
+func lineAsks(line string, kind byte, dir string, depth int, inside func(string) bool) string {
+	if depth > mostDeep {
+		return AskDeleting
+	}
+
+	var (
+		commands = lineWords(line, kind)
+		at       = place{dir: dir}
+		outer    []place
+		values   = map[string][]string{}
+		cases    = 0
+	)
+
+	for i, c := range commands {
+		switch {
+		case c.bracket == '(':
+			outer = append(outer, at)
+
+			continue
+		case c.bracket == ')':
+			// "clean)" of a case closes none.
+			if cases == 0 && len(outer) > 0 {
+				at, outer = outer[len(outer)-1], outer[:len(outer)-1]
+			}
+
+			continue
+		}
+
+		for _, inner := range c.inner {
+			if why := lineAsks(inner, kind, at.dir, depth+1, inside); why != "" {
+				return why
+			}
+		}
+
+		readings, readable := withValues(c.words, values)
+		if !readable {
+			return AskDeleting
+		}
+
+		from := at
+
+		for n, argv := range readings {
+			setValues(argv, values)
+
+			command, _ := pastShellWords(argv, true)
+			if len(command) == 0 {
+				continue
+			}
+
+			switch program := ProgramName(command[0]); {
+			case program == "case":
+				cases++
+			case program == "esac":
+				cases = max(0, cases-1)
+			case program == "eval":
+				if why := lineAsks(strings.Join(command[1:], " "), kind, at.dir, depth+1, inside); why != "" {
+					return why
+				}
+
+				continue
+			case shellNames[program]:
+				for _, doc := range c.docs {
+					if why := lineAsks(doc, posixLine, at.dir, depth+1, inside); why != "" {
+						return why
+					}
+				}
+			case goesElsewhere[program]:
+				// Of several values the one that leads out counts.
+				if to := from.after(program, command[1:], kind); n == 0 || inside == nil || !inside(to.dir) {
+					at = to
+				}
+
+				continue
+			}
+
+			// Named in full, it is the same from every folder.
+			where := at.dir
+			if namedInFull(pastWrappers(command), inside) {
+				where = dir
+			}
+
+			if why := commandAsks(commandArgs{Argv: withoutBranches(argv), Dir: where}, false, depth+1, inside); why != "" {
+				return why
+			}
+
+			if takesItsPathsFromAPipe(command, c, kind) && Destructive(command) != "" && !fedFromInside(commands, i, at.dir, inside) {
+				return AskDeleting
+			}
+		}
+	}
+
+	return ""
+}
+
+// namedInFull is whether a command deletes only what it names with its whole
+// path in the goal's folder.
+func namedInFull(argv []string, inside func(string) bool) bool {
+	if len(argv) == 0 || !slices.Contains([]string{"rm", "unlink", "shred"}, ProgramName(argv[0])) {
+		return false
+	}
+
+	named := false
+
+	for _, arg := range argv[1:] {
+		if strings.HasPrefix(arg, "-") {
+			continue
+		}
+
+		if named = filepath.IsAbs(arg) && inside != nil && insideTheGoal(arg, "", true, inside); !named {
+			return false
+		}
+	}
+
+	return named
+}
+
+// withoutBranches is a git command that works on commits and branches with
+// the ones another command works out taken as names: "git push --force origin
+// $(git branch --show-current)" deletes no file anywhere.
+func withoutBranches(argv []string) []string {
+	at := slices.IndexFunc(argv, func(word string) bool { return ProgramName(word) == "git" })
+	if at < 0 || at+2 >= len(argv) || Destructive(argv[:at]) != "" {
+		return argv
+	}
+
+	switch argv[at+1] {
+	case "reset", "branch", "push":
+	default:
+		return argv
+	}
+
+	out := slices.Clone(argv)
+
+	for i := at + 2; i < len(out); i++ {
+		if out[i] == workedOut {
+			out[i] = "HEAD"
+		}
+	}
+
+	return out
+}
+
+/*
+ * withValues is a command's words as the shell would run them: braces spelled
+ * out, and the settings the line itself has made filled in, once for each
+ * value they were given. readable is false for a command that is itself a
+ * setting with more values than are followed.
+ */
+func withValues(words []string, values map[string][]string) (readings [][]string, readable bool) {
+	var names []string
+
+	for _, word := range words {
+		for rest := word; ; {
+			start := strings.IndexAny(rest, setting+settingQuoted)
+			if start < 0 {
+				break
+			}
+
+			end := start + strings.Index(rest[start:], setEnd)
+			if name := rest[start+1 : end]; len(values[name]) > 0 && len(names) < 4 && !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+
+			rest = rest[end+1:]
+		}
+	}
+
+	filled := [][]string{words}
+
+	for _, name := range names {
+		if len(values[name]) > mostValues || len(filled)*len(values[name]) > 4*mostValues {
+			if strings.HasPrefix(words[0], setting+name) || strings.HasPrefix(words[0], settingQuoted+name) {
+				return nil, false
+			}
+
+			continue
+		}
+
+		var next [][]string
+
+		for _, value := range values[name] {
+			for _, reading := range filled {
+				next = append(next, withValue(reading, name, value))
+			}
+		}
+
+		filled = next
+	}
+
+	for _, reading := range filled {
+		var argv []string
+
+		for _, word := range reading {
+			for _, one := range spelledOut(word) {
+				argv = append(argv, plainWord(one))
+			}
+
+			if len(argv) > 4*mostWords && len(argv) > 4*len(reading) {
+				argv = append(argv, workedOut)
+
+				break
+			}
+		}
+
+		readings = append(readings, argv)
+	}
+
+	return readings, true
+}
+
+// withValue is the words with one setting filled in. Alone and without
+// quotes it is as many words as its value has.
+func withValue(words []string, name, value string) []string {
+	var out []string
+
+	fill := strings.NewReplacer(setting+name+setEnd, value, settingQuoted+name+setEnd, value)
+
+	for i, word := range words {
+		if word == setting+name+setEnd || (i == 0 && word == settingQuoted+name+setEnd) {
+			out = append(out, strings.Fields(value)...)
+		} else if strings.Count(word, name+setEnd)*len(value) > 16*longestValue {
+			out = append(out, workedOut)
+		} else {
+			out = append(out, fill.Replace(word))
+		}
+	}
+
+	return out
+}
+
+// setValues keeps the settings a command makes: A=1, export A=1.
+func setValues(argv []string, values map[string][]string) {
+	for _, word := range argv {
+		switch word {
+		case "export", "local", "declare", "readonly", "typeset", "then", "else", "do", "if", "&&":
+			continue
+		}
+
+		if !setsAVariable.MatchString(word) {
+			return
+		}
+
+		name, value, _ := strings.Cut(word, "=")
+
+		// One that has grown long (A="$A$A") is not followed further.
+		if len(value) > longestValue {
+			values[strings.TrimSuffix(name, "+")] = make([]string, mostValues+1)
+
+			continue
+		}
+
+		if name = strings.TrimSuffix(name, "+"); len(values[name]) <= mostValues && !slices.Contains(values[name], value) {
+			values[name] = append(values[name], value)
+		}
+	}
+}
+
+// goesElsewhere are the commands that change the folder the line is in.
+var goesElsewhere = map[string]bool{"cd": true, "chdir": true, "pushd": true, "popd": true, "set-location": true, "sl": true, "push-location": true, "pop-location": true}
+
+// after is the place a line is in after such a command.
+func (p place) after(program string, args []string, kind byte) place {
+	to := place{before: p.dir, pushed: slices.Clone(p.pushed)}
+
+	if program == "popd" || program == "pop-location" {
+		if last := len(to.pushed) - 1; last >= 0 {
+			to.dir, to.pushed = to.pushed[last], to.pushed[:last]
+		}
+
+		return to
+	}
+
+	if program == "pushd" || program == "push-location" {
+		if len(to.pushed) < mostValues {
+			to.pushed = append(to.pushed, p.dir)
+		} else {
+			to.pushed = nil
+		}
+	}
+
+	for _, arg := range args {
+		switch {
+		case arg == "-":
+			to.dir = p.before
+
+			return to
+		case strings.HasPrefix(arg, "-"), kind == batchLine && strings.EqualFold(arg, "/d"):
+			continue
+		case strings.ContainsAny(arg, "*?["):
+			return to
+		}
+
+		to.dir, _ = whereIs(arg, p.dir)
+
+		return to
+	}
+
+	// Alone it goes home; in cmd it only says where it is.
+	if kind == batchLine {
+		return p
+	}
+
+	return to
+}
+
+// takesItsPathsFromAPipe is whether what a command works on is handed to it:
+// by xargs, or by a pipe of PowerShell.
+func takesItsPathsFromAPipe(argv []string, c *lineCommand, kind byte) bool {
+	if kind == pwshLine {
+		switch ProgramName(argv[0]) {
+		case "remove-item", "ri", "rm", "del", "erase", "rd", "rmdir", "clear-content", "clc":
+			return c.piped
+		}
+
+		return false
+	}
+
+	argv = pastWrappers(argv)
+
+	return len(argv) > 0 && ProgramName(argv[0]) == "xargs"
+}
+
+// pastWrappers is a command without what only stands in front of it, up to
+// the shell, xargs or program of its own.
+func pastWrappers(argv []string) []string {
+	for range mostDeep {
+		if rest, stripped := pastShellWords(argv, false); stripped {
+			argv = rest
+
+			continue
+		}
+
+		if len(argv) == 0 || ProgramName(argv[0]) == "xargs" || ProgramName(argv[0]) == "find" {
+			break
+		}
+
+		if _, _, line := lineGiven(argv); line {
+			break
+		}
+
+		inner, was := insideOf(append([]string{ProgramName(argv[0])}, argv[1:]...))
+		if !was {
+			break
+		}
+
+		argv = inner
+	}
+
+	return argv
+}
+
+/*
+ * fedFromInside is whether what a pipe hands to its last command are names
+ * from the goal's folder: found or listed there, or written in the line, and
+ * on the way only sorted and picked from.
+ */
+func fedFromInside(commands []*lineCommand, last int, dir string, inside func(string) bool) bool {
+	first := last
+
+	for first > 0 && commands[first].piped && commands[first-1].bracket == 0 {
+		first--
+	}
+
+	if first == last || commands[first].piped || commands[last].fed || dir == "" {
+		return false
+	}
+
+	for _, word := range commands[last].words {
+		if word == "-a" || strings.HasPrefix(word, "--arg-file") {
+			return false
+		}
+	}
+
+	for i := first; i < last; i++ {
+		var words []string
+
+		for _, word := range commands[i].words {
+			for _, one := range spelledOut(word) {
+				words = append(words, plainWord(one))
+			}
+		}
+
+		if words = pastWrappers(words); len(words) == 0 || (i > first && commands[i].fed) {
+			return false
+		}
+
+		program, args := ProgramName(words[0]), words[1:]
+
+		if i > first {
+			switch program {
+			case "grep", "egrep", "fgrep", "rg", "sort", "uniq", "head", "tail", "where-object", "where", "?", "select-object":
+				if strings.Contains(lettersOf(args), "o") || slices.Contains(args, "--only-matching") {
+					return false
+				}
+
+				continue
+			}
+
+			return false
+		}
+
+		letters := lettersOf(args)
+
+		switch program {
+		case "ls", "dir", "echo", "get-childitem", "gci":
+		case "find", "fd":
+			for _, arg := range args {
+				if strings.HasPrefix(arg, "-exec") || strings.HasPrefix(arg, "-ok") || strings.HasPrefix(arg, "-printf") || strings.HasPrefix(arg, "-files") {
+					return false
+				}
+			}
+		case "printf":
+			// How it is written; the names come after it.
+			if len(args) > 1 && !strings.ContainsAny(args[0], "/.") {
+				args = args[1:]
+			}
+		case "grep", "rg":
+			if !strings.ContainsAny(letters, "lL") {
+				return false
+			}
+		case "git":
+			if !slices.Contains(args, "ls-files") && !slices.Contains(args, "--name-only") {
+				return false
+			}
+		default:
+			return false
+		}
+
+		for n, arg := range args {
+			if !strings.HasPrefix(arg, "-") && looksLikePath(arg) && !insideTheGoal(arg, dir, spelled(program, args, n), inside) {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+// whereIs is the place a path names, seen from dir. ok is false for one the
+// shell fills in, or that is seen from a folder nobody could read.
+func whereIs(p, dir string) (string, bool) {
+	// "~" is the home folder to the shell, not a folder called "~" here.
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		home, err := account.Home()
+		if err != nil {
+			return "", false
+		}
+
+		p = filepath.Join(home, p[1:])
+	}
+
+	// Other ways of naming a folder the shell fills in, somebody else's home
+	// (~you) among them: not worked out here.
+	if strings.ContainsAny(p, "$%") || strings.HasPrefix(p, "~") {
+		return "", false
+	}
+
+	if !filepath.IsAbs(p) && !(len(p) > 2 && p[1] == ':') {
+		if dir == "" {
+			return "", false
+		}
+
+		p = filepath.Join(dir, p)
+	}
+
+	return filepath.Clean(p), true
+}
+
+// spelled is whether the shell spells out * and ? in a command's word. What
+// find looks for ("-name '.*'") it spells out itself, and leads nowhere else.
+func spelled(program string, args []string, at int) bool {
+	if program != "find" {
+		return true
+	}
+
+	for _, arg := range args[:at] {
+		if strings.HasPrefix(arg, "-") && arg != "-L" && arg != "-H" && arg != "-P" {
+			return false
+		}
+	}
+
+	return true
+}
+
+// insideTheGoal is whether a path a deletion names is in the goal's folder
+// for certain. globs says the shell spells out * and ? in it.
+func insideTheGoal(p, dir string, globs bool, inside func(string) bool) bool {
+	if globs && strings.ContainsAny(p, "*?[") {
+		// ".*" is ".." as well; "*" is no name that begins with a dot.
+		for _, part := range strings.Split(p, "/") {
+			if !strings.HasPrefix(part, ".") || !strings.ContainsAny(part, "*?[") {
+				continue
+			}
+
+			if up, err := path.Match(strings.ReplaceAll(part, "[!", "[^"), ".."); up || err != nil {
+				return false
+			}
+		}
+	}
+
+	at, ok := whereIs(p, dir)
+
+	return ok && inside(at)
+}

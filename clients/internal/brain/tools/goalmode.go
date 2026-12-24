@@ -3,7 +3,7 @@ package tools
 import (
 	"encoding/json"
 	"path/filepath"
-	"pn-scripts-assistant/internal/account"
+	"regexp"
 	"strings"
 )
 
@@ -110,13 +110,17 @@ func GoalModeAsks(t Tool, args json.RawMessage, inside func(path string) bool) s
 
 		_ = json.Unmarshal(args, &a)
 
-		return commandAsks(a, false, inside)
+		return commandAsks(a, false, 0, inside)
 	}
 
 	return ""
 }
 
-func commandAsks(a commandArgs, text bool, inside func(string) bool) string {
+func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool) string {
+	if depth > mostDeep {
+		return AskDeleting
+	}
+
 	/*
 	 * A shell's own program, command by command: "bash -c 'rm -rf
 	 * ~/Documents'" is judged as rm with that path, not as bash with one
@@ -143,12 +147,27 @@ func commandAsks(a commandArgs, text bool, inside func(string) bool) string {
 		}
 
 		for _, command := range commands {
-			if why := commandAsks(commandArgs{Argv: command, Dir: dir}, text || readsALine(a.Argv), inside); why != "" {
+			if why := commandAsks(commandArgs{Argv: command, Dir: dir}, text || readsALine(a.Argv), depth+1, inside); why != "" {
 				return why
 			}
 		}
 
+		// Which programs appear is known; where they delete needs the line
+		// with its words whole.
+		if line, kind, was := lineGiven(a.Argv); was && !text {
+			return lineAsks(line, kind, dir, depth+1, inside)
+		}
+
 		return ""
+	}
+
+	// What find runs is a command of its own ("-exec sh -c '...'").
+	if program == "find" && !text {
+		if command, was := insideOf(append([]string{"find"}, args...)); was && len(command) > 0 {
+			if why := commandAsks(commandArgs{Argv: command, Dir: a.Dir}, false, depth+1, inside); why != "" {
+				return why
+			}
+		}
 	}
 
 	if why == "" {
@@ -176,40 +195,22 @@ func commandAsks(a commandArgs, text bool, inside func(string) bool) string {
 		return AskDeleting
 	}
 
-	for _, arg := range a.Argv[1:] {
+	for i, arg := range args {
 		if strings.HasPrefix(arg, "-") || !looksLikePath(arg) {
 			continue
 		}
 
-		p := arg
-
-		// "~" is the home folder to the shell, not a folder called "~" here.
-		if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
-			home, err := account.Home()
-			if err != nil {
-				return AskDeleting
-			}
-
-			p = filepath.Join(home, p[1:])
-		}
-
-		// Other ways of naming a folder the shell fills in: not worked out
-		// here, so asked.
-		if strings.ContainsAny(p, "$%") {
-			return AskDeleting
-		}
-
-		if !filepath.IsAbs(p) && !(len(p) > 2 && p[1] == ':') {
-			p = filepath.Join(dir, p)
-		}
-
-		if !inside(filepath.Clean(p)) {
+		if !insideTheGoal(arg, dir, spelled(program, args, i), inside) {
 			return AskDeleting
 		}
 	}
 
 	return ""
 }
+
+// envGoesTo is env's -C with its folder written on to it, or behind other
+// letters.
+var envGoesTo = regexp.MustCompile(`^-[iv0]*C(.*)$`)
 
 // envFolder is the folder env starts its command in (-C, --chdir), or dir. One
 // the shell fills in is none: a deletion there is asked about.
@@ -219,6 +220,13 @@ func envFolder(args []string, dir string) string {
 
 		if (a == "-C" || a == "--chdir") && i+1 < len(args) {
 			to, given = args[i+1], true
+		}
+
+		// -C/other, -iC /other.
+		if m := envGoesTo.FindStringSubmatch(a); m != nil && a != "-C" {
+			if to, given = m[1], true; to == "" && i+1 < len(args) {
+				to = args[i+1]
+			}
 		}
 
 		switch {

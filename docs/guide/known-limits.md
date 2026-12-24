@@ -560,11 +560,11 @@ against the code on 9 November 2026.
   recognising a command that deletes. After `source .venv/bin/activate` in a
   line, the `pip` of that line is taken for the project's own, also where
   entering the environment failed or stood in brackets.
-- **In a goal a deletion is judged by the paths it names**, counted from the
-  goal's folder. After a `cd` to another folder in the same line
-  (`cd /other && rm -rf x`) it is not asked about, and neither is one whose
-  paths stand in braces or come out of another command (`rm -rf {a,b}`,
-  `rm -rf $(cat list)`).
+- **In a goal a deletion is judged by the paths it names**, from the folder
+  the line is in at that moment. One whose paths cannot be read from the line
+  (`rm -rf "$D"`, `rm -rf $(cat list)`, `cat list | xargs rm`) is asked
+  about, also when it would have stayed in the goal's folder. What a program
+  or a script deletes by itself is not seen.
 - **Private is about your words, not about every connection (from 1.6.0 the
   default for a new install).** In `private` no hosted model is asked, no
   coding agent that sends what it reads to its own service (Claude Code,
