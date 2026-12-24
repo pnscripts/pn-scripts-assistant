@@ -87,8 +87,23 @@ fi
 
 # 3. The README states no version of its own: it said "Version 1.0" through
 #    2.0.1, because nothing changed it when VERSION changed. The version is
-#    in VERSION and the changelog.
-if grep -nE '^Version [0-9]' "$ROOT/README.md"; then
+#    in VERSION and the changelog. Anywhere in a line, in any case, with a
+#    "v" or a colon: only the start of a line was looked at before 2.0.3.
+#    Since when something is so ("from 1.5.0") goes stale with nothing.
+states_a_version() { grep -niE '(^|[^[:alnum:]])versions?:?[[:space:]]+(is[[:space:]]+)?v?[0-9]' "$1"; }
+
+for line in 'Version 1.0' '**Version:** 2.0' 'The current version is 2.0.3.' 'This is version v2.0.3 of it' 'Latest version: 2.0.3'; do
+    printf '%s\n' "$line" | sed 's/\*//g' > "$work/readme"
+    states_a_version "$work/readme" >/dev/null || fail "the README check does not see: $line"
+done
+
+printf 'Off by default from 1.5.0.\nSay which version you have.\n' > "$work/readme"
+if states_a_version "$work/readme"; then
+    fail "the README check refuses a line that states no version"
+fi
+
+sed 's/\*//g' "$ROOT/README.md" > "$work/readme"
+if states_a_version "$work/readme"; then
     fail "README.md states a version in its text; it goes stale with the next release"
 fi
 

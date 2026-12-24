@@ -65,6 +65,10 @@ func TestTheMachineCardSaysOnlyWhatTheSystemReports(t *testing.T) {
 		{"cc.machine.noLoad", "cc.machine.notMeasurable"},
 	}
 
+	if len(got) != len(want) {
+		t.Fatalf("%d answers for %d machines: %s", len(got), len(want), raw)
+	}
+
 	for i := range want {
 		if got[i] != want[i] {
 			t.Errorf("%v is said as %v, want %v", cases[i], got[i], want[i])

@@ -133,9 +133,11 @@ tests stay in the tree and run on every push. What they found:
   accepted; the message is in the log now, not in the answer. A test sends
   hostile ids through every address that takes one in its path (62 addresses)
   and checks that nothing outside the brain is read, written, removed or
-  named. It does not cover ids in a JSON body or a query, and other answers
-  still carry an error's own words: those were read by hand for this release,
-  not swept.
+  named. Since 2.0.3 a second test does the same for
+  names and ids in the JSON body of every address that changes something (60
+  addresses, about 3 000 requests; not the one that asks Freemius about a Pro
+  key). Neither covers ids in a query, and answers about a place a person
+  named still carry an error's own words: those were read by hand, not swept.
 - **A Host value with a port that is not a number was read as this computer
   (fixed, hardening).** `127.0.0.1:8896@evil.test` and a value with a comma
   passed the name check. No browser sends such a value, so this was not a way

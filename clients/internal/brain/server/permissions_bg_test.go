@@ -94,7 +94,14 @@ func everythingLeavesCanSay(t *testing.T) []string {
 				return true
 			}
 
-			for _, result := range ret.Results {
+			for at, result := range ret.Results {
+				// A sentence put together while it runs would be on the
+				// screen and not in this list (review of 2.0.2, F25).
+				if _, plain := result.(*ast.BasicLit); !plain && fn.Name.Name == "Leaves" && at == 1 {
+					t.Errorf("tools/leaves.go: Leaves returns something that is not a plain sentence: say it as one, " +
+						"so the Bulgarian screen is held to it")
+				}
+
 				lit, ok := result.(*ast.BasicLit)
 				if !ok || lit.Kind != token.STRING {
 					continue
