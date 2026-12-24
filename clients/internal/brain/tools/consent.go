@@ -645,8 +645,9 @@ var folderInQuotes = regexp.MustCompile("\\\\+([^\\s;&|(){}<>$`'\"\\\\])")
  * each of those signs, so it stays one word however often it is read again,
  * and withItsSigns such a word as it was, for where its path leads: one with
  * "_" for the space of "/goal dir" led out of the goal (review of 2.0.3, pass
- * 6, L1). A $ is not given back: what it stands for is not in the word, and
- * the line is read for that by itself (lineAsks).
+ * 6, L1). A back quote is given back as a $: what either stands for is not in
+ * the word, so a deletion there is asked about, with a space in the name as
+ * without one.
  */
 func asLetters(quoted string) string {
 	return strings.Map(func(r rune) rune {
@@ -664,7 +665,7 @@ func withItsSigns(word string) string {
 		case !borrowed(r):
 			return r
 		case r == firstLetter+'$' || r == firstLetter+'`':
-			return '_'
+			return '$'
 		}
 
 		return (r - firstLetter) % (unicode.MaxASCII + 1)

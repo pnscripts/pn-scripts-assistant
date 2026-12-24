@@ -130,10 +130,16 @@ func TestNoLineThatIsReadTakesLong(t *testing.T) {
 		`nice `, `then `, `xargs `, `sort | xargs rm; ls | `, `cd a; rm x; `, `(cd a; `, `rm {a,b}{c,d}{e,f}; `, `rm {a,`, `"a b" `, `"" `, `(`, `;`, `x `, `rm a/../b `, `git -C "my dir" status; `,
 		`a <x y >z; `, `A="''#<<`, "<<<\nE\n", `cmd /c {a,b}`, `$'\` + "\n", `<p class="a b">c & d</p> `, `if (a > 'b c') { d("e f") } `,
 		// And what 2.0.4 reads more of.
-		`echo 'rm x' | bash; `, `echo "echo '`, `echo x | bash | `, `bash <<< '`, `bash <<< x; `, `f() { f; }; `, `f() { cd a; rm x; }; f; `, `f() { `, `function f { f; `, `f() { cd /goal/a; }; cd b; f; A=$A.; `, `trap 'rm x' EXIT; cd a; `, `trap 'cd a' EXIT; `, `trap '`,
+		`echo 'rm x' | bash; `, `echo "echo '`, `echo x | bash | `, `bash <<< '`, `bash <<< x; `, `f() { f; }; `, `f() { cd a; rm x; }; f; `, `f() { `, `function f { f; `, `f() { cd /goal/a; }; cd b; f; A=$A.; `, `trap 'rm x' EXIT; cd a; `, `trap 'cd a' EXIT; `, `trap 'rm x' EXIT;`, `trap '`,
 		`if exist x `, `if exist x cd a & del y & `, `start "a b" `, `cmd /c "git -C ""a b"" status" & `, `cat my\ dir; `, `rm "/goal/a b"; `, `rm /goal/a\ b; `, `"/goal/a b`, `bash -c "echo \"a b\""; `, `eval "a b" `, `{ `, `{ x; } | `,
 	} {
 		lines[one] = strings.Repeat(one, readUpTo/len(one))
+	}
+
+	// Quotes with no space between them, behind a word (2.0.4: 64 KB of the first
+	// took seven seconds in goal mode while it was being written).
+	for _, one := range []string{`'`, `"/goal/a'b"`, `/goal/a\'b`, `=/a\'`, `''A=`, `\'`} {
+		lines["ls and "+one] = "ls " + strings.Repeat(one, readUpTo/len(one))
 	}
 
 	slowest, which := time.Duration(0), ""

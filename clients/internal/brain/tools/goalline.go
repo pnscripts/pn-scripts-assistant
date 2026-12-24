@@ -70,7 +70,7 @@ func lineAsks(line string, kind byte, dir string, depth int, inside func(string)
 	if why == "" {
 		// What a trap runs is run at the end, and by then every function is
 		// known.
-		why = w.trapped(at)
+		why = w.trapped(at, 0)
 	}
 
 	return why
@@ -203,9 +203,12 @@ func (w *lineWalk) run(commands []*lineCommand, at place) (place, string) {
 				continue
 			case program == "trap":
 				if line := trapLine(command[1:]); line != "" {
-					w.traps = append(w.traps, line)
+					// Those before it were judged from here already.
+					if !slices.Contains(w.traps, line) {
+						w.traps = append(w.traps, line)
+					}
 
-					if why := w.trapped(at); why != "" {
+					if why := w.trapped(at, slices.Index(w.traps, line)); why != "" {
 						return at, why
 					}
 				}
@@ -217,7 +220,7 @@ func (w *lineWalk) run(commands []*lineCommand, at place) (place, string) {
 					at = to
 				}
 
-				if why := w.trapped(at); why != "" {
+				if why := w.trapped(at, 0); why != "" {
 					return at, why
 				}
 
@@ -358,10 +361,15 @@ func (w *lineWalk) call(name string, at place) (place, string) {
 	return at, ""
 }
 
-// trapped judges what a trap runs, from the folder the line is in.
-func (w *lineWalk) trapped(at place) string {
-	for n := 0; n < len(w.traps); n++ {
+// trapped judges what the traps run, from one of them on, from the folder the
+// line is in.
+func (w *lineWalk) trapped(at place, first int) string {
+	for n := first; n < len(w.traps); n++ {
 		line := w.traps[n]
+
+		if !w.left.takes() {
+			return AskDeleting
+		}
 
 		if !w.once("trap "+line, at) {
 			continue
@@ -756,6 +764,11 @@ func fedFromInside(commands []*lineCommand, last int, dir string, inside func(st
 			for _, one := range spelledOut(word, left) {
 				words = append(words, plainWord(one))
 			}
+		}
+
+		// What stands behind a condition of cmd may not run at all.
+		if len(words) > 0 && strings.EqualFold(words[0], "if") && len(pastCondition(words[1:])) < len(words)-1 {
+			return false
 		}
 
 		if words = pastWrappers(words); len(words) == 0 || (i > first && commands[i].fed) {

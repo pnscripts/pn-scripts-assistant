@@ -89,7 +89,7 @@ func pathsWhole(line, dir string, posix bool, inside func(string) bool) string {
 	for i := 0; i < len(line); i++ {
 		if line[i] != '"' && line[i] != '\'' {
 			if posix && (i == 0 || beginsAWord(line[i-1])) {
-				if end, path := spacesEscaped(line[i:]); end > 0 && endsWithoutUp(line[i+end:]) && inTheGoal(path, dir, inside) {
+				if end, path := spacesEscaped(line[i:]); end > 0 && inTheGoal(path, dir, inside) && endsWithoutUp(line[i+end:]) {
 					take(i, i+end, path)
 
 					i += end - 1
@@ -125,7 +125,7 @@ func pathsWhole(line, dir string, posix bool, inside func(string) bool) string {
 		open = open[:at]
 
 		if direct && before.to >= done && (before.from == 0 || beginsAWord(line[before.from-1])) &&
-			endsWithoutUp(line[this.to:]) && inTheGoal(line[before.to:this.from], dir, inside) {
+			inTheGoal(line[before.to:this.from], dir, inside) && endsWithoutUp(line[this.to:]) {
 			take(before.to, this.from, line[before.to:this.from])
 		}
 	}
@@ -141,10 +141,16 @@ func pathsWhole(line, dir string, posix bool, inside func(string) bool) string {
 // behind this sign.
 func beginsAWord(sign byte) bool { return strings.IndexByte(" \t\r\n;&|(<>=\"'", sign) >= 0 }
 
-// endsWithoutUp is whether the rest of the word goes up nowhere.
+// endsWithoutUp is whether the rest of the word goes up nowhere. One longer
+// than a path can be is not looked at to its end: a line of quotes and no space
+// took a time that grew with the square of its length.
 func endsWithoutUp(rest string) bool {
-	if end := strings.IndexAny(rest, " \t\r\n;&|()<>"); end >= 0 {
-		rest = rest[:end]
+	near := rest[:min(len(rest), longestValue)]
+
+	if end := strings.IndexAny(near, " \t\r\n;&|()<>"); end >= 0 {
+		rest = near[:end]
+	} else if len(near) < len(rest) {
+		return false
 	}
 
 	return !strings.Contains(strings.NewReplacer(`"`, "", "'", "", `\`, "").Replace(rest), "..")

@@ -49,6 +49,9 @@ func TestAGoalPlacesWhatRunsLaterOrElsewhere(t *testing.T) {
 		`echo 'cd /other && rm x' | bash`, "cat <<EOF | bash\nrm -rf /other/x\nEOF", "cat <<'EOF' | nice bash -s\ncd /other\nrm x\nEOF", `cd /other; echo 'rm x' | sh`, `printf 'rm %s\n' x /other/y | sh`, `cat <<< 'rm /other/x' | bash`,
 		`c='rm /other/x'; echo "$c" | bash`, `echo 'rm /other/x' | tee log | sudo -u me bash`, "source /dev/stdin <<EOF\nrm /other/x\nEOF", `echo 'bash <<< "rm /other/x"' | bash`,
 		`cd /other; if exist x del y`,
+		// A folder with a space that the shell fills in, where only the rough
+		// reading sees the command.
+		`start "title" rm "$D/my dir/x"`, `cmd /c "git -C ""$D/my dir"" clean -fd"`, `start "title" git --git-dir="/goal/$X y" stash drop`,
 	} {
 		for _, argv := range [][]string{{"bash", "-c", line}, {"env", "A=1", "sh", "-c", line}} {
 			if why := goalAsks(argv...); why == "" {
@@ -58,7 +61,7 @@ func TestAGoalPlacesWhatRunsLaterOrElsewhere(t *testing.T) {
 	}
 
 	for _, argv := range [][]string{
-		{"cmd", "/c", `if exist x del C:\other\y`}, {"cmd", "/c", `cd /d C:\other & if exist x del y`}, {"cmd", "/c", `if exist x cd C:\other & del y`}, {"powershell", "-Command", `function f { Remove-Item x }; cd C:\other; f`},
+		{"cmd", "/c", `if exist x del C:\other\y`}, {"cmd", "/c", `cd /d C:\other & if exist x del y`}, {"cmd", "/c", `if exist x cd C:\other & del y`}, {"powershell", "-Command", `if exist a ls "/goal/b" | del "/goal/x"`}, {"powershell", "-Command", `function f { Remove-Item x }; cd C:\other; f`},
 	} {
 		if why := goalAsks(argv...); why != AskDeleting {
 			t.Errorf("%q: %q, want %q", argv, why, AskDeleting)
