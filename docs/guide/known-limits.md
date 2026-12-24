@@ -540,6 +540,13 @@ against the code on 9 November 2026.
 
 ## Safety and privacy
 
+- **A command that installs is asked about when it is recognised.** The
+  package managers of Linux, Windows and macOS, pip, npm with `-g` and their
+  like, `make install`, and a script fetched and handed straight to a shell
+  are asked about every time, whatever you allowed. Not recognised: an
+  installer that is a program or a script of its own, and what a project
+  installs into its own folder (`npm install`, a virtual environment), which
+  is asked about like any other command.
 - **Private is about your words, not about every connection (from 1.6.0 the
   default for a new install).** In `private` no hosted model is asked, no
   coding agent that sends what it reads to its own service (Claude Code,

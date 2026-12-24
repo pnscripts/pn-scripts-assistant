@@ -39,7 +39,7 @@ does not do yet is written down in
   the web, and control a smart home. Out of the box it asks before it changes
   anything you have not allowed, and every time before it sends mail,
   installs or removes a program with its own tools, or runs a command it
-  recognises as deleting or as one that cannot be undone (goal mode, which
+  recognises as installing, as deleting or as one that cannot be undone (goal mode, which
   you switch on yourself, has an agreement of its own). Everything it does is written
   down, and a file it changed can be put back. The Permissions panel has four
   settings: ask about everything, about anything new (the default), only
@@ -240,8 +240,8 @@ assistant cannot press it. The choice is kept in the settings file, which a
 program running as you could edit, like every setting there. An install that
 was already here keeps exactly what it had: an upgrade never changes what may
 leave, in either direction. Since 1.6.0 it also asks before it acts: whatever
-you have not allowed waits for your yes, and sending, installing and deleting
-are asked every time ([ADR 0009](docs/decisions/0009-asking-by-default.md)).
+you have not allowed waits for your yes, and sending, installing programs and
+deleting are asked every time ([ADR 0009](docs/decisions/0009-asking-by-default.md)).
 Nothing is confined and everything is recorded
 ([ADR 0007](docs/decisions/0007-everything-allowed.md)).
 

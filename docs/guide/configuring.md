@@ -129,8 +129,8 @@ the window, which has the same settings one at a time, plus:
   downloads carry nothing about you; switch that setting off
   for a machine that must not reach the internet at all.
 - **When to ask you** (Permissions): *About anything new* by default: what
-  you have not allowed waits for your yes, and sending, installing and
-  deleting are asked every time. *About everything* asks about every change;
+  you have not allowed waits for your yes, and sending, installing programs
+  and deleting are asked every time. *About everything* asks about every change;
   *Only about what matters* writes files without asking (their earlier version
   is kept so it can be put back; not its own settings or files that start
   programs) and asks about the rest as *About anything new* does;

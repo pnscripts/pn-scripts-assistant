@@ -20,7 +20,7 @@ import (
 func TestEveryReasonIsSaidInBulgarian(t *testing.T) {
 	reasons := map[string]string{}
 
-	makers := map[string]bool{"Consent": true, "AlwaysAsks": true, "Spends": true, "destructive": true,
+	makers := map[string]bool{"Consent": true, "installs": true, "AlwaysAsks": true, "Spends": true, "destructive": true,
 		"windowsDestructive": true, "commandAsks": true, "GoalModeAsks": true}
 
 	for _, dir := range cardPackages {

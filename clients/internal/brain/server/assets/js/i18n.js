@@ -2397,20 +2397,20 @@
         ],
         'means.granted': [
             'It does what you have already allowed and asks about the rest, so nothing new happens '
-                + 'without your yes. Sending, installing and deleting are asked every time. '
+                + 'without your yes. Sending, installing programs and deleting are asked every time. '
                 + 'Every action is recorded.',
             'Прави това, което вече сте позволили, и пита за останалото, така че нищо ново не става '
-                + 'без вашето „да“. За изпращане, инсталиране и изтриване пита всеки път. '
+                + 'без вашето „да“. За изпращане, инсталиране на програми и изтриване пита всеки път. '
                 + 'Всяко действие се записва.',
         ],
         'means.important': [
             'Files it writes or edits are written without asking, and their earlier version is kept '
                 + 'so it can be put back. Everything else that changes something asks unless you have '
-                + 'allowed it, and sending, installing and deleting are asked every time. '
+                + 'allowed it, and sending, installing programs and deleting are asked every time. '
                 + 'Every action is recorded.',
             'Файловете, които пише или променя, записва, без да пита, а предишният им вид се пази, '
                 + 'за да може да бъде върнат. За всичко друго, което променя нещо, пита, освен ако не '
-                + 'сте го позволили, а за изпращане, инсталиране и изтриване пита всеки път. '
+                + 'сте го позволили, а за изпращане, инсталиране на програми и изтриване пита всеки път. '
                 + 'Всяко действие се записва.',
         ],
         'means.everything': [

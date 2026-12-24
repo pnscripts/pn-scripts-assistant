@@ -53,13 +53,18 @@ func (InstallModel) Consent(json.RawMessage) string { return "downloading a mode
 
 func (RemovePart) Consent(json.RawMessage) string { return "removing software from this machine" }
 
-// Consent is asked of a command that cannot be taken back: see Destructive.
+// Consent is asked of a command that cannot be taken back (see Destructive),
+// and of one that installs a program or removes one (see Installs).
 func (RunCommand) Consent(raw json.RawMessage) string {
 	var a commandArgs
 
 	json.Unmarshal(raw, &a)
 
-	return Destructive(a.Argv)
+	if why := Destructive(a.Argv); why != "" {
+		return why
+	}
+
+	return Installs(a.Argv)
 }
 
 /*
@@ -107,14 +112,7 @@ func destructive(argv []string, depth int) string {
 	args := argv[1:]
 
 	// Programs that run the rest of their arguments as a command.
-	switch program {
-	case "xargs", "env", "nohup", "nice", "timeout", "time", "exec", "command", "builtin", "stdbuf", "ionice":
-		rest := args
-		for len(rest) > 0 && (strings.HasPrefix(rest[0], "-") || strings.Contains(rest[0], "=") ||
-			(program == "timeout" && len(rest[0]) > 0 && rest[0][0] >= '0' && rest[0][0] <= '9')) {
-			rest = rest[1:]
-		}
-
+	if rest, ok := runsTheRest(argv); ok {
 		return destructive(rest, depth+1)
 	}
 
