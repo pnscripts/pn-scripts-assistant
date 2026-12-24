@@ -40,9 +40,15 @@ type Power struct {
 
 	// Cores and RAMBytes describe the processor side, which is what carries
 	// everything when there is no acceleration.
+	// RAMBytes is 0 when the system did not say how much there is: see
+	// MemoryUnread.
 	Cores    int
 	RAMBytes uint64
 }
+
+// MemoryUnread is whether the memory could not be read. Its own state, and
+// never a number: "0 GB" on a screen reads as a fault of the computer.
+func (p Power) MemoryUnread() bool { return p.RAMBytes == 0 }
 
 /*
  * Tier is the size of model this machine should be running.
@@ -147,7 +153,7 @@ func (p Power) Class() modeldefaults.Class {
  */
 func (p Power) WorkOrder(tierOrder []string) []string {
 	table := modeldefaults.For(p.Class()).Chat
-	if p.RAMBytes == 0 {
+	if p.MemoryUnread() {
 		table = modeldefaults.Unknown().Chat
 	}
 
@@ -163,7 +169,7 @@ func (p Power) WorkOrder(tierOrder []string) []string {
 
 	// Led only where the memory was read: a computer whose memory is not
 	// known (machine.Current could not read it) keeps its tier's order.
-	if !p.Accelerated && p.RAMBytes > 0 {
+	if !p.Accelerated && !p.MemoryUnread() {
 		add(table)
 	}
 
@@ -178,6 +184,15 @@ func (p Power) WorkOrder(tierOrder []string) []string {
 
 // Describe says what was found, for a log or a settings page.
 func (p Power) Describe() string {
+	if p.MemoryUnread() {
+		if !p.Accelerated {
+			return fmt.Sprintf("%d cores, memory could not be read, no graphics acceleration", p.Cores)
+		}
+
+		return fmt.Sprintf("%d cores, memory could not be read, %.0fGB on the graphics card",
+			p.Cores, float64(p.VRAMBytes)/(1<<30))
+	}
+
 	if !p.Accelerated {
 		return fmt.Sprintf("%d cores, %.0fGB memory, no graphics acceleration",
 			p.Cores, float64(p.RAMBytes)/(1<<30))

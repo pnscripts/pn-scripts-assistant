@@ -459,10 +459,9 @@ against the code on 9 November 2026.
   first answer after a start can take minutes while the model loads.
 - **Models are chosen and judged by the memory the system reports.** If
   setup cannot read it, it says so, suggests a small model that runs on most
-  computers and calls no model too large; the choice is yours. If the
-  running program cannot read it, Settings still shows 0 GB and calls every
-  model larger than the computer's memory: that is the unread memory, not
-  the computer. Until 2.0.2 the memory was never read on Windows: setup
+  computers and calls no model too large; the choice is yours.
+  Settings and Models say the same if the running program cannot read it
+  (until 2.0.3 they showed 0 GB and called every model too large). Until 2.0.2 the memory was never read on Windows: setup
   offered every Windows computer the smallest model, and Settings showed
   0 GB. A model chosen then stays until you choose another under Models.
 - **Setup installs Ollama 0.40.17, not the newest.** Like the voice, the

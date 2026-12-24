@@ -49,7 +49,7 @@ func TestTheSettingsScreenHasEveryWordAndElement(t *testing.T) {
 	}
 
 	// Keys the script puts together.
-	for _, k := range []string{"prefs.m.unsure", "prefs.m.cardSeen", "prefs.noKind", "prefs.m.quick", "prefs.m.steady", "prefs.m.slow", "prefs.m.fit.fits", "prefs.m.fit.slow", "prefs.m.fit.toobig",
+	for _, k := range []string{"prefs.m.unsure", "prefs.m.cardSeen", "prefs.m.unread", "prefs.machineUnread", "prefs.machineUnreadCard", "prefs.noKind", "prefs.m.quick", "prefs.m.steady", "prefs.m.slow", "prefs.m.fit.fits", "prefs.m.fit.slow", "prefs.m.fit.toobig",
 		"means.ask", "means.granted", "means.important", "freedom.ask", "freedom.granted", "freedom.important", "freedom.everything"} {
 		keys[k] = true
 	}
@@ -215,6 +215,7 @@ let refuse = '';
 let down = false;
 let failAtOnce = false;
 let unsure = false;
+let unread = 0;
 const state = { privacy: 'private', asking: 'granted', pace: 1, kind: 'woman', wake: 'Асистент', inUse: 'llama3.2:3b',
     devices: [{ id: 'AB12', name: 'Pixel 8', full: true, paired: '2026-12-01T08:00:00Z', seen: '2026-12-01T08:41:00Z' }, { id: 'CD34', name: '', full: false }], me: null };
 const screen = () => ({
@@ -250,6 +251,7 @@ const fetch = async (url, init) => {
     if (url === '/api/preferences') {
         if (down) throw new Error('unreachable');
         const v = screen();
+        if (unread) { v.machine = { memory_gb: 0, memory_unread: true, card_gb: unread === 2 ? 3 : 0, accelerated: unread === 2 }; v.models[2] = { name: 'qwen3:14b', kind: 'large', installed: false, unsure: true, needs_gb: 9.6 }; }
         if (unsure) { v.machine = { memory_gb: 32, card_gb: 3, accelerated: true }; v.models[2] = { name: 'qwen3:14b', kind: 'large', installed: false, unsure: true, needs_gb: 9.6 }; }
         return reply(200, v);
     }
@@ -322,6 +324,15 @@ const shown = (id) => !byId[id].hidden;
     await settle();
     out.unsure = rows('prefs-models')[2].textContent + ' / ' + byId['prefs-model-note'].textContent;
     unsure = false;
+
+    // The memory could not be read: said, and never as a number.
+    for (const [k, v] of [['unread', 1], ['unreadCard', 2]]) {
+        unread = v;
+        await window.pnPrefs.load();
+        await settle();
+        out[k] = [byId['prefs-machine'].textContent, byId['prefs-model-note'].textContent, rows('prefs-models')[2].textContent].join(' / ');
+    }
+    unread = 0;
     await window.pnPrefs.load();
     await settle();
 
@@ -451,7 +462,7 @@ const shown = (id) => !byId[id].hidden;
 
 	var out struct {
 		Machine, Private, Cloud, Asking, AskingSub, Wake, Kind, Paces, Reach, Pulling, Names string
-		Note, PullFailed, FailedAtOnce, Unsure                                               string
+		Note, PullFailed, FailedAtOnce, Unsure, Unread, UnreadCard                           string
 		PullingButtons                                                                       int
 		DownSaid, UpAgain                                                                    bool
 		CloudAsked, AfterCloud, PacesAfter, WakeForm, WakeAfter, OffAsks, Refused            string
@@ -497,6 +508,10 @@ const shown = (id) => !byId[id].hidden;
 	expect("a download that failed at once is not said to have begun", strings.Contains(out.FailedAtOnce, "Изтеглянето не завърши") && !strings.Contains(out.FailedAtOnce, "Изтеглянето започна"), out.FailedAtOnce)
 	expect("larger than the card was seen to hold: not called slow", strings.Contains(out.Unsure, "Още не се знае дали ще е бърз тук") && !strings.Contains(out.Unsure, "бавен") &&
 		strings.Contains(out.Unsure, "Досега на видеокартата са засечени 3 GB"), out.Unsure)
+	expect("memory that could not be read", strings.HasPrefix(out.Unread, "Този компютър: паметта не можа да се прочете, не е засечена видеокарта в употреба / Паметта на този компютър не можа да се прочете") &&
+		!strings.Contains(out.Unread, "0 GB") && strings.Contains(out.Unread, "Още не се знае дали ще е бърз тук"), out.Unread)
+	expect("memory that could not be read, with a card", strings.HasPrefix(out.UnreadCard, "Този компютър: паметта не можа да се прочете, 3 GB на видеокартата / Паметта") &&
+		!strings.Contains(out.UnreadCard, " 0 GB"), out.UnreadCard)
 	expect("a server that does not answer is said, and read again", out.DownSaid && out.UpAgain, []bool{out.DownSaid, out.UpAgain})
 	expect("the names behind Details", out.NamesShown && strings.Contains(out.Names, "Препоръчан: llama3.2:3b") && strings.Contains(out.Names, "Голям модел: qwen3:14b"), out.Names)
 	expect("a company's model asked about before anything is posted", strings.HasPrefix(out.CloudAsked, "Когато това е включено, това, което питате, може да се изпраща на фирмата"), out.CloudAsked)

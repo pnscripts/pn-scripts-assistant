@@ -198,6 +198,10 @@ func TestEveryVerdictOnAModelIsSaidInBothLanguages(t *testing.T) {
 		reportedMachine,
 		{Cores: 2, RAMBytes: 4 << 30},
 		{Cores: 8, RAMBytes: 32 << 30, Accelerated: true, VRAMBytes: 8 << 30},
+
+		// The memory could not be read.
+		{Cores: 8},
+		{Cores: 8, Accelerated: true, VRAMBytes: 8 << 30},
 	}
 
 	seen := map[string]bool{}
@@ -213,8 +217,8 @@ func TestEveryVerdictOnAModelIsSaidInBothLanguages(t *testing.T) {
 		}
 	}
 
-	if len(seen) != 8 {
-		t.Errorf("found %d of the 8 verdicts; are there more now?", len(seen))
+	if len(seen) != 9 {
+		t.Errorf("found %d of the 9 verdicts; are there more now?", len(seen))
 	}
 
 	for _, can := range []string{"tools", "vision", "thinking", "embedding"} {
@@ -230,6 +234,10 @@ func TestEveryVerdictOnAModelIsSaidInBothLanguages(t *testing.T) {
 
 		if p.Accelerated {
 			key = "mdl.machineCard"
+		}
+
+		if f["memory_unread"] == true {
+			key += "Unread"
 		}
 
 		sameSentence(t, js, key, p.Describe(), map[string]string{

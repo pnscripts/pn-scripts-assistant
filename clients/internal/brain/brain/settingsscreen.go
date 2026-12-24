@@ -79,6 +79,10 @@ type MachineWords struct {
 	MemoryGB    int  `json:"memory_gb"`
 	CardGB      int  `json:"card_gb"`
 	Accelerated bool `json:"accelerated"`
+
+	// MemoryUnread is the system not saying how much memory there is:
+	// MemoryGB is then no figure at all, and the screen says so.
+	MemoryUnread bool `json:"memory_unread,omitempty"`
 }
 
 // seenPower is the most a graphics card was seen to hold in this run.
@@ -305,7 +309,8 @@ func machineWords(p models.Power) MachineWords {
 
 	round := func(bytes float64) int { return int(bytes/gb + 0.5) }
 
-	return MachineWords{MemoryGB: round(float64(p.RAMBytes)), CardGB: round(float64(p.VRAMBytes)), Accelerated: p.Accelerated}
+	return MachineWords{MemoryGB: round(float64(p.RAMBytes)), CardGB: round(float64(p.VRAMBytes)), Accelerated: p.Accelerated,
+		MemoryUnread: p.MemoryUnread()}
 }
 
 // privacyInForceWords is privacyWords as this computer works now: private
@@ -408,6 +413,9 @@ func ModelCards(installed []models.Model, inUse string, order []string, power mo
 			switch {
 			case !fits:
 				c.Fit = FitsNot
+			case key == "unread":
+				// Nothing is known of how it would run.
+				c.Unsure = true
 			case key == "notCard":
 				// More than the card was seen to hold, less than the
 				// memory: the card may well be larger than what was seen.
@@ -438,7 +446,16 @@ func ModelCards(installed []models.Model, inUse string, order []string, power mo
 			continue
 		}
 
-		if c := card(here, ""); c.Fit == FitsWell || c.Unsure {
+		c := card(here, "")
+
+		// The memory unread, only a small one is recommended.
+		if power.MemoryUnread() {
+			if _, small, _, _ := power.Judge(c.NeedsGB, false); !small {
+				continue
+			}
+		}
+
+		if c.Fit == FitsWell || c.Unsure {
 			recommended = here
 
 			break
@@ -449,6 +466,12 @@ func ModelCards(installed []models.Model, inUse string, order []string, power mo
 		if recommended == "" && card(want, "").Fit == FitsWell {
 			recommended = want
 		}
+	}
+
+	// The memory unread, nothing is known to fit: the one setup suggests
+	// blind, which runs on most computers.
+	if recommended == "" && power.MemoryUnread() {
+		recommended = modeldefaults.Unknown().Chat
 	}
 
 	var out []ModelCard

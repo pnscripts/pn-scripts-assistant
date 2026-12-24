@@ -708,7 +708,7 @@
 
         if (!p) return data.machine;
 
-        return T(p.accelerated ? 'mdl.machineCard' : 'mdl.machineNoCard', {
+        return T((p.accelerated ? 'mdl.machineCard' : 'mdl.machineNoCard') + (p.memory_unread ? 'Unread' : ''), {
             cores: p.cores, memory: p.memory_gb, card: p.card_gb,
         });
     }

@@ -812,6 +812,9 @@
         'prefs.modelLabel': ['Model for conversation', 'Модел за разговор'],
         'prefs.machine': ['This computer: {n} GB of memory, {card}', 'Този компютър: {n} GB памет, {card}'],
         'prefs.machineNoCard': ['This computer: {n} GB of memory, no graphics card seen in use', 'Този компютър: {n} GB памет, не е засечена видеокарта в употреба'],
+        'prefs.machineUnread': ['This computer: its memory could not be read, no graphics card seen in use', 'Този компютър: паметта не можа да се прочете, не е засечена видеокарта в употреба'],
+        'prefs.machineUnreadCard': ['This computer: its memory could not be read, {card}', 'Този компютър: паметта не можа да се прочете, {card}'],
+        'prefs.m.unread': ['The memory of this computer could not be read, so no model here is called too large. One larger than the memory will be very slow.', 'Паметта на този компютър не можа да се прочете, затова тук никой модел не е наречен твърде голям. Модел, по-голям от паметта, ще е много бавен.'],
         'prefs.m.cardNote': ['A graphics card is seen here only after a model has answered on it. If this computer has one, look again after a conversation: a larger model may then be quick.', 'Видеокарта се вижда тук едва след като модел е отговорил на нея. Ако този компютър има видеокарта, погледнете отново след разговор: тогава по-голям модел може да е бърз.'],
         'prefs.m.pullFailed': ['The download did not finish. Try again.', 'Изтеглянето не завърши. Опитайте отново.'],
         'prefs.m.other': ['Another model', 'Друг модел'],
@@ -4137,11 +4140,23 @@
             '{cores} cores, {memory}GB memory, no graphics acceleration',
             '{cores} ядра, {memory} GB памет, без графично ускорение',
         ],
+        'mdl.machineNoCardUnread': [
+            '{cores} cores, memory could not be read, no graphics acceleration',
+            '{cores} ядра, паметта не можа да се прочете, без графично ускорение',
+        ],
+        'mdl.machineCardUnread': [
+            '{cores} cores, memory could not be read, {card}GB on the graphics card',
+            '{cores} ядра, паметта не можа да се прочете, {card} GB на графичната карта',
+        ],
         'mdl.machineCard': [
             '{cores} cores, {memory}GB memory, {card}GB on the graphics card',
             '{cores} ядра, {memory} GB памет, {card} GB на графичната карта',
         ],
         'mdl.wants': ['wants about {gb}GB while running', 'иска около {gb} GB памет, докато работи'],
+        'mdl.verdict.unread': [
+            'whether it fits is not known: this machine\'s memory could not be read',
+            'не се знае дали се побира: паметта на този компютър не можа да се прочете',
+        ],
         'mdl.verdict.anyMachine': ['fine on any machine', 'работи добре на всеки компютър'],
         'mdl.verdict.card': ['fits on your graphics card, so this will be quick', 'събира се в графичната ви карта, така че ще е бърз'],
         'mdl.verdict.notCard': [

@@ -109,18 +109,32 @@ func modelsFolder() string {
 	return home
 }
 
-// roomForModels is the memory a model may use and the disk it may fill.
-func (b *Brain) roomForModels(ctx context.Context, client *models.Client) autonomy.Room {
-	power := models.WhatItCanRun(ctx, client)
+// systemKeeps is about what the system and this program need of the memory.
+const systemKeeps = 4 << 30
 
+// roomOf is the memory a model may use on a computer that can run this much.
+func roomOf(power models.Power) autonomy.Room {
 	room := autonomy.Room{Processor: !power.Accelerated}
+
+	ram := power.RAMBytes
+	if power.MemoryUnread() {
+		// Taken for the class setup suggests a model for blind
+		// (modeldefaults.Unknown), not for no memory at all.
+		ram = 8 << 30
+	}
 
 	if power.Accelerated {
 		room.Memory = uint64(power.VRAMBytes)
-	} else if power.RAMBytes > 4<<30 {
-		// The system and this program keep about four gigabytes.
-		room.Memory = power.RAMBytes - 4<<30
+	} else if ram > systemKeeps {
+		room.Memory = ram - systemKeeps
 	}
+
+	return room
+}
+
+// roomForModels is the memory a model may use and the disk it may fill.
+func (b *Brain) roomForModels(ctx context.Context, client *models.Client) autonomy.Room {
+	room := roomOf(models.WhatItCanRun(ctx, client))
 
 	if free, err := storage.FreeOn(modelsFolder()); err == nil {
 		room.Disk = free

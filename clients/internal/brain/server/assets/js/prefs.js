@@ -137,6 +137,9 @@
     /* ---------- the model ---------- */
 
     function machineWords(m) {
+        if (m.memory_unread) return m.accelerated && m.card_gb > 0
+            ? T('prefs.machineUnreadCard', { card: T('prefs.machineCard', { n: m.card_gb }) }) : T('prefs.machineUnread');
+
         if (m.accelerated && m.card_gb > 0) return T('prefs.machine', { n: m.memory_gb, card: T('prefs.machineCard', { n: m.card_gb }) });
 
         return T('prefs.machineNoCard', { n: m.memory_gb });
@@ -171,6 +174,8 @@
         if (talk.where === 'key') note = T('prefs.m.byService', { service: talk.service || '' });
         else if (talk.where === 'blocked') note = T('prefs.m.blocked', { service: talk.service || '' });
         if (data.models_stopped) note = T('prefs.m.stopped');
+
+        if (!note && (data.machine || {}).memory_unread) note = T('prefs.m.unread');
 
         // A graphics card is known only by what was seen on it so far.
         if (!note && !(data.machine || {}).accelerated && (data.models || []).some((c) => c.fit === 'slow')) note = T('prefs.m.cardNote');

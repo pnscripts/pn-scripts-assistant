@@ -4,6 +4,10 @@ package models
  * Judge says what this machine will make of a model that wants this much
  * memory (moved here from the server's catalogue so the Settings screen
  * says the same thing as the list of models, interface 2.0 step 9).
+ *
+ * Memory that could not be read (0) is not a small memory: nothing is said
+ * not to fit by it, and nothing larger than a small model is said to run
+ * well.
  */
 func (p Power) Judge(needsGB float64, embedding bool) (fits, comfortable bool, verdict, key string) {
 	const gb = 1 << 30
@@ -23,6 +27,9 @@ func (p Power) Judge(needsGB float64, embedding bool) (fits, comfortable bool, v
 		case needsGB <= card:
 			return true, true, "fits on your graphics card, so this will be quick", "card"
 
+		case p.MemoryUnread():
+			return true, false, unreadVerdict, "unread"
+
 		case needsGB <= room:
 			return true, false, "too big for your graphics card, so it runs on the processor, slower", "notCard"
 
@@ -32,6 +39,9 @@ func (p Power) Judge(needsGB float64, embedding bool) (fits, comfortable bool, v
 	}
 
 	switch {
+	case p.MemoryUnread():
+		return true, needsGB <= 3.5, unreadVerdict, "unread"
+
 	case needsGB > room:
 		return false, false, "larger than this machine's memory, so it would swap and crawl", "swap"
 
@@ -45,3 +55,7 @@ func (p Power) Judge(needsGB float64, embedding bool) (fits, comfortable bool, v
 		return true, false, "slow without a graphics card: minutes per answer", "slow"
 	}
 }
+
+// unreadVerdict is what is said of a model where the memory it would have to
+// fit into could not be read.
+const unreadVerdict = "whether it fits is not known: this machine's memory could not be read"

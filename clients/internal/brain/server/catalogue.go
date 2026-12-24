@@ -238,5 +238,8 @@ func powerFigures(p models.Power) map[string]any {
 		"memory_gb":   int(math.Round(float64(p.RAMBytes) / (1 << 30))),
 		"card_gb":     int(math.Round(float64(p.VRAMBytes) / (1 << 30))),
 		"accelerated": p.Accelerated,
+
+		// memory_gb is no figure then: the page says it was not read.
+		"memory_unread": p.MemoryUnread(),
 	}
 }
