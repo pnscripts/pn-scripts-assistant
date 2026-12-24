@@ -19,7 +19,7 @@ GO := CGO_ENABLED=1 go
 # program and helpers a test runs as a subprocess. See speech/silent.go.
 QUIET := PN_SCRIPTS_ASSISTANT_SILENT=1
 
-.PHONY: help clean check test race vulns build package packages validate checksums reproducible ci release version install-deps
+.PHONY: help clean check test race plain vulns build package packages validate checksums reproducible ci release version install-deps
 
 help:
 	@echo "  make release   everything below, in order, ending in files to publish"
@@ -80,6 +80,12 @@ test:
 race:
 	@echo "→ go test -race"
 	@cd clients && $(QUIET) $(GO) test -race -timeout 20m ./... -p 2
+
+# How long a command line may take to be judged, and in how much memory: the
+# tests that measure it step aside under the race detector.
+plain:
+	@echo "→ go test, the tools without -race"
+	@cd clients && $(QUIET) $(GO) test -count=1 -timeout 20m ./internal/brain/tools
 
 # Known vulnerabilities, in what is imported and in the toolchain itself.
 #
@@ -166,7 +172,7 @@ reproducible: package
 # Everything CI runs, in the same order, so a pull request can be checked here
 # rather than found out about afterwards. Slower than `make check` by a long
 # way; that is what `check` is for.
-ci: check race vulns reproducible validate
+ci: check race plain vulns reproducible validate
 
 release: clean check test vulns package validate checksums
 	@echo

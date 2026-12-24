@@ -55,6 +55,7 @@ On every push and every pull request, in
 |---|---|
 | Formatting and vet | `make check` |
 | Tests | the whole suite **with `-race`** |
+| Tests, the time and memory a command takes to judge | the `tools` package once more without `-race`, which makes both ten times more |
 | Builds for … | a build for each of the five systems, and the no-window packages tested with cgo off |
 | Known vulnerabilities | `govulncheck` |
 | The package | the `.deb` built, put through `lintian`, then **built again and compared** |

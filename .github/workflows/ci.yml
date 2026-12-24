@@ -229,6 +229,47 @@ jobs:
         if: always()
         run: bash scripts/account-untouched.sh after "$RUNNER_TEMP/account-before.txt"
 
+  # The tools package once more without the race detector. How long a command
+  # line may take to be judged and how much memory that may use is measured only
+  # here: the detector makes both some ten times more, so those tests step aside
+  # under it (ASSISTANT-RECOGNISER-GAPS-1224). They are asked for by name in what
+  # the run says, so one that is skipped here too is red and not unseen.
+  tests-plain:
+    name: Tests, the time and memory a command takes to judge
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: clients/go.mod
+          cache-dependency-path: clients/go.sum
+
+      # Nothing this package is made of needs the window's headers.
+      - name: Write down the account before the tests
+        run: bash scripts/account-untouched.sh before "$RUNNER_TEMP/account-before.txt"
+
+      - name: The tools tests, without the race detector
+        timeout-minutes: 25
+        working-directory: clients
+        shell: bash
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          go test -count=1 -timeout 20m -v ./internal/brain/tools > "$RUNNER_TEMP/tools.txt" 2>&1 || {
+            grep -E -A20 '^ *--- FAIL|^panic|^FAIL' "$RUNNER_TEMP/tools.txt" | head -300
+            exit 1
+          }
+          tail -1 "$RUNNER_TEMP/tools.txt"
+          grep -E 'kinds, the slowest' "$RUNNER_TEMP/tools.txt"
+          for name in TestNoLineThatIsReadTakesLong TestNothingGoesRoundTheCount; do
+            grep -q -- "^--- PASS: $name " "$RUNNER_TEMP/tools.txt"
+          done
+
+      - name: The tests left the account as it was
+        if: always()
+        run: bash scripts/account-untouched.sh after "$RUNNER_TEMP/account-before.txt"
+
   # It builds for every system it claims to build for.
   #
   # Cross-compiled rather than run, which is the honest limit of what one
