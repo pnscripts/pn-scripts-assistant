@@ -573,8 +573,8 @@ against the code on 9 November 2026.
     by a second value of the same variable;
   - where a link in the goal's folder leads (`rm -rf link/../x`, `rm */x`);
   - what empties or replaces files without a deleting command (`rsync
-    --delete`, `mv x /other/y`, `> /other/x`), and a folder named inside an
-    option (`git --work-tree=/other clean -fdx`);
+    --delete`, `mv x /other/y`, `> /other/x`), and a folder git is given in a
+    setting (`GIT_WORK_TREE=/other git clean -fdx`);
   - on Windows, a path with no drive letter (`del \other\x`), a folder change
     written without a space (`cd..`), `if exist x del y`, and in PowerShell
     `Remove-Item` on the line after a `|`.

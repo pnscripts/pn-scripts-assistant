@@ -19,6 +19,9 @@ whenever something visible changed.
   - On Windows a program named by a path with a space in it, as a word of its
     own behind `cmd /c`, and a shell named by such a path in quotes
     (`"C:\Program Files\Git\bin\bash.exe" -c "rm -rf x"`).
+  - `git stash drop` and the other git commands that throw work away, whatever
+    options stand before them (`git -C x stash drop`, `git --git-dir x clean
+    -fd`). In a goal the folder in `--work-tree=` and `--git-dir=` counts too.
 
 ## 2.0.3 (2026-12-24)
 

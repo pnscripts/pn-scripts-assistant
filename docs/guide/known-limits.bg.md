@@ -607,8 +607,8 @@ English: [known-limits.md](known-limits.md)
     чрез втора стойност на същата променлива;
   - накъде води връзка в папката на целта (`rm -rf link/../x`, `rm */x`);
   - изпразване или замяна на файлове без команда за изтриване (`rsync
-    --delete`, `mv x /other/y`, `> /other/x`) и папка, посочена вътре в опция
-    (`git --work-tree=/other clean -fdx`);
+    --delete`, `mv x /other/y`, `> /other/x`) и папка, зададена на git чрез
+    променлива (`GIT_WORK_TREE=/other git clean -fdx`);
   - в Windows: път без буква на устройство (`del \other\x`), смяна на папката,
     написана без интервал (`cd..`), `if exist x del y`, а в PowerShell
     `Remove-Item` на реда след `|`.

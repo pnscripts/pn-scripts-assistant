@@ -223,6 +223,10 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 		return AskDeleting
 	}
 
+	if program == "git" && !gitStaysIn(args, dir, inside) {
+		return AskDeleting
+	}
+
 	for i, arg := range args {
 		if strings.HasPrefix(arg, "-") || !looksLikePath(arg) {
 			continue
@@ -234,6 +238,24 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 	}
 
 	return ""
+}
+
+// gitStaysIn is whether the folders git is told to work on inside its own
+// options are in the goal's folder: --work-tree=/x, --git-dir=/x, -c
+// core.worktree=/x. One that is a word of its own is judged as every path.
+func gitStaysIn(args []string, dir string, inside func(string) bool) bool {
+	for _, arg := range args {
+		name, folder, given := strings.Cut(arg, "=")
+
+		switch strings.ToLower(name) {
+		case "--work-tree", "--git-dir", "core.worktree":
+			if given && !insideTheGoal(withItsSigns(strings.Trim(folder, `"'`)), dir, false, inside) {
+				return false
+			}
+		}
+	}
+
+	return true
 }
 
 // envGoesTo is env's -C with its folder written on to it, or behind other

@@ -195,20 +195,25 @@ func destructive(argv []string, text bool, depth int, left *budget) string {
 			break
 		}
 
+		// And with the options in front that take the next word: --git-dir x.
+		command, behind := gitCommand(args)
+		is := func(names ...string) bool { return slices.Contains(names, sub) || slices.Contains(names, command) }
+
 		switch {
-		case sub == "reset" && has("--hard"):
+		case is("reset") && has("--hard"):
 			return "it throws away uncommitted work"
-		case sub == "clean" && has("-f", "--force"):
+		case is("clean") && has("-f", "--force"):
 			return "it deletes untracked files for good"
-		case sub == "push" && has("-f", "--force", "--force-with-lease", "--delete", "-d"):
+		case is("push") && has("-f", "--force", "--force-with-lease", "--delete", "-d"):
 			return "it rewrites or deletes history somewhere else"
-		case sub == "branch" && has("-D"):
+		case is("branch") && has("-D"):
 			return "it deletes a branch that may not be merged"
-		case sub == "stash" && len(args) > 1 && (args[1] == "drop" || args[1] == "clear"):
+		case sub == "stash" && len(args) > 1 && (args[1] == "drop" || args[1] == "clear"),
+			command == "stash" && (behind == "drop" || behind == "clear"):
 			return "it throws away stashed work"
-		case sub == "checkout" && has("--", "-f", "--force"), sub == "restore" && !has("--staged"):
+		case is("checkout") && has("--", "-f", "--force"), is("restore") && !has("--staged"):
 			return "it throws away uncommitted changes"
-		case sub == "filter-branch", sub == "filter-repo":
+		case is("filter-branch", "filter-repo"):
 			return "it rewrites history"
 		}
 	}
@@ -218,6 +223,29 @@ func destructive(argv []string, text bool, depth int, left *budget) string {
 	}
 
 	return ""
+}
+
+// gitValued are the options before a git command that take the next word.
+var gitValued = map[string]bool{"-C": true, "-c": true, "--git-dir": true, "--work-tree": true, "--namespace": true,
+	"--super-prefix": true, "--config-env": true, "--attr-source": true}
+
+// gitCommand is what git is told to do (stash) and the first word behind it
+// that is no option (drop).
+func gitCommand(args []string) (command, behind string) {
+	for i := 0; i < len(args); i++ {
+		switch {
+		case strings.HasPrefix(args[i], "-"):
+			if command == "" && gitValued[args[i]] {
+				i++
+			}
+		case command == "":
+			command = args[i]
+		default:
+			return command, args[i]
+		}
+	}
+
+	return command, ""
 }
 
 // HiddenCommand is why a command whose program cannot be read is asked about.
