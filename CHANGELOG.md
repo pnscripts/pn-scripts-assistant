@@ -33,8 +33,9 @@ it is done, and npm tools start on Windows from where Node puts them.
 - **A command that deletes is recognised with something in front of it too**:
   a setting (`A=1 rm -rf y`), a word of the shell (`then rm`, `eval rm`), a
   program that runs another (`env -u A rm`, `flock`, `find -exec`), a
-  redirection (`timeout 30 2>/dev/null rm -rf y`) or a value worked out on
-  the spot (`OUT="$(pwd)/x" rm -rf y`).
+  redirection (`timeout 30 2>/dev/null rm -rf y`), a value worked out on the
+  spot (`OUT="$(pwd)/x" rm -rf y`) or a quoted name with a space in it
+  (`git -C "my dir" reset --hard`).
 - **In a goal, a deletion outside the goal's folder is recognised in more
   lines**: by the path it names, counted from the folder a `cd` in the same
   line leads to (`cd /other && rm -rf x`), and with a list in braces
@@ -42,8 +43,8 @@ it is done, and npm tools start on Windows from where Node puts them.
   (`rm -rf $(cat list)`, `cat list | xargs rm`), it asks too, even if that
   turns out to be in the goal's folder. `rm -rf build` and the like go on
   without a question. What it does not see is in the known limits.
-- **A command that would take too long to read through is asked about**, and so
-  is one the assistant fails to judge.
+- **A command that takes too much time or memory to read through is asked
+  about**, and so is one the assistant fails to judge.
 - **Your rule about committing and pushing holds however it is written**:
   `A=1 git push`, `timeout 60 git push` and `sudo git push` are pushes too.
 - **Memory that cannot be read is said, not shown as 0 GB.** Settings and

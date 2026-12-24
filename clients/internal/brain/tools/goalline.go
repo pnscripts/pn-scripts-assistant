@@ -86,13 +86,18 @@ func lineAsks(line string, kind byte, dir string, depth int, inside func(string)
 			continue
 		}
 
+		// The folder is gone through again for each command in it.
+		if !left.builds(len(at.dir)) {
+			return AskDeleting
+		}
+
 		for _, inner := range c.inner {
 			if why := lineAsks(inner, kind, at.dir, depth+1, inside, left); why != "" {
 				return why
 			}
 		}
 
-		readings, readable := withValues(c.words, values)
+		readings, readable := withValues(c.words, values, left)
 		if !readable {
 			return AskDeleting
 		}
@@ -143,7 +148,7 @@ func lineAsks(line string, kind byte, dir string, depth int, inside func(string)
 				return why
 			}
 
-			if takesItsPathsFromAPipe(command, c, kind) && destructive(command, false, 0, left) != "" && !fedFromInside(commands, i, at.dir, inside) {
+			if takesItsPathsFromAPipe(command, c, kind) && destructive(command, false, 0, left) != "" && !fedFromInside(commands, i, at.dir, inside, left) {
 				return AskDeleting
 			}
 		}
@@ -203,10 +208,11 @@ func withoutBranches(argv []string, left *budget) []string {
 /*
  * withValues is a command's words as the shell would run them: braces spelled
  * out, and the settings the line itself has made filled in, once for each
- * value they were given. readable is false for a command that is itself a
- * setting with more values than are followed.
+ * value they were given. What that comes to is counted before it is written
+ * out. readable is false for a command that is itself a setting with more
+ * values than are followed, and when the count is used up.
  */
-func withValues(words []string, values map[string][]string) (readings [][]string, readable bool) {
+func withValues(words []string, values map[string][]string, left *budget) (readings [][]string, readable bool) {
 	var names []string
 
 	for _, word := range words {
@@ -240,6 +246,10 @@ func withValues(words []string, values map[string][]string) (readings [][]string
 			continue
 		}
 
+		if !left.builds(filledLength(filled, name, values[name])) {
+			return nil, false
+		}
+
 		var next [][]string
 
 		for _, value := range values[name] {
@@ -255,7 +265,7 @@ func withValues(words []string, values map[string][]string) (readings [][]string
 		var argv []string
 
 		for _, word := range reading {
-			for _, one := range spelledOut(word) {
+			for _, one := range spelledOut(word, left) {
 				argv = append(argv, plainWord(one))
 			}
 
@@ -269,7 +279,32 @@ func withValues(words []string, values map[string][]string) (readings [][]string
 		readings = append(readings, argv)
 	}
 
-	return readings, true
+	return readings, !left.spent()
+}
+
+// filledLength is how much is written when a setting is filled in with each
+// of its values in each of these readings.
+func filledLength(readings [][]string, name string, values []string) int {
+	long, words := 0, 0
+	for _, value := range values {
+		long += len(value)
+		words += len(value) / 2
+	}
+
+	total := 0
+
+	for _, reading := range readings {
+		for _, word := range reading {
+			// A word itself takes sixteen bytes, and more to put in.
+			total += len(values) * (len(word) + 32)
+
+			if n := strings.Count(word, name+setEnd); n > 0 {
+				total += n*long + 16*words
+			}
+		}
+	}
+
+	return total
 }
 
 // withValue is the words with one setting filled in. Alone and without
@@ -425,7 +460,7 @@ func readsNamesFromAFile(words []string) bool {
  * from the goal's folder: found or listed there, or written in the line, and
  * on the way only sorted and picked from.
  */
-func fedFromInside(commands []*lineCommand, last int, dir string, inside func(string) bool) bool {
+func fedFromInside(commands []*lineCommand, last int, dir string, inside func(string) bool, left *budget) bool {
 	first := last
 
 	for first > 0 && commands[first].piped && commands[first-1].bracket == 0 {
@@ -444,7 +479,7 @@ func fedFromInside(commands []*lineCommand, last int, dir string, inside func(st
 		var words []string
 
 		for _, word := range commands[i].words {
-			for _, one := range spelledOut(word) {
+			for _, one := range spelledOut(word, left) {
 				words = append(words, plainWord(one))
 			}
 		}
@@ -506,7 +541,8 @@ func fedFromInside(commands []*lineCommand, last int, dir string, inside func(st
 }
 
 // whereIs is the place a path names, seen from dir. ok is false for one the
-// shell fills in, or that is seen from a folder nobody could read.
+// shell fills in, one longer than any disk takes, or one that is seen from a
+// folder nobody could read.
 func whereIs(p, dir string) (string, bool) {
 	// "~" is the home folder to the shell, not a folder called "~" here.
 	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
@@ -532,7 +568,11 @@ func whereIs(p, dir string) (string, bool) {
 		p = filepath.Join(dir, p)
 	}
 
-	return filepath.Clean(p), true
+	if p = filepath.Clean(p); len(p) > longestValue {
+		return "", false
+	}
+
+	return p, true
 }
 
 // spelled is whether the shell spells out * and ? in a command's word. What

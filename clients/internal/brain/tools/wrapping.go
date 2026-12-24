@@ -102,14 +102,22 @@ var setsAVariable = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
  * something fetched is handed to it.
  */
 func pastShellWords(argv []string, keepEval bool) (rest []string, stripped bool) {
+	copied := false
+
 	for len(argv) > 0 {
 		word := argv[0]
 
 		// "@" before a command in a batch line only keeps it quiet.
 		if quiet := strings.TrimLeft(word, "@"); quiet != word {
-			argv, stripped = argv[1:], true
-			if quiet != "" {
-				argv = append([]string{quiet}, argv...)
+			stripped = true
+
+			switch {
+			case quiet == "":
+				argv = argv[1:]
+			case !copied:
+				argv, copied = append([]string{quiet}, argv[1:]...), true
+			default:
+				argv[0] = quiet
 			}
 
 			continue

@@ -579,8 +579,13 @@ against the code on 9 November 2026.
     written without a space (`cd..`), `if exist x del y`, and in PowerShell
     `Remove-Item` on the line after a `|`.
 
-  On Linux the kernel also holds the work on a goal to its folder, where it
-  has Landlock and unless you have allowed everything.
+  On Linux the kernel also holds what the work on a goal may write, where it
+  has Landlock and unless you have allowed everything. Outside the goal's
+  folder these stay writable: the temporary folders (`/tmp`, `/var/tmp`), the
+  device files in `/dev`, and in your home folder what the tools keep there
+  (`~/.cache`, `~/.npm`, `~/go`, `~/.cargo/registry`, `~/.local/share/uv`, and
+  the settings and data of Godot and Unity). A deletion that is not seen can
+  still reach them.
 - **Private is about your words, not about every connection (from 1.6.0 the
   default for a new install).** In `private` no hosted model is asked, no
   coding agent that sends what it reads to its own service (Claude Code,

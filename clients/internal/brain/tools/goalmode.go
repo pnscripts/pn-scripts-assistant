@@ -115,7 +115,7 @@ func goalModeAsks(t Tool, args json.RawMessage, inside func(path string) bool) s
 		_ = json.Unmarshal(args, &a)
 
 		left := newBudget()
-		if why := commandAsks(a, false, 0, inside, left); why != "" || !left.spent() {
+		if why := commandAsks(a, false, 0, left.folders(inside), left); why != "" || !left.spent() {
 			return why
 		}
 
@@ -206,7 +206,7 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 	}
 
 	dir := a.Dir
-	if dir == "" || !inside(dir) {
+	if dir == "" || len(dir) > longestValue || !inside(dir) {
 		return AskDeleting
 	}
 
@@ -259,7 +259,11 @@ func envFolder(args []string, dir string) string {
 			return filepath.Clean(to)
 		}
 
-		return filepath.Join(dir, to)
+		if dir = filepath.Join(dir, to); len(dir) > longestValue {
+			return ""
+		}
+
+		return dir
 	}
 
 	return dir

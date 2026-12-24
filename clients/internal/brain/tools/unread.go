@@ -40,6 +40,45 @@ func (b *budget) takes(words ...string) bool {
 	return b.left >= 0
 }
 
+// builds counts what is about to be written out or gone through, in bytes.
+func (b *budget) builds(bytes int) bool {
+	b.left -= bytes / 64
+
+	return b.left >= 0
+}
+
+/*
+ * folders is a question about a folder that is asked once for each path and
+ * counted by how deep the path is: the disk is asked about every level that
+ * is not there, and a line could have thousands of commands in a folder
+ * thousands deep (review of 2.0.3, pass 5, S1). Past the count no path is
+ * known to be inside.
+ */
+func (b *budget) folders(inside func(string) bool) func(string) bool {
+	if inside == nil {
+		return nil
+	}
+
+	known := map[string]bool{}
+
+	return func(path string) bool {
+		if is, asked := known[path]; asked {
+			return is
+		}
+
+		levels := strings.Count(path, "/") + strings.Count(path, `\`)
+		b.left -= 4*levels + 16*max(0, levels-32)
+
+		if !b.builds(len(path)) {
+			return false
+		}
+
+		known[path] = inside(path)
+
+		return known[path]
+	}
+}
+
 func (b *budget) spent() bool { return b.left < 0 }
 
 /*

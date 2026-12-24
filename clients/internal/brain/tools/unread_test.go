@@ -6,10 +6,14 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/rules"
+	"pn-scripts-assistant/internal/brain/workspace"
 )
 
 // questions asks all five recognisers about a command.
@@ -242,6 +246,142 @@ bash -c 'echo "step %[1]d" && rm -rf cache'
 
 		if used > mostRead/2 {
 			t.Errorf("%s: too near the end of the count", name)
+		}
+	}
+}
+
+/*
+ * Neither time nor memory goes round the count (review of 2.0.3, pass 5, S1):
+ * a deep folder that every deletion asks the disk about, a long value in many
+ * places, braces, and whatever else makes much of little. Measured in what is
+ * asked of the disk and what is written out, not in seconds alone. Under
+ * -race the memory says nothing (the detector throws away what regexp would
+ * use again), so there only the shorter lines are read, for the disk.
+ */
+func TestNothingGoesRoundTheCount(t *testing.T) {
+	goal := t.TempDir()
+	scope := workspace.Scope{Roots: []string{goal}}
+
+	values := func(name string, many, long int) string {
+		var out strings.Builder
+
+		for i := range many {
+			fmt.Fprintf(&out, "%s=%d%s; ", name, i, strings.Repeat("v", long))
+		}
+
+		return out.String()
+	}
+
+	numbered := func(one string, n int) string {
+		var out strings.Builder
+
+		for i := range n {
+			out.WriteString(strings.ReplaceAll(one, "%d", strconv.Itoa(i)))
+		}
+
+		return out.String()
+	}
+
+	deep := "cd " + strings.Repeat("a/", 1900) + "; "
+	braces := strings.Repeat("{a,b}", 8) + strings.Repeat("v", 3000) + " "
+
+	for name, line := range map[string]string{
+		"a deep folder, 40":             deep + strings.Repeat("rm x; ", 40),
+		"a deep folder, 800":            deep + strings.Repeat("rm x; ", 800),
+		"a deep folder, 8000":           deep + strings.Repeat("rm x; ", 8000),
+		"a deep folder, other names":    deep + numbered("rm x%d; ", 800),
+		"a folder deeper each time":     strings.Repeat("cd a; ", 400) + strings.Repeat("rm x; ", 400),
+		"ten times as deep":             strings.Repeat("cd a; ", 4000) + strings.Repeat("rm x; ", 4000),
+		"deeper and other names":        numbered("cd a; rm x%d; ", 1500),
+		"deep names":                    numbered("rm "+strings.Repeat("a/", 1000)+"%d; ", 400),
+		"many names from a deep folder": "cd " + strings.Repeat("a/", 1000) + "; rm " + numbered("./x%d ", 8000),
+		"many names, find":              "cd " + strings.Repeat("a/", 1000) + "; find " + numbered("./x%d ", 8000) + " | xargs rm",
+		"long values, 14 KB":            values("A", 16, 700) + values("B", 4, 1) + "echo $B" + strings.Repeat(" $A", 700),
+		"long values, 19 KB":            values("A", 16, 700) + values("B", 4, 1) + "echo $B" + strings.Repeat(" $A", 2300),
+		"long values, 190 KB":           values("A", 16, 4000) + values("B", 4, 1) + "echo $B" + strings.Repeat(" $A", 40000),
+		"long values in one word":       values("A", 16, 700) + values("B", 4, 1) + "echo $B" + strings.Repeat("$A", 2300),
+		"long values again and again":   values("A", 16, 700) + values("B", 4, 1) + strings.Repeat("echo $B $A $A $A; ", 2000),
+		"values with many words":        `A="` + strings.Repeat("a ", 2000) + `"; ` + values("B", 16, 1) + "echo $B" + strings.Repeat(" $A", 3000),
+		"braces with a long end":        "echo " + strings.Repeat(braces, 60),
+		"braces and values":             values("B", 16, 1) + "echo $B " + strings.Repeat(braces, 10),
+		"open braces":                   "echo " + strings.Repeat(strings.Repeat("{", 250)+strings.Repeat("v", 3000)+" ", 60),
+		"braces in a pipe":              "ls " + strings.Repeat(braces, 60) + " | xargs rm",
+		"quiet words":                   strings.Repeat("@then ", 40000) + "ls",
+		"wrappers in each other":        values("B", 16, 1) + strings.Repeat("nice ", 48) + "echo $B " + strings.Repeat("w ", 40000),
+		"python in python":              strings.Repeat("python3 -m ", 20000) + "ls",
+		"documents":                     strings.Repeat("cat <<E ", 20000) + "\nrm x\nE\n",
+		"quotes with spaces":            strings.Repeat(`git -C "my dir" status; `, 8000),
+		"quotes of every kind":          strings.Repeat(`a "b c" 'd e' \"f g\" "" >l; `, 5000),
+		"settings, quotes and shells":   strings.Repeat(`A="b c" sh -c "`, 12) + strings.Repeat(`x 'y z' `, 10000),
+	} {
+		if raceOn && len(line) > 20<<10 {
+			continue
+		}
+
+		t.Run(name, func(t *testing.T) {
+			levels := 0
+			inside := func(p string) bool {
+				if levels += strings.Count(p, "/"); levels > 200000 {
+					return true // Enough to tell; the disk is left alone.
+				}
+
+				return scope.Allows(p)
+			}
+
+			argv := []string{"bash", "-c", line}
+			raw := mustJSON(commandArgs{Argv: argv, Dir: goal})
+
+			var before, after runtime.MemStats
+
+			runtime.ReadMemStats(&before)
+
+			began := time.Now()
+			why := GoalModeAsks(RunCommand{}, raw, inside)
+			took := time.Since(began)
+
+			runtime.ReadMemStats(&after)
+
+			built := (after.TotalAlloc - before.TotalAlloc) >> 20
+			t.Logf("goal mode: %d KB, %v, %d MB built, %d levels, %q", len(line)>>10, took.Round(time.Millisecond), built, levels, why)
+
+			if (built > 500 && !raceOn) || levels > 50000 {
+				t.Errorf("goal mode: %d bytes: %d MB written out, %d folders asked about, in %v", len(line), built, levels, took)
+			}
+
+			runtime.ReadMemStats(&before)
+
+			began = time.Now()
+
+			ConsentFor(RunCommand{}, raw)
+			ActionsOf(RunCommand{}, raw)
+
+			took = time.Since(began)
+
+			runtime.ReadMemStats(&after)
+
+			if built = (after.TotalAlloc - before.TotalAlloc) >> 20; built > 500 && !raceOn {
+				t.Errorf("consent and actions: %d bytes: %d MB written out, in %v", len(line), built, took)
+			}
+
+			t.Logf("the others: %v, %d MB built", took.Round(time.Millisecond), built)
+		})
+	}
+}
+
+// A folder nobody's disk could have is one that cannot be read; what is
+// deleted in it is asked about, and nothing else is.
+func TestAFolderTooLongToReadIsAskedAbout(t *testing.T) {
+	long := strings.Repeat("a/", 2100)
+
+	for _, line := range []string{"cd " + long + "; rm x", strings.Repeat("cd "+strings.Repeat("a/", 500)+"; ", 5) + "rm x", "rm " + long, "env -C " + long + " rm x"} {
+		if why := goalAsks("bash", "-c", line); why != AskDeleting {
+			t.Errorf("%.60s...: %q, want %q", line, why, AskDeleting)
+		}
+	}
+
+	for _, line := range []string{"cd " + long + "; ls", "cd " + strings.Repeat("a/", 20) + "; rm x"} {
+		if why := goalAsks("bash", "-c", line); why != "" {
+			t.Errorf("%.60s...: asked about: %q", line, why)
 		}
 	}
 }

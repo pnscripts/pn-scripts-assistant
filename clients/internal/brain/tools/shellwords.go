@@ -491,23 +491,35 @@ const mostWords = 256
 /*
  * spelledOut is a word with its braces spelled out: x{a,b} is xa and xb. One
  * of more words than mostWords is one that cannot be read. {1..9} stays as it
- * is: letters and numbers lead nowhere else.
+ * is: letters and numbers lead nowhere else. What is gone through and written
+ * out for it is counted.
  */
-func spelledOut(word string) []string {
-	if strings.Count(word, openBrace) > mostWords {
+func spelledOut(word string, left *budget) []string {
+	open := strings.Count(word, openBrace)
+	if open == 0 {
+		return []string{word}
+	}
+
+	if open > mostWords {
 		return []string{workedOut}
 	}
 
 	done, todo := []string(nil), []string{word}
 
 	for len(todo) > 0 {
-		if len(done)+len(todo) > mostWords {
+		word = todo[len(todo)-1]
+
+		if len(done)+len(todo) > mostWords || !left.builds(len(word)*(1+strings.Count(word, openBrace)/8)) {
 			return []string{workedOut}
 		}
 
-		word, todo = todo[len(todo)-1], todo[:len(todo)-1]
+		todo = todo[:len(todo)-1]
 
 		if before, choices, after, ok := braces(word); ok {
+			if !left.builds(len(choices) * (len(before) + len(after))) {
+				return []string{workedOut}
+			}
+
 			for _, choice := range choices {
 				todo = append(todo, before+choice+after)
 			}

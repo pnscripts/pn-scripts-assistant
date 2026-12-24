@@ -3,6 +3,7 @@ package tools
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -177,7 +178,7 @@ func destructive(argv []string, text bool, depth int, left *budget) string {
 		return "it turns the machine off"
 	case "git":
 		for i, a := range args {
-			if a == "-C" || a == "-c" {
+			if strings.HasPrefix(a, "-") {
 				continue
 			}
 
@@ -368,8 +369,9 @@ var workedOutSetting = regexp.MustCompile("(^|[\\s;&|({])([A-Za-z_][A-Za-z0-9_]*
  * the quotes may not be what they look like (review of 2.0.3, pass 2, Q2). A
  * value the line then runs ($cmd, eval "$cmd", sh -c "$cmd") is read as a
  * line of its own. Each of these is read once more without its redirections,
- * which may stand in front of a command (pass 3, R1). A reading only ever
- * adds commands: what one of them sees, no other hides.
+ * which may stand in front of a command (pass 3, R1), and with what stands
+ * in quotes as one word (pass 5, S2). A reading only ever adds commands: what
+ * one of them sees, no other hides.
  */
 func readBothWays(script string) [][]string {
 	var settings [][]string
@@ -385,6 +387,7 @@ func readBothWays(script string) [][]string {
 	}
 
 	texts = append(texts, script)
+	written := []string{script}
 
 	commands := splitCommands(texts[0])
 	seen := map[string]bool{}
@@ -418,6 +421,7 @@ func readBothWays(script string) [][]string {
 		for _, m := range settings {
 			if run[m[2]] {
 				texts = append(texts, m[3]+m[4])
+				written = append(written, m[3]+m[4])
 				again(splitCommands(m[3] + m[4]))
 			}
 		}
@@ -429,7 +433,117 @@ func readBothWays(script string) [][]string {
 		}
 	}
 
+	// Only what is new of these: a script full of quotes would be judged
+	// several times over.
+	fresh := newCommands(commands)
+
+	for _, text := range written {
+		for _, whole := range quotesWhole(text) {
+			for _, one := range append([]string{whole}, withoutRedirections(whole)...) {
+				if found := fresh(splitCommands(one)); len(found) > 0 {
+					commands = append(append(commands, []string{"deactivate"}), found...)
+				}
+			}
+		}
+	}
+
 	return commands
+}
+
+// aSign is one that is no space, or $NAME's $ with the next, in "...".
+const aSign = "(?:[^\\s\"$`]|\\$[^\\s(\"`])"
+
+// inQuotes are the ways a text's quotes may pair: every kind from left to
+// right, as a shell reads them, and each kind alone, for a line that stands in
+// quotes itself or a sign that is no quote (it's, in cmd). Then those
+// inside others, as in "$( )" and behind cmd /c, told by the space before or
+// behind the outer one; and empty ones wherever they stand.
+var inQuotes = []*regexp.Regexp{
+	regexp.MustCompile(`"(?:[^"\\]|\\[\s\S])*"|'[^']*'`),
+	regexp.MustCompile(`"[^"]*"`),
+	regexp.MustCompile(`'[^']*'`),
+	regexp.MustCompile(`\\+"[^"\\]*\\+"`),
+	regexp.MustCompile("\"[ \\t]*\"|'[ \\t]*'|\"" + aSign + "(?:(?:[^\"$`]|\\$[^(\"`])*" + aSign + ")?\"|'[^\\s'](?:[^']*[^\\s'])?'"),
+	regexp.MustCompile(`"[ \t]*"|'[ \t]*'`),
+}
+
+// signsInQuotes are those that would end a word or a command.
+var signsInQuotes = regexp.MustCompile("[\\s;&|(){}<>$`'\"\\\\]+")
+
+/*
+ * quotesWhole is a text with what stands in quotes as one word, when that is
+ * empty or has a space in it: "xargs -d ' ' rm" has rm for its command, not
+ * for the value of -d, and in 'git -C "my dir" reset' git resets.
+ */
+func quotesWhole(text string) []string {
+	if !strings.ContainsAny(text, "\"'") {
+		return nil
+	}
+
+	var out []string
+
+	for _, pairs := range inQuotes {
+		whole := pairs.ReplaceAllStringFunc(text, func(quoted string) string {
+			inner := strings.Trim(quoted, "\\\"'")
+
+			switch {
+			case strings.TrimSpace(inner) == "":
+				return "x"
+			case !strings.ContainsAny(inner, " \t\n"):
+				return quoted
+			}
+
+			return signsInQuotes.ReplaceAllString(inner, "_")
+		})
+
+		if whole != text && !slices.Contains(out, whole) {
+			out = append(out, whole)
+		}
+	}
+
+	return out
+}
+
+/*
+ * newCommands gives the commands of another reading that none before it had,
+ * with those that enter and leave a project's environment kept in their
+ * places: an install in one is no install (installs), so the same command
+ * outside of one is another.
+ */
+func newCommands(before [][]string) func([][]string) [][]string {
+	seen := map[string]bool{}
+
+	pick := func(commands [][]string) (found [][]string) {
+		own, finds := "", false
+
+		for _, c := range commands {
+			switch {
+			case entersAnEnvironment(c):
+				own = "own\x00"
+			case ProgramName(command0(c)) == "deactivate":
+				own = ""
+			default:
+				key := strings.Join(c, "\x00")
+				if seen[key] || seen[own+key] {
+					continue
+				}
+
+				seen[own+key], finds = true, true
+			}
+
+			found = append(found, c)
+		}
+
+		if !finds {
+			return nil
+		}
+
+		return found
+	}
+
+	pick(before)
+
+	return pick
 }
 
 var (
