@@ -165,3 +165,69 @@ func TestNoLineThatIsReadTakesLong(t *testing.T) {
 
 	t.Logf("%d kinds, the slowest: %s, %v", len(lines), which, slowest)
 }
+
+/*
+ * The reading writes some signs as letters of nobody's language (asLetters)
+ * and gives them back before a path is judged. In a command that brings such
+ * letters itself, a path outside the goal was judged as one inside (review of
+ * 2.0.3, pass 7, L1). It is asked about like one that is too long.
+ */
+func TestACommandWithTheLettersWeBorrowIsAskedAbout(t *testing.T) {
+	dot, space := string(firstLetter+'.'), string(firstLetter+' ')
+
+	for _, line := range []string{
+		"rm '/oth/" + dot + dot + "/goal/x'", `rm "/oth/` + dot + dot + `/goal/x"`, "rm /oth/" + dot + dot + "/goal/x", "env -C '/oth/" + dot + dot + "/goal' rm x",
+		"rm '/goal" + space + "dir/x'", "echo " + space, "echo " + string(firstLetter), "echo " + string(lastLetter), "ls 'a b" + string(lastLetter) + "'",
+	} {
+		for _, argv := range append(everyShell(line), strings.Fields(line)) {
+			destructive, goal, actions, consent, installs := questions(argv)
+
+			if destructive != Unread || consent != Unread || installs != Unread || goal != AskDeleting {
+				t.Errorf("%q: destructive %q, consent %q, installs %q, goal mode %q", argv, destructive, consent, installs, goal)
+			}
+
+			for _, action := range []string{rules.Commit, rules.Delete} {
+				if !slices.Contains(strings.Split(actions, ","), action) {
+					t.Errorf("%q: no rule is told about %s", argv, action)
+				}
+			}
+		}
+	}
+
+	// The letters asked about are the letters used, all of them.
+	for letter := rune(firstLetter); letter <= lastLetter; letter++ {
+		if Destructive([]string{"echo", string(letter)}) != Unread {
+			t.Errorf("%U is read", letter)
+		}
+	}
+
+	for _, sign := range signsInQuotes {
+		for _, letter := range asLetters("a" + string(sign) + "b") {
+			if letter > 0x7f && Destructive([]string{"echo", string(letter)}) != Unread {
+				t.Errorf("%q is written as %U, which is read in a command", sign, letter)
+			}
+		}
+	}
+
+	// Everybody's letters are read, those beside ours too.
+	for _, name := range []string{
+		"папка/файл.txt", "Моите документи/снимка 1.png", "ελληνικά", "日本語/文書", "العربية", "עברית", "हिन्दी", "한국어", "naïve café", "🎮🎉", "👩‍👩‍👧/🇧🇬", "\ue000", "\uf8ff", "\U000f0001",
+		string(rune(firstLetter - 3)), string(rune(lastLetter + 1)), "\U0010fffd",
+	} {
+		for _, line := range []string{`rm -rf "%s"`, `rm '/goal/%s'`, `cd "%s" && rm x`, `git -C "%s" clean -fdx`, `env -C "%s" rm x`, `echo "%s"; rm x`} {
+			if line = strings.ReplaceAll(line, "%s", name); strings.Contains(name, " ") && strings.Contains(line, "/goal/") {
+				continue // An older question too many: a deletion that names a path with a space in full.
+			}
+
+			for _, argv := range [][]string{{"bash", "-c", line}, {"env", "A=1", "sh", "-c", line}} {
+				if why := goalAsks(argv...); why != "" {
+					t.Errorf("%q: asked about: %q", argv, why)
+				}
+			}
+		}
+
+		if why := Destructive([]string{"bash", "-c", `echo "` + name + ` b"`}); why != "" {
+			t.Errorf("%q: asked about: %q", name, why)
+		}
+	}
+}

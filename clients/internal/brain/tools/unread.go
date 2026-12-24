@@ -38,8 +38,12 @@ func newBudget() *budget { return &budget{left: mostRead} }
  */
 const longestLine = 64 << 10
 
-// budgetFor is the count for one question about a command line: used up from
-// the start for one that is too long to be read.
+/*
+ * budgetFor is the count for one question about a command line: used up from
+ * the start for one that is too long to be read, and for one with a letter in
+ * it that the reading borrows for its own signs: /oth/.. written with it was
+ * taken for a path back into the goal (review of 2.0.3, pass 7, L1).
+ */
 func budgetFor(argv []string) *budget {
 	long := len(argv)
 	for _, word := range argv {
@@ -48,6 +52,12 @@ func budgetFor(argv []string) *budget {
 
 	if long > longestLine {
 		return &budget{left: -1}
+	}
+
+	for _, word := range argv {
+		if strings.ContainsFunc(word, borrowed) {
+			return &budget{left: -1}
+		}
 	}
 
 	return newBudget()

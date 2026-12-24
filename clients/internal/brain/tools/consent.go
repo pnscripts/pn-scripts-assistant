@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 /*
@@ -559,7 +560,7 @@ func asLetters(quoted string) string {
 func withItsSigns(word string) string {
 	return strings.Map(func(r rune) rune {
 		switch {
-		case r < firstLetter || r > lastLetter:
+		case !borrowed(r):
 			return r
 		case r == firstLetter+'$' || r == firstLetter+'`':
 			return '_'
@@ -569,13 +570,19 @@ func withItsSigns(word string) string {
 	}, word)
 }
 
-// These letters may stand in the name of a setting, as "_" may.
+// The letters borrowed, one for each ASCII sign. They may stand in the name of
+// a setting, as "_" may.
 const (
 	firstLetter = '\U00100000'
-	lastLetter  = '\U0010007F'
-	nameBegins  = `[A-Za-z_\x{100000}-\x{10007F}]`
-	nameGoesOn  = `[A-Za-z0-9_\x{100000}-\x{10007F}]*`
+	lastLetter  = firstLetter + unicode.MaxASCII
+	allLetters  = string(firstLetter) + "-" + string(lastLetter)
+	nameBegins  = `[A-Za-z_` + allLetters + `]`
+	nameGoesOn  = `[A-Za-z0-9_` + allLetters + `]*`
 )
+
+// borrowed is whether a letter is one of them. A command that brings one
+// itself is not read (budgetFor).
+func borrowed(r rune) bool { return r >= firstLetter && r <= lastLetter }
 
 /*
  * quotesWhole is a text with what stands in quotes as one word, when that is
