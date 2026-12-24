@@ -123,7 +123,8 @@ tests stay in the tree and run on every push. What they found:
   write, and are asked about as commands, not as paths. Known and left: a link
   swapped in between the check and the write, hard links, a relative path that
   a tool counts from its own folder and the check counts from the program's,
-  and on Windows a path with no drive letter (`\x\y`, `C:x`).
+  and, until 2.0.3, on Windows a path with no drive letter (`\x\y`, `C:x`),
+  which is followed now (proved on a Windows runner).
 - **An answer of the local server could name a folder of the brain (fixed in
   two places).** Undoing a code change with an id that does not exist answered
   with the system's own message, path included; it now says only that the
@@ -170,10 +171,13 @@ tests stay in the tree and run on every push. What they found:
   on every system, and on a Windows runner with a real batch file and its
   `cmd.exe` (plain words arrive as written; a word with one of those
   characters starts nothing). It has not been tried with the coding agents
-  themselves. One consequence: a coding agent installed on Windows as an npm
-  `.cmd` file is refused when the task text itself holds one of those
-  characters. Ask Claude is not affected, because the question goes to it on
-  standard input.
+  themselves. Since 2.0.3 Claude Code and Codex are given the task on standard
+  input, as Ask Claude always was, so a task with such a character reaches
+  one installed as an npm `.cmd` file; Cursor's agent still takes it as a
+  word and is refused it. Also since 2.0.3 the file is started through the
+  system's own `cmd.exe` with `/d /v:off /s /c` and its path in quotes, and
+  in that path an exclamation mark or one percent sign alone is allowed;
+  `&`, `^` and two percent signs are still refused.
 - **Proved without a change.** Listening on the network keeps both the name
   check and the origin check, and the program writes no `Access-Control`
   header anywhere. Every address that changes something refuses a request

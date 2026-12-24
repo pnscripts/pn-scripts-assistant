@@ -236,6 +236,10 @@ func Command(ctx context.Context, spec Spec, argv ...string) (*exec.Cmd, error) 
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = spec.Dir
 	cmd.Env = env
+
+	// On Windows cmd.exe is told to read a batch file's line as written.
+	throughCmd(cmd, name, args)
+
 	/*
 	 * Its own process group, so that stopping it stops what it started.
 	 *

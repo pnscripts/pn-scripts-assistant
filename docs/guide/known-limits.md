@@ -423,16 +423,17 @@ against the code on 9 November 2026.
   `.cmd` files through `cmd.exe`, which acts on quotes, `%`, `!`, `&`, `|`,
   `<`, `>`, `^` and new lines inside the words it is given. The assistant does
   not start a batch file with such a word, and says which file and which word.
-  A coding agent installed through npm is such a file (`claude.cmd`,
-  `codex.cmd`), so a task for it that holds one of those characters, or more
-  than one line, is refused: install the agent's own program (an `.exe`) to
-  hand it any task. Asking your own Claude a question is not affected. Proved
-  with a real batch file on a Windows runner, not yet with the agents
-  themselves. The same holds for the folder the batch file is in: with one of
-  those characters in a folder's name on the way to it (a profile folder
-  called `R&D`, say), no batch file from there is started, and that takes the
-  npm tools with it (`npx.cmd` for MCP servers, the agents). Install Node, or
-  the tool, in a folder without those characters. A junction is followed like
+  A coding agent installed through npm is such a file. Claude Code and Codex
+  are given the task on their standard input (from 2.0.3), so any task reaches
+  them; Cursor's agent takes it only as a word, so there a task with one of
+  those characters, or with more than one line, is refused. Proved with a
+  real batch file on a Windows runner, not yet with the agents themselves. The
+  folder the batch file is in counts too: with `&`, `^` or two percent signs
+  in a folder's name on the way to it (a profile folder called `R&D`, say), no
+  batch file from there is started, and that takes the npm tools with it
+  (`npx.cmd` for MCP servers, the agents): the files npm writes break in such
+  a folder by themselves. Install Node, or the tool, in a folder without those
+  characters. A junction is followed like
   a link when a path is checked against the protected places; a hard link is
   not.
 - **The window needs Microsoft Edge WebView2**, which Windows 11 has and almost

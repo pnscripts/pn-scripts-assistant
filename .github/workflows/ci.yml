@@ -581,6 +581,26 @@ jobs:
           go test -count=1 -v -run 'Batch' ./internal/brain/sandbox/ | Tee-Object -FilePath batch.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (-not (Select-String -Path batch.txt -Pattern '--- PASS: TestARealBatchFileOnWindowsGetsOnlyWordsCmdReadsAsWritten' -SimpleMatch)) { Write-Error 'the batch test did not run'; exit 1 }
+          if (-not (Select-String -Path batch.txt -Pattern '--- PASS: TestABatchFileStartsFromAnyFolderItMayBeIn' -SimpleMatch)) { Write-Error 'the folder test did not run'; exit 1 }
+
+      # An agent installed with npm is a batch file: any task reaches it, on
+      # its standard input (2.0.3).
+      - name: Any task reaches an agent that is a batch file
+        working-directory: clients
+        shell: pwsh
+        run: |
+          go test -count=1 -v -run 'TestAnyTaskReachesAnAgentThatIsABatchFile' ./internal/brain/orchestrator/ | Tee-Object -FilePath agents.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Select-String -Path agents.txt -Pattern '--- PASS: TestAnyTaskReachesAnAgentThatIsABatchFile' -SimpleMatch)) { Write-Error 'the agents test did not run'; exit 1 }
+
+      # The program the administrator is given is the one that was judged.
+      - name: The administrator is given the program that was found
+        working-directory: clients
+        shell: pwsh
+        run: |
+          go test -count=1 -v -run 'TestTheAdministratorIsGivenTheProgramThatWasFound' ./internal/brain/tools/ | Tee-Object -FilePath admin.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Select-String -Path admin.txt -Pattern '--- PASS: TestTheAdministratorIsGivenTheProgramThatWasFound' -SimpleMatch)) { Write-Error 'the administrator test did not run'; exit 1 }
 
       # A junction is followed like a link (2.0.2): anybody may make one on
       # Windows, and Go reports it as an irregular file, not as a link. Made
@@ -589,9 +609,10 @@ jobs:
         working-directory: clients
         shell: pwsh
         run: |
-          go test -count=1 -v -run 'TestAJunctionIsAskedAboutByWhereItLeads' ./internal/brain/protect/ | Tee-Object -FilePath junction.txt
+          go test -count=1 -v -run 'TestAJunctionIsAskedAboutByWhereItLeads|TestAPathWithNoDriveLetterIsAskedAboutByWhereItLeads' ./internal/brain/protect/ | Tee-Object -FilePath junction.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (-not (Select-String -Path junction.txt -Pattern '--- PASS: TestAJunctionIsAskedAboutByWhereItLeads' -SimpleMatch)) { Write-Error 'the junction test did not run'; exit 1 }
+          if (-not (Select-String -Path junction.txt -Pattern '--- PASS: TestAPathWithNoDriveLetterIsAskedAboutByWhereItLeads' -SimpleMatch)) { Write-Error 'the drive letter test did not run'; exit 1 }
 
       # Setup chooses a model by the computer's memory and the running
       # program judges models by it (2.0.2): on Windows neither read any, so

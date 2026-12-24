@@ -434,6 +434,9 @@ func followed(p string) (string, bool) {
 			root = volume + sep
 			at = at[:0]
 			target = target[len(volume):]
+		} else if runtime.GOOS == "windows" && target != "" && os.IsPathSeparator(target[0]) {
+			// From the top of the drive the link is on.
+			at = at[:0]
 		}
 
 		todo = append(names(target), todo...)
@@ -543,7 +546,19 @@ func ledTo(path string) (string, bool) {
 			return "", false
 		}
 
-		written = realPath(in) + string(filepath.Separator) + written
+		if runtime.GOOS == "windows" && noDrive(written) {
+			// "\\x" is from the top of the drive this program works on,
+			// "C:x" from the folder it is in on that drive: Windows says
+			// which.
+			full, err := filepath.Abs(written)
+			if err != nil {
+				return "", false
+			}
+
+			written = full
+		} else {
+			written = realPath(in) + string(filepath.Separator) + written
+		}
 	}
 
 	real := realPath(written)
@@ -552,6 +567,16 @@ func ledTo(path string) (string, bool) {
 }
 
 const longestRelative = 4096
+
+/*
+ * noDrive is whether a path that is not a full one on Windows still does not
+ * begin in the current folder: "\x\y" has no drive letter and "C:x" no
+ * slash after it (review of 2.0.2, G4).
+ */
+func noDrive(p string) bool {
+	return strings.HasPrefix(p, `\`) || strings.HasPrefix(p, "/") ||
+		(len(p) > 2 && p[1] == ':' && p[2] != '\\' && p[2] != '/')
+}
 
 /*
  * insideOwnFolder is a path in the brain's own folder, except its knowledge

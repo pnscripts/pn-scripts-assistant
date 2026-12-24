@@ -126,6 +126,20 @@ func (t RunAsAdmin) elevatedOn(system string, argv []string) ([]string, error) {
 			}
 		}
 
+		// What was judged is what is started: the file found here by its
+		// whole path, not a name for Start-Process to look up again. (On a
+		// real Windows it finds the same .exe on the PATH, not a batch file
+		// of that name in the current folder: admin_windows_test.go.)
+		program := argv[0]
+
+		if found, err := exec.LookPath(program); err == nil && runtime.GOOS == "windows" {
+			if err := sandbox.BatchRefusal(found, "", argv[1:]); err != nil {
+				return nil, err
+			}
+
+			program = found
+		}
+
 		quoted := make([]string, 0, len(argv)-1)
 		for _, a := range argv[1:] {
 			quoted = append(quoted, "'"+strings.ReplaceAll(a, "'", "''")+"'")
@@ -136,7 +150,7 @@ func (t RunAsAdmin) elevatedOn(system string, argv []string) ([]string, error) {
 			list = "@(" + strings.Join(quoted, ",") + ")"
 		}
 
-		ps := "$p = Start-Process -FilePath '" + strings.ReplaceAll(argv[0], "'", "''") + "' -ArgumentList " + list +
+		ps := "$p = Start-Process -FilePath '" + strings.ReplaceAll(program, "'", "''") + "' -ArgumentList " + list +
 			" -Verb RunAs -Wait -PassThru; exit $p.ExitCode"
 
 		return []string{"powershell", "-NoProfile", "-NonInteractive", "-Command", ps}, nil

@@ -220,7 +220,10 @@ func TestABatchFileWhoseOwnPathCmdWouldActOnIsNotStarted(t *testing.T) {
 
 	for _, name := range []string{
 		`C:\t\a&calc&\..\..\npm\npx.cmd`,
-		`C:\t\100%\run.bat`,
+		`C:\t\%PATH%\run.bat`,
+		`C:\t\100%\50%\run.bat`,
+		`C:\R&D\npm\npx.cmd`,
+		"C:\\t\\a\nb\\run.cmd",
 		`C:\t\a^b\run.cmd`,
 		`C:\t\"x"\run.cmd`,
 	} {
@@ -229,14 +232,71 @@ func TestABatchFileWhoseOwnPathCmdWouldActOnIsNotStarted(t *testing.T) {
 		}
 	}
 
-	// A path with spaces and brackets is an ordinary one.
-	if err := batchRefusalFor(`C:\Program Files (x86)\nodejs\npx.cmd`, "", []string{"plain"}, none); err != nil {
-		t.Errorf("a batch file in Program Files was refused: %v", err)
+	// A path with spaces and brackets is an ordinary one, and so are an
+	// exclamation mark and one percent sign alone (2.0.3, proved on a real
+	// Windows in batch_windows_test.go: until then both were refused).
+	for _, name := range []string{
+		`C:\Program Files (x86)\nodejs\npx.cmd`,
+		`C:\t\100%\run.bat`,
+		`C:\wow! such !tools!\run.cmd`,
+	} {
+		if err := batchRefusalFor(name, "", []string{"plain"}, none); err != nil {
+			t.Errorf("%s was refused: %v", name, err)
+		}
+
+		if err := batchRefusalFor(name, "", []string{"50%"}, none); err == nil {
+			t.Errorf("%s would be started with a percent sign in a word", name)
+		}
 	}
 
 	// And the marks mean nothing in the path of a program that is not a
 	// batch file: cmd.exe never reads its line.
 	if err := batchRefusalFor(`C:\Tom & Jerry\node.exe`, "", []string{"plain"}, none); err != nil {
 		t.Errorf("an ordinary program in a folder with an ampersand was refused: %v", err)
+	}
+}
+
+// The line cmd.exe is given: the file always in quotes, and one pair more
+// round the whole of it, which /s takes off.
+func TestTheLineABatchFileIsStartedWith(t *testing.T) {
+	quote := func(a string) string {
+		if a == "" || strings.Contains(a, " ") {
+			return `"` + a + `"`
+		}
+
+		return a
+	}
+
+	got := batchLine(`C:\Windows\System32\cmd.exe`, `C:\Program Files\nodejs\npx.cmd`, []string{"-y", "two words", ""}, quote)
+
+	if want := `"C:\Windows\System32\cmd.exe" /d /v:off /s /c ""C:\Program Files\nodejs\npx.cmd" -y "two words" """`; got != want {
+		t.Errorf("the line is\n%s, want\n%s", got, want)
+	}
+}
+
+// Which file a start really is: found by its name with its ending, or in the
+// folder it is started in; an ordinary program is none.
+func TestWhichBatchFileAStartIs(t *testing.T) {
+	dir := t.TempDir()
+	tool := filepath.Join(dir, "sub", "tool")
+
+	look := func(name string) (string, error) {
+		if name == tool {
+			return name + ".cmd", nil
+		}
+
+		return "", errors.New("not found")
+	}
+
+	for _, c := range []struct{ resolved, name, want string }{
+		{`C:\n\npx.CMD`, "npx", `C:\n\npx.CMD`},
+		{`C:\n\run.bat`, `C:\n\run.bat`, `C:\n\run.bat`},
+		{`C:\n\node.exe`, "node", ""},
+		{"sub/tool", "sub/tool", tool + ".cmd"},
+		{"sub/other", "sub/other", ""},
+	} {
+		if got := batchToStart(c.resolved, c.name, dir, look); got != c.want {
+			t.Errorf("%s (%s) is %q, want %q", c.name, c.resolved, got, c.want)
+		}
 	}
 }

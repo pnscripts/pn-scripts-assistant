@@ -5,6 +5,7 @@ package sandbox
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -125,5 +126,65 @@ func TestARealBatchFileOnWindowsGetsOnlyWordsCmdReadsAsWritten(t *testing.T) {
 
 	if out, err := cmd.Output(); err != nil || !strings.Contains(string(out), "tool plain") {
 		t.Errorf("the batch file in the start folder said %q (%v)", out, err)
+	}
+}
+
+/*
+ * A batch file starts from a folder with a space, an exclamation mark or one
+ * percent sign in its name, with a word that has a space in it (2.0.3).
+ * Windows' own way of starting one took the first and the last quote off the
+ * line, so npx.cmd in "C:\Program Files\nodejs" was "C:\Program" as soon as
+ * a word was in quotes. The second file finds its own folder the way the
+ * ones npm writes do.
+ */
+func TestABatchFileStartsFromAnyFolderItMayBeIn(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	for _, body := range []string{
+		"@echo off\r\nif exist \"%~dp0mark.txt\" (echo found %*) else (echo lost)\r\n",
+		"@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n" +
+			"IF EXIST \"%dp0%\\mark.txt\" (ECHO found %*) ELSE (ECHO lost)\r\n",
+	} {
+		for _, folder := range []string{"plain", "Program Files", "John Smith (x86)", "100%", "100% sure", "wow!", "wow !PATH! x"} {
+			dir := filepath.Join(t.TempDir(), folder)
+
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			for name, text := range map[string]string{"mark.txt": "", "tool.cmd": body} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			cmd, err := Command(ctx, Spec{Dir: dir, Inherit: true}, filepath.Join(dir, "tool.cmd"), "-y", "two words", `C:\a b\`, "", "last")
+			if err != nil {
+				t.Errorf("%s: refused: %v", folder, err)
+
+				continue
+			}
+
+			out, err := cmd.CombinedOutput()
+			if want := `found -y "two words" "C:\a b\\" "" last`; err != nil || strings.TrimSpace(string(out)) != want {
+				t.Errorf("%s: said %q (%v), want %q", folder, out, err, want)
+			}
+		}
+	}
+
+	// And the real thing, where Node put it on this computer.
+	npm, err := exec.LookPath("npm.cmd")
+	if err != nil {
+		t.Skip("no npm here")
+	}
+
+	cmd, err := Command(ctx, Spec{Dir: t.TempDir(), Inherit: true}, npm, "--version", "two words")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), ".") || strings.Contains(string(out), "not recognized") {
+		t.Errorf("%s said %q (%v)", npm, out, err)
 	}
 }

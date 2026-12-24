@@ -75,6 +75,61 @@ func fullOnWindows(name string) bool {
 	return strings.HasPrefix(name, `\\`) || strings.HasPrefix(name, "//")
 }
 
+/*
+ * batchToStart is the batch file a start really is, by its full path or as
+ * it was given, or "" when it is no batch file: what the system found for the
+ * name, or, for a name with a folder in it, what is in the folder it is
+ * started in (see startedAs).
+ */
+func batchToStart(resolved, name, dir string, look func(string) (string, error)) string {
+	if isBatch(resolved) {
+		return resolved
+	}
+
+	if dir == "" || !strings.ContainsAny(name, `\/`) || fullOnWindows(name) {
+		return ""
+	}
+
+	if found, err := look(filepath.Join(dir, name)); err == nil && isBatch(found) {
+		return found
+	}
+
+	return ""
+}
+
+func isBatch(file string) bool {
+	low := strings.ToLower(file)
+
+	return strings.HasSuffix(low, ".cmd") || strings.HasSuffix(low, ".bat")
+}
+
+/*
+ * batchLine is the line cmd.exe is started with to run a batch file with
+ * these words, each already one cmd.exe reads as written (batchRefusal).
+ *
+ * Windows itself would start "cmd.exe /c" and the line as it stands. With
+ * the file in a folder with a space and one more word in quotes, cmd.exe
+ * then takes the first and the last quote away and looks for "C:\Program":
+ * npx.cmd where Node is installed by default did not start at all when a
+ * word had a space in it. /s and a pair of quotes round the whole of it is
+ * the one form it reads by a plain rule: that pair is taken off, and the
+ * rest is the command. /d leaves out what the account runs before every
+ * command line, and /v:off keeps an exclamation mark a character.
+ */
+func batchLine(cmdExe, file string, args []string, escape func(string) string) string {
+	var b strings.Builder
+
+	b.WriteString(`"` + cmdExe + `" /d /v:off /s /c ""` + file + `"`)
+
+	for _, a := range args {
+		b.WriteString(" " + escape(a))
+	}
+
+	b.WriteString(`"`)
+
+	return b.String()
+}
+
 // startedOn is the system programs are started on: a variable so the rule
 // for Windows can be asked on any system by its tests.
 var startedOn = runtime.GOOS
@@ -117,17 +172,12 @@ func batchRefusal(goos, resolved string, args []string) error {
 		return fmt.Errorf("%q is not started: its name ends in a dot or a space, which Windows takes off", name)
 	}
 
-	ending := ""
-	if at := strings.LastIndex(name, "."); at >= 0 {
-		ending = strings.ToLower(name[at:])
-	}
-
-	if ending != ".bat" && ending != ".cmd" {
+	if !isBatch(name) {
 		return nil
 	}
 
 	// Its own path is the first word cmd.exe reads.
-	if at := strings.IndexAny(resolved, batchMarks); at >= 0 {
+	if at := pathMark(resolved); at >= 0 {
 		return fmt.Errorf("%s is a batch file, which Windows runs through cmd.exe, and the path it is in has %s in it, "+
 			"which cmd.exe would act on; it was not started", strings.Map(plainOnly, name), markName(resolved[at]))
 	}
@@ -141,6 +191,30 @@ func batchRefusal(goos, resolved string, args []string) error {
 	}
 
 	return nil
+}
+
+/*
+ * pathMark is where a batch file's own path has something cmd.exe would act
+ * on, or -1.
+ *
+ * Fewer marks than for a word, by what a real Windows does (2.0.3). The path
+ * is in quotes and delayed expansion is off (batchLine), so an exclamation
+ * mark is a character. So is one percent sign alone: it takes two to name a
+ * variable, and no word given to the file may hold another. An ampersand
+ * and a caret are characters there too, and are still refused: the batch
+ * files npm writes say "SET dp0=%~dp0" with no quotes, so in a folder called
+ * "R&D" they start "D\" as a program.
+ */
+func pathMark(path string) int {
+	if at := strings.IndexAny(path, strings.NewReplacer("!", "", "%", "").Replace(batchMarks)); at >= 0 {
+		return at
+	}
+
+	if strings.Count(path, "%") > 1 {
+		return strings.Index(path, "%")
+	}
+
+	return -1
 }
 
 // batchMarks are the characters cmd.exe acts on in a line, inside quotes or
