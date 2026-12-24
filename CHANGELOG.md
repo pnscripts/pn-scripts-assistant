@@ -41,6 +41,8 @@ it is done, and npm tools start on Windows from where Node puts them.
 - **A yes about a project covers only the rules it was given for.** A build
   could write into a folder in it that another of your own rules protects.
   A link to the knowledge folder is no longer asked about.
+- **Business: a file published to an office is the one that was looked at.**
+  One swapped for a link to another in that moment is refused.
 - The brain's settings file is said to be sealed. Setup and the Privacy page
   still said "in plain text".
 

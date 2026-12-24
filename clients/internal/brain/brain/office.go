@@ -1057,11 +1057,18 @@ func (b *Brain) PublishToOffice(kind library.Kind, path string) (library.Entry, 
 		return library.Entry{}, &library.Refusal{Key: library.TooBig, What: "that file is larger than the shared library takes"}
 	}
 
+	beforeAPublishedFileIsOpened()
+
 	file, err := os.Open(path)
 	if err != nil {
 		return library.Entry{}, seat.Refused(seat.NotAFile, "that file could not be opened")
 	}
 	defer file.Close()
+
+	// The file that was opened is the one that was looked at.
+	if opened, err := file.Stat(); err != nil || !os.SameFile(info, opened) {
+		return library.Entry{}, seat.Refused(seat.NotAFile, "that file changed while it was being read")
+	}
 
 	data, err := io.ReadAll(io.LimitReader(file, library.MaxFor(kind)+1))
 	if err != nil {
@@ -1070,6 +1077,10 @@ func (b *Brain) PublishToOffice(kind library.Kind, path string) (library.Entry, 
 
 	return b.publishToOffice(kind, filepath.Base(path), data)
 }
+
+// beforeAPublishedFileIsOpened stands between the look at a file and its
+// opening, for the test that swaps the file there.
+var beforeAPublishedFileIsOpened = func() {}
 
 /*
  * inTheBrainItself is whether a path is in this brain's own folder: its
