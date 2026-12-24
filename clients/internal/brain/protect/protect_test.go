@@ -128,7 +128,7 @@ func TestTheOwnerDecidesWhatIsWorthAsking(t *testing.T) {
 /*
  * The brain's own folder, wherever its owner put it.
  *
- * Its settings hold the mail password and every API key in plain text, and its
+ * Its settings hold the mail password and every API key, sealed, and its
  * database is everything it has ever been told. A rule naming a folder called
  * PN-BRAIN-DATA would protect nobody who chose a different name.
  */

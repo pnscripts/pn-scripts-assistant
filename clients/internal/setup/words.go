@@ -184,7 +184,7 @@ const BG = {
   "Browser profiles": "Профили на браузъра",
   "Saved passwords, cookies and session tokens for every site you are signed into.": "Запазени пароли, бисквитки и сесии за всеки сайт, в който сте влезли.",
   "The brain's own folder": "Собствената папка на асистента",
-  "Its settings file holds the mail password and every API key it has been given, in plain text, and its memory is everything it has ever been told. The brain reads its own memory through its own tools, which is a different thing from opening the file and putting the contents in a conversation.": "Файлът с настройките държи паролата за пощата и всеки API ключ като обикновен текст, а паметта е всичко, което някога е чул. Асистентът чете паметта си със свои инструменти, което е различно от това да отвори файла и да сложи съдържанието в разговор.",
+  "Its settings file holds the mail password and every API key it has been given, kept sealed, and its memory is everything it has ever been told. The brain reads its own memory through its own tools, which is a different thing from opening the file and putting the contents in a conversation.": "Файлът с настройките държи запечатани паролата за пощата и всеки API ключ, а паметта е всичко, което някога е чул. Асистентът чете паметта си със свои инструменти, което е различно от това да отвори файла и да сложи съдържанието в разговор.",
   "The system's own password file": "Файлът с паролите на системата",
   "always": "винаги",
   "/etc/shadow holds every account's password hash. Nothing legitimate asks the assistant for it.": "/etc/shadow държи отпечатъците на паролите на всички профили. Нищо добронамерено не би поискало това от асистента.",

@@ -543,7 +543,8 @@ against the code on 9 November 2026.
 - **A command that installs is asked about when it is recognised.** The
   package managers of Linux, Windows and macOS, pip, npm with `-g` and their
   like, `make install`, and a script fetched and handed straight to a shell
-  are asked about every time, whatever you allowed. Not recognised: an
+  are asked about every time, whatever you allowed (goal mode and *Never, just
+  record everything* have their own rules). Not recognised: an
   installer that is a program or a script of its own, and what a project
   installs into its own folder (`npm install`, a virtual environment), which
   is asked about like any other command.

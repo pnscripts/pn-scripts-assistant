@@ -6484,10 +6484,10 @@
         ],
         'prv.rule.brain': ['The brain\'s own folder', 'Папката на самия мозък'],
         'prv.rule.brain.why': [
-            'Its settings file holds the mail password and every API key it has been given, in plain text, and its '
+            'Its settings file holds the mail password and every API key it has been given, kept sealed, and its '
                 + 'memory is everything it has ever been told. The brain reads its own memory through its own tools, '
                 + 'which is a different thing from opening the file and putting the contents in a conversation.',
-            'Файлът с настройките му пази паролата за пощата и всеки API ключ, който му е даден, като обикновен текст, '
+            'Файлът с настройките му пази паролата за пощата и всеки API ключ, който му е даден, запечатани, '
                 + 'а паметта му е всичко, което някога му е казано. Мозъкът чете паметта си със собствените си '
                 + 'инструменти, а това е различно от отваряне на файла и поставяне на съдържанието му в разговор.',
         ],

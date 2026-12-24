@@ -122,7 +122,7 @@ var BuiltIn = []Rule{
 	{
 		ID: "brain", What: "The brain's own folder",
 		Why: "Its settings file holds the mail password and every API key it has been given, " +
-			"in plain text, and its memory is everything it has ever been told. The brain " +
+			"kept sealed, and its memory is everything it has ever been told. The brain " +
 			"reads its own memory through its own tools, which is a different thing from " +
 			"opening the file and putting the contents in a conversation.",
 		Names: []string{"brain.conf", "brain.sqlite", "brain.born"},
