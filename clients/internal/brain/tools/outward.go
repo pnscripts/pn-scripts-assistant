@@ -29,6 +29,10 @@ type Outward interface {
  * about deleting holds for "rm" whatever the summary calls it.
  */
 func ActionsOf(t Tool, args json.RawMessage) []string {
+	return orAsk("actions", rules.Actions(), func() []string { return actionsOf(t, args) })
+}
+
+func actionsOf(t Tool, args json.RawMessage) []string {
 	if o, ok := t.(Outward); ok {
 		return o.Outward(args)
 	}
@@ -104,7 +108,9 @@ func commandActions(raw json.RawMessage) []string {
 
 	found := map[string]bool{}
 
-	eachCommand(a.Argv, false, 0, func(argv []string) {
+	left := newBudget()
+
+	eachCommand(a.Argv, false, 0, left, func(argv []string) {
 		if ProgramName(argv[0]) != "git" {
 			return
 		}
@@ -117,8 +123,13 @@ func commandActions(raw json.RawMessage) []string {
 		}
 	})
 
-	if Destructive(a.Argv) != "" {
+	if destructive(a.Argv, false, 0, left) != "" {
 		found[rules.Delete] = true
+	}
+
+	// Not read to the end: held to be whatever is looked for here.
+	if left.spent() {
+		found[rules.Commit], found[rules.Delete] = true, true
 	}
 
 	var out []string

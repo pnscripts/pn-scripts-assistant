@@ -1,0 +1,87 @@
+package tools
+
+import (
+	"fmt"
+	"log/slog"
+	"runtime"
+	"strings"
+)
+
+// Unread is why a call that could not be judged is asked about: there is too
+// much of it, or what judges it broke.
+const Unread = "it cannot be read to its end, so it may change or delete anything"
+
+/*
+ * budget is how much is read to answer one question about a call, over
+ * everything that is in it: a line in a line, and the same line once for each
+ * value of a setting, all take from the same count. A line of 280 bytes could
+ * be made to multiply at every level and hold the answer for good (review of
+ * 2.0.3, pass 4, P2).
+ *
+ * A count and not a clock, so the answer is the same on every computer. An
+ * ordinary script of some hundred lines takes a small part of it
+ * (TestAnOrdinaryLongScriptIsReadToTheEnd).
+ */
+type budget struct{ left int }
+
+const mostRead = 100_000
+
+func newBudget() *budget { return &budget{left: mostRead} }
+
+// takes counts one more command, or line, to be read, and more for a long
+// one. False is the end of the count.
+func (b *budget) takes(words ...string) bool {
+	b.left -= 1 + len(words)/8
+
+	for _, word := range words {
+		b.left -= len(word) / 64
+	}
+
+	return b.left >= 0
+}
+
+func (b *budget) spent() bool { return b.left < 0 }
+
+/*
+ * orAsk answers a question about a call, and answers "ask" when answering it
+ * breaks: what could not be judged is not let through, and does not end the
+ * program. The record says where it broke and nothing of the call, which may
+ * hold a password.
+ */
+func orAsk[T any](question string, ask T, answer func() T) (out T) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("a call could not be judged, so it is asked about", "question", question, "why", kindOf(r), "at", whereItBroke())
+
+			out = ask
+		}
+	}()
+
+	return answer()
+}
+
+// kindOf is what broke, without the words somebody may have put in it.
+func kindOf(r any) string {
+	if err, ok := r.(runtime.Error); ok {
+		return err.Error()
+	}
+
+	return fmt.Sprintf("%T", r)
+}
+
+// whereItBroke is the function and line a panic came from.
+func whereItBroke() string {
+	calls := make([]uintptr, 32)
+	frames := runtime.CallersFrames(calls[:runtime.Callers(3, calls)])
+
+	for {
+		frame, more := frames.Next()
+		if !strings.HasPrefix(frame.Function, "runtime.") {
+			return fmt.Sprintf("%s:%d", frame.Function, frame.Line)
+		}
+
+		if !more {
+			return ""
+		}
+	}
+}

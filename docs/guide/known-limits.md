@@ -563,8 +563,24 @@ against the code on 9 November 2026.
 - **In a goal a deletion is judged by the paths it names**, from the folder
   the line is in at that moment. One whose paths cannot be read from the line
   (`rm -rf "$D"`, `rm -rf $(cat list)`, `cat list | xargs rm`) is asked
-  about, also when it would have stayed in the goal's folder. What a program
-  or a script deletes by itself is not seen.
+  about, also when it would have stayed in the goal's folder; so are `rm -rf
+  "$PWD/build"`, a deletion in a `for` loop over names and, on Windows, `rd
+  /s /q build` and `del /q *.obj`. Not seen, and so not asked about:
+  - what a program or a script deletes by itself, and commands written into a
+    shell through a pipe (`echo 'cd /other && rm x' | bash`);
+  - a function that deletes and is called from another folder, a `trap`, and
+    a folder changed by `time cd`, by `eval "cd ..."`, by a `cd` that fails or
+    by a second value of the same variable;
+  - where a link in the goal's folder leads (`rm -rf link/../x`, `rm */x`);
+  - what empties or replaces files without a deleting command (`rsync
+    --delete`, `mv x /other/y`, `> /other/x`), and a folder named inside an
+    option (`git --work-tree=/other clean -fdx`);
+  - on Windows, a path with no drive letter (`del \other\x`), a folder change
+    written without a space (`cd..`), `if exist x del y`, and in PowerShell
+    `Remove-Item` on the line after a `|`.
+
+  On Linux the kernel also holds the work on a goal to its folder, where it
+  has Landlock and unless you have allowed everything.
 - **Private is about your words, not about every connection (from 1.6.0 the
   default for a new install).** In `private` no hosted model is asked, no
   coding agent that sends what it reads to its own service (Claude Code,

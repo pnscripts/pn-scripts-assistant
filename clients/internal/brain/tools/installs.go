@@ -22,13 +22,17 @@ import (
  *
  * Read generously, like Destructive: a question too many costs one press.
  */
-func Installs(argv []string) string { return installs(argv, false, false, 0) }
+func Installs(argv []string) string { return installs(argv, false, false, 0, newBudget()) }
 
 // installs is Installs of what a command line runs. text is commandsIn's, and
 // own is a line that has entered a project's own environment.
-func installs(argv []string, text, own bool, depth int) string {
+func installs(argv []string, text, own bool, depth int, left *budget) string {
 	if len(argv) == 0 || depth > 12 {
 		return ""
+	}
+
+	if !left.takes(argv...) {
+		return Unread
 	}
 
 	if commands, _, ok := commandsIn(argv, text); ok {
@@ -49,7 +53,7 @@ func installs(argv []string, text, own bool, depth int) string {
 				own = false
 			}
 
-			if why := installs(command, text, own, depth+1); why != "" {
+			if why := installs(command, text, own, depth+1, left); why != "" {
 				return why
 			}
 		}

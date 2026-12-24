@@ -78,7 +78,7 @@ func TestEveryReasonIsSaidInBulgarian(t *testing.T) {
 		t.Fatalf("only %d reasons found in the source: the reading is broken", len(reasons))
 	}
 
-	for _, c := range []string{AskPaying, AskSending, AskDeleting, AskSystemWide, HiddenCommand, TypingInAnotherProgram} {
+	for _, c := range []string{AskPaying, AskSending, AskDeleting, AskSystemWide, HiddenCommand, Unread, TypingInAnotherProgram} {
 		reasons[c] = "a constant"
 	}
 

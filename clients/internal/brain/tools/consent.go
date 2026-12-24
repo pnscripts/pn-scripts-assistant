@@ -32,7 +32,7 @@ type Consenting interface {
 // ConsentFor is a call's reason to be asked about, or empty.
 func ConsentFor(t Tool, args json.RawMessage) string {
 	if c, ok := t.(Consenting); ok {
-		return c.Consent(args)
+		return orAsk("consent", Unread, func() string { return c.Consent(args) })
 	}
 
 	return ""
@@ -61,11 +61,13 @@ func (RunCommand) Consent(raw json.RawMessage) string {
 
 	json.Unmarshal(raw, &a)
 
-	if why := Destructive(a.Argv); why != "" {
+	left := newBudget()
+
+	if why := destructive(a.Argv, false, 0, left); why != "" {
 		return why
 	}
 
-	return Installs(a.Argv)
+	return installs(a.Argv, false, false, 0, left)
 }
 
 /*
@@ -78,12 +80,16 @@ func (RunCommand) Consent(raw json.RawMessage) string {
  * rm removed.
  */
 func Destructive(argv []string) string {
-	return destructive(argv, false, 0)
+	return destructive(argv, false, 0, newBudget())
 }
 
-func destructive(argv []string, text bool, depth int) string {
+func destructive(argv []string, text bool, depth int, left *budget) string {
 	if len(argv) == 0 || depth > 12 {
 		return ""
+	}
+
+	if !left.takes(argv...) {
+		return Unread
 	}
 
 	program := ProgramName(argv[0])
@@ -110,7 +116,7 @@ func destructive(argv []string, text bool, depth int) string {
 		}
 
 		for _, command := range commands {
-			if why := destructive(command, text || readsALine(argv), depth+1); why != "" {
+			if why := destructive(command, text || readsALine(argv), depth+1, left); why != "" {
 				return why
 			}
 		}
@@ -156,7 +162,7 @@ func destructive(argv []string, text bool, depth int) string {
 		}
 
 		if inside, was := insideOf(append([]string{"find"}, args...)); was {
-			return destructive(inside, text, depth+1)
+			return destructive(inside, text, depth+1, left)
 		}
 	case "chmod", "chown", "chgrp":
 		if has("-R", "--recursive") {

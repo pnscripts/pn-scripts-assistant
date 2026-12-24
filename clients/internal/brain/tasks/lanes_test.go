@@ -170,3 +170,44 @@ func TestAMachineAllowingOneJobStillHandsWorkOn(t *testing.T) {
 
 	_ = first
 }
+
+// breaksBeside is a model whose every answer to a step breaks what asked it.
+type breaksBeside struct{ busy }
+
+func (b *breaksBeside) Chat(ctx context.Context, req llm.Request) (llm.Response, error) {
+	if planning(req) {
+		return llm.Response{Content: b.plan}, nil
+	}
+
+	panic("a step broke")
+}
+
+/*
+ * A step that breaks beside another ends as a step that failed, and not the
+ * program: each thinks in a goroutine of its own, where nothing above would
+ * catch it (review of 2.0.3, pass 4, P1).
+ */
+func TestAStepThatBreaksBesideAnotherDoesNotEndTheProgram(t *testing.T) {
+	c, db, _ := newConductor(t, &breaksBeside{busy{name: "anthropic", plan: twoAtOnce}})
+
+	c.Lanes = lanes.New(3)
+	c.Roster = func() []team.Agent {
+		return []team.Agent{
+			{Name: "assistant", Title: "Assistant"},
+			{Name: "writer", Title: "Writer", For: "announcements"},
+			{Name: "editor", Title: "Editor", For: "release notes"},
+		}
+	}
+
+	conv, _ := db.NewConversation("t")
+
+	task, _, err := c.Take(context.Background(), conv, "launch it", "anthropic", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	done := settled(t, db, task.ID)
+	if done.State == store.TaskDone || done.State == store.TaskWorking {
+		t.Fatalf("the task is %s: %s", done.State, done.Because)
+	}
+}

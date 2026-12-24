@@ -238,7 +238,7 @@ func (r *lineReader) read() {
 			}
 
 			r.i += end
-		case c == '(' && r.kind == posixLine && r.inWord && strings.ContainsAny(r.word.String()[r.word.Len()-1:], "@!?+*"):
+		case c == '(' && r.kind == posixLine && endsInOneOf(r.word.String(), "@!?+*"):
 			// !(keep): names in this folder, unless it says otherwise.
 			end := closes(r.s, r.i+1, ')', r.kind)
 
@@ -380,6 +380,12 @@ func (r *lineReader) dollar(how string) {
 	}
 
 	r.i = end
+}
+
+// endsInOneOf is whether a word ends in one of these signs. An empty word
+// ("" is one) ends in none.
+func endsInOneOf(word, signs string) bool {
+	return word != "" && strings.IndexByte(signs, word[len(word)-1]) >= 0
 }
 
 func isName(s string) bool {

@@ -58,8 +58,8 @@ const mostValues, longestValue = 16, 4096
 const mostDeep = 50
 
 // lineAsks is why goal mode asks about a line of a shell that starts in dir.
-func lineAsks(line string, kind byte, dir string, depth int, inside func(string) bool) string {
-	if depth > mostDeep {
+func lineAsks(line string, kind byte, dir string, depth int, inside func(string) bool, left *budget) string {
+	if depth > mostDeep || !left.takes(line) {
 		return AskDeleting
 	}
 
@@ -87,7 +87,7 @@ func lineAsks(line string, kind byte, dir string, depth int, inside func(string)
 		}
 
 		for _, inner := range c.inner {
-			if why := lineAsks(inner, kind, at.dir, depth+1, inside); why != "" {
+			if why := lineAsks(inner, kind, at.dir, depth+1, inside, left); why != "" {
 				return why
 			}
 		}
@@ -113,14 +113,14 @@ func lineAsks(line string, kind byte, dir string, depth int, inside func(string)
 			case program == "esac":
 				cases = max(0, cases-1)
 			case program == "eval":
-				if why := lineAsks(strings.Join(command[1:], " "), kind, at.dir, depth+1, inside); why != "" {
+				if why := lineAsks(strings.Join(command[1:], " "), kind, at.dir, depth+1, inside, left); why != "" {
 					return why
 				}
 
 				continue
 			case shellNames[program]:
 				for _, doc := range c.docs {
-					if why := lineAsks(doc, posixLine, at.dir, depth+1, inside); why != "" {
+					if why := lineAsks(doc, posixLine, at.dir, depth+1, inside, left); why != "" {
 						return why
 					}
 				}
@@ -139,11 +139,11 @@ func lineAsks(line string, kind byte, dir string, depth int, inside func(string)
 				where = dir
 			}
 
-			if why := commandAsks(commandArgs{Argv: withoutBranches(argv), Dir: where}, false, depth+1, inside); why != "" {
+			if why := commandAsks(commandArgs{Argv: withoutBranches(argv, left), Dir: where}, false, depth+1, inside, left); why != "" {
 				return why
 			}
 
-			if takesItsPathsFromAPipe(command, c, kind) && Destructive(command) != "" && !fedFromInside(commands, i, at.dir, inside) {
+			if takesItsPathsFromAPipe(command, c, kind) && destructive(command, false, 0, left) != "" && !fedFromInside(commands, i, at.dir, inside) {
 				return AskDeleting
 			}
 		}
@@ -177,9 +177,9 @@ func namedInFull(argv []string, inside func(string) bool) bool {
 // withoutBranches is a git command that works on commits and branches with
 // the ones another command works out taken as names: "git push --force origin
 // $(git branch --show-current)" deletes no file anywhere.
-func withoutBranches(argv []string) []string {
+func withoutBranches(argv []string, left *budget) []string {
 	at := slices.IndexFunc(argv, func(word string) bool { return ProgramName(word) == "git" })
-	if at < 0 || at+2 >= len(argv) || Destructive(argv[:at]) != "" {
+	if at < 0 || at+2 >= len(argv) || destructive(argv[:at], false, 0, left) != "" {
 		return argv
 	}
 
@@ -217,6 +217,10 @@ func withValues(words []string, values map[string][]string) (readings [][]string
 			}
 
 			end := start + strings.Index(rest[start:], setEnd)
+			if end < start {
+				break
+			}
+
 			if name := rest[start+1 : end]; len(values[name]) > 0 && len(names) < 4 && !slices.Contains(names, name) {
 				names = append(names, name)
 			}
@@ -409,6 +413,13 @@ func pastWrappers(argv []string) []string {
 	return argv
 }
 
+// readsNamesFromAFile is whether xargs is told a file to read (-a list).
+func readsNamesFromAFile(words []string) bool {
+	return slices.ContainsFunc(words, func(word string) bool {
+		return strings.HasPrefix(word, "-a") || strings.HasPrefix(word, "--arg-file")
+	})
+}
+
 /*
  * fedFromInside is whether what a pipe hands to its last command are names
  * from the goal's folder: found or listed there, or written in the line, and
@@ -425,10 +436,8 @@ func fedFromInside(commands []*lineCommand, last int, dir string, inside func(st
 		return false
 	}
 
-	for _, word := range commands[last].words {
-		if word == "-a" || strings.HasPrefix(word, "--arg-file") {
-			return false
-		}
+	if readsNamesFromAFile(commands[last].words) {
+		return false
 	}
 
 	for i := first; i < last; i++ {

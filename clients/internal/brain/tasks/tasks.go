@@ -746,6 +746,14 @@ func (c *Conductor) runTogether(ctx context.Context, task *store.Task, group []*
 		go func(t *turn) {
 			defer wg.Done()
 
+			// Nothing above a goroutine catches what breaks in it: the step
+			// has failed, and the program goes on.
+			defer func() {
+				if r := recover(); r != nil {
+					t.err = fmt.Errorf("this stopped unexpectedly: %v", r)
+				}
+			}()
+
 			c.think(ctx, task, t)
 		}(t)
 	}

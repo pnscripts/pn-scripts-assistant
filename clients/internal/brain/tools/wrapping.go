@@ -275,8 +275,8 @@ func entersAnEnvironment(argv []string) bool {
  * stands in front of it: also past the administrator and find -exec, which
  * are said themselves as well.
  */
-func eachCommand(argv []string, text bool, depth int, say func([]string)) {
-	if len(argv) == 0 || depth > 12 {
+func eachCommand(argv []string, text bool, depth int, left *budget, say func([]string)) {
+	if len(argv) == 0 || depth > 12 || !left.takes(argv...) {
 		return
 	}
 
@@ -284,7 +284,7 @@ func eachCommand(argv []string, text bool, depth int, say func([]string)) {
 		text = text || readsALine(argv)
 
 		for _, command := range commands {
-			eachCommand(command, text, depth+1, say)
+			eachCommand(command, text, depth+1, left, say)
 		}
 
 		return
@@ -297,12 +297,12 @@ func eachCommand(argv []string, text bool, depth int, say func([]string)) {
 	switch named[0] {
 	case "find", "sudo", "doas", "pkexec", "su", "runuser":
 		if line, ok := lineOf(named); ok {
-			eachCommand([]string{"sh", "-c", line}, text, depth+1, say)
+			eachCommand([]string{"sh", "-c", line}, text, depth+1, left, say)
 		} else if inside, was := insideOf(named); was {
-			eachCommand(inside, text, depth+1, say)
+			eachCommand(inside, text, depth+1, left, say)
 		}
 	case "run0":
 		eachCommand(pastOptions(named[1:], "uDg", "--user", "--group", "--chdir", "--unit", "--property", "--description", "--slice",
-			"--nice", "--setenv", "--background"), text, depth+1, say)
+			"--nice", "--setenv", "--background"), text, depth+1, left, say)
 	}
 }

@@ -83,6 +83,10 @@ type SystemWide interface {
  * without asking. inside says whether a path is in the goal's folder.
  */
 func GoalModeAsks(t Tool, args json.RawMessage, inside func(path string) bool) string {
+	return orAsk("goal mode", AskDeleting, func() string { return goalModeAsks(t, args, inside) })
+}
+
+func goalModeAsks(t Tool, args json.RawMessage, inside func(path string) bool) string {
 	if s, ok := t.(Spending); ok {
 		if why := s.Spends(args); why != "" {
 			return AskPaying + " (" + why + ")"
@@ -110,14 +114,19 @@ func GoalModeAsks(t Tool, args json.RawMessage, inside func(path string) bool) s
 
 		_ = json.Unmarshal(args, &a)
 
-		return commandAsks(a, false, 0, inside)
+		left := newBudget()
+		if why := commandAsks(a, false, 0, inside, left); why != "" || !left.spent() {
+			return why
+		}
+
+		return AskDeleting
 	}
 
 	return ""
 }
 
-func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool) string {
-	if depth > mostDeep {
+func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, left *budget) string {
+	if depth > mostDeep || !left.takes(a.Argv...) {
 		return AskDeleting
 	}
 
@@ -147,15 +156,21 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool) 
 		}
 
 		for _, command := range commands {
-			if why := commandAsks(commandArgs{Argv: command, Dir: dir}, text || readsALine(a.Argv), depth+1, inside); why != "" {
+			if why := commandAsks(commandArgs{Argv: command, Dir: dir}, text || readsALine(a.Argv), depth+1, inside, left); why != "" {
 				return why
 			}
+		}
+
+		// Names read from a file are not in the command.
+		if program == "xargs" && !text && len(commands) == 1 && len(commands[0]) <= len(args) &&
+			readsNamesFromAFile(args[:len(args)-len(commands[0])]) && destructive(commands[0], false, 0, left) != "" {
+			return AskDeleting
 		}
 
 		// Which programs appear is known; where they delete needs the line
 		// with its words whole.
 		if line, kind, was := lineGiven(a.Argv); was && !text {
-			return lineAsks(line, kind, dir, depth+1, inside)
+			return lineAsks(line, kind, dir, depth+1, inside, left)
 		}
 
 		return ""
@@ -164,14 +179,14 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool) 
 	// What find runs is a command of its own ("-exec sh -c '...'").
 	if program == "find" && !text {
 		if command, was := insideOf(append([]string{"find"}, args...)); was && len(command) > 0 {
-			if why := commandAsks(commandArgs{Argv: command, Dir: a.Dir}, false, depth+1, inside); why != "" {
+			if why := commandAsks(commandArgs{Argv: command, Dir: a.Dir}, false, depth+1, inside, left); why != "" {
 				return why
 			}
 		}
 	}
 
 	if why == "" {
-		why = Destructive(a.Argv)
+		why = destructive(a.Argv, false, 0, left)
 	}
 
 	if why == "" {

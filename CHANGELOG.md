@@ -35,12 +35,15 @@ it is done, and npm tools start on Windows from where Node puts them.
   program that runs another (`env -u A rm`, `flock`, `find -exec`), a
   redirection (`timeout 30 2>/dev/null rm -rf y`) or a value worked out on
   the spot (`OUT="$(pwd)/x" rm -rf y`).
-- **In a goal, a deletion that leads out of the goal's folder is asked about
-  however the line gets there**: by the path it names, from another folder
-  (`cd /other && rm -rf x`), or with a list in braces
+- **In a goal, a deletion outside the goal's folder is recognised in more
+  lines**: by the path it names, counted from the folder a `cd` in the same
+  line leads to (`cd /other && rm -rf x`), and with a list in braces
   (`rm -rf {build,/other/x}`). When the line does not show what is deleted
-  (`rm -rf $(cat list)`, `cat list | xargs rm`), it asks too. What clearly
-  stays in the goal's folder is still deleted without a question.
+  (`rm -rf $(cat list)`, `cat list | xargs rm`), it asks too, even if that
+  turns out to be in the goal's folder. `rm -rf build` and the like go on
+  without a question. What it does not see is in the known limits.
+- **A command that would take too long to read through is asked about**, and so
+  is one the assistant fails to judge.
 - **Your rule about committing and pushing holds however it is written**:
   `A=1 git push`, `timeout 60 git push` and `sudo git push` are pushes too.
 - **Memory that cannot be read is said, not shown as 0 GB.** Settings and

@@ -134,3 +134,18 @@ func TestAGoalJudgesALongLineQuickly(t *testing.T) {
 		}
 	}
 }
+
+// Names read from a file are not in the command either, without any shell.
+func TestAGoalAsksAboutNamesReadFromAFile(t *testing.T) {
+	for _, line := range []string{"xargs -a list rm", "xargs -alist rm -rf", "xargs -0 --arg-file=list rm", "nice xargs -n 1 -a list rm", "xargs --arg-file list rm"} {
+		if why := goalAsks(strings.Fields(line)...); why != AskDeleting {
+			t.Errorf("%s: %q, want %q", line, why, AskDeleting)
+		}
+	}
+
+	for _, line := range []string{"xargs -a list ls", "xargs rm -a", "xargs rm build"} {
+		if why := goalAsks(strings.Fields(line)...); why != "" {
+			t.Errorf("%s: asked about: %q", line, why)
+		}
+	}
+}
