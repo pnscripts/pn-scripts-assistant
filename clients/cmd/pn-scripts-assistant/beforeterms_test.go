@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 
 	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/paths"
+	"pn-scripts-assistant/internal/brain/sandbox"
 	"pn-scripts-assistant/internal/brain/terms"
 	"pn-scripts-assistant/internal/brain/vault"
 )
@@ -28,14 +30,22 @@ import (
 // home of its own, without building it a second time.
 const asTheProgram = "PN_TEST_AS_THE_PROGRAM"
 
+// asStarted is what the program started so leaves in it for the ones it
+// starts itself (find-sweep, relaunch-after): the program too, with the
+// command line they were given and not with their parent's.
+const asStarted = "as started"
+
 func TestMain(m *testing.M) {
-	if line := os.Getenv(asTheProgram); line != "" {
-		os.Args = append([]string{"pn-scripts-assistant"}, strings.Split(line, "\n")...)
-		main()
-		os.Exit(0)
+	switch line := os.Getenv(asTheProgram); line {
+	case "":
+		os.Exit(m.Run())
+	case asStarted:
+	default:
+		os.Args = append([]string{os.Args[0]}, strings.Split(line, "\n")...)
+		os.Setenv(asTheProgram, asStarted)
 	}
 
-	os.Exit(m.Run())
+	main()
 }
 
 // aProgram is the environment of the program in a home of its own: nothing
@@ -89,6 +99,49 @@ func theProgram(env []string, args ...string) *exec.Cmd {
 	cmd.WaitDelay = 10 * time.Second
 
 	return cmd
+}
+
+/*
+ * endProgram asks the program to stop, which stops what it started, waits
+ * for it, and then sees that nothing of its group is left. Killed alone it
+ * left a helper of its own writing into the home the test was removing.
+ */
+func endProgram(t *testing.T, cmd *exec.Cmd) {
+	t.Helper()
+
+	ended := make(chan struct{})
+
+	go func() {
+		cmd.Wait()
+		close(ended)
+	}()
+
+	if runtime.GOOS == "windows" {
+		// Nothing there asks a program with no window to stop.
+		sandbox.KillGroup(cmd.Process.Pid)
+	} else {
+		sandbox.StopGroup(cmd.Process.Pid)
+	}
+
+	select {
+	case <-ended:
+	case <-time.After(30 * time.Second):
+		t.Error("the program did not stop within 30 s of being asked")
+		sandbox.KillGroup(cmd.Process.Pid)
+		<-ended
+	}
+
+	if runtime.GOOS == "windows" {
+		return
+	}
+
+	for deadline := time.Now().Add(10 * time.Second); sandbox.KillGroup(cmd.Process.Pid) == nil; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Error("something the program started does not end")
+
+			return
+		}
+	}
 }
 
 // said is what a program wrote, read while it writes.
@@ -167,13 +220,14 @@ func TestNoModelWorksBeforeTheTermsAreAccepted(t *testing.T) {
 	cmd := theProgram(aProgram(t, ollama.URL), "serve", "-addr", addr)
 	cmd.Stdout, cmd.Stderr = &out, &out
 
+	sandbox.OwnGroup(cmd)
+
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 
 	defer func() {
-		cmd.Process.Kill()
-		cmd.Wait()
+		endProgram(t, cmd)
 
 		if t.Failed() {
 			t.Logf("the program said:\n%s", out.String())
