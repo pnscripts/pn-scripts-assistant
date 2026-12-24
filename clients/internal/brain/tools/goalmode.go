@@ -151,7 +151,12 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 	// destructive: "Start-Process x -Verb RunAs" is the administrator's.
 	why := windowsDestructive(program, args)
 
-	if commands, hidden, ok := commandsIn(a.Argv, text); ok && why == "" {
+	roughly := a.Argv
+	if !text {
+		roughly = goalPathsWhole(a.Argv, a.Dir, inside)
+	}
+
+	if commands, hidden, ok := commandsIn(roughly, text); ok && why == "" {
 		if hidden {
 			return AskSystemWide
 		}

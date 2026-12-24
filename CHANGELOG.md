@@ -9,6 +9,13 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## Unreleased
+
+- **A goal's folder with a space in its name is a folder like any other.** A
+  command that deletes inside it by its full path (`rm "/home/you/My
+  project/x"`, `find "/home/you/My project" -delete`) no longer asks. One that
+  leads out of the folder, or may, still does.
+
 ## 2.0.3 (2026-12-24)
 
 No model works before you accept the terms, installing is asked about however

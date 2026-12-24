@@ -215,9 +215,7 @@ func TestACommandWithTheLettersWeBorrowIsAskedAbout(t *testing.T) {
 		string(rune(firstLetter - 3)), string(rune(lastLetter + 1)), "\U0010fffd",
 	} {
 		for _, line := range []string{`rm -rf "%s"`, `rm '/goal/%s'`, `cd "%s" && rm x`, `git -C "%s" clean -fdx`, `env -C "%s" rm x`, `echo "%s"; rm x`} {
-			if line = strings.ReplaceAll(line, "%s", name); strings.Contains(name, " ") && strings.Contains(line, "/goal/") {
-				continue // An older question too many: a deletion that names a path with a space in full.
-			}
+			line = strings.ReplaceAll(line, "%s", name)
 
 			for _, argv := range [][]string{{"bash", "-c", line}, {"env", "A=1", "sh", "-c", line}} {
 				if why := goalAsks(argv...); why != "" {
