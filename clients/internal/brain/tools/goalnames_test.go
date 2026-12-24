@@ -98,6 +98,20 @@ func TestADeletionOutOfAGoalFolderWithASpaceIsAskedAbout(t *testing.T) {
 		}
 	}
 
+	// A setting that names the folder hides nothing behind it.
+	for _, line := range []string{
+		`A="$B c" A="%s/my dir" exec -a ' ' kill 1`, `A="%s/my dir" start x -verb runas`, `nice -n ' ' env A="%s/x" rm /other/y`, `A="%s/x" timeout -s '' 5 rm ../y`,
+		`cmd='A="%s/my dir" kill 1; echo 'say "x y"''; eval "$cmd"`,
+	} {
+		for _, argv := range [][]string{{"bash", "-c", line}, {"cmd", "/c", line}, {"powershell", "-Command", line}} {
+			for _, dir := range []string{"/goal", "/goal dir"} {
+				if why := asksIn(dir, append(argv[:2:2], strings.ReplaceAll(line, "%s", dir))...); why == "" {
+					t.Errorf("in %q, %q: not asked about", dir, argv)
+				}
+			}
+		}
+	}
+
 	for _, argv := range [][]string{
 		{"cmd", "/c", `del "C:\goal dir\..\x"`}, {"cmd", "/c", `del "C:\other dir\x"`}, {"cmd", "/c", `del C:\goal dir\x`}, {"cmd", "/c", `del "C:\goal dir\%X%"`},
 		{"cmd", "/c", `del C:\goal\ dir\x`}, {"powershell", "-Command", `Remove-Item "C:\goal dir\$X"`}, {"powershell", "-Command", `Remove-Item "C:\goal dir\x","C:\other"`},

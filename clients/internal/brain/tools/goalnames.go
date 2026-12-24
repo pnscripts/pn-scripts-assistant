@@ -124,9 +124,11 @@ func pathsWhole(line, dir string, posix bool, inside func(string) bool) string {
 		direct := at == len(open)-1 || (at == len(open)-2 && open[at+1].sign == "'" && this.sign != "'")
 		open = open[:at]
 
-		if direct && before.to >= done && (before.from == 0 || beginsAWord(line[before.from-1])) &&
+		if direct && before.from >= done && (before.from == 0 || beginsAWord(line[before.from-1])) &&
 			inTheGoal(line[before.to:this.from], dir, inside) && endsWithoutUp(line[this.to:]) {
-			take(before.to, this.from, line[before.to:this.from])
+			// Without its quotes: behind A= they say that a value goes on
+			// (pastShellWords).
+			take(before.from, this.to, line[before.to:this.from])
 		}
 	}
 
