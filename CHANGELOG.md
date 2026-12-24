@@ -24,6 +24,9 @@ whenever something visible changed.
     -fd`). In a goal the folder in `--work-tree=` and `--git-dir=` counts too.
   - A command with more than twelve others in front of it (`nice`, `env`,
     `timeout`). One with more than fifty is asked about unread.
+  - A command behind a name with a space, however it is written and however many
+    shells stand around it (`git -C my\ dir reset --hard`, `bash -c "bash -c
+    \"git -C 'my dir' reset --hard\""`), and one that `start "title"` starts.
 
 ## 2.0.3 (2026-12-24)
 

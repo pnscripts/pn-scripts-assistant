@@ -21,6 +21,11 @@ import (
  * shell in it is then given all the words after its -c.
  */
 func commandsIn(argv []string, text bool) (commands [][]string, hidden bool, ok bool) {
+	// eval "rm -rf x" in a line: its line is one word there.
+	if rest, _ := pastShellWords(argv, true); text && len(rest) > 1 && ProgramName(rest[0]) == "eval" && holdsALine(rest[1]) {
+		return Inline([]string{"sh", "-c", strings.Join(rest[1:], " ")})
+	}
+
 	if rest, stripped := pastShellWords(argv, false); stripped {
 		return [][]string{rest}, false, true
 	}

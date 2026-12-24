@@ -383,7 +383,7 @@ func (p place) after(program string, args []string, kind byte) place {
 			to.dir = p.before
 
 			return to
-		case strings.HasPrefix(arg, "-"), kind == batchLine && strings.EqualFold(arg, "/d"):
+		case strings.HasPrefix(arg, "-"), (kind == batchLine || kind == programLine) && strings.EqualFold(arg, "/d"):
 			continue
 		case strings.ContainsAny(arg, "*?["):
 			return to
@@ -395,7 +395,7 @@ func (p place) after(program string, args []string, kind byte) place {
 	}
 
 	// Alone it goes home; in cmd it only says where it is.
-	if kind == batchLine {
+	if kind == batchLine || kind == programLine {
 		return p
 	}
 

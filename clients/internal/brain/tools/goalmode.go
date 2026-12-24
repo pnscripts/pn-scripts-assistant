@@ -183,7 +183,15 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 		// Which programs appear is known; where they delete needs the line
 		// with its words whole.
 		if line, kind, was := lineGiven(a.Argv); was && !text {
-			return lineAsks(line, kind, dir, depth+1, inside, left)
+			why := lineAsks(line, kind, dir, depth+1, inside, left)
+
+			// To cmd itself \" ends what is in quotes, to the programs it
+			// starts it is a quote in them.
+			if why == "" && kind == batchLine && strings.Contains(line, `\"`) {
+				why = lineAsks(line, programLine, dir, depth+1, inside, left)
+			}
+
+			return why
 		}
 
 		return ""

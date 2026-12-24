@@ -19,6 +19,9 @@ const (
 	posixLine = 's'
 	batchLine = 'c'
 	pwshLine  = 'p'
+
+	// programLine is a line of cmd as a program it starts takes it apart.
+	programLine = 'm'
 )
 
 // In a word these stand for signs that were not in quotes, and for a setting
@@ -51,6 +54,10 @@ type lineReader struct {
 	i    int
 	kind byte
 
+	// escapes is whether \" in quotes is a quote though this is no line of
+	// bash.
+	escapes bool
+
 	word    strings.Builder
 	inWord  bool
 	target  byte // the next word is where a redirection leads, or a text ('t')
@@ -78,6 +85,10 @@ func lineWords(script string, kind byte) []*lineCommand {
 	}, script)
 
 	r := &lineReader{s: script, kind: kind, command: &lineCommand{}}
+	if kind == programLine {
+		r.kind, r.escapes = batchLine, true
+	}
+
 	r.read()
 
 	return r.out
@@ -301,6 +312,9 @@ func (r *lineReader) quoted() {
 				r.add(r.s[r.i+1 : r.i+2])
 			}
 
+			r.i += 2
+		case c == '\\' && r.escapes && r.next() == '"':
+			r.add(`"`)
 			r.i += 2
 		case c == '`' && r.kind == pwshLine:
 			r.i += 2

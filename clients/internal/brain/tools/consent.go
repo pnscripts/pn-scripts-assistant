@@ -291,12 +291,26 @@ func Inline(argv []string) (commands [][]string, hidden bool, ok bool) {
 	// A line that stood in quotes in another ("C:\Program Files\Git\bin\bash.exe"
 	// -c "rm -rf x") was one word of it.
 	if line := asItStood(script); line != script && holdsALine(script) {
-		if found := newCommands(commands)(readBothWays(line)); len(found) > 0 {
-			commands = append(append(commands, []string{"deactivate"}), found...)
+		fresh := newCommands(commands)
+
+		for _, line := range linesInQuotes(line) {
+			if found := fresh(readBothWays(line)); len(found) > 0 {
+				commands = append(append(commands, []string{"deactivate"}), found...)
+			}
 		}
 	}
 
 	return commands, false, true
+}
+
+// linesInQuotes is a line that stood in quotes, as in '...' and as in "...",
+// where a \ stood before each quote of its own.
+func linesInQuotes(line string) []string {
+	if plain := strings.NewReplacer(`\\`, `\`, `\"`, `"`).Replace(line); strings.Contains(line, `\"`) {
+		return []string{plain, line}
+	}
+
+	return []string{line}
 }
 
 // holdsALine is whether the first word of a line stood in quotes with a space
@@ -531,7 +545,12 @@ func readBothWays(script string) [][]string {
 	fresh := newCommands(commands)
 
 	for _, text := range written {
-		for _, whole := range quotesWhole(text) {
+		wholes := quotesWhole(text)
+		if other := otherwiseQuoted(text); other != text {
+			wholes = append(append(wholes, other), quotesWhole(other)...)
+		}
+
+		for _, whole := range wholes {
 			for _, one := range append([]string{whole}, withoutRedirections(whole)...) {
 				if found := fresh(splitCommands(one)); len(found) > 0 {
 					commands = append(append(commands, []string{"deactivate"}), found...)
@@ -675,6 +694,13 @@ const (
 // itself is not read (budgetFor).
 func borrowed(r rune) bool { return r >= firstLetter && r <= lastLetter }
 
+// withoutItsQuotes is what stood in quotes without those around it.
+func withoutItsQuotes(quoted string) string {
+	sign := len(quoted) - len(strings.TrimLeft(quoted, `\`)) + 1
+
+	return quoted[sign : len(quoted)-sign]
+}
+
 /*
  * quotesWhole is a text with what stands in quotes as one word, when that is
  * empty or has a space in it: "xargs -d ' ' rm" has rm for its command, not
@@ -699,6 +725,12 @@ func quotesWhole(text string) []string {
 				return quoted
 			}
 
+			// A line with quotes of its own ("bash -c \"rm 'a b'\"") keeps
+			// them all, to be read by itself.
+			if strings.Contains(inner, `\"`) {
+				inner = withoutItsQuotes(quoted)
+			}
+
 			return asLetters(inner)
 		})
 
@@ -708,6 +740,28 @@ func quotesWhole(text string) []string {
 	}
 
 	return out
+}
+
+var (
+	// doubled is ""a b"" inside a line of cmd in quotes.
+	doubled = regexp.MustCompile(`""([^"\s][^"]*)""`)
+
+	// aTitle is what cmd's start calls the window, when the first word behind
+	// it is in quotes.
+	aTitle = regexp.MustCompile(`(?i)(\bstart[ \t]+)"[^"]*"`)
+
+	otherSigns = strings.NewReplacer(`\ `, string(rune(firstLetter+' ')), "` ", string(rune(firstLetter+' ')), "`\"", `\"`)
+)
+
+// otherwiseQuoted is a text with what does the same as quotes written as bash
+// writes it: my\ dir, and the quotes in quotes of cmd ("") and PowerShell. The
+// title start gives a window is left out.
+func otherwiseQuoted(text string) string {
+	if strings.Contains(text, `""`) {
+		text = doubled.ReplaceAllString(text, `\"${1}\"`)
+	}
+
+	return otherSigns.Replace(aTitle.ReplaceAllString(text, "${1}"))
 }
 
 /*
