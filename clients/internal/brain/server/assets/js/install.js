@@ -708,7 +708,11 @@
 
         if (!p) return data.machine;
 
-        return T((p.accelerated ? 'mdl.machineCard' : 'mdl.machineNoCard') + (p.memory_unread ? 'Unread' : ''), {
+        const key = p.memory_unread
+            ? (p.accelerated ? 'mdl.machineCardUnread' : 'mdl.machineNoCardUnread')
+            : (p.accelerated ? 'mdl.machineCard' : 'mdl.machineNoCard');
+
+        return T(key, {
             cores: p.cores, memory: p.memory_gb, card: p.card_gb,
         });
     }
