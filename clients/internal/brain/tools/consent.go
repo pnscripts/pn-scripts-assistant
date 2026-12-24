@@ -350,61 +350,116 @@ func splitCommands(script string) [][]string {
 // that runs by itself ($( and back quotes).
 var quotedSetting = regexp.MustCompile("(^|[\\s;&|({])([A-Za-z_][A-Za-z0-9_]*)=(?:\"((?:[^\"$`]|\\$[^(\"`])*)\"|'([^']*)')")
 
+// workedOutSetting is the same with what works the value out as part of it:
+// A="$(pwd)/x", up to three brackets deep, or back quotes.
+var workedOutSetting = regexp.MustCompile("(^|[\\s;&|({])([A-Za-z_][A-Za-z0-9_]*)=(?:" +
+	"\"((?:[^\"$`]|\\$[^(\"`]|`[^`]*`|\\$\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))*)\"|'([^']*)')")
+
 /*
  * readBothWays is the commands of a line that may have quoted settings in
  * it. The line is read with each such value as one word (A="b c" rm y is rm),
  * and as it stands, because a value may hold commands that are run later and
  * the quotes may not be what they look like (review of 2.0.3, pass 2, Q2). A
  * value the line then runs ($cmd, eval "$cmd", sh -c "$cmd") is read as a
- * line of its own.
+ * line of its own. Each of these is read once more without its redirections,
+ * which may stand in front of a command (pass 3, R1). A reading only ever
+ * adds commands: what one of them sees, no other hides.
  */
 func readBothWays(script string) [][]string {
-	settings := quotedSetting.FindAllStringSubmatch(script, -1)
-	if len(settings) == 0 {
-		return splitCommands(script)
+	var settings [][]string
+	var texts []string
+
+	// Both: a setting may stand inside what works out another
+	// (A="$(B='c d' rm y)").
+	for _, setting := range []*regexp.Regexp{quotedSetting, workedOutSetting} {
+		if found := setting.FindAllStringSubmatch(script, -1); len(found) > 0 {
+			settings = append(settings, found...)
+			texts = append(texts, setting.ReplaceAllString(script, "${1}${2}=x"))
+		}
 	}
 
-	commands := splitCommands(quotedSetting.ReplaceAllString(script, "${1}${2}=x"))
+	texts = append(texts, script)
+
+	commands := splitCommands(texts[0])
 	seen := map[string]bool{}
 
 	for _, c := range commands {
 		seen[strings.Join(c, "\x00")] = true
 	}
 
-	// again adds what another reading of the line found and none before it.
-	// Each reading begins outside any project's environment (installs).
+	// again adds another reading of the line, whole, when it finds a command
+	// none before it did. Each reading begins outside any project's
+	// environment, and enters one where the line does (installs).
 	again := func(found [][]string) {
-		apart := false
+		finds := false
 
 		for _, c := range found {
 			key := strings.Join(c, "\x00")
-			if seen[key] {
-				continue
-			}
-
-			if !apart {
-				commands, apart = append(commands, []string{"deactivate"}), true
-			}
-
+			finds = finds || !seen[key]
 			seen[key] = true
-			commands = append(commands, c)
+		}
+
+		if finds {
+			commands = append(append(commands, []string{"deactivate"}), found...)
 		}
 	}
 
-	again(splitCommands(script))
+	for _, text := range texts[1:] {
+		again(splitCommands(text))
+	}
 
-	for _, m := range settings {
-		if !strings.Contains(script, "$"+m[2]) && !strings.Contains(script, "${"+m[2]) {
-			continue
+	if run := settingsRun(script); len(run) > 0 {
+		for _, m := range settings {
+			if run[m[2]] {
+				texts = append(texts, m[3]+m[4])
+				again(splitCommands(m[3] + m[4]))
+			}
 		}
+	}
 
-		runs := regexp.MustCompile(`(?:^|[;&|(){\n]|\b(?:then|do|else|exec|time)\s|\b(?:eval|sh|bash|dash|zsh|ksh|ash|fish)\s[^;|&\n]*?)\s*["']?\$\{?` + m[2] + `\b`)
-		if runs.MatchString(script) {
-			again(splitCommands(m[3] + m[4]))
+	for _, text := range texts {
+		for _, without := range withoutRedirections(text) {
+			again(splitCommands(without))
 		}
 	}
 
 	return commands
+}
+
+var (
+	// runsFirst is $NAME where a command begins.
+	runsFirst = regexp.MustCompile(`(?:^|[;&|(){\n]|\b(?:then|do|else|exec|time)\s)\s*["']?\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
+
+	// handsOn is a word that runs what stands behind it, or the end of a
+	// command; namesASetting is $NAME anywhere.
+	handsOn       = regexp.MustCompile(`\b(?:eval|sh|bash|dash|zsh|ksh|ash|fish)\s|[;|&\n]`)
+	namesASetting = regexp.MustCompile(`\$\{?([A-Za-z_][A-Za-z0-9_]*)`)
+)
+
+// settingsRun is the names of the settings a line runs as a command: $cmd,
+// eval "$cmd", sh -c "$cmd". The line is gone through once for all of them
+// (review of 2.0.3, pass 3, R2).
+func settingsRun(script string) map[string]bool {
+	run := map[string]bool{}
+
+	for _, m := range runsFirst.FindAllStringSubmatch(script, -1) {
+		run[m[1]] = true
+	}
+
+	marks, next, handed := handsOn.FindAllStringIndex(script, -1), 0, false
+
+	for _, use := range namesASetting.FindAllStringSubmatchIndex(script, -1) {
+		for next < len(marks) && marks[next][1] <= use[0] {
+			handed = marks[next][1]-marks[next][0] > 1
+			next++
+		}
+
+		if handed {
+			run[script[use[2]:use[3]]] = true
+		}
+	}
+
+	return run
 }
 
 // readsALine is whether what a command runs came out of a line of text, its
