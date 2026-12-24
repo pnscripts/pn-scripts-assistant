@@ -22,6 +22,8 @@ whenever something visible changed.
   - `git stash drop` and the other git commands that throw work away, whatever
     options stand before them (`git -C x stash drop`, `git --git-dir x clean
     -fd`). In a goal the folder in `--work-tree=` and `--git-dir=` counts too.
+  - A command with more than twelve others in front of it (`nice`, `env`,
+    `timeout`). One with more than fifty is asked about unread.
 
 ## 2.0.3 (2026-12-24)
 

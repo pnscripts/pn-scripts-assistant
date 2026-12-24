@@ -133,6 +133,9 @@ func (b *budget) folders(inside func(string) bool) func(string) bool {
 	}
 }
 
+// use takes all that is left: what is too deep in other commands is not read.
+func (b *budget) use() { b.left = -1 }
+
 func (b *budget) spent() bool { return b.left < 0 }
 
 /*

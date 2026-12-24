@@ -27,11 +27,11 @@ func Installs(argv []string) string { return installs(argv, false, false, 0, bud
 // installs is Installs of what a command line runs. text is commandsIn's, and
 // own is a line that has entered a project's own environment.
 func installs(argv []string, text, own bool, depth int, left *budget) string {
-	if len(argv) == 0 || depth > 12 {
+	if len(argv) == 0 {
 		return ""
 	}
 
-	if !left.command(argv) {
+	if depth > mostDeep || !left.command(argv) {
 		return Unread
 	}
 

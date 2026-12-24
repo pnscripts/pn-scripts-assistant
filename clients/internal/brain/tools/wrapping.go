@@ -197,7 +197,7 @@ func fetchedIntoAShell(commands [][]string) bool {
 	fetched, reads := false, false
 
 	for _, c := range commands {
-		for depth := 0; depth < 12; depth++ {
+		for depth := 0; depth < mostDeep; depth++ {
 			rest, stripped := pastShellWords(c, true)
 			if len(rest) > 0 && !shellNames[ProgramName(rest[0])] {
 				if inside, was := insideOf(append([]string{ProgramName(rest[0])}, rest[1:]...)); was {
@@ -284,7 +284,15 @@ func entersAnEnvironment(argv []string) bool {
  * are said themselves as well.
  */
 func eachCommand(argv []string, text bool, depth int, left *budget, say func([]string)) {
-	if len(argv) == 0 || depth > 12 || !left.command(argv) {
+	if len(argv) == 0 {
+		return
+	}
+
+	if depth > mostDeep {
+		left.use()
+	}
+
+	if !left.command(argv) {
 		return
 	}
 

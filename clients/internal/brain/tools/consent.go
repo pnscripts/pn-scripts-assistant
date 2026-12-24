@@ -86,11 +86,11 @@ func Destructive(argv []string) string {
 }
 
 func destructive(argv []string, text bool, depth int, left *budget) string {
-	if len(argv) == 0 || depth > 12 {
+	if len(argv) == 0 {
 		return ""
 	}
 
-	if !left.command(argv) {
+	if depth > mostDeep || !left.command(argv) {
 		return Unread
 	}
 
