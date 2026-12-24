@@ -541,6 +541,10 @@ against the code on 9 November 2026.
 
 ## Safety and privacy
 
+- **A key typed in setup before the assistant has ever started is sealed at
+  its first start**, which *Continue* does at once: until then the brain has
+  no key to seal it with. The same goes for a brain from another computer that
+  has not been opened here with its recovery key.
 - **A command that installs is asked about when it is recognised.** The
   package managers of Linux, Windows and macOS, pip, npm with `-g` and their
   like, `make install`, and a script fetched and handed straight to a shell

@@ -8,6 +8,7 @@ import (
 	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/models"
+	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/progress"
 	"pn-scripts-assistant/internal/brain/terms"
 )
@@ -120,4 +121,26 @@ func agreedFirst(root string) error {
 	}
 
 	return nil
+}
+
+// agreedAnywhere is agreedFirst for a command that opens no brain: the terms
+// are those accepted for the one this account uses. Where there is none yet,
+// nobody has accepted anything, and none is made to find out.
+func agreedAnywhere() error {
+	root, err := paths.Find()
+
+	var (
+		away  *paths.AwayError
+		asked *paths.AskError
+	)
+
+	if errors.As(err, &away) || errors.As(err, &asked) {
+		return err
+	}
+
+	if err != nil {
+		return errNotAgreed
+	}
+
+	return agreedFirst(root.Path)
 }

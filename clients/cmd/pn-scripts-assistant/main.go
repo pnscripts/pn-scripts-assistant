@@ -799,6 +799,12 @@ func runRewritePaths(args []string) error {
 		return previewRewrite(db, parsed)
 	}
 
+	// Before anything is rewritten: the text is changed only together with
+	// its vector, and the vector is a model's work.
+	if err := agreedFirst(root.Path); err != nil {
+		return err
+	}
+
 	changed, err := db.RewritePaths(parsed)
 	if err != nil {
 		return err
@@ -1717,6 +1723,9 @@ func runSetup(args []string) error {
 		return err
 	}
 
+	// So a key typed in it is sealed as it is written.
+	unlockForSetup(root)
+
 	cfg, err := config.Load(root.Path)
 	if err != nil {
 		return err
@@ -2183,6 +2192,11 @@ func runMicTest(args []string) error {
 	fs := flag.NewFlagSet("mic-test", flag.ExitOnError)
 	device := fs.String("device", "", "input to listen through (default: the app's choice)")
 	fs.Parse(args)
+
+	// It records the room and has a model write down what was said.
+	if err := agreedAnywhere(); err != nil {
+		return err
+	}
 
 	ctx := context.Background()
 

@@ -254,3 +254,28 @@ func keyringSummary() string {
 
 	return "sealed; key in " + u.Keyring
 }
+
+/*
+ * unlockForSetup puts the brain's key in force for setup opened by itself
+ * ("pn-scripts-assistant setup", the button in Settings), so a key typed
+ * there is sealed as it is written.
+ *
+ * Only a key this account already holds. A brain without one is given it by
+ * the assistant's own start, which seals the settings file then; and a brain
+ * from another computer, or a keyring that does not answer, does not stand in
+ * the way of setup, which is also where somebody goes to repair things.
+ */
+func unlockForSetup(root paths.Root) {
+	if !vault.Exists(root.Path) {
+		return
+	}
+
+	u, err := vault.Unlock(root.Path, vault.System(), false)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "\n  A key typed in setup is sealed when the assistant next starts: %v\n", err)
+
+		return
+	}
+
+	vault.Use(u.Key)
+}

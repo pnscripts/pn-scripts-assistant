@@ -11,15 +11,18 @@ whenever something visible changed.
 
 ## 2.0.3 (unreleased)
 
-Nothing works before you accept the terms, installing is asked about however
+No model works before you accept the terms, installing is asked about however
 it is done, and npm tools start on Windows from where Node puts them.
 
-- **No model works and nothing is fetched before you accept the terms.** The
+- **No model works before you accept the terms, and the assistant fetches
+  nothing by itself.** The
   assistant wrote its greeting with the model, fetched a missing model and
   finished learning left from the last run while the agreement was still on
-  screen. All of it waits now. `ingest`, `promote` and `places -read` say to
-  accept first. Setup still comes before the agreement and installs what you
-  press.
+  screen. All of it waits now. `ingest`, `promote`, `places -read`,
+  `rewrite-paths` and `mic-test` say to accept first. Two things you start
+  yourself do not wait: setup comes before the agreement and installs what
+  you press, and `pn-scripts-assistant update` asks GitHub for the newest
+  version.
 - **A command that installs a program is asked about every time**, as the
   Permissions screen says: `pip install`, `npm install -g`, `flatpak`,
   `winget`, the systems' package managers, `make install`, a script fetched
@@ -49,7 +52,8 @@ it is done, and npm tools start on Windows from where Node puts them.
 - **Business: a file published to an office is the one that was looked at.**
   One swapped for a link to another in that moment is refused.
 - The brain's settings file is said to be sealed. Setup and the Privacy page
-  still said "in plain text".
+  still said "in plain text". A key typed in setup opened from Settings is
+  sealed as it is written; before, it stood readable until the next start.
 
 ## 2.0.2 (2026-12-23)
 

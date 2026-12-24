@@ -19,10 +19,12 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/sandbox"
 	"pn-scripts-assistant/internal/brain/terms"
 	"pn-scripts-assistant/internal/brain/vault"
+	"pn-scripts-assistant/internal/setup"
 )
 
 // asTheProgram, set, makes this test binary the program itself: what follows
@@ -294,6 +296,8 @@ func TestTheCommandsThatLearnWaitForTheTerms(t *testing.T) {
 		{"ingest", "-browser"},
 		{"promote"},
 		{"places", "-read", "Documents"},
+		{"rewrite-paths", "-map", "/old=/new"},
+		{"mic-test"},
 	} {
 		out, err := theProgram(env, args...).CombinedOutput()
 		if err == nil || !strings.Contains(string(out), "terms of use have not been accepted") {
@@ -302,8 +306,10 @@ func TestTheCommandsThatLearnWaitForTheTerms(t *testing.T) {
 	}
 
 	// Looking at what there is asks for nothing.
-	if out, err := theProgram(env, "places").CombinedOutput(); err != nil {
-		t.Errorf("places: %v\n%s", err, out)
+	for _, args := range [][]string{{"places"}, {"rewrite-paths", "-dry-run", "-map", "/old=/new"}} {
+		if out, err := theProgram(env, args...).CombinedOutput(); err != nil {
+			t.Errorf("%v: %v\n%s", args, err, out)
+		}
 	}
 }
 
@@ -334,5 +340,110 @@ func TestTheStartLeavesItsWorkToTheTerms(t *testing.T) {
 		if !strings.Contains(body, "WhenAgreed(") {
 			t.Errorf("%s gives nothing to WhenAgreed", name)
 		}
+	}
+}
+
+/*
+ * A key typed in setup is sealed as it is written, also when setup is opened
+ * from Settings (review of 2.0.3, P3). It is a process of its own there and
+ * never took the brain's key, so what was typed stood readable in the
+ * settings file until the assistant started again.
+ */
+func TestAKeyTypedInSetupIsSealedAtOnce(t *testing.T) {
+	moveHome(t)
+	t.Setenv(vault.KeyringEnv, "file")
+	t.Cleanup(func() { vault.Use(nil) })
+
+	root, err := paths.Create(filepath.Join(t.TempDir(), "brain"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	typed := func(key string) string {
+		t.Helper()
+
+		srv, err := setup.New(config.Path(root.Path))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		go srv.Serve(func() {})
+
+		res, err := http.Post(strings.TrimRight(srv.URL(), "/")+"/api-key", "application/json",
+			strings.NewReader(`{"provider":"openai","key":"`+key+`"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		answer, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+
+		if !strings.Contains(string(answer), `"ok":true`) {
+			t.Fatalf("setup did not take the key: %d %s", res.StatusCode, answer)
+		}
+
+		raw, _ := os.ReadFile(config.Path(root.Path))
+
+		return string(raw)
+	}
+
+	// A brain never opened has no key yet, and setup makes none: the
+	// assistant does, and seals the file, when it first starts.
+	unlockForSetup(root)
+
+	if vault.Exists(root.Path) || vault.Active() != nil {
+		t.Fatal("setup gave the brain a key")
+	}
+
+	// The brain as the assistant leaves it: with a key, in this account.
+	made, err := vault.Unlock(root.Path, vault.System(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	vault.Use(nil)
+	unlockForSetup(root)
+
+	const secret = "sk-proj-typed-in-setup-0123456789abcdefghijklmnop"
+
+	if raw := typed(secret); strings.Contains(raw, secret) || !strings.Contains(raw, "OPENAI_API_KEY=") {
+		t.Errorf("the key stands readable in the settings file:\n%s", raw)
+	}
+
+	// And it is sealed with the brain's own key: the assistant reads it.
+	vault.Use(made.Key)
+
+	if cfg, err := config.Load(root.Path); err != nil || cfg.OpenAIKey != secret {
+		t.Errorf("the assistant reads the key back as %q (%v)", cfg.OpenAIKey, err)
+	}
+
+	// A brain from elsewhere, its key not in this account: setup opens all
+	// the same and seals nothing with another key.
+	vault.Use(nil)
+
+	if err := vault.System().Delete(made.Key.ID()); err != nil {
+		t.Fatal(err)
+	}
+
+	unlockForSetup(root)
+
+	if vault.Active() != nil {
+		t.Error("a key was put in force for a brain whose key is not here")
+	}
+}
+
+// Setup opened by itself takes the key before its window opens: the window
+// cannot open in a test, so its text is held.
+func TestSetupTakesTheBrainsKeyBeforeItOpens(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body := regexp.MustCompile(`(?s)\nfunc runSetup\(.*?\n}\n`).FindString(string(src))
+	key, opens := strings.Index(body, "unlockForSetup("), strings.Index(body, "runFirstRunSetup(")
+
+	if key < 0 || opens < 0 || key > opens {
+		t.Error("runSetup opens setup before the brain's key is in force")
 	}
 }
