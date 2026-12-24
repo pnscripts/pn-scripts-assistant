@@ -332,6 +332,16 @@ func TestABuildIntoAnApprovedProjectIsNotRefusedForEver(t *testing.T) {
 		t.Errorf("a build into a folder of a project its owner allowed is still refused: %v", err)
 	}
 
+	// Another rule of its owner's own holds a folder in the project: the yes
+	// about the project was not about that (review of 2.0.2, H4).
+	protect.Use(protect.Choices{Extra: []string{"clients", "secret"}, Allowed: []string{project}})
+
+	if err := build("secret/out"); !protected(err) {
+		t.Errorf("a build into a folder under another rule of its owner's was not refused: %v", err)
+	}
+
+	protect.Use(protect.Choices{Extra: []string{"clients"}, Allowed: []string{project}})
+
 	// The yes covers the project and nothing it only points at: a link in
 	// it to the SSH folder, and a place under another rule.
 	if err := os.Symlink(filepath.Join(home, ".ssh"), filepath.Join(project, "k")); err == nil {

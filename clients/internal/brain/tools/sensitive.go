@@ -195,10 +195,7 @@ func guardWritten(ctx context.Context, named, worked string) error {
 		return err
 	}
 
-	under, held := protect.AskAnyway(named)
-	rule, _ := protect.AskAnyway(worked)
-
-	if held && under.ID == rule.ID {
+	if protect.HeldAlike(worked, named) {
 		return nil
 	}
 

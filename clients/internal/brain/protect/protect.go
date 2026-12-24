@@ -645,6 +645,13 @@ func linksIntoOwnFolder(path string) bool {
 		return false
 	}
 
+	// A folder with its slash, as one asked about by its own name is: a link
+	// to the knowledge folder is asked about no more than that folder
+	// (review of 2.0.2, H2).
+	if isFolder(real) {
+		return insideOwnFolder(withSlash(normalise(real)))
+	}
+
 	return insideOwnFolder(normalise(real))
 }
 
@@ -735,6 +742,48 @@ func Within(path, folder string) bool {
  * takes the project's yes for the folder it builds into).
  */
 func AskAnyway(path string) (Rule, bool) {
+	var first Rule
+
+	found := false
+
+	eachRule(path, func(r Rule) bool {
+		first, found = r, true
+
+		return false
+	})
+
+	return first, found
+}
+
+/*
+ * HeldAlike is whether every rule a place is under holds the folder as well:
+ * a yes given for the folder answered all of them. By the rule and its words,
+ * because all the rules its owner added share one ID, and a yes about one of
+ * them says nothing of another (review of 2.0.2, H4).
+ */
+func HeldAlike(place, folder string) bool {
+	over := map[string]bool{}
+
+	eachRule(folder, func(r Rule) bool {
+		over[r.ID+"\x00"+r.Why] = true
+
+		return true
+	})
+
+	alike := true
+
+	eachRule(place, func(r Rule) bool {
+		alike = over[r.ID+"\x00"+r.Why]
+
+		return alike
+	})
+
+	return alike
+}
+
+// eachRule says every rule a path is under, the first one first and one
+// perhaps more than once, until say answers false.
+func eachRule(path string, say func(Rule) bool) {
 	normalised := normalise(path)
 	name := filepath.Base(normalised)
 	ext := strings.TrimPrefix(filepath.Ext(normalised), ".")
@@ -777,36 +826,26 @@ func AskAnyway(path string) (Rule, bool) {
 			continue
 		}
 
-		if matches(r, normalised, name, ext) || matches(r, written, name, ext) || matches(r, rooted(normalised), name, ext) {
-			return r, true
-		}
+		holds := matches(r, normalised, name, ext) || matches(r, written, name, ext) || matches(r, rooted(normalised), name, ext) ||
+			// The brain's own folder, wherever its owner put it, as the path
+			// really goes (cleaned).
+			(r.ID == "brain" && (insideOwnFolder(normalised) || linksIntoOwnFolder(path) || (linked && insideOwnFolder(led)))) ||
+			// And where a link on the way really leads, by every rule: a link
+			// called notes.txt to a key is the key (advisory sweep, 2.0.2).
+			(linked && matches(r, led, ledName, ledExt))
 
-		// The brain's own folder, wherever its owner put it, as the path
-		// really goes (cleaned).
-		if r.ID == "brain" && (insideOwnFolder(normalised) || linksIntoOwnFolder(path) || (linked && insideOwnFolder(led))) {
-			return r, true
-		}
-
-		// And where a link on the way really leads, by every rule: a link
-		// called notes.txt to a key is the key (advisory sweep, 2.0.2).
-		if linked && matches(r, led, ledName, ledExt) {
-			return r, true
+		if holds && !say(r) {
+			return
 		}
 	}
 
-	if rule, ask := ownRule(written, name); ask {
-		return rule, true
-	}
-
-	if rule, ask := ownRule(normalised, name); ask {
-		return rule, true
+	if !eachOwnRule(written, name, say) || !eachOwnRule(normalised, name, say) {
+		return
 	}
 
 	if linked {
-		return ownRule(led, ledName)
+		eachOwnRule(led, ledName, say)
 	}
-
-	return Rule{}, false
 }
 
 // isFolder is whether something is at this place and is a folder.
@@ -894,18 +933,30 @@ func normalise(p string) string {
 }
 
 func ownRule(normalised, name string) (Rule, bool) {
+	var first Rule
+
+	found := !eachOwnRule(normalised, name, func(r Rule) bool {
+		first = r
+
+		return false
+	})
+
+	return first, found
+}
+
+// eachOwnRule says the rules a person added that a path is under, until say
+// answers false. Whether it went to the end is what it gives back.
+func eachOwnRule(normalised, name string, say func(Rule) bool) bool {
 	for _, extra := range InForce().Extra {
 		if own := strings.ToLower(strings.TrimSpace(extra)); own != "" &&
 			(strings.Contains(normalised, own) || name == own) {
-			return Rule{
-				ID:   "yours",
-				What: "Something you added",
-				Why:  yoursWhy + extra,
-			}, true
+			if !say(Rule{ID: "yours", What: "Something you added", Why: yoursWhy + extra}) {
+				return false
+			}
 		}
 	}
 
-	return Rule{}, false
+	return true
 }
 
 // IsSensitive is Ask without the reason, for callers that only need to know.

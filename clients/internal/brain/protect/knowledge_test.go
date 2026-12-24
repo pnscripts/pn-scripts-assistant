@@ -1,6 +1,7 @@
 package protect
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -74,6 +75,28 @@ func TestARelativePathIsStillAskedAbout(t *testing.T) {
 	} {
 		if _, ask := Ask(path); !ask {
 			t.Errorf("%q was not asked about", path)
+		}
+	}
+}
+
+// A link to the knowledge folder is asked about no more than the folder is
+// (review of 2.0.2, H2); one to the brain's own folder still is.
+func TestALinkToTheKnowledgeFolderIsNotAskedAbout(t *testing.T) {
+	root := fresh(t)
+	at := t.TempDir()
+
+	for _, name := range []string{"knowledge", "goals", "vault"} {
+		os.MkdirAll(filepath.Join(root, name), 0o755)
+
+		if err := os.Symlink(filepath.Join(root, name), filepath.Join(at, name)); err != nil {
+			t.Skip("no links here:", err)
+		}
+
+		_, folder := Ask(filepath.Join(root, name))
+		_, link := Ask(filepath.Join(at, name))
+
+		if want := name == "vault"; folder != want || link != want {
+			t.Errorf("%s: the folder asked about %v, a link to it %v, want %v", name, folder, link, want)
 		}
 	}
 }
