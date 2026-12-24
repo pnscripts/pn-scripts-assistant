@@ -28,6 +28,31 @@ const mostRead = 100_000
 
 func newBudget() *budget { return &budget{left: mostRead} }
 
+/*
+ * longestLine is how long a command line is read at all, in bytes and with
+ * everything in it. A longer one is asked about before anything looks at it:
+ * what is counted above is what the reading comes to, not how each expression
+ * gets there, and three times one of them took a time that grew with the
+ * square of the length (review of 2.0.3, passes 3, 5 and 6). Up to this
+ * length the slowest line known takes under two seconds.
+ */
+const longestLine = 64 << 10
+
+// budgetFor is the count for one question about a command line: used up from
+// the start for one that is too long to be read.
+func budgetFor(argv []string) *budget {
+	long := len(argv)
+	for _, word := range argv {
+		long += len(word)
+	}
+
+	if long > longestLine {
+		return &budget{left: -1}
+	}
+
+	return newBudget()
+}
+
 // takes counts one more command, or line, to be read, and more for a long
 // one. False is the end of the count.
 func (b *budget) takes(words ...string) bool {
@@ -38,6 +63,25 @@ func (b *budget) takes(words ...string) bool {
 	}
 
 	return b.left >= 0
+}
+
+/*
+ * command counts one more command to be read. One that hands a shell a line
+ * costs more by the length of it: the line is read in some thirty ways
+ * (readBothWays), and a long one in which every shell starts the next was
+ * read whole once for each of them (2.0.3, after review pass 6).
+ */
+func (b *budget) command(argv []string) bool {
+	if readsALine(argv) {
+		long := len(argv)
+		for _, word := range argv {
+			long += len(word)
+		}
+
+		b.left -= long / 8
+	}
+
+	return b.takes(argv...)
 }
 
 // builds counts what is about to be written out or gone through, in bytes.

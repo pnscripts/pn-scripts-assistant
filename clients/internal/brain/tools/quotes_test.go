@@ -99,3 +99,62 @@ func TestAQuotedTextIsNoCommand(t *testing.T) {
 		}
 	}
 }
+
+/*
+ * On Windows a program is often named by its whole path in quotes, with a
+ * space in it (review of 2.0.3, pass 6): PowerShell runs it behind "&", cmd as
+ * it stands.
+ */
+func TestAProgramNamedByAQuotedWindowsPathIsRead(t *testing.T) {
+	const git = `"C:\Program Files\Git\bin\git.exe"`
+
+	pwsh, cmd := []string{"powershell", "-Command"}, []string{"cmd", "/c"}
+
+	for _, c := range []struct {
+		shell []string
+		line  string
+	}{
+		{pwsh, "& " + git + " reset --hard"}, {pwsh, "& 'C:\\Program Files\\Git\\bin\\git.exe' reset --hard"}, {pwsh, "cd a; & " + git + ` -C "my dir" clean -fdx`},
+		{[]string{"pwsh", "-NoProfile", "-c"}, "& " + git + " push --force"}, {pwsh, git + " reset --hard"},
+		{cmd, git + " reset --hard"}, {cmd, "cd a && " + git + " clean -fdx"}, {cmd, `"` + git + ` reset --hard"`}, {cmd, "@" + git + " reset --hard"},
+		{[]string{"cmd.exe", "/s", "/c"}, `"` + git + ` -C "C:\my dir" clean -fdx"`},
+		{cmd, `"C:\Моите програми\Git\git.exe" reset --hard`}, {cmd, `"C:\Program Files (x86)\GnuWin32\bin\rm.exe" -rf x`},
+	} {
+		argv := append(slices.Clone(c.shell), c.line)
+
+		if Destructive(argv) == "" {
+			t.Errorf("%q deletes, and is not asked about", argv)
+		}
+
+		if !slices.Contains(ActionsOf(RunCommand{}, mustJSON(commandArgs{Argv: argv})), rules.Delete) {
+			t.Errorf("%q deletes, and no rule is told", argv)
+		}
+	}
+
+	for _, shell := range [][]string{pwsh, cmd} {
+		if argv := append(shell[:2:2], `& "C:\Program Files\Python 3\python.exe" -m pip install x`); Installs(argv) == "" {
+			t.Errorf("%q installs, and is not asked about", argv)
+		}
+
+		// The project's own, and what deletes nothing.
+		if argv := append(shell[:2:2], `& "C:\My Project\.venv\Scripts\pip.exe" install x`); Installs(argv) != "" {
+			t.Errorf("%q: the project's own pip is asked about", argv)
+		}
+
+		if argv := append(shell[:2:2], "& "+git+` status "C:\my files\rm.txt"`); Destructive(argv) != "" {
+			t.Errorf("%q: asked about", argv)
+		}
+
+		if argv := append(shell[:2:2], "& "+git+" commit -m x"); !slices.Contains(ActionsOf(RunCommand{}, mustJSON(commandArgs{Argv: argv})), rules.Commit) {
+			t.Errorf("%q: no rule is told", argv)
+		}
+
+		if argv := append(shell[:2:2], "& "+git+" -C /other reset --hard"); goalAsks(argv...) != AskDeleting {
+			t.Errorf("%q: goal mode does not ask", argv)
+		}
+
+		if argv := append(shell[:2:2], "& "+git+" reset --hard"); goalAsks(argv...) != "" {
+			t.Errorf("%q: goal mode asks: %q", argv, goalAsks(argv...))
+		}
+	}
+}

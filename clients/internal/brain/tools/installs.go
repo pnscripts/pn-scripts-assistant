@@ -22,7 +22,7 @@ import (
  *
  * Read generously, like Destructive: a question too many costs one press.
  */
-func Installs(argv []string) string { return installs(argv, false, false, 0, newBudget()) }
+func Installs(argv []string) string { return installs(argv, false, false, 0, budgetFor(argv)) }
 
 // installs is Installs of what a command line runs. text is commandsIn's, and
 // own is a line that has entered a project's own environment.
@@ -31,7 +31,7 @@ func installs(argv []string, text, own bool, depth int, left *budget) string {
 		return ""
 	}
 
-	if !left.takes(argv...) {
+	if !left.command(argv) {
 		return Unread
 	}
 

@@ -250,18 +250,8 @@ bash -c 'echo "step %[1]d" && rm -rf cache'
 	}
 }
 
-/*
- * Neither time nor memory goes round the count (review of 2.0.3, pass 5, S1):
- * a deep folder that every deletion asks the disk about, a long value in many
- * places, braces, and whatever else makes much of little. Measured in what is
- * asked of the disk and what is written out, not in seconds alone. Under
- * -race the memory says nothing (the detector throws away what regexp would
- * use again), so there only the shorter lines are read, for the disk.
- */
-func TestNothingGoesRoundTheCount(t *testing.T) {
-	goal := t.TempDir()
-	scope := workspace.Scope{Roots: []string{goal}}
-
+// linesThatGrow are the kinds of line that made much of little, or could.
+func linesThatGrow() map[string]string {
 	values := func(name string, many, long int) string {
 		var out strings.Builder
 
@@ -285,7 +275,7 @@ func TestNothingGoesRoundTheCount(t *testing.T) {
 	deep := "cd " + strings.Repeat("a/", 1900) + "; "
 	braces := strings.Repeat("{a,b}", 8) + strings.Repeat("v", 3000) + " "
 
-	for name, line := range map[string]string{
+	return map[string]string{
 		"a deep folder, 40":             deep + strings.Repeat("rm x; ", 40),
 		"a deep folder, 800":            deep + strings.Repeat("rm x; ", 800),
 		"a deep folder, 8000":           deep + strings.Repeat("rm x; ", 8000),
@@ -313,7 +303,32 @@ func TestNothingGoesRoundTheCount(t *testing.T) {
 		"quotes with spaces":            strings.Repeat(`git -C "my dir" status; `, 8000),
 		"quotes of every kind":          strings.Repeat(`a "b c" 'd e' \"f g\" "" >l; `, 5000),
 		"settings, quotes and shells":   strings.Repeat(`A="b c" sh -c "`, 12) + strings.Repeat(`x 'y z' `, 10000),
-	} {
+	}
+}
+
+/*
+ * Neither time nor memory goes round the count (review of 2.0.3, pass 5, S1):
+ * a deep folder that every deletion asks the disk about, a long value in many
+ * places, braces, and whatever else makes much of little. Measured in what is
+ * asked of the disk and what is written out, not in seconds alone. Under
+ * -race the memory says nothing (the detector throws away what regexp would
+ * use again), so there only the shorter lines are read, for the disk.
+ */
+func TestNothingGoesRoundTheCount(t *testing.T) {
+	goal := t.TempDir()
+	scope := workspace.Scope{Roots: []string{goal}}
+
+	lines := linesThatGrow()
+
+	// What is over the length that is read is asked about at once; the same
+	// up to that length is read.
+	for name, line := range linesThatGrow() {
+		if len(line) > readUpTo {
+			lines[name+", as long as is read"] = line[:readUpTo-100]
+		}
+	}
+
+	for name, line := range lines {
 		if raceOn && len(line) > 20<<10 {
 			continue
 		}

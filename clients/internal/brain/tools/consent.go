@@ -62,7 +62,7 @@ func (RunCommand) Consent(raw json.RawMessage) string {
 
 	json.Unmarshal(raw, &a)
 
-	left := newBudget()
+	left := budgetFor(a.Argv)
 
 	if why := destructive(a.Argv, false, 0, left); why != "" {
 		return why
@@ -81,7 +81,7 @@ func (RunCommand) Consent(raw json.RawMessage) string {
  * rm removed.
  */
 func Destructive(argv []string) string {
-	return destructive(argv, false, 0, newBudget())
+	return destructive(argv, false, 0, budgetFor(argv))
 }
 
 func destructive(argv []string, text bool, depth int, left *budget) string {
@@ -89,7 +89,7 @@ func destructive(argv []string, text bool, depth int, left *budget) string {
 		return ""
 	}
 
-	if !left.takes(argv...) {
+	if !left.command(argv) {
 		return Unread
 	}
 
@@ -116,8 +116,11 @@ func destructive(argv []string, text bool, depth int, left *budget) string {
 			return HiddenCommand
 		}
 
+		// Once for all of them: a long line may hold thousands.
+		text = text || readsALine(argv)
+
 		for _, command := range commands {
-			if why := destructive(command, text || readsALine(argv), depth+1, left); why != "" {
+			if why := destructive(command, text, depth+1, left); why != "" {
 				return why
 			}
 		}
@@ -289,7 +292,7 @@ func scriptOf(argv []string) (script string, hidden bool, ok bool) {
 	case "cmd":
 		for i, a := range args {
 			if l := strings.ToLower(a); l == "/c" || l == "/k" || l == "/r" {
-				script = strings.Join(args[i+1:], " ")
+				script = withoutOuterQuotes(strings.Join(args[i+1:], " "))
 				ok = true
 
 				break
@@ -329,6 +332,18 @@ func scriptOf(argv []string) (script string, hidden bool, ok bool) {
 	return script, false, ok
 }
 
+// withoutOuterQuotes is a line of cmd as it runs it: of a line that is in
+// quotes itself and begins with a quoted program (""C:\a b\git.exe" reset")
+// the first quote and the last are taken off.
+func withoutOuterQuotes(line string) string {
+	last := strings.LastIndexByte(line, '"')
+	if last < 3 || !strings.HasPrefix(line, `""`) || strings.IndexByte("\" \t;&|", line[2]) >= 0 {
+		return line
+	}
+
+	return line[1:last] + line[last+1:]
+}
+
 // splitCommands is a line as the commands in it, quotes dropped.
 func splitCommands(script string) [][]string {
 	split := strings.NewReplacer(";", "\n", "&", "\n", "|", "\n", "$(", "\n", "`", "\n",
@@ -355,11 +370,11 @@ func splitCommands(script string) [][]string {
 
 // quotedSetting is A="b c" in front of a command, with nothing in the value
 // that runs by itself ($( and back quotes).
-var quotedSetting = regexp.MustCompile("(^|[\\s;&|({])([A-Za-z_][A-Za-z0-9_]*)=(?:\"((?:[^\"$`]|\\$[^(\"`])*)\"|'([^']*)')")
+var quotedSetting = regexp.MustCompile("(^|[\\s;&|({])(" + nameBegins + nameGoesOn + ")=(?:\"((?:[^\"$`]|\\$[^(\"`])*)\"|'([^']*)')")
 
 // workedOutSetting is the same with what works the value out as part of it:
 // A="$(pwd)/x", up to three brackets deep, or back quotes.
-var workedOutSetting = regexp.MustCompile("(^|[\\s;&|({])([A-Za-z_][A-Za-z0-9_]*)=(?:" +
+var workedOutSetting = regexp.MustCompile("(^|[\\s;&|({])(" + nameBegins + nameGoesOn + ")=(?:" +
 	"\"((?:[^\"$`]|\\$[^(\"`]|`[^`]*`|\\$\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\))*)\"|'([^']*)')")
 
 /*
@@ -458,22 +473,115 @@ const aSign = "(?:[^\\s\"$`]|\\$[^\\s(\"`])"
 // quotes itself or a sign that is no quote (it's, in cmd). Then those
 // inside others, as in "$( )" and behind cmd /c, told by the space before or
 // behind the outer one; and empty ones wherever they stand.
-var inQuotes = []*regexp.Regexp{
-	regexp.MustCompile(`"(?:[^"\\]|\\[\s\S])*"|'[^']*'`),
-	regexp.MustCompile(`"[^"]*"`),
-	regexp.MustCompile(`'[^']*'`),
-	regexp.MustCompile(`\\+"[^"\\]*\\+"`),
-	regexp.MustCompile("\"[ \\t]*\"|'[ \\t]*'|\"" + aSign + "(?:(?:[^\"$`]|\\$[^(\"`])*" + aSign + ")?\"|'[^\\s'](?:[^']*[^\\s'])?'"),
-	regexp.MustCompile(`"[ \t]*"|'[ \t]*'`),
+var inQuotes = []func(text string, whole func(quoted string) string) string{
+	asAShellPairs,
+	regexp.MustCompile(`"[^"]*"`).ReplaceAllStringFunc,
+	regexp.MustCompile(`'[^']*'`).ReplaceAllStringFunc,
+	regexp.MustCompile(`\\+"[^"\\]*\\+"`).ReplaceAllStringFunc,
+	regexp.MustCompile("\"[ \\t]*\"|'[ \\t]*'|\"" + aSign + "(?:(?:[^\"$`]|\\$[^(\"`])*" + aSign + ")?\"|'[^\\s'](?:[^']*[^\\s'])?'").ReplaceAllStringFunc,
+	regexp.MustCompile(`"[ \t]*"|'[ \t]*'`).ReplaceAllStringFunc,
+}
+
+/*
+ * asAShellPairs gives whole each "..." (\" does not end one) and '...' of a
+ * text. A quote that nothing ends is a sign like any other. Where each "
+ * would end is written down in one pass from the end of the text: looked for
+ * anew from every quote, 'x'\" again and again took a time that grew with the
+ * square of the length (found after review pass 6 of 2.0.3).
+ */
+func asAShellPairs(text string, whole func(quoted string) string) string {
+	n := len(text)
+	ends := make([]int32, n+2)
+
+	for i := n - 1; i >= 0; i-- {
+		switch text[i] {
+		case '"':
+			ends[i] = int32(i)
+		case '\\':
+			ends[i] = ends[i+2]
+		default:
+			ends[i] = ends[i+1]
+		}
+	}
+
+	var out strings.Builder
+
+	last, from := strings.LastIndexByte(text, '\''), 0
+
+	for i := 0; i < n; i++ {
+		end := 0
+
+		switch {
+		case text[i] == '"':
+			end = int(ends[i+1])
+		case text[i] == '\'' && i < last:
+			end = i + 1 + strings.IndexByte(text[i+1:], '\'')
+		}
+
+		if end > 0 {
+			out.WriteString(text[from:i])
+			out.WriteString(whole(text[i : end+1]))
+
+			from, i = end+1, end
+		}
+	}
+
+	out.WriteString(text[from:])
+
+	return out.String()
 }
 
 // signsInQuotes are those that would end a word or a command.
-var signsInQuotes = regexp.MustCompile("[\\s;&|(){}<>$`'\"\\\\]+")
+const signsInQuotes = "\t\n\f\r ;&|(){}<>$`'\"\\"
+
+// folderInQuotes is the "\" of a Windows path in quotes, which ends a
+// folder's name.
+var folderInQuotes = regexp.MustCompile("\\\\+([^\\s;&|(){}<>$`'\"\\\\])")
+
+/*
+ * asLetters is what stood in quotes with a letter of nobody's language for
+ * each of those signs, so it stays one word however often it is read again,
+ * and withItsSigns such a word as it was, for where its path leads: one with
+ * "_" for the space of "/goal dir" led out of the goal (review of 2.0.3, pass
+ * 6, L1). A $ is not given back: what it stands for is not in the word, and
+ * the line is read for that by itself (lineAsks).
+ */
+func asLetters(quoted string) string {
+	return strings.Map(func(r rune) rune {
+		if r < firstLetter && strings.ContainsRune(signsInQuotes, r) {
+			return firstLetter + r
+		}
+
+		return r
+	}, folderInQuotes.ReplaceAllString(quoted, "/${1}"))
+}
+
+func withItsSigns(word string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r < firstLetter || r > lastLetter:
+			return r
+		case r == firstLetter+'$' || r == firstLetter+'`':
+			return '_'
+		}
+
+		return r - firstLetter
+	}, word)
+}
+
+// These letters may stand in the name of a setting, as "_" may.
+const (
+	firstLetter = '\U00100000'
+	lastLetter  = '\U0010007F'
+	nameBegins  = `[A-Za-z_\x{100000}-\x{10007F}]`
+	nameGoesOn  = `[A-Za-z0-9_\x{100000}-\x{10007F}]*`
+)
 
 /*
  * quotesWhole is a text with what stands in quotes as one word, when that is
  * empty or has a space in it: "xargs -d ' ' rm" has rm for its command, not
- * for the value of -d, and in 'git -C "my dir" reset' git resets.
+ * for the value of -d, in 'git -C "my dir" reset' git resets, and
+ * "C:\Program Files\Git\bin\git.exe" is git, in a folder.
  */
 func quotesWhole(text string) []string {
 	if !strings.ContainsAny(text, "\"'") {
@@ -483,7 +591,7 @@ func quotesWhole(text string) []string {
 	var out []string
 
 	for _, pairs := range inQuotes {
-		whole := pairs.ReplaceAllStringFunc(text, func(quoted string) string {
+		whole := pairs(text, func(quoted string) string {
 			inner := strings.Trim(quoted, "\\\"'")
 
 			switch {
@@ -493,7 +601,7 @@ func quotesWhole(text string) []string {
 				return quoted
 			}
 
-			return signsInQuotes.ReplaceAllString(inner, "_")
+			return asLetters(inner)
 		})
 
 		if whole != text && !slices.Contains(out, whole) {

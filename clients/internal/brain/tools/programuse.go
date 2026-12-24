@@ -440,27 +440,20 @@ func commandsOf(line string, depth int) [][]string {
 		words = nil
 	}
 
+	var brackets, backquotes []int32
+
 	// closing is where the substitution opened before i ends: the
 	// matching bracket (nested ones counted) or the next backquote.
 	closing := func(i int, backquote bool) int {
-		open := 1
-
-		for j := i; j < len(line); j++ {
-			switch c := line[j]; {
-			case c == '\\':
-				j++
-			case backquote && c == '`':
-				return j
-			case !backquote && c == '(':
-				open++
-			case !backquote && c == ')':
-				if open--; open == 0 {
-					return j
-				}
-			}
+		if brackets == nil {
+			brackets, backquotes = closingSigns(line)
 		}
 
-		return -1
+		if backquote {
+			return int(backquotes[i])
+		}
+
+		return int(brackets[i])
 	}
 
 	quote := byte(0)
@@ -551,6 +544,38 @@ func commandsOf(line string, depth int) [][]string {
 	}
 
 	return out
+}
+
+/*
+ * closingSigns is, for each place in a line, where the bracket opened before
+ * it closes and where the next backquote stands, -1 for nowhere; what stands
+ * behind a "\" is no sign. Written down in one pass from the end: looked for
+ * from each "$(" anew, 64 KB of them took two seconds.
+ */
+func closingSigns(line string) (brackets, backquotes []int32) {
+	n := len(line)
+	brackets, backquotes = make([]int32, n+2), make([]int32, n+2)
+	brackets[n], brackets[n+1], backquotes[n], backquotes[n+1] = -1, -1, -1, -1
+
+	for i := n - 1; i >= 0; i-- {
+		brackets[i], backquotes[i] = brackets[i+1], backquotes[i+1]
+
+		switch line[i] {
+		case '\\':
+			brackets[i], backquotes[i] = brackets[i+2], backquotes[i+2]
+		case '`':
+			backquotes[i] = int32(i)
+		case ')':
+			brackets[i] = int32(i)
+		case '(':
+			// The one inside closes first.
+			if inner := brackets[i+1]; inner >= 0 {
+				brackets[i] = brackets[inner+1]
+			}
+		}
+	}
+
+	return brackets, backquotes
 }
 
 // The option after which a language's program takes its code on the

@@ -17,21 +17,7 @@ import (
  * first, with what a redirection writes to and what "<( )" runs.
  */
 
-// writtenTo is the word behind a redirection, in quotes or not, with what a
-// shell works out in it. A quoted one holds no ; & | and no second line, so a
-// quote that only ends a text ('a >' ; rm x) does not swallow what follows.
-const writtenTo = "[ \\t]*(?:\"[^\";&|\\n]*\"|'[^';&|\\n]*'|\\$\\([^()\\n]*\\)|`[^`\\n]*`|\\$\\{[^{}\\n]*\\}|\\\\.|[^\\s;&|()<>{}`'\"\\\\])+"
-
-// theStream is what stands before the sign: 2>, *> (PowerShell), {name}>.
-const theStream = `(?:\b[0-9]+|\*|\{[A-Za-z_][A-Za-z0-9_]*\})?`
-
 var (
-	redirectsOut = regexp.MustCompile(theStream + `(?:&>>?|>>|>\||>&|>)` + writtenTo)
-
-	// One that has another word of the command after it, or several in a row.
-	redirectsBefore = regexp.MustCompile(`(?:` + theStream + `(?:&>>?|>>|>\||>&|>|<<<|<<-?|<>|<&|<)` + writtenTo +
-		`[ \t]*)+([ \t][^\s;&|()<>{}#])`)
-
 	// aDocument is <<EOF, and not <<<.
 	aDocument   = regexp.MustCompile(`(?:^|[^<])<<-?[ \t]*["'\\]?([A-Za-z_][A-Za-z0-9_]*)`)
 	namesAShell = regexp.MustCompile(`\b(?:sh|bash|dash|zsh|ksh|ash|fish)\b`)
@@ -62,8 +48,8 @@ func withoutRedirections(script string) []string {
 
 	for _, text := range texts {
 		for _, without := range []string{
-			redirectsBefore.ReplaceAllString(text, "${1}"),
-			redirectsBefore.ReplaceAllString(redirectsOut.ReplaceAllString(text, " "), "${1}"),
+			readRedirections(text).withoutThoseBefore(),
+			readRedirections(readRedirections(text).withoutThoseOut()).withoutThoseBefore(),
 		} {
 			if without != text {
 				out = append(out, without)
@@ -81,7 +67,8 @@ func withoutRedirections(script string) []string {
  * before.
  */
 func withoutDocuments(script string) string {
-	if !strings.Contains(script, "<<") {
+	// A document begins on the next line.
+	if !strings.Contains(script, "<<") || !strings.Contains(script, "\n") {
 		return script
 	}
 
@@ -98,7 +85,7 @@ func withoutDocuments(script string) string {
 		line := lines[i]
 		kept = append(kept, line)
 
-		if namesAShell.MatchString(line) {
+		if !strings.Contains(line, "<<") || namesAShell.MatchString(line) {
 			continue
 		}
 

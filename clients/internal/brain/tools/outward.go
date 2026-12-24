@@ -108,7 +108,7 @@ func commandActions(raw json.RawMessage) []string {
 
 	found := map[string]bool{}
 
-	left := newBudget()
+	left := budgetFor(a.Argv)
 
 	eachCommand(a.Argv, false, 0, left, func(argv []string) {
 		if ProgramName(argv[0]) != "git" {

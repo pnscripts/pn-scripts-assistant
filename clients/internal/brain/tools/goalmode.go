@@ -105,16 +105,22 @@ func goalModeAsks(t Tool, args json.RawMessage, inside func(path string) bool) s
 		return AskDeleting
 	}
 
-	if why := ConsentFor(t, args); strings.Contains(why, "in your name") || strings.Contains(why, "publish") {
-		return AskSending
+	// A command is read below. Its consent says what it deletes and installs,
+	// never that it sends, and would read it twice more.
+	_, command := t.(RunCommand)
+
+	if !command {
+		if why := ConsentFor(t, args); strings.Contains(why, "in your name") || strings.Contains(why, "publish") {
+			return AskSending
+		}
 	}
 
-	if _, ok := t.(RunCommand); ok {
+	if command {
 		var a commandArgs
 
 		_ = json.Unmarshal(args, &a)
 
-		left := newBudget()
+		left := budgetFor(a.Argv)
 		if why := commandAsks(a, false, 0, left.folders(inside), left); why != "" || !left.spent() {
 			return why
 		}
@@ -126,7 +132,7 @@ func goalModeAsks(t Tool, args json.RawMessage, inside func(path string) bool) s
 }
 
 func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, left *budget) string {
-	if depth > mostDeep || !left.takes(a.Argv...) {
+	if depth > mostDeep || !left.command(a.Argv) {
 		return AskDeleting
 	}
 
@@ -155,8 +161,10 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 			dir = envFolder(args, dir)
 		}
 
+		inText := text || readsALine(a.Argv)
+
 		for _, command := range commands {
-			if why := commandAsks(commandArgs{Argv: command, Dir: dir}, text || readsALine(a.Argv), depth+1, inside, left); why != "" {
+			if why := commandAsks(commandArgs{Argv: command, Dir: dir}, inText, depth+1, inside, left); why != "" {
 				return why
 			}
 		}
@@ -215,7 +223,7 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 			continue
 		}
 
-		if !insideTheGoal(arg, dir, spelled(program, args, i), inside) {
+		if !insideTheGoal(withItsSigns(arg), dir, spelled(program, args, i), inside) {
 			return AskDeleting
 		}
 	}
@@ -243,6 +251,8 @@ func envFolder(args []string, dir string) string {
 				to = args[i+1]
 			}
 		}
+
+		to = withItsSigns(to)
 
 		switch {
 		case !given && strings.HasPrefix(a, "-"), !given && strings.Contains(a, "="):

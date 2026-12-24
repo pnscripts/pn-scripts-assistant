@@ -149,3 +149,37 @@ func TestAGoalAsksAboutNamesReadFromAFile(t *testing.T) {
 		}
 	}
 }
+
+// A goal's own folder may have a space in its name (review of 2.0.3, pass 6,
+// L1). What leads out of it is asked about as before.
+func TestAGoalInAFolderWithASpaceInItsName(t *testing.T) {
+	in := func(dir string, argv ...string) string {
+		return GoalModeAsks(RunCommand{}, mustJSON(commandArgs{Argv: argv, Dir: dir}), func(p string) bool { return p == dir || strings.HasPrefix(p, dir+"/") })
+	}
+
+	for _, dir := range []string{"/goal dir", "/home/My Project (2)", "/goal"} {
+		for _, line := range []string{
+			`git -C "%s" clean -fdx`, `git -C "%s" reset --hard`, `git -C '%s' reset --hard`, `git -C "%s/sub" checkout -- .`, `env -C "%s" rm -rf x`, `env --chdir="%s" rm -rf x`,
+			`cd "%s" && rm -rf build`, `sh -c 'git -C "%s" reset --hard'`,
+		} {
+			line = strings.ReplaceAll(line, "%s", dir)
+
+			for _, argv := range [][]string{{"bash", "-c", line}, {"env", "A=1", "sh", "-c", line}} {
+				if why := in(dir, argv...); why != "" {
+					t.Errorf("in %q, %q: asked about: %q", dir, argv, why)
+				}
+			}
+		}
+
+		for _, line := range []string{
+			`git -C "/other dir" reset --hard`, `git -C '%s/../other dir' clean -fdx`, `env -C "/other dir" rm -rf x`, `env --chdir="/other dir" rm x`, `rm -rf "/other dir/x"`,
+			`git -C "%s 2" reset --hard`, `sh -c 'git -C "/other dir" reset --hard'`, `git -C "$D/my dir" reset --hard`,
+		} {
+			line = strings.ReplaceAll(line, "%s", dir)
+
+			if why := in(dir, "bash", "-c", line); why != AskDeleting {
+				t.Errorf("in %q, %s: %q, want %q", dir, line, why, AskDeleting)
+			}
+		}
+	}
+}

@@ -1,0 +1,167 @@
+package tools
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"pn-scripts-assistant/internal/brain/rules"
+)
+
+// readUpTo is the length a command line is read up to, as the known limits
+// say it: 64 KB with everything in it.
+const readUpTo = 64 << 10
+
+// everyShell hands a line to each kind of shell, and to a program that hands
+// it on.
+func everyShell(line string) [][]string {
+	return [][]string{
+		{"bash", "-c", line}, {"sh", "-lc", line}, {"cmd", "/c", line}, {"powershell", "-Command", line}, {"pwsh", "-NoProfile", line}, {"busybox", "sh", "-c", line},
+		{"env", "A=1", "bash", "-c", line}, {"flock", "l", "-c", line}, {"script", "-c", line}, {"timeout", "5", "sh", "-c", line}, {"find", ".", "-exec", "sh", "-c", line, ";"},
+	}
+}
+
+/*
+ * The redirections of a line are found in one pass (review of 2.0.3, pass 6,
+ * R1: 28 KB of the first took 13 seconds, 80 KB of the second 28 and in goal
+ * mode 42). The third is the same fault in the quotes. Four times the line
+ * takes about four times as long; sixteen is the square. Only three times in a
+ * row over eight times is slow by itself, and not because the computer is
+ * busy.
+ */
+func TestRedirectionsAndQuotesAreFoundInOnePass(t *testing.T) {
+	for name, one := range map[string]string{
+		"a quote that may pair either way": `a"<"a b<c `, "the same behind two backslashes": `a \\"<"a b"`, "a quote that closes nothing": `'x'\" `,
+	} {
+		for question, ask := range map[string]func(argv []string){
+			"destructive": func(argv []string) { Destructive(argv) },
+			"goal mode":   func(argv []string) { goalAsks(argv...) },
+		} {
+			took := func(bytes int) time.Duration {
+				line := strings.Repeat(one, bytes/len(one))
+				began := time.Now()
+
+				ask([]string{"bash", "-c", line})
+
+				return time.Since(began)
+			}
+
+			for try := 1; ; try++ {
+				short, long := took(8<<10), took(32<<10)
+				if long < 8*short {
+					break
+				}
+
+				if try == 3 {
+					t.Errorf("%s, %s: 8 KB take %v, 32 KB take %v", question, name, short, long)
+
+					break
+				}
+			}
+		}
+	}
+}
+
+/*
+ * A command line over the length that is read is asked about by every question
+ * and in every shell, before anything looks at it: also one that would only
+ * take long, and a plain one. Up to that length an ordinary line is judged by
+ * what it does.
+ */
+func TestAVeryLongCommandLineIsAskedAbout(t *testing.T) {
+	line := "echo " + strings.Repeat("some words; ls; ", 2*readUpTo/16)
+	lines := append(everyShell(line), []string{"echo", line}, append([]string{"ls"}, strings.Fields(line)...))
+
+	for _, one := range []string{`a"<"a b<c `, `a \\"<"a b"`} {
+		lines = append(lines, everyShell(strings.Repeat(one, 16*readUpTo/len(one)))...)
+	}
+
+	// Taking a megabyte apart (JSON) is all there is to do, and slow under -race.
+	unreadTakes := time.Second
+	if raceOn {
+		unreadTakes = 10 * time.Second
+	}
+
+	for _, argv := range lines {
+		began := time.Now()
+		destructive, goal, actions, consent, installs := questions(argv)
+		took := time.Since(began)
+
+		if destructive != Unread || consent != Unread || installs != Unread || goal != AskDeleting {
+			t.Errorf("%.60q: destructive %q, consent %q, installs %q, goal mode %q", argv, destructive, consent, installs, goal)
+		}
+
+		for _, action := range []string{rules.Commit, rules.Delete} {
+			if !slices.Contains(strings.Split(actions, ","), action) {
+				t.Errorf("%.60q: no rule is told about %s", argv, action)
+			}
+		}
+
+		if took > unreadTakes {
+			t.Fatalf("%.60q: it was read, for %v", argv, took)
+		}
+	}
+
+	line = "echo " + strings.Repeat("some words; ls; ", (readUpTo-200)/16)
+
+	for _, argv := range append(everyShell(line), []string{"echo", line}) {
+		if destructive, goal, actions, consent, installs := questions(argv); destructive+goal+strings.ReplaceAll(actions, rules.Files, "")+consent+installs != "" {
+			t.Errorf("%.60q: %q, %q, %q, %q, %q", argv, destructive, goal, actions, consent, installs)
+		}
+	}
+}
+
+/*
+ * Up to that length no kind of line the reviews of 2.0.3 found (passes 3 to 6)
+ * takes long, in any question. On the computer this was written on the slowest
+ * takes under two seconds; the test allows for a slower one.
+ */
+func TestNoLineThatIsReadTakesLong(t *testing.T) {
+	if raceOn {
+		t.Skip("the race detector makes everything some ten times slower")
+	}
+
+	lines := linesThatGrow()
+
+	for _, one := range []string{
+		`a"<"a b<c `, `a \\"<"a b"`, `'x'\" `, `"x"\' `, `\" 'a b' `, `>x `, `<<- `, "<<E\n", `{a}>b `, `>"a b" `, `$(`, `echo "$(`, "`", `${`, `A="$(x) `, `A="$( ( `,
+		`A="b c"; $A; `, `A="b c" sh -c "$A"; `, `A="b c"; eval "$A"; `, `A="x$A$A"; `, `bash -c `, `bash -c "`, `sh -c "a 'b c'; `, `cmd /c "`, `env -S "`, `script -c '`, `eval `,
+		`nice `, `then `, `xargs `, `sort | xargs rm; ls | `, `cd a; rm x; `, `(cd a; `, `rm {a,b}{c,d}{e,f}; `, `rm {a,`, `"a b" `, `"" `, `(`, `;`, `x `, `rm a/../b `, `git -C "my dir" status; `,
+		`a <x y >z; `, `A="''#<<`, "<<<\nE\n", `cmd /c {a,b}`, `$'\` + "\n", `<p class="a b">c & d</p> `, `if (a > 'b c') { d("e f") } `,
+	} {
+		lines[one] = strings.Repeat(one, readUpTo/len(one))
+	}
+
+	slowest, which := time.Duration(0), ""
+
+	for name, line := range lines {
+		line = line[:min(len(line), readUpTo-100)]
+
+		argv := []string{"bash", "-c", line}
+		raw := mustJSON(commandArgs{Argv: argv, Dir: "/goal"})
+
+		for question, ask := range map[string]func(){
+			"consent": func() { ConsentFor(RunCommand{}, raw) }, "goal mode": func() { goalAsks(argv...) }, "actions": func() { ActionsOf(RunCommand{}, raw) },
+			"other programs": func() { AlsoRunsOf(t.Context(), RunCommand{}, raw) }, "confinement": func() { Unconfinable(RunCommand{}, raw) },
+		} {
+			best := time.Hour
+
+			for try := 1; try <= 3 && best > 5*time.Second; try++ {
+				began := time.Now()
+				ask()
+				best = min(best, time.Since(began))
+			}
+
+			if best > slowest {
+				slowest, which = best, question+", "+name
+			}
+
+			if best > 5*time.Second {
+				t.Errorf("%s, %q: %d KB take %v", question, name, len(line)>>10, best)
+			}
+		}
+	}
+
+	t.Logf("%d kinds, the slowest: %s, %v", len(lines), which, slowest)
+}

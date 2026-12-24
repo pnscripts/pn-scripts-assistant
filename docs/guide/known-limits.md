@@ -581,11 +581,17 @@ against the code on 9 November 2026.
 
   On Linux the kernel also holds what the work on a goal may write, where it
   has Landlock and unless you have allowed everything. Outside the goal's
-  folder these stay writable: the temporary folders (`/tmp`, `/var/tmp`), the
-  device files in `/dev`, and in your home folder what the tools keep there
-  (`~/.cache`, `~/.npm`, `~/go`, `~/.cargo/registry`, `~/.local/share/uv`, and
-  the settings and data of Godot and Unity). A deletion that is not seen can
-  still reach them.
+  folder and the output folders set for the project these stay writable: the
+  temporary folders (`/tmp`, `/var/tmp`), the device files in `/dev`, and in
+  your home folder what the tools keep there (`~/.cache`, `~/.npm`, `~/go`,
+  `~/.cargo/registry`, `~/.local/share/uv`, and the settings and data of Godot
+  and Unity). A deletion that is not seen can still reach all of these.
+- **A very long command line is asked about, whatever it does** (not on
+  *Never, just record everything*). One over 64 KB is not read at all, and a
+  shorter one that takes too much to read through is not read to its end. Both
+  are asked about as if they could delete anything and, where you made a rule
+  about committing, as if they commit. This happens when a whole file is
+  written out inside the command.
 - **Private is about your words, not about every connection (from 1.6.0 the
   default for a new install).** In `private` no hosted model is asked, no
   coding agent that sends what it reads to its own service (Claude Code,

@@ -93,7 +93,7 @@ func lineJoined(argv []string) []string {
 }
 
 // setsAVariable is a setting in front of a command: PIP_USER=1.
-var setsAVariable = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
+var setsAVariable = regexp.MustCompile(`^` + nameBegins + nameGoesOn + `\+?=`)
 
 /*
  * pastShellWords is a command without what a shell reads before it:
@@ -284,7 +284,7 @@ func entersAnEnvironment(argv []string) bool {
  * are said themselves as well.
  */
 func eachCommand(argv []string, text bool, depth int, left *budget, say func([]string)) {
-	if len(argv) == 0 || depth > 12 || !left.takes(argv...) {
+	if len(argv) == 0 || depth > 12 || !left.command(argv) {
 		return
 	}
 
