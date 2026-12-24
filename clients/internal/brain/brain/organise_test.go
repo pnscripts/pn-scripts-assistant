@@ -26,6 +26,38 @@ func quietBrain(t *testing.T) *Brain {
 	return quietBrainLogging(t, slog.NewTextHandler(io.Discard, nil))
 }
 
+/*
+ * endsWithItsWork stops a brain's background jobs when the test ends, and
+ * waits for them, before the folder they write into is removed (cleanups run
+ * last registered first).
+ *
+ * A goal or a project goes on after the test has seen what it wanted. The
+ * folder was removed under it otherwise: about 3 runs in 12 of the project's
+ * test under the race detector (21.11.2026), and once a goal's test, "TempDir
+ * RemoveAll cleanup: directory not empty", in the release build of 2.0.2 on a
+ * loaded computer.
+ */
+func endsWithItsWork(t *testing.T, b *Brain) {
+	t.Helper()
+
+	t.Cleanup(func() {
+		b.Jobs.StopAll()
+
+		done := make(chan struct{})
+
+		go func() {
+			b.Jobs.Wait()
+			close(done)
+		}()
+
+		select {
+		case <-done:
+		case <-time.After(60 * time.Second):
+			t.Error("the brain's background work did not stop within a minute")
+		}
+	})
+}
+
 // quietBrainLogging is a quiet brain that logs to h.
 func quietBrainLogging(t *testing.T, h slog.Handler) *Brain {
 	t.Helper()
@@ -48,6 +80,7 @@ func quietBrainLogging(t *testing.T, h slog.Handler) *Brain {
 	b := New(db, cfg, root, filepath.Join(root, "brain.sqlite"), slog.New(h))
 
 	t.Cleanup(b.Stop)
+	endsWithItsWork(t, b)
 
 	return b
 }
@@ -148,30 +181,6 @@ func TestAProjectInConversation(t *testing.T) {
 
 	conv, _ := b.DB.NewConversation("tetris")
 	dir := filepath.Join(t.TempDir(), "tetris")
-
-	/*
-	 * The project's work goes on in the background after the test has
-	 * seen what it wanted, writing into dir. Stopped and waited for before
-	 * the temporary folder is removed (cleanups run last registered
-	 * first); the folder was removed under it otherwise, about 3 runs in
-	 * 12 under the race detector (ASSISTANT-FLAKE-PROJECT-TEMPDIR-1121).
-	 */
-	t.Cleanup(func() {
-		b.Jobs.StopAll()
-
-		done := make(chan struct{})
-
-		go func() {
-			b.Jobs.Wait()
-			close(done)
-		}()
-
-		select {
-		case <-done:
-		case <-time.After(60 * time.Second):
-			t.Error("the project's background work did not stop within a minute")
-		}
-	})
 
 	steps := []struct {
 		say, want string

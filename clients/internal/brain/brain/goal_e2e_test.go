@@ -265,7 +265,11 @@ func goalBrain(t *testing.T, ollamaURL, freedom string, log io.Writer) *Brain {
 	 */
 	cfg.Freedom = freedom
 
-	return New(db, cfg, root, filepath.Join(root, "brain.sqlite"), slog.New(slog.NewTextHandler(log, nil)))
+	b := New(db, cfg, root, filepath.Join(root, "brain.sqlite"), slog.New(slog.NewTextHandler(log, nil)))
+
+	endsWithItsWork(t, b)
+
+	return b
 }
 
 func TestAGoalGoesFromPlanToReportOnItsOwn(t *testing.T) {
