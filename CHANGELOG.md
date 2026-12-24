@@ -24,8 +24,13 @@ it is done, and npm tools start on Windows from where Node puts them.
   Permissions screen says: `pip install`, `npm install -g`, `flatpak`,
   `winget`, the systems' package managers, `make install`, a script fetched
   straight into a shell. Before, one ran unasked once you had allowed
-  commands. What a project installs into its own folder is asked about like
-  any other command.
+  commands. What a project installs into its own folder, and a program run at
+  once without being installed (`npx`, `uvx`), are asked about like any other
+  command.
+- **A command that deletes is recognised with something in front of it too**:
+  a setting (`A=1 rm -rf y`), a word of the shell (`then rm`, `eval rm`) or a
+  program that runs another (`env -u A rm`, `flock`, `find -exec`). In a goal
+  such a deletion outside the goal's folder is asked about, like any other.
 - **Memory that cannot be read is said, not shown as 0 GB.** Settings and
   Models no longer call every model too large for such a computer, and
   recommend the small one setup suggests.

@@ -110,25 +110,26 @@ func GoalModeAsks(t Tool, args json.RawMessage, inside func(path string) bool) s
 
 		_ = json.Unmarshal(args, &a)
 
-		return commandAsks(a, inside)
+		return commandAsks(a, false, inside)
 	}
 
 	return ""
 }
 
-func commandAsks(a commandArgs, inside func(string) bool) string {
+func commandAsks(a commandArgs, text bool, inside func(string) bool) string {
 	/*
 	 * A shell's own program, command by command: "bash -c 'rm -rf
 	 * ~/Documents'" is judged as rm with that path, not as bash with one
-	 * argument that happens to sit inside the goal's folder.
+	 * argument that happens to sit inside the goal's folder. What only
+	 * stands in front of a command (env, "A=1") is read past the same way.
 	 */
-	if commands, hidden, ok := Inline(a.Argv); ok {
+	if commands, hidden, ok := commandsIn(a.Argv, text); ok {
 		if hidden {
 			return AskSystemWide
 		}
 
 		for _, command := range commands {
-			if why := commandAsks(commandArgs{Argv: command, Dir: a.Dir}, inside); why != "" {
+			if why := commandAsks(commandArgs{Argv: command, Dir: a.Dir}, text || readsALine(a.Argv), inside); why != "" {
 				return why
 			}
 		}

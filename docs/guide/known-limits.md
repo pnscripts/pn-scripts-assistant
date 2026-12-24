@@ -545,10 +545,15 @@ against the code on 9 November 2026.
   package managers of Linux, Windows and macOS, pip, npm with `-g` and their
   like, `make install`, and a script fetched and handed straight to a shell
   are asked about every time, whatever you allowed (goal mode and *Never, just
-  record everything* have their own rules). Not recognised: an
-  installer that is a program or a script of its own, and what a project
-  installs into its own folder (`npm install`, a virtual environment), which
-  is asked about like any other command.
+  record everything* have their own rules). Not recognised, and asked about
+  like any other command: a program fetched and run at once without being
+  installed (`npx`, `npm exec`, `pnpm dlx`, `bunx`, `uvx`, `pipx run`); an
+  upgrade of what is already here (`brew upgrade`, `flatpak update`, `pipx
+  upgrade`, `npm update -g`); an installer that is a program or a script of
+  its own; and what a project installs into its own folder (`npm install`, a
+  virtual environment). A command is recognised by how it is written, so one
+  hidden in a script or put together while it runs is not. The same goes for
+  recognising a command that deletes.
 - **Private is about your words, not about every connection (from 1.6.0 the
   default for a new install).** In `private` no hosted model is asked, no
   coding agent that sends what it reads to its own service (Claude Code,

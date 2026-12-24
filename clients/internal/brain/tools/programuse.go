@@ -870,16 +870,18 @@ func insideOf(argv []string) ([]string, bool) {
 		}
 
 		return nil, true
-	case "nohup", "setsid", "time":
+	case "nohup", "setsid":
 		return skip(""), true
+	case "time":
+		return pastOptions(rest, "fo", "--format", "--output"), true
 	case "nice":
-		return skip("n"), true
+		return pastOptions(rest, "n", "--adjustment"), true
 	case "ionice":
-		return skip("cn"), true
+		return pastOptions(rest, "cn", "--class", "--classdata"), true
 	case "stdbuf":
-		return skip("ioe"), true
+		return pastOptions(rest, "ioe", "--input", "--output", "--error"), true
 	case "timeout":
-		rest = skip("sk")
+		rest = pastOptions(rest, "sk", "--signal", "--kill-after")
 
 		// The time allowed stands before the command.
 		if len(rest) > 0 {

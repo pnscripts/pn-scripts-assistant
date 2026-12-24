@@ -2,6 +2,7 @@ package tools
 
 import (
 	"encoding/json"
+	"regexp"
 	"strings"
 )
 
@@ -77,12 +78,20 @@ func (RunCommand) Consent(raw json.RawMessage) string {
  * rm removed.
  */
 func Destructive(argv []string) string {
-	return destructive(argv, 0)
+	return destructive(argv, false, 0)
 }
 
-func destructive(argv []string, depth int) string {
-	if len(argv) == 0 || depth > 4 {
+func destructive(argv []string, text bool, depth int) string {
+	if len(argv) == 0 || depth > 12 {
 		return ""
+	}
+
+	program := ProgramName(argv[0])
+	args := argv[1:]
+
+	// Before what it starts is looked at: "start -verb runas" is about how.
+	if why := windowsDestructive(program, args); why != "" {
+		return why
 	}
 
 	/*
@@ -92,32 +101,21 @@ func destructive(argv []string, depth int) string {
 	 * nothing; and on Windows every deletion is a command of cmd or
 	 * PowerShell, never a program of its own. Found by the 1.0 security
 	 * review. An encoded PowerShell command cannot be read at all, so it is
-	 * asked about as what it might be.
+	 * asked about as what it might be. And what only stands in front of a
+	 * command (env, nice, "A=1", "then") is read past: see commandsIn.
 	 */
-	if commands, hidden, ok := Inline(argv); ok {
+	if commands, hidden, ok := commandsIn(argv, text); ok {
 		if hidden {
 			return HiddenCommand
 		}
 
 		for _, command := range commands {
-			if why := destructive(command, depth+1); why != "" {
+			if why := destructive(command, text || readsALine(argv), depth+1); why != "" {
 				return why
 			}
 		}
 
 		return ""
-	}
-
-	program := ProgramName(argv[0])
-	args := argv[1:]
-
-	// Programs that run the rest of their arguments as a command.
-	if rest, ok := runsTheRest(argv); ok {
-		return destructive(rest, depth+1)
-	}
-
-	if why := windowsDestructive(program, args); why != "" {
-		return why
 	}
 
 	has := func(flags ...string) bool {
@@ -144,7 +142,7 @@ func destructive(argv []string, depth int) string {
 	}
 
 	switch program {
-	case "sudo", "pkexec", "su", "doas":
+	case "sudo", "pkexec", "su", "doas", "runuser", "run0":
 		return "it runs as the administrator"
 	case "rm", "unlink", "shred", "srm":
 		return "it deletes files for good"
@@ -155,6 +153,10 @@ func destructive(argv []string, depth int) string {
 	case "find":
 		if has("-delete") || strings.Contains(strings.Join(args, " "), "-exec rm") {
 			return "it deletes files for good"
+		}
+
+		if inside, was := insideOf(append([]string{"find"}, args...)); was {
+			return destructive(inside, text, depth+1)
 		}
 	case "chmod", "chown", "chgrp":
 		if has("-R", "--recursive") {
@@ -303,6 +305,9 @@ func Inline(argv []string) (commands [][]string, hidden bool, ok bool) {
 		return nil, false, false
 	}
 
+	// The quoted value of a setting is one word, spaces and all.
+	script = quotedSetting.ReplaceAllString(script, "${1}${2}=x")
+
 	split := strings.NewReplacer(";", "\n", "&", "\n", "|", "\n", "$(", "\n", "`", "\n",
 		"(", "\n", ")", "\n", "{", "\n", "}", "\n", "\r", "\n")
 
@@ -321,6 +326,22 @@ func Inline(argv []string) (commands [][]string, hidden bool, ok bool) {
 	}
 
 	return commands, false, true
+}
+
+// quotedSetting is A="b c" in front of a command, with nothing in the value
+// that runs by itself ($( and back quotes).
+var quotedSetting = regexp.MustCompile("(^|[\\s;&|({])([A-Za-z_][A-Za-z0-9_]*)=(?:\"[^\"$`]*\"|'[^']*')")
+
+// readsALine is whether what a command runs came out of a line of text, its
+// quotes dropped.
+func readsALine(argv []string) bool {
+	if _, _, ok := Inline(argv); ok {
+		return true
+	}
+
+	_, ok := lineOf(argv)
+
+	return ok
 }
 
 /*

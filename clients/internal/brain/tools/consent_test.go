@@ -2,6 +2,7 @@ package tools
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -110,6 +111,66 @@ func TestAShellsOwnProgramIsJudged(t *testing.T) {
 
 	if why := Destructive([]string{"pwsh", "-enc", "AAAA"}); why != HiddenCommand {
 		t.Errorf("an encoded command: %q", why)
+	}
+}
+
+/*
+ * A deletion is one with a setting, a word of the shell or a wrapper in front
+ * of it too. Each of these was read by its first word and was nobody's
+ * deletion (review of 2.0.3, P2).
+ */
+func TestADeletionIsKnownHoweverItIsWritten(t *testing.T) {
+	for _, argv := range [][]string{
+		{"bash", "-c", "A=1 rm -rf y"}, {"bash", "-c", "A='b c' rm -rf y"}, {"bash", "-c", "if true; then rm -rf y; fi"},
+		{"bash", "-c", "for f in *; do rm $f; done"}, {"bash", "-c", "eval rm -rf y"}, {"bash", "-c", `eval "rm -rf y"`},
+		{"bash", "-c", "exec -a x rm y"}, {"bash", "-c", "command rm y"}, {"bash", "-c", "! rm y"}, {"bash", "-c", "{ rm y; }"},
+		{"bash", "-c", "bash -c 'git reset --hard'"}, {"bash", "-c", `A="$(rm -rf y)" ls`},
+		{"env", "-u", "A", "rm", "-rf", "y"}, {"env", "-S", "rm -rf y"}, {"nice", "-n", "10", "rm", "y"}, {"ionice", "-c", "3", "rm", "y"},
+		{"stdbuf", "-o", "L", "rm", "y"}, {"xargs", "-n", "1", "rm"}, {"xargs", "-0", "rm"}, {"timeout", "-s", "9", "5", "rm", "y"},
+		{"time", "-p", "rm", "y"}, {"setsid", "rm", "y"}, {"flock", "l", "rm", "y"}, {"flock", "l", "-c", "rm y"},
+		{"find", ".", "-exec", "shred", "{}", ";"}, {"find", ".", "-exec", "rm", "{}", ";"}, {"run0", "ls"},
+		{"env", "A=1", "bash", "-c", "rm y"}, {"cmd", "/c", "@del x"}, {"cmd", "/c", "start /b del x"},
+		{"powershell", "-Command", "if ($x) { exec start x -Verb RunAs }"}, {"cmd", "/c", "@start x -verb runas"},
+	} {
+		if Destructive(argv) == "" {
+			t.Errorf("%q is not asked about", argv)
+		}
+	}
+
+	for _, argv := range [][]string{
+		{"bash", "-c", "A=1 ls"}, {"bash", "-c", "if test -f x; then echo rm; fi"}, {"bash", "-c", "command -v rm"},
+		{"env", "-u", "rm", "ls"}, {"nice", "-n", "10", "make"}, {"xargs", "-n", "1", "echo", "rm"}, {"find", ".", "-exec", "grep", "rm", "{}", ";"},
+		{"bash", "-c", "A='rm -rf y' ls"}, {"flock", "l", "ls"}, {"env"}, {"nice"}, {"bash", "-c", "A=1"}, {"cmd", "/c", "start notepad"},
+	} {
+		if why := Destructive(argv); why != "" {
+			t.Errorf("%q is treated as destructive: %s", argv, why)
+		}
+	}
+}
+
+// And in goal mode it is judged by where it deletes, as any deletion is.
+func TestAGoalAsksAboutAWrappedDeletionOutsideItsFolder(t *testing.T) {
+	inside := func(p string) bool { return p == "/goal" || strings.HasPrefix(p, "/goal/") }
+
+	asks := func(argv ...string) string {
+		raw, _ := json.Marshal(commandArgs{Argv: argv, Dir: "/goal"})
+
+		return GoalModeAsks(RunCommand{}, raw, inside)
+	}
+
+	for _, argv := range [][]string{
+		{"env", "-u", "A", "rm", "-rf", "/other/x"}, {"bash", "-c", "A=1 rm -rf /other/x"}, {"flock", "l", "-c", "rm -rf /other/x"},
+		{"bash", "-c", "if true; then rm -rf ~/x; fi"},
+	} {
+		if asks(argv...) != AskDeleting {
+			t.Errorf("%q: %q", argv, asks(argv...))
+		}
+	}
+
+	for _, argv := range [][]string{{"env", "-u", "A", "rm", "-rf", "build"}, {"bash", "-c", "A=1 rm -rf build"}, {"flock", "l", "-c", "rm -rf build"}} {
+		if why := asks(argv...); why != "" {
+			t.Errorf("%q is asked about: %q", argv, why)
+		}
 	}
 }
 

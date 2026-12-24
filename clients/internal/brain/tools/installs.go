@@ -22,20 +22,34 @@ import (
  *
  * Read generously, like Destructive: a question too many costs one press.
  */
-func Installs(argv []string) string { return installs(argv, 0) }
+func Installs(argv []string) string { return installs(argv, false, false, 0) }
 
-func installs(argv []string, depth int) string {
-	if len(argv) == 0 || depth > 4 {
+// installs is Installs of what a command line runs. text is commandsIn's, and
+// own is a line that has entered a project's own environment.
+func installs(argv []string, text, own bool, depth int) string {
+	if len(argv) == 0 || depth > 12 {
 		return ""
 	}
 
-	if commands, _, ok := Inline(argv); ok {
+	if commands, _, ok := commandsIn(argv, text); ok {
 		if fetchedIntoAShell(commands) {
 			return "installing software"
 		}
 
+		text = text || readsALine(argv)
+
 		for _, command := range commands {
-			if why := installs(command, depth+1); why != "" {
+			if entersAnEnvironment(command) {
+				own = true
+
+				continue
+			}
+
+			if ProgramName(command0(command)) == "deactivate" {
+				own = false
+			}
+
+			if why := installs(command, text, own, depth+1); why != "" {
 				return why
 			}
 		}
@@ -43,11 +57,7 @@ func installs(argv []string, depth int) string {
 		return ""
 	}
 
-	if rest, ok := runsTheRest(argv); ok {
-		return installs(rest, depth+1)
-	}
-
-	switch puts, takes := packageVerb(argv); {
+	switch puts, takes := packageVerb(argv, own); {
 	case puts:
 		return "installing software"
 	case takes:
@@ -57,58 +67,12 @@ func installs(argv []string, depth int) string {
 	return ""
 }
 
-/*
- * runsTheRest is the command a program runs out of the rest of its
- * arguments: xargs, env, timeout and the like. ok is false for any other
- * program.
- */
-func runsTheRest(argv []string) (rest []string, ok bool) {
-	program := ProgramName(argv[0])
-
-	switch program {
-	case "xargs", "env", "nohup", "nice", "timeout", "time", "exec", "command", "builtin", "stdbuf", "ionice":
-	default:
-		return nil, false
+func command0(argv []string) string {
+	if len(argv) == 0 {
+		return ""
 	}
 
-	rest = argv[1:]
-	for len(rest) > 0 && (strings.HasPrefix(rest[0], "-") || strings.Contains(rest[0], "=") ||
-		(program == "timeout" && len(rest[0]) > 0 && rest[0][0] >= '0' && rest[0][0] <= '9')) {
-		rest = rest[1:]
-	}
-
-	return rest, true
-}
-
-// fetchedIntoAShell is "curl … | sh" and its relatives: something fetched
-// from the network, and a shell in the same line with no script of its own.
-func fetchedIntoAShell(commands [][]string) bool {
-	fetched, shell := false, false
-
-	for _, c := range commands {
-		switch ProgramName(c[0]) {
-		case "curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod":
-			fetched = true
-		case "iex", "invoke-expression":
-			shell = true
-		case "sh", "bash", "dash", "zsh", "ksh", "ash":
-			script := false
-
-			for _, a := range c[1:] {
-				if a == "--" || a == "-s" {
-					break
-				}
-
-				if !strings.HasPrefix(a, "-") && a != "<" {
-					script = true
-				}
-			}
-
-			shell = shell || !script
-		}
-	}
-
-	return fetched && shell
+	return argv[0]
 }
 
 // verbs are the words a package manager installs and removes by.
@@ -127,6 +91,7 @@ var forTheComputer = map[string]verbs{
 	"apt": {"install reinstall", "remove purge autoremove"}, "apt-get": {"install reinstall", "remove purge autoremove"},
 	"aptitude": {"install reinstall", "remove purge"},
 	"dnf":      {"install reinstall localinstall", "remove erase autoremove"}, "yum": {"install reinstall localinstall", "remove erase autoremove"},
+	"dnf5": {"install reinstall localinstall", "remove erase autoremove"}, "microdnf": {"install reinstall", "remove"},
 	"zypper": {"install in", "remove rm"}, "apk": {"add", "del"}, "snap": ordinary, "flatpak": ordinary, "brew": ordinary,
 	"port": ordinary, "conda": ordinary, "mamba": ordinary, "pip": ordinary, "pipx": ordinary, "gem": ordinary, "cargo": ordinary,
 	"go":     {"install", ""},
@@ -147,56 +112,49 @@ var (
 	pipName    = regexp.MustCompile(`^pip[0-9.]*$`)
 	pythonName = regexp.MustCompile(`^(python[0-9.]*|py)$`)
 
-	// inAnEnvironment is a program of a project's own environment.
-	inAnEnvironment = regexp.MustCompile(`(?i)(^|[/\\])\.?v?env[/\\](bin|scripts)[/\\]`)
+	// inAnEnvironment is a program of a project's own environment: in a
+	// folder called env, in one with venv in its name, or in one that
+	// virtualenvwrapper keeps.
+	inAnEnvironment = regexp.MustCompile(`(?i)(^|[/\\])(\.?env|[^/\\]*venv[^/\\]*|\.?virtualenvs[/\\][^/\\]+)[/\\](bin|scripts)[/\\]`)
+
+	// everywhere is npm's -g, alone or among other letters.
+	everywhere = regexp.MustCompile(`^-[A-Za-z]*g[A-Za-z]*$`)
 )
 
-// packageVerb is whether a command installs a program or removes one.
-func packageVerb(argv []string) (puts, takes bool) {
+// packageVerb is whether a command installs a program or removes one. own is
+// said of a line in a project's own environment, whose pip and python are
+// that project's.
+func packageVerb(argv []string, own bool) (puts, takes bool) {
 	program, args := ProgramName(argv[0]), argv[1:]
+	own = own || inAnEnvironment.MatchString(argv[0])
 
 	if pythonName.MatchString(program) {
-		for i, a := range args {
-			if a == "-m" && i+1 < len(args) {
-				if inAnEnvironment.MatchString(argv[0]) {
-					return false, false
-				}
-
-				return packageVerb(args[i+1:])
-			}
-
-			if !strings.HasPrefix(a, "-") {
-				break
-			}
+		module := moduleOf(args)
+		if own || len(module) == 0 {
+			return false, false
 		}
 
-		return false, false
+		return packageVerb(module, false)
 	}
 
 	if pipName.MatchString(program) {
-		if inAnEnvironment.MatchString(argv[0]) {
+		if own {
 			return false, false
 		}
 
 		program = "pip"
 	}
 
-	words := wordsOf(args)
-
-	first, second := "", ""
-	if len(words) > 0 {
-		first = words[0]
+	if onlySays(program, args) {
+		return false, false
 	}
 
-	if len(words) > 1 {
-		second = words[1]
-	}
-
-	// has is whether one of the arguments is exactly this, in any case.
+	// has is whether one of the arguments is exactly this, in any case, or
+	// this with a value after "=".
 	has := func(flags ...string) bool {
 		for _, a := range args {
 			for _, f := range flags {
-				if strings.EqualFold(a, f) {
+				if strings.EqualFold(a, f) || (len(a) > len(f) && strings.EqualFold(a[:len(f)+1], f+"=")) {
 					return true
 				}
 			}
@@ -205,9 +163,15 @@ func packageVerb(argv []string) (puts, takes bool) {
 		return false
 	}
 
-	// starts is whether the first argument is short flags led by one of these.
-	starts := func(letters string) bool {
-		return len(args) > 0 && len(args[0]) > 1 && args[0][0] == '-' && strings.ContainsRune(letters, rune(args[0][1]))
+	// starts is whether one of the arguments begins with this, in any case.
+	starts := func(with string) bool {
+		for _, a := range args {
+			if len(a) >= len(with) && strings.EqualFold(a[:len(with)], with) {
+				return true
+			}
+		}
+
+		return false
 	}
 
 	if v, ok := forTheComputer[program]; ok {
@@ -215,53 +179,79 @@ func packageVerb(argv []string) (puts, takes bool) {
 			return v.puts == "*", v.takes == "*"
 		}
 
-		return v.of(verbAfterFlags(args, first, second, v))
-	}
-
-	if v, ok := forAProject[program]; ok {
-		if !has("-g", "--global", "--location=global") && !followed(args, "--location", "global") {
+		at := verbAt(program, args, v)
+		if at < 0 {
 			return false, false
 		}
 
-		return v.of(verbAfterFlags(args, first, second, v))
+		verb := strings.ToLower(args[at])
+
+		// With nothing named it only lists what could be upgraded.
+		if program == "winget" && (verb == "upgrade" || verb == "update") &&
+			len(wordsOf(args[at+1:])) == 0 && !has("--all", "-r", "--recurse", "--id", "--name", "--moniker", "--query", "-q") {
+			return false, false
+		}
+
+		return v.of(verb)
 	}
+
+	if v, ok := forAProject[program]; ok {
+		global := has("--global") || followed(args, "--location", "global")
+
+		for _, a := range args {
+			global = global || everywhere.MatchString(a) || a == "--location=global"
+		}
+
+		at := verbAt(program, args, v)
+		if !global || at < 0 || has("--global=false") {
+			return false, false
+		}
+
+		return v.of(strings.ToLower(args[at]))
+	}
+
+	letters := lettersOf(args)
 
 	switch program {
 	case "yarn", "composer":
-		if first == "global" {
-			return verbs{"add require install", "remove"}.of(second)
-		}
+		return verbAfter(args, "global", verbs{"add require install", "remove"})
 	case "uv", "dotnet":
-		if first == "tool" {
-			return ordinary.of(second)
-		}
+		return verbAfter(args, "tool", ordinary)
 	case "nix":
-		if first == "profile" {
-			return verbs{"install add", "remove"}.of(second)
-		}
+		return verbAfter(args, "profile", verbs{"install add", "remove"})
 	case "nix-env":
-		return starts("i") || has("--install"), starts("e") || has("--uninstall")
-	case "pacman", "yay", "paru":
-		if has("--sync", "--upgrade") {
-			return true, false
+		if strings.Contains(letters, "q") || has("--query") {
+			return false, false
 		}
 
-		// -S installs; -Ss, -Si, -Sl, -Sg only look.
-		return starts("U") || (starts("S") && !strings.ContainsAny(args[0], "silg")), starts("R") || has("--remove")
+		return strings.Contains(letters, "i") || has("--install"), strings.Contains(letters, "e") || has("--uninstall")
+	case "pacman", "yay", "paru":
+		// -S installs; -Ss, -Si, -Sl and -Sg only look, -Sc empties the
+		// cache of what was fetched.
+		looks := strings.ContainsAny(letters, "silgcQFT") || has("--search", "--info", "--list", "--groups", "--clean", "--query")
+
+		return strings.Contains(letters, "U") || has("--upgrade") || (!looks && (strings.Contains(letters, "S") || has("--sync"))),
+			strings.Contains(letters, "R") || has("--remove")
 	case "dpkg":
-		return starts("i") || has("--install"), starts("rP") || has("--remove", "--purge")
+		return strings.Contains(letters, "i") || has("--install", "--unpack"), strings.ContainsAny(letters, "rP") || has("--remove", "--purge")
 	case "rpm":
-		return starts("iUF") || has("--install", "--upgrade"), starts("e") || has("--erase")
+		if strings.ContainsAny(letters, "qV") || has("--query", "--verify", "--test") {
+			return false, false
+		}
+
+		return strings.ContainsAny(letters, "iUF") || has("--install", "--upgrade", "--freshen", "--reinstall"),
+			strings.Contains(letters, "e") || has("--erase")
 	case "msiexec":
-		return has("/i", "-i", "/package", "-package"), has("/x", "-x", "/uninstall", "-uninstall")
+		// The package may be written on to the switch: /ix.msi.
+		return starts("/i") || starts("-i") || has("/package", "-package"), starts("/x") || starts("-x") || has("/uninstall", "-uninstall")
 	case "make", "gmake", "ninja", "meson":
-		for _, w := range words {
+		for _, w := range wordsOf(args) {
 			if w == "install" {
 				return true, false
 			}
 		}
 	case "cmake":
-		return has("--install"), false
+		return has("--install") || followed(args, "--target", "install") || followed(args, "-t", "install") || has("--target=install"), false
 	case "installer":
 		return has("-pkg"), false
 	case "code", "codium", "cursor":
@@ -271,15 +261,150 @@ func packageVerb(argv []string) (puts, takes bool) {
 	return false, false
 }
 
-// verbAfterFlags is the word that says what is done: the first one, or,
-// where a flag stands before it, the second (the first may be the flag's
-// own value: "npm --location global add").
-func verbAfterFlags(args []string, first, second string, v verbs) string {
-	if puts, takes := v.of(first); puts || takes || len(args) == 0 || !strings.HasPrefix(args[0], "-") {
-		return first
+/*
+ * moduleOf is the module python is told to run and its words, or nil: -m in
+ * any of its spellings (-m pip, -mpip, -Im pip), past the options before it.
+ */
+func moduleOf(args []string) []string {
+	for i := 0; i < len(args); i++ {
+		word := args[i]
+
+		if len(word) < 2 || word[0] != '-' || word[1] == '-' {
+			if strings.HasPrefix(word, "--") {
+				continue
+			}
+
+			return nil
+		}
+
+		for at := 1; at < len(word); at++ {
+			switch word[at] {
+			case 'm':
+				if at+1 < len(word) {
+					return append([]string{word[at+1:]}, args[i+1:]...)
+				}
+
+				return args[i+1:]
+			case 'c':
+				return nil
+			case 'W', 'X', 'Q':
+				if at+1 == len(word) {
+					i++
+				}
+
+				at = len(word)
+			}
+		}
 	}
 
-	return second
+	return nil
+}
+
+// onlySays is whether a command only says what it would do, or how it is
+// used.
+func onlySays(program string, args []string) bool {
+	says := map[string]bool{"--help": true}
+
+	switch program {
+	case "pip":
+		says["--dry-run"], says["-h"] = true, true
+	case "apt", "apt-get", "aptitude":
+		says["-h"] = true
+
+		for _, word := range []string{"-s", "--simulate", "--just-print", "--dry-run", "--no-act", "--recon"} {
+			says[word] = true
+		}
+
+		// A setting given after it may take it back.
+		for _, a := range args {
+			if strings.HasPrefix(a, "-o") || strings.HasPrefix(a, "-c") || strings.HasPrefix(a, "--option") || strings.HasPrefix(a, "--config") {
+				return false
+			}
+		}
+	case "make", "gmake":
+		for _, word := range []string{"-n", "--just-print", "--dry-run", "--recon"} {
+			says[word] = true
+		}
+	case "npm", "pnpm", "bun", "msiexec":
+		// "--help false" is no help at all to npm.
+		return false
+	}
+
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+
+		if says[a] {
+			return true
+		}
+	}
+
+	return false
+}
+
+/*
+ * verbAt is where the word stands that says what is done, or -1: the first
+ * word that is one of the verbs. A word after a flag may be the flag's own
+ * value ("--log a --proxy b install") and is passed over; any other word
+ * first is another command of the program's ("run install-check").
+ */
+func verbAt(program string, args []string, v verbs) int {
+	for i, a := range args {
+		if a == "--" {
+			return -1
+		}
+
+		if strings.HasPrefix(a, "-") {
+			continue
+		}
+
+		if puts, takes := v.of(strings.ToLower(a)); puts || takes {
+			return i
+		}
+
+		switch {
+		case i > 0 && strings.HasPrefix(args[i-1], "-") && !strings.Contains(args[i-1], "="):
+		case program == "cargo" && strings.HasPrefix(a, "+"):
+		case (program == "dnf" || program == "dnf5" || program == "yum") && strings.HasPrefix(a, "group"):
+		default:
+			return -1
+		}
+	}
+
+	return -1
+}
+
+// verbAfter is the verb of a program whose first word must be this one
+// ("yarn global add").
+func verbAfter(args []string, first string, v verbs) (puts, takes bool) {
+	at := verbAt("", args, verbs{first, ""})
+	if at < 0 {
+		return false, false
+	}
+
+	if next := verbAt("", args[at+1:], v); next >= 0 {
+		return v.of(strings.ToLower(args[at+1+next]))
+	}
+
+	return false, false
+}
+
+// lettersOf are the letters of every short flag, together: "-Rns", "-v -i".
+func lettersOf(args []string) string {
+	var b strings.Builder
+
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+
+		if len(a) > 1 && a[0] == '-' && a[1] != '-' {
+			b.WriteString(a[1:])
+		}
+	}
+
+	return b.String()
 }
 
 // followed is whether value comes straight after flag.

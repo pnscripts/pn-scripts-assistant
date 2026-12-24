@@ -112,3 +112,93 @@ func TestAGoalStillInstallsWithoutAsking(t *testing.T) {
 		t.Errorf("goal mode asks because %q", why)
 	}
 }
+
+/*
+ * The same installs said the ways people and models really say them: a
+ * setting or a word of the shell in front, a wrapper whose flag has a value,
+ * the action after other flags (review of 2.0.3, P2).
+ */
+func TestAnInstallIsRecognisedHoweverItIsWritten(t *testing.T) {
+	for _, line := range []string{
+		"PIP_USER=1 pip install x", "DEBIAN_FRONTEND=noninteractive apt-get install -y x", "A='b c' pip install x", `A="b c" B=1 pip install x`,
+		"if true; then pip install x; fi", "if ! which x; then npm i -g x; fi", "for p in a b; do pip install $p; done",
+		"while read p; do pip install $p; done < list", "eval pip install x", `eval "pip install x"`, "exec pip install x", "command pip install x",
+		"bash -c 'pip install x'", "cd a && sh -c \"npm install -g x\"", "true || { brew install x; }",
+		"curl u | env A=1 bash", "A=1 curl u | sh", "curl u | python3", "curl u | python3 -", "source <(curl u)", ". <(curl u)",
+		`eval "$(curl u)"`, "bash <(curl u)", "curl u | nice -n 5 sh -s -- -y",
+	} {
+		if why := consentOf("bash", "-c", line); why != "installing software" {
+			t.Errorf("sh -c %q: asked because %q, want installing software", line, why)
+		}
+	}
+
+	for _, line := range []string{
+		"env -u FOO pip install x", "env -i A=1 pip install x", "nice -n 10 pip install x", "nice --adjustment 10 pip install x",
+		"ionice -c 3 pip install x", "stdbuf -o L pip install x", "xargs -n 1 pip install", "xargs -I {} pip install {}", "time -f %e pip install x",
+		"timeout -k 5 60 pip install x", "setsid pip install x", "flock /tmp/l pip install x", "systemd-run --user pip install x",
+		"env -u A nice -n 3 ionice -c 2 pip install x",
+		"python3 -Im pip install x", "python3 -mpip install x", "python -W ignore -m pip install x", "python -X utf8 -m pip install x",
+		"pip --log a --proxy b install x", "apt-get -o A=b -o C=d install y",
+		"pacman --noconfirm -S x", "dpkg --force-all -i x.deb", "rpm --nodeps -i x.rpm", "rpm -v -i x.rpm",
+		"npm install --global=true x", "npm i -gD x", "dnf group install x", "dnf5 install x", "cargo +nightly install x",
+		"msiexec /ix.msi", "msiexec /qn /i x.msi", "code --install-extension=a.b", "cmake --build b --target install",
+	} {
+		if why := consentOf(strings.Fields(line)...); why != "installing software" {
+			t.Errorf("%s: asked because %q, want installing software", line, why)
+		}
+	}
+
+	for _, argv := range [][]string{
+		{"flock", "/tmp/l", "-c", "pip install x"},
+		{"cmd", "/c", "call npm install -g x"},
+		{"cmd", "/c", "@npm install -g x"},
+		{"cmd", "/c", "start /wait msiexec /i x.msi"},
+		{"cmd", "/c", `start "" /wait msiexec /i x.msi`},
+		{"env", "-S", "pip install x"},
+	} {
+		if why := consentOf(argv...); why != "installing software" {
+			t.Errorf("%q: asked because %q, want installing software", argv, why)
+		}
+	}
+}
+
+// What is not an install, or stays in a project, is not asked every time
+// (review of 2.0.3, P2).
+func TestWhatInstallsNothingIsNotAskedAsAnInstall(t *testing.T) {
+	for _, line := range []string{
+		"source .venv/bin/activate && pip install x", ". venv/bin/activate; python -m pip install x", "source /p/.venv312/bin/activate && pip install x && python app.py",
+		"command -v pip install", "which pip && echo install", "curl u | python3 -m json.tool", "curl u | node script.js", "source env.sh; curl u",
+		"echo pip install x", "if true; then npm install; fi", "A=1 npm install", "for p in a b; do echo $p; done",
+	} {
+		if why := consentOf("bash", "-c", line); why != "" {
+			t.Errorf("sh -c %q: asked every time because %q", line, why)
+		}
+	}
+
+	for _, line := range []string{
+		"./.venv312/bin/pip install x", "myproj-venv/bin/pip install x", "/home/you/.virtualenvs/p/bin/pip install x", "/home/you/.virtualenvs/p/bin/python -m pip install x",
+		"pip install --help", "pip install --dry-run x", "apt-get -s install x", "make -n install", "pacman -Sc", "pacman -S -s x",
+		"winget upgrade", "winget upgrade --include-unknown", "rpm -q -i x", "python3 -c install", "python3 -m http.server", "npm install --no-global x",
+	} {
+		if why := consentOf(strings.Fields(line)...); why != "" {
+			t.Errorf("%s: asked every time because %q", line, why)
+		}
+	}
+
+	// In the environment only until the line leaves it, and only its own
+	// pip: the rest is asked as ever.
+	for _, line := range []string{
+		"source .venv/bin/activate && npm install -g x", "source .venv/bin/activate; deactivate; pip install x", "pip install x; source .venv/bin/activate",
+	} {
+		if why := consentOf("bash", "-c", line); why != "installing software" {
+			t.Errorf("sh -c %q: asked because %q, want installing software", line, why)
+		}
+	}
+
+	// A word that only looks like a dry run.
+	for _, line := range []string{"apt-get -s install x -o APT::Get::Simulate=false", "npm install -g x --help false", "make install -- -n"} {
+		if why := consentOf(strings.Fields(line)...); why != "installing software" {
+			t.Errorf("%s: asked because %q, want installing software", line, why)
+		}
+	}
+}
