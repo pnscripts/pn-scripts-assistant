@@ -26,10 +26,16 @@ func goalPathsWhole(argv []string, dir string, inside func(string) bool) []strin
 		return argv
 	}
 
-	posix := true
+	posix, given := true, argv
 
 	switch ProgramName(argv[0]) {
-	case "cmd", "powershell", "pwsh":
+	case "cmd":
+		posix = false
+
+		if line, _, ok := scriptOf(argv); ok {
+			argv = []string{argv[0], "/c", line}
+		}
+	case "powershell", "pwsh":
 		posix = false
 	}
 
@@ -50,7 +56,7 @@ func goalPathsWhole(argv []string, dir string, inside func(string) bool) []strin
 	}
 
 	if out == nil {
-		return argv
+		return given
 	}
 
 	return out
@@ -249,7 +255,7 @@ func runsOrDeletes(word string) bool {
 func pathAsLetters(path string) string {
 	return strings.Map(func(r rune) rune {
 		if r != '\\' && r < firstLetter && strings.ContainsRune(signsInQuotes, r) {
-			return firstLetter + r
+			return goalLetter + r
 		}
 
 		return r

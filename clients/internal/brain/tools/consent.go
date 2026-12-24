@@ -258,7 +258,28 @@ func Inline(argv []string) (commands [][]string, hidden bool, ok bool) {
 		return nil, hidden, ok
 	}
 
-	return readBothWays(script), false, true
+	commands = readBothWays(script)
+
+	// A line that stood in quotes in another ("C:\Program Files\Git\bin\bash.exe"
+	// -c "rm -rf x") was one word of it.
+	if line := asItStood(script); line != script && holdsALine(script) {
+		if found := newCommands(commands)(readBothWays(line)); len(found) > 0 {
+			commands = append(append(commands, []string{"deactivate"}), found...)
+		}
+	}
+
+	return commands, false, true
+}
+
+// holdsALine is whether the first word of a line stood in quotes with a space
+// in it, so it may be a line itself.
+func holdsALine(line string) bool {
+	line = strings.TrimLeft(line, " \t\r\n\"'\\@")
+	if end := strings.IndexAny(line, " \t\r\n"); end >= 0 {
+		line = line[:end]
+	}
+
+	return strings.ContainsAny(line, string([]rune{firstLetter + ' ', firstLetter + '\t', firstLetter + '\n'}))
 }
 
 // scriptOf is the program a shell was handed as a string, as it was handed.
@@ -293,7 +314,7 @@ func scriptOf(argv []string) (script string, hidden bool, ok bool) {
 	case "cmd":
 		for i, a := range args {
 			if l := strings.ToLower(a); l == "/c" || l == "/k" || l == "/r" {
-				script = withoutOuterQuotes(strings.Join(args[i+1:], " "))
+				script = withoutOuterQuotes(strings.Join(quotedForCmd(args[i+1:]), " "))
 				ok = true
 
 				break
@@ -331,6 +352,34 @@ func scriptOf(argv []string) (script string, hidden bool, ok bool) {
 	}
 
 	return script, false, ok
+}
+
+// aWindowsPath is how a word begins that names one place in full.
+var aWindowsPath = regexp.MustCompile(`^(?:[A-Za-z]:[\\/]|\\\\|/)`)
+
+/*
+ * quotedForCmd is the words after "cmd /c" as Windows hands them over: a word
+ * with a space goes in quotes, so C:\Program Files\Git\cmd\git.exe is one
+ * program there and not two words. Only a path is written so. Another word
+ * may be a piece of a line, and cmd reads that one through its quotes.
+ */
+func quotedForCmd(words []string) []string {
+	if len(words) < 2 {
+		return words
+	}
+
+	var out []string
+
+	for _, word := range words {
+		if strings.ContainsAny(word, " \t") && aWindowsPath.MatchString(word) && !strings.ContainsAny(word, "\"&|<>^%\n") &&
+			!strings.Contains(word, " /") && !strings.Contains(word, " -") {
+			word = `"` + word + `"`
+		}
+
+		out = append(out, word)
+	}
+
+	return out
 }
 
 // withoutOuterQuotes is a line of cmd as it runs it: of a line that is in
@@ -566,15 +615,29 @@ func withItsSigns(word string) string {
 			return '_'
 		}
 
-		return r - firstLetter
+		return (r - firstLetter) % (unicode.MaxASCII + 1)
 	}, word)
 }
 
-// The letters borrowed, one for each ASCII sign. They may stand in the name of
-// a setting, as "_" may.
+// asItStood is such a word with every sign given back, for one that is a line
+// to be read by itself. A path in the goal's folder stays one word (pathsWhole).
+func asItStood(line string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= firstLetter && r < goalLetter {
+			return r - firstLetter
+		}
+
+		return r
+	}, line)
+}
+
+// The letters borrowed, one for each ASCII sign, and once more, from goalLetter
+// on, for a path in the goal's folder. They may stand in the name of a setting,
+// as "_" may.
 const (
 	firstLetter = '\U00100000'
-	lastLetter  = firstLetter + unicode.MaxASCII
+	goalLetter  = firstLetter + unicode.MaxASCII + 1
+	lastLetter  = goalLetter + unicode.MaxASCII
 	allLetters  = string(firstLetter) + "-" + string(lastLetter)
 	nameBegins  = `[A-Za-z_` + allLetters + `]`
 	nameGoesOn  = `[A-Za-z0-9_` + allLetters + `]*`

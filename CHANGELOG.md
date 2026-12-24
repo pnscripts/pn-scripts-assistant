@@ -15,6 +15,10 @@ whenever something visible changed.
   command that deletes inside it by its full path (`rm "/home/you/My
   project/x"`, `find "/home/you/My project" -delete`) no longer asks. One that
   leads out of the folder, or may, still does.
+- **More commands are recognised as deleting, installing or committing.**
+  - On Windows a program named by a path with a space in it, as a word of its
+    own behind `cmd /c`, and a shell named by such a path in quotes
+    (`"C:\Program Files\Git\bin\bash.exe" -c "rm -rf x"`).
 
 ## 2.0.3 (2026-12-24)
 
