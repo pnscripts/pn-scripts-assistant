@@ -589,7 +589,8 @@ against the code on 9 November 2026.
 - **A very long command line is asked about, whatever it does** (on *Never,
   just record everything* only in goal mode and where a rule of yours asks).
   One over 64 KB is not read at all, and a shorter one that takes too much to
-  read through is not read to its end. Both are asked about as if they could
+  read through, or in which more than fifty commands stand in front of each
+  other, is not read to its end. Both are asked about as if they could
   delete anything and, where you made a rule about committing, as if they
   commit. This happens when a whole file is written out inside the command.
 - **Private is about your words, not about every connection (from 1.6.0 the
