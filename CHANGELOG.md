@@ -9,6 +9,41 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## 2.0.3 (unreleased)
+
+Nothing works before you accept the terms, installing is asked about however
+it is done, and npm tools start on Windows from where Node puts them.
+
+- **No model works and nothing is fetched before you accept the terms.** The
+  assistant wrote its greeting with the model, fetched a missing model and
+  finished learning left from the last run while the agreement was still on
+  screen. All of it waits now. `ingest`, `promote` and `places -read` say to
+  accept first. Setup still comes before the agreement and installs what you
+  press.
+- **A command that installs a program is asked about every time**, as the
+  Permissions screen says: `pip install`, `npm install -g`, `flatpak`,
+  `winget`, the systems' package managers, `make install`, a script fetched
+  straight into a shell. Before, one ran unasked once you had allowed
+  commands. What a project installs into its own folder is asked about like
+  any other command.
+- **Memory that cannot be read is said, not shown as 0 GB.** Settings and
+  Models no longer call every model too large for such a computer, and
+  recommend the small one setup suggests.
+- **Windows: npm tools start from `C:\Program Files`.** `npx` for an MCP
+  server, or an agent installed with npm, did not start when its folder and
+  one of its words both had a space.
+- **Windows: any task reaches Claude Code and Codex installed with npm.** A
+  task with a quote, an `&` or a second line was refused. The task goes in on
+  their standard input now, on every system, so it is not in the list of
+  processes either.
+- **Windows: a path with no drive letter is checked by where it leads**, like
+  any other path.
+- **A yes about a project covers only the rules it was given for.** A build
+  could write into a folder in it that another of your own rules protects.
+  A link to the knowledge folder is no longer asked about.
+- The brain's settings file is said to be sealed. Setup and the Privacy page
+  still said "in plain text".
+
 ## 2.0.2 (2026-12-23)
 
 New terms of use, a Bulgarian Permissions screen with no English left, and
