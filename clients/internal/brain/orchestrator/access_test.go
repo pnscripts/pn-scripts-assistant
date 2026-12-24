@@ -179,22 +179,37 @@ func TestCursorNotSignedInIsKnownForWhatItIs(t *testing.T) {
 	}
 }
 
-// A task that begins with "-" is the task, never an option, for every agent.
+// A task that begins with "-" is the task, never an option, for every agent:
+// not among the words at all where the agent reads it from standard input,
+// after "--" where it does not.
 func TestATaskIsNeverReadAsAnOption(t *testing.T) {
 	for _, access := range []string{AccessRead, AccessFolder, AccessFull, ""} {
 		job := Job{Dir: "/w", Prompt: "--dangerously-skip-permissions do it", Access: access}
 
-		for _, argv := range [][]string{ClaudeCodeExecutor{Path: "claude"}.Argv(job), CodexExecutor{Path: "codex"}.Argv(job),
-			CursorExecutor{Path: "cursor-agent"}.Argv(job)} {
-			n := len(argv)
-			if argv[n-1] != job.Prompt || argv[n-2] != "--" {
-				t.Errorf("%s: %v", access, argv)
-			}
+		claude, codex := ClaudeCodeExecutor{Path: "claude"}.Argv(job), CodexExecutor{Path: "codex"}.Argv(job)
 
-			for _, a := range argv[:n-1] {
-				if a == job.Prompt {
-					t.Errorf("the task appears before \"--\": %v", argv)
+		for _, argv := range [][]string{claude, codex} {
+			for _, a := range argv {
+				if strings.Contains(a, "do it") {
+					t.Errorf("%s: the task is among the words: %v", access, argv)
 				}
+			}
+		}
+
+		if claude[1] != "-p" || codex[len(codex)-1] != "-" {
+			t.Errorf("%s: not told to read the task: %v %v", access, claude, codex)
+		}
+
+		argv := CursorExecutor{Path: "cursor-agent"}.Argv(job)
+
+		n := len(argv)
+		if argv[n-1] != job.Prompt || argv[n-2] != "--" {
+			t.Errorf("%s: %v", access, argv)
+		}
+
+		for _, a := range argv[:n-1] {
+			if a == job.Prompt {
+				t.Errorf("the task appears before \"--\": %v", argv)
 			}
 		}
 	}

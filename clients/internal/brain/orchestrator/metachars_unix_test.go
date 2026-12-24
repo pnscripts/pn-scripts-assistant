@@ -61,7 +61,8 @@ func TestAnAgentIsStartedWithWordsNotWithAShellsLine(t *testing.T) {
 			script := "#!/bin/sh\n" +
 				"for a in \"$@\"; do printf '%s\\0' \"$a\"; done > '" + filepath.Join(seen, "words") + "'\n" +
 				"env -0 > '" + filepath.Join(seen, "environment") + "'\n" +
-				"pwd > '" + filepath.Join(seen, "folder") + "'\n"
+				"pwd > '" + filepath.Join(seen, "folder") + "'\n" +
+				"cat > '" + filepath.Join(seen, "input") + "'\n"
 
 			if err := os.WriteFile(standIn, []byte(script), 0o755); err != nil {
 				t.Fatal(err)
@@ -78,8 +79,14 @@ func TestAnAgentIsStartedWithWordsNotWithAShellsLine(t *testing.T) {
 
 			given := strings.Split(strings.TrimSuffix(string(words), "\x00"), "\x00")
 
-			if n := len(given); n < 2 || given[n-1] != job.Prompt || given[n-2] != "--" {
-				t.Errorf("%s, %s: the task did not arrive as one word, as written: %q", id, access, given)
+			input, _ := os.ReadFile(filepath.Join(seen, "input"))
+
+			if id == "cursor-agent" {
+				if n := len(given); n < 2 || given[n-1] != job.Prompt || given[n-2] != "--" {
+					t.Errorf("%s, %s: the task did not arrive as one word, as written: %q", id, access, given)
+				}
+			} else if string(input) != job.Prompt || contains(given, job.Prompt) {
+				t.Errorf("%s, %s: the task did not arrive on standard input alone, as written: %q, words %q", id, access, input, given)
 			}
 
 			if !contains(given, job.Model) {

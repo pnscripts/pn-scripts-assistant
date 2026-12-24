@@ -22,10 +22,11 @@ type CursorExecutor struct{ Path string }
 func (CursorExecutor) ID() string { return "cursor-agent" }
 
 func (e CursorExecutor) Run(ctx context.Context, job Job) Outcome {
-	return run(ctx, job, e.Argv(job), parseCursor)
+	return run(ctx, job, e.Argv(job), "", parseCursor)
 }
 
-// Argv is exactly what Cursor's agent is started with for this job.
+// Argv is exactly what Cursor's agent is started with for this job. The task
+// is its last word: its documentation names no other way in for it.
 func (e CursorExecutor) Argv(job Job) []string {
 	argv := []string{e.Path, "--print", "--output-format", "stream-json", "--workspace", job.Dir}
 
@@ -42,6 +43,8 @@ func (e CursorExecutor) Argv(job Job) []string {
 		argv = append(argv, "--model", job.Model)
 	}
 
+	// After "--", so a task that begins with "-" is the task, never an
+	// option.
 	return append(argv, "--", job.Prompt)
 }
 

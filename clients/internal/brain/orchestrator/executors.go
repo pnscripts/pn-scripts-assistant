@@ -166,10 +166,16 @@ var (
 )
 
 func (e ClaudeCodeExecutor) Run(ctx context.Context, job Job) Outcome {
-	return run(ctx, job, e.Argv(job), parseClaude)
+	return run(ctx, job, e.Argv(job), job.Prompt, parseClaude)
 }
 
-// Argv is exactly what Claude Code is started with for this job.
+/*
+ * Argv is exactly what Claude Code is started with for this job. The task is
+ * not in it: print mode reads it from standard input, so it is in no process
+ * list, it can never be read as an option, and on Windows it reaches a Claude
+ * Code installed with npm, which is a batch file (claude.cmd) and is started
+ * only with words cmd.exe reads as written (sandbox/batch.go).
+ */
 func (e ClaudeCodeExecutor) Argv(job Job) []string {
 	if job.full() {
 		/*
@@ -185,7 +191,7 @@ func (e ClaudeCodeExecutor) Argv(job Job) []string {
 			argv = append(argv, "--model", job.Model)
 		}
 
-		return append(argv, "--", job.Prompt)
+		return argv
 	}
 
 	/*
@@ -203,7 +209,7 @@ func (e ClaudeCodeExecutor) Argv(job Job) []string {
 			argv = append(argv, "--model", job.Model)
 		}
 
-		return append(argv, "--", job.Prompt)
+		return argv
 	}
 
 	argv := []string{e.Path, "-p", "--output-format", "stream-json", "--verbose",
@@ -214,9 +220,7 @@ func (e ClaudeCodeExecutor) Argv(job Job) []string {
 		argv = append(argv, "--model", job.Model)
 	}
 
-	// After "--", so a task that begins with "-" is the task, never an
-	// option.
-	return append(argv, "--", job.Prompt)
+	return argv
 }
 
 // CodexExecutor runs Codex headless in its own sandbox.
@@ -225,10 +229,12 @@ type CodexExecutor struct{ Path string }
 func (CodexExecutor) ID() string { return "codex" }
 
 func (e CodexExecutor) Run(ctx context.Context, job Job) Outcome {
-	return run(ctx, job, e.Argv(job), parseCodex)
+	return run(ctx, job, e.Argv(job), job.Prompt, parseCodex)
 }
 
-// Argv is exactly what Codex is started with for this job.
+// Argv is exactly what Codex is started with for this job. Its last word is
+// "-", which is how Codex is told to read the task from standard input, for
+// the same reasons as Claude Code.
 func (e CodexExecutor) Argv(job Job) []string {
 	sandbox := "workspace-write"
 	if job.readOnly() {
@@ -249,13 +255,15 @@ func (e CodexExecutor) Argv(job Job) []string {
 		argv = append(argv, "-m", job.Model)
 	}
 
-	return append(argv, "--", job.Prompt)
+	return append(argv, "-")
 }
 
 // parser reads one event line into the outcome.
 type parser func(line []byte, o *Outcome, dir string)
 
-func run(ctx context.Context, job Job, argv []string, parse parser) Outcome {
+// run starts an agent and reads what it says. input is what it is given on
+// standard input: the task, for one that takes it there.
+func run(ctx context.Context, job Job, argv []string, input string, parse parser) Outcome {
 	o := Outcome{Model: job.Model}
 
 	limit := job.Timeout
@@ -271,6 +279,10 @@ func run(ctx context.Context, job Job, argv []string, parse parser) Outcome {
 		o.Failure, o.Detail = FailError, err.Error()
 
 		return o
+	}
+
+	if input != "" {
+		cmd.Stdin = strings.NewReader(input)
 	}
 
 	out, err := cmd.StdoutPipe()
