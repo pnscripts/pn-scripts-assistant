@@ -2,6 +2,7 @@ package brain
 
 import (
 	"context"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -118,5 +119,73 @@ func TestAgreedWithoutAStartDoesNothing(t *testing.T) {
 
 	if n.Load() != 0 {
 		t.Fatal("Agreed started work nobody asked to start")
+	}
+}
+
+// What the program does of its own accord beside Start waits for the terms
+// too, runs in the order it was given, and once (review of 2.0.2, F22).
+func TestWhatWaitsForTheTermsRunsOnceTheyAreAccepted(t *testing.T) {
+	b := quietBrain(t)
+
+	var order []string
+
+	b.begin = func(context.Context) { order = append(order, "start") }
+
+	key := struct{ name string }{"given"}
+	ctx := context.WithValue(context.Background(), key, "to Start")
+
+	hold := func(what string) {
+		b.WhenAgreed(func(got context.Context) {
+			if got.Value(key) != "to Start" {
+				t.Errorf("%s did not get the context Start was given", what)
+			}
+
+			order = append(order, what)
+		})
+	}
+
+	hold("first")
+	b.Start(ctx)
+	hold("second")
+
+	if len(order) != 0 {
+		t.Fatalf("before the terms were accepted: %v", order)
+	}
+
+	if _, err := terms.Accept(b.Root, terms.Version, "en", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	b.Agreed()
+	b.Agreed()
+
+	// Given after the start, it runs at once.
+	hold("third")
+
+	if got := strings.Join(order, " "); got != "first second start third" {
+		t.Fatalf("ran %q", got)
+	}
+}
+
+// And nothing of it runs on the way out.
+func TestWhatWaitsForTheTermsNeverRunsAfterStop(t *testing.T) {
+	b := quietBrain(t)
+	starts(b)
+
+	ran := false
+
+	b.WhenAgreed(func(context.Context) { ran = true })
+	b.Start(context.Background())
+	b.Stop()
+
+	if _, err := terms.Accept(b.Root, terms.Version, "en", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	b.Agreed()
+	b.WhenAgreed(func(context.Context) { ran = true })
+
+	if ran {
+		t.Fatal("work held for the terms ran after the program stopped")
 	}
 }

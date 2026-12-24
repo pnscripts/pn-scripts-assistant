@@ -107,6 +107,9 @@ type Brain struct {
 		mu                        sync.Mutex
 		ctx                       context.Context
 		waiting, running, stopped bool
+
+		// held is what WhenAgreed was given before the start, in order.
+		held []func(context.Context)
 	}
 
 	// LastStop is how the previous session ended, set by whoever started
@@ -1629,6 +1632,8 @@ func (b *Brain) Start(ctx context.Context) {
 	// Whatever the terms: a card nobody can be told of must not wait.
 	b.leftPermits.Do(b.CloseLeftPermits)
 
+	b.agreement.ctx = ctx
+
 	if terms.Accepted(b.Root) {
 		b.agreement.running = true
 		b.startNow(ctx)
@@ -1636,7 +1641,7 @@ func (b *Brain) Start(ctx context.Context) {
 		return
 	}
 
-	b.agreement.ctx, b.agreement.waiting = ctx, true
+	b.agreement.waiting = true
 	b.Log.Info("waiting for the terms of use to be accepted before starting anything")
 }
 
@@ -1659,6 +1664,35 @@ func (b *Brain) Agreed() {
 	b.startNow(a.ctx)
 }
 
+/*
+ * WhenAgreed runs work once the background work is started: in order and
+ * before it when Start (or Agreed) comes, at once when it is running already,
+ * and never on a program that is closing. The context is the one Start was
+ * given.
+ *
+ * For everything a start of the program does of its own accord beside Start:
+ * greeting words written by the model, a model fetched, lessons embedded, a
+ * download read in, a voice replaced. Until 2.0.3 the program did those
+ * straight away, so a model was working, or on its way over the network, for
+ * somebody who had not accepted the terms yet (review of 2.0.2, F22).
+ *
+ * work must not wait: it runs on the goroutine that starts the program.
+ */
+func (b *Brain) WhenAgreed(work func(context.Context)) {
+	b.agreement.mu.Lock()
+	defer b.agreement.mu.Unlock()
+
+	a := &b.agreement
+
+	switch {
+	case a.stopped:
+	case a.running:
+		work(a.ctx)
+	default:
+		a.held = append(a.held, work)
+	}
+}
+
 // Running is whether the background work has been started.
 func (b *Brain) Running() bool {
 	b.agreement.mu.Lock()
@@ -1668,6 +1702,13 @@ func (b *Brain) Running() bool {
 }
 
 func (b *Brain) startNow(ctx context.Context) {
+	held := b.agreement.held
+	b.agreement.held = nil
+
+	for _, work := range held {
+		work(ctx)
+	}
+
 	if b.begin != nil {
 		b.begin(ctx)
 

@@ -864,11 +864,13 @@ func (s *Server) Serve(ctx context.Context, listeners ...net.Listener) error {
 		s.shutDoor()
 	}()
 
-	// A runtime from before an update, replaced while the page loads.
-	go s.refreshVoiceprint(ctx)
-
-	// And the voices an older release installed, which this one withdrew.
-	go s.refreshVoices(ctx)
+	// A runtime from before an update, replaced while the page loads, and the
+	// voices an older release installed, which this one withdrew. Both come
+	// over the network, so both wait for the terms.
+	s.brain.WhenAgreed(func(context.Context) {
+		go s.refreshVoiceprint(ctx)
+		go s.refreshVoices(ctx)
+	})
 
 	/*
 	 * The extra ones in the background, the first on this goroutine.

@@ -39,11 +39,9 @@ import (
 	"pn-scripts-assistant/internal/brain/learning"
 	"pn-scripts-assistant/internal/brain/logs"
 	"pn-scripts-assistant/internal/brain/machinecare"
-	"pn-scripts-assistant/internal/brain/models"
 	"pn-scripts-assistant/internal/brain/pair"
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/places"
-	"pn-scripts-assistant/internal/brain/progress"
 	"pn-scripts-assistant/internal/brain/release"
 	"pn-scripts-assistant/internal/brain/sandbox"
 	"pn-scripts-assistant/internal/brain/server"
@@ -699,15 +697,10 @@ func runServe(args []string) error {
 		b.Integrations.Open = window.OpenInBrowser
 	}
 
-	// Whatever job classification setup downloaded that this brain has not
-	// read yet, in the background. Only here, where the program actually runs,
-	// and not in the one-off commands that also open a brain.
-	b.ImportDownloaded()
-
-	// And its greeting put into its own words, before anybody asks for it.
-	b.WarmWorld()
-	b.WarmGreeting()
-	b.WarmIntroduction()
+	// Read in, looked at and phrased before anybody asks, once the terms are
+	// accepted. Only here, where the program actually runs, and not in the
+	// one-off commands that also open a brain.
+	b.WhenAgreed(readyBeforeAsked(b))
 	srv := server.New(b, logger)
 	sealAnswers(srv, logger)
 
@@ -932,6 +925,10 @@ func runPromote(args []string) error {
 
 	cfg, err := config.Load(root.Path)
 	if err != nil {
+		return err
+	}
+
+	if err := agreedFirst(root.Path); err != nil {
 		return err
 	}
 
@@ -1223,15 +1220,10 @@ func runApp(args []string) error {
 	b := brain.New(db, cfg, root.Path, root.DatabasePath(), logger)
 	b.LastStop = lastStop
 
-	// Whatever job classification setup downloaded that this brain has not
-	// read yet, in the background. Only here, where the program actually runs,
-	// and not in the one-off commands that also open a brain.
-	b.ImportDownloaded()
-
-	// And its greeting put into its own words, before anybody asks for it.
-	b.WarmWorld()
-	b.WarmGreeting()
-	b.WarmIntroduction()
+	// Read in, looked at and phrased before anybody asks, once the terms are
+	// accepted. Only here, where the program actually runs, and not in the
+	// one-off commands that also open a brain.
+	b.WhenAgreed(readyBeforeAsked(b))
 
 	// So the greeting can say the last run stopped in the middle of something,
 	// which is the first thing worth knowing on opening it again.
@@ -1245,36 +1237,9 @@ func runApp(args []string) error {
 	b.FoldInWhereItWas(root.MovedFrom)
 	b.NoteJourney(root.MovedFrom)
 
-	/*
-	 * Finish anything the last run validated but never promoted.
-	 *
-	 * A lesson goes validated, then promoted, and a scan killed between the
-	 * two leaves it stranded: checked against reality, waiting for a step that
-	 * nothing was ever going to run again. Four were found sitting from
-	 * yesterday's interrupted scans, and nothing but a command nobody knows
-	 * about would have moved them.
-	 *
-	 * In the background and after the window is up, because promoting means
-	 * embedding and embedding is the slow thing on this machine — a start that
-	 * waits for it is a start that looks broken.
-	 */
-	go func() {
-		if b.Learner == nil {
-			return
-		}
-
-		promoted, duplicates, err := b.Learner.PromoteValidated(ctx, 200)
-		if err != nil {
-			logger.Warn("could not finish promoting what the last run validated", "error", err)
-
-			return
-		}
-
-		if promoted > 0 || duplicates > 0 {
-			logger.Info("finished what the last run left validated",
-				"promoted", promoted, "already known", duplicates)
-		}
-	}()
+	// And what the last run validated is promoted, once the terms are
+	// accepted.
+	b.WhenAgreed(finishPromoting(b, logger))
 
 	keepFinding(b, db, root, logger, func() { window.Close(); stop() })
 
@@ -1302,37 +1267,8 @@ func runApp(args []string) error {
 		stop()
 	})
 
-	// Make sure there is something to run on, at every start rather than only
-	// the first. On a machine that has never had this before there is nothing
-	// installed at all; on one that has, a model may have been deleted since —
-	// and a brain whose embedding model has gone remembers nothing while
-	// carrying on as though it does.
-	//
-	// In the background, so the window opens straight away and the download
-	// reports itself on the progress line rather than behind a blank screen.
-	go func() {
-		client := models.New(cfg.OllamaURL)
-
-		// Fetched only within its owner's policy for installing models: see
-		// orchestrator.Policy and ADR 0005.
-		// The memory's model as the brain settled it: the one that made the
-		// memory, which is not always the one the settings file names.
-		chosen, err := models.EnsureAllowed(ctx, client, cfg.OllamaModel, b.Settings().EmbedModel,
-			b.MayInstallModel(ctx), func(note string) { progress.Set("model", note) })
-
-		progress.Done()
-
-		if err != nil {
-			logger.Warn("could not make sure of the models", "error", err)
-
-			return
-		}
-
-		if chosen != cfg.OllamaModel {
-			logger.Info("using the model that is installed", "model", chosen)
-			b.UseModel(chosen)
-		}
-	}()
+	// Make sure there is something to run on, once the terms are accepted.
+	b.WhenAgreed(makeSureOfTheModels(b, cfg, logger))
 
 	serveErr := make(chan error, 1)
 
@@ -1394,6 +1330,10 @@ func runIngest(args []string) error {
 
 	cfg, err := config.Load(root.Path)
 	if err != nil {
+		return err
+	}
+
+	if err := agreedFirst(root.Path); err != nil {
 		return err
 	}
 
@@ -1929,6 +1869,12 @@ func runPlaces(args []string) error {
 	cfg, err := config.Load(root.Path)
 	if err != nil {
 		return err
+	}
+
+	if strings.TrimSpace(*read) != "" {
+		if err := agreedFirst(root.Path); err != nil {
+			return err
+		}
 	}
 
 	list, err := places.Status(root.Path)
