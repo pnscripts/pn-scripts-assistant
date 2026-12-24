@@ -559,6 +559,11 @@ func readBothWays(script string) [][]string {
 		}
 	}
 
+	// What is written into a shell is a line of it.
+	for _, line := range writtenIntoShells(script) {
+		commands = append(commands, []string{"deactivate"}, []string{"sh", "-c", line})
+	}
+
 	return commands
 }
 

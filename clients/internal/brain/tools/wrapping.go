@@ -21,9 +21,16 @@ import (
  * shell in it is then given all the words after its -c.
  */
 func commandsIn(argv []string, text bool) (commands [][]string, hidden bool, ok bool) {
-	// eval "rm -rf x" in a line: its line is one word there.
-	if rest, _ := pastShellWords(argv, true); text && len(rest) > 1 && ProgramName(rest[0]) == "eval" && holdsALine(rest[1]) {
-		return Inline([]string{"sh", "-c", strings.Join(rest[1:], " ")})
+	// eval "rm -rf x" in a line, and trap: its line is one word there.
+	if rest, _ := pastShellWords(argv, true); len(rest) > 1 {
+		switch program := ProgramName(rest[0]); {
+		case program == "eval" && text && holdsALine(rest[1]):
+			return Inline([]string{"sh", "-c", strings.Join(rest[1:], " ")})
+		case program == "trap" && (!text || holdsALine(rest[1])):
+			if line := trapLine(rest[1:]); line != "" {
+				return Inline([]string{"sh", "-c", line})
+			}
+		}
 	}
 
 	if rest, stripped := pastShellWords(argv, false); stripped {
@@ -143,7 +150,17 @@ func pastShellWords(argv []string, keepEval bool) (rest []string, stripped bool)
 			}
 
 			argv = argv[1:]
-		case "if", "then", "elif", "else", "do", "while", "until", "!", "coproc", "builtin", "call":
+		case "if":
+			argv = pastCondition(argv[1:])
+		case "trap":
+			if keepEval {
+				return argv, stripped
+			}
+
+			if argv = argv[1:]; len(argv) > 0 && argv[0] == "--" {
+				argv = argv[1:]
+			}
+		case "then", "elif", "else", "do", "while", "until", "!", "coproc", "builtin", "call":
 			argv = argv[1:]
 		case "exec":
 			argv = pastOptions(argv[1:], "a")
@@ -170,6 +187,63 @@ func pastShellWords(argv []string, keepEval bool) (rest []string, stripped bool)
 	}
 
 	return argv, stripped
+}
+
+// trapLine is the line trap is given to run later, or "" when it only takes
+// one back or lists them.
+func trapLine(args []string) string {
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
+	}
+
+	if len(args) < 2 || strings.HasPrefix(args[0], "-") {
+		return ""
+	}
+
+	return args[0]
+}
+
+/*
+ * pastCondition is what cmd's if runs when what it asks is so: "if exist x del
+ * y", "if not defined A del y", "if /i a==b del y", "if 1 equ 1 del y". The if
+ * of another shell runs its condition, which stays.
+ */
+func pastCondition(argv []string) []string {
+	rest := argv
+
+	if len(rest) > 0 && strings.EqualFold(rest[0], "/i") {
+		rest = rest[1:]
+	}
+
+	if len(rest) > 0 && strings.EqualFold(rest[0], "not") {
+		rest = rest[1:]
+	}
+
+	if len(rest) < 2 {
+		return argv
+	}
+
+	switch strings.ToLower(rest[0]) {
+	case "exist", "defined", "errorlevel", "cmdextversion":
+		return rest[2:]
+	}
+
+	if strings.Contains(rest[0], "==") && !strings.HasPrefix(rest[0], "==") && !strings.HasSuffix(rest[0], "==") {
+		return rest[1:]
+	}
+
+	if len(rest) > 2 {
+		switch strings.ToLower(rest[1]) {
+		case "==", "equ", "neq", "lss", "leq", "gtr", "geq":
+			return rest[3:]
+		}
+	}
+
+	if strings.HasSuffix(rest[0], "==") || strings.HasPrefix(rest[1], "==") {
+		return rest[2:]
+	}
+
+	return argv
 }
 
 // pastStart is what start (of cmd or PowerShell) starts, without its own

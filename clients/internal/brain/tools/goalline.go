@@ -4,6 +4,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"pn-scripts-assistant/internal/account"
@@ -63,15 +64,74 @@ func lineAsks(line string, kind byte, dir string, depth int, inside func(string)
 		return AskDeleting
 	}
 
+	w := &lineWalk{kind: kind, dir: dir, depth: depth, inside: inside, left: left, values: map[string][]string{}}
+
+	at, why := w.run(lineWords(line, kind), place{dir: dir})
+	if why == "" {
+		// What a trap runs is run at the end, and by then every function is
+		// known.
+		why = w.trapped(at)
+	}
+
+	return why
+}
+
+// lineWalk is a line being followed: the settings it made, the functions it
+// wrote and what it left to be run later.
+type lineWalk struct {
+	kind   byte
+	dir    string
+	depth  int
+	inside func(string) bool
+	left   *budget
+
+	values    map[string][]string
+	functions map[string][]function
+	traps     []string
+	done      map[string]bool
+
+	// known grows with every new value and function, deep is how many calls
+	// stand in each other.
+	known, deep int
+}
+
+// mostBodies is how many bodies a function is held to have: a line may write
+// one twice (if a; then f() { ...; }; else f() { ...; }; fi), and which of them
+// is called is not worked out.
+const mostBodies = 4
+
+// function is the body of one: its commands, or its text in PowerShell.
+type function struct {
+	commands []*lineCommand
+	text     string
+}
+
+// run follows commands from a place, and says where the line is after them
+// and why goal mode asks, if it does.
+func (w *lineWalk) run(commands []*lineCommand, at place) (place, string) {
 	var (
-		commands = lineWords(line, kind)
-		at       = place{dir: dir}
-		outer    []place
-		values   = map[string][]string{}
-		cases    = 0
+		kind, inside, left = w.kind, w.inside, w.left
+		outer              []place
+		plain              []*lineCommand
+		cases              = 0
 	)
 
+	// A pipe goes on through { }.
+	for _, c := range commands {
+		if c.bracket != '{' && c.bracket != '}' {
+			plain = append(plain, c)
+		}
+	}
+
+	before := -1
+
 	for i, c := range commands {
+		if c.bracket == '{' || c.bracket == '}' {
+			continue
+		}
+
+		before++
+
 		switch {
 		case c.bracket == '(':
 			outer = append(outer, at)
@@ -86,75 +146,269 @@ func lineAsks(line string, kind byte, dir string, depth int, inside func(string)
 			continue
 		}
 
+		if !w.keepFunction(commands, i) {
+			return at, AskDeleting
+		}
+
 		// The folder is gone through again for each command in it.
 		if !left.builds(len(at.dir)) {
-			return AskDeleting
+			return at, AskDeleting
 		}
 
 		for _, inner := range c.inner {
-			if why := lineAsks(inner, kind, at.dir, depth+1, inside, left); why != "" {
-				return why
+			if why := lineAsks(inner, kind, at.dir, w.depth+1, inside, left); why != "" {
+				return at, why
 			}
 		}
 
-		readings, readable := withValues(c.words, values, left)
+		readings, readable := withValues(c.words, w.values, left)
 		if !readable {
-			return AskDeleting
+			return at, AskDeleting
 		}
 
 		from := at
 
 		for n, argv := range readings {
-			setValues(argv, values)
+			w.known += setValues(argv, w.values)
 
 			command, _ := pastShellWords(argv, true)
 			if len(command) == 0 {
 				continue
 			}
 
-			switch program := ProgramName(command[0]); {
+			program := ProgramName(command[0])
+
+			if len(w.functions[program]) > 0 {
+				after, why := w.call(program, at)
+				if why != "" {
+					return at, why
+				}
+
+				// Where it leads back in is not believed.
+				if inside == nil || !inside(after.dir) {
+					at = after
+				}
+			}
+
+			switch {
 			case program == "case":
 				cases++
 			case program == "esac":
 				cases = max(0, cases-1)
 			case program == "eval":
-				if why := lineAsks(strings.Join(command[1:], " "), kind, at.dir, depth+1, inside, left); why != "" {
-					return why
+				if why := lineAsks(strings.Join(command[1:], " "), kind, at.dir, w.depth+1, inside, left); why != "" {
+					return at, why
 				}
 
 				continue
-			case shellNames[program]:
-				for _, doc := range c.docs {
-					if why := lineAsks(doc, posixLine, at.dir, depth+1, inside, left); why != "" {
-						return why
+			case program == "trap":
+				if line := trapLine(command[1:]); line != "" {
+					w.traps = append(w.traps, line)
+
+					if why := w.trapped(at); why != "" {
+						return at, why
 					}
 				}
+
+				continue
 			case goesElsewhere[program]:
 				// Of several values the one that leads out counts.
 				if to := from.after(program, command[1:], kind); n == 0 || inside == nil || !inside(to.dir) {
 					at = to
 				}
 
+				if why := w.trapped(at); why != "" {
+					return at, why
+				}
+
 				continue
+			}
+
+			if of, reads := readsCommands(command); reads {
+				for _, doc := range append(slices.Clone(c.docs), w.handed(plain, before)...) {
+					if why := lineAsks(doc, of, at.dir, w.depth+1, inside, left); why != "" {
+						return at, why
+					}
+				}
+			} else if shellNames[program] {
+				for _, doc := range c.docs {
+					if why := lineAsks(doc, posixLine, at.dir, w.depth+1, inside, left); why != "" {
+						return at, why
+					}
+				}
 			}
 
 			// Named in full, it is the same from every folder.
 			where := at.dir
 			if namedInFull(pastWrappers(command), inside) {
-				where = dir
+				where = w.dir
 			}
 
-			if why := commandAsks(commandArgs{Argv: withoutBranches(argv, left), Dir: where}, false, depth+1, inside, left); why != "" {
-				return why
+			if why := commandAsks(commandArgs{Argv: withoutBranches(argv, left), Dir: where}, false, w.depth+1, inside, left); why != "" {
+				return at, why
 			}
 
-			if takesItsPathsFromAPipe(command, c, kind) && destructive(command, false, 0, left) != "" && !fedFromInside(commands, i, at.dir, inside, left) {
-				return AskDeleting
+			if takesItsPathsFromAPipe(command, c, kind) && destructive(command, false, 0, left) != "" && !fedFromInside(plain, before, at.dir, inside, left) {
+				return at, AskDeleting
 			}
 		}
 	}
 
+	return at, ""
+}
+
+// keepFunction remembers the function whose name stands at a place in a line:
+// f() { ...; }, function f { ...; }. What it does is judged where it is
+// written, and again from each folder it is called in. False is the end of
+// the count.
+func (w *lineWalk) keepFunction(commands []*lineCommand, at int) bool {
+	words := commands[at].words
+	if len(words) == 0 || len(words) > 3 {
+		return true
+	}
+
+	named := words[0] == "function" && len(words) > 1
+	name := ProgramName(plainWord(words[0]))
+
+	if named {
+		name = ProgramName(plainWord(words[1]))
+	}
+
+	if w.kind == pwshLine {
+		if named && len(commands[at].inner) > 0 {
+			w.keep(name, function{text: commands[at].inner[0]})
+		}
+
+		return true
+	}
+
+	from, sign := at+1, byte(0)
+
+	if from+1 < len(commands) && commands[from].bracket == '(' && commands[from+1].bracket == ')' {
+		named, from = named || len(words) == 1, from+2
+	}
+
+	if !named || from >= len(commands) {
+		return true
+	}
+
+	switch commands[from].bracket {
+	case '{':
+		sign = '}'
+	case '(':
+		sign = ')'
+	default:
+		return true
+	}
+
+	end, open := from+1, 1
+
+	for ; end < len(commands); end++ {
+		switch commands[end].bracket {
+		case commands[from].bracket:
+			open++
+		case sign:
+			open--
+		}
+
+		if open == 0 {
+			break
+		}
+	}
+
+	w.keep(name, function{commands: commands[from+1 : end]})
+
+	return w.left.builds(32 * (end - from))
+}
+
+// call is what a function does, called from a place, and where the line is
+// then. The same call is judged once.
+func (w *lineWalk) call(name string, at place) (place, string) {
+	if !w.once(name, at) {
+		return at, ""
+	}
+
+	if w.deep++; w.deep > mostDeep {
+		return at, AskDeleting
+	}
+
+	defer func() { w.deep-- }()
+
+	from := at
+
+	for _, body := range slices.Clone(w.functions[name]) {
+		if body.commands == nil {
+			if why := lineAsks(body.text, w.kind, from.dir, w.depth+1, w.inside, w.left); why != "" {
+				return at, why
+			}
+
+			continue
+		}
+
+		after, why := w.run(body.commands, from)
+		if why != "" {
+			return at, why
+		}
+
+		if w.inside == nil || !w.inside(after.dir) {
+			at = after
+		}
+	}
+
+	return at, ""
+}
+
+// trapped judges what a trap runs, from the folder the line is in.
+func (w *lineWalk) trapped(at place) string {
+	for n := 0; n < len(w.traps); n++ {
+		line := w.traps[n]
+
+		if !w.once("trap "+line, at) {
+			continue
+		}
+
+		if w.deep++; w.deep > mostDeep || !w.left.takes(line) {
+			return AskDeleting
+		}
+
+		_, why := w.run(lineWords(line, w.kind), at)
+		w.deep--
+
+		if why != "" {
+			return why
+		}
+	}
+
 	return ""
+}
+
+// once is whether something is judged from this folder for the first time,
+// with the settings and functions there are.
+func (w *lineWalk) once(what string, at place) bool {
+	w.left.builds(len(what))
+
+	key := strings.Join([]string{what, at.dir, at.before, strconv.Itoa(w.known)}, "\x00")
+	if w.done[key] {
+		return false
+	}
+
+	if w.done == nil {
+		w.done = map[string]bool{}
+	}
+
+	w.done[key] = true
+
+	return true
+}
+
+// handed is what the commands before a shell in a pipe write into it, as far
+// as it stands in the line.
+func (w *lineWalk) handed(commands []*lineCommand, last int) []string {
+	return writtenInto(commands, last, func(words []string) [][]string {
+		readings, _ := withValues(words, w.values, w.left)
+
+		return readings
+	})
 }
 
 // namedInFull is whether a command deletes only what it names with its whole
@@ -327,8 +581,9 @@ func withValue(words []string, name, value string) []string {
 	return out
 }
 
-// setValues keeps the settings a command makes: A=1, export A=1.
-func setValues(argv []string, values map[string][]string) {
+// setValues keeps the settings a command makes: A=1, export A=1. added is how
+// many values are new.
+func setValues(argv []string, values map[string][]string) (added int) {
 	for _, word := range argv {
 		switch word {
 		case "export", "local", "declare", "readonly", "typeset", "then", "else", "do", "if", "&&":
@@ -336,7 +591,7 @@ func setValues(argv []string, values map[string][]string) {
 		}
 
 		if !setsAVariable.MatchString(word) {
-			return
+			return added
 		}
 
 		name, value, _ := strings.Cut(word, "=")
@@ -344,14 +599,33 @@ func setValues(argv []string, values map[string][]string) {
 		// One that has grown long (A="$A$A") is not followed further.
 		if len(value) > longestValue {
 			values[strings.TrimSuffix(name, "+")] = make([]string, mostValues+1)
+			added++
 
 			continue
 		}
 
 		if name = strings.TrimSuffix(name, "+"); len(values[name]) <= mostValues && !slices.Contains(values[name], value) {
 			values[name] = append(values[name], value)
+			added++
 		}
 	}
+
+	return added
+}
+
+// keep adds one body of a function.
+func (w *lineWalk) keep(name string, body function) {
+	if w.functions == nil {
+		w.functions = map[string][]function{}
+	}
+
+	if bodies := w.functions[name]; len(bodies) >= mostBodies {
+		w.functions[name] = append(slices.Clone(bodies[1:]), body)
+	} else {
+		w.functions[name] = append(bodies, body)
+	}
+
+	w.known++
 }
 
 // goesElsewhere are the commands that change the folder the line is in.

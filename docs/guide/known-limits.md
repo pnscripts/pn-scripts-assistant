@@ -566,18 +566,18 @@ against the code on 9 November 2026.
   about, also when it would have stayed in the goal's folder; so are `rm -rf
   "$PWD/build"`, a deletion in a `for` loop over names and, on Windows, `rd
   /s /q build` and `del /q *.obj`. Not seen, and so not asked about:
-  - what a program or a script deletes by itself, and commands written into a
-    shell through a pipe (`echo 'cd /other && rm x' | bash`);
-  - a function that deletes and is called from another folder, a `trap`, and
-    a folder changed by `time cd`, by `eval "cd ..."`, by a `cd` that fails or
+  - what a program or a script deletes by itself, also when the script goes
+    into a shell through a pipe (`cat clean.sh | bash`), and what a command
+    deletes on another computer (`ssh host 'rm x'`);
+  - a folder changed by `time cd`, by `eval "cd ..."`, by a `cd` that fails or
     by a second value of the same variable;
   - where a link in the goal's folder leads (`rm -rf link/../x`, `rm */x`);
   - what empties or replaces files without a deleting command (`rsync
     --delete`, `mv x /other/y`, `> /other/x`), and a folder git is given in a
     setting (`GIT_WORK_TREE=/other git clean -fdx`);
   - on Windows, a path with no drive letter (`del \other\x`), a folder change
-    written without a space (`cd..`), `if exist x del y`, and in PowerShell
-    `Remove-Item` on the line after a `|`.
+    written without a space (`cd..`), and in PowerShell `Remove-Item` on the
+    line after a `|`.
 
   On Linux the kernel also holds what the work on a goal may write, where it
   has Landlock and unless you have allowed everything. Outside the goal's

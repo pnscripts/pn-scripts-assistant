@@ -37,7 +37,8 @@ const workedOut = "$"
 type lineCommand struct {
 	words []string
 
-	// bracket is "(" or ")" for the start and end of a line of its own.
+	// bracket is "(" or ")" for the start and end of a line of its own, "{"
+	// or "}" for those of commands that stand together.
 	bracket byte
 
 	// piped is whether the command before it writes into it, and fed
@@ -115,6 +116,20 @@ func (r *lineReader) endWord() {
 	word := r.word.String()
 	r.word.Reset()
 	r.inWord = false
+
+	// The command before "{" goes on in it, with the pipe that leads there.
+	if brace := word == openBrace || word == closeBrace; brace && r.target == 0 && r.kind == posixLine {
+		if function := len(r.command.words) > 0 && r.command.words[0] == "function"; function && word == openBrace {
+			r.out = append(r.out, r.command)
+			r.command = &lineCommand{}
+		}
+
+		if len(r.command.words) == 0 {
+			r.out = append(r.out, &lineCommand{bracket: plainWord(word)[0]})
+		}
+
+		return
+	}
 
 	switch {
 	case r.target == 't':

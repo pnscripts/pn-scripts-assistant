@@ -27,6 +27,12 @@ whenever something visible changed.
   - A command behind a name with a space, however it is written and however many
     shells stand around it (`git -C my\ dir reset --hard`, `bash -c "bash -c
     \"git -C 'my dir' reset --hard\""`), and one that `start "title"` starts.
+  - What runs later or is handed on: `trap 'rm -rf x' EXIT`, `echo 'rm -rf x' |
+    bash`, `bash <<< 'rm -rf x'`, and `if exist x del y` on Windows.
+- **In a goal more of what a line does is followed to its folder.** A function
+  is judged from each folder it is called in, a `trap` from each folder the
+  line comes to, and what is written into a shell (`echo 'cd /other && rm x' |
+  bash`, `cat <<EOF | bash`) from the folder it starts in.
 
 ## 2.0.3 (2026-12-24)
 
