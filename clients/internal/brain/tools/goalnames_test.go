@@ -140,9 +140,12 @@ func TestAGoalFolderWithASpaceIsJudgedLikeAnyOther(t *testing.T) {
 		return pick("rm ", "rm -rf ", "nice rm ", "find ", "A=1 rm ", `A="b c" rm `, "git -C ", "ls ", "echo ", "cd ", "timeout 5 rm ", "unlink ", "sh -c 'rm ") + path()
 	}
 
-	asked := 0
+	lines, asked := 20_000, 0
+	if raceOn {
+		lines = 2_000
+	}
 
-	for range 20_000 {
+	for range lines {
 		line := command()
 		if strings.HasPrefix(line, "find ") {
 			line += pick(" -delete", " -exec rm {} +", " -name x")
@@ -184,7 +187,7 @@ func TestAGoalFolderWithASpaceIsJudgedLikeAnyOther(t *testing.T) {
 		}
 	}
 
-	if asked < 5_000 || asked > 19_000 {
+	if asked < lines/4 || asked > lines*19/20 {
 		t.Errorf("%d of the lines were asked about: they say little", asked)
 	}
 }
