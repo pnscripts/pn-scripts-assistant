@@ -9,7 +9,7 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
-## 2.0.3 (unreleased)
+## 2.0.3 (2026-12-24)
 
 No model works before you accept the terms, installing is asked about however
 it is done, and npm tools start on Windows from where Node puts them.
@@ -31,10 +31,12 @@ it is done, and npm tools start on Windows from where Node puts them.
   once without being installed (`npx`, `uvx`), are asked about like any other
   command.
 - **A command that deletes is recognised with something in front of it too**:
-  a setting (`A=1 rm -rf y`), a word of the shell (`then rm`, `eval rm`) or a
-  program that runs another (`env -u A rm`, `flock`, `find -exec`). In a goal
-  such a deletion is asked about when a path it names, or the folder `env -C`
-  starts it in, is outside the goal's folder.
+  a setting (`A=1 rm -rf y`), a word of the shell (`then rm`, `eval rm`), a
+  program that runs another (`env -u A rm`, `flock`, `find -exec`), a
+  redirection (`timeout 30 2>/dev/null rm -rf y`) or a value worked out on
+  the spot (`OUT="$(pwd)/x" rm -rf y`). In a goal such a deletion is asked
+  about when a path it names, or the folder `env -C` starts it in, is outside
+  the goal's folder.
 - **Your rule about committing and pushing holds however it is written**:
   `A=1 git push`, `timeout 60 git push` and `sudo git push` are pushes too.
 - **Memory that cannot be read is said, not shown as 0 GB.** Settings and

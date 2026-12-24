@@ -562,7 +562,9 @@ against the code on 9 November 2026.
   entering the environment failed or stood in brackets.
 - **In a goal a deletion is judged by the paths it names**, counted from the
   goal's folder. After a `cd` to another folder in the same line
-  (`cd /other && rm -rf x`) it is not asked about.
+  (`cd /other && rm -rf x`) it is not asked about, and neither is one whose
+  paths stand in braces or come out of another command (`rm -rf {a,b}`,
+  `rm -rf $(cat list)`).
 - **Private is about your words, not about every connection (from 1.6.0 the
   default for a new install).** In `private` no hosted model is asked, no
   coding agent that sends what it reads to its own service (Claude Code,
