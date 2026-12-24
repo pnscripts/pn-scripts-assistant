@@ -5,10 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -106,7 +108,80 @@ func TestEveryKindOfChangeInAWatchedFolderIsNoticed(t *testing.T) {
 	}
 }
 
+// gathering is a watch of one source with only its gathering loop running and
+// no file events of its own: a test inside a synctest bubble hands it the
+// events, so the clock is the test's and a slow machine changes nothing.
+func gathering(t *testing.T, opts Options, fire func(Kind)) (w *Watching, happens func()) {
+	t.Helper()
+
+	const wd = 1
+
+	tg := &target{Target: Target{Dir: t.TempDir()}, kind: Deb, wd: wd}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	w = &Watching{
+		opts:    opts,
+		fire:    fire,
+		targets: []*target{tg},
+		byWatch: map[int]*target{wd: tg},
+		dirty:   map[Kind]bool{},
+		signal:  make(chan struct{}, 1),
+		cancel:  cancel,
+	}
+
+	w.wg.Add(1)
+
+	go w.loop(ctx)
+
+	return w, func() { w.event(wd, "f", false, false) }
+}
+
+// One burst is one look, Debounce after its last change, and a burst that
+// outlasts Longest is looked at every Longest and once at its end.
 func TestABurstOfChangesIsOneLook(t *testing.T) {
+	opts := Options{Debounce: 300 * time.Millisecond, Longest: 2 * time.Second, PollEvery: time.Hour}
+
+	for _, c := range []struct {
+		name   string
+		events int
+		apart  time.Duration
+		looks  []time.Duration // after the first change
+	}{
+		{"one change", 1, 0, []time.Duration{300 * time.Millisecond}},
+		{"a thousand at once", 1000, 0, []time.Duration{300 * time.Millisecond}},
+		{"a thousand, a millisecond apart", 1000, time.Millisecond, []time.Duration{1299 * time.Millisecond}},
+		{"each just before the quiet is long enough", 6, 299 * time.Millisecond, []time.Duration{1795 * time.Millisecond}},
+		{"longer than Longest", 1000, 2500 * time.Microsecond, []time.Duration{2 * time.Second, 2797500 * time.Microsecond}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var looks []time.Duration
+
+				began := time.Now()
+				w, happens := gathering(t, opts, func(Kind) { looks = append(looks, time.Since(began)) })
+
+				for i := range c.events {
+					if i > 0 {
+						time.Sleep(c.apart)
+					}
+
+					happens()
+				}
+
+				time.Sleep(time.Minute)
+				w.Stop()
+
+				if !slices.Equal(looks, c.looks) {
+					t.Errorf("looked at after %v, want %v", looks, c.looks)
+				}
+			})
+		})
+	}
+}
+
+// The same with real file events. How long the thousand writes take is the
+// machine's: every look waits at least Debounce, so that is what bounds them.
+func TestABurstOfRealChangesIsAHandfulOfLooks(t *testing.T) {
 	needsEvents(t)
 
 	dir := t.TempDir()
@@ -118,16 +193,19 @@ func TestABurstOfChangesIsOneLook(t *testing.T) {
 	w := Watch(context.Background(), map[Kind][]Target{Deb: {{Dir: dir}}}, opts, f.fire)
 	defer w.Stop()
 
+	began := time.Now()
+
 	// A thousand events, as an upgrade of many packages makes.
 	for i := 0; i < 1000; i++ {
 		put(t, dir, "f", string(rune('a'+i%26)))
 	}
 
-	f.wait(t, Deb, 3*time.Second)
-	f.none(t, 600*time.Millisecond)
+	f.wait(t, Deb, 10*time.Second)
+	time.Sleep(2 * opts.Debounce)
+	w.Stop()
 
-	if n := f.of(Deb); n != 1 {
-		t.Errorf("%d looks for one burst", n)
+	if n, most := f.of(Deb), int(time.Since(began)/opts.Debounce); n > most {
+		t.Errorf("%d looks in %v, at most %d can be right", n, time.Since(began), most)
 	}
 }
 
