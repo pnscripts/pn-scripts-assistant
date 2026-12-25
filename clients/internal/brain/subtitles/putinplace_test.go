@@ -4,10 +4,15 @@ package subtitles
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // G6 of the review of 2.0.2: a link put under the subtitle's name while the
@@ -153,5 +158,184 @@ func TestALinkInPlaceOfTheMadeSubtitlesIsNotPutBesideTheFilm(t *testing.T) {
 
 	if _, err := os.Lstat(Path(film)); err == nil {
 		t.Error("the link was put beside the film")
+	}
+}
+
+/*
+ * Finding 6 of review pass 11: in a folder nothing can be added to, subtitles
+ * that may be written themselves are made again, as until 2.0.3. A link in
+ * their place still takes nothing.
+ */
+func TestSubtitlesAreMadeAgainInAFolderThatTakesNothingNew(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root writes everywhere")
+	}
+
+	film, whisper := stubs(t, "echo words > \"$of.srt\"\n")
+	folder := filepath.Dir(film)
+	t.Setenv("TMPDIR", t.TempDir())
+	t.Cleanup(func() { os.Chmod(folder, 0o755) })
+
+	os.WriteFile(Path(film), []byte("the longer words of before"), 0o644)
+	os.Chmod(folder, 0o555)
+
+	if _, err := Make(context.Background(), film, whisper, "ggml-small.bin", "bg", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if raw, _ := os.ReadFile(Path(film)); string(raw) != "words\n" {
+		t.Errorf("the subtitles hold %q", raw)
+	}
+
+	if left, _ := os.ReadDir(os.Getenv("TMPDIR")); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+
+	// Its words cannot be replaced, or it is a link: said at once.
+	secret := filepath.Join(t.TempDir(), "config")
+	os.WriteFile(secret, []byte("mine"), 0o600)
+
+	for name, put := range map[string]func(){
+		"not there":   func() {},
+		"not to read": func() { os.WriteFile(Path(film), []byte("x"), 0o444) },
+		"a link":      func() { os.Symlink(secret, Path(film)) },
+	} {
+		os.Chmod(folder, 0o755)
+		os.Remove(Path(film))
+		put()
+		os.Chmod(folder, 0o555)
+
+		if _, err := Make(context.Background(), film, whisper, "ggml-small.bin", "bg", nil); err == nil || !strings.Contains(err.Error(), "beside the film") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	if raw, _ := os.ReadFile(secret); string(raw) != "mine" {
+		t.Errorf("written through the link: %q", raw)
+	}
+}
+
+// Finding 12: the hidden folder of a run that was killed goes with the next
+// run there. One in use, and one with subtitles somebody was told of, stays.
+func TestTheFolderOfAKilledRunIsClearedAway(t *testing.T) {
+	film, whisper := stubs(t, "/bin/sleep 60 &\necho $! > \"$of.pid\"\nwait\n")
+	folder := filepath.Dir(film)
+
+	run := exec.Command(os.Args[0], "-test.run=^TestMakeUntilKilled$")
+	run.Env = append(os.Environ(), "PN_TEST_FILM="+film, "PN_TEST_WHISPER="+whisper)
+	run.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+
+	if err := run.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	killed := false
+	kill := func() {
+		if !killed {
+			killed = true
+
+			syscall.Kill(-run.Process.Pid, syscall.SIGKILL)
+			run.Wait()
+		}
+	}
+	t.Cleanup(kill)
+
+	folders := func() []string {
+		found, _ := filepath.Glob(filepath.Join(folder, hiddenFolder+"*"))
+
+		return found
+	}
+
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if pids, _ := filepath.Glob(filepath.Join(folder, hiddenFolder+"*", "*.pid")); len(pids) == 1 {
+			os.Remove(pids[0])
+
+			break
+		}
+
+		if time.Now().After(end) {
+			t.Fatal("the run did not begin")
+		}
+	}
+
+	// Subtitles kept for good, and a folder somebody else made.
+	kept := filepath.Join(folder, hiddenFolder+"kept")
+	os.Mkdir(kept, 0o755)
+	os.WriteFile(filepath.Join(kept, madeName), []byte("words"), 0o644)
+
+	theirs := filepath.Join(folder, hiddenFolder+"theirs")
+	os.Mkdir(theirs, 0o755)
+	os.WriteFile(filepath.Join(theirs, inUse), []byte("another computer"), 0o644)
+
+	_, quick := stubs(t, "echo words > \"$of.srt\"\n")
+
+	again := func() {
+		t.Helper()
+
+		if _, err := Make(context.Background(), film, quick, "ggml-small.bin", "bg", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if again(); len(folders()) != 3 {
+		t.Fatalf("while the first run listens there are %v", folders())
+	}
+
+	kill()
+
+	if again(); len(folders()) != 2 {
+		t.Errorf("after it was killed there are %v", folders())
+	}
+
+	for _, stays := range []string{filepath.Join(kept, madeName), filepath.Join(theirs, inUse)} {
+		if _, err := os.Stat(stays); err != nil {
+			t.Errorf("cleared away: %v", err)
+		}
+	}
+}
+
+// TestMakeUntilKilled is the run the test above kills.
+func TestMakeUntilKilled(t *testing.T) {
+	film := os.Getenv("PN_TEST_FILM")
+	if film == "" {
+		return
+	}
+
+	Make(context.Background(), film, os.Getenv("PN_TEST_WHISPER"), "ggml-small.bin", "bg", nil)
+}
+
+// I of review pass 12: a name is taken in the step that finds it free.
+func TestNoFileIsReplacedWhenSubtitlesArePutAside(t *testing.T) {
+	folder := t.TempDir()
+	wanted := filepath.Join(folder, "Film.srt")
+
+	for round := range 40 {
+		var all sync.WaitGroup
+
+		start := make(chan bool)
+		at := make([]string, 8)
+
+		for n := range at {
+			made := filepath.Join(t.TempDir(), "film.srt")
+			os.WriteFile(made, []byte(fmt.Sprint(n)), 0o644)
+			all.Add(1)
+
+			go func() {
+				defer all.Done()
+				<-start
+				at[n] = putAside(made, wanted)
+			}()
+		}
+
+		close(start)
+		all.Wait()
+
+		for n, path := range at {
+			if raw, _ := os.ReadFile(path); string(raw) != fmt.Sprint(n) {
+				t.Fatalf("round %d: %s holds %q and not %d", round, path, raw, n)
+			}
+
+			os.Remove(path)
+		}
 	}
 }

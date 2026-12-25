@@ -201,23 +201,17 @@ func Make(ctx context.Context, film, recogniser, model, language string, note fu
 	 *
 	 * -of takes the path without an extension and whisper appends .srt.
 	 */
-	apart, err := os.MkdirTemp(filepath.Dir(film), ".pn-subtitles-")
+	place, err := newWorkplace(film, Path(film))
 	if err != nil {
 		return "", fmt.Errorf("nothing can be written beside the film: %s", placewords.Say(err))
 	}
 
-	// Kept only when finished subtitles could be put nowhere else.
-	keep := false
-
-	defer func() {
-		if !keep {
-			os.RemoveAll(apart)
-		}
-	}()
+	defer place.done()
 
 	note("making out the words, this is the slow part")
 
-	stem := filepath.Join(apart, "film")
+	made := filepath.Join(place.dir, madeName)
+	stem := strings.TrimSuffix(made, ".srt")
 	args := []string{"-m", model, "-f", wav, "-osrt", "-of", stem}
 
 	if language != "" {
@@ -232,40 +226,19 @@ func Make(ctx context.Context, film, recogniser, model, language string, note fu
 
 	written := Path(film)
 
-	if info, err := os.Lstat(stem + ".srt"); err != nil || !info.Mode().IsRegular() {
+	if info, err := os.Lstat(made); err != nil || !info.Mode().IsRegular() {
 		return "", fmt.Errorf("the recogniser finished but wrote nothing to put in %s", written)
 	}
 
-	if err := os.Rename(stem+".srt", written); err != nil {
-		at := putAside(stem+".srt", written)
-		keep = at == stem+".srt"
+	if err := place.put(made, written); err != nil {
+		// Kept where they are only when they could be put nowhere else.
+		at := putAside(made, written)
+		place.keep = at == made
 
 		return "", fmt.Errorf("the subtitles are made, but cannot be named %s: %s. They are kept in %s", written, placewords.Say(err), at)
 	}
 
 	return written, nil
-}
-
-// putAside keeps finished subtitles under the first free name beside the one
-// they should have, "Film (2).srt", or where they are when that fails too.
-func putAside(made, wanted string) string {
-	ending := filepath.Ext(wanted)
-
-	for n := 2; n < 100; n++ {
-		at := fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(wanted, ending), n, ending)
-
-		if _, err := os.Lstat(at); err == nil {
-			continue
-		}
-
-		if os.Rename(made, at) == nil {
-			return at
-		}
-
-		break
-	}
-
-	return made
 }
 
 /*

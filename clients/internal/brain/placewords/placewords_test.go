@@ -4,9 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -51,5 +54,41 @@ func TestAMissingFileIsSaidInWords(t *testing.T) {
 	_, err := os.ReadFile(path)
 	if got := Say(err); got != NotThere {
 		t.Errorf("%v is said as %q", err, got)
+	}
+}
+
+/*
+ * A program that is gone, and the folder it was to run in, were named by
+ * nobody, so the message names them. A computer that does not answer is not
+ * "a file that cannot be used" (review of 2.0.4, pass 11, finding 9).
+ */
+func TestTheOnlyNameOfWhatIsMissingIsKept(t *testing.T) {
+	gone := filepath.Join(t.TempDir(), "gone")
+
+	if got, want := Say(exec.Command(gone).Run()), gone+": "+NotThere; got != want {
+		t.Errorf("a program that is gone is said as %q, want %q", got, want)
+	}
+
+	here, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inside := exec.Command(here, "-test.run=^$")
+	inside.Dir = gone
+
+	err = inside.Run()
+	if got := Say(err); !strings.Contains(got, gone) || strings.Contains(got, "chdir") {
+		t.Errorf("%v is said as %q", err, got)
+	}
+
+	missing := &fs.PathError{Op: "fork/exec", Path: "/usr/bin/x", Err: syscall.ENOENT}
+	if got, want := Say(fmt.Errorf("/usr/bin/x did not start: %w", missing)), "/usr/bin/x did not start: "+NotThere; got != want {
+		t.Errorf("the name is said twice: %q, want %q", got, want)
+	}
+
+	refused := &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
+	if got := Say(refused); got != refused.Error() {
+		t.Errorf("a computer that does not answer is said as %q", got)
 	}
 }

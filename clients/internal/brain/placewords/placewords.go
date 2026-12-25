@@ -53,7 +53,24 @@ func Say(err error) string {
 		return whole
 	}
 
-	return strings.Replace(whole, raw, reason(why), 1)
+	said := reason(why)
+
+	switch {
+	case path != nil && startsAProgram(path.Op) && !strings.Contains(strings.Replace(whole, raw, "", 1), path.Path):
+		// Nobody typed this one, so without its name nothing says what is
+		// missing: a program that is gone, or the folder it was to run in.
+		said = path.Path + ": " + said
+	case path == nil && link == nil && call.Syscall == "connect":
+		// A computer that does not answer is no file.
+		return whole
+	}
+
+	return strings.Replace(whole, raw, said, 1)
+}
+
+// startsAProgram is whether the system was starting a program when it failed.
+func startsAProgram(call string) bool {
+	return call == "fork/exec" || call == "exec" || call == "chdir"
 }
 
 func reason(err error) string {
