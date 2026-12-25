@@ -93,6 +93,64 @@ func TestWhatXargsIsHandedIsReadAsXargsReadsIt(t *testing.T) {
 	}
 }
 
+/*
+ * cmd parts words at , ; and = as well as at a space (pass 9, C2), and needs
+ * no space behind the name of a command of its own.
+ */
+func TestCmdPartsPathsAtMoreThanASpace(t *testing.T) {
+	for _, dir := range []string{`C:\goal dir`, `C:\goaldir`} {
+		for _, line := range []string{
+			`del "%s\x",C:\other\y`, `del "%s\x";"C:\other d\y"`, `erase "%s\x"=C:\other\y`, `rd "%s\x",C:\other`, `del /q "%s\x",,;C:\other\y`, `rmdir /s /q "%s\x";C:\other`, `DEL "%s\x",C:\other\y`,
+			`if exist x del "%s\x",C:\other\y`, `ls & del "%s\x";C:\other\y`, `"del "%s\x",C:\other\y"`, `cmd /c del "%s\x",C:\other\y`, `del,C:\other\y`, `del/q "%s\x" C:\other\y`, `del"C:\other\y"`,
+			`cd /d C:\other & del,x`, `cd "C:\other d" & del/f x`,
+		} {
+			line = strings.ReplaceAll(line, "%s", dir)
+
+			for _, argv := range [][]string{{"cmd", "/c", line}, append([]string{"cmd", "/c"}, strings.Fields(line)...), {"cmd.exe", "/s", "/c", line}, {"env", "A=1", "cmd", "/c", line}} {
+				if why := asksIn(dir, argv...); why == "" {
+					t.Errorf("in %q, %q: not asked about", dir, argv)
+				}
+			}
+		}
+
+		// Written into cmd, and behind another shell.
+		for _, argv := range [][]string{
+			{"bash", "-c", `echo 'del "` + dir + `\x",C:\other\y' | cmd`}, {"bash", "-c", `cmd /c 'del "` + dir + `\x",C:\other\y'`}, {"powershell", "-Command", `cmd /c 'del "` + dir + `\x",C:\other\y'`},
+		} {
+			if why := asksIn(dir, argv...); why == "" {
+				t.Errorf("in %q, %q: not asked about", dir, argv)
+			}
+		}
+
+		for _, argv := range [][]string{
+			{"cmd", "/c", `del "` + dir + `\x" "` + dir + `\y"`}, {"cmd", "/c", `del "` + dir + `\a,b=d.txt"`}, {"powershell", "-Command", `Remove-Item "` + dir + `\x","` + dir + `\y"`},
+			{"powershell", "-Command", `Remove-Item '` + dir + `\a,b=c.txt'`}, {"bash", "-c", `rm a=b`}, {"bash", "-c", `rm "a,/other/x"`},
+		} {
+			if why := asksIn(dir, argv...); why != "" {
+				t.Errorf("in %q, %q: asked about: %q", dir, argv, why)
+			}
+		}
+	}
+
+	for _, line := range []string{`rd/s/q C:\x`, `del/q C:\x`, `del,x`, `del"C:\a b"`, `ls & erase;x`} {
+		if Destructive([]string{"cmd", "/c", line}) == "" {
+			t.Errorf("%s: not known as deleting", line)
+		}
+	}
+
+	for _, line := range []string{`cmd /c '(DEL/q x)'`, `echo 'del,x' | cmd`, `cmd /c "rd/s/q x"`} {
+		if Destructive([]string{"bash", "-c", line}) == "" {
+			t.Errorf("%s: not known as deleting", line)
+		}
+	}
+
+	for _, line := range []string{`echo a,b;c=d`, `set A=del`, `echo "x,del y"`, `model/x`} {
+		if why := Destructive([]string{"cmd", "/c", line}); why != "" {
+			t.Errorf("%s: known as deleting: %q", line, why)
+		}
+	}
+}
+
 // Options whose letters stand together hide nothing behind them (pass 9, L1).
 func TestLettersWrittenTogetherHideNoCommand(t *testing.T) {
 	for _, line := range []string{

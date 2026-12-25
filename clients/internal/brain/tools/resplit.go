@@ -2,6 +2,7 @@ package tools
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -10,9 +11,9 @@ import (
  *
  * A path that is one word in a line need not stay one: find writes it into the
  * line of a shell (find -exec sh -c "rm {}"), xargs and env -S cut what they
- * are given at every space, and parallel gives a shell its words as a line.
- * "/goal dir/x" is then /goal and dir/x, and the first of them is outside the
- * goal (review of 2.0.4, pass 9, C1).
+ * are given at every space, parallel gives a shell its words as a line, and
+ * cmd cuts at , ; and = as well. "/goal dir/x" is then /goal and dir/x, and
+ * the first of them is outside the goal (review of 2.0.4, pass 9, C1 and C2).
  */
 
 // splitAgain is a text cut the way xargs and env -S do it: at blanks, with
@@ -456,4 +457,74 @@ func parallelLine(rest []string) (line string, ok bool) {
 	}
 
 	return out.String(), out.Len() > 0
+}
+
+// deletesInCmd are the deleting commands of cmd's own; only a line with one of
+// them is read once more.
+var deletesInCmd = regexp.MustCompile(`(?i)\b(?:del|erase|rd|rmdir)\b`)
+
+// joinedInCmd is such a command with its switch or its path written on to it:
+// del/q x, rd"C:\x".
+var joinedInCmd = regexp.MustCompile(`(?i)^(?:del|erase|rd|rmdir)$`)
+
+/*
+ * cmdSeparated is a line of cmd with the signs that part words there, beside
+ * the space, written as spaces: del a,b;c=d deletes four files. A line that
+ * stands in quotes itself is read without them too. It is read beside the line
+ * as it stands: a program cmd starts is handed these signs.
+ */
+func cmdSeparated(line string) []string {
+	if !strings.ContainsAny(line, ",;=/\"") || !deletesInCmd.MatchString(line) {
+		return nil
+	}
+
+	texts := []string{line}
+	if last := strings.LastIndexByte(line, '"'); last > 0 && line[0] == '"' {
+		texts = append(texts, line[1:last]+line[last+1:])
+	}
+
+	var out []string
+
+	for n, text := range texts {
+		if read := separated(text); read != text || n > 0 {
+			out = append(out, read)
+		}
+	}
+
+	return out
+}
+
+func separated(line string) string {
+	var out strings.Builder
+
+	quoted, word := false, 0
+
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+
+		if (c == '/' || c == '"') && !quoted && i-word <= len("erase") && joinedInCmd.MatchString(line[word:i]) {
+			out.WriteByte(' ')
+		}
+
+		switch {
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == '^' && i+1 < len(line):
+			out.WriteByte(c)
+
+			i++
+			c = line[i]
+		case c == ',' || c == ';' || c == '=':
+			c = ' '
+		}
+
+		out.WriteByte(c)
+
+		if strings.IndexByte(" \t\r\n&|()@\"", c) >= 0 {
+			word = i + 1
+		}
+	}
+
+	return out.String()
 }

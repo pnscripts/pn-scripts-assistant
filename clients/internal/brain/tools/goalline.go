@@ -65,6 +65,15 @@ func lineAsks(line string, kind byte, dir string, depth int, inside func(string)
 		return AskDeleting
 	}
 
+	// cmd parts words at more signs than the space.
+	if kind == batchLine || kind == programLine {
+		for _, read := range cmdSeparated(line) {
+			if why := lineAsks(read, kind, dir, depth+1, inside, left); why != "" {
+				return why
+			}
+		}
+	}
+
 	w := &lineWalk{kind: kind, dir: dir, depth: depth, inside: inside, left: left, values: map[string][]string{}}
 
 	at, why := w.run(lineWords(line, kind), place{dir: dir})

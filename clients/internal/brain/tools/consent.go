@@ -292,6 +292,16 @@ func Inline(argv []string) (commands [][]string, hidden bool, ok bool) {
 
 	commands = readBothWays(script)
 
+	if ProgramName(argv[0]) == "cmd" {
+		fresh := newCommands(commands)
+
+		for _, line := range append(cmdSeparated(script), cmdSeparated(asItStood(script))...) {
+			if found := fresh(readBothWays(line)); len(found) > 0 {
+				commands = append(append(commands, []string{"deactivate"}), found...)
+			}
+		}
+	}
+
 	// A line that stood in quotes in another ("C:\Program Files\Git\bin\bash.exe"
 	// -c "rm -rf x") was one word of it.
 	if line := asItStood(script); line != script && holdsALine(script) {
