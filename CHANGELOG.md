@@ -11,10 +11,14 @@ whenever something visible changed.
 
 ## Unreleased
 
-- **A goal's folder with a space in its name is a folder like any other.** A
-  command that deletes inside it by its full path (`rm "/home/you/My
-  project/x"`, `find "/home/you/My project" -delete`) no longer asks. One that
-  leads out of the folder, or may, still does.
+- **A deletion inside a goal's folder no longer asks because the folder has a
+  space in its name.** This is so when the command gives the full path in quotes
+  (`rm "/home/you/My project/x"`, `find "/home/you/My project" -delete`). One
+  that is seen to lead out of the folder, or that may, still asks. So does a
+  path that also holds a sign or a word of a command (`rm "/home/you/My
+  project/how to find x.txt"`), and a line in which the name is split at its
+  space again: `find "/home/you/My project" -exec sh -c "rm {}" \;`, or `find
+  "/home/you/My project" | xargs rm` without `-print0` and `-0`.
 - **More commands are recognised as deleting, installing or committing.**
   - On Windows a program named by a path with a space in it, as a word of its
     own behind `cmd /c`, and a shell named by such a path in quotes
@@ -29,10 +33,18 @@ whenever something visible changed.
     \"git -C 'my dir' reset --hard\""`), and one that `start "title"` starts.
   - What runs later or is handed on: `trap 'rm -rf x' EXIT`, `echo 'rm -rf x' |
     bash`, `bash <<< 'rm -rf x'`, and `if exist x del y` on Windows.
+  - What stands behind options of `env` written together (`env -iC / sudo rm x`),
+    what `parallel` runs, the second `-exec` of a `find`, and the text given to
+    `iex` or `Invoke-Expression` in PowerShell.
+  - In `cmd` a deletion written without a space (`rd/s/q x`, `del,x`).
 - **In a goal more of what a line does is followed to its folder.** A function
   is judged from each folder it is called in, a `trap` from each folder the
   line comes to, and what is written into a shell (`echo 'cd /other && rm x' |
-  bash`, `cat <<EOF | bash`) from the folder it starts in.
+  bash`, `cat <<EOF | bash`) from the folder it starts in. What `echo`, `find` or
+  `ls` hands to `xargs` is read the way `xargs` splits it, `cmd` is known to
+  separate paths with `,`, `;` and `=` too (`del "C:\goal\x",C:\other\y`), and
+  `find -execdir` to begin in the folder above. A deletion through `parallel`
+  is always asked about in a goal.
 
 ## 2.0.3 (2026-12-24)
 

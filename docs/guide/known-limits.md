@@ -566,9 +566,14 @@ against the code on 9 November 2026.
   about, also when it would have stayed in the goal's folder; so are `rm -rf
   "$PWD/build"`, a deletion in a `for` loop over names and, on Windows, `rd
   /s /q build` and `del /q *.obj`. Not seen, and so not asked about:
-  - what a program or a script deletes by itself, also when the script goes
-    into a shell through a pipe (`cat clean.sh | bash`), and what a command
-    deletes on another computer (`ssh host 'rm x'`);
+  - what a program or a script deletes by itself, and what a command deletes on
+    another computer (`ssh host 'rm x'`);
+  - commands that reach a shell in another way than straight from `echo`,
+    `printf` or a text in the line: from a file or a program (`cat clean.sh |
+    bash`, `cat list | parallel`), from brackets (`(echo "rm x") | bash`), from
+    `<( )` (`bash < <(echo "rm x")`, `source <(echo "rm x")`), or as what
+    another command writes out (`eval "$(echo rm x)"`, `bash -c "$(echo rm x)"`,
+    and `iex $x` in PowerShell);
   - a folder changed by `time cd`, by `eval "cd ..."`, by a `cd` that fails or
     by a second value of the same variable;
   - where a link in the goal's folder leads (`rm -rf link/../x`, `rm */x`);
