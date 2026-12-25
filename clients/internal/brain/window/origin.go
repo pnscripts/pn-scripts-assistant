@@ -33,9 +33,9 @@ func sameOrigin(a, b string) bool {
  * staysHere says whether target is an address of the program's own: the
  * same scheme, host and port as one the program itself opened.
  *
- * More than one, because the program moves its own window: first-run setup
- * hands over to the brain on another port, and for a moment both are its
- * own. A blob: address made by a page of the program's (a file it offers to
+ * More than one, because the program can move its own window
+ * (OpenWithNavigation) and opens several one after another: setup, the unlock
+ * page and the brain each have a port of their own. A blob: address made by a page of the program's (a file it offers to
  * save) carries that page's address inside it and counts as that page's.
  * Nothing else does: not about:blank, not a file, not data:, not another
  * port of this computer.

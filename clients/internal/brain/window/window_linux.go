@@ -521,8 +521,8 @@ func init() {
 }
 
 // OpenWithNavigation opens the window and, when a URL arrives on the channel,
-// navigates the same window to it — so first-run setup hands over to the brain
-// in place rather than closing one window and opening another.
+// navigates the same window to it. The program itself does not use it today:
+// first-run setup closes its window and the brain opens another.
 func OpenWithNavigation(url, title string, width, height int, navigate <-chan string) error {
 	go func() {
 		for next := range navigate {
