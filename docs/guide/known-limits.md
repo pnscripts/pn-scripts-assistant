@@ -568,6 +568,10 @@ against the code on 9 November 2026.
   /s /q build` and `del /q *.obj`. Not seen, and so not asked about:
   - what a program or a script deletes by itself, and what a command deletes on
     another computer (`ssh host 'rm x'`);
+  - a deletion that another program starts: `fd -x rm` and `fd -X rm`,
+    `forfiles /c "cmd /c del @file"`, `echo 'rm x' | at now` or `| batch`, and
+    others like them. These are not recognised as deleting outside a goal
+    either;
   - commands that reach a shell in another way than straight from `echo`,
     `printf` or a text in the line: from a file or a program (`cat clean.sh |
     bash`, `cat list | parallel`), from brackets (`(echo "rm x") | bash`), from
