@@ -15,16 +15,14 @@ import (
 
 // maybeWritten is a line that may write into a shell. Most do not, and are not
 // taken apart for it.
-var maybeWritten = regexp.MustCompile(`(?is)(?:\||<<<).*\b(?:sh|bash|dash|zsh|ksh|ash|fish|cmd|powershell|pwsh|stdin)\b|\b(?:sh|bash|dash|zsh|ksh|ash|fish)\b.*<<<`)
+var maybeWritten = regexp.MustCompile(`(?is)(?:\||<<<).*\b(?:sh|bash|dash|zsh|ksh|ash|fish|cmd|powershell|pwsh|stdin|parallel)\b|\b(?:sh|bash|dash|zsh|ksh|ash|fish)\b.*<<<`)
 
 // writtenIntoShells is what a line writes into the shells in it. A document
 // is left out: its lines were read with the rest.
-func writtenIntoShells(script string) []string {
+func writtenIntoShells(script string) (lines [][]string) {
 	if !maybeWritten.MatchString(script) {
 		return nil
 	}
-
-	var lines []string
 
 	commands := lineWords(script, posixLine)
 
@@ -34,15 +32,24 @@ func writtenIntoShells(script string) []string {
 			continue
 		}
 
-		if _, reads := readsCommands(words); !reads {
+		kind, reads := readsCommands(words)
+		if !reads {
 			continue
+		}
+
+		shell := []string{"sh", "-c"}
+		if kind == batchLine {
+			shell = []string{"cmd", "/c"}
 		}
 
 		written := writtenInto(commands, i, func(words []string) [][]string { return [][]string{asWritten(words)} })
 
 		for _, line := range append(slices.Clone(c.docs), written...) {
-			if strings.TrimSpace(line) != "" && !strings.HasSuffix(line, "\n") && !slices.Contains(lines, line) {
-				lines = append(lines, line)
+			if strings.TrimSpace(line) != "" && !strings.HasSuffix(line, "\n") {
+				line := append(shell[:2:2], line)
+				if !slices.ContainsFunc(lines, func(other []string) bool { return slices.Equal(other, line) }) {
+					lines = append(lines, line)
+				}
 			}
 		}
 	}
@@ -78,6 +85,20 @@ func readsCommands(argv []string) (kind byte, reads bool) {
 		if inside, was := insideOf(append([]string{program}, args...)); was && len(inside) < len(argv) {
 			return readsCommands(inside)
 		}
+	case program == "parallel":
+		// Told no command, it runs each line it is given.
+		_, told := parallelLine(args)
+
+		return posixLine, !told
+	case program == "xargs":
+		// xargs sh -c, xargs -I{} sh -c {}: the names are lines.
+		h := xargsHands(args)
+		if line, _, given := scriptOf(h.command); given {
+			return posixLine, h.put != "" && line == h.put
+		}
+
+		return posixLine, len(h.command) > 1 && shellNames[ProgramName(h.command[0])] && strings.HasSuffix(h.command[len(h.command)-1], "c") &&
+			strings.HasPrefix(h.command[len(h.command)-1], "-")
 	case program == "source" || program == ".":
 		return posixLine, len(args) > 0 && (args[0] == "/dev/stdin" || args[0] == "/proc/self/fd/0")
 	case program == "cmd":

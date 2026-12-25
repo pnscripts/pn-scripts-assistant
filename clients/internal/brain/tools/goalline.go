@@ -3,6 +3,7 @@ package tools
 import (
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -251,8 +252,15 @@ func (w *lineWalk) run(commands []*lineCommand, at place) (place, string) {
 				return at, why
 			}
 
-			if takesItsPathsFromAPipe(command, c, kind) && destructive(command, false, 0, left) != "" && !fedFromInside(plain, before, at.dir, inside, left) {
-				return at, AskDeleting
+			if takesItsPathsFromAPipe(command, c, kind) {
+				texts, known := fedFromInside(plain, before, at.dir, inside, left)
+				if !known && destructive(command, false, 0, left) != "" {
+					return at, AskDeleting
+				}
+
+				if why := w.handedOn(command, texts, at); why != "" {
+					return at, why
+				}
 			}
 		}
 	}
@@ -417,6 +425,38 @@ func (w *lineWalk) handed(commands []*lineCommand, last int) []string {
 
 		return readings
 	})
+}
+
+// handedOn is why goal mode asks about what xargs runs once the names written
+// into it stand in its command, taken apart as xargs does.
+func (w *lineWalk) handedOn(command, texts []string, at place) string {
+	if command = pastWrappers(command); len(texts) == 0 || len(command) == 0 || ProgramName(command[0]) != "xargs" {
+		return ""
+	}
+
+	h := xargsHands(command[1:])
+
+	var names []string
+	for _, text := range texts {
+		names = append(names, h.names(text)...)
+	}
+
+	written := 0
+	for _, word := range h.command {
+		written += len(word) + 32
+	}
+
+	if h.put != "" && !w.left.builds(written*len(names)) {
+		return AskDeleting
+	}
+
+	for _, argv := range h.runs(names) {
+		if why := commandAsks(commandArgs{Argv: argv, Dir: at.dir}, false, w.depth+1, w.inside, w.left); why != "" {
+			return why
+		}
+	}
+
+	return ""
 }
 
 // namedInFull is whether a command deletes only what it names with its whole
@@ -693,7 +733,6 @@ func takesItsPathsFromAPipe(argv []string, c *lineCommand, kind byte) bool {
 			return c.piped
 		}
 
-		return false
 	}
 
 	argv = pastWrappers(argv)
@@ -742,7 +781,7 @@ func readsNamesFromAFile(words []string) bool {
  * from the goal's folder: found or listed there, or written in the line, and
  * on the way only sorted and picked from.
  */
-func fedFromInside(commands []*lineCommand, last int, dir string, inside func(string) bool, left *budget) bool {
+func fedFromInside(commands []*lineCommand, last int, dir string, inside func(string) bool, left *budget) (texts []string, known bool) {
 	first := last
 
 	for first > 0 && commands[first].piped && commands[first-1].bracket == 0 {
@@ -750,11 +789,11 @@ func fedFromInside(commands []*lineCommand, last int, dir string, inside func(st
 	}
 
 	if first == last || commands[first].piped || commands[last].fed || dir == "" {
-		return false
+		return nil, false
 	}
 
 	if readsNamesFromAFile(commands[last].words) {
-		return false
+		return nil, false
 	}
 
 	for i := first; i < last; i++ {
@@ -768,11 +807,11 @@ func fedFromInside(commands []*lineCommand, last int, dir string, inside func(st
 
 		// What stands behind a condition of cmd may not run at all.
 		if len(words) > 0 && strings.EqualFold(words[0], "if") && len(pastCondition(words[1:])) < len(words)-1 {
-			return false
+			return nil, false
 		}
 
 		if words = pastWrappers(words); len(words) == 0 || (i > first && commands[i].fed) {
-			return false
+			return nil, false
 		}
 
 		program, args := ProgramName(words[0]), words[1:]
@@ -781,51 +820,98 @@ func fedFromInside(commands []*lineCommand, last int, dir string, inside func(st
 			switch program {
 			case "grep", "egrep", "fgrep", "rg", "sort", "uniq", "head", "tail", "where-object", "where", "?", "select-object":
 				if strings.Contains(lettersOf(args), "o") || slices.Contains(args, "--only-matching") {
-					return false
+					return nil, false
 				}
 
 				continue
 			}
 
-			return false
+			return nil, false
 		}
 
 		letters := lettersOf(args)
 
 		switch program {
-		case "ls", "dir", "echo", "get-childitem", "gci":
+		case "ls", "dir", "get-childitem", "gci":
+		case "echo", "printf":
+			text, plain := writes(program, args)
+			if !plain {
+				return nil, false
+			}
+
+			texts = append(texts, text)
+
+			// How printf writes it; the names come after it.
+			if program == "printf" && len(args) > 1 && !strings.ContainsAny(args[0], "/.") {
+				args = args[1:]
+			}
 		case "find", "fd":
 			for _, arg := range args {
 				if strings.HasPrefix(arg, "-exec") || strings.HasPrefix(arg, "-ok") || strings.HasPrefix(arg, "-printf") || strings.HasPrefix(arg, "-files") {
-					return false
+					return nil, false
 				}
 			}
-		case "printf":
-			// How it is written; the names come after it.
-			if len(args) > 1 && !strings.ContainsAny(args[0], "/.") {
-				args = args[1:]
+
+			// Then it says every name in full.
+			if program == "fd" && (strings.Contains(letters, "a") || slices.Contains(args, "--absolute-path")) {
+				texts = append(texts, dir)
 			}
 		case "grep", "rg":
 			if !strings.ContainsAny(letters, "lL") {
-				return false
+				return nil, false
 			}
 		case "git":
 			if !slices.Contains(args, "ls-files") && !slices.Contains(args, "--name-only") {
-				return false
+				return nil, false
 			}
 		default:
-			return false
+			return nil, false
 		}
 
 		for n, arg := range args {
-			if !strings.HasPrefix(arg, "-") && looksLikePath(arg) && !insideTheGoal(arg, dir, spelled(program, args, n), inside) {
-				return false
+			if strings.HasPrefix(arg, "-") || !looksLikePath(arg) {
+				continue
+			}
+
+			if !insideTheGoal(arg, dir, spelled(program, args, n), inside) {
+				return nil, false
+			}
+
+			if program != "echo" && program != "printf" && spelled(program, args, n) {
+				texts = append(texts, arg)
 			}
 		}
 	}
 
-	return true
+	return texts, true
 }
+
+// writes is the text echo or printf writes. plain is false for one with signs
+// written by their numbers, or cut short: what that comes to is not worked out.
+func writes(program string, args []string) (text string, plain bool) {
+	if program == "printf" {
+		if len(args) == 0 {
+			return "", true
+		}
+
+		how := strings.NewReplacer("%s", "", "%d", "", "%%", "").Replace(args[0])
+		text = printfWrites(args)
+
+		return text, !strings.Contains(how, "%") && !signByNumber.MatchString(text)
+	}
+
+	for len(args) > 0 && len(args[0]) > 1 && args[0][0] == '-' && strings.Trim(args[0][1:], "neE") == "" {
+		args = args[1:]
+	}
+
+	text = endsOfLines.Replace(strings.Join(args, " "))
+
+	return text, !signByNumber.MatchString(text)
+}
+
+// signByNumber is a sign written by its number: \x2f, \057. In a path of Windows
+// it is the name of a folder.
+var signByNumber = regexp.MustCompile(`(?:^|[^:])\\[0-7xuU]`)
 
 // whereIs is the place a path names, seen from dir. ok is false for one the
 // shell fills in, one longer than any disk takes, or one that is seen from a

@@ -858,43 +858,11 @@ func insideOf(argv []string) ([]string, bool) {
 		return rest
 	}
 
-	// again is env's own words once more, with a line it was told to
-	// split put in front: the line may open with settings too.
-	again := func(split, after []string) []string {
-		return append(append([]string{"env"}, split...), after...)
-	}
-
 	switch filepath.Base(argv[0]) {
 	case "env":
-		for len(rest) > 0 {
-			word := rest[0]
+		_, _, command := envOptions(rest)
 
-			switch {
-			case word == "-S" || word == "--split-string":
-				if len(rest) < 2 {
-					return nil, true
-				}
-
-				return again(strings.Fields(rest[1]), rest[2:]), true
-			case strings.HasPrefix(word, "--split-string="):
-				return again(strings.Fields(strings.TrimPrefix(word, "--split-string=")), rest[1:]), true
-			case strings.HasPrefix(word, "-S") && !strings.HasPrefix(word, "--"):
-				return again(strings.Fields(word[2:]), rest[1:]), true
-			case word == "--":
-				return rest[1:], true
-			case word == "-u" || word == "-C" || word == "--unset" || word == "--chdir":
-				rest = rest[1:]
-				if len(rest) > 0 {
-					rest = rest[1:]
-				}
-			case strings.HasPrefix(word, "-"), strings.Contains(word, "="):
-				rest = rest[1:]
-			default:
-				return rest, true
-			}
-		}
-
-		return nil, true
+		return command, true
 	case "nohup", "setsid":
 		return skip(""), true
 	case "time":
@@ -925,8 +893,7 @@ func insideOf(argv []string) ([]string, bool) {
 
 		return rest, true
 	case "xargs":
-		return pastOptions(rest, "adEILnPs", "--max-args", "--max-procs", "--delimiter", "--arg-file", "--max-chars",
-			"--max-lines", "--process-slot-var"), true
+		return xargsHands(rest).command, true
 	case "systemd-run":
 		return pastOptions(rest, "upEMH", "--unit", "--property", "--slice", "--setenv", "--uid", "--gid", "--nice",
 			"--working-directory", "--description", "--machine", "--host", "--service-type", "--on-active", "--on-boot",

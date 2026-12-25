@@ -72,6 +72,9 @@ func handedLine(argv []string) (line string, ok, known bool) {
 
 		// watch hands its words to sh -c, joined.
 		return strings.Join(rest, " "), true, true
+	case "parallel":
+		line, ok = parallelLine(rest)
+		return line, ok, true
 	case "cmd":
 		line, ok = cmdLine(rest)
 		return line, ok, true

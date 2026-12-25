@@ -1,0 +1,459 @@
+package tools
+
+import (
+	"path/filepath"
+	"strings"
+)
+
+/*
+ * Programs that take words apart once more.
+ *
+ * A path that is one word in a line need not stay one: find writes it into the
+ * line of a shell (find -exec sh -c "rm {}"), xargs and env -S cut what they
+ * are given at every space, and parallel gives a shell its words as a line.
+ * "/goal dir/x" is then /goal and dir/x, and the first of them is outside the
+ * goal (review of 2.0.4, pass 9, C1).
+ */
+
+// splitAgain is a text cut the way xargs and env -S do it: at blanks, with
+// quotes and backslashes read and taken off. Of a quote that nothing ends only
+// the sign is left out.
+func splitAgain(text string) []string {
+	var (
+		out    []string
+		word   strings.Builder
+		inWord bool
+	)
+
+	end := func() {
+		if inWord {
+			out = append(out, word.String())
+		}
+
+		word.Reset()
+
+		inWord = false
+	}
+
+	// Where each kind of quote stands last: looked for once, not from every
+	// quote anew.
+	last := map[byte]int{'"': strings.LastIndexByte(text, '"'), '\'': strings.LastIndexByte(text, '\'')}
+
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; c {
+		case ' ', '\t', '\n', '\r', '\v', '\f':
+			end()
+		case '\\':
+			if i++; i < len(text) {
+				word.WriteByte(text[i])
+			}
+
+			inWord = true
+		case '"', '\'':
+			inWord = true
+
+			if i < last[c] {
+				to := i + 1 + strings.IndexByte(text[i+1:], c)
+				word.WriteString(text[i+1 : to])
+
+				i = to
+			}
+		default:
+			word.WriteByte(c)
+
+			inWord = true
+		}
+	}
+
+	end()
+
+	return out
+}
+
+// envOptions reads what stands behind env: the folder it is told to go to
+// (-C, --chdir), and what it runs. Letters may stand together (-iC /x, -iu A),
+// and a line it is told to split (-S) is env's own words once more.
+func envOptions(args []string) (folder string, given bool, command []string) {
+	rest := args
+
+	next := func() (value string) {
+		if len(rest) > 0 {
+			value, rest = rest[0], rest[1:]
+		}
+
+		return value
+	}
+
+	// A line that stood in quotes was one word with letters for its signs.
+	split := func(text string) []string {
+		return append(append([]string{"env"}, splitAgain(asItStood(text))...), rest...)
+	}
+
+	for len(rest) > 0 {
+		word := next()
+
+		if word == "--" {
+			return folder, given, rest
+		}
+
+		if strings.HasPrefix(word, "--") {
+			name, value, written := strings.Cut(word, "=")
+
+			switch name {
+			case "--split-string", "--chdir", "--unset", "--argv0":
+				if !written {
+					value = next()
+				}
+			}
+
+			switch name {
+			case "--split-string":
+				return folder, given, split(value)
+			case "--chdir":
+				folder, given = value, true
+			}
+
+			continue
+		}
+
+		if !strings.HasPrefix(word, "-") {
+			if strings.Contains(word, "=") {
+				continue
+			}
+
+			return folder, given, append([]string{word}, rest...)
+		}
+
+		at := strings.IndexAny(word[1:], "uCSa")
+		if at < 0 {
+			continue
+		}
+
+		value := word[at+2:]
+		if value == "" {
+			value = next()
+		}
+
+		switch word[at+1] {
+		case 'S':
+			return folder, given, split(value)
+		case 'C':
+			folder, given = value, true
+		}
+	}
+
+	return folder, given, nil
+}
+
+// handing is how xargs hands on what is written into it.
+type handing struct {
+	command []string
+
+	// put is what stands for a name in the command (-I), "" when the names
+	// come behind it.
+	put string
+
+	// cut is where one name ends: blanks, one sign, the end of a line, or
+	// nowhere, for names that end in a NUL. unsaid is a sign that is not known.
+	cut    byte
+	sign   string
+	unsaid bool
+}
+
+const (
+	cutAtBlanks = iota
+	cutAtSign
+	cutAtLines
+	cutNowhere
+)
+
+// xargsHands reads xargs' own options.
+func xargsHands(args []string) handing {
+	h, rest, loose := handing{}, args, false
+
+	next := func() (value string) {
+		if len(rest) > 0 {
+			value, rest = rest[0], rest[1:]
+		}
+
+		return value
+	}
+
+	delimiter := func(sign string) {
+		h.cut, h.sign, h.unsaid = cutAtSign, sign, false
+
+		switch sign {
+		case `\n`, "\n":
+			h.cut = cutAtLines
+		case `\0`, `\x00`, `\000`, "\x00":
+			h.cut = cutNowhere
+		default:
+			h.unsaid = len(sign) != 1
+		}
+	}
+
+	for len(rest) > 0 && strings.HasPrefix(rest[0], "-") && rest[0] != "-" {
+		word := next()
+
+		if word == "--" {
+			break
+		}
+
+		if strings.HasPrefix(word, "--") {
+			name, value, written := strings.Cut(word, "=")
+
+			switch name {
+			case "--max-args", "--max-procs", "--delimiter", "--arg-file", "--max-chars", "--process-slot-var":
+				if !written {
+					value = next()
+				}
+			}
+
+			switch name {
+			case "--null":
+				h.cut = cutNowhere
+			case "--delimiter":
+				delimiter(value)
+			case "--replace":
+				if h.put = value; value == "" {
+					h.put = "{}"
+				}
+			case "--max-args", "--max-lines":
+				loose = true
+			}
+
+			continue
+		}
+
+	letters:
+		for at := 1; at < len(word); at++ {
+			value := word[at+1:]
+
+			switch word[at] {
+			case '0':
+				h.cut = cutNowhere
+
+				continue
+			case 'i':
+				if h.put = value; value == "" {
+					h.put = "{}"
+				}
+			case 'l':
+				loose = true
+			case 'e':
+			case 'a', 'd', 'E', 'I', 'J', 'L', 'n', 'P', 'R', 's', 'S':
+				if value == "" {
+					value = next()
+				}
+
+				switch word[at] {
+				case 'd':
+					delimiter(value)
+				case 'I', 'J':
+					h.put = value
+				case 'L', 'n':
+					loose = true
+				}
+			default:
+				continue
+			}
+
+			break letters
+		}
+	}
+
+	// A name for each line, unless it is told to take them apart otherwise.
+	if h.put != "" && !loose && h.cut == cutAtBlanks {
+		h.cut = cutAtLines
+	}
+
+	h.command = rest
+
+	return h
+}
+
+// names are the names xargs makes of a text.
+func (h handing) names(text string) []string {
+	switch h.cut {
+	case cutNowhere:
+		return []string{text}
+	case cutAtLines:
+		var out []string
+
+		for _, line := range strings.Split(text, "\n") {
+			// With -I quotes are still read, and blanks before a name left out.
+			if line = strings.TrimLeft(line, " \t"); h.put != "" && strings.ContainsAny(line, "\"'\\") {
+				line = strings.Join(splitAgain(line), " ")
+			}
+
+			if line != "" {
+				out = append(out, line)
+			}
+		}
+
+		return out
+	case cutAtSign:
+		if h.unsaid {
+			return []string{workedOut}
+		}
+
+		return strings.Split(text, h.sign)
+	}
+
+	return splitAgain(text)
+}
+
+// runs is the command xargs runs for these names.
+func (h handing) runs(names []string) [][]string {
+	if h.put == "" {
+		return [][]string{append(append([]string{}, h.command...), names...)}
+	}
+
+	var out [][]string
+
+	for _, name := range names {
+		out = append(out, putIn(h.command, h.put, name))
+	}
+
+	return out
+}
+
+// putIn is a command with a name in every place that stands for one.
+func putIn(command []string, place, name string) []string {
+	out := make([]string, len(command))
+	for i, word := range command {
+		out[i] = strings.ReplaceAll(word, place, name)
+	}
+
+	return out
+}
+
+// findRuns are the commands find runs, every one of them, and the places it
+// begins in.
+func findRuns(args []string) (commands [][]string, from []string) {
+	commands, _, from = findCommands(args)
+
+	return commands, from
+}
+
+// findCommands says of each of them too whether it is run in the folder of
+// what is found (-execdir).
+func findCommands(args []string) (commands [][]string, inFolder []bool, from []string) {
+	begun := false
+
+	for i := 0; i < len(args); i++ {
+		switch word := args[i]; {
+		case word == "-exec" || word == "-execdir" || word == "-ok" || word == "-okdir":
+			begun = true
+			end := i + 1
+
+			for end < len(args) && args[end] != ";" && args[end] != "+" {
+				end++
+			}
+
+			if end > i+1 {
+				commands = append(commands, args[i+1:end])
+				inFolder = append(inFolder, strings.HasSuffix(word, "dir"))
+			}
+
+			i = end
+		case begun, word == "-H", word == "-L", word == "-P", strings.HasPrefix(word, "-O"):
+		case word == "-D":
+			i++
+		case strings.HasPrefix(word, "-") || word == "(" || word == "!":
+			begun = true
+		default:
+			from = append(from, word)
+		}
+	}
+
+	if len(from) == 0 {
+		from = []string{"."}
+	}
+
+	return commands, inFolder, from
+}
+
+/*
+ * besideTheStart is where -execdir runs a command for the place find begins in
+ * itself: in the folder above it. find /goal -execdir rm y deletes /y. ok is
+ * false when that place is not among what is found, and for a command that
+ * deletes only what it is handed.
+ */
+func besideTheStart(args, command []string, start, dir string) (folder string, ok bool) {
+	for i, word := range args {
+		if word == "-mindepth" && i+1 < len(args) && strings.Trim(args[i+1], "0") != "" || word == "-type" && i+1 < len(args) && args[i+1] == "f" {
+			return "", false
+		}
+	}
+
+	if start == "." || strings.HasSuffix(start, "/.") {
+		return "", false
+	}
+
+	only := pastWrappers(command)
+	if len(only) == 0 {
+		return "", false
+	}
+
+	if _, _, line := lineGiven(only); !line {
+		handed := false
+
+		for _, word := range only[1:] {
+			if handed = word == "{}"; !handed && !strings.HasPrefix(word, "-") {
+				break
+			}
+		}
+
+		if handed {
+			return "", false
+		}
+	}
+
+	at, known := whereIs(start, dir)
+	if !known {
+		return "", true
+	}
+
+	return filepath.Dir(at), true
+}
+
+/*
+ * parallelLine is what GNU parallel gives a shell: its words as one line, or,
+ * when it is told no command, each of the values behind ":::" as one. Those
+ * values are read as commands beside it ("parallel sh -c ::: 'rm x'").
+ */
+func parallelLine(rest []string) (line string, ok bool) {
+	rest = pastOptions(rest, "aCdEIJjLNnPSs", "--arg-file", "--arg-file-sep", "--arg-sep", "--basefile", "--bf", "--block", "--block-size",
+		"--block-timeout", "--colsep", "--compress-program", "--ctagstring", "--decompress-program", "--delay", "--delimiter", "--env",
+		"--filter", "--halt", "--halt-on-error", "--header", "--id", "--joblog", "--jobs", "--limit", "--load", "--max-args", "--max-chars",
+		"--max-procs", "--max-replace-args", "--memfree", "--memsuspend", "--nice", "--parens", "--process-slot-var", "--profile",
+		"--recend", "--recstart", "--results", "--retries", "--return", "--rpl", "--semaphore-name", "--semaphorename",
+		"--semaphore-timeout", "--semaphoretimeout", "--seqreplace", "--sqlandworker", "--sqlmaster", "--sqlworker", "--ssh", "--sshdelay",
+		"--sshlogin", "--sshloginfile", "--slf", "--st", "--tagstring", "--template", "--tempdir", "--tmpdir", "--tmpl", "--timeout",
+		"--transferfile", "--tf", "--trc", "--trim", "--wd", "--workdir")
+
+	var out strings.Builder
+
+	between := ""
+
+	for _, word := range rest {
+		if strings.HasPrefix(word, ":::") {
+			between = "\n"
+
+			continue
+		}
+
+		if out.Len() > 0 {
+			out.WriteString(between)
+		}
+
+		out.WriteString(word)
+
+		if between == "" {
+			between = " "
+		}
+	}
+
+	return out.String(), out.Len() > 0
+}

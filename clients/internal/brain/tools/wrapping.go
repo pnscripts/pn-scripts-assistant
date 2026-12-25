@@ -150,6 +150,16 @@ func pastShellWords(argv []string, keepEval bool) (rest []string, stripped bool)
 			}
 
 			argv = argv[1:]
+		case "-exec", "-execdir", "-ok", "-okdir":
+			// find's second command: the line was cut at the ; of the first.
+			argv = argv[1:]
+		case "+":
+			// And at the braces before the + of the first.
+			if len(argv) < 2 || !strings.HasPrefix(argv[1], "-exec") && !strings.HasPrefix(argv[1], "-ok") {
+				return argv, stripped
+			}
+
+			argv = argv[1:]
 		case "if":
 			argv = pastCondition(argv[1:])
 		case "trap":
@@ -391,7 +401,13 @@ func eachCommand(argv []string, text bool, depth int, left *budget, say func([]s
 
 	switch named[0] {
 	case "find", "sudo", "doas", "pkexec", "su", "runuser":
-		if line, ok := lineOf(named); ok {
+		if named[0] == "find" {
+			commands, _ := findRuns(named[1:])
+
+			for _, command := range commands {
+				eachCommand(command, text, depth+1, left, say)
+			}
+		} else if line, ok := lineOf(named); ok {
 			eachCommand([]string{"sh", "-c", line}, text, depth+1, left, say)
 		} else if inside, was := insideOf(named); was {
 			eachCommand(inside, text, depth+1, left, say)

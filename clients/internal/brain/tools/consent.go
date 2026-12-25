@@ -166,8 +166,12 @@ func destructive(argv []string, text bool, depth int, left *budget) string {
 			return "it deletes files for good"
 		}
 
-		if inside, was := insideOf(append([]string{"find"}, args...)); was {
-			return destructive(inside, text, depth+1, left)
+		commands, _ := findRuns(args)
+
+		for _, command := range commands {
+			if why := destructive(command, text, depth+1, left); why != "" {
+				return why
+			}
 		}
 	case "chmod", "chown", "chgrp":
 		if has("-R", "--recursive") {
@@ -561,7 +565,7 @@ func readBothWays(script string) [][]string {
 
 	// What is written into a shell is a line of it.
 	for _, line := range writtenIntoShells(script) {
-		commands = append(commands, []string{"deactivate"}, []string{"sh", "-c", line})
+		commands = append(commands, []string{"deactivate"}, line)
 	}
 
 	return commands

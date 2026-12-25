@@ -1,0 +1,152 @@
+package tools
+
+import (
+	"strings"
+	"testing"
+)
+
+/*
+ * A path that is one word in a line and more than one where it is used
+ * (review of 2.0.4, pass 9, C1). In "/goal dir" find writes the name into the
+ * line of a shell, and xargs cuts it at its space: /goal is outside.
+ */
+func TestAGoalFolderWithASpaceThatIsTakenApartIsAskedAbout(t *testing.T) {
+	for _, dir := range []string{"/goal dir", "/home/My Project (2)", "/home/Petar's goal"} {
+		for _, line := range []string{
+			`find "%s" -exec sh -c "rm -rf {}" \;`, `find "%s" -name build -exec bash -c "rm {}" \;`, `find "%s" -exec sh -c 'rm -rf {}' +`, `find "%s" -execdir sh -c "rm {}" \;`,
+			`find "%s" -type d -exec ls {} \; -exec sh -c "rm -rf {}" \;`, `find "%s/a" "%s/b" -exec sh -c "cd {} && rm x" \;`, `find "%s"/* -exec sh -c "rm {}" \;`,
+			`find "%s" -exec env -S "rm {}" \;`, `find "%s" -exec nice sh -c "rm {}" \;`, `find "%s" -exec sh -c "find {} -delete" \;`,
+			`find "%s" -name build | xargs rm -rf "%s/y"`, `echo "%s/x" | xargs rm "%s/y"`, `find "%s" -name build | xargs rm -rf`, `echo "%s/x" | xargs rm`, `ls -d "%s"/* | xargs rm`,
+			`find "%s" | sort | xargs -n1 rm`, `find "%s" | nice xargs -r rm`, `find "%s" | busybox xargs rm`, `printf '%s\n' "%s/x" | xargs rm`, `find "%s" | xargs -d ' ' rm`, `find "%s" | xargs --max-lines rm`,
+			`find "%s" | xargs -I{} sh -c "rm {}"`, `find "%s" -print0 | xargs -0 -I{} sh -c "rm {}"`, `find "%s" -print0 | xargs -0I% bash -c "rm -rf %"`, `find "%s" | xargs -i sh -c "rm {}"`,
+			`grep -rl foo "%s" | xargs rm`, `find "%s" | xargs -L1 -I{} rm {}`, `fd -a build | xargs rm -rf`, `find "%s" | parallel rm`, `eval rm "%s/x"`, `watch rm "%s/x"`, `parallel rm "%s/x"`,
+		} {
+			line = strings.ReplaceAll(strings.Replace(line, `'%s\n'`, `'%S\n'`, 1), "%s", dir)
+			line = strings.Replace(line, `'%S\n'`, `'%s\n'`, 1)
+
+			if strings.Contains(dir, "'") && strings.Contains(line, "'") && strings.Count(line, "'")%2 == 0 {
+				continue
+			}
+
+			// find /home/My Project (2) -delete is no line a shell runs.
+			if strings.Contains(dir, "(") && strings.Contains(line, "find {}") {
+				continue
+			}
+
+			for _, argv := range [][]string{{"bash", "-c", line}, {"env", "A=1", "sh", "-c", line}} {
+				if why := asksIn(dir, argv...); why == "" {
+					t.Errorf("in %q, %q: not asked about", dir, argv)
+				}
+			}
+		}
+
+		for _, argv := range [][]string{
+			{"find", dir, "-exec", "sh", "-c", "rm -rf {}", ";"}, {"find", dir, "-exec", "true", ";", "-exec", "sh", "-c", "rm {}", ";"}, {"env", "-S", "rm " + dir + "/x"},
+		} {
+			if why := asksIn(dir, argv...); why == "" {
+				t.Errorf("in %q, %q: not asked about", dir, argv)
+			}
+		}
+	}
+
+	// Names that arrive whole, and those that hold no folder's name.
+	for _, line := range []string{
+		`find "/goal dir" -name build -print0 | xargs -0 rm -rf`, `find "/goal dir" -print0 | xargs -0 rm -rf "/goal dir/y"`, `find "/goal dir" -print0 | xargs --null rm`, `find "/goal dir" | xargs -d '\n' rm`,
+		`find "/goal dir" | xargs -I{} rm {}`, `find "/goal dir" -print0 | xargs -0 -I{} rm "{}"`, `find "/goal dir" -exec sh -c "rm '{}'" \;`, `find "/goal dir" -exec sh -c 'rm "{}"' \;`,
+		`find "/goal dir" -exec rm -rf {} +`, `find "/goal dir" -exec rm {} \;`, `find . -name x | xargs rm`, `ls | xargs rm`, `find . -exec sh -c "rm {}" \;`, `echo '"/goal dir/x"' | xargs rm`,
+		`cd "/goal dir" && find a -type f | sort | xargs rm`, `git ls-files | xargs rm`, `env -S 'rm "/goal dir/x"'`,
+	} {
+		if why := asksIn("/goal dir", "bash", "-c", line); why != "" {
+			t.Errorf("%s: asked about: %q", line, why)
+		}
+	}
+
+	// In a folder without a space these stay in it.
+	for _, line := range []string{
+		`find "/goal" -exec sh -c "rm -rf {}" \;`, `find /goal -name build | xargs rm -rf /goal/y`, `echo "/goal/x" | xargs rm`, `ls -d /goal/* | xargs rm`, `find /goal | xargs -I{} sh -c "rm {}"`,
+	} {
+		if why := goalAsks("bash", "-c", line); why != "" {
+			t.Errorf("%s: asked about: %q", line, why)
+		}
+	}
+}
+
+// What xargs makes of a text, in any goal's folder.
+func TestWhatXargsIsHandedIsReadAsXargsReadsIt(t *testing.T) {
+	for _, line := range []string{
+		`echo "x /other/y" | xargs rm`, `echo "'/other/x'" | xargs rm`, `echo "-rf /other" | xargs rm`, `echo -e "a\n/other/x" | xargs rm`, `echo "a,/other/x" | xargs -d , rm`, `printf '%s/%s' "" other | xargs rm`,
+		`echo -e '\x2fother' | xargs rm`, `printf '%.1s' /goal/x | xargs rm -rf`, `echo "x /other" | xargs -I{} sh -c "rm {}"`, `echo "rm /other/x" | xargs -I{} sh -c {}`, `echo "'rm /other/x'" | xargs sh -c`,
+		`echo "/other/x" | xargs nice rm`, `echo "rm /other/x" | xargs nice`, `find . -exec sh -c "rm -rf {}/.." \;`,
+		`find "$PWD" -execdir rm -rf y \;`, `find /goal -maxdepth 0 -execdir rm y \;`, `find "/goal dir" -execdir sh -c "rm y" \;`, `find sub/.. -execdir nice rm {} y \;`,
+	} {
+		for _, dir := range []string{"/goal", "/goal dir"} {
+			if why := asksIn(dir, "bash", "-c", line); why == "" {
+				t.Errorf("in %q, %s: not asked about", dir, line)
+			}
+		}
+	}
+
+	for _, line := range []string{`echo a b | xargs rm`, `echo /goal/x | xargs rm`, `printf '%s\n' a b | xargs rm`, `echo "a b" | xargs -I{} rm {}`, `ls | xargs -n 1 echo`} {
+		if why := goalAsks("bash", "-c", line); why != "" {
+			t.Errorf("%s: asked about: %q", line, why)
+		}
+	}
+}
+
+// Options whose letters stand together hide nothing behind them (pass 9, L1).
+func TestLettersWrittenTogetherHideNoCommand(t *testing.T) {
+	for _, line := range []string{
+		`env -iC / rm x`, `env -iu A rm /other`, `env -iC / sudo rm x`, `env -i0C/ rm x`, `env -vu A -C / rm x`, `env -iS "rm /other/x"`, `env -vS "-C / rm x"`, `env -a name rm /other/x`, `env --argv0 name rm /other/x`,
+		`env -ia name rm /other/x`, `env -uA rm /other/x`, `env - rm /other/x`, `ls | xargs --max-lines rm /other/x`, `ls | xargs -ri rm /other/{}`, `ls | xargs -0rn 1 rm /other/x`, `nice -n5 rm /other/x`, `timeout -vk 5 9 rm /other/x`,
+		`ionice -tc 3 rm /other/x`, `stdbuf -i0 -oL rm /other/x`, `exec -cla name rm /other/x`, `time -vo log rm /other/x`, `ls | xargs -J % rm % /other/x`,
+	} {
+		argv := []string{"bash", "-c", line}
+
+		if Destructive(argv) == "" || goalAsks(argv...) == "" {
+			t.Errorf("%s: destructive %q, goal mode %q", line, Destructive(argv), goalAsks(argv...))
+		}
+
+		if strings.Contains(line, "sudo") && goalAsks(argv...) != AskSystemWide {
+			t.Errorf("%s: %q, want %q", line, goalAsks(argv...), AskSystemWide)
+		}
+	}
+
+	for _, argv := range [][]string{{"env", "-iC", "/", "rm", "x"}, {"env", "-iu", "A", "sudo", "rm", "x"}, {"env", "-iS", "rm '/other/x'"}} {
+		if Destructive(argv) == "" || goalAsks(argv...) == "" {
+			t.Errorf("%q: destructive %q, goal mode %q", argv, Destructive(argv), goalAsks(argv...))
+		}
+	}
+
+	for _, line := range []string{`env -iC /goal/a rm x`, `env -iu A rm x`, `env -C a -u B rm x`} {
+		if why := goalAsks("bash", "-c", line); why != "" {
+			t.Errorf("%s: asked about: %q", line, why)
+		}
+	}
+}
+
+// parallel gives a shell its words as a line, and what it hands on is not
+// worked out: a deletion through it is asked about in a goal.
+func TestParallelIsReadLikeXargs(t *testing.T) {
+	for _, line := range []string{
+		`ls | parallel rm`, `parallel rm ::: /other/x`, `parallel -j4 --bar rm -rf {} ::: a b`, `parallel "rm {}" ::: x`, `parallel --jobs 4 -k rm :::: list`, `parallel ::: "rm /other/x" ls`, `echo "rm /other/x" | parallel`,
+		`parallel sh -c ::: "rm /other/x"`, `find . | parallel -0 nice rm`, `nice parallel rm ::: x`,
+	} {
+		argv := []string{"bash", "-c", line}
+
+		if Destructive(argv) == "" || goalAsks(argv...) == "" {
+			t.Errorf("%s: destructive %q, goal mode %q", line, Destructive(argv), goalAsks(argv...))
+		}
+	}
+
+	if why := goalAsks("bash", "-c", `parallel sudo apt-get ::: update`); why != AskSystemWide {
+		t.Errorf("sudo in parallel: %q", why)
+	}
+
+	for _, line := range []string{`ls | parallel gzip`, `parallel convert {} {.}.png ::: *.jpg`, `parallel --version`, `parallel -j 4 echo ::: a b`} {
+		argv := []string{"bash", "-c", line}
+
+		if why := Destructive(argv) + goalAsks(argv...); why != "" {
+			t.Errorf("%s: asked about: %q", line, why)
+		}
+	}
+}

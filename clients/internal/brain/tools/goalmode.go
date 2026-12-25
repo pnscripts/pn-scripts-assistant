@@ -3,7 +3,7 @@ package tools
 import (
 	"encoding/json"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -191,6 +191,11 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 				why = lineAsks(line, programLine, dir, depth+1, inside, left)
 			}
 
+			// What parallel hands on is not worked out.
+			if why == "" && program == "parallel" && destructive(a.Argv, false, 0, left) != "" {
+				return AskDeleting
+			}
+
 			return why
 		}
 
@@ -199,9 +204,41 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 
 	// What find runs is a command of its own ("-exec sh -c '...'").
 	if program == "find" && !text {
-		if command, was := insideOf(append([]string{"find"}, args...)); was && len(command) > 0 {
-			if why := commandAsks(commandArgs{Argv: command, Dir: a.Dir}, false, depth+1, inside, left); why != "" {
-				return why
+		commands, inFolder, from := findCommands(args)
+
+		for c, command := range commands {
+			for _, start := range from {
+				if !inFolder[c] || !left.builds(32*len(args)) {
+					break
+				}
+
+				if folder, runs := besideTheStart(args, command, start, a.Dir); runs {
+					if why := commandAsks(commandArgs{Argv: command, Dir: folder}, false, depth+1, inside, left); why != "" {
+						return why
+					}
+				}
+			}
+
+			// As it stands, and with each place find begins in written for {}:
+			// in the line of a shell its name is read once more.
+			for n, place := range append([]string{""}, from...) {
+				runs := command
+
+				if n > 0 {
+					if !slices.ContainsFunc(command, func(word string) bool { return strings.Contains(word, "{}") }) {
+						break
+					}
+
+					if !left.builds(len(command) * (32 + len(place))) {
+						return AskDeleting
+					}
+
+					runs = putIn(command, "{}", place)
+				}
+
+				if why := commandAsks(commandArgs{Argv: runs, Dir: a.Dir}, false, depth+1, inside, left); why != "" {
+					return why
+				}
 			}
 		}
 	}
@@ -266,49 +303,23 @@ func gitStaysIn(args []string, dir string, inside func(string) bool) bool {
 	return true
 }
 
-// envGoesTo is env's -C with its folder written on to it, or behind other
-// letters.
-var envGoesTo = regexp.MustCompile(`^-[iv0]*C(.*)$`)
-
 // envFolder is the folder env starts its command in (-C, --chdir), or dir. One
 // the shell fills in is none: a deletion there is asked about.
 func envFolder(args []string, dir string) string {
-	for i, a := range args {
-		to, given := strings.CutPrefix(a, "--chdir=")
+	to, given, _ := envOptions(args)
+	to = withItsSigns(to)
 
-		if (a == "-C" || a == "--chdir") && i+1 < len(args) {
-			to, given = args[i+1], true
-		}
-
-		// -C/other, -iC /other.
-		if m := envGoesTo.FindStringSubmatch(a); m != nil && a != "-C" {
-			if to, given = m[1], true; to == "" && i+1 < len(args) {
-				to = args[i+1]
-			}
-		}
-
-		to = withItsSigns(to)
-
-		switch {
-		case !given && strings.HasPrefix(a, "-"), !given && strings.Contains(a, "="):
-			continue
-		case !given:
-			if i > 0 && (args[i-1] == "-u" || args[i-1] == "--unset") {
-				continue
-			}
-
-			return dir
-		case strings.ContainsAny(to, "$~%"):
-			return ""
-		case filepath.IsAbs(to):
-			return filepath.Clean(to)
-		}
-
-		if dir = filepath.Join(dir, to); len(dir) > longestValue {
-			return ""
-		}
-
+	switch {
+	case !given:
 		return dir
+	case strings.ContainsAny(to, "$~%"):
+		return ""
+	case filepath.IsAbs(to):
+		return filepath.Clean(to)
+	}
+
+	if dir = filepath.Join(dir, to); len(dir) > longestValue {
+		return ""
 	}
 
 	return dir
