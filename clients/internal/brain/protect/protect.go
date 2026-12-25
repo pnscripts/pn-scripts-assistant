@@ -949,7 +949,7 @@ func ownRule(normalised, name string) (Rule, bool) {
 func eachOwnRule(normalised, name string, say func(Rule) bool) bool {
 	for _, extra := range InForce().Extra {
 		if own := strings.ToLower(strings.TrimSpace(extra)); own != "" &&
-			(strings.Contains(normalised, own) || name == own) {
+			(holdsWord(runtime.GOOS, normalised, own) || name == own) {
 			if !say(Rule{ID: "yours", What: "Something you added", Why: yoursWhy + extra}) {
 				return false
 			}
@@ -957,6 +957,27 @@ func eachOwnRule(normalised, name string, say func(Rule) bool) bool {
 	}
 
 	return true
+}
+
+/*
+ * holdsWord is whether a path, as the rules compare it, has a person's own
+ * word in it. On macOS /var, /tmp and /etc are links into the system's folder
+ * /private, so every temporary file is really "/private/var/...": that word is
+ * the system's and not the one the person meant, unless their rule names the
+ * folder from the top.
+ */
+func holdsWord(system, path, word string) bool {
+	if system == "darwin" && !strings.HasPrefix(word, "/private") {
+		for _, own := range []string{"/var", "/tmp", "/etc"} {
+			rest := strings.TrimPrefix(path, "/private")
+
+			if rest != path && (rest == own || strings.HasPrefix(rest, own+"/")) {
+				path = rest
+			}
+		}
+	}
+
+	return strings.Contains(path, word)
 }
 
 // IsSensitive is Ask without the reason, for callers that only need to know.

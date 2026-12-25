@@ -50,6 +50,8 @@ whenever something visible changed.
   assistant works in a folder and names a file from there (`../x`, or a link
   called `out` in your project), the question is about the place it really
   reaches. Before, such a build was refused with no way to allow it.
+- **On a Mac a rule of yours with the word "private" no longer asks about
+  every temporary file.** macOS keeps those in a system folder of that name.
 - **When a file or folder you give cannot be used, the message says why in
   words**: nothing is there, this account may not open it, it is a folder and
   not a file. Before, forms, tables, books, the diary, copies and places
