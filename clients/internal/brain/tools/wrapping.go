@@ -26,6 +26,8 @@ func commandsIn(argv []string, text bool) (commands [][]string, hidden bool, ok 
 		switch program := ProgramName(rest[0]); {
 		case program == "eval" && text && holdsALine(rest[1]):
 			return Inline([]string{"sh", "-c", strings.Join(rest[1:], " ")})
+		case runsItsWords(program) && (!text || holdsALine(rest[1])):
+			return Inline([]string{"powershell", "-Command", strings.Join(pastCommandSwitch(rest[1:]), " ")})
 		case program == "trap" && (!text || holdsALine(rest[1])):
 			if line := trapLine(rest[1:]); line != "" {
 				return Inline([]string{"sh", "-c", line})
@@ -150,6 +152,12 @@ func pastShellWords(argv []string, keepEval bool) (rest []string, stripped bool)
 			}
 
 			argv = argv[1:]
+		case "iex", "invoke-expression":
+			if keepEval {
+				return argv, stripped
+			}
+
+			argv = pastCommandSwitch(argv[1:])
 		case "-exec", "-execdir", "-ok", "-okdir":
 			// find's second command: the line was cut at the ; of the first.
 			argv = argv[1:]
@@ -197,6 +205,19 @@ func pastShellWords(argv []string, keepEval bool) (rest []string, stripped bool)
 	}
 
 	return argv, stripped
+}
+
+// runsItsWords is whether a command is PowerShell's Invoke-Expression, which
+// runs the text it is given.
+func runsItsWords(program string) bool { return program == "iex" || program == "invoke-expression" }
+
+// pastCommandSwitch is what Invoke-Expression runs, without its -Command.
+func pastCommandSwitch(words []string) []string {
+	if len(words) > 0 && len(words[0]) > 1 && strings.HasPrefix("-command", strings.ToLower(words[0])) {
+		return words[1:]
+	}
+
+	return words
 }
 
 // trapLine is the line trap is given to run later, or "" when it only takes

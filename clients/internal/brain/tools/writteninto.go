@@ -15,7 +15,7 @@ import (
 
 // maybeWritten is a line that may write into a shell. Most do not, and are not
 // taken apart for it.
-var maybeWritten = regexp.MustCompile(`(?is)(?:\||<<<).*\b(?:sh|bash|dash|zsh|ksh|ash|fish|cmd|powershell|pwsh|stdin|parallel)\b|\b(?:sh|bash|dash|zsh|ksh|ash|fish)\b.*<<<`)
+var maybeWritten = regexp.MustCompile(`(?is)(?:\||<<<).*\b(?:sh|bash|dash|zsh|ksh|ash|fish|cmd|powershell|pwsh|stdin|parallel|iex|invoke-expression)\b|\b(?:sh|bash|dash|zsh|ksh|ash|fish)\b.*<<<`)
 
 // writtenIntoShells is what a line writes into the shells in it. A document
 // is left out: its lines were read with the rest.
@@ -71,6 +71,10 @@ func asWritten(words []string) []string {
 // readsCommands is whether a command is a shell that runs what is written into
 // it, behind whatever stands in front of it, and the kind of its lines.
 func readsCommands(argv []string) (kind byte, reads bool) {
+	if rest, _ := pastShellWords(argv, true); len(rest) == 1 && runsItsWords(ProgramName(rest[0])) {
+		return pwshLine, true
+	}
+
 	argv = pastWrappers(argv)
 	if len(argv) == 0 {
 		return 0, false
@@ -158,6 +162,11 @@ func writtenInto(commands []*lineCommand, last int, readings func([]string) [][]
 				out = append(out, endsOfLines.Replace(strings.Join(args, " ")))
 			case "printf":
 				out = append(out, strings.TrimSuffix(printfWrites(argv[1:]), "\n"))
+			default:
+				// 'Remove-Item x' | iex
+				if len(argv) == 1 && strings.Contains(argv[0], " ") {
+					out = append(out, argv[0])
+				}
 			}
 		}
 

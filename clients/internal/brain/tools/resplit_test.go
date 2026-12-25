@@ -208,3 +208,23 @@ func TestParallelIsReadLikeXargs(t *testing.T) {
 		}
 	}
 }
+
+// PowerShell's Invoke-Expression runs the text it is given.
+func TestInvokeExpressionIsRead(t *testing.T) {
+	for _, line := range []string{
+		`iex "Remove-Item C:\other\x"`, `Invoke-Expression 'del C:\other\x'`, `Invoke-Expression -Command "Remove-Item C:\other\x"`, `ls; iex "cd C:\other; del x"`, `'Remove-Item C:\other\x' | iex`, `iex "iex 'del C:\other\x'"`,
+		`if ($a) { iex "Remove-Item C:\other\x" }`, `"cd C:\other; del x" | Invoke-Expression`,
+	} {
+		for _, argv := range [][]string{{"powershell", "-Command", line}, {"pwsh", "-NoProfile", "-c", line}} {
+			if Destructive(argv) == "" || asksIn(`C:\goal dir`, argv...) == "" {
+				t.Errorf("%q: destructive %q, goal mode %q", argv, Destructive(argv), asksIn(`C:\goal dir`, argv...))
+			}
+		}
+	}
+
+	for _, argv := range [][]string{{"powershell", "-Command", `iex "Remove-Item 'C:\goal dir\x'"`}, {"powershell", "-Command", `iex "Get-ChildItem"`}, {"iex", "-S", "mix"}, {"bash", "-c", "iex -S mix"}} {
+		if why := asksIn(`C:\goal dir`, argv...); why != "" {
+			t.Errorf("%q: asked about: %q", argv, why)
+		}
+	}
+}

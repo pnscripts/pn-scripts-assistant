@@ -205,8 +205,8 @@ func (w *lineWalk) run(commands []*lineCommand, at place) (place, string) {
 				cases++
 			case program == "esac":
 				cases = max(0, cases-1)
-			case program == "eval":
-				if why := lineAsks(strings.Join(command[1:], " "), kind, at.dir, w.depth+1, inside, left); why != "" {
+			case program == "eval", runsItsWords(program) && kind == pwshLine && len(command) > 1:
+				if why := lineAsks(strings.Join(pastCommandSwitch(command[1:]), " "), kind, at.dir, w.depth+1, inside, left); why != "" {
 					return at, why
 				}
 
