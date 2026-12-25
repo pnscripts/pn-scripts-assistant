@@ -9,7 +9,11 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
-## Unreleased
+## 2.0.4 (2026-12-25)
+
+More commands that delete, install or commit are recognised, a goal is not
+stopped any more by a space in the name of its folder, and every question about
+a protected place says which place and why.
 
 - **A deletion inside a goal's folder no longer asks because the folder has a
   space in its name.** This is so when the command gives the full path in quotes
@@ -58,8 +62,8 @@ whenever something visible changed.
 - **A yes to a link into a protected place is for that once.** A link can be
   pointed elsewhere later, so you are asked each time, and a yes an earlier
   version remembered for such a link no longer counts. A file in a home folder
-  or a project that is itself behind a link is still asked about once: what is
-  remembered is the real place.
+  or a project that is itself behind a link is as a rule still asked about
+  once: what is remembered is the real place.
 - **On a Mac a rule of yours with the word "private" no longer asks about
   every temporary file.** macOS keeps those in a system folder of that name.
 - **When a file or folder you give cannot be used, the message says why in
