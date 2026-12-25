@@ -616,7 +616,8 @@ English: [known-limits.md](known-limits.md)
   - команди, които стигат до обвивката по друг начин, а не направо от `echo`,
     `printf` или текст в самия ред: от файл или програма (`cat clean.sh |
     bash`, `cat list | parallel`), от скоби (`(echo "rm x") | bash`), от `<( )`
-    (`bash < <(echo "rm x")`, `source <(echo "rm x")`) или като резултат от
+    (`bash < <(echo "rm x")`, `source <(echo "rm x")`), със знаци, изписани с
+    номера им (`echo -e 'cd x\x0arm y' | sh`), или като резултат от
     друга команда (`eval "$(echo rm x)"`, `bash -c "$(echo rm x)"`, а в
     PowerShell и `iex $x`);
   - смяна на папката чрез `time cd`, чрез `eval "cd ..."`, чрез неуспешно `cd`

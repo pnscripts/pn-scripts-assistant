@@ -582,7 +582,8 @@ against the code on 9 November 2026.
   - commands that reach a shell in another way than straight from `echo`,
     `printf` or a text in the line: from a file or a program (`cat clean.sh |
     bash`, `cat list | parallel`), from brackets (`(echo "rm x") | bash`), from
-    `<( )` (`bash < <(echo "rm x")`, `source <(echo "rm x")`), or as what
+    `<( )` (`bash < <(echo "rm x")`, `source <(echo "rm x")`), with signs
+    written by their number (`echo -e 'cd x\x0arm y' | sh`), or as what
     another command writes out (`eval "$(echo rm x)"`, `bash -c "$(echo rm x)"`,
     and `iex $x` in PowerShell);
   - a folder changed by `time cd`, by `eval "cd ..."`, by a `cd` that fails or

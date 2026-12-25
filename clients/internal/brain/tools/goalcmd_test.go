@@ -48,7 +48,7 @@ func TestADeletionAfterTheFolderIsLeftIsAskedAbout(t *testing.T) {
 		for _, argv := range [][]string{
 			{"pwsh", "-WorkingDirectory", `C:\other`, "-Command", "cmd /c rd /s /q x"}, {"pwsh", "-wd", `C:\other`, "-c", "cmd /c rd /s /q x"}, {"pwsh", "-wd", `C:\other`, "-c", "Remove-Item x"}, {"pwsh", "-Wo", "sub", "-c", `. .\leave.ps1; Remove-Item x`}, {"cmd", "/c", "rd /s /q ..."}, {"cmd", "/c", `cd C:\goal\.. & del x`}, {"cmd", "/c", `del C:\goal\..\x`}, {"powershell", "-Command", "cd ...; Remove-Item x"}, {"pwsh", `-WorkingDirectory:C:\other`, "-c", "Remove-Item x"},
 			{"env", "-C", `C:\other`, "cmd", "/c", "rd /s /q x"}, {"bash", "-lc", "cmd /c 'rd /s /q x'"}, {"cmd", "/c", "cd..", "&", "rd", "/s", "/q", "x"}, {"cmd", "/v:on", "/c", "rd /s /q !X!"},
-			{"bash", "-c", "printf 'cd ..\nrd /s /q x\n' | cmd"}, {"bash", "-c", "cmd <<'E'\ncd ..\nrd /s /q x\nE"}, {"bash", "-c", `printf 'leave.bat\nrd /s /q x\n' | cmd`}, {"bash", "-c", `echo -e 'leave.bat\x0ard /s /q x' | cmd`}, {"bash", "-c", "{ echo cd ..; echo rd /s /q x; } | cmd"},
+			{"bash", "-c", "printf 'cd ..\nrd /s /q x\n' | cmd"}, {"bash", "-c", "cmd <<'E'\ncd ..\nrd /s /q x\nE"}, {"bash", "-c", `printf 'leave.bat\nrd /s /q x\n' | cmd`}, {"bash", "-c", "{ echo cd ..; echo rd /s /q x; } | cmd"},
 		} {
 			if why := asksIn(dir, argv...); why == "" {
 				t.Errorf("in %q, %q: not asked about", dir, argv)
