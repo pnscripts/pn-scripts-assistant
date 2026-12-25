@@ -6,11 +6,19 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"testing"
 )
 
 func TestAReasonOfTheSystemsIsSaidInWords(t *testing.T) {
+	// Windows has one number for a missing folder on the way and for a file
+	// in the place of one, so there it is said as what is not there.
+	underFile := UnderFile
+	if runtime.GOOS == "windows" {
+		underFile = NotThere
+	}
+
 	at := func(err error) error { return &fs.PathError{Op: "open", Path: "/a/b", Err: err} }
 
 	for _, c := range []struct {
@@ -21,7 +29,7 @@ func TestAReasonOfTheSystemsIsSaidInWords(t *testing.T) {
 		{at(syscall.EACCES), NoRights},
 		{at(syscall.EEXIST), Taken},
 		{at(syscall.EISDIR), IsFolder},
-		{at(syscall.ENOTDIR), UnderFile},
+		{at(syscall.ENOTDIR), underFile},
 		{at(syscall.ELOOP), Circle},
 		{at(errors.New("input/output error")), "it cannot be used (input/output error)"},
 		{fmt.Errorf("cannot open /a/b: %w", at(syscall.EACCES)), "cannot open /a/b: " + NoRights},
