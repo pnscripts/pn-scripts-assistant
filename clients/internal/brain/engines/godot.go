@@ -553,6 +553,15 @@ func (g Godot) Smoke(ctx context.Context, p Project, pictures string) Run {
 	return r
 }
 
+// Writes knows the names of --write-movie frame.png: a picture for each frame,
+// frame00000000.png and on, and the sound beside them, frame.wav. The last
+// picture is renamed to godot.png, which follows no link.
+func (Godot) Writes(name string) bool {
+	name = strings.ToLower(name)
+
+	return strings.HasPrefix(name, "frame") && (strings.HasSuffix(name, ".png") || strings.HasSuffix(name, ".wav"))
+}
+
 // lastFrame keeps the final frame of a movie and removes the rest: one
 // picture is the evidence, sixty are a folder somebody has to clean up.
 func lastFrame(dir string) string {

@@ -672,7 +672,7 @@ func (w Web) Smoke(ctx context.Context, p Project, pictures string) Run {
 		return r
 	}
 
-	png := filepath.Join(pictures, w.Name+".png")
+	png := filepath.Join(pictures, w.picture())
 
 	r.Commands = append(r.Commands, []string{"run the page", url, "for", strconv.Itoa(HowLongAPageRuns) + "s"})
 
@@ -712,6 +712,11 @@ func (w Web) Smoke(ctx context.Context, p Project, pictures string) Run {
 
 	return r
 }
+
+// picture is the name of the one file Smoke writes.
+func (w Web) picture() string { return w.Name + ".png" }
+
+func (w Web) Writes(name string) bool { return strings.EqualFold(name, w.picture()) }
 
 // serve puts a folder on a loopback port until stopped.
 func serve(dir string) (string, func(), error) {

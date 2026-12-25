@@ -316,6 +316,10 @@ func (u Unity) Build(ctx context.Context, p Project, into string) Run {
 	return r
 }
 
+// Writes: neither of these two is photographed.
+func (Unity) Writes(string) bool  { return false }
+func (Unreal) Writes(string) bool { return false }
+
 // Smoke runs a built player with no graphics for a few seconds: surviving is
 // the pass. A Unity player has no way to be photographed without a display.
 func (u Unity) Smoke(ctx context.Context, p Project, pictures string) Run {

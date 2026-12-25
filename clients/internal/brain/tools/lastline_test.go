@@ -467,3 +467,51 @@ func TestAnExportIntoAFolderAsksAboutWhatGoesIntoIt(t *testing.T) {
 		t.Errorf("an export into a link to the SSH folder was not refused as protected: %v", err)
 	}
 }
+
+/*
+ * Finding 2 of review pass 11: the engines write pictures under names of
+ * their own (Godot frame00000000.png and frame.wav, a web game threejs.png),
+ * and a link waiting under one of those is looked at before the run.
+ */
+func TestATrialRunLooksAtTheNamesItsEngineWrites(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	home := t.TempDir()
+	key := filepath.Join(home, ".ssh", "config")
+	os.MkdirAll(filepath.Dir(key), 0o700)
+
+	godotGame, webGame := filepath.Join(home, "godot"), filepath.Join(home, "web")
+
+	for _, project := range []string{godotGame, webGame} {
+		os.MkdirAll(filepath.Join(project, workspace.Evidence), 0o755)
+	}
+
+	os.WriteFile(filepath.Join(godotGame, "project.godot"), []byte("[application]\nconfig/name=\"Game\"\n"), 0o644)
+	os.WriteFile(filepath.Join(webGame, "package.json"), []byte(`{"name":"game","dependencies":{"three":"1"}}`), 0o644)
+	os.WriteFile(filepath.Join(webGame, "index.html"), []byte("<script type=\"module\">import * as T from 'three'</script>"), 0o644)
+
+	snap := func(context.Context, string, int, string) (engines.PageShot, error) { return engines.PageShot{}, nil }
+	games := Games{Engines: engines.NewRegistry(engines.Godot{}, engines.ThreeJS(nil, "", snap))}
+
+	for _, one := range []struct {
+		project, name string
+		refused       bool
+	}{
+		{godotGame, "frame00000000.png", true}, {godotGame, "frame00000041.png", true}, {godotGame, "frame.wav", true}, {godotGame, "notes.txt", false},
+		{webGame, "threejs.png", true}, {webGame, "frame00000000.png", false},
+	} {
+		link := filepath.Join(one.project, workspace.Evidence, one.name)
+		if err := os.Symlink(key, link); err != nil {
+			t.Skipf("links cannot be made here: %v", err)
+		}
+
+		raw, _ := json.Marshal(map[string]string{"project": one.project, "what": "smoke"})
+		_, _, err := (GameBuild{games}).ExecuteShowing(context.Background(), raw)
+
+		if got := err != nil && strings.Contains(err.Error(), "protected"); got != one.refused {
+			t.Errorf("a link under %s: refused as protected %v, want %v (%v)", one.name, got, one.refused, err)
+		}
+
+		os.Remove(link)
+	}
+}

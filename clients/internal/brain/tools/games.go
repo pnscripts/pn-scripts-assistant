@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -468,11 +469,24 @@ func (t GameBuild) ExecuteShowing(ctx context.Context, raw json.RawMessage) (str
 	switch a.What {
 	case "smoke":
 		// The last line, as for a build: the picture goes into the project's
-		// own evidence folder, and a link under that name leads elsewhere.
+		// own evidence folder, and that may be a link that leads elsewhere.
 		evidence := filepath.Join(a.Project, workspace.Evidence)
 
-		if err := guardWritten(ctx, a.Project, filepath.Join(evidence, "frame.png")); err != nil {
-			return "", nil, err
+		pictures := []string{filepath.Join(evidence, "picture")}
+
+		// And each file the engine will write: what is there already under
+		// its name may be a link of its own.
+		there, _ := os.ReadDir(evidence)
+		for _, file := range there {
+			if adapter.Writes(file.Name()) {
+				pictures = append(pictures, filepath.Join(evidence, file.Name()))
+			}
+		}
+
+		for _, picture := range pictures {
+			if err := guardWritten(ctx, a.Project, picture); err != nil {
+				return "", nil, err
+			}
 		}
 
 		progress.DetailFor(ctx, "running "+p.Name+" for a few seconds")

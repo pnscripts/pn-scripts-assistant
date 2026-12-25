@@ -112,6 +112,8 @@ func (b Bevy) Build(ctx context.Context, p Project, into string) Run {
 	return r
 }
 
+func (Bevy) Writes(string) bool { return false }
+
 func (Bevy) Smoke(context.Context, Project, string) Run {
 	return Run{What: "smoke", Engine: "bevy",
 		Problem: "a Bevy game opens a window to run, and there is no headless way to try it here"}
@@ -159,6 +161,8 @@ func (d detectOnly) unsupported(what string) Run {
 
 func (d detectOnly) Check(context.Context, Project) Run         { return d.unsupported("check") }
 func (d detectOnly) Build(context.Context, Project, string) Run { return d.unsupported("build") }
+func (detectOnly) Writes(string) bool                           { return false }
+
 func (d detectOnly) Smoke(context.Context, Project, string) Run { return d.unsupported("smoke") }
 
 // Defold and GameMaker are recognised, and documented, and left to their

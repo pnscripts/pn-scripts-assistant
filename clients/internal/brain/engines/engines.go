@@ -264,6 +264,10 @@ type Adapter interface {
 	Check(ctx context.Context, p Project) Run
 	Build(ctx context.Context, p Project, into string) Run
 	Smoke(ctx context.Context, p Project, pictures string) Run
+
+	// Writes is whether Smoke writes a file of this name into the pictures
+	// folder, so that a link under it can be refused before the run.
+	Writes(name string) bool
 }
 
 // Registry is every engine, in the order they are tried.
