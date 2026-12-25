@@ -67,10 +67,31 @@ func GuardSensitive(ctx context.Context, path string) error {
 		return nil
 	}
 
+	// A yes that was given, and does not hold: the person is told why, or it
+	// reads as if nobody had asked them.
+	if card, answered := ctx.Value(cardKey{}).(string); answered {
+		why := "the question you answered did not name it, as one from before an update may not have"
+
+		if protect.LedElsewhere(card, path) {
+			why = "the link leads to another place now than when you were asked"
+		}
+
+		return fmt.Errorf("%s is protected (%s) and nothing was done with it: %s. Ask for it again and you will get a new question",
+			path, strings.ToLower(rule.What), why)
+	}
+
 	return fmt.Errorf(
 		"%s is protected (%s) and this was not asked about first; "+
 			"open it from a conversation, where the request comes to you for a decision",
 		path, strings.ToLower(rule.What))
+}
+
+type cardKey struct{}
+
+// WithCard marks a call that is carried out after its person said yes to this
+// card, in English.
+func WithCard(ctx context.Context, card string) context.Context {
+	return context.WithValue(ctx, cardKey{}, card)
 }
 
 type onceKey struct{}

@@ -2,8 +2,10 @@ package protect
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -41,9 +43,85 @@ func eachHeld(raw json.RawMessage, say func(string, Rule) bool) {
 		return
 	}
 
-	if walk(anything, say) {
-		fromItsFolder(anything, say)
+	args, _ := anything.(map[string]any)
+	folders := foldersOf(args)
+
+	alone := func(path string, rule Rule) bool {
+		return askedFromAFolder(path, rule, folders) || say(path, rule)
 	}
+
+	if walk(anything, alone) {
+		fromItsFolder(args, folders, say)
+	}
+}
+
+// foldersOf are the folders a call names in full, that are there.
+func foldersOf(args map[string]any) (folders []string) {
+	for _, key := range sortedKeys(args) {
+		if folder, _ := args[key].(string); len(folder) <= longestWord && filepath.IsAbs(folder) && isFolder(folder) {
+			folders = append(folders, folder)
+		}
+	}
+
+	return folders
+}
+
+/*
+ * askedFromAFolder is whether a relative path that meets a rule is asked about,
+ * or was, as the place it is in the folder of its call: ".env" in a project is
+ * the project's, and one yes is enough for it (review of 2.0.4, pass 12, C).
+ * Only where the short path is no file of its own seen from the folder this
+ * program runs in: a tool that read it so would open that one.
+ */
+func askedFromAFolder(path string, rule Rule, folders []string) bool {
+	if len(folders) == 0 || len(relativeWords(path, nil)) == 0 {
+		return false
+	}
+
+	// "my proj/.env" is a path where there is such a folder, and else words
+	// (pass 13, note 6).
+	if isText(path) {
+		if folders = slices.DeleteFunc(slices.Clone(folders), func(folder string) bool {
+			joined := filepath.Join(folder, path)
+			_, err := os.Lstat(joined)
+
+			return err != nil && (filepath.Dir(path) == "." || !isFolder(filepath.Dir(joined)))
+		}); len(folders) == 0 {
+			return false
+		}
+	}
+
+	if _, linked := ledTo(path); linked {
+		return false
+	}
+
+	if _, err := os.Lstat(path); err == nil {
+		return false
+	}
+
+	for _, folder := range folders {
+		joined, same := filepath.Join(folder, path), false
+
+		eachRule(joined, func(r Rule) bool {
+			same = r.ID == rule.ID && r.Why == rule.Why
+
+			return !same
+		})
+
+		if same && (WasAllowed(joined) || !coveredBy(joined, folder)) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// coveredBy is whether the yes to a folder is one to a place too: it is in it,
+// by the same rules.
+func coveredBy(place, folder string) bool {
+	_, held := AskAnyway(folder)
+
+	return held && Within(place, folder) && HeldAlike(place, folder)
 }
 
 /*
@@ -58,9 +136,8 @@ func eachHeld(raw json.RawMessage, say func(string, Rule) bool) {
  * Only for words short enough to be a path, and only beside a folder that is
  * there: a file's content and a message are not walked.
  */
-func fromItsFolder(call any, say func(string, Rule) bool) {
-	args, ok := call.(map[string]any)
-	if !ok {
+func fromItsFolder(args map[string]any, folders []string, say func(string, Rule) bool) {
+	if len(folders) == 0 {
 		return
 	}
 
@@ -70,19 +147,25 @@ func fromItsFolder(call any, say func(string, Rule) bool) {
 		words = relativeWords(args[key], words)
 	}
 
-	if len(words) == 0 {
-		return
-	}
+	// The same word again is the same place.
+	seen := map[string]bool{}
+	words = slices.DeleteFunc(words, func(word string) bool {
+		again := seen[word]
+		seen[word] = true
 
-	for _, key := range sortedKeys(args) {
-		folder, _ := args[key].(string)
-		if len(folder) > longestWord || !filepath.IsAbs(folder) || !isFolder(folder) {
-			continue
-		}
+		return again
+	})
 
+	for _, folder := range folders {
 		_, held := AskAnyway(folder)
+		names := namesIn(folder)
 
 		for _, word := range words {
+			// Nearly every word of a long call is the name of nothing.
+			if names != nil && names(word) {
+				continue
+			}
+
 			// As a tool that joins the two opens it, and as the system
 			// reads it, which is not the same behind a link (realPath).
 			joined := filepath.Join(folder, word)
@@ -101,7 +184,7 @@ func fromItsFolder(call any, say func(string, Rule) bool) {
 
 				// Its folder was asked about and allowed, and that yes
 				// was for what is in it by the same rules.
-				if held && Within(one.judged, folder) && HeldAlike(one.judged, folder) {
+				if held && coveredBy(one.judged, folder) {
 					continue
 				}
 
@@ -112,6 +195,42 @@ func fromItsFolder(call any, say func(string, Rule) bool) {
 				break
 			}
 		}
+	}
+}
+
+/*
+ * namesIn answers for a folder whether a word is a plain name of nothing in
+ * it, under no rule there: the real place is then the folder's own with the
+ * name behind it, and one look at the disk is enough. Every other word is
+ * walked name by name, and a call of 60 000 took ten seconds of it (review of
+ * 2.0.4, pass 11, finding 11).
+ */
+func namesIn(folder string) func(word string) bool {
+	real := realPath(folder)
+	if !filepath.IsAbs(real) || strings.Contains(folder, "..") {
+		return nil
+	}
+
+	return func(word string) bool {
+		if word == "." || word == ".." || strings.ContainsAny(word, `/\:`) {
+			return false
+		}
+
+		place, joined := filepath.Join(real, word), filepath.Join(folder, word)
+
+		if _, err := os.Lstat(place); err == nil {
+			return false
+		}
+
+		free := true
+
+		eachRuleOf(joined, place, place != joined, func(Rule) bool {
+			free = false
+
+			return false
+		})
+
+		return free
 	}
 }
 

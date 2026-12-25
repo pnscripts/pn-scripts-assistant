@@ -2,7 +2,10 @@ package protect
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -17,10 +20,18 @@ type Meeting struct {
 	Path string
 	Rule Rule
 	Also []string
+
+	// More is how many further places there are than the card names.
+	More int
+
+	// Text is a text of the call that mentions a protected place, when Path is
+	// a place the call names, and TextRule what holds it.
+	Text     string
+	TextRule Rule
 }
 
-// mostAlso is how many more places one card names. A call with more of them
-// is refused by its tool for the rest.
+// mostAlso is how many more places one card names. Of the rest it says how many
+// there are: a tool with a last check refuses them, a command goes with all.
 const mostAlso = 5
 
 /*
@@ -31,6 +42,11 @@ const mostAlso = 5
  * once only never gets that far: the first place would be asked about for
  * ever. So when any place in the call is of that kind, the card names them
  * all, and one yes is for all it names.
+ *
+ * A place is asked about before a text that only mentions one, whatever the
+ * call calls them, and both are on the card: the text of a file is "content" and
+ * comes before its "path", so the first yes was for the text and the write was
+ * then refused (review of 2.0.4, pass 13, note 8).
  */
 func Met(raw json.RawMessage) (Meeting, bool) {
 	var (
@@ -47,7 +63,11 @@ func Met(raw json.RawMessage) (Meeting, bool) {
 			}
 		}
 
-		if first {
+		if isText(path) {
+			if met.Text == "" {
+				met.Text, met.TextRule = path, rule
+			}
+		} else if first {
 			met.Path, met.Rule, first = path, rule, false
 		} else if !seen[path] && !isText(path) {
 			met.Also = append(met.Also, path)
@@ -62,8 +82,13 @@ func Met(raw json.RawMessage) (Meeting, bool) {
 		met.Also = nil
 	}
 
-	if len(met.Also) > mostAlso {
-		met.Also = met.Also[:mostAlso]
+	if more := len(met.Also) - mostAlso; more > 0 {
+		met.Also, met.More = met.Also[:mostAlso], more
+	}
+
+	// Nothing but a text.
+	if first && met.Text != "" {
+		met.Path, met.Rule, met.Text, first = met.Text, met.TextRule, "", false
 	}
 
 	return met, !first
@@ -72,14 +97,22 @@ func Met(raw json.RawMessage) (Meeting, bool) {
 // Explain is the question about it, in a language.
 func (m Meeting) Explain(what, lang string) string {
 	card := ExplainIn(what, m.Path, m.Rule, lang)
-	also, to := " Also: ", leadsTo
+	too, to, more, in := also, leadsTo, " And %d more protected places.", wordsEN
 
 	if lang == "bg" {
-		also, to = " Също и: ", leadsToBG
+		too, to, more, in = " Също и: ", leadsToBG, " И още защитени места: %d.", wordsBG
 	}
 
 	for _, path := range m.Also {
-		card += also + path + "." + leads(path, to)
+		card += too + path + "." + leads(path, to)
+	}
+
+	if m.More > 0 {
+		card += fmt.Sprintf(more, m.More)
+	}
+
+	if m.Text != "" {
+		card += too + inText(m.Text, m.TextRule, in) + "."
 	}
 
 	return card
@@ -88,8 +121,8 @@ func (m Meeting) Explain(what, lang string) string {
 // Yes is what an approval is good for, by what its card named (in English):
 // what is to be remembered, and what is allowed for this once.
 func (m Meeting) Yes(card string) (remember, once []string) {
-	for _, path := range append([]string{m.Path}, m.Also...) {
-		if !NamedOn(card, path) {
+	for n, path := range append([]string{m.Path}, m.Also...) {
+		if n == 0 && !asked(card, path, m.Rule) || n > 0 && !says(card, also+path+"."+leads(path, leadsTo)) {
 			continue
 		}
 
@@ -98,6 +131,10 @@ func (m Meeting) Yes(card string) (remember, once []string) {
 		} else {
 			once = append(once, path)
 		}
+	}
+
+	if m.Text != "" && says(card, also+inText(m.Text, m.TextRule, wordsEN)+".") {
+		remember = append(remember, m.Text)
 	}
 
 	return remember, once
@@ -112,8 +149,7 @@ func (m Meeting) Yes(card string) (remember, once []string) {
  * access?" teaches people to say yes.
  */
 func Explain(what, path string, r Rule) string {
-	return question(what, path, r, r.What, r.Why, words{
-		text: "the text mentions %s", some: "a protected place", leads: leadsTo})
+	return question(what, path, r, r.What, r.Why, wordsEN)
 }
 
 /*
@@ -133,13 +169,28 @@ func ExplainIn(what, path string, r Rule, lang string) string {
 			"Помолихте да ви се казва, преди нещо тук да бъде отворено: " + strings.TrimPrefix(r.Why, yoursWhy)}
 	}
 
-	return question(what, path, r, bg[0], bg[1], words{
-		text: "в текста се споменава %s", some: "защитено място", leads: leadsToBG})
+	return question(what, path, r, bg[0], bg[1], wordsBG)
 }
 
 type words struct{ text, some, leads string }
 
+var (
+	wordsEN = words{text: "the text mentions %s", some: "a protected place", leads: leadsTo}
+	wordsBG = words{text: "в текста се споменава %s", some: "защитено място", leads: leadsToBG}
+)
+
+// inText is what is said of a text in its place: what it mentions.
+func inText(text string, r Rule, in words) string {
+	place := mentioned(text, r)
+	if place == "" {
+		place = in.some
+	}
+
+	return strings.Replace(in.text, "%s", place, 1)
+}
+
 const (
+	also      = " Also: "
 	leadsTo   = " It leads to %s."
 	leadsToBG = " Води до %s."
 )
@@ -156,11 +207,7 @@ func question(what, path string, r Rule, name, why string, in words) string {
 
 	// A text is not repeated, however short: what it mentions is.
 	if isText(path) {
-		if place = mentioned(path, r); place == "" {
-			place = in.some
-		}
-
-		place, to = strings.Replace(in.text, "%s", place, 1), ""
+		place, to = inText(path, r, in), ""
 	}
 
 	if strings.TrimSpace(name) == "" {
@@ -168,7 +215,7 @@ func question(what, path string, r Rule, name, why string, in words) string {
 	}
 
 	if utf8.RuneCountInString(what)+utf8.RuneCountInString(place) > shortQuestion {
-		return name + ". " + why + " " + what + ": " + place + "." + to
+		return ahead(name, why, place) + " " + what + ": " + place + "." + to
 	}
 
 	if r.ID == "yours" || rulesBG[r.ID][0] != name {
@@ -180,11 +227,73 @@ func question(what, path string, r Rule, name, why string, in words) string {
 	return what + ": " + place + " (" + name + "). " + why + to
 }
 
-// NamedOn is whether a card, in English, named a protected place: the path
-// and, for a link, where it leads now. A yes is good for no other. A text is
-// no place: the yes to one is for that very text.
-func NamedOn(card, path string) bool {
-	return isText(path) || (strings.Contains(card, path) && strings.Contains(card, leads(path, leadsTo)))
+// longReason is how long a name and a reason may be together for the place to
+// be seen behind them, and placeAhead how much of its end is said before them.
+const longReason, placeAhead = 150, 45
+
+/*
+ * ahead is the name and the reason, as they stand before a long place. With a
+ * long reason the end of the place is said between them, or the notice on a
+ * phone would hold the reason and not what it is about (pass 13, note 7).
+ */
+func ahead(name, why, place string) string {
+	if utf8.RuneCountInString(name)+utf8.RuneCountInString(why) <= longReason {
+		return name + ". " + why
+	}
+
+	if end := []rune(place); len(end) > placeAhead {
+		place = "..." + string(end[len(end)-placeAhead:])
+	}
+
+	return name + " (" + place + "). " + why
+}
+
+/*
+ * asked is whether a card, in English, was the question about a protected
+ * place: the path, whole, with this reason and, for a link, where it leads
+ * now. A yes is good for no other, and words of the tool's own that hold the
+ * path are no question about it (review of 2.0.4, pass 12, F). A text is no
+ * place: the yes to one is for that very text.
+ */
+func asked(card, path string, r Rule) bool {
+	if isText(path) {
+		return true
+	}
+
+	// The two ways question writes it: with the reason behind it, and before.
+	short := question("", path, r, r.What, r.Why, wordsEN)
+	to := leads(path, leadsTo)
+
+	if utf8.RuneCountInString(path) > shortQuestion {
+		return strings.Contains(card, ahead(r.What, r.Why, path)+" ") && says(card, ": "+path+"."+to)
+	}
+
+	return says(card, short) || strings.Contains(card, ahead(r.What, r.Why, path)+" ") && says(card, ": "+path+"."+to)
+}
+
+// says is whether a card holds these words with nothing behind them that would
+// make them others: the rest of a name, or another place it leads to.
+func says(card, words string) bool {
+	for {
+		at := strings.Index(card, words)
+		if at < 0 {
+			return false
+		}
+
+		card = card[at+len(words):]
+
+		if card == "" || (card[0] == ' ' || card[0] == '\n') && !strings.HasPrefix(card, strings.TrimSuffix(leadsTo, "%s.")) {
+			return true
+		}
+	}
+}
+
+// LedElsewhere is whether a card was the question about this very path, and it
+// said another place it leads to than the one it leads to now.
+func LedElsewhere(card, path string) bool {
+	named := strings.Contains(card, ": "+path+" (") || strings.Contains(card, ": "+path+".")
+
+	return named && (strings.Contains(card, strings.TrimSuffix(leadsTo, "%s.")) || leads(path, leadsTo) != "")
 }
 
 /*
@@ -212,12 +321,28 @@ func isText(s string) bool {
 		return true
 	}
 
-	if strings.HasPrefix(s, "/") || strings.HasPrefix(s, `\`) || strings.HasPrefix(s, "~") || (len(s) > 2 && s[1] == ':') {
+	// Its place would have to be said.
+	if leads(s, leadsTo) != "" {
 		return false
 	}
 
-	// Its place would have to be said.
-	if leads(s, leadsTo) != "" {
+	/*
+	 * What begins as a whole path does is one, blanks and all, unless another
+	 * path begins behind a blank in it and is what a rule holds: a line of a
+	 * script that starts with a comment (pass 13, note 1). A name to be made
+	 * in a folder that is there is a path in any case.
+	 */
+	if strings.HasPrefix(s, "/") || strings.HasPrefix(s, `\`) || strings.HasPrefix(s, "~") || (len(s) > 2 && s[1] == ':') {
+		if isFolder(filepath.Dir(s)) {
+			return false
+		}
+
+		for _, found := range anotherPath.FindAllStringSubmatch(s, -1) {
+			if word := bare(found[1]); word != "" && heldAsWords(word, "") {
+				return true
+			}
+		}
+
 		return false
 	}
 
@@ -229,6 +354,10 @@ func isText(s string) bool {
 
 	return false
 }
+
+// anotherPath is a whole path that begins behind a blank, perhaps in quotes or
+// brackets.
+var anotherPath = regexp.MustCompile(`\s(?:[^\s/~\\]*["'(=])?((?:/[^\s/*]|~/|[A-Za-z]:\\)\S*)`)
 
 const (
 	// mostWords is how many words of a text are looked through for the

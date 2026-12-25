@@ -364,6 +364,12 @@ func (GodotBuild) ExecuteShowing(ctx context.Context, args json.RawMessage) (str
 		return "", nil, fmt.Errorf("%s is not a Godot project: there is no project.godot in it", a.Project)
 	}
 
+	// Counted from the project, as game_build counts it and the question names
+	// it, and not from the folder this program runs in.
+	if strings.TrimSpace(a.Into) != "" && !filepath.IsAbs(a.Into) {
+		a.Into = filepath.Join(a.Project, a.Into)
+	}
+
 	// The last line, before the engine is looked for: an export writes
 	// the file the call names (review of 2.0.2).
 	if a.What == "export" && strings.TrimSpace(a.Into) != "" {

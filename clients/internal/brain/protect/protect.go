@@ -734,7 +734,10 @@ func WasAllowed(path string) bool {
  *   - a protected place behind a link that is not what makes it one: a home
  *     folder or a whole project that is a link, "/home/you/.ssh/config" being
  *     really "/data/you/.ssh/config". The real place, so that the link pointed
- *     elsewhere is a new question;
+ *     elsewhere is a new question. So too when only the real path says it (a
+ *     rule of the person's own for "/data/you/Work", the brain's folder), as
+ *     long as no link itself leads into the protected place: the names behind
+ *     it do (pass 13, note 4);
  *   - a link that leads into a protected place its name does not tell ("out"
  *     to the SSH folder): nothing. The yes is for that once.
  */
@@ -764,7 +767,48 @@ func kept(path string) (string, bool) {
 		return all
 	})
 
-	return real, all
+	return real, all || linksStopBefore(path, real)
+}
+
+// linksStopBefore is whether every link on the way to a protected place leads
+// to one that none of its rules holds.
+func linksStopBefore(path, real string) bool {
+	if !filepath.IsAbs(path) || len(path) > longestRelative || strings.Contains(path, "..") {
+		return false
+	}
+
+	over := map[string]bool{}
+
+	eachRuleOf(real, real, false, func(r Rule) bool {
+		over[r.ID+"\x00"+r.Why] = true
+
+		return true
+	})
+
+	for at := filepath.Clean(path); at != filepath.Dir(at); at = filepath.Dir(at) {
+		info, err := os.Lstat(at)
+		if err != nil {
+			continue
+		}
+
+		if _, link, _ := linkAt(at, info); !link {
+			continue
+		}
+
+		free := true
+
+		eachRule(realPath(at), func(r Rule) bool {
+			free = !over[r.ID+"\x00"+r.Why]
+
+			return free
+		})
+
+		if !free {
+			return false
+		}
+	}
+
+	return true
 }
 
 // listed is whether these words are among what was allowed.

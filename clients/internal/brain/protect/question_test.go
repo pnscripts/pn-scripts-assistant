@@ -75,14 +75,14 @@ func TestTwoLinksInOneCallAreOnOneCard(t *testing.T) {
 	}
 
 	card := held.Explain("Copy", "en")
-	for _, want := range []string{a, b, plain} {
+	for _, want := range []string{a, b, plain, "the text mentions ~/.ssh/config"} {
 		if !strings.Contains(card, want) {
 			t.Errorf("the card does not name %s: %s", want, card)
 		}
 	}
 
 	remember, once := held.Yes(card)
-	if strings.Join(once, "|") != a+"|"+b || strings.Join(remember, "|") != plain {
+	if strings.Join(once, "|") != a+"|"+b || strings.Join(remember, "|") != plain+"|see ~/.ssh/config now" {
 		t.Errorf("remembered %v, once %v", remember, once)
 	}
 

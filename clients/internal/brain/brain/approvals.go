@@ -268,7 +268,7 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 				"path", path, "tool", invocation.Tool)
 		}
 
-		ctx = tools.WithAllowedOnce(ctx, once)
+		ctx = tools.WithCard(tools.WithAllowedOnce(ctx, once), invocation.Summary)
 	}
 
 	// The stored arguments are used, never anything supplied with the approval.

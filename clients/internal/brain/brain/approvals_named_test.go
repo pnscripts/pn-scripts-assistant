@@ -171,3 +171,56 @@ func TestAYesToATextThatMentionsAProtectedPlaceIsNotAskedAgain(t *testing.T) {
 		}
 	}
 }
+
+/*
+ * D and E of review pass 12: a yes that does not hold says why. The question
+ * may be from before an update and name no place, or the link was pointed
+ * elsewhere between the question and the yes.
+ */
+func TestAYesThatDoesNotHoldSaysWhy(t *testing.T) {
+	b := testBrain(t)
+	t.Cleanup(func() { protect.Use(protect.Choices{}) })
+
+	home := t.TempDir()
+	for _, dir := range []string{".ssh", ".gnupg", "game"} {
+		os.MkdirAll(filepath.Join(home, dir), 0o755)
+	}
+
+	yes := func(path, card string) string {
+		t.Helper()
+
+		args, _ := json.Marshal(map[string]string{"path": path, "content": "x"})
+
+		id, err := b.DB.RecordInvocationIn(0, "write_file", string(args), card, "", string(tools.Mutating))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = b.Decide(context.Background(), id, true)
+		if _, there := os.Stat(path); err == nil || there == nil {
+			t.Fatalf("it was written: %v", err)
+		}
+
+		return err.Error()
+	}
+
+	key := filepath.Join(home, ".ssh", "config")
+	if said := yes(key, "Create "+key+" (1 byte)"); !strings.Contains(said, "did not name it") || !strings.Contains(said, "new question") || strings.Contains(said, "not asked about first") {
+		t.Errorf("after an update: %s", said)
+	}
+
+	out := filepath.Join(home, "game", "out")
+	if err := os.Symlink(filepath.Join(home, ".ssh"), out); err != nil {
+		t.Skipf("links cannot be made here: %v", err)
+	}
+
+	through := filepath.Join(out, "new")
+	card, _ := cardOf(t, through, "x")
+
+	os.Remove(out)
+	os.Symlink(filepath.Join(home, ".gnupg"), out)
+
+	if said := yes(through, card); !strings.Contains(said, "leads to another place now") {
+		t.Errorf("after the link was changed: %s", said)
+	}
+}
