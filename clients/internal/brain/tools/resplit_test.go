@@ -228,3 +228,26 @@ func TestInvokeExpressionIsRead(t *testing.T) {
 		}
 	}
 }
+
+// env cuts a path at its space, but the program it names is asked about too.
+func TestAPathBehindEnvsSplitIsAlsoReadWhole(t *testing.T) {
+	for _, line := range []string{
+		`env -S "C:/a b/sudo" rm /other/x`, `x=$(env -S "/opt/my tools/unlink" /other/a)`, `env -S "C:/a b/find" it's -delete`,
+		`env -S A="b c" rm /other/x`, `cmd='env -S A="b c" git stash drop 2>>l'; eval "$cmd"`, `nice env --split-string="/opt/my tools/rm" /other/x`,
+	} {
+		argv := []string{"bash", "-c", line}
+		if Destructive(argv) == "" {
+			t.Errorf("%s: not recognised as deleting", line)
+		}
+	}
+
+	for _, line := range []string{`env -S "C:/a b/sudo" rm /other/x`, `x=$(env -S "/opt/my tools/unlink" /other/a)`} {
+		if asksIn("/goal", "bash", "-c", line) == "" {
+			t.Errorf("%s: goal mode is silent", line)
+		}
+	}
+
+	if line := `env -S "C:/a b/npm" install -g x`; Installs([]string{"bash", "-c", line}) == "" {
+		t.Errorf("%s: not recognised as installing", line)
+	}
+}

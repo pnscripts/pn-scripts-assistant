@@ -2,6 +2,7 @@ package tools
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -71,7 +72,15 @@ func commandsIn(argv []string, text bool) (commands [][]string, hidden bool, ok 
 	}
 
 	if inside, was := insideOf(named); was {
-		return [][]string{inside}, false, true
+		commands = [][]string{inside}
+
+		if named[0] == "env" {
+			if whole := envWhole(named[1:]); !slices.Equal(whole, inside) {
+				commands = append(commands, whole)
+			}
+		}
+
+		return commands, false, true
 	}
 
 	return nil, false, false

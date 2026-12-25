@@ -75,6 +75,19 @@ func splitAgain(text string) []string {
 // (-C, --chdir), and what it runs. Letters may stand together (-iC /x, -iu A),
 // and a line it is told to split (-S) is env's own words once more.
 func envOptions(args []string) (folder string, given bool, command []string) {
+	return envRead(args, func(text string) []string { return splitAgain(asItStood(text)) })
+}
+
+// envWhole is what env runs when a path in quotes behind its -S is taken as one
+// word (env -S "C:/a b/sudo" rm x). env cuts it at the space, but whoever wrote
+// it meant the program it names, so it is read beside what env does.
+func envWhole(args []string) []string {
+	_, _, command := envRead(args, strings.Fields)
+
+	return command
+}
+
+func envRead(args []string, words func(string) []string) (folder string, given bool, command []string) {
 	rest := args
 
 	next := func() (value string) {
@@ -87,7 +100,7 @@ func envOptions(args []string) (folder string, given bool, command []string) {
 
 	// A line that stood in quotes was one word with letters for its signs.
 	split := func(text string) []string {
-		return append(append([]string{"env"}, splitAgain(asItStood(text))...), rest...)
+		return append(append([]string{"env"}, words(text)...), rest...)
 	}
 
 	for len(rest) > 0 {
