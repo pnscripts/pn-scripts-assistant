@@ -22,7 +22,12 @@ const Unread = "it cannot be read to its end, so it may change or delete anythin
  * ordinary script of some hundred lines takes a small part of it
  * (TestAnOrdinaryLongScriptIsReadToTheEnd).
  */
-type budget struct{ left int }
+type budget struct {
+	left int
+
+	// plain is whether the switches of cmd are passed over (plainLine).
+	plain bool
+}
 
 const mostRead = 100_000
 

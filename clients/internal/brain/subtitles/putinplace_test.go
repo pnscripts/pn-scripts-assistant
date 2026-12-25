@@ -197,6 +197,7 @@ func TestSubtitlesAreMadeAgainInAFolderThatTakesNothingNew(t *testing.T) {
 		"not there":   func() {},
 		"not to read": func() { os.WriteFile(Path(film), []byte("x"), 0o444) },
 		"a link":      func() { os.Symlink(secret, Path(film)) },
+		"two names":   func() { os.Link(secret, Path(film)) },
 	} {
 		os.Chmod(folder, 0o755)
 		os.Remove(Path(film))

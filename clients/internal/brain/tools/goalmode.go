@@ -121,6 +121,8 @@ func goalModeAsks(t Tool, args json.RawMessage, inside func(path string) bool) s
 		_ = json.Unmarshal(args, &a)
 
 		left := budgetFor(a.Argv)
+		left.plain = plainLine(a.Argv, a.Dir, inside)
+
 		if why := commandAsks(a, false, 0, left.folders(inside), left); why != "" || !left.spent() {
 			return why
 		}
@@ -166,8 +168,16 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 		}
 
 		dir := a.Dir
-		if program == "env" {
+
+		switch program {
+		case "env":
 			dir = envFolder(args, dir)
+		case "powershell", "pwsh":
+			dir = powershellIn(args, dir)
+		default:
+			if sameShell {
+				dir = startedIn(a.Argv, dir)
+			}
 		}
 
 		inText := text || readsALine(a.Argv)
@@ -282,13 +292,18 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 	}
 
 	for i, arg := range args {
-		if strings.HasPrefix(arg, "-") || !looksLikePath(arg) || a.inCmd && switchOfCmd(a.Argv[0], arg) {
+		if strings.HasPrefix(arg, "-") || !looksLikePath(arg) || a.inCmd && left.plain && switchOfCmd(a.Argv[0], arg) {
 			continue
 		}
 
 		// Both signs part folders in cmd, whatever the goal's folder is called.
 		if arg = withItsSigns(arg); a.inCmd {
 			arg = strings.ReplaceAll(arg, `\`, "/")
+
+			// Filled in late (cmd /v:on), or with its last dots taken away.
+			if strings.Contains(arg, "!") || namesOnlyDots(arg) {
+				return AskDeleting
+			}
 		}
 
 		if !insideTheGoal(arg, dir, spelled(program, args, i), inside) {

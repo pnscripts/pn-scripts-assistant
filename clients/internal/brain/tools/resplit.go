@@ -543,13 +543,13 @@ func parallelLine(rest []string) (line string, ok bool) {
 	return out.String(), out.Len() > 0
 }
 
-// deletesInCmd are the deleting commands of cmd's own; only a line with one of
-// them is read once more.
-var deletesInCmd = regexp.MustCompile(`(?i)\b(?:del|erase|rd|rmdir)\b`)
+// deletesInCmd are the commands of cmd's own that delete or change the folder;
+// only a line with one of them is read once more.
+var deletesInCmd = regexp.MustCompile(`(?i)\b(?:del|erase|rd|rmdir|cd|chdir|pushd)\b`)
 
 // joinedInCmd is such a command with its switch or its path written on to it:
-// del/q x, rd"C:\x", and where a command begins del..\x, rd\x.
-var joinedInCmd = regexp.MustCompile(`(?i)^(?:del|erase|rd|rmdir)$`)
+// del/q x, rd"C:\x", and where a command begins del..\x, rd\x, cd..
+var joinedInCmd = regexp.MustCompile(`(?i)^(?:del|erase|rd|rmdir|cd|chdir|pushd)$`)
 
 /*
  * cmdSeparated is a line of cmd with the signs that part words there, beside
@@ -589,7 +589,7 @@ func separated(line string) string {
 	for i := 0; i < len(line); i++ {
 		c := line[i]
 
-		joined := c == '/' || c == '"' || begins && (c == '\\' || c == '.' && i+1 < len(line) && (line[i+1] == '.' || line[i+1] == '\\'))
+		joined := c == '/' || c == '"' || begins && (c == '\\' || c == '.' && i+1 < len(line) && strings.IndexByte(`./\`, line[i+1]) >= 0)
 
 		if joined && !quoted && i-word <= len("rmdir") && joinedInCmd.MatchString(line[word:i]) {
 			out.WriteByte(' ')

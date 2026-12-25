@@ -591,8 +591,16 @@ against the code on 9 November 2026.
   - what empties or replaces files without a deleting command (`rsync
     --delete`, `mv x /other/y`, `> /other/x`), and a folder git is given in a
     setting (`GIT_WORK_TREE=/other git clean -fdx`);
-  - on Windows, a folder change written without a space (`cd..`), and in
-    PowerShell `Remove-Item` on the line after a `|`.
+  - on Windows, a folder changed by a batch file, a script or a command that
+    does it on the side, when the deletion behind it has no switches (`call
+    leave.bat & del x`), and in PowerShell `Remove-Item` on the line after a
+    `|`.
+
+  On Windows `rd /s /q build` and `del /q x` go without a question only in a line
+  in which every command is one known to leave the folder alone and every `cd`
+  goes further into the goal's folder. After `cd..`, `D:`, a batch file or a
+  program that is not known, and with a value (`%X%`, `!X!`), you are asked, also
+  when the deletion would have stayed inside.
 
   On Linux the kernel also holds what the work on a goal may write, where it
   has Landlock and unless you have allowed everything. Outside the goal's

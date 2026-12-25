@@ -400,7 +400,7 @@ func scriptOf(argv []string) (script string, hidden bool, ok bool) {
 			case strings.HasPrefix(l, "-"):
 				// -NoProfile, -ExecutionPolicy Bypass and the like.
 				if l == "-executionpolicy" || l == "-ep" || l == "-windowstyle" || l == "-w" ||
-					strings.HasPrefix(l, "-config") || l == "-version" || l == "-v" || l == "-wd" {
+					strings.HasPrefix(l, "-config") || l == "-version" || l == "-v" || l == "-wd" || strings.HasPrefix(l, "-wo") && !strings.Contains(l, ":") {
 					i++
 				}
 

@@ -16,7 +16,15 @@ whenever something visible changed.
   goal such a deletion is asked about when it leads out of the goal's folder.
 - **The switches of `rd` and `del` in `cmd` are no paths.** `rd /s /q build` in
   the goal's own folder is no reason to ask. Only `cmd`'s own switches are read
-  so; `/other` is still a path.
+  so, and only in a line that is known to stay in the goal's folder; `/other` is
+  still a path.
+- **More ways out of the goal's folder are seen on Windows**: `cd..`, `cd\`,
+  `cd/d`, a drive (`D:`), `start /d` and `-WorkingDirectory`. A folder that cannot
+  be read is asked about.
+- **`godot_build` exports into a short path of a project in a protected place**
+  after your yes to the project. It was refused every time.
+- **Subtitles with a second name on the disk (a hard link) are not written over**
+  in a folder that takes no new files: the other name would change too.
 - **In a goal on Windows a path from the root of the drive is asked about**
   (`del \other\x`). It was counted from the goal's folder.
 - **An install that `find -exec` or `fd -x` runs is recognised as one.**

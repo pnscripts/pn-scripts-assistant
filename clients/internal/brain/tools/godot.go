@@ -366,21 +366,27 @@ func (GodotBuild) ExecuteShowing(ctx context.Context, args json.RawMessage) (str
 
 	// Counted from the project, as game_build counts it and the question names
 	// it, and not from the folder this program runs in.
+	// named is what the yes was for: a short path is asked about as part of the
+	// project, which may be a protected place itself.
+	named := a.Into
+
 	if strings.TrimSpace(a.Into) != "" && !filepath.IsAbs(a.Into) {
 		a.Into = filepath.Join(a.Project, a.Into)
+		named = a.Project
 	}
 
 	// The last line, before the engine is looked for: an export writes
 	// the file the call names (review of 2.0.2).
 	if a.What == "export" && strings.TrimSpace(a.Into) != "" {
-		if err := GuardSensitive(ctx, a.Into); err != nil {
+		if err := guardWritten(ctx, named, a.Into); err != nil {
 			return "", nil, err
 		}
 
 		// What would go into it, were it a folder, is asked about too: a
 		// link to a protected folder is one only by what it holds, and a
 		// protected folder not made yet (".aws") reads as a file's name.
-		if err := guardWritten(ctx, a.Into, filepath.Join(a.Into, "game")); err != nil {
+		inIt := filepath.Join(a.Into, "game")
+		if err := guardWritten(ctx, a.Into, inIt); err != nil && guardWritten(ctx, named, inIt) != nil {
 			return "", nil, err
 		}
 	}

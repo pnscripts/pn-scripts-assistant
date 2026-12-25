@@ -84,3 +84,32 @@ func TestNoFileIsReplacedWhenSubtitlesArePutAside(t *testing.T) {
 		}
 	}
 }
+
+// Review 1 of fix/after-2.0.4, note 2: writing over a file with two names
+// changes both.
+func TestAFileWithASecondNameIsKnown(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "film.srt")
+	os.WriteFile(path, []byte("words"), 0o644)
+
+	one := func() bool {
+		f, err := os.OpenFile(path, os.O_RDWR, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+
+		return hasOneName(f)
+	}
+
+	if !one() {
+		t.Error("a file with one name was taken for one with two")
+	}
+
+	if err := os.Link(path, path+".other"); err != nil {
+		t.Skipf("hard links cannot be made here: %v", err)
+	}
+
+	if one() {
+		t.Error("the second name was not seen")
+	}
+}

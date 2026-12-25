@@ -72,15 +72,16 @@ func newWorkplace(film, written string) (*workplace, error) {
 }
 
 // itsOwnFile opens a subtitle that is there, or nothing when it is not a file
-// of its own or may not be written.
+// of its own, has a second name (a hard link) or may not be written.
 func itsOwnFile(path string) *os.File {
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		return nil
 	}
 
+	// Of a file with two names the other would change with it.
 	open, err := f.Stat()
-	if err == nil {
+	if err == nil && hasOneName(f) {
 		// By its name, no link followed: what was opened has to be that.
 		if named, err := os.Lstat(path); err == nil && named.Mode().IsRegular() && os.SameFile(open, named) {
 			return f

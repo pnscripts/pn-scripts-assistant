@@ -188,6 +188,22 @@ func (w *lineWalk) run(commands []*lineCommand, at place) (place, string) {
 
 			program := ProgramName(command[0])
 
+			// "cd.." and "D:" are commands of cmd, and of PowerShell too.
+			if kind != posixLine {
+				switch word := strings.ToLower(command[0]); {
+				case toADrive(word):
+					if !onADrive(at.dir) || !strings.EqualFold(at.dir[:2], word) {
+						at = place{before: at.dir}
+					}
+
+					continue
+				case kind != pwshLine && gluedChange.MatchString(word), word == "cd..", word == `cd\`:
+					end := strings.IndexAny(word, `./\`)
+					program = word[:end]
+					command = append([]string{program, command[0][end:]}, command[1:]...)
+				}
+			}
+
 			if len(w.functions[program]) > 0 {
 				after, why := w.call(program, at)
 				if why != "" {
@@ -708,8 +724,30 @@ func (p place) after(program string, args []string, kind byte) place {
 		}
 	}
 
+	// To cmd all that is written is one name, spaces and all, and without /d it
+	// stays on the drive it is on.
+	if batch := kind == batchLine || kind == programLine; batch && len(args) > 0 {
+		words := slices.DeleteFunc(slices.Clone(args), func(word string) bool { return strings.EqualFold(word, "/d") })
+		stays := program != "pushd" && len(words) == len(args)
+		args = []string{strings.Join(words, " ")}
+
+		switch {
+		case len(words) == 0:
+			return p
+		case strings.Contains(args[0], "!"), namesOnlyDots(args[0]):
+			return to
+		case stays && len(args[0]) > 1 && args[0][1] == ':' && (!onADrive(p.dir) || !strings.EqualFold(p.dir[:2], args[0][:2])):
+			return to
+		}
+	}
+
 	for _, arg := range args {
 		switch {
+		case kind == pwshLine && len(arg) > 2 && strings.HasPrefix(strings.ToLower(arg), "-s"), kind == pwshLine && strings.LastIndexByte(arg, ':') > 1:
+			// A place kept by its name, or no folder at all (Env:).
+			return to
+		case kind == pwshLine && namesOnlyDots(arg):
+			return to
 		case arg == "-":
 			to.dir = p.before
 
@@ -1037,6 +1075,17 @@ func whereIs(p, dir string) (string, bool) {
 		return "", false
 	}
 
+	// The folder a drive is in is not known, and of the goal's own it need not
+	// be the one the line is in.
+	if driveAlone.MatchString(p) {
+		return "", false
+	}
+
+	// Both signs part folders on a drive, on whatever system this is read.
+	if onADrive(p) {
+		p = strings.ReplaceAll(p, `\`, "/")
+	}
+
 	if !filepath.IsAbs(p) && !(len(p) > 2 && p[1] == ':') || onADrive(dir) && strings.HasPrefix(p, "/") {
 		if dir == "" {
 			return "", false
@@ -1053,6 +1102,8 @@ func whereIs(p, dir string) (string, bool) {
 			case strings.HasPrefix(p, "/"):
 				dir = dir[:2]
 			}
+
+			dir = strings.ReplaceAll(dir, `\`, "/")
 		}
 
 		p = filepath.Join(dir, p)
@@ -1060,6 +1111,11 @@ func whereIs(p, dir string) (string, bool) {
 
 	if p = filepath.Clean(p); len(p) > longestValue {
 		return "", false
+	}
+
+	// Written as Windows writes it.
+	if onADrive(p) {
+		p = strings.ReplaceAll(p, "/", `\`)
 	}
 
 	return p, true
