@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -251,9 +252,11 @@ func ahead(name, why, place string) string {
 /*
  * asked is whether a card, in English, was the question about a protected
  * place: the path, whole, with this reason and, for a link, where it leads
- * now. A yes is good for no other, and words of the tool's own that hold the
- * path are no question about it (review of 2.0.4, pass 12, F). A text is no
- * place: the yes to one is for that very text.
+ * now. A yes is good for no other, and on a card about another protected place
+ * words of the tool's own that hold this path are no question about it (review
+ * of 2.0.4, pass 12, F). A card with no reason on it at all, from an earlier
+ * version, is a question about the place it names whole. A text is no place: the
+ * yes to one is for that very text.
  */
 func asked(card, path string, r Rule) bool {
 	if isText(path) {
@@ -264,11 +267,39 @@ func asked(card, path string, r Rule) bool {
 	short := question("", path, r, r.What, r.Why, wordsEN)
 	to := leads(path, leadsTo)
 
+	if to == "" && !givesAReason(card) {
+		return namesWhole(card, path)
+	}
+
 	if utf8.RuneCountInString(path) > shortQuestion {
 		return strings.Contains(card, ahead(r.What, r.Why, path)+" ") && says(card, ": "+path+"."+to)
 	}
 
 	return says(card, short) || strings.Contains(card, ahead(r.What, r.Why, path)+" ") && says(card, ": "+path+"."+to)
+}
+
+// givesAReason is whether a card says of any protected place why it is one.
+func givesAReason(card string) bool {
+	return strings.Contains(card, yoursWhy) || slices.ContainsFunc(BuiltIn, func(r Rule) bool { return strings.Contains(card, r.Why) })
+}
+
+// namesWhole is whether a path stands in a card as a name of its own, and not
+// as the beginning or the end of another.
+func namesWhole(card, path string) bool {
+	for from := 0; ; {
+		at := strings.Index(card[from:], path)
+		if at < 0 || path == "" {
+			return false
+		}
+
+		at += from
+		from = at + 1
+
+		before, behind := card[:at], strings.TrimLeft(card[at+len(path):], ".,:;)\"'")
+		if (before == "" || strings.ContainsAny(before[len(before)-1:], " \n(\"'")) && (behind == "" || behind[0] == ' ' || behind[0] == '\n') {
+			return true
+		}
+	}
 }
 
 // says is whether a card holds these words with nothing behind them that would

@@ -205,7 +205,7 @@ func TestAYesThatDoesNotHoldSaysWhy(t *testing.T) {
 	}
 
 	key := filepath.Join(home, ".ssh", "config")
-	if said := yes(key, "Create "+key+" (1 byte)"); !strings.Contains(said, "did not name it") || !strings.Contains(said, "new question") || strings.Contains(said, "not asked about first") {
+	if said := yes(key, "Create a file (1 byte)"); !strings.Contains(said, "did not name it") || !strings.Contains(said, "new question") || strings.Contains(said, "not asked about first") {
 		t.Errorf("after an update: %s", said)
 	}
 

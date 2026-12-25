@@ -120,7 +120,7 @@ func TestAYesIsForTheWholeNameOnTheCard(t *testing.T) {
 	}
 
 	for _, card := range []string{
-		"Create " + inKeys.Path, "Create: " + inKeys.Path, met(filepath.Join(keys, "config.pem")).Explain("Create", "en"), met(filepath.Join(keys, "config old")).Explain(long, "en"),
+		"Create " + inKeys.Path + ".old", "Create: x" + inKeys.Path, "Create " + inKeys.Path + "/x", "Create a file", met(filepath.Join(keys, "config.pem")).Explain("Create", "en"), met(filepath.Join(keys, "config old")).Explain(long, "en"),
 		met(filepath.Join(keys, "other")).Explain("Copy: "+inKeys.Path+".", "en"),
 	} {
 		if good(inKeys, card) {
@@ -128,8 +128,19 @@ func TestAYesIsForTheWholeNameOnTheCard(t *testing.T) {
 		}
 	}
 
+	// A question of an earlier version gave no reason, and named the place.
+	for _, card := range []string{"Create " + inKeys.Path + " (1 byte)", "Read a file: " + inKeys.Path, "Read \"" + inKeys.Path + "\"."} {
+		if !good(inKeys, card) {
+			t.Errorf("a yes to a card that names the place is good for nothing: %s", card)
+		}
+	}
+
 	if err := os.Symlink(keys, link); err != nil {
 		t.Skipf("links cannot be made here: %v", err)
+	}
+
+	if through := met(link); good(through, "Build into "+link) {
+		t.Error("the card did not say that it is a link")
 	}
 
 	through := met(link)
