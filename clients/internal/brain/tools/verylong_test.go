@@ -125,6 +125,9 @@ func TestNoLineThatIsReadTakesLong(t *testing.T) {
 	lines := linesThatGrow()
 
 	for _, one := range []string{
+		// And what takes words apart once more (2.0.4, after review pass 9).
+		`find "/goal" -exec sh -c "rm {}" \; `, `find /goal/a -exec ls {} \; -exec `, `find "/goal/a" `, `echo "/goal/a" | xargs rm; `, `echo 'a "b' | xargs -I{} sh -c "ls {}"; `, `xargs -I a `, `env -iS "a `, `env -S 'a" `,
+		`del "/goal/a",x;y=z & `, `del"`, `"del a,`, `parallel a ::: b `, `iex "`, `'del x' | iex; `, `-exec `,
 		`a"<"a b<c `, `a \\"<"a b"`, `'x'\" `, `"x"\' `, `\" 'a b' `, `>x `, `<<- `, "<<E\n", `{a}>b `, `>"a b" `, `$(`, `echo "$(`, "`", `${`, `A="$(x) `, `A="$( ( `,
 		`A="b c"; $A; `, `A="b c" sh -c "$A"; `, `A="b c"; eval "$A"; `, `A="x$A$A"; `, `bash -c `, `bash -c "`, `sh -c "a 'b c'; `, `cmd /c "`, `env -S "`, `script -c '`, `eval `,
 		`nice `, `then `, `xargs `, `sort | xargs rm; ls | `, `cd a; rm x; `, `(cd a; `, `rm {a,b}{c,d}{e,f}; `, `rm {a,`, `"a b" `, `"" `, `(`, `;`, `x `, `rm a/../b `, `git -C "my dir" status; `,
@@ -150,9 +153,17 @@ func TestNoLineThatIsReadTakesLong(t *testing.T) {
 		argv := []string{"bash", "-c", line}
 		raw := mustJSON(commandArgs{Argv: argv, Dir: "/goal"})
 
+		spaced := strings.ReplaceAll(line, "/goal", "/goal dir")
+		spaced = spaced[:min(len(spaced), readUpTo-100)]
+
 		for question, ask := range map[string]func(){
 			"consent": func() { ConsentFor(RunCommand{}, raw) }, "goal mode": func() { goalAsks(argv...) }, "actions": func() { ActionsOf(RunCommand{}, raw) },
 			"other programs": func() { AlsoRunsOf(t.Context(), RunCommand{}, raw) }, "confinement": func() { Unconfinable(RunCommand{}, raw) },
+			// A folder with a space in its name is judged with more care, and by cmd's rules a line is read twice.
+			"goal mode in a folder with a space": func() { asksIn("/goal dir", "bash", "-c", spaced) }, "goal mode in cmd": func() { asksIn("/goal dir", "cmd", "/c", spaced) },
+			"consent in PowerShell": func() {
+				ConsentFor(RunCommand{}, mustJSON(commandArgs{Argv: []string{"powershell", "-Command", line}, Dir: "/goal"}))
+			},
 		} {
 			best := time.Hour
 
