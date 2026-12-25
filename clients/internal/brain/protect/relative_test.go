@@ -138,3 +138,95 @@ func TestATextBesideAFolderIsNotTakenForAPath(t *testing.T) {
 		t.Errorf("reading the call took %v", took)
 	}
 }
+
+/*
+ * Finding 10 of review pass 11: a yes to a folder is a yes to what is really
+ * in it by the same rule, and to nothing else. Each of the three is held by
+ * another half of that condition.
+ */
+func TestAnAllowedFolderDoesNotAnswerForWhatIsNotInIt(t *testing.T) {
+	root := fresh(t)
+	base := t.TempDir()
+	app := filepath.Join(base, "acme", "app")
+
+	for _, dir := range []string{app, filepath.Join(base, "acme", "offers"), filepath.Join(base, ".ssh"), filepath.Join(app, ".ssh"), filepath.Join(root, "under")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := Save(root, Choices{Extra: []string{"acme", "app/drafts"}, Allowed: []string{app}}); err != nil {
+		t.Fatal(err)
+	}
+
+	Use(Load(root))
+
+	asks := func(dir, word string) bool {
+		raw, _ := json.Marshal(map[string]any{"dir": dir, "path": word})
+		_, _, ask := InArguments(raw)
+
+		return ask
+	}
+
+	if asks(app, "notes.txt") {
+		t.Error("a file of the allowed folder was asked about")
+	}
+
+	if !asks(app, filepath.Join("..", "offers")) {
+		t.Error("a folder beside the allowed one, under the same rule, was not asked about")
+	}
+
+	if !asks(app, filepath.Join(".ssh", "config")) {
+		t.Error("a key inside the allowed folder was not asked about")
+	}
+
+	// Held only by the two names together, so the word alone does not tell.
+	if !asks(app, "drafts") {
+		t.Error("a folder in the allowed one, under a rule of its own, was not asked about")
+	}
+
+	if err := os.Symlink(filepath.Join(base, ".ssh"), filepath.Join(app, "keys")); err != nil {
+		t.Skipf("links cannot be made here: %v", err)
+	}
+
+	if !asks(app, "keys") {
+		t.Error("a link in the allowed folder to the SSH folder was not asked about")
+	}
+
+	// Cleaned as text this is a file of the project; the system goes through
+	// the link first and up from there.
+	plain := filepath.Join(base, "plain")
+	os.Mkdir(plain, 0o755)
+	os.Symlink(filepath.Join(root, "under"), filepath.Join(plain, "d"))
+
+	if !asks(plain, "d"+string(filepath.Separator)+".."+string(filepath.Separator)+"x") {
+		t.Error("two dots behind a link into the brain's folder were not asked about")
+	}
+}
+
+// Finding 4 of review pass 11: a path is judged by the place it leads to, not
+// by the word of a rule it passes on the way out.
+func TestAPathThatLeavesARulesFolderIsNotAskedAbout(t *testing.T) {
+	root := fresh(t)
+	base := t.TempDir()
+	app := filepath.Join(base, "acme", "app")
+
+	for _, dir := range []string{app, filepath.Join(base, "lib")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := Save(root, Choices{Extra: []string{"acme"}, Allowed: []string{app}}); err != nil {
+		t.Fatal(err)
+	}
+
+	Use(Load(root))
+
+	for word, want := range map[string]bool{"../../lib": false, "../../lib/x.go": false, "../lib": true, "../../acme/lib": true} {
+		raw, _ := json.Marshal(map[string]any{"dir": app, "args": []string{"ls", word}})
+		if held, _, ask := InArguments(raw); ask != want {
+			t.Errorf("%s: asked %v (%q), want %v", word, ask, held, want)
+		}
+	}
+}

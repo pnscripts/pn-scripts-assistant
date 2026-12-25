@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"unicode"
 )
@@ -78,19 +79,28 @@ func fromItsFolder(call any) (string, Rule, bool) {
 			joined := filepath.Join(folder, word)
 			written := strings.TrimRight(folder, `/\`) + string(filepath.Separator) + word
 
-			for _, path := range []string{joined, written} {
-				rule, ask := Ask(path)
+			for _, one := range []struct{ path, judged string }{
+				{joined, joined},
+				// By the place and not by the text: "acme/../lib" has
+				// the word of a rule in it and is not under it.
+				{written, realPath(written)},
+			} {
+				if WasAllowed(one.path) {
+					continue
+				}
+
+				rule, ask := Ask(one.judged)
 				if !ask {
 					continue
 				}
 
 				// Its folder was asked about and allowed, and that yes
 				// was for what is in it by the same rules.
-				if held && Within(path, folder) && HeldAlike(path, folder) {
+				if held && Within(one.judged, folder) && HeldAlike(one.judged, folder) {
 					continue
 				}
 
-				return path, rule, true
+				return one.path, rule, true
 			}
 		}
 	}
@@ -176,18 +186,48 @@ func sortedKeys(m map[string]any) []string {
 /*
  * Explain is the question, written for the person who has to answer it.
  *
- * Three things, because with fewer than three there is no way to decide: what
- * the brain wants to do, which file, and why that file is one it stops at. A
- * prompt that says only "allow access?" teaches people to say yes.
+ * Four things, because with fewer there is no way to decide: what the brain
+ * wants to do, which file, why that file is one it stops at, and, when a link
+ * takes it somewhere else, where that is. A prompt that says only "allow
+ * access?" teaches people to say yes.
  */
 func Explain(what, path string, r Rule) string {
-	where := path
-
-	if home := strings.TrimSpace(r.What); home == "" {
-		return fmt.Sprintf("%s: %s", what, where)
+	if strings.TrimSpace(r.What) == "" {
+		return fmt.Sprintf("%s: %s", what, path) + leads(path, leadsTo)
 	}
 
-	return fmt.Sprintf("%s: %s (%s). %s", what, where, strings.ToLower(r.What), r.Why)
+	return fmt.Sprintf("%s: %s (%s). %s", what, path, strings.ToLower(r.What), r.Why) + leads(path, leadsTo)
+}
+
+const leadsTo = " It leads to %s."
+
+// NamedOn is whether a card, in English, named a protected place: the path
+// and, for a link, where it leads now. A yes is kept for no other.
+func NamedOn(card, path string) bool {
+	return strings.Contains(card, path) && strings.Contains(card, leads(path, leadsTo))
+}
+
+// leads says where a path really goes, when that is another place.
+func leads(path, sentence string) string {
+	real, linked := ledTo(path)
+	if !linked || sameName(runtime.GOOS, real, path) {
+		return ""
+	}
+
+	return fmt.Sprintf(sentence, real)
+}
+
+// sameName is whether two paths are one place under two spellings of the
+// system's own: the /private of macOS, the case of a name on Windows.
+func sameName(system, real, path string) bool {
+	switch system {
+	case "darwin":
+		return strings.TrimPrefix(real, "/private") == filepath.Clean(path)
+	case "windows":
+		return strings.EqualFold(real, filepath.Clean(path))
+	}
+
+	return false
 }
 
 /*
@@ -207,10 +247,10 @@ func ExplainIn(what, path string, r Rule, lang string) string {
 		bg = [2]string{"Нещо, което сте добавили",
 			"Помолихте да ви се казва, преди нещо тук да бъде отворено: " + strings.TrimPrefix(r.Why, yoursWhy)}
 	case !ok || strings.TrimSpace(r.What) == "":
-		return fmt.Sprintf("%s: %s", what, path)
+		return fmt.Sprintf("%s: %s", what, path) + leads(path, " Води до %s.")
 	}
 
-	return fmt.Sprintf("%s: %s (%s). %s", what, path, lowerFirst(bg[0]), bg[1])
+	return fmt.Sprintf("%s: %s (%s). %s", what, path, lowerFirst(bg[0]), bg[1]) + leads(path, " Води до %s.")
 }
 
 // lowerFirst lowers the first letter of a name, unless it is part of an

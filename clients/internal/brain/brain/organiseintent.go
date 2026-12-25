@@ -10,6 +10,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/bootstrap"
+	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/team"
 	"pn-scripts-assistant/internal/brain/tools"
@@ -207,6 +208,11 @@ func (b *Brain) askToApprove(conversationID int64, name string, args json.RawMes
 
 	summary := tool.Summarize(args)
 	summaryBG := tools.SummaryIn(tool, args, "bg")
+
+	if path, rule, held := protect.InArguments(args); held {
+		summary = protect.Explain(summary, path, rule)
+		summaryBG = protect.ExplainIn(summaryBG, path, rule, "bg")
+	}
 
 	if why := tools.ConsentFor(tool, args); why != "" && !b.Unbounded() {
 		summary = "Always asked (" + why + "): " + summary

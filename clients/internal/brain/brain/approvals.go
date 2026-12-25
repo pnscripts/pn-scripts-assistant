@@ -250,7 +250,13 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	 * Learning it would open the file to every later request, the
 	 * person's own included, on the strength of somebody else's question.
 	 */
-	if path, _, held := protect.InArguments(json.RawMessage(invocation.Arguments)); held && invocation.AskedBy == "" {
+	/*
+	 * And only for a place the card named and, for a link, where it leads:
+	 * a yes to a card that did not, or that said another place than the one
+	 * this call reaches now, is not a yes to be kept.
+	 */
+	if path, _, held := protect.InArguments(json.RawMessage(invocation.Arguments)); held && invocation.AskedBy == "" &&
+		protect.NamedOn(invocation.Summary, path) {
 		protect.Learn(b.Root, path)
 
 		b.Log.Info("learned that a protected file is allowed",

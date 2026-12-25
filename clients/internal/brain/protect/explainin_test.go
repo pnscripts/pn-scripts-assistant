@@ -1,6 +1,8 @@
 package protect
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode"
@@ -33,5 +35,33 @@ func TestEveryRuleIsExplainedInBulgarian(t *testing.T) {
 
 	if got := ExplainIn("Read", "/p", BuiltIn[0], "bg"); !strings.Contains(got, "(SSH ключове)") {
 		t.Errorf("an abbreviation was lowered: %q", got)
+	}
+}
+
+// The question says where a link leads, in both languages, and says nothing
+// of the kind about a path that is what it says.
+func TestTheQuestionSaysWhereALinkLeads(t *testing.T) {
+	base := t.TempDir()
+	if real, err := filepath.EvalSymlinks(base); err == nil {
+		base = real
+	}
+
+	keys, out := filepath.Join(base, ".ssh"), filepath.Join(base, "out")
+	os.Mkdir(keys, 0o700)
+
+	if err := os.Symlink(keys, out); err != nil {
+		t.Skipf("links cannot be made here: %v", err)
+	}
+
+	if got := Explain("Build", out, BuiltIn[0]); !strings.Contains(got, "It leads to "+keys+".") {
+		t.Errorf("%q", got)
+	}
+
+	if got := ExplainIn("Изграждане", out, BuiltIn[0], "bg"); !strings.Contains(got, "Води до "+keys+".") {
+		t.Errorf("%q", got)
+	}
+
+	if got := Explain("Build", keys, BuiltIn[0]); strings.Contains(got, "leads to") {
+		t.Errorf("%q", got)
 	}
 }

@@ -71,7 +71,11 @@ func TestAYesForAnotherProgramTeachesNothingLasting(t *testing.T) {
 	})
 
 	asked := func(path, by string) int64 {
-		id, err := b.DB.RecordInvocation(0, "zz_read_it", `{"path":"`+path+`"}`, "Read a file", string(tools.Mutating))
+		// The card as the loop writes it: only a place it names is learned.
+		args := `{"path":"` + path + `"}`
+		held, rule, _ := protect.InArguments(json.RawMessage(args))
+
+		id, err := b.DB.RecordInvocation(0, "zz_read_it", args, protect.Explain("Read a file", held, rule), string(tools.Mutating))
 		if err != nil {
 			t.Fatal(err)
 		}

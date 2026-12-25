@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"pn-scripts-assistant/internal/brain/engines"
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/permits"
 	"pn-scripts-assistant/internal/brain/protect"
@@ -1402,5 +1403,55 @@ func TestEveryCallLeavesWithAnIdOfItsOwn(t *testing.T) {
 
 	if len(seen) != 2 {
 		t.Errorf("expected two distinct calls, got %d", len(seen))
+	}
+}
+
+/*
+ * Finding 1 of review pass 11: a change is told apart from reading only by
+ * what it does. Its card says as much: which place is protected, why, and
+ * where a link really leads, in both languages.
+ */
+func TestAChangeThatMeetsAProtectedPlaceSaysSoOnItsCard(t *testing.T) {
+	home := t.TempDir()
+	if real, err := filepath.EvalSymlinks(home); err == nil {
+		home = real
+	}
+
+	project, keys := filepath.Join(home, "game"), filepath.Join(home, ".ssh")
+	os.MkdirAll(project, 0o755)
+	os.MkdirAll(keys, 0o700)
+	os.WriteFile(filepath.Join(project, "project.godot"), []byte("[application]\nconfig/name=\"Game\"\n"), 0o644)
+
+	if err := os.Symlink(keys, filepath.Join(project, "out")); err != nil {
+		t.Skipf("links cannot be made here: %v", err)
+	}
+
+	protect.Use(protect.Choices{})
+
+	loop, db := newLoop(t, tools.GameBuild{Games: tools.Games{Engines: engines.NewRegistry(engines.Godot{})}})
+	model := &scripted{replies: []llm.Response{{ToolCalls: []llm.ToolCall{{
+		ID: "c1", Name: "game_build",
+		Arguments: json.RawMessage(`{"project":` + quote(project) + `,"what":"build","into":"out"}`),
+	}}}}}
+
+	conv, _ := db.NewConversation("t")
+
+	res, err := loop.Run(context.Background(), conv, model, nil)
+	if err != nil || len(res.Pending) != 1 {
+		t.Fatalf("not asked: %+v, %v", res, err)
+	}
+
+	card := res.Pending[0]
+
+	for _, want := range []string{"ssh keys", "log into", "It leads to " + keys + "."} {
+		if !strings.Contains(card.Summary, want) {
+			t.Errorf("the card does not say %q: %s", want, card.Summary)
+		}
+	}
+
+	for _, want := range []string{"SSH ключове", "Води до " + keys + "."} {
+		if !strings.Contains(card.SummaryBG, want) {
+			t.Errorf("the Bulgarian card does not say %q: %s", want, card.SummaryBG)
+		}
 	}
 }

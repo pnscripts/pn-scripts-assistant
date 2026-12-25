@@ -1313,9 +1313,16 @@ func (l *Loop) RunBrief(
 			// Kept apart: goal mode settles everything else, never this.
 			protected := ask
 
-			if ask && tool.Risk() != tools.Mutating {
+			// The rules weigh the words of a change as its tool says them.
+			said := summary
+
+			if ask {
 				summary = protect.Explain(summary, held, rule)
 				summaryBG = protect.ExplainIn(summaryBG, held, rule, "bg")
+
+				if tool.Risk() != tools.Mutating {
+					said = summary
+				}
 			}
 
 			/*
@@ -1324,7 +1331,7 @@ func (l *Loop) RunBrief(
 			 * standing decision, so no approval can be asked for (and so
 			 * given) for what its user has said never to do.
 			 */
-			act := ActOf(tool, call.Arguments, summary, time.Now())
+			act := ActOf(tool, call.Arguments, said, time.Now())
 
 			var verdict rules.Verdict
 			if len(act.Actions) > 0 {
