@@ -1,6 +1,6 @@
 # The server package's slowest tests under the race detector, run in a CI job
-# of their own (scripts/race-split.sh heavy-server) while every other test
-# runs in the Tests job (race-split.sh light). Every test is still run, once,
+# of their own (scripts/race-split.sh server-slowest) while every other test
+# runs in the part "server". Every test is still run, once,
 # with the same 20 minute limit for one package: on 19.12.2026 the server
 # package took 1160 of those 1200 seconds in CI (run 50508878411, and 1079 s
 # in a run that morning), one new test server away from red with no fault in

@@ -1,6 +1,6 @@
 # The brain package's slowest tests under the race detector, run in a CI job
-# of their own (scripts/race-split.sh heavy) while every other test runs in
-# the Tests job (race-split.sh light). Every test is still run, once, with
+# of their own (scripts/race-split.sh brain-slowest) while every other test runs in
+# the parts "brain-1" and "brain-2". Every test is still run, once, with
 # the same 20 minute limit for one package: on 16.12.2026 the brain package
 # took 1195 of those 1200 seconds in CI, red with no fault in it, and these
 # 22 were 358 of its 1352 seconds measured here. `make race` and `make test`
