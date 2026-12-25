@@ -254,13 +254,21 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	 * And only for a place the card named and, for a link, where it leads:
 	 * a yes to a card that did not, or that said another place than the one
 	 * this call reaches now, is not a yes to be kept.
+	 *
+	 * A link into a protected place can be pointed elsewhere tomorrow, so
+	 * the yes to one is for this call and is not remembered at all.
 	 */
-	if path, _, held := protect.InArguments(json.RawMessage(invocation.Arguments)); held && invocation.AskedBy == "" &&
-		protect.NamedOn(invocation.Summary, path) {
-		protect.Learn(b.Root, path)
+	if held, ask := protect.Met(json.RawMessage(invocation.Arguments)); ask && invocation.AskedBy == "" {
+		remember, once := held.Yes(invocation.Summary)
 
-		b.Log.Info("learned that a protected file is allowed",
-			"path", path, "tool", invocation.Tool)
+		for _, path := range remember {
+			protect.Learn(b.Root, path)
+
+			b.Log.Info("learned that a protected file is allowed",
+				"path", path, "tool", invocation.Tool)
+		}
+
+		ctx = tools.WithAllowedOnce(ctx, once)
 	}
 
 	// The stored arguments are used, never anything supplied with the approval.

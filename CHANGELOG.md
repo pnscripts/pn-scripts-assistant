@@ -53,8 +53,13 @@ whenever something visible changed.
   protected. Before, such a build was refused with no way to allow it.
 - **Every question about a protected place says so.** It names the place, why it
   is protected and, for a link, where it leads, also when something would be
-  written there. Before, only a question about reading did. Your yes is
-  remembered only for the place the question named.
+  written there. Before, only a question about reading did. When a text to be
+  written mentions such a place, the question says what it mentions.
+- **A yes to a link into a protected place is for that once.** A link can be
+  pointed elsewhere later, so you are asked each time, and a yes an earlier
+  version remembered for such a link no longer counts. A file in a home folder
+  or a project that is itself behind a link is still asked about once: what is
+  remembered is the real place.
 - **On a Mac a rule of yours with the word "private" no longer asks about
   every temporary file.** macOS keeps those in a system folder of that name.
 - **When a file or folder you give cannot be used, the message says why in

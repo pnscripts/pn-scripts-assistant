@@ -56,12 +56,10 @@ func TestARelativePathIsAlsoCountedFromTheFolderOfTheCall(t *testing.T) {
 	} else {
 		asked("a build through a link", project+sep+"out", map[string]any{"project": project, "into": "out"})
 
-		// The yes to that question is kept for that place, and only it.
+		// A yes to a link is for that once (review pass 12, B): one kept
+		// for its name, as 2.0.3 kept it, does not answer for the place.
 		Learn(root, project+sep+"out")
-
-		if held, _, ask := call(map[string]any{"project": project, "into": "out"}); ask {
-			t.Errorf("asked again about %q", held)
-		}
+		asked("the build again", project+sep+"out", map[string]any{"project": project, "into": "out"})
 
 		inIt := filepath.Join("out", "config")
 		asked("another file through the link", project+sep+inIt, map[string]any{"project": project, "into": inIt})

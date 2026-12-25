@@ -209,9 +209,9 @@ func (b *Brain) askToApprove(conversationID int64, name string, args json.RawMes
 	summary := tool.Summarize(args)
 	summaryBG := tools.SummaryIn(tool, args, "bg")
 
-	if path, rule, held := protect.InArguments(args); held {
-		summary = protect.Explain(summary, path, rule)
-		summaryBG = protect.ExplainIn(summaryBG, path, rule, "bg")
+	if held, ask := protect.Met(args); ask {
+		summary = held.Explain(summary, "en")
+		summaryBG = held.Explain(summaryBG, "bg")
 	}
 
 	if why := tools.ConsentFor(tool, args); why != "" && !b.Unbounded() {

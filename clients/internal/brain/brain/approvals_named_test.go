@@ -5,80 +5,169 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/tools"
 )
 
-/*
- * Finding 1 of review pass 11: a yes is kept for a protected place only when
- * the card named it and, for a link, said where it leads.
- */
-func TestAYesIsKeptOnlyForAPlaceTheCardNamed(t *testing.T) {
-	b := testBrain(t)
+// answers puts a write to its person with the card given, says yes, and is
+// whether the file was written.
+func answers(t *testing.T, b *Brain, path, content, card string) bool {
+	t.Helper()
 
-	for _, e := range tools.Extras() {
-		if err := b.SetExtra(e.ID, true); err != nil {
-			t.Fatal(err)
-		}
+	args, _ := json.Marshal(map[string]string{"path": path, "content": content})
+
+	id, err := b.DB.RecordInvocationIn(0, "write_file", string(args), card, "", string(tools.Mutating))
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	t.Setenv("PATH", t.TempDir())
+	b.Decide(context.Background(), id, true)
+
+	raw, _ := os.ReadFile(path)
+
+	return string(raw) == content
+}
+
+func cardOf(t *testing.T, path, content string) (string, bool) {
+	t.Helper()
+
+	args, _ := json.Marshal(map[string]string{"path": path, "content": content})
+	held, ask := protect.Met(args)
+
+	return held.Explain("Create", "en"), ask
+}
+
+/*
+ * Finding 1 of review pass 11 and B of pass 12: a yes is good only for the
+ * place its card named and, when a link leads there, only for that once.
+ */
+func TestAYesToALinkIsForThatOnceAndForThePlaceTheCardNamed(t *testing.T) {
+	b := testBrain(t)
 	t.Cleanup(func() { protect.Use(protect.Choices{}) })
 
 	home := t.TempDir()
-	project, out := filepath.Join(home, "game"), filepath.Join(home, "game", "out")
+	out := filepath.Join(home, "game", "out")
+	path := filepath.Join(out, "config")
 
-	for _, dir := range []string{project, filepath.Join(home, ".ssh"), filepath.Join(home, ".gnupg")} {
-		os.MkdirAll(dir, 0o755)
+	for _, dir := range []string{"game", ".ssh", ".gnupg"} {
+		os.MkdirAll(filepath.Join(home, dir), 0o755)
 	}
 
-	os.WriteFile(filepath.Join(project, "project.godot"), []byte("[application]\nconfig/name=\"Game\"\n"), 0o644)
+	point := func(to string) {
+		t.Helper()
+		os.Remove(out)
 
-	if err := os.Symlink(filepath.Join(home, ".ssh"), out); err != nil {
+		if err := os.Symlink(filepath.Join(home, to), out); err != nil {
+			t.Skipf("links cannot be made here: %v", err)
+		}
+	}
+
+	point(".ssh")
+
+	if answers(t, b, path, "bare", "Create "+path) {
+		t.Fatal("a yes to a card that did not say where the link leads was enough")
+	}
+
+	card, ask := cardOf(t, path, "one")
+	if !ask {
+		t.Fatal("not asked about")
+	}
+
+	point(".gnupg")
+
+	if answers(t, b, path, "elsewhere", card) {
+		t.Fatal("the yes was good for another place than the one on the card")
+	}
+
+	point(".ssh")
+
+	if !answers(t, b, path, "one", card) {
+		t.Fatal("the yes was not enough for the call it was given to")
+	}
+
+	if _, ask := cardOf(t, path, "two"); !ask || len(protect.InForce().Allowed) != 0 {
+		t.Errorf("the yes was remembered: %v", protect.InForce().Allowed)
+	}
+
+	// Every call is asked about, and every yes carries its call out.
+	if !answers(t, b, path, "two", card) {
+		t.Error("the second yes did nothing")
+	}
+
+	// What 2.0.3 remembered for the name of the link opens nothing.
+	protect.Use(protect.Choices{Allowed: []string{out, path}})
+
+	if _, ask := cardOf(t, path, "three"); !ask {
+		t.Error("a yes kept for the name of a link answered for the SSH folder")
+	}
+}
+
+// A home folder that is a link itself is not such a link: the yes to a key in
+// it is remembered, for the real place, until the link leads elsewhere.
+func TestAYesInAHomeFolderBehindALinkIsRemembered(t *testing.T) {
+	b := testBrain(t)
+	t.Cleanup(func() { protect.Use(protect.Choices{}) })
+
+	base := t.TempDir()
+	if real, err := filepath.EvalSymlinks(base); err == nil {
+		base = real
+	}
+
+	for _, dir := range []string{"data/me/.ssh", "data/other/.ssh"} {
+		os.MkdirAll(filepath.Join(base, dir), 0o700)
+	}
+
+	home := filepath.Join(base, "home")
+	path := filepath.Join(home, ".ssh", "config")
+
+	if err := os.Symlink(filepath.Join(base, "data", "me"), home); err != nil {
 		t.Skipf("links cannot be made here: %v", err)
 	}
 
-	args, _ := json.Marshal(map[string]string{"project": project, "what": "build", "into": "out"})
-
-	held, rule, ask := protect.InArguments(args)
-	if !ask {
-		t.Fatal("the build is not asked about")
+	card, ask := cardOf(t, path, "one")
+	if !ask || !answers(t, b, path, "one", card) {
+		t.Fatalf("asked %v, or the yes was not enough", ask)
 	}
 
-	yes := func(card string) bool {
-		t.Helper()
+	if _, ask := cardOf(t, path, "two"); ask {
+		t.Errorf("asked again: %v", protect.InForce().Allowed)
+	}
 
-		id, err := b.DB.RecordInvocationIn(0, "game_build", string(args), card, "", string(tools.Mutating))
-		if err != nil {
-			t.Fatal(err)
+	if want := filepath.Join(base, "data", "me", ".ssh", "config"); !protect.WasAllowed(want) {
+		t.Errorf("what is remembered is not the real place: %v", protect.InForce().Allowed)
+	}
+
+	os.Remove(home)
+	os.Symlink(filepath.Join(base, "data", "other"), home)
+
+	if _, ask := cardOf(t, path, "three"); !ask {
+		t.Error("the link leads to another home folder and it was not asked about")
+	}
+}
+
+// A yes to a text that mentions a protected place is remembered for that very
+// text, as in 2.0.3, and the write goes on.
+func TestAYesToATextThatMentionsAProtectedPlaceIsNotAskedAgain(t *testing.T) {
+	b := testBrain(t)
+	t.Cleanup(func() { protect.Use(protect.Choices{}) })
+
+	for _, content := range []string{strings.Repeat("a line\n", 9000) + "see ~/.ssh/config\n", "COPY .env /app/.env"} {
+		path := filepath.Join(t.TempDir(), "notes.md")
+
+		card, ask := cardOf(t, path, content)
+		if !ask || !answers(t, b, path, content, card) {
+			t.Fatalf("asked %v, or the yes was not enough: %s", ask, card)
 		}
 
-		// There is no engine here, so the build itself fails.
-		b.Decide(context.Background(), id, true)
+		if again, ask := cardOf(t, path, content); ask {
+			t.Errorf("asked again: %s", again)
+		}
 
-		return protect.WasAllowed(held)
-	}
-
-	if yes("Build " + project + " into " + out) {
-		t.Fatal("a yes to a card that did not say where the link leads was kept")
-	}
-
-	card := protect.Explain("Build", held, rule)
-
-	// The link leads elsewhere by the time the yes comes.
-	os.Remove(out)
-	os.Symlink(filepath.Join(home, ".gnupg"), out)
-
-	if yes(card) {
-		t.Fatal("a yes was kept for another place than the one on the card")
-	}
-
-	os.Remove(out)
-	os.Symlink(filepath.Join(home, ".ssh"), out)
-
-	if !yes(card) {
-		t.Error("a yes to a card that said it all was not kept")
+		if _, ask := cardOf(t, path, content+" and ~/.aws/credentials"); !ask {
+			t.Error("another text went without a question")
+		}
 	}
 }

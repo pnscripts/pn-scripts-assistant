@@ -63,7 +63,7 @@ func GuardSensitive(ctx context.Context, path string) error {
 
 	rule, ask := protect.Ask(path)
 
-	if !ask {
+	if !ask || allowedOnce(ctx, path) {
 		return nil
 	}
 
@@ -71,6 +71,35 @@ func GuardSensitive(ctx context.Context, path string) error {
 		"%s is protected (%s) and this was not asked about first; "+
 			"open it from a conversation, where the request comes to you for a decision",
 		path, strings.ToLower(rule.What))
+}
+
+type onceKey struct{}
+
+/*
+ * WithAllowedOnce marks a call whose person said yes to these places for this
+ * once (protect.Meeting.Yes): links into a protected place, which are never
+ * remembered. With where each leads now, so one that is pointed elsewhere
+ * before the tool gets to it is not covered.
+ */
+func WithAllowedOnce(ctx context.Context, paths []string) context.Context {
+	if len(paths) == 0 {
+		return ctx
+	}
+
+	led := map[string]string{}
+
+	for _, path := range paths {
+		led[path] = protect.Leads(path)
+	}
+
+	return context.WithValue(ctx, onceKey{}, led)
+}
+
+func allowedOnce(ctx context.Context, path string) bool {
+	led, _ := ctx.Value(onceKey{}).(map[string]string)
+	to, named := led[path]
+
+	return named && to == protect.Leads(path)
 }
 
 type everythingKey struct{}
@@ -191,7 +220,7 @@ func guardWritten(ctx context.Context, named, worked string) error {
 		return nil
 	}
 
-	if !protect.WasAllowed(named) || !protect.Within(worked, named) {
+	if !(protect.WasAllowed(named) || allowedOnce(ctx, named)) || !protect.Within(worked, named) {
 		return err
 	}
 

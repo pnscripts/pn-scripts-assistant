@@ -1308,7 +1308,7 @@ func (l *Loop) RunBrief(
 			 * whole of that attack is that nobody sees it happen. Asking is
 			 * precisely what breaks it.
 			 */
-			held, rule, ask := protect.InArguments(call.Arguments)
+			held, ask := protect.Met(call.Arguments)
 
 			// Kept apart: goal mode settles everything else, never this.
 			protected := ask
@@ -1317,8 +1317,8 @@ func (l *Loop) RunBrief(
 			said := summary
 
 			if ask {
-				summary = protect.Explain(summary, held, rule)
-				summaryBG = protect.ExplainIn(summaryBG, held, rule, "bg")
+				summary = held.Explain(summary, "en")
+				summaryBG = held.Explain(summaryBG, "bg")
 
 				if tool.Risk() != tools.Mutating {
 					said = summary

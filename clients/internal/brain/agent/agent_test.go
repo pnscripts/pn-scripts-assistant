@@ -1443,8 +1443,8 @@ func TestAChangeThatMeetsAProtectedPlaceSaysSoOnItsCard(t *testing.T) {
 
 	card := res.Pending[0]
 
-	for _, want := range []string{"ssh keys", "log into", "It leads to " + keys + "."} {
-		if !strings.Contains(card.Summary, want) {
+	for _, want := range []string{"SSH keys", "log into", "It leads to " + keys + "."} {
+		if !strings.Contains(strings.ToLower(card.Summary), strings.ToLower(want)) {
 			t.Errorf("the card does not say %q: %s", want, card.Summary)
 		}
 	}
@@ -1452,6 +1452,55 @@ func TestAChangeThatMeetsAProtectedPlaceSaysSoOnItsCard(t *testing.T) {
 	for _, want := range []string{"SSH ключове", "Води до " + keys + "."} {
 		if !strings.Contains(card.SummaryBG, want) {
 			t.Errorf("the Bulgarian card does not say %q: %s", want, card.SummaryBG)
+		}
+	}
+}
+
+/*
+ * Review pass 12, A: a text that mentions a protected place is asked about,
+ * and its card says what it mentions and why that matters. It does not repeat
+ * the text, which would push the reason and the buttons out of sight, and go
+ * back to the model with the conversation.
+ */
+func TestATextThatMentionsAProtectedPlaceIsNotRepeatedOnTheCard(t *testing.T) {
+	protect.Use(protect.Choices{})
+
+	long := strings.Repeat("An ordinary line of a guide, with nothing in it.\n", 1700)
+
+	for _, one := range []struct{ name, content, says, why, whyBG string }{
+		{"a long guide", long + "Then open ~/.ssh/config and add the host.\n", "~/.ssh/config", "log into", "SSH ключове"},
+		{"a long line", strings.Repeat("words ", 9000) + "see `~/.aws/credentials`.", "~/.aws/credentials", "", ""},
+		{"one short line", "COPY .env /app/.env", ".env", "", ""},
+		{"no blank in it", strings.Repeat("x", 90000) + "/.ssh/config", "a protected place", "log into", "SSH ключове"},
+	} {
+		loop, db := newLoop(t, tools.WriteFile{})
+		path := filepath.Join(t.TempDir(), "GUIDE.md")
+		args, _ := json.Marshal(map[string]string{"path": path, "content": one.content})
+		model := &scripted{replies: []llm.Response{{ToolCalls: []llm.ToolCall{{ID: "c1", Name: "write_file", Arguments: args}}}}}
+		conv, _ := db.NewConversation("t")
+
+		res, err := loop.Run(context.Background(), conv, model, nil)
+		if err != nil || len(res.Pending) != 1 {
+			t.Fatalf("%s: not asked: %v", one.name, err)
+		}
+
+		card := res.Pending[0]
+
+		for _, said := range []string{card.Summary, card.SummaryBG} {
+			if len(said) > 900 || strings.Contains(said, "/app/") {
+				t.Errorf("%s: the card has %d bytes: %.300s", one.name, len(said), said)
+			}
+		}
+
+		if !strings.Contains(card.Summary, one.says) || !strings.Contains(card.Summary, one.why) || !strings.Contains(card.SummaryBG, one.whyBG) {
+			t.Errorf("%s: the card does not say %q and why: %s / %s", one.name, one.says, card.Summary, card.SummaryBG)
+		}
+
+		messages, _ := db.History(conv)
+		for _, m := range messages {
+			if len(m.Content) > 2000 {
+				t.Errorf("%s: the conversation kept %d bytes", one.name, len(m.Content))
+			}
 		}
 	}
 }

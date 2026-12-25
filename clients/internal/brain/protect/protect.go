@@ -696,18 +696,79 @@ func On(id string) bool {
  * be stepped around by typing a capital letter is not being asked.
  */
 func Ask(path string) (Rule, bool) {
+	rule, held := AskAnyway(path)
+
 	// Already answered for this file. The point of remembering is not being
 	// asked again.
-	if WasAllowed(path) {
+	if !held || WasAllowed(path) {
 		return Rule{}, false
 	}
 
-	return AskAnyway(path)
+	return rule, true
 }
 
-// WasAllowed is whether this path, in these words, was asked about and
-// allowed (Learn).
+/*
+ * WasAllowed is whether this path was asked about and allowed (Learn).
+ *
+ * In these words, unless a link on the way takes it to a protected place: a
+ * link can be pointed elsewhere tomorrow, so what is remembered then is never
+ * the name of the link. It is the place itself, and only for a path that names
+ * what is protected in its own words (see kept). A yes kept for the name of a
+ * link, by 2.0.3 and before, opens nothing.
+ */
 func WasAllowed(path string) bool {
+	if len(InForce().Allowed) == 0 {
+		return false
+	}
+
+	place, keep := kept(path)
+
+	return keep && listed(place)
+}
+
+/*
+ * kept is what a yes to a path is remembered as, and whether it is at all.
+ *
+ *   - no link, or one to a place no rule holds: the path, as it was asked
+ *     about;
+ *   - a protected place behind a link that is not what makes it one: a home
+ *     folder or a whole project that is a link, "/home/you/.ssh/config" being
+ *     really "/data/you/.ssh/config". The real place, so that the link pointed
+ *     elsewhere is a new question;
+ *   - a link that leads into a protected place its name does not tell ("out"
+ *     to the SSH folder): nothing. The yes is for that once.
+ */
+func kept(path string) (string, bool) {
+	real, linked := ledTo(path)
+	if !linked || sameName(runtime.GOOS, real, path) {
+		return path, true
+	}
+
+	if _, held := AskAnyway(real); !held {
+		return path, true
+	}
+
+	said := map[string]bool{}
+
+	eachRuleOf(path, real, false, func(r Rule) bool {
+		said[r.ID+"\x00"+r.Why] = true
+
+		return true
+	})
+
+	all := true
+
+	eachRuleOf(real, real, false, func(r Rule) bool {
+		all = said[r.ID+"\x00"+r.Why]
+
+		return all
+	})
+
+	return real, all
+}
+
+// listed is whether these words are among what was allowed.
+func listed(path string) bool {
 	for _, allowed := range InForce().Allowed {
 		if strings.EqualFold(strings.TrimSpace(allowed), strings.TrimSpace(path)) {
 			return true
@@ -784,6 +845,14 @@ func HeldAlike(place, folder string) bool {
 // eachRule says every rule a path is under, the first one first and one
 // perhaps more than once, until say answers false.
 func eachRule(path string, say func(Rule) bool) {
+	real, linked := ledTo(path)
+
+	eachRuleOf(path, real, linked, say)
+}
+
+// eachRuleOf is eachRule for a path whose real place is known. Told that it is
+// not linked, it reads the path as its words alone.
+func eachRuleOf(path, real string, linked bool, say func(Rule) bool) {
 	normalised := normalise(path)
 	name := filepath.Base(normalised)
 	ext := strings.TrimPrefix(filepath.Ext(normalised), ".")
@@ -797,7 +866,6 @@ func eachRule(path string, say func(Rule) bool) {
 	// else, whether or not anything is there yet.
 	led, ledName, ledExt := "", "", ""
 
-	real, linked := ledTo(path)
 	if linked {
 		led = normalise(real)
 		ledName = filepath.Base(led)
@@ -829,7 +897,7 @@ func eachRule(path string, say func(Rule) bool) {
 		holds := matches(r, normalised, name, ext) || matches(r, written, name, ext) || matches(r, rooted(normalised), name, ext) ||
 			// The brain's own folder, wherever its owner put it, as the path
 			// really goes (cleaned).
-			(r.ID == "brain" && (insideOwnFolder(normalised) || linksIntoOwnFolder(path) || (linked && insideOwnFolder(led)))) ||
+			(r.ID == "brain" && (insideOwnFolder(normalised) || (linked && linksIntoOwnFolder(path)) || (linked && insideOwnFolder(led)))) ||
 			// And where a link on the way really leads, by every rule: a link
 			// called notes.txt to a key is the key (advisory sweep, 2.0.2).
 			(linked && matches(r, led, ledName, ledExt))
@@ -887,10 +955,8 @@ func AskOwn(path string) (Rule, bool) {
 	normalised := normalise(path)
 	written := strings.ToLower(strings.ReplaceAll(path, `\`, "/"))
 
-	for _, allowed := range InForce().Allowed {
-		if strings.EqualFold(strings.TrimSpace(allowed), strings.TrimSpace(path)) {
-			return Rule{}, false
-		}
+	if WasAllowed(path) {
+		return Rule{}, false
 	}
 
 	if rule, ask := ownRule(written, filepath.Base(normalised)); ask {
@@ -1066,4 +1132,11 @@ func matches(r Rule, path, name, ext string) bool {
 	}
 
 	return false
+}
+
+// Leads is where a path really goes, every link on the way followed.
+func Leads(path string) string {
+	real, _ := ledTo(path)
+
+	return real
 }

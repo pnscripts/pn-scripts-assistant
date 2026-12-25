@@ -2,7 +2,6 @@ package protect
 
 import (
 	"encoding/json"
-	"fmt"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -24,17 +23,27 @@ import (
 
 // InArguments finds the first protected path a tool call names.
 func InArguments(raw json.RawMessage) (path string, rule Rule, ask bool) {
+	eachHeld(raw, func(p string, r Rule) bool {
+		path, rule, ask = p, r, true
+
+		return false
+	})
+
+	return path, rule, ask
+}
+
+// eachHeld says every protected thing a call names, the first one first,
+// until say answers false.
+func eachHeld(raw json.RawMessage, say func(string, Rule) bool) {
 	var anything any
 
 	if err := json.Unmarshal(raw, &anything); err != nil {
-		return "", Rule{}, false
+		return
 	}
 
-	if path, rule, ask = walk(anything); ask {
-		return path, rule, true
+	if walk(anything, say) {
+		fromItsFolder(anything, say)
 	}
-
-	return fromItsFolder(anything)
 }
 
 /*
@@ -49,10 +58,10 @@ func InArguments(raw json.RawMessage) (path string, rule Rule, ask bool) {
  * Only for words short enough to be a path, and only beside a folder that is
  * there: a file's content and a message are not walked.
  */
-func fromItsFolder(call any) (string, Rule, bool) {
+func fromItsFolder(call any, say func(string, Rule) bool) {
 	args, ok := call.(map[string]any)
 	if !ok {
-		return "", Rule{}, false
+		return
 	}
 
 	var words []string
@@ -62,7 +71,7 @@ func fromItsFolder(call any) (string, Rule, bool) {
 	}
 
 	if len(words) == 0 {
-		return "", Rule{}, false
+		return
 	}
 
 	for _, key := range sortedKeys(args) {
@@ -85,12 +94,8 @@ func fromItsFolder(call any) (string, Rule, bool) {
 				// the word of a rule in it and is not under it.
 				{written, realPath(written)},
 			} {
-				if WasAllowed(one.path) {
-					continue
-				}
-
 				rule, ask := Ask(one.judged)
-				if !ask {
+				if !ask || WasAllowed(one.path) {
 					continue
 				}
 
@@ -100,12 +105,14 @@ func fromItsFolder(call any) (string, Rule, bool) {
 					continue
 				}
 
-				return one.path, rule, true
+				if !say(one.path, rule) {
+					return
+				}
+
+				break
 			}
 		}
 	}
-
-	return "", Rule{}, false
 }
 
 // longestWord is how long a word of a call may be and still be read as a
@@ -132,17 +139,18 @@ func relativeWords(value any, words []string) []string {
 	return words
 }
 
-func walk(value any) (string, Rule, bool) {
+// walk says what a value holds, and whether it was let go to the end.
+func walk(value any, say func(string, Rule) bool) bool {
 	switch v := value.(type) {
 	case string:
 		if r, ask := Ask(v); ask {
-			return v, r, true
+			return say(v, r)
 		}
 
 	case []any:
 		for _, item := range v {
-			if path, r, ask := walk(item); ask {
-				return path, r, true
+			if !walk(item, say) {
+				return false
 			}
 		}
 
@@ -156,13 +164,13 @@ func walk(value any) (string, Rule, bool) {
 		 * about the same request is one nobody can learn to trust.
 		 */
 		for _, key := range sortedKeys(v) {
-			if path, r, ask := walk(v[key]); ask {
-				return path, r, true
+			if !walk(v[key], say) {
+				return false
 			}
 		}
 	}
 
-	return "", Rule{}, false
+	return true
 }
 
 func sortedKeys(m map[string]any) []string {
@@ -183,30 +191,6 @@ func sortedKeys(m map[string]any) []string {
 	return out
 }
 
-/*
- * Explain is the question, written for the person who has to answer it.
- *
- * Four things, because with fewer there is no way to decide: what the brain
- * wants to do, which file, why that file is one it stops at, and, when a link
- * takes it somewhere else, where that is. A prompt that says only "allow
- * access?" teaches people to say yes.
- */
-func Explain(what, path string, r Rule) string {
-	if strings.TrimSpace(r.What) == "" {
-		return fmt.Sprintf("%s: %s", what, path) + leads(path, leadsTo)
-	}
-
-	return fmt.Sprintf("%s: %s (%s). %s", what, path, strings.ToLower(r.What), r.Why) + leads(path, leadsTo)
-}
-
-const leadsTo = " It leads to %s."
-
-// NamedOn is whether a card, in English, named a protected place: the path
-// and, for a link, where it leads now. A yes is kept for no other.
-func NamedOn(card, path string) bool {
-	return strings.Contains(card, path) && strings.Contains(card, leads(path, leadsTo))
-}
-
 // leads says where a path really goes, when that is another place.
 func leads(path, sentence string) string {
 	real, linked := ledTo(path)
@@ -214,7 +198,7 @@ func leads(path, sentence string) string {
 		return ""
 	}
 
-	return fmt.Sprintf(sentence, real)
+	return strings.Replace(sentence, "%s", real, 1)
 }
 
 // sameName is whether two paths are one place under two spellings of the
@@ -228,29 +212,6 @@ func sameName(system, real, path string) bool {
 	}
 
 	return false
-}
-
-/*
- * ExplainIn is Explain in a language, for the approval card: the rule's
- * name and reason in Bulgarian are the ones the Privacy page shows
- * ('prv.rule.<id>' in i18n.js).
- */
-func ExplainIn(what, path string, r Rule, lang string) string {
-	if lang != "bg" {
-		return Explain(what, path, r)
-	}
-
-	bg, ok := rulesBG[r.ID]
-
-	switch {
-	case r.ID == "yours":
-		bg = [2]string{"Нещо, което сте добавили",
-			"Помолихте да ви се казва, преди нещо тук да бъде отворено: " + strings.TrimPrefix(r.Why, yoursWhy)}
-	case !ok || strings.TrimSpace(r.What) == "":
-		return fmt.Sprintf("%s: %s", what, path) + leads(path, " Води до %s.")
-	}
-
-	return fmt.Sprintf("%s: %s (%s). %s", what, path, lowerFirst(bg[0]), bg[1]) + leads(path, " Води до %s.")
 }
 
 // lowerFirst lowers the first letter of a name, unless it is part of an

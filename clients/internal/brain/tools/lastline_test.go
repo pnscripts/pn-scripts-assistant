@@ -344,10 +344,33 @@ func TestABuildThroughALinkIsAskedAboutAndThenGoes(t *testing.T) {
 		t.Fatal("the build was not asked about")
 	}
 
+	build := func(ctx context.Context) bool {
+		_, _, err := (GameBuild{games}).ExecuteShowing(ctx, raw)
+
+		return err == nil || !strings.Contains(err.Error(), "protected")
+	}
+
+	// The yes is for this once (review pass 12, B).
+	yes := WithAllowedOnce(context.Background(), []string{held})
+
+	if !build(yes) {
+		t.Error("the build its owner allowed is still refused")
+	}
+
+	// One kept for the name of the link, as 2.0.3 kept it, opens nothing.
 	protect.Use(protect.Choices{Allowed: []string{held}})
 
-	if _, _, err := (GameBuild{games}).ExecuteShowing(context.Background(), raw); err != nil && strings.Contains(err.Error(), "protected") {
-		t.Errorf("the build its owner allowed is still refused: %v", err)
+	if build(context.Background()) {
+		t.Error("a yes kept for the name of a link let a build into the SSH folder")
+	}
+
+	// And the link pointed elsewhere after the yes is not covered by it.
+	os.MkdirAll(filepath.Join(home, ".gnupg"), 0o700)
+	os.Remove(filepath.Join(project, "out"))
+	os.Symlink(filepath.Join(home, ".gnupg"), filepath.Join(project, "out"))
+
+	if build(yes) {
+		t.Error("the yes was good for another place than the one it was given for")
 	}
 }
 
