@@ -103,6 +103,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
 
+      # Without node the tests that run the page's own code skip, and a green
+      # run would say nothing about them.
+      - name: Node is here for the tests of the pages
+        run: node --version
+
       # -race, which the release workflow does not run: this program answers
       # on HTTP while a learning worker writes to the same database, and a data
       # race there is a corrupted brain rather than a crash somebody notices.
@@ -160,6 +165,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
 
+      # Without node the tests that run the page's own code skip, and a green
+      # run would say nothing about them.
+      - name: Node is here for the tests of the pages
+        run: node --version
+
       # -race, which the release workflow does not run: this program answers
       # on HTTP while a learning worker writes to the same database, and a data
       # race there is a corrupted brain rather than a crash somebody notices.
@@ -203,6 +213,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      # Without node the tests that run the page's own code skip, and a green
+      # run would say nothing about them.
+      - name: Node is here for the tests of the pages
+        run: node --version
 
       # -race, which the release workflow does not run: this program answers
       # on HTTP while a learning worker writes to the same database, and a data
