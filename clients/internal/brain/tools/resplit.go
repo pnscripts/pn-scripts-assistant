@@ -3,7 +3,6 @@ package tools
 import (
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -302,7 +301,8 @@ func (h handing) names(text string) []string {
 			return []string{workedOut}
 		}
 
-		return slices.DeleteFunc(strings.Split(text, nul), func(name string) bool { return name == "" })
+		// An empty one is a name too; behind the last sign there is none.
+		return strings.Split(strings.TrimSuffix(text, nul), nul)
 	}
 
 	switch h.cut {
@@ -461,6 +461,11 @@ func startLeftOut(args []string) bool {
 	for _, word := range args {
 		switch strings.TrimPrefix(word, `\`) {
 		case "!", "-not", "-o", "-or", ",", "(", ")":
+			return false
+		}
+
+		// A test filled in by the shell may be one of those.
+		if strings.HasPrefix(word, "-") && strings.Contains(word, workedOut) {
 			return false
 		}
 	}

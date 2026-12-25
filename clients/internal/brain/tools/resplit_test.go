@@ -352,3 +352,40 @@ func TestCmdReadsPathsBehindACaretAndWithoutASpace(t *testing.T) {
 		}
 	}
 }
+
+// Review pass 11, finding 3: an empty name between two others is a name too,
+// and dir leaves an empty line between two folders as ls does.
+func TestAnEmptyNameHandedToXargsIsAskedAbout(t *testing.T) {
+	for _, dir := range []string{"/goal dir", "/goaldir"} {
+		for line, want := range map[string]bool{
+			`printf '%s\0' "" a | xargs -0 -I{} rm -rf {}/other`: true,
+			`printf 'a\0\0b\0' | xargs -0 -I{} rm -rf {}/other`:  true,
+			`dir a b | xargs -d $'\n' -I{} rm -rf {}/other`:      true,
+			`dir -R | xargs -d $'\n' -I{} rm -rf {}/other`:       true,
+			`printf '%s\0' a b | xargs -0 -I{} rm -rf {}/other`:  false,
+			`dir | xargs -d $'\n' -I{} rm -rf {}/other`:          false,
+			`dir -d a b | xargs -d $'\n' -I{} rm -rf {}/other`:   false,
+		} {
+			if why := asksIn(dir, "bash", "-c", line); (why != "") != want {
+				t.Errorf("in %q, %s: asked %q, want a question: %v", dir, line, why, want)
+			}
+		}
+	}
+}
+
+// Finding 7: a test of find filled in by the shell may be "or".
+func TestATestOfFindFilledInByTheShellIsAskedAbout(t *testing.T) {
+	for _, dir := range []string{"/goal dir", "/goaldir"} {
+		for rest, want := range map[string]bool{
+			`-type f -$X -type d -execdir rm -rf other \;`:     true,
+			`-type f "-$X" -type d -execdir rm -rf other \;`:   true,
+			`-mindepth 1 -${X} -true -execdir rm -rf other \;`: true,
+			`-type f -name "*.tmp" -execdir rm -rf other \;`:   false,
+			`-mindepth 1 -true -execdir rm -rf other \;`:       false,
+		} {
+			if why := asksIn(dir, "bash", "-c", `find "`+dir+`" `+rest); (why != "") != want {
+				t.Errorf("in %q, find %s: asked %q, want a question: %v", dir, rest, why, want)
+			}
+		}
+	}
+}

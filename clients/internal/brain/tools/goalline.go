@@ -842,9 +842,9 @@ func fedFromInside(commands []*lineCommand, last int, dir string, inside func(st
 
 		switch program {
 		case "ls", "dir", "get-childitem", "gci":
-			// Between two folders it leaves a line empty, which is a name
+			// Between two folders ls and dir leave a line empty, which is a name
 			// for an xargs that is told to end one at a line.
-			if program == "ls" && !strings.Contains(letters, "d") && (len(args) > 1 || strings.ContainsAny(strings.Join(args, " "), "*?[") || strings.Contains(letters, "R")) {
+			if (program == "ls" || program == "dir") && !strings.Contains(letters, "d") && (len(args) > 1 || strings.ContainsAny(strings.Join(args, " "), "*?[") || strings.Contains(letters, "R")) {
 				texts = append(texts, "\n\n")
 			}
 		case "echo", "printf":
