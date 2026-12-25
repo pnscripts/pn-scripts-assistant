@@ -158,9 +158,10 @@ tests stay in the tree and run on every push. What they found:
   web address that a person pressed goes to the system's browser; one that
   nobody pressed goes nowhere. Tested with a real window on a private
   virtual display, eight ways of leaving (a script, a link, a form, a
-  refresh, a new window among them). Not tested there: a redirect by a
-  server, a frame inside the page, and that a pressed address does reach the
-  browser (the test checks only that nothing was opened for the others). A
+  refresh, a new window among them). Since 2.0.4 also tried: a redirect by
+  the program's own address, frames inside the page and pages made up on the
+  spot (`blob:`), none of which reach the other site, and a link pressed with
+  the mouse of that display, which reaches the browser once. A
   script that runs inside a real press counts as the press.
 - **Batch files on Windows (new guard).** Windows runs `.bat` and `.cmd`
   through `cmd.exe`, which reads quotes, `%`, `!`, `&`, `|`, `<`, `>`, `^` and

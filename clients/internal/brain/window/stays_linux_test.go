@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 	"sync"
@@ -62,8 +63,7 @@ func (s *seen) all() []string {
  *
  * Two things that have to go on working are tried the same way: the page
  * moving within its own address, and the program itself moving the window
- * to another address of its own (first-run setup hands over to the brain
- * this way, on another port).
+ * to another address of its own (OpenWithNavigation).
  *
  * A real window on a real display, so it runs only where it is asked for
  * by name and a display is given: under Xvfb, never on somebody's screen
@@ -111,6 +111,17 @@ func TestTheWindowIsNotMovedToAnotherSite(t *testing.T) {
 		{"new window", `window.open(OTHER + '/by-open', '_blank');`},
 		{"same window by name", `window.open(OTHER + '/by-open-self', '_self');`},
 		{"refresh", `const m = document.createElement('meta'); m.httpEquiv = 'refresh'; m.content = '0;url=' + OTHER + '/by-refresh'; document.head.append(m);`},
+
+		// The program's own address answers with a redirect to the other
+		// site, a frame inside the page shows it, and a page made up on the
+		// spot (a blob, which carries the program's own address) goes there.
+		{"server redirect", `location.href = '/leaves/by-redirect';`},
+		{"server redirect of a form", `const f = document.createElement('form'); f.method = 'post'; f.action = '/leaves/by-form-redirect'; document.body.append(f); f.submit();`},
+		{"frame", `const f = document.createElement('iframe'); f.src = OTHER + '/by-frame'; document.body.append(f);`},
+		{"frame redirected", `const f = document.createElement('iframe'); f.src = '/leaves/by-frame-redirect'; document.body.append(f);`},
+		{"frame moves the window", `const f = document.createElement('iframe'); f.srcdoc = '<script>top.location.href = "' + OTHER + '/by-frame-top"</' + 'script>'; document.body.append(f);`},
+		{"blob in a frame", `const f = document.createElement('iframe'); f.src = URL.createObjectURL(new Blob(['<script>location.href = "' + OTHER + '/by-blob"</' + 'script>'], { type: 'text/html' })); document.body.append(f);`},
+		{"blob", `location.href = URL.createObjectURL(new Blob(['<script>setTimeout(() => fetch("' + location.origin + '/still-here"), 1200); location.href = "' + OTHER + '/by-blob-top"</' + 'script>'], { type: 'text/html' }));`},
 		{"own", `location.href = '/second';`},
 		{"handed over", ``},
 	}
@@ -126,6 +137,12 @@ setTimeout(() => fetch('/still-here'), 1500);
 
 		here := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			own.add(r.URL.Path)
+
+			if to, leaves := strings.CutPrefix(r.URL.Path, "/leaves"); leaves {
+				http.Redirect(w, r, elsewhere.URL+to, http.StatusSeeOther)
+
+				return
+			}
 
 			switch r.URL.Path {
 			case "/":
@@ -214,6 +231,10 @@ setTimeout(() => fetch('/still-here'), 1500);
 				t.Errorf("%s: the program's page was not there afterwards: it asked for %v", way.name, own.all())
 			}
 
+			if strings.Contains(way.does, "/leaves/") && !own.has("/leaves/") {
+				t.Errorf("%s: the redirect was never asked for, so nothing was tried: %v", way.name, own.all())
+			}
+
 			if own.has("/threw") {
 				t.Logf("%s: the page's own attempt threw: %v", way.name, own.all())
 			}
@@ -228,5 +249,96 @@ setTimeout(() => fetch('/still-here'), 1500);
 
 	if len(out) > 0 {
 		t.Errorf("an address nobody pressed was handed to the system's browser: %v", out)
+	}
+
+	aPressedAddressGoesToTheBrowser(t)
+}
+
+/*
+ * The other half of the rule: a web address a person really presses goes to
+ * the system's browser, once, and the window stays. Pressed by a mouse of the
+ * virtual display's, since a press made by a script is not one; so it needs
+ * xdotool, and says so when it is not there. A part of the test above and not
+ * one of its own: every window of a process belongs to the thread that opened
+ * the first.
+ */
+func aPressedAddressGoesToTheBrowser(t *testing.T) {
+	t.Helper()
+
+	mouse, err := exec.LookPath("xdotool")
+	if err != nil {
+		t.Fatal("xdotool is not installed, and nothing else here can press")
+	}
+
+	out := make(chan string, 8)
+
+	real := openOutside
+	openOutside = func(url string) bool {
+		out <- url
+
+		return true
+	}
+
+	defer func() { openOutside = real }()
+
+	other := &seen{}
+
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		other.add(r.URL.Path)
+	}))
+	defer elsewhere.Close()
+
+	for name, target := range map[string]string{"a link": "", "a link to a new window": ` target="_blank"`} {
+		own := &seen{}
+
+		here := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			own.add(r.URL.Path)
+
+			if r.URL.Path == "/" {
+				fmt.Fprintf(w, `<!doctype html><title>t</title><a href="%s/pressed"%s style="position:fixed;inset:0">x</a>
+<script>addEventListener('click', () => setTimeout(() => fetch('/still-here'), 700)); setTimeout(() => fetch('/shown'), 500)</script>`, elsewhere.URL, target)
+			}
+		}))
+
+		opened := ""
+
+		go func() {
+			defer Close()
+
+			for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && !own.has("/shown"); {
+				time.Sleep(100 * time.Millisecond)
+			}
+
+			if said, err := exec.Command(mouse, "mousemove", "300", "300", "click", "1").CombinedOutput(); err != nil {
+				t.Errorf("%s: could not press: %v: %s", name, err, said)
+			}
+
+			select {
+			case opened = <-out:
+			case <-time.After(8 * time.Second):
+			}
+
+			for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && !own.has("/still-here"); {
+				time.Sleep(100 * time.Millisecond)
+			}
+		}()
+
+		if err := Open(here.URL+"/", "window test", 800, 600); err != nil {
+			t.Fatal(err)
+		}
+
+		here.Close()
+
+		if opened != elsewhere.URL+"/pressed" {
+			t.Errorf("%s: the browser was given %q", name, opened)
+		}
+
+		if !own.has("/still-here") {
+			t.Errorf("%s: the program's page was not there afterwards: it asked for %v", name, own.all())
+		}
+	}
+
+	if len(out) > 0 || len(other.all()) > 0 {
+		t.Errorf("one press opened more than one address (%d), or the window went there itself: %v", len(out), other.all())
 	}
 }

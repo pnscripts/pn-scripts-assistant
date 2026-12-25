@@ -80,7 +80,7 @@ jobs:
         working-directory: clients
         shell: bash
         run: |
-          sudo apt-get install -y xvfb
+          sudo apt-get install -y xvfb xdotool
           CGO_ENABLED=1 PN_SCRIPTS_ASSISTANT_SILENT=1 PN_SCRIPTS_ASSISTANT_WINDOW_TEST=1 \
             xvfb-run -a go test -count=1 -v -run 'TestTheWindowIsNotMovedToAnotherSite' ./internal/brain/window/ | tee window-stays.txt
           grep -q -- '--- PASS: TestTheWindowIsNotMovedToAnotherSite' window-stays.txt
