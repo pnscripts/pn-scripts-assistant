@@ -251,3 +251,104 @@ func TestAPathBehindEnvsSplitIsAlsoReadWhole(t *testing.T) {
 		t.Errorf("%s: not recognised as installing", line)
 	}
 }
+
+/*
+ * -execdir runs its command for the place find begins in too, in the folder
+ * above it. Only a test in front of the command, in a line without "not" and
+ * "or", says that the place is left out (review of 2.0.4, pass 10, finding 1).
+ */
+func TestOnlyATestThatHoldsLeavesOutTheStartOfFind(t *testing.T) {
+	for _, dir := range []string{"/goal dir", "/goaldir"} {
+		for _, rest := range []string{
+			`-not -type f -execdir rm -rf other \;`, `! -type f -execdir rm -rf other \;`, `-type f -o -type d -execdir rm -rf other \;`, `-type d -execdir rm y \; -o -type f`,
+			`-type f -or -type d -execdir rm y \;`, `-type f , -execdir rm y \;`, `\( -type f -o -name "goal*" \) -execdir rm y \;`, `-not \( -type f \) -execdir rm y \;`,
+			`-execdir rm y -mindepth 1 \;`, `-execdir rm y \; -type f`, `-execdir rm y -type f \;`, `-execdir rm y \; -execdir ls -mindepth 1 \;`, `-fprintf -type f -execdir rm y \;`,
+			`-mindepth 0 -execdir rm y \;`, `-mindepth 1 -mindepth 0 -execdir rm y \;`, `-name x -false -o -execdir rm y \;`, `-type f,d -execdir rm y \;`, `-execdir rm {} y \;`,
+			`-name x $NOT -type f -execdir rm y \;`, `-name x "$NOT" -type f -execdir rm y \;`, `$(cat l) -type f -execdir rm y \;`, `-exec rm a + /other/y \;`, `-exec ls a + /other/y \; -exec rm b + /other/y \;`,
+		} {
+			for _, argv := range [][]string{{"bash", "-c", `find "` + dir + `" ` + rest}, {"env", "sh", "-c", `cd /; nice find "` + dir + `" ` + rest}} {
+				if why := asksIn(dir, argv...); why == "" {
+					t.Errorf("in %q, %q: not asked about", dir, argv)
+				}
+			}
+		}
+
+		for _, rest := range []string{
+			`-type f -execdir rm -rf other \;`, `-mindepth 1 -execdir rm -rf other \;`, `-name "*.tmp" -type f -execdir rm y \;`, `-mindepth 1 -maxdepth 2 -type d -execdir rm -rf build \;`,
+			`-name "*.tmp" -execdir rm {} \;`, `-name "*.tmp" -execdir rm -f {} +`, `-name "*.tmp" -execdir rm -f -- {} \;`, `-name a -o -name b -execdir rm {} \;`,
+		} {
+			if why := asksIn(dir, "bash", "-c", `find "`+dir+`" `+rest); why != "" {
+				t.Errorf("in %q, find %s: asked about: %q", dir, rest, why)
+			}
+		}
+	}
+}
+
+// Careful ways to hand names to xargs whole (pass 10, finding 2).
+func TestNamesHandedToXargsWithCareStayQuiet(t *testing.T) {
+	for _, dir := range []string{"/goal dir", "/goaldir"} {
+		for _, line := range []string{
+			`find . -name '*.o' | xargs -d $'\n' rm`, `git ls-files -o | xargs -d $'\n' rm`, `ls -t *.bak | tail -n +6 | xargs -d $'\n' -r rm --`, `ls | xargs --delimiter=$'\n' rm`, `ls | xargs -d$'\n' rm`,
+			`printf '%s\0' a b | xargs -0 rm`, `printf "%s\0" 1.txt 2.txt | xargs -0 rm`, `printf '%s\0' "@/x" "@/y z" | xargs -0 rm`, `printf 'a\0b\0' | xargs -0 rm -f`, `printf '%s\000' a | xargs --null rm`,
+			`find "@" -name x | xargs -d $'\n' rm`, `ls | xargs -d '\n' rm`,
+			`ls | xargs -d $'\n' -I{} rm {}/y`, `ls * | xargs -d $'\n' -I{} rm {}`, `ls * | xargs -d $'\n' rm`, `ls * | xargs -I{} rm {}/y`, `ls -d */ | xargs -d $'\n' -I{} rm {}/y`,
+		} {
+			line = strings.ReplaceAll(line, "@", dir)
+			if why := asksIn(dir, "bash", "-c", line); why != "" {
+				t.Errorf("in %q, %s: asked about: %q", dir, line, why)
+			}
+		}
+
+		for _, line := range []string{
+			`printf '%s\0' a /other/x | xargs -0 rm`, `printf 'a\0/other/x' | xargs -0 rm`, `printf 'a\0../y\0' | xargs -0 rm`, `printf '\057other/x' | xargs -0 rm`, `printf '\057other/x' | xargs -0 rm`,
+			`printf '%s\0' a | xargs rm`, `printf '%s\n' a /other/x | xargs -d $'\n' rm`, `echo -e 'a\n/other/x' | xargs -d $'\n' rm`, `echo 'a;/other/x' | xargs -d $'\x3b' rm`, `echo 'ax/other/x' | xargs -d $'\170' rm`,
+			`printf '\x2fother' | xargs -0 rm`, `printf '%s\0' a "$X" | xargs -0 rm`, `printf '%c' /goal/x | xargs rm -rf`, `printf '%c\n' "@/x" | xargs -d $'\n' rm -rf`, `printf 'a\0/other/x' | xargs -0 -n1 rm`, `echo "ab/other/x" | xargs -d "$S" rm`, `echo -e 'a\0/other/x' | xargs -0 rm`, `cd $'\n' && rm x`,
+			// An empty line is an empty name there: "/y" is what is left.
+			`ls * | xargs -d $'\n' -I{} rm {}/y`, `ls -R | xargs -d '\n' -I{} rm "{}"/y`, `ls a b | xargs -d $'\n' -INAME bash -c "ls NAME && rm \"NAME\"/y" NAME`, `printf 'a\n\nb\n' | xargs -d $'\n' -I{} rm {}/y`,
+		} {
+			line = strings.ReplaceAll(line, "@", dir)
+			if why := asksIn(dir, "bash", "-c", line); why == "" {
+				t.Errorf("in %q, %s: not asked about", dir, line)
+			}
+		}
+	}
+
+	// A shell behind xargs runs what it is handed, wherever that is.
+	for _, line := range []string{`echo "rm x" | xargs -I{} sh -c {}`, `echo "rm x" | xargs sh -c`, `echo "rm x" | nice xargs -I% bash -c %`} {
+		if Destructive([]string{"bash", "-c", line}) == "" {
+			t.Errorf("%s: not known as deleting", line)
+		}
+	}
+}
+
+// A ^ keeps a comma only from cmd itself: del still parts its words there. And
+// cmd needs no space before a path that begins with . or \ (pass 10, 4 and 5).
+func TestCmdReadsPathsBehindACaretAndWithoutASpace(t *testing.T) {
+	for _, dir := range []string{`C:\goal dir`, `C:\goaldir`} {
+		for _, line := range []string{
+			`del "%s\x"^,C:\other`, `del "%s\x"^;C:\other\y`, `rd "%s\x"^=C:\other`, `del x^,C:\other\y`, `rd..`, `del../x`, `cd sub & del../../x`, `dir & (rd..)`, `@del../x`,
+		} {
+			if why := asksIn(dir, "cmd", "/c", strings.ReplaceAll(line, "%s", dir)); why == "" {
+				t.Errorf("in %q, %s: not asked about", dir, line)
+			}
+		}
+	}
+
+	for _, line := range []string{`rd\other`, `del..\x`, `dir & rd..\x`} {
+		if Destructive([]string{"cmd", "/c", line}) == "" {
+			t.Errorf("%s: not known as deleting", line)
+		}
+	}
+
+	if read := cmdSeparated(`cd rd\a & del x & copy del..\b c`); len(read) > 0 {
+		t.Errorf("names that begin like a command are taken apart: %q", read)
+	}
+
+	for _, argv := range [][]string{
+		{"cmd", "/c", `type del.txt`}, {"cmd", "/c", `copy rd\a b`}, {"cmd", "/c", `cd rd\a`}, {"cmd", "/c", `del.log`}, {"bash", "-c", `cat rd/x del..x`}, {"powershell", "-Command", `rd\tool.exe`},
+	} {
+		if why := Destructive(argv); why != "" {
+			t.Errorf("%q: known as deleting: %q", argv, why)
+		}
+	}
+}

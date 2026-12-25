@@ -36,7 +36,8 @@ whenever something visible changed.
   - What stands behind options of `env` written together (`env -iC / sudo rm x`),
     what `parallel` runs, the second `-exec` of a `find`, and the text given to
     `iex` or `Invoke-Expression` in PowerShell.
-  - In `cmd` a deletion written without a space (`rd/s/q x`, `del,x`).
+  - In `cmd` a deletion written without a space (`rd/s/q x`, `del,x`,
+    `rd\x`, `del..\x`).
 - **In a goal more of what a line does is followed to its folder.** A function
   is judged from each folder it is called in, a `trap` from each folder the
   line comes to, and what is written into a shell (`echo 'cd /other && rm x' |

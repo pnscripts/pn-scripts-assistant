@@ -3,6 +3,8 @@ package tools
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -168,11 +170,17 @@ type handing struct {
 	put string
 
 	// cut is where one name ends: blanks, one sign, the end of a line, or
-	// nowhere, for names that end in a NUL. unsaid is a sign that is not known.
+	// nowhere, for names that end in a NUL. unsaid is a sign that is not known,
+	// told that the sign was given (-d), which leaves quotes, blanks and empty
+	// lines as they are.
 	cut    byte
 	sign   string
 	unsaid bool
+	told   bool
 }
+
+// nul is the sign no name can hold.
+const nul = "\x00"
 
 const (
 	cutAtBlanks = iota
@@ -194,12 +202,12 @@ func xargsHands(args []string) handing {
 	}
 
 	delimiter := func(sign string) {
-		h.cut, h.sign, h.unsaid = cutAtSign, sign, false
+		h.cut, h.sign, h.unsaid, h.told = cutAtSign, sign, false, true
 
 		switch sign {
 		case `\n`, "\n":
 			h.cut = cutAtLines
-		case `\0`, `\x00`, `\000`, "\x00":
+		case `\0`, `\x00`, `\000`, nul:
 			h.cut = cutNowhere
 		default:
 			h.unsaid = len(sign) != 1
@@ -288,10 +296,23 @@ func xargsHands(args []string) handing {
 
 // names are the names xargs makes of a text.
 func (h handing) names(text string) []string {
+	if strings.Contains(text, nul) {
+		// xargs that is not told so stops at one, or leaves it out.
+		if h.cut != cutNowhere {
+			return []string{workedOut}
+		}
+
+		return slices.DeleteFunc(strings.Split(text, nul), func(name string) bool { return name == "" })
+	}
+
 	switch h.cut {
 	case cutNowhere:
 		return []string{text}
 	case cutAtLines:
+		if h.told {
+			return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+		}
+
 		var out []string
 
 		for _, line := range strings.Split(text, "\n") {
@@ -395,10 +416,8 @@ func findCommands(args []string) (commands [][]string, inFolder []bool, from []s
  * deletes only what it is handed.
  */
 func besideTheStart(args, command []string, start, dir string) (folder string, ok bool) {
-	for i, word := range args {
-		if word == "-mindepth" && i+1 < len(args) && strings.Trim(args[i+1], "0") != "" || word == "-type" && i+1 < len(args) && args[i+1] == "f" {
-			return "", false
-		}
+	if startLeftOut(args) {
+		return "", false
 	}
 
 	if start == "." || strings.HasSuffix(start, "/.") {
@@ -431,6 +450,44 @@ func besideTheStart(args, command []string, start, dir string) (folder string, o
 
 	return filepath.Dir(at), true
 }
+
+/*
+ * startLeftOut is whether find is told in so many words not to take the place
+ * it begins in: -mindepth 1, or -type f, which a folder is not. That holds
+ * only for what stands behind it, so only what is said before the first action
+ * counts, and nothing does in a line where "not" and "or" can turn it round.
+ */
+func startLeftOut(args []string) bool {
+	for _, word := range args {
+		switch strings.TrimPrefix(word, `\`) {
+		case "!", "-not", "-o", "-or", ",", "(", ")":
+			return false
+		}
+	}
+
+	left := false
+
+	for i := 0; i+1 < len(args); i++ {
+		switch word := args[i]; {
+		case findActs.MatchString(word):
+			return left
+		case word == "-mindepth":
+			depth, err := strconv.Atoi(args[i+1])
+			if err != nil || depth < 1 {
+				return false
+			}
+
+			left = true
+		case word == "-type" && args[i+1] == "f":
+			left = true
+		}
+	}
+
+	return left
+}
+
+// findActs is what find does with what it finds, beside looking at it.
+var findActs = regexp.MustCompile(`^-(?:exec|execdir|ok|okdir|delete|prune|quit|ls|fls|f?print.*)$`)
 
 /*
  * parallelLine is what GNU parallel gives a shell: its words as one line, or,
@@ -477,7 +534,7 @@ func parallelLine(rest []string) (line string, ok bool) {
 var deletesInCmd = regexp.MustCompile(`(?i)\b(?:del|erase|rd|rmdir)\b`)
 
 // joinedInCmd is such a command with its switch or its path written on to it:
-// del/q x, rd"C:\x".
+// del/q x, rd"C:\x", and where a command begins del..\x, rd\x.
 var joinedInCmd = regexp.MustCompile(`(?i)^(?:del|erase|rd|rmdir)$`)
 
 /*
@@ -487,7 +544,7 @@ var joinedInCmd = regexp.MustCompile(`(?i)^(?:del|erase|rd|rmdir)$`)
  * as it stands: a program cmd starts is handed these signs.
  */
 func cmdSeparated(line string) []string {
-	if !strings.ContainsAny(line, ",;=/\"") || !deletesInCmd.MatchString(line) {
+	if !strings.ContainsAny(line, ",;=/\"\\.") || !deletesInCmd.MatchString(line) {
 		return nil
 	}
 
@@ -510,12 +567,16 @@ func cmdSeparated(line string) []string {
 func separated(line string) string {
 	var out strings.Builder
 
-	quoted, word := false, 0
+	// word is where the word begins that is being read, begins whether a command
+	// may stand there.
+	quoted, word, begins := false, 0, true
 
 	for i := 0; i < len(line); i++ {
 		c := line[i]
 
-		if (c == '/' || c == '"') && !quoted && i-word <= len("erase") && joinedInCmd.MatchString(line[word:i]) {
+		joined := c == '/' || c == '"' || begins && (c == '\\' || c == '.' && i+1 < len(line) && (line[i+1] == '.' || line[i+1] == '\\'))
+
+		if joined && !quoted && i-word <= len("rmdir") && joinedInCmd.MatchString(line[word:i]) {
 			out.WriteByte(' ')
 		}
 
@@ -523,11 +584,16 @@ func separated(line string) string {
 		case c == '"':
 			quoted = !quoted
 		case quoted:
-		case c == '^' && i+1 < len(line):
+		case c == '^' && i+1 < len(line) && strings.IndexByte(",;=", line[i+1]) < 0:
 			out.WriteByte(c)
 
 			i++
 			c = line[i]
+		case c == '^' && i+1 < len(line):
+			// ^ keeps the sign from cmd's first reading only: del still parts
+			// its words there.
+			i++
+			c = ' '
 		case c == ',' || c == ';' || c == '=':
 			c = ' '
 		}
@@ -535,6 +601,7 @@ func separated(line string) string {
 		out.WriteByte(c)
 
 		if strings.IndexByte(" \t\r\n&|()@\"", c) >= 0 {
+			begins = strings.IndexByte("\r\n&|(@", c) >= 0 || begins && strings.TrimLeft(line[word:i+1], " \t") == ""
 			word = i + 1
 		}
 	}

@@ -842,6 +842,11 @@ func fedFromInside(commands []*lineCommand, last int, dir string, inside func(st
 
 		switch program {
 		case "ls", "dir", "get-childitem", "gci":
+			// Between two folders it leaves a line empty, which is a name
+			// for an xargs that is told to end one at a line.
+			if program == "ls" && !strings.Contains(letters, "d") && (len(args) > 1 || strings.ContainsAny(strings.Join(args, " "), "*?[") || strings.Contains(letters, "R")) {
+				texts = append(texts, "\n\n")
+			}
 		case "echo", "printf":
 			text, plain := writes(program, args)
 			if !plain {
@@ -903,6 +908,10 @@ func writes(program string, args []string) (text string, plain bool) {
 			return "", true
 		}
 
+		// printf '%s\0' a b ends each name for xargs -0. The words after the
+		// first are written as they stand.
+		args = append([]string{nulWritten.ReplaceAllString(args[0], nul+"$1")}, args[1:]...)
+
 		how := strings.NewReplacer("%s", "", "%d", "", "%%", "").Replace(args[0])
 		text = printfWrites(args)
 
@@ -917,6 +926,9 @@ func writes(program string, args []string) (text string, plain bool) {
 
 	return text, !signByNumber.MatchString(text)
 }
+
+// nulWritten is the sign that ends a name, as printf is told to write it.
+var nulWritten = regexp.MustCompile(`\\0(?:00)?([^0-9]|$)`)
 
 // signByNumber is a sign written by its number: \x2f, \057. In a path of Windows
 // it is the name of a folder.

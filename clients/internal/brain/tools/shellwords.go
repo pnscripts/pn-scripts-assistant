@@ -1,6 +1,9 @@
 package tools
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 /*
  * lineWords reads a shell's line into its commands with their words whole:
@@ -371,7 +374,15 @@ func (r *lineReader) dollar(how string) {
 
 		return
 	case next == '\'' && how == setting && r.kind == posixLine:
-		// $'...' spells its signs by their numbers.
+		// $'...' spells its signs by their numbers. Only the end of a line is
+		// read, where xargs is told that names end there (xargs -d $'\n').
+		if ends := `$'\n'`; strings.HasPrefix(r.s[r.i:], ends) && r.delimits() {
+			r.add("\n")
+			r.i += len(ends)
+
+			return
+		}
+
 		r.add(workedOut)
 		r.i++
 
@@ -409,6 +420,21 @@ func (r *lineReader) dollar(how string) {
 	}
 
 	r.i = end
+}
+
+// delimits is whether the word being read says where names end for xargs.
+func (r *lineReader) delimits() bool {
+	words := r.command.words
+	if !slices.ContainsFunc(words, func(word string) bool { return ProgramName(word) == "xargs" }) {
+		return false
+	}
+
+	word := r.word.String()
+	if word == "" {
+		word = words[len(words)-1]
+	}
+
+	return word == "-d" || word == "--delimiter" || word == "--delimiter="
 }
 
 // endsInOneOf is whether a word ends in one of these signs. An empty word
