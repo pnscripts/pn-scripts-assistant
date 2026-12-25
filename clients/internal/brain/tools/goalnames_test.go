@@ -123,6 +123,46 @@ func TestADeletionOutOfAGoalFolderWithASpaceIsAskedAbout(t *testing.T) {
 }
 
 /*
+ * Each guard of the one place that asks less (goalnames.go), by itself: what
+ * stands in quotes is written as one path only when it is one, in the goal, for
+ * certain. The whole words of the line are judged beside it, so most of these
+ * are asked about even where a guard fails; the line must stay as it is all the
+ * same (review of 2.0.4, pass 9, C4).
+ */
+func TestWhatMayBeMoreThanAPathInTheGoalIsLeftAsItIs(t *testing.T) {
+	inside := func(p string) bool { return p == "/goal dir" || strings.HasPrefix(p, "/goal dir/") }
+
+	for guard, lines := range map[string][]string{
+		"the rest of the word goes up":        {`rm "/goal dir/x"[/]..`, `rm "/goal dir"/../x`, `rm "/goal dir"/'..'/x`, `rm "/goal dir"/\.\./x`, `rm /goal\ dir/x"/../.."`},
+		"an option or a second path behind":   {`rm "/goal dir/x /other/y"`, `rm "/goal dir/x -rf y"`, `rm "/goal dir/x ~/y"`, `rm "/goal dir/x \y"`, `rm "/goal dir/x ../y"`},
+		"a command that runs or deletes":      {`sh -c "/goal dir/run rm x"`, `sh -c "/goal dir/run git x"`, `sh -c "/goal dir/run xargs x"`, `sh -c "/goal dir/run bash x"`, `sh -c "/goal dir/run del x"`},
+		"a sign that ends a command":          {`sh -c "/goal dir/run;x"`, `sh -c "/goal dir/run&x"`, `sh -c "/goal dir/run|x"`, `sh -c "/goal dir/run<x"`, `sh -c "/goal dir/run>x"`},
+		"something the shell fills in":        {`rm "/goal dir/$X"`, "rm \"/goal dir/`x`\"", "rm \"/goal dir/x\ny\""},
+		"a word that began before the quotes": {`rm /other"/goal dir/x"`, `rm x"/goal dir/y"`, `rm $X"/goal dir/y"`, `rm /other/goal\ dir/x`},
+		"another folder":                      {`rm "/goal dir2/x"`, `rm "/other dir/x"`, `rm "goal dir/x"`, `rm "/goal dir/../x"`},
+	} {
+		for _, line := range lines {
+			if whole := pathsWhole(line, "/goal dir", true, inside); whole != line {
+				t.Errorf("%s: %q was written as %q", guard, line, whole)
+			}
+		}
+	}
+
+	for _, line := range []string{`rm "/goal dir/x"`, `rm '/goal dir/x y'`, `rm /goal\ dir/x`, `A="/goal dir/x"`, `(rm "/goal dir"/x)`} {
+		if whole := pathsWhole(line, "/goal dir", true, inside); whole == line {
+			t.Errorf("%q was left as it is", line)
+		}
+	}
+
+	// Where only the first reading would have asked.
+	for _, one := range []struct{ dir, line string }{{"/goal dir", `rm "/goal dir/x"[/]..`}, {"/goal -delete dir", `find "/goal -delete dir"/../x`}} {
+		if why := asksIn(one.dir, "bash", "-c", one.line); why == "" {
+			t.Errorf("in %q, %s: not asked about", one.dir, one.line)
+		}
+	}
+}
+
+/*
  * The same line, once in a folder with a space and once in one without: what
  * is asked about in the second is asked about in the first. A fixed seed, so
  * it is the same lines every time.
