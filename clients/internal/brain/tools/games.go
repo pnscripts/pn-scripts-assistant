@@ -494,16 +494,17 @@ func (t GameBuild) ExecuteShowing(ctx context.Context, raw json.RawMessage) (str
 		 * the folder and of a file in it (the rules for a folder are
 		 * about what is inside, and a link to a protected folder is one
 		 * only by what it holds), and covered by the yes of what the
-		 * call named: the folder itself when the call gave a whole path,
-		 * the project when the folder was worked out from it.
+		 * call named: the folder itself (asked about as the whole path,
+		 * protect.InArguments), or the project when the folder is in it.
 		 */
-		named := a.Project
-		if filepath.IsAbs(a.Into) {
-			named = a.Into
-		}
-
 		for _, written := range []string{into, filepath.Join(into, "game")} {
-			if err := guardWritten(ctx, named, written); err != nil {
+			err := guardWritten(ctx, into, written)
+
+			if err != nil && !filepath.IsAbs(a.Into) {
+				err = guardWritten(ctx, a.Project, written)
+			}
+
+			if err != nil {
 				return "", nil, err
 			}
 		}

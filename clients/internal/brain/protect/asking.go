@@ -3,6 +3,7 @@ package protect
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"unicode"
 )
@@ -28,7 +29,97 @@ func InArguments(raw json.RawMessage) (path string, rule Rule, ask bool) {
 		return "", Rule{}, false
 	}
 
-	return walk(anything)
+	if path, rule, ask = walk(anything); ask {
+		return path, rule, true
+	}
+
+	return fromItsFolder(anything)
+}
+
+/*
+ * fromItsFolder asks about the relative words of a call as its tool will read
+ * them: counted from the folder the call names ("project", "dir"), and not
+ * from the one this program runs in, which is how walk reads them. So "out"
+ * in a project where "out" is a link to a protected folder is that folder,
+ * and "../brain/x" is what it leads to. The path given back is the whole one,
+ * so the yes that is kept is for that place and not for the word "out"
+ * wherever it stands.
+ *
+ * Only for words short enough to be a path, and only beside a folder that is
+ * there: a file's content and a message are not walked.
+ */
+func fromItsFolder(call any) (string, Rule, bool) {
+	args, ok := call.(map[string]any)
+	if !ok {
+		return "", Rule{}, false
+	}
+
+	var words []string
+
+	for _, key := range sortedKeys(args) {
+		words = relativeWords(args[key], words)
+	}
+
+	if len(words) == 0 {
+		return "", Rule{}, false
+	}
+
+	for _, key := range sortedKeys(args) {
+		folder, _ := args[key].(string)
+		if len(folder) > longestWord || !filepath.IsAbs(folder) || !isFolder(folder) {
+			continue
+		}
+
+		_, held := AskAnyway(folder)
+
+		for _, word := range words {
+			// As a tool that joins the two opens it, and as the system
+			// reads it, which is not the same behind a link (realPath).
+			joined := filepath.Join(folder, word)
+			written := strings.TrimRight(folder, `/\`) + string(filepath.Separator) + word
+
+			for _, path := range []string{joined, written} {
+				rule, ask := Ask(path)
+				if !ask {
+					continue
+				}
+
+				// Its folder was asked about and allowed, and that yes
+				// was for what is in it by the same rules.
+				if held && Within(path, folder) && HeldAlike(path, folder) {
+					continue
+				}
+
+				return path, rule, true
+			}
+		}
+	}
+
+	return "", Rule{}, false
+}
+
+// longestWord is how long a word of a call may be and still be read as a
+// path from its folder. Longer ones are texts.
+const longestWord = 1024
+
+// relativeWords adds the strings of a call that can be a path from a folder.
+func relativeWords(value any, words []string) []string {
+	switch v := value.(type) {
+	case string:
+		if v != "" && len(v) <= longestWord && !strings.ContainsAny(v, "\n\x00") && !filepath.IsAbs(v) {
+			words = append(words, v)
+		}
+	case []any:
+		for _, item := range v {
+			words = relativeWords(item, words)
+		}
+	case map[string]any:
+		for _, key := range sortedKeys(v) {
+			words = relativeWords(v[key], words)
+		}
+	}
+
+	return words
 }
 
 func walk(value any) (string, Rule, bool) {

@@ -46,6 +46,10 @@ whenever something visible changed.
   separate paths with `,`, `;` and `=` too (`del "C:\goal\x",C:\other\y`), and
   `find -execdir` to begin in the folder above. A deletion through `parallel`
   is always asked about in a goal.
+- **A protected place named by a short path is asked about.** When the
+  assistant works in a folder and names a file from there (`../x`, or a link
+  called `out` in your project), the question is about the place it really
+  reaches. Before, such a build was refused with no way to allow it.
 
 ## 2.0.3 (2026-12-24)
 

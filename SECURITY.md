@@ -121,10 +121,13 @@ tests stay in the tree and run on every push. What they found:
   Tools that start other programs with words of the model's choosing
   (commands, coding agents, other programs) write wherever those programs
   write, and are asked about as commands, not as paths. Known and left: a link
-  swapped in between the check and the write, hard links, a relative path that
-  a tool counts from its own folder and the check counts from the program's,
-  and, until 2.0.3, on Windows a path with no drive letter (`\x\y`, `C:x`),
-  which is followed now (proved on a Windows runner).
+  swapped in between the check and the write, hard links, and, until 2.0.3, on
+  Windows a path with no drive letter (`\x\y`, `C:x`),
+  which is followed now (proved on a Windows runner). Since 2.0.4 a relative
+  path is also counted from the folder the same call names, as its tool counts
+  it, and asked about by the whole path; before, a build into a link of the
+  project was refused at the end instead of asked about, and `../brain/x` was
+  met only by the tool's last check.
 - **An answer of the local server could name a folder of the brain (fixed in
   two places).** Undoing a code change with an id that does not exist answered
   with the system's own message, path included; it now says only that the

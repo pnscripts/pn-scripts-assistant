@@ -282,6 +282,41 @@ func TestAProtectedFileIsNotPutBackUnasked(t *testing.T) {
  * whatever he answered. And an export "into" a folder was asked about by
  * the folder's name alone, which a link to a protected folder passes.
  */
+/*
+ * F3: a build into a link of the project that leads to a protected folder is
+ * asked about, and the yes is enough for it to go ahead.
+ */
+func TestABuildThroughALinkIsAskedAboutAndThenGoes(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	home := t.TempDir()
+	project := filepath.Join(home, "game")
+
+	os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
+	os.MkdirAll(project, 0o755)
+	os.WriteFile(filepath.Join(project, "project.godot"), []byte("[application]\nconfig/name=\"Game\"\n"), 0o644)
+
+	if err := os.Symlink(filepath.Join(home, ".ssh"), filepath.Join(project, "out")); err != nil {
+		t.Skipf("links cannot be made here: %v", err)
+	}
+
+	t.Cleanup(func() { protect.Use(protect.Choices{}) })
+
+	games := Games{Engines: engines.NewRegistry(engines.Godot{})}
+	raw, _ := json.Marshal(map[string]string{"project": project, "what": "build", "into": "out"})
+
+	held, _, ask := protect.InArguments(raw)
+	if !ask {
+		t.Fatal("the build was not asked about")
+	}
+
+	protect.Use(protect.Choices{Allowed: []string{held}})
+
+	if _, _, err := (GameBuild{games}).ExecuteShowing(context.Background(), raw); err != nil && strings.Contains(err.Error(), "protected") {
+		t.Errorf("the build its owner allowed is still refused: %v", err)
+	}
+}
+
 func TestABuildIntoAnApprovedProjectIsNotRefusedForEver(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 
