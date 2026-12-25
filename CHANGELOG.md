@@ -9,6 +9,45 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## Unreleased
+
+- **What `fd` and `forfiles` run is recognised**, as what `find -exec` runs
+  already was: `fd -x rm`, `fd -X rm`, `forfiles /c "cmd /c del @file"`. In a
+  goal such a deletion is asked about when it leads out of the goal's folder.
+- **The switches of `rd` and `del` in `cmd` are no paths.** `rd /s /q build` in
+  the goal's own folder is no reason to ask. Only `cmd`'s own switches are read
+  so; `/other` is still a path.
+- **In a goal on Windows a path from the root of the drive is asked about**
+  (`del \other\x`). It was counted from the goal's folder.
+- **An install that `find -exec` or `fd -x` runs is recognised as one.**
+- **More that `xargs` is handed is read in a goal**: a file named among letters
+  (`xargs -ra list`) or to a filter on the way (`ls | sort list | xargs rm`),
+  `ls --recursive`, and the folder above, which `ls -a` lists.
+- **In `cmd` a deletion written without a space is also seen** behind `if`, `for`,
+  `call`, `start` and `>nul` (`if exist x rd\y`).
+- **A folder and a short path in it are one question.** A call with a project and
+  `.env` was asked about twice, and a build into such a place was refused after
+  the first yes. Your yes is remembered for that place only, not for every
+  `.env`.
+- **A yes that does not hold says why**: the link leads elsewhere now, or the
+  question was from before an update and did not name the place. A name that only
+  begins like the one on the question is not taken for it.
+- **The place a call writes to is asked about first**, before what its text only
+  mentions, and one yes is for both. A card with more than six protected places
+  says how many more there are. With a long reason the end of the path stands
+  before it, so that a phone's notice shows it too. A script in one line that
+  begins with `/` is not repeated on the card.
+- **A link above a protected place is no longer asked about every time**: a rule
+  of your own for the real folder, or the assistant's own folder, reached through
+  a home folder that is a link. Your yes is remembered for the real place.
+- **A Godot export into a short path goes into the project**, not into the folder
+  the assistant was started from.
+- **Subtitles can be made again in a folder nothing can be added to**, when the
+  `.srt` itself may be changed. A hidden `.pn-subtitles-` folder left behind when
+  the assistant was ended in the middle is removed the next time subtitles are
+  made there.
+- **When a program is missing, the message names it.**
+
 ## 2.0.4 (2026-12-25)
 
 More commands that delete, install or commit are recognised, a goal is not

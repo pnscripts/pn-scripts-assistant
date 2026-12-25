@@ -436,14 +436,6 @@ against the code on 9 November 2026.
   characters. A junction is followed like
   a link when a path is checked against the protected places; a hard link is
   not.
-- **A link into a protected place is asked about every time.** A link called
-  `out` that leads to `~/.ssh` can be pointed elsewhere tomorrow, so your yes to
-  it is for that call and is not remembered. Name the real place to be asked
-  only once. A file whose own path already says what is protected
-  (`/home/you/.ssh/config`, where `/home/you` is a link) is remembered as the
-  real place, and asked about again if the link leads elsewhere. What was
-  changed through such a link can be put back only by asking for it in the
-  conversation. A link changed at the very moment a tool writes is not seen.
 - **The window needs Microsoft Edge WebView2**, which Windows 11 has and almost
   every Windows 10 has. Without it the assistant opens in your browser and
   works the same.
@@ -568,18 +560,25 @@ against the code on 9 November 2026.
   recognising a command that deletes. After `source .venv/bin/activate` in a
   line, the `pip` of that line is taken for the project's own, also where
   entering the environment failed or stood in brackets.
+- **A link into a protected place is asked about every time.** A link called
+  `out` that leads to `~/.ssh` can be pointed elsewhere tomorrow, so your yes to
+  it is for that call and is not remembered. Name the real place to be asked
+  only once. When the link is only above the protected place
+  (`/home/you/.ssh/config`, where `/home/you` is a link), your yes is remembered
+  for the real place, and you are asked again if the link leads elsewhere. What was
+  changed through such a link can be put back only by asking for it in the
+  conversation. A link changed at the very moment a tool writes is not seen.
 - **In a goal a deletion is judged by the paths it names**, from the folder
   the line is in at that moment. One whose paths cannot be read from the line
   (`rm -rf "$D"`, `rm -rf $(cat list)`, `cat list | xargs rm`) is asked
   about, also when it would have stayed in the goal's folder; so are `rm -rf
-  "$PWD/build"`, a deletion in a `for` loop over names and, on Windows, `rd
-  /s /q build` and `del /q *.obj`. Not seen, and so not asked about:
+  "$PWD/build"` and a deletion in a `for` loop over names. Not seen, and so not
+  asked about:
   - what a program or a script deletes by itself, and what a command deletes on
     another computer (`ssh host 'rm x'`);
-  - a deletion that another program starts: `fd -x rm` and `fd -X rm`,
-    `forfiles /c "cmd /c del @file"`, `echo 'rm x' | at now` or `| batch`, and
-    others like them. These are not recognised as deleting outside a goal
-    either;
+  - a deletion that another program starts later: `echo 'rm x' | at now` or
+    `| batch`, and others like them. These are not recognised as deleting
+    outside a goal either;
   - commands that reach a shell in another way than straight from `echo`,
     `printf` or a text in the line: from a file or a program (`cat clean.sh |
     bash`, `cat list | parallel`), from brackets (`(echo "rm x") | bash`), from
@@ -592,10 +591,8 @@ against the code on 9 November 2026.
   - what empties or replaces files without a deleting command (`rsync
     --delete`, `mv x /other/y`, `> /other/x`), and a folder git is given in a
     setting (`GIT_WORK_TREE=/other git clean -fdx`);
-  - on Windows, a path with no drive letter (`del \other\x`), a folder change
-    written without a space (`cd..`), a deletion written without a space
-    behind `if`, `for`, `call` or `start` (`if exist x rd\y`, `call rd..\y`),
-    and in PowerShell `Remove-Item` on the line after a `|`.
+  - on Windows, a folder change written without a space (`cd..`), and in
+    PowerShell `Remove-Item` on the line after a `|`.
 
   On Linux the kernel also holds what the work on a goal may write, where it
   has Landlock and unless you have allowed everything. Outside the goal's
