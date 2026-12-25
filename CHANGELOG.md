@@ -21,6 +21,9 @@ whenever something visible changed.
 - **More ways out of the goal's folder are seen on Windows**: `cd..`, `cd\`,
   `cd/d`, a drive (`D:`), `start /d` and `-WorkingDirectory`. A folder that cannot
   be read is asked about.
+- **A junction in the project's folder that leads out of it is not part of it.**
+  On Windows it was taken for a folder of the project's own, so a goal deleted
+  and wrote through it without a question.
 - **`godot_build` exports into a short path of a project in a protected place**
   after your yes to the project. It was refused every time.
 - **Subtitles with a second name on the disk (a hard link) are not written over**

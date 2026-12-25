@@ -52,7 +52,27 @@ func plainLine(argv []string, dir string, inside func(string) bool) bool {
 		return false
 	}
 
-	return plainCommand(argv, false, 0, dir, inside, budgetFor(argv))
+	// Between quotes a name is no command of cmd's own but a file.
+	if quotedName.MatchString(all) || strings.Contains(strings.ToLower(all), "deactivate") {
+		return false
+	}
+
+	fed := strings.Contains(all, "|") && ofCmd.MatchString(all)
+	parting := "&\n"
+
+	if !fed {
+		parting += "|"
+	}
+
+	// "call echo" runs a batch file of that name before cmd's own command.
+	parted := strings.ContainsAny(strings.Join(argv, " "), parting)
+	if parted && calls.MatchString(all) {
+		return false
+	}
+
+	r := plainReading{dir: dir, inside: inside, left: budgetFor(argv), fed: fed, parted: parted}
+
+	return r.command(argv, false, 0, 0)
 }
 
 var (
@@ -61,6 +81,9 @@ var (
 	startsApart      = regexp.MustCompile(`(?i)\b(?:start|saps|start-process)\b`)
 	slashD           = regexp.MustCompile(`(?i)/d`)
 	ofPowerShell     = regexp.MustCompile(`(?i)\b(?:powershell|pwsh)\b`)
+	ofCmd            = regexp.MustCompile(`(?i)\bcmd\b`)
+	calls            = regexp.MustCompile(`(?i)\bcall\b`)
+	quotedName       = regexp.MustCompile(`(?i)"(?:echo|type|dir|copy|md|mkdir|cls|ver|title|rem|cd|chdir|pushd|popd|del|erase|rd|rmdir|call|if|else|start)"|[a-z]"+[a-z]`)
 	writesOut        = regexp.MustCompile(`(?i)\b(?:echo|printf|print|write-output)\b`)
 
 	// lineByNumber is the end of a line as printf and echo -e are given it.
@@ -84,31 +107,62 @@ func oneSignIsKnown(all string) bool {
 }
 
 /*
- * staysHere are the programs that leave the folder of their line as it is, and
- * make no link in it: commands of cmd and PowerShell, and tools of the trade.
- * Any other name may be a batch file, which runs in the shell itself.
+ * staysInCmd are the commands of cmd's own that leave the folder of their line
+ * as it is and make no link in it. In a line of cmd nothing else is believed:
+ * a batch file runs in the shell itself, cmd looks for one in the folder of the
+ * line before anywhere else, and one called test, npm or godot there is quite
+ * ordinary (review 2 of fix/after-2.0.4). What a call to git does is known;
+ * whether "git" is git is not.
  */
-var staysHere = map[string]bool{
-	"echo": true, "type": true, "dir": true, "copy": true, "md": true, "mkdir": true, "cls": true, "ver": true, "title": true, "rem": true,
-	"ls": true, "cat": true, "pwd": true, "true": true, "test": true, "rm": true, "touch": true, "printf": true,
-	"write-output": true, "write-host": true, "get-childitem": true, "get-content": true, "test-path": true, "remove-item": true,
-	"where": true, "find": true, "findstr": true, "more": true, "sort": true, "ping": true, "attrib": true, "xcopy": true, "tasklist": true, "timeout": true,
-	"git": true, "node": true, "npm": true, "npx": true, "pnpm": true, "yarn": true, "python": true, "python3": true, "py": true, "pip": true, "go": true, "cargo": true,
-	"dotnet": true, "msbuild": true, "cmake": true, "ninja": true, "java": true, "javac": true, "godot": true,
+var staysInCmd = wordSet("echo type dir copy md mkdir cls ver title rem")
 
-	// What the reading itself writes between two readings.
-	"deactivate": true,
+// staysInPowerShell are its own commands and the short names it has for them.
+// A script of its own (.ps1) runs in the shell itself too.
+var staysInPowerShell = wordSet("echo type dir copy md mkdir cls ls cat pwd rm " +
+	"write-output write-host get-childitem get-content test-path remove-item")
+
+// staysHere are those of every other shell, where a program runs apart from the
+// line and can not change its folder.
+var staysHere = wordSet("echo type dir copy md mkdir cls ver title rem ls cat pwd true test rm touch printf " +
+	"where find findstr more sort ping attrib xcopy tasklist timeout " +
+	"git node npm npx pnpm yarn python python3 py pip go cargo dotnet msbuild cmake ninja java javac godot")
+
+func wordSet(names string) map[string]bool {
+	set := map[string]bool{
+		// What the reading itself writes between two readings. A line in which
+		// somebody wrote it is not plain (plainLine).
+		"deactivate": true,
+	}
+
+	for _, name := range strings.Fields(names) {
+		set[name] = true
+	}
+
+	return set
 }
 
-// standsBefore are the words and programs that run what is behind them in the
-// folder they are in.
+// standsBefore are the words that run what is behind them in the folder they are
+// in; true is for a program, which in cmd may be a batch file as any other.
 var standsBefore = map[string]bool{
-	"cmd": true, "powershell": true, "pwsh": true, "bash": true, "sh": true, "env": true, "nice": true,
-	"call": true, "if": true, "else": true, "start": true, "then": true,
+	"cmd": true, "powershell": true, "pwsh": true, "bash": true, "sh": true, "env": true, "nice": true, "then": true,
+	"call": false, "if": false, "else": false, "start": false,
 }
 
-func plainCommand(argv []string, text bool, depth int, dir string, inside func(string) bool, left *budget) bool {
-	if depth > mostDeep || !left.command(argv) {
+// plainReading is what plainCommand knows of the whole line.
+type plainReading struct {
+	dir    string
+	inside func(string) bool
+	left   *budget
+
+	// parted is whether anything can come behind a command, and fed whether a
+	// text is handed to cmd, which then reads all there is as its own.
+	parted, fed bool
+}
+
+// command is whether nothing in a command is unknown. kind is the shell whose
+// line it stands in, 0 for a command that is started as it is.
+func (r *plainReading) command(argv []string, text bool, depth int, kind byte) bool {
+	if depth > mostDeep || !r.left.command(argv) {
 		return false
 	}
 
@@ -116,17 +170,26 @@ func plainCommand(argv []string, text bool, depth int, dir string, inside func(s
 		return true
 	}
 
-	name := strings.TrimSuffix(strings.ToLower(asItStood(strings.TrimLeft(argv[0], "@"))), ".exe")
+	inCmd := kind == batchLine || r.fed && kind != 0
+
+	first := strings.ToLower(asItStood(strings.TrimLeft(argv[0], "@")))
+	name := strings.TrimSuffix(first, ".exe")
 
 	// A line that stood in quotes in another.
 	if text && holdsALine(argv[0]) {
 		for _, command := range readBothWays(asItStood(strings.Join(argv, " "))) {
-			if !plainCommand(command, text, depth+1, dir, inside, left) {
+			if !r.command(command, text, depth+1, kind) {
 				return false
 			}
 		}
 
 		return true
+	}
+
+	// The one program of a line of cmd may be a batch file: nothing is behind it.
+	program, before := standsBefore[name]
+	if inCmd && r.parted && (program || name == "forfiles") {
+		return false
 	}
 
 	if commands, hidden, ok := commandsIn(argv, text); ok {
@@ -136,23 +199,32 @@ func plainCommand(argv []string, text bool, depth int, dir string, inside func(s
 			commands[0] = commands[0][1:]
 		}
 
-		if hidden || !standsBefore[name] && !(name == "" || strings.HasPrefix(argv[0], "@")) && !setsAVariable.MatchString(argv[0]) {
+		if hidden || !before && !(name == "" || strings.HasPrefix(argv[0], "@")) && (inCmd || !setsAVariable.MatchString(argv[0])) {
 			return false
 		}
 
-		// As somebody's own shell it begins in their home folder.
-		if name == "bash" || name == "sh" {
+		inner := kind
+
+		switch name {
+		case "cmd":
+			inner = batchLine
+		case "powershell", "pwsh":
+			inner = pwshLine
+		case "bash", "sh":
+			inner = posixLine
+
+			// As somebody's own shell it begins in their home folder.
 			if len(argv) < 3 || argv[1] != "-c" {
+				return false
+			}
+		case "env":
+			if !setsAVariable.MatchString(argv[1]) {
 				return false
 			}
 		}
 
-		if name == "env" && !setsAVariable.MatchString(argv[1]) {
-			return false
-		}
-
 		for _, command := range commands {
-			if !plainCommand(command, text || readsALine(argv), depth+1, dir, inside, left) {
+			if !r.command(command, text || readsALine(argv), depth+1, inner) {
 				return false
 			}
 		}
@@ -180,9 +252,9 @@ func plainCommand(argv []string, text bool, depth int, dir string, inside func(s
 			return false
 		}
 
-		at, ok := whereIs(to, dir)
+		at, ok := whereIs(to, r.dir)
 
-		return ok && inside(at)
+		return ok && r.inside(at)
 	case "popd":
 		return len(args) == 0
 	case "cmd":
@@ -195,11 +267,21 @@ func plainCommand(argv []string, text bool, depth int, dir string, inside func(s
 		}
 
 		return !slices.ContainsFunc(h.commands, func(command []string) bool {
-			return !plainCommand(command, text, depth+1, dir, inside, left)
+			return !r.command(command, text, depth+1, kind)
 		})
 	}
 
-	return staysHere[name] || deletesHere.MatchString(name)
+	switch {
+	case deletesHere.MatchString(first):
+		return true
+	case inCmd:
+		// Written whole: "echo.exe" and "echo." may be a file.
+		return staysInCmd[first]
+	case kind == pwshLine:
+		return staysInPowerShell[first]
+	}
+
+	return staysHere[name]
 }
 
 // driveAlone is a drive with no folder: D:, or D:x, which is seen from the

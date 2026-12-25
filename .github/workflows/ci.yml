@@ -591,11 +591,13 @@ jobs:
         working-directory: clients
         shell: pwsh
         run: |
-          go test -count=1 -v -run 'TestTheSwitchesOfDelAndRdAreNoPathsInCmd|TestAGoalPlacesWhatForfilesDeletes|TestADeletionAfterTheFolderIsLeftIsAskedAbout|TestADeletionInAFolderOfTheGoalIsNotAskedAboutInCmd' ./internal/brain/tools/ | Tee-Object -FilePath goalcmd.txt
+          go test -count=1 -v -run 'TestTheSwitchesOfDelAndRdAreNoPathsInCmd|TestAGoalPlacesWhatForfilesDeletes|TestADeletionAfterTheFolderIsLeftIsAskedAbout|TestADeletionInAFolderOfTheGoalIsNotAskedAboutInCmd|TestWhatCmdReallyDeletesOutsideIsAskedAbout|TestWhatCmdReallyDeletesInsideIsNotAskedAbout|TestAJunctionOutOfTheProjectIsNotInIt' ./internal/brain/tools/ ./internal/brain/workspace/ | Tee-Object -FilePath goalcmd.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (-not (Select-String -Path goalcmd.txt -Pattern '--- PASS: TestTheSwitchesOfDelAndRdAreNoPathsInCmd' -SimpleMatch)) { Write-Error 'the test of the switches did not run'; exit 1 }
           if (-not (Select-String -Path goalcmd.txt -Pattern '--- PASS: TestAGoalPlacesWhatForfilesDeletes' -SimpleMatch)) { Write-Error 'the forfiles test did not run'; exit 1 }
           if (-not (Select-String -Path goalcmd.txt -Pattern '--- PASS: TestADeletionAfterTheFolderIsLeftIsAskedAbout' -SimpleMatch)) { Write-Error 'the test of the folder that is left did not run'; exit 1 }
+          if (-not (Select-String -Path goalcmd.txt -Pattern '--- PASS: TestWhatCmdReallyDeletesOutsideIsAskedAbout' -SimpleMatch)) { Write-Error 'the test against the real cmd did not run'; exit 1 }
+          if (-not (Select-String -Path goalcmd.txt -Pattern '--- PASS: TestAJunctionOutOfTheProjectIsNotInIt' -SimpleMatch)) { Write-Error 'the junction test did not run'; exit 1 }
 
       # Who still works in a hidden folder is asked of the system (a lock).
       - name: The hidden folder of a killed subtitles run is cleared away

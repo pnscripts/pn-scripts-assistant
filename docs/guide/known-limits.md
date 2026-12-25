@@ -598,10 +598,12 @@ against the code on 9 November 2026.
     `|`.
 
   On Windows `rd /s /q build` and `del /q x` go without a question only in a line
-  in which every command is one known to leave the folder alone and every `cd`
-  goes further into the goal's folder. After `cd..`, `D:`, a batch file or a
-  program that is not known, and with a value (`%X%`, `!X!`), you are asked, also
-  when the deletion would have stayed inside.
+  in which every command is one of `cmd`'s own that leaves the folder alone
+  (`echo`, `dir`, `mkdir`) and every `cd` goes further into the goal's folder.
+  After any program (`npm run build & rd /s /q dist`), `call`, `cd..` or `D:`, and
+  with a value (`%X%`, `!X!`), you are asked, also when the deletion would have
+  stayed inside: `npm` may be a batch file of the project, and one can change the
+  folder.
 
   On Linux the kernel also holds what the work on a goal may write, where it
   has Landlock and unless you have allowed everything. Outside the goal's

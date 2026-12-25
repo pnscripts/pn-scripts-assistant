@@ -27,6 +27,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"pn-scripts-assistant/internal/brain/protect"
 )
 
 // Folder is the project's own settings folder, and ConfigFile the settings.
@@ -337,6 +339,10 @@ func within(path string, roots []string) bool {
  * real is where a path actually is: made absolute, cleaned, and with every
  * link in the part of it that exists followed. The part that does not exist
  * yet — a file about to be written — is added back as written.
+ *
+ * The one walk protected places are found by: filepath.EvalSymlinks leaves a
+ * junction of Windows as it is, and one in the project that leads out of it was
+ * taken for a folder of its own (review 2 of fix/after-2.0.4).
  */
 func real(path string) string {
 	abs, err := filepath.Abs(path)
@@ -344,22 +350,13 @@ func real(path string) string {
 		return filepath.Clean(path)
 	}
 
-	rest := ""
-	at := abs
-
-	for {
-		if resolved, err := filepath.EvalSymlinks(at); err == nil {
-			return filepath.Join(resolved, rest)
-		}
-
-		parent := filepath.Dir(at)
-		if parent == at {
-			return abs
-		}
-
-		rest = filepath.Join(filepath.Base(at), rest)
-		at = parent
+	at := protect.Leads(abs)
+	if at == "" {
+		// Longer than any path, or none at all: in no folder.
+		return "\x00" + abs
 	}
+
+	return at
 }
 
 // Remember adds a line to what was learned working on this project.
