@@ -56,7 +56,7 @@ func commandsIn(argv []string, text bool) (commands [][]string, hidden bool, ok 
 	named := append([]string{ProgramName(argv[0])}, argv[1:]...)
 
 	switch named[0] {
-	case "find", "sudo", "doas", "pkexec", "su", "runuser", "run0":
+	case "find", "fd", "fdfind", "forfiles", "sudo", "doas", "pkexec", "su", "runuser", "run0":
 		// Judged by themselves (destructive).
 		return nil, false, false
 	}
@@ -169,6 +169,9 @@ func pastShellWords(argv []string, keepEval bool) (rest []string, stripped bool)
 			argv = pastCommandSwitch(argv[1:])
 		case "-exec", "-execdir", "-ok", "-okdir":
 			// find's second command: the line was cut at the ; of the first.
+			argv = argv[1:]
+		case "-x", "--exec", "--exec-batch":
+			// And that of fd.
 			argv = argv[1:]
 		case "+":
 			// And at the braces before the + of the first.
@@ -428,6 +431,12 @@ func eachCommand(argv []string, text bool, depth int, left *budget, say func([]s
 	say(argv)
 
 	named := append([]string{ProgramName(argv[0])}, argv[1:]...)
+
+	if h := handsNames(named[0], named[1:], text); h != nil {
+		for _, command := range h.commands {
+			eachCommand(command, text, depth+1, left, say)
+		}
+	}
 
 	switch named[0] {
 	case "find", "sudo", "doas", "pkexec", "su", "runuser":

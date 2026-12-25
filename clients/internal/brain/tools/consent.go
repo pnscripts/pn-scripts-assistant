@@ -173,6 +173,14 @@ func destructive(argv []string, text bool, depth int, left *budget) string {
 				return why
 			}
 		}
+	case "fd", "fdfind", "forfiles":
+		if h := handsNames(program, args, text); h != nil {
+			for _, command := range h.commands {
+				if why := destructive(command, text, depth+1, left); why != "" {
+					return why
+				}
+			}
+		}
 	case "chmod", "chown", "chgrp":
 		if has("-R", "--recursive") {
 			return "it changes permissions on a whole tree"

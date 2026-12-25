@@ -257,7 +257,7 @@ func (w *lineWalk) run(commands []*lineCommand, at place) (place, string) {
 				where = w.dir
 			}
 
-			if why := commandAsks(commandArgs{Argv: withoutBranches(argv, left), Dir: where}, false, w.depth+1, inside, left); why != "" {
+			if why := commandAsks(commandArgs{Argv: withoutBranches(argv, left), Dir: where, inCmd: kind == batchLine || kind == programLine}, false, w.depth+1, inside, left); why != "" {
 				return at, why
 			}
 
@@ -759,7 +759,7 @@ func pastWrappers(argv []string) []string {
 			continue
 		}
 
-		if len(argv) == 0 || ProgramName(argv[0]) == "xargs" || ProgramName(argv[0]) == "find" {
+		if len(argv) == 0 || slices.Contains([]string{"xargs", "find", "fd", "fdfind", "forfiles"}, ProgramName(argv[0])) {
 			break
 		}
 
@@ -778,11 +778,77 @@ func pastWrappers(argv []string) []string {
 	return argv
 }
 
-// readsNamesFromAFile is whether xargs is told a file to read (-a list).
+// readsNamesFromAFile is whether xargs is told a file to read (-a list, -ra
+// list, --arg-file=list). words are its own, or a command it stands in.
 func readsNamesFromAFile(words []string) bool {
-	return slices.ContainsFunc(words, func(word string) bool {
-		return strings.HasPrefix(word, "-a") || strings.HasPrefix(word, "--arg-file")
-	})
+	if at := slices.IndexFunc(words, func(word string) bool { return ProgramName(word) == "xargs" }); at >= 0 {
+		words = words[at+1:]
+	}
+
+	return xargsHands(words).fromAFile
+}
+
+// optionsOfFilters are the letters that take a value and the words of the
+// filters names may go through on their way.
+var optionsOfFilters = map[string]string{"grep": "efABCmdD", "egrep": "efABCmdD", "fgrep": "efABCmdD", "rg": "efABCmgtTjEMr", "sort": "ktoST", "uniq": "fsw", "head": "nc", "tail": "ncs"}
+
+// readsAFile is whether such a filter is given a file, which it then reads and
+// not what is written into it.
+func readsAFile(program string, args []string) bool {
+	valued, known := optionsOfFilters[program]
+	if !known {
+		return false
+	}
+
+	// The first word of grep is what it looks for, unless an option said so.
+	pattern := strings.Contains(program, "grep") || program == "rg"
+
+	for i := 0; i < len(args); i++ {
+		switch word := args[i]; {
+		case word == "-":
+		case word == "--":
+			rest := len(args) - i - 1
+
+			return rest > 1 || rest == 1 && !pattern
+		case strings.HasPrefix(word, "--files0"):
+			return true
+		case strings.HasPrefix(word, "--"):
+			pattern = pattern && !strings.HasPrefix(word, "--regexp") && !strings.HasPrefix(word, "--file")
+		case strings.HasPrefix(word, "-"):
+			if at := strings.IndexAny(word[1:], valued); at >= 0 {
+				pattern = pattern && word[at+1] != 'e' && word[at+1] != 'f'
+
+				if at+2 == len(word) {
+					i++
+				}
+			}
+		case pattern:
+			pattern = false
+		default:
+			return true
+		}
+	}
+
+	return false
+}
+
+// putsNamesIn is whether xargs writes a name into a longer word of its command:
+// {}/x, sh -c "cd {}".
+func putsNamesIn(words []string) bool {
+	at := slices.IndexFunc(words, func(word string) bool { return ProgramName(word) == "xargs" })
+	if at < 0 {
+		return false
+	}
+
+	h := xargsHands(words[at+1:])
+
+	return h.put != "" && slices.ContainsFunc(h.command, func(word string) bool { return word != h.put && strings.Contains(word, h.put) })
+}
+
+// longFor is whether one of the words is this long option, or the beginning
+// of it that is enough.
+func longFor(args []string, option string, enough int) bool {
+	return slices.ContainsFunc(args, func(word string) bool { return len(word) >= enough && strings.HasPrefix(option, word) })
 }
 
 /*
@@ -801,7 +867,8 @@ func fedFromInside(commands []*lineCommand, last int, dir string, inside func(st
 		return nil, false
 	}
 
-	if readsNamesFromAFile(commands[last].words) {
+	runs := asWritten(commands[last].words)
+	if readsNamesFromAFile(runs) {
 		return nil, false
 	}
 
@@ -828,7 +895,7 @@ func fedFromInside(commands []*lineCommand, last int, dir string, inside func(st
 		if i > first {
 			switch program {
 			case "grep", "egrep", "fgrep", "rg", "sort", "uniq", "head", "tail", "where-object", "where", "?", "select-object":
-				if strings.Contains(lettersOf(args), "o") || slices.Contains(args, "--only-matching") {
+				if strings.Contains(lettersOf(args), "o") || slices.Contains(args, "--only-matching") || readsAFile(program, args) {
 					return nil, false
 				}
 
@@ -844,8 +911,14 @@ func fedFromInside(commands []*lineCommand, last int, dir string, inside func(st
 		case "ls", "dir", "get-childitem", "gci":
 			// Between two folders ls and dir leave a line empty, which is a name
 			// for an xargs that is told to end one at a line.
-			if (program == "ls" || program == "dir") && !strings.Contains(letters, "d") && (len(args) > 1 || strings.ContainsAny(strings.Join(args, " "), "*?[") || strings.Contains(letters, "R")) {
+			if (program == "ls" || program == "dir") && !strings.Contains(letters, "d") && (len(args) > 1 || strings.ContainsAny(strings.Join(args, " "), "*?[") || strings.Contains(letters, "R") || longFor(args, "--recursive", len("--rec"))) {
 				texts = append(texts, "\n\n")
+			}
+
+			// And with -a the folder above is among the names. Alone it is
+			// nothing rm takes.
+			if (program == "ls" || program == "dir") && (strings.ContainsAny(letters, "af") || longFor(args, "--all", len("--al"))) && putsNamesIn(runs) {
+				texts = append(texts, "..\n")
 			}
 		case "echo", "printf":
 			text, plain := writes(program, args)
@@ -864,6 +937,11 @@ func fedFromInside(commands []*lineCommand, last int, dir string, inside func(st
 				if strings.HasPrefix(arg, "-exec") || strings.HasPrefix(arg, "-ok") || strings.HasPrefix(arg, "-printf") || strings.HasPrefix(arg, "-files") {
 					return nil, false
 				}
+			}
+
+			// What a command it runs writes are no names.
+			if program == "fd" && handsNames(program, args, false) != nil {
+				return nil, false
 			}
 
 			// Then it says every name in full.
@@ -934,6 +1012,11 @@ var nulWritten = regexp.MustCompile(`\\0(?:00)?([^0-9]|$)`)
 // it is the name of a folder.
 var signByNumber = regexp.MustCompile(`(?:^|[^:])\\[0-7xuU]`)
 
+// onADrive is whether a folder is one of Windows, by its name.
+func onADrive(dir string) bool {
+	return len(dir) > 2 && dir[1] == ':' && (dir[2] == '\\' || dir[2] == '/')
+}
+
 // whereIs is the place a path names, seen from dir. ok is false for one the
 // shell fills in, one longer than any disk takes, or one that is seen from a
 // folder nobody could read.
@@ -954,9 +1037,22 @@ func whereIs(p, dir string) (string, bool) {
 		return "", false
 	}
 
-	if !filepath.IsAbs(p) && !(len(p) > 2 && p[1] == ':') {
+	if !filepath.IsAbs(p) && !(len(p) > 2 && p[1] == ':') || onADrive(dir) && strings.HasPrefix(p, "/") {
 		if dir == "" {
 			return "", false
+		}
+
+		// On a drive of Windows both signs part folders, and a path that
+		// begins with one begins where the drive does.
+		if onADrive(dir) {
+			p = strings.ReplaceAll(p, `\`, "/")
+
+			switch {
+			case strings.HasPrefix(p, "//"):
+				return filepath.Clean(p), len(p) <= longestValue
+			case strings.HasPrefix(p, "/"):
+				dir = dir[:2]
+			}
 		}
 
 		p = filepath.Join(dir, p)

@@ -178,6 +178,12 @@ func moreWrapped(argv []string) (inside []string, was, known bool) {
 	case "xvfb-run":
 		return pastOptions(rest, "efnpsw", "--error-file", "--auth-file", "--server-num", "--xauth-protocol",
 			"--server-args", "--wait"), true, true
+	case "fd", "fdfind", "forfiles":
+		if h := handsNames(ProgramName(argv[0]), rest, false); h != nil {
+			return h.commands[0], true, true
+		}
+
+		return nil, false, false
 	case "find":
 		for i, w := range rest {
 			if w == "-exec" || w == "-execdir" || w == "-ok" || w == "-okdir" {

@@ -3,6 +3,7 @@ package tools
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -176,6 +177,9 @@ type handing struct {
 	sign   string
 	unsaid bool
 	told   bool
+
+	// fromAFile is whether the names are read from a file (-a).
+	fromAFile bool
 }
 
 // nul is the sign no name can hold.
@@ -222,6 +226,9 @@ func xargsHands(args []string) handing {
 
 		if strings.HasPrefix(word, "--") {
 			name, value, written := strings.Cut(word, "=")
+			if len(name) > len("--a") && strings.HasPrefix("--arg-file", name) {
+				name, h.fromAFile = "--arg-file", true
+			}
 
 			switch name {
 			case "--max-args", "--max-procs", "--delimiter", "--arg-file", "--max-chars", "--process-slot-var":
@@ -268,6 +275,8 @@ func xargsHands(args []string) handing {
 				}
 
 				switch word[at] {
+				case 'a':
+					h.fromAFile = true
 				case 'd':
 					delimiter(value)
 				case 'I', 'J':
@@ -573,8 +582,9 @@ func separated(line string) string {
 	var out strings.Builder
 
 	// word is where the word begins that is being read, begins whether a command
-	// may stand there.
+	// may stand there, and front what stands before it in its command.
 	quoted, word, begins := false, 0, true
+	front, from := []string(nil), 0
 
 	for i := 0; i < len(line); i++ {
 		c := line[i]
@@ -599,17 +609,105 @@ func separated(line string) string {
 			// its words there.
 			i++
 			c = ' '
+		case c == '=' && comparesInIf(front, from < i && line[from] != '='):
+			// if a==b is one question to cmd, not two words.
 		case c == ',' || c == ';' || c == '=':
 			c = ' '
 		}
 
 		out.WriteByte(c)
 
-		if strings.IndexByte(" \t\r\n&|()@\"", c) >= 0 {
-			begins = strings.IndexByte("\r\n&|(@", c) >= 0 || begins && strings.TrimLeft(line[word:i+1], " \t") == ""
-			word = i + 1
+		if strings.IndexByte(" \t\r\n&|()@\"", c) < 0 {
+			continue
 		}
+
+		switch {
+		case strings.IndexByte("\r\n&|(@", c) >= 0:
+			begins, front, from = true, nil, i+1
+		case c == ')':
+			begins, front, from = false, []string{")"}, i+1
+		case c == '"':
+			begins = begins && strings.TrimLeft(line[word:i+1], " \t") == ""
+		case !quoted && from < i:
+			if len(front) <= mostInFront {
+				front = append(front, line[from:i])
+			}
+
+			begins, from = onlyInFront(front), i+1
+		case !quoted:
+			from = i + 1
+		}
+
+		word = i + 1
 	}
 
 	return out.String()
+}
+
+// comparesInIf is whether a = stands where if compares two words: behind the
+// first of them, joined to it or not.
+func comparesInIf(front []string, joined bool) bool {
+	at := slices.IndexFunc(front, func(word string) bool { return strings.EqualFold(word, "if") })
+	if at < 0 {
+		return false
+	}
+
+	words := 0
+
+	for _, word := range front[at+1:] {
+		if !strings.EqualFold(word, "/i") && !strings.EqualFold(word, "not") {
+			words++
+		}
+	}
+
+	return words == 0 && joined || words == 1 && !joined
+}
+
+// mostInFront is how many words before a command of cmd are looked at.
+const mostInFront = 16
+
+// redirects is a word of cmd that leads somewhere: >nul, 2>x, or > with where
+// it leads in the next.
+var redirects = regexp.MustCompile(`^[0-9]?(?:>>?|<)`)
+
+/*
+ * onlyInFront is whether behind these words of cmd a command begins: call, if
+ * exist x, else, do, start /b, >nul.
+ */
+func onlyInFront(words []string) bool {
+	if len(words) > mostInFront {
+		return false
+	}
+
+	const command = "\x00"
+
+	var rest []string
+
+	for i := 0; i < len(words); i++ {
+		switch sign := redirects.FindString(words[i]); {
+		case sign == "":
+			rest = append(rest, words[i])
+		case sign == words[i]:
+			i++
+
+			if i == len(words) {
+				return false
+			}
+		}
+	}
+
+	if len(rest) > 0 && rest[0] == ")" {
+		if rest = rest[1:]; len(rest) == 0 || !strings.EqualFold(rest[0], "do") && !strings.EqualFold(rest[0], "else") {
+			return false
+		}
+	}
+
+	// The title of the window.
+	if len(rest) > 1 && strings.EqualFold(rest[0], "start") && strings.HasPrefix(rest[1], `"`) {
+		rest = append([]string{rest[0]}, rest[2:]...)
+	}
+
+	rest, _ = pastShellWords(append(rest, command), false)
+
+	return len(rest) == 1 && rest[0] == command
 }

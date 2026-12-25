@@ -156,6 +156,10 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 		roughly = goalPathsWhole(a.Argv, a.Dir, inside)
 	}
 
+	// What stands in a line of cmd is cmd's, until another program takes over.
+	_, sameShell := pastShellWords(a.Argv, false)
+	inCmd := program == "cmd" || a.inCmd && sameShell
+
 	if commands, hidden, ok := commandsIn(roughly, text); ok && why == "" {
 		if hidden {
 			return AskSystemWide
@@ -169,7 +173,7 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 		inText := text || readsALine(a.Argv)
 
 		for _, command := range commands {
-			if why := commandAsks(commandArgs{Argv: command, Dir: dir}, inText, depth+1, inside, left); why != "" {
+			if why := commandAsks(commandArgs{Argv: command, Dir: dir, inCmd: inCmd}, inText, depth+1, inside, left); why != "" {
 				return why
 			}
 		}
@@ -200,6 +204,11 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 		}
 
 		return ""
+	}
+
+	// fd and forfiles delete only through what they run.
+	if h := handsNames(program, args, text); h != nil {
+		return h.asks(a.Dir, text, depth, inside, left)
 	}
 
 	// What find runs is a command of its own ("-exec sh -c '...'").
@@ -273,11 +282,16 @@ func commandAsks(a commandArgs, text bool, depth int, inside func(string) bool, 
 	}
 
 	for i, arg := range args {
-		if strings.HasPrefix(arg, "-") || !looksLikePath(arg) {
+		if strings.HasPrefix(arg, "-") || !looksLikePath(arg) || a.inCmd && switchOfCmd(a.Argv[0], arg) {
 			continue
 		}
 
-		if !insideTheGoal(withItsSigns(arg), dir, spelled(program, args, i), inside) {
+		// Both signs part folders in cmd, whatever the goal's folder is called.
+		if arg = withItsSigns(arg); a.inCmd {
+			arg = strings.ReplaceAll(arg, `\`, "/")
+		}
+
+		if !insideTheGoal(arg, dir, spelled(program, args, i), inside) {
 			return AskDeleting
 		}
 	}

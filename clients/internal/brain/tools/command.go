@@ -65,6 +65,9 @@ func (RunCommand) Risk() Risk { return Mutating }
 type commandArgs struct {
 	Argv []string `json:"argv"`
 	Dir  string   `json:"dir"`
+
+	// inCmd is whether it is a command of cmd itself, out of a line of it.
+	inCmd bool
 }
 
 // Summarize shows the exact command. A person approving this is vouching for

@@ -61,6 +61,23 @@ func installs(argv []string, text, own bool, depth int, left *budget) string {
 		return ""
 	}
 
+	// find and fd install through what they run.
+	runs, _ := findRuns(argv[1:])
+
+	if program := ProgramName(argv[0]); program != "find" {
+		runs = nil
+
+		if h := handsNames(program, argv[1:], text); h != nil {
+			runs = h.commands
+		}
+	}
+
+	for _, command := range runs {
+		if why := installs(command, text, own, depth+1, left); why != "" {
+			return why
+		}
+	}
+
 	switch puts, takes := packageVerb(argv, own); {
 	case puts:
 		return "installing software"
