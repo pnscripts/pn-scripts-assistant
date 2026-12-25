@@ -36,8 +36,9 @@ whenever something visible changed.
   - What stands behind options of `env` written together (`env -iC / sudo rm x`),
     what `parallel` runs, the second `-exec` of a `find`, and the text given to
     `iex` or `Invoke-Expression` in PowerShell.
-  - In `cmd` a deletion written without a space (`rd/s/q x`, `del,x`,
-    `rd\x`, `del..\x`).
+  - In `cmd` a deletion written without a space (`rd/s/q x`, `del,x`), and
+    `rd\x` or `del..\x` where a command begins, though not behind `if`, `for`,
+    `call` or `start`.
 - **In a goal more of what a line does is followed to its folder.** A function
   is judged from each folder it is called in, a `trap` from each folder the
   line comes to, and what is written into a shell (`echo 'cd /other && rm x' |
@@ -48,8 +49,12 @@ whenever something visible changed.
   is always asked about in a goal.
 - **A protected place named by a short path is asked about.** When the
   assistant works in a folder and names a file from there (`../x`, or a link
-  called `out` in your project), the question is about the place it really
-  reaches. Before, such a build was refused with no way to allow it.
+  called `out` in your project), it asks when the place that path reaches is
+  protected. Before, such a build was refused with no way to allow it.
+- **Every question about a protected place says so.** It names the place, why it
+  is protected and, for a link, where it leads, also when something would be
+  written there. Before, only a question about reading did. Your yes is
+  remembered only for the place the question named.
 - **On a Mac a rule of yours with the word "private" no longer asks about
   every temporary file.** macOS keeps those in a system folder of that name.
 - **When a file or folder you give cannot be used, the message says why in
@@ -57,9 +62,12 @@ whenever something visible changed.
   not a file. Before, forms, tables, books, the diary, copies and places
   could show the system's own text (`open /x/y: not a directory`).
 - **Making subtitles again does not cost you the ones you have** if it fails or
-  is stopped: the new file takes their place only when it is finished. A link
-  put beside the film or in a game's evidence folder is not written through
-  into a protected place.
+  is stopped: the new file takes their place only when it is finished. If it
+  cannot be put there, the finished subtitles are kept and the message says
+  where.
+- **A link is not written through into a protected place** when it waits under
+  the name of the subtitles, or in a game's evidence folder under a name the
+  game engine gives its pictures. The trial run is then refused.
 
 ## 2.0.3 (2026-12-24)
 

@@ -619,8 +619,9 @@ English: [known-limits.md](known-limits.md)
     --delete`, `mv x /other/y`, `> /other/x`) и папка, зададена на git чрез
     променлива (`GIT_WORK_TREE=/other git clean -fdx`);
   - в Windows: път без буква на устройство (`del \other\x`), смяна на папката,
-    написана без интервал (`cd..`), а в PowerShell `Remove-Item` на реда
-    след `|`.
+    написана без интервал (`cd..`), изтриване, написано без интервал след
+    `if`, `for`, `call` или `start` (`if exist x rd\y`, `call rd..\y`), а в
+    PowerShell `Remove-Item` на реда след `|`.
 
   В Linux и ядрото ограничава къде може да пише работата по целта, когато има
   Landlock и ако не сте позволили всичко. Извън папката на целта и

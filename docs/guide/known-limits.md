@@ -585,8 +585,9 @@ against the code on 9 November 2026.
     --delete`, `mv x /other/y`, `> /other/x`), and a folder git is given in a
     setting (`GIT_WORK_TREE=/other git clean -fdx`);
   - on Windows, a path with no drive letter (`del \other\x`), a folder change
-    written without a space (`cd..`), and in PowerShell `Remove-Item` on the
-    line after a `|`.
+    written without a space (`cd..`), a deletion written without a space
+    behind `if`, `for`, `call` or `start` (`if exist x rd\y`, `call rd..\y`),
+    and in PowerShell `Remove-Item` on the line after a `|`.
 
   On Linux the kernel also holds what the work on a goal may write, where it
   has Landlock and unless you have allowed everything. Outside the goal's
