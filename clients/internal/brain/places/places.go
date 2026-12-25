@@ -29,6 +29,7 @@ import (
 	"os"
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/placewords"
 	"sort"
 	"strings"
 	"time"
@@ -433,7 +434,7 @@ func describe(p Place) Place {
 		p.Trouble = "not attached right now"
 
 	default:
-		p.Trouble = err.Error()
+		p.Trouble = placewords.Say(err)
 	}
 
 	return p

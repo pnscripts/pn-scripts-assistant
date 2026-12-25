@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/placewords"
 )
 
 // ListFile records where the copies are kept. It lives in the brain's own
@@ -287,7 +288,7 @@ func describe(dir string) Copy {
 		return c
 
 	case err != nil:
-		c.Trouble = err.Error()
+		c.Trouble = placewords.Say(err)
 
 		return c
 	}

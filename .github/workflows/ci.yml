@@ -663,6 +663,19 @@ jobs:
           if (-not (Select-String -Path junction.txt -Pattern '--- PASS: TestAJunctionIsAskedAboutByWhereItLeads' -SimpleMatch)) { Write-Error 'the junction test did not run'; exit 1 }
           if (-not (Select-String -Path junction.txt -Pattern '--- PASS: TestAPathWithNoDriveLetterIsAskedAboutByWhereItLeads' -SimpleMatch)) { Write-Error 'the drive letter test did not run'; exit 1 }
 
+      # A relative path is counted from the folder the call names, and why a
+      # place cannot be used is said in words (2.0.4): with the runner's own
+      # links, separators and error numbers.
+      - name: Relative paths and the words for a place that cannot be used
+        working-directory: clients
+        shell: pwsh
+        run: |
+          go test -count=1 -v -run 'TestARelativePathIsAlsoCountedFromTheFolderOfTheCall|TestAReasonOfTheSystemsIsSaidInWords|TestAMissingFileIsSaidInWords' ./internal/brain/protect/ ./internal/brain/placewords/ | Tee-Object -FilePath relative.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($test in 'TestARelativePathIsAlsoCountedFromTheFolderOfTheCall', 'TestAReasonOfTheSystemsIsSaidInWords', 'TestAMissingFileIsSaidInWords') {
+            if (-not (Select-String -Path relative.txt -Pattern "--- PASS: $test" -SimpleMatch)) { Write-Error "$test did not run"; exit 1 }
+          }
+
       # Setup chooses a model by the computer's memory and the running
       # program judges models by it (2.0.2): on Windows neither read any, so
       # 32 GB was offered the smallest model and Settings said 0 GB. Read

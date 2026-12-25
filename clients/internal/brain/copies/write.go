@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"pn-scripts-assistant/internal/brain/placewords"
 	"pn-scripts-assistant/internal/brain/storage"
 )
 
@@ -223,7 +224,7 @@ func WriteAll(ctx context.Context, src Source, root string) []Copy {
 			 * an error where a perfectly good backup from yesterday is.
 			 */
 			had := describe(place)
-			had.Trouble = err.Error()
+			had.Trouble = placewords.Say(err)
 
 			out = append(out, had)
 

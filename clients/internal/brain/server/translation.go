@@ -10,6 +10,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/glossary"
+	"pn-scripts-assistant/internal/brain/placewords"
 	"pn-scripts-assistant/internal/brain/tools"
 	"pn-scripts-assistant/internal/brain/translate"
 )
@@ -225,7 +226,7 @@ func translated(w http.ResponseWriter, res translate.Result, err error) {
 	case errors.Is(err, translate.ErrNoEngine) || errors.Is(err, brain.ErrNoModel):
 		fail(w, http.StatusServiceUnavailable, "No language model is available to translate with.")
 	case err != nil:
-		fail(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 	default:
 		ok(w, res)
 	}

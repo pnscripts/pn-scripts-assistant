@@ -11,6 +11,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/copies"
 	"pn-scripts-assistant/internal/brain/paths"
+	"pn-scripts-assistant/internal/brain/placewords"
 	"pn-scripts-assistant/internal/brain/storage"
 )
 
@@ -121,19 +122,19 @@ func (s *Server) handleMoveHome(w http.ResponseWriter, r *http.Request) {
 	// Everything a copy refuses, a move refuses for the same reasons: the
 	// brain's own folder, somewhere inside it, and another brain.
 	if _, err := copies.Write(r.Context(), s.brain.DB, s.brain.Root, destination); err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 
 		return
 	}
 
 	if err := copies.Use(destination); err != nil {
-		fail(w, http.StatusInternalServerError, err.Error())
+		fail(w, http.StatusInternalServerError, placewords.Say(err))
 
 		return
 	}
 
 	if _, err := paths.Choose(destination); err != nil {
-		fail(w, http.StatusInternalServerError, err.Error())
+		fail(w, http.StatusInternalServerError, placewords.Say(err))
 
 		return
 	}

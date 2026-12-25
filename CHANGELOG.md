@@ -50,6 +50,10 @@ whenever something visible changed.
   assistant works in a folder and names a file from there (`../x`, or a link
   called `out` in your project), the question is about the place it really
   reaches. Before, such a build was refused with no way to allow it.
+- **When a file or folder you give cannot be used, the message says why in
+  words**: nothing is there, this account may not open it, it is a folder and
+  not a file. Before, forms, tables, books, the diary, copies and places
+  could show the system's own text (`open /x/y: not a directory`).
 
 ## 2.0.3 (2026-12-24)
 

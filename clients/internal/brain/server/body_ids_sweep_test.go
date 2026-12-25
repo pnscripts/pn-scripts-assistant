@@ -41,7 +41,10 @@ var notSwept = map[string]string{
  * its body: read from the source, so an address added tomorrow is swept the
  * day it is registered.
  */
-func bodyIDs(t *testing.T) map[string][]string {
+func bodyIDs(t *testing.T) map[string][]string { return bodyFields(t, idFields) }
+
+// bodyFields is the same for fields of other names.
+func bodyFields(t *testing.T, wanted map[string]bool) map[string][]string {
 	t.Helper()
 
 	files, _ := filepath.Glob("*.go")
@@ -101,7 +104,7 @@ func bodyIDs(t *testing.T) map[string][]string {
 					of = p.X
 				}
 
-				if text, ok := of.(*ast.Ident); ok && text.Name == "string" && idFields[name] {
+				if text, ok := of.(*ast.Ident); ok && text.Name == "string" && wanted[name] {
 					if fields[fn.Name.Name] == nil {
 						fields[fn.Name.Name] = map[string]bool{}
 					}

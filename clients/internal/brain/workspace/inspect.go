@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/engines"
+	"pn-scripts-assistant/internal/brain/placewords"
 	"pn-scripts-assistant/internal/brain/undo"
 )
 
@@ -179,7 +180,7 @@ func Inspect(dir string, reg *engines.Registry, own ...string) Report {
 	if c, err := Load(dir); err == nil {
 		r.Config = &c
 	} else if err != ErrNoConfig {
-		r.Risks = append(r.Risks, "its project settings could not be read: "+err.Error())
+		r.Risks = append(r.Risks, "its project settings could not be read: "+placewords.Say(err))
 	}
 
 	r.conventions(dir)

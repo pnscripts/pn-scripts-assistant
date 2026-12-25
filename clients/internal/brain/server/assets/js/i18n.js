@@ -4841,6 +4841,15 @@
             'тук има копие, но описанието му не може да се прочете',
         ],
         'sys.trouble.notAttached': ['not attached right now', 'в момента не е свързано'],
+        'sys.trouble.rights': ['this account may not open it', 'този потребител няма право да го отвори'],
+        'sys.trouble.underFile': [
+            'a part of that path is a file, not a folder',
+            'част от този път е файл, а не папка',
+        ],
+        'sys.trouble.circle': [
+            'that is a link that leads back to itself',
+            'това е връзка, която води обратно към себе си',
+        ],
         'sys.placeToRead': ['{n} to read', 'за четене: {n}'],
         'sys.placeUnread': ['not read yet', 'още не е четено'],
         'sys.placeLearned': ['{n} learned', 'научени: {n}'],

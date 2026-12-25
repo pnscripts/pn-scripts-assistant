@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/brain"
+	"pn-scripts-assistant/internal/brain/placewords"
 	"pn-scripts-assistant/internal/brain/sheet"
 	"pn-scripts-assistant/internal/brain/tools"
 )
@@ -35,7 +36,7 @@ func tableFailed(w http.ResponseWriter, err error) {
 	case errors.Is(err, sheet.ErrColumn):
 		fail(w, http.StatusUnprocessableEntity, err.Error())
 	default:
-		fail(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 	}
 }
 
@@ -125,20 +126,20 @@ func (s *Server) handleTablesSave(w http.ResponseWriter, r *http.Request) {
 	// O_EXCL: a file that appeared since the check above is not replaced.
 	f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 
 		return
 	}
 
 	if _, err := f.Write(book); err != nil {
 		f.Close()
-		fail(w, http.StatusInternalServerError, err.Error())
+		fail(w, http.StatusInternalServerError, placewords.Say(err))
 
 		return
 	}
 
 	if err := f.Close(); err != nil {
-		fail(w, http.StatusInternalServerError, err.Error())
+		fail(w, http.StatusInternalServerError, placewords.Say(err))
 
 		return
 	}

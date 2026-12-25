@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/pdfform"
+	"pn-scripts-assistant/internal/brain/placewords"
 	"pn-scripts-assistant/internal/brain/tools"
 )
 
@@ -25,7 +26,7 @@ func formFailed(w http.ResponseWriter, err error) {
 	case errors.Is(err, tools.ErrFileThere):
 		fail(w, http.StatusConflict, err.Error())
 	default:
-		fail(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 	}
 }
 
@@ -64,7 +65,7 @@ func (s *Server) handleFormFill(w http.ResponseWriter, r *http.Request) {
 		if len(done.Problems) > 0 {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnprocessableEntity)
-			_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "problems": done.Problems})
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": placewords.Say(err), "problems": done.Problems})
 
 			return
 		}

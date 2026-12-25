@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/diary"
+	"pn-scripts-assistant/internal/brain/placewords"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -113,14 +114,14 @@ func (s *Server) handleImportDiary(w http.ResponseWriter, r *http.Request) {
 
 	raw, err := os.ReadFile(body.Path)
 	if err != nil {
-		fail(w, http.StatusBadRequest, plainFileError(err))
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 
 		return
 	}
 
 	events, err := diary.Read(string(raw), body.Path)
 	if err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 
 		return
 	}
@@ -164,15 +165,4 @@ func (s *Server) handleExportDiary(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="diary.ics"`)
 
 	fmt.Fprint(w, diary.Write(events))
-}
-
-func plainFileError(err error) string {
-	switch {
-	case os.IsNotExist(err):
-		return "there is no file at that path"
-	case os.IsPermission(err):
-		return "that file cannot be read"
-	default:
-		return err.Error()
-	}
 }

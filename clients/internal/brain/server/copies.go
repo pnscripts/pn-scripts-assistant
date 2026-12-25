@@ -11,6 +11,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/copies"
 	"pn-scripts-assistant/internal/brain/paths"
+	"pn-scripts-assistant/internal/brain/placewords"
 	"pn-scripts-assistant/internal/brain/storage"
 )
 
@@ -179,7 +180,7 @@ func (s *Server) handleKeepCopy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := copies.Keep(s.brain.Root, body.Path); err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 
 		return
 	}
@@ -193,7 +194,7 @@ func (s *Server) handleKeepCopy(w http.ResponseWriter, r *http.Request) {
 	 */
 	made, err := copies.Write(r.Context(), s.brain.DB, s.brain.Root, body.Path)
 	if err != nil {
-		ok(w, map[string]any{"kept": body.Path, "copied": false, "trouble": err.Error()})
+		ok(w, map[string]any{"kept": body.Path, "copied": false, "trouble": placewords.Say(err)})
 
 		return
 	}
@@ -268,13 +269,13 @@ func (s *Server) handleUseCopy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := copies.Use(body.Path); err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 
 		return
 	}
 
 	if _, err := paths.Choose(body.Path); err != nil {
-		fail(w, http.StatusInternalServerError, err.Error())
+		fail(w, http.StatusInternalServerError, placewords.Say(err))
 
 		return
 	}
@@ -287,8 +288,8 @@ func (s *Server) handleUseCopy(w http.ResponseWriter, r *http.Request) {
 
 /*
  * troubleKeys says the troubles a copy or a place can have in the page's
- * language (i18n.js 'sys.trouble.*'). Anything not here is an error from the
- * system, shown as it came.
+ * language (i18n.js 'sys.trouble.*'). Anything not here is something rarer the
+ * system said, in its words but without its call and path (placewords).
  */
 var troubleKeys = map[string]string{
 	"that is a file, not a folder":                              "sys.trouble.file",
@@ -296,4 +297,7 @@ var troubleKeys = map[string]string{
 	"not there right now; the drive is probably not plugged in": "sys.trouble.away",
 	"there is a copy here but its record cannot be read":        "sys.trouble.record",
 	"not attached right now":                                    "sys.trouble.notAttached",
+	placewords.NoRights:                                         "sys.trouble.rights",
+	placewords.UnderFile:                                        "sys.trouble.underFile",
+	placewords.Circle:                                           "sys.trouble.circle",
 }

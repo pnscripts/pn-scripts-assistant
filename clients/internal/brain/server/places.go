@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/places"
+	"pn-scripts-assistant/internal/brain/placewords"
 	"pn-scripts-assistant/internal/brain/storage"
 )
 
@@ -141,7 +142,7 @@ func (s *Server) handleWatchPlace(w http.ResponseWriter, r *http.Request) {
 
 	place, err := places.Watch(s.brain.Root, body.Path, body.Name, body.Kind)
 	if err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 
 		return
 	}
@@ -300,7 +301,7 @@ func (s *Server) handleLookNow(w http.ResponseWriter, r *http.Request) {
 		places.Note(s.brain.Root, pass.Place)
 
 		if err != nil {
-			fail(w, http.StatusInternalServerError, err.Error())
+			fail(w, http.StatusInternalServerError, placewords.Say(err))
 
 			return
 		}

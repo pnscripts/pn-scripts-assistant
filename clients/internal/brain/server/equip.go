@@ -12,6 +12,7 @@ import (
 	"pn-scripts-assistant/internal/brain/capability"
 	"pn-scripts-assistant/internal/brain/mcp"
 	"pn-scripts-assistant/internal/brain/mcpimport"
+	"pn-scripts-assistant/internal/brain/placewords"
 	"pn-scripts-assistant/internal/brain/provision"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/team"
@@ -288,7 +289,7 @@ func (s *Server) handleProposeProject(w http.ResponseWriter, r *http.Request) {
 
 	offer, err := s.brain.ProposeProject(r.Context(), body.Request, body.Folder, body.Package)
 	if err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 
 		return
 	}
@@ -305,7 +306,7 @@ func (s *Server) handleStartProject(w http.ResponseWriter, r *http.Request) {
 
 	said, err := s.brain.StartProject(r.Context(), id)
 	if err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 
 		return
 	}

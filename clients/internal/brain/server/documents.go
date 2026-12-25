@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/brain"
+	"pn-scripts-assistant/internal/brain/placewords"
 )
 
 /*
@@ -166,7 +167,7 @@ func (s *Server) handleDocumentsAdd(w http.ResponseWriter, r *http.Request) {
 		part.Close()
 
 		if err != nil {
-			refused = append(refused, map[string]string{"name": filepath.Base(part.FileName()), "why": err.Error()})
+			refused = append(refused, map[string]string{"name": filepath.Base(part.FileName()), "why": placewords.Say(err)})
 
 			continue
 		}
@@ -216,7 +217,7 @@ func (s *Server) handleDocumentsRecognise(w http.ResponseWriter, r *http.Request
 	case errors.Is(err, brain.ErrRecognising):
 		fail(w, http.StatusConflict, err.Error())
 	case err != nil:
-		fail(w, http.StatusInternalServerError, err.Error())
+		fail(w, http.StatusInternalServerError, placewords.Say(err))
 	default:
 		ok(w, map[string]any{"recognising": filepath.Clean(body.Path)})
 	}

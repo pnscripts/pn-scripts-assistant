@@ -9,6 +9,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/books"
 	"pn-scripts-assistant/internal/brain/brain"
+	"pn-scripts-assistant/internal/brain/placewords"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
 )
@@ -110,7 +111,7 @@ func (s *Server) handleBooksRead(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, brain.ErrNoModel), errors.Is(err, tools.ErrNoBooksModel):
 		fail(w, http.StatusServiceUnavailable, "No language model is available to read the invoice; type its fields in instead.")
 	case err != nil:
-		fail(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 	default:
 		ok(w, rec)
 	}
@@ -135,7 +136,7 @@ func (s *Server) handleBooksImport(w http.ResponseWriter, r *http.Request) {
 
 	im, err := s.brain.Bookkeeping().Import(r.Context(), strings.TrimSpace(body.Path), body.Sheet, body.Kind)
 	if err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
+		fail(w, http.StatusBadRequest, placewords.Say(err))
 
 		return
 	}
