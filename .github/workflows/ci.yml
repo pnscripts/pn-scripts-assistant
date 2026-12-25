@@ -601,9 +601,9 @@ jobs:
         working-directory: clients
         shell: pwsh
         run: |
-          go test -count=1 -v -run 'TestTheFolderOfAKilledRunIsClearedAway|TestNoFileIsReplacedWhenSubtitlesArePutAside' ./internal/brain/subtitles/ | Tee-Object -FilePath subtitles.txt
+          go test -count=1 -v -run 'TestAFolderNobodyHoldsIsClearedAway|TestNoFileIsReplacedWhenSubtitlesArePutAside' ./internal/brain/subtitles/ | Tee-Object -FilePath subtitles.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          if (-not (Select-String -Path subtitles.txt -Pattern '--- PASS: TestTheFolderOfAKilledRunIsClearedAway' -SimpleMatch)) { Write-Error 'the test of the hidden folder did not run'; exit 1 }
+          if (-not (Select-String -Path subtitles.txt -Pattern '--- PASS: TestAFolderNobodyHoldsIsClearedAway' -SimpleMatch)) { Write-Error 'the test of the hidden folder did not run'; exit 1 }
 
       # A junction is followed like a link (2.0.2): anybody may make one on
       # Windows, and Go reports it as an irregular file, not as a link. Made

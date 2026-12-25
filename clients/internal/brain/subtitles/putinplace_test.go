@@ -4,12 +4,10 @@ package subtitles
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -302,40 +300,4 @@ func TestMakeUntilKilled(t *testing.T) {
 	}
 
 	Make(context.Background(), film, os.Getenv("PN_TEST_WHISPER"), "ggml-small.bin", "bg", nil)
-}
-
-// I of review pass 12: a name is taken in the step that finds it free.
-func TestNoFileIsReplacedWhenSubtitlesArePutAside(t *testing.T) {
-	folder := t.TempDir()
-	wanted := filepath.Join(folder, "Film.srt")
-
-	for round := range 40 {
-		var all sync.WaitGroup
-
-		start := make(chan bool)
-		at := make([]string, 8)
-
-		for n := range at {
-			made := filepath.Join(t.TempDir(), "film.srt")
-			os.WriteFile(made, []byte(fmt.Sprint(n)), 0o644)
-			all.Add(1)
-
-			go func() {
-				defer all.Done()
-				<-start
-				at[n] = putAside(made, wanted)
-			}()
-		}
-
-		close(start)
-		all.Wait()
-
-		for n, path := range at {
-			if raw, _ := os.ReadFile(path); string(raw) != fmt.Sprint(n) {
-				t.Fatalf("round %d: %s holds %q and not %d", round, path, raw, n)
-			}
-
-			os.Remove(path)
-		}
-	}
 }
