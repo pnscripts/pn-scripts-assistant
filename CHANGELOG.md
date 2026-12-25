@@ -54,6 +54,10 @@ whenever something visible changed.
   words**: nothing is there, this account may not open it, it is a folder and
   not a file. Before, forms, tables, books, the diary, copies and places
   could show the system's own text (`open /x/y: not a directory`).
+- **Making subtitles again does not cost you the ones you have** if it fails or
+  is stopped: the new file takes their place only when it is finished. A link
+  put beside the film or in a game's evidence folder is not written through
+  into a protected place.
 
 ## 2.0.3 (2026-12-24)
 

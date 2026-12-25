@@ -19,6 +19,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"pn-scripts-assistant/internal/brain/placewords"
 )
 
 // Kinds are the films this can work on.
@@ -186,32 +188,48 @@ func Make(ctx context.Context, film, recogniser, model, language string, note fu
 		return "", fmt.Errorf("could not take the sound out: %w: %s", err, lastLine(string(out)))
 	}
 
+	/*
+	 * Written into a folder of its own beside the film and put in place when
+	 * it is finished.
+	 *
+	 * The recogniser opens the name it is given, and a link put under that
+	 * name while it listened, which is hours, would be written through (G6 of
+	 * the review of 2.0.2). Renaming replaces a name and never follows it. It
+	 * is beside the film so that both are on one drive, and made before the
+	 * slow part, so that a folder nothing can be written into says so now.
+	 *
+	 * -of takes the path without an extension and whisper appends .srt.
+	 */
+	apart, err := os.MkdirTemp(filepath.Dir(film), ".pn-subtitles-")
+	if err != nil {
+		return "", fmt.Errorf("nothing can be written beside the film: %s", placewords.Say(err))
+	}
+
+	defer os.RemoveAll(apart)
+
 	note("making out the words, this is the slow part")
 
-	/*
-	 * Written to its final name by whisper itself.
-	 *
-	 * -of takes the path without an extension and whisper appends .srt, so
-	 * this lands beside the film with the film's name, which is where every
-	 * player looks for it.
-	 */
-	args := []string{"-m", model, "-f", wav, "-osrt", "-of", strings.TrimSuffix(film, filepath.Ext(film))}
+	stem := filepath.Join(apart, "film")
+	args := []string{"-m", model, "-f", wav, "-osrt", "-of", stem}
 
 	if language != "" {
 		args = append(args, "-l", language)
 	}
 
-	written := Path(film)
-
 	if out, err := exec.CommandContext(ctx, recogniser, args...).CombinedOutput(); err != nil {
-		// Whatever it managed to write is not a subtitle anybody wants.
-		os.Remove(written)
-
+		// Whatever it managed to write is not a subtitle anybody wants, and
+		// goes with its folder.
 		return "", fmt.Errorf("could not make out the words: %w: %s", err, lastLine(string(out)))
 	}
 
-	if _, err := os.Stat(written); err != nil {
-		return "", fmt.Errorf("the recogniser finished but wrote nothing to %s", written)
+	written := Path(film)
+
+	if info, err := os.Lstat(stem + ".srt"); err != nil || !info.Mode().IsRegular() {
+		return "", fmt.Errorf("the recogniser finished but wrote nothing to put in %s", written)
+	}
+
+	if err := os.Rename(stem+".srt", written); err != nil {
+		return "", fmt.Errorf("the subtitles are made but cannot be put beside the film: %s", placewords.Say(err))
 	}
 
 	return written, nil

@@ -467,9 +467,17 @@ func (t GameBuild) ExecuteShowing(ctx context.Context, raw json.RawMessage) (str
 
 	switch a.What {
 	case "smoke":
+		// The last line, as for a build: the picture goes into the project's
+		// own evidence folder, and a link under that name leads elsewhere.
+		evidence := filepath.Join(a.Project, workspace.Evidence)
+
+		if err := guardWritten(ctx, a.Project, filepath.Join(evidence, "frame.png")); err != nil {
+			return "", nil, err
+		}
+
 		progress.DetailFor(ctx, "running "+p.Name+" for a few seconds")
 
-		run := adapter.Smoke(ctx, p, filepath.Join(a.Project, workspace.Evidence))
+		run := adapter.Smoke(ctx, p, evidence)
 
 		return run.Summary(), RunEvidence(run, store.EvidenceSmoke), nil
 

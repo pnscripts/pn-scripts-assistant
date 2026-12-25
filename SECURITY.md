@@ -127,7 +127,10 @@ tests stay in the tree and run on every push. What they found:
   path is also counted from the folder the same call names, as its tool counts
   it, and asked about by the whole path; before, a build into a link of the
   project was refused at the end instead of asked about, and `../brain/x` was
-  met only by the tool's last check.
+  met only by the tool's last check. The picture of a game's trial run has
+  that last check too, and subtitles are finished in a folder of their own and
+  then put in place, so a link put under their name meanwhile is replaced and
+  not followed.
 - **An answer of the local server could name a folder of the brain (fixed in
   two places).** Undoing a code change with an id that does not exist answered
   with the system's own message, path included; it now says only that the

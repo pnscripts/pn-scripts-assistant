@@ -8,6 +8,7 @@ import (
 	"pn-scripts-assistant/internal/brain/engines"
 	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/undo"
+	"pn-scripts-assistant/internal/brain/workspace"
 	"strings"
 	"testing"
 )
@@ -282,6 +283,39 @@ func TestAProtectedFileIsNotPutBackUnasked(t *testing.T) {
  * whatever he answered. And an export "into" a folder was asked about by
  * the folder's name alone, which a link to a protected folder passes.
  */
+/*
+ * G6 of the review of 2.0.2: the picture a trial run takes goes into the
+ * project's evidence folder, and a link under that name took it elsewhere.
+ */
+func TestATrialRunsPictureDoesNotGoThroughALinkIntoAProtectedPlace(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	home := t.TempDir()
+	project := filepath.Join(home, "game")
+	evidence := filepath.Join(project, workspace.Evidence)
+
+	os.MkdirAll(filepath.Join(home, ".ssh"), 0o700)
+	os.MkdirAll(filepath.Dir(evidence), 0o755)
+	os.WriteFile(filepath.Join(project, "project.godot"), []byte("[application]\nconfig/name=\"Game\"\n"), 0o644)
+
+	games := Games{Engines: engines.NewRegistry(engines.Godot{})}
+	raw, _ := json.Marshal(map[string]string{"project": project, "what": "smoke"})
+
+	if _, _, err := (GameBuild{games}).ExecuteShowing(context.Background(), raw); err != nil && strings.Contains(err.Error(), "protected") {
+		t.Errorf("an ordinary trial run was refused as protected: %v", err)
+	}
+
+	os.RemoveAll(evidence)
+
+	if err := os.Symlink(filepath.Join(home, ".ssh"), evidence); err != nil {
+		t.Skipf("links cannot be made here: %v", err)
+	}
+
+	if _, _, err := (GameBuild{games}).ExecuteShowing(context.Background(), raw); err == nil || !strings.Contains(err.Error(), "protected") {
+		t.Errorf("a trial run with its evidence folder linked to the SSH folder was not refused: %v", err)
+	}
+}
+
 /*
  * F3: a build into a link of the project that leads to a protected folder is
  * asked about, and the yes is enough for it to go ahead.
