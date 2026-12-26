@@ -464,6 +464,8 @@ func (s *Server) handleModelPullForget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.declined(body.Name)
+
 	ok(w, map[string]any{"forgotten": body.Name})
 }
 
@@ -484,6 +486,8 @@ func (s *Server) handleModelPullPause(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
+
+	s.declined(body.Name)
 
 	ok(w, map[string]any{"paused": body.Name})
 }

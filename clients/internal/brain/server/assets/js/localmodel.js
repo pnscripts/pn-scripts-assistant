@@ -1,5 +1,4 @@
-// The one button for what this computer still has to download: see
-// server/localmodel.go. Drawn with textContent only.
+// What is still to download: server/localmodel.go.
 (function () {
     'use strict';
 
@@ -20,7 +19,7 @@
         return e;
     }
 
-    // up: what is needed is never said to be less than it is.
+    // up: a need is never understated.
     function gb(bytes, up) {
         const n = ((up ? Math.ceil(bytes / 1e8) : Math.round(bytes / 1e8)) / 10).toFixed(1);
 
@@ -29,13 +28,26 @@
 
     const missing = () => (now && now.pieces) || [];
 
+    function act(key, cls, off, where, vars) {
+        const acts = make('div', 'dl-acts');
+        const go = make('button', cls, T(key, vars));
+
+        go.type = 'button';
+        go.disabled = off;
+        go.addEventListener('click', () => press(go, where));
+        acts.appendChild(go);
+
+        return acts;
+    }
+
     function card() {
         const box = make('section', 'dl-card');
         const main = make('div', 'dl-main');
         const head = make('div', 'dl-head');
 
         if (now.running) {
-            const title = T('lm.coming', { name: now.now || missing().map((p) => p.name)[0] || '' });
+            const name = now.now || missing().map((p) => p.name)[0];
+            const title = name ? T('lm.coming', { name }) : T('lm.waiting');
 
             head.appendChild(make('span', 'dl-title', title));
 
@@ -44,6 +56,7 @@
             main.appendChild(head);
             box.setAttribute('aria-label', title);
             box.appendChild(main);
+            box.appendChild(act('lm.stop', 'day-btn', !!now.stopping, '/stop'));
 
             return box;
         }
@@ -84,17 +97,9 @@
             main.appendChild(line);
         }
 
-        const acts = make('div', 'dl-acts');
-        const go = make('button', 'day-btn day-btn-main',
-            T(missing().some((p) => !p.bytes) ? 'lm.getAtLeast' : 'lm.get', { size: gb(now.total) }));
-
-        go.type = 'button';
-        go.disabled = short;
-        go.addEventListener('click', () => press(go));
-        acts.appendChild(go);
-
         box.appendChild(main);
-        box.appendChild(acts);
+        box.appendChild(act(missing().some((p) => !p.bytes) ? 'lm.getAtLeast' : 'lm.get', 'day-btn day-btn-main', short, '',
+            { size: gb(now.total) }));
 
         return box;
     }
@@ -121,12 +126,12 @@
         }
     }
 
-    async function press(button) {
+    async function press(button, where) {
         button.disabled = true;
         said = '';
 
         try {
-            const res = await fetch('/api/models/local', { method: 'POST', headers: { Accept: 'application/json' } });
+            const res = await fetch('/api/models/local' + where, { method: 'POST', headers: { Accept: 'application/json' } });
             const out = await res.json().catch(() => null);
 
             if (res.ok) now = out;
@@ -155,7 +160,7 @@
         draw();
     }
 
-    // An interval, which pace.js holds while the page rests.
+    // pace.js holds an interval while the page rests.
     function tick() {
         return read().then(() => {
             const wanted = now && now.running ? 2000 : now && now.silent ? 5000 : (missing().length ? 15000 : 60000);

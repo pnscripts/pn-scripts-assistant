@@ -31,7 +31,7 @@ Nothing is downloaded before you accept the terms and press the button.
 - **A start of the program downloads no model by itself.** Until 2.0.5 each
   start downloaded the model that answers and the one for memory when they were
   missing. Now only a download you started with that button and that was cut
-  short goes on; one you paused does not.
+  short goes on; one you paused, stopped or put away does not.
 - **A project downloads only the model you approved with it.** One found
   missing later, when a service gave out half way, was downloaded without a
   word before it. Now the work stops and says what it needs. Goal mode, which
@@ -73,7 +73,7 @@ An assistant that is already set up needs nothing: its models stay.
 - **Стартирането на програмата не изтегля модел само.** До 2.0.5 всяко
   стартиране изтегляше модела, който отговаря, и модела за паметта, ако
   липсват. Вече продължава само изтегляне, което сте започнали с този бутон и
-  е било прекъснато; спряното от вас на пауза не продължава.
+  е било прекъснато; спряното или скритото от вас не продължава.
 - **Проект изтегля само модела, който сте одобрили с него.** Модел, който се
   окажеше нужен по-късно, се изтегляше без предупреждение. Вече работата спира
   и казва какво ѝ трябва. Режимът за цели, който включвате вие, остава така,

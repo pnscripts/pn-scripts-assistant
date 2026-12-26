@@ -135,7 +135,8 @@ about 7.5 GB, depending on the computer.
   finished first, and then it stops.
 - ***Continue without downloading*** opens the assistant without a model. It
   cannot answer, write or read documents then; it says so over the
-  conversation, and the same button is there and in *Settings*.
+  conversation, and the same button is there and in *Settings*. A download
+  begun there has a *Stop* beside it, for every part, Ollama's too.
 
 No later start and no update of the assistant downloads a model by itself. In goal mode,
 which is off until you switch it on, a model the goal needs may be downloaded,

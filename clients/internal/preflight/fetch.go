@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"compress/gzip"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -344,10 +345,18 @@ func (p *progress) Write(b []byte) (int, error) {
 	if time.Since(p.last) >= p.every {
 		p.last = time.Now()
 
+		var err error
+
 		if p.total > 0 {
-			fmt.Fprintf(p.out, "  %s of %s\n", readable(p.done), readable(p.total))
+			_, err = fmt.Fprintf(p.out, "  %s of %s\n", readable(p.done), readable(p.total))
 		} else {
-			fmt.Fprintf(p.out, "  %s\n", readable(p.done))
+			_, err = fmt.Fprintf(p.out, "  %s\n", readable(p.done))
+		}
+
+		// Whoever reads how far it is may end it; one that cannot be
+		// written to does not.
+		if errors.Is(err, ErrPaused) {
+			return 0, ErrPaused
 		}
 	}
 

@@ -290,7 +290,7 @@ func TestThePressIsRefusedWhereItCannotBe(t *testing.T) {
 	}
 
 	// Another program on this computer has no window key.
-	for _, path := range []string{"/api/models/local", "/api/models/pull"} {
+	for _, path := range []string{"/api/models/local", "/api/models/pull", "/api/parts/install"} {
 		if w := tell(s, "POST", path, "127.0.0.1:5555", `{"name":"tiny:1b"}`, nil); w.Code != http.StatusForbidden {
 			t.Errorf("%s from another program here: %d", path, w.Code)
 		}
@@ -328,7 +328,20 @@ out.shown = [inSettings.hidden, inTalk.hidden, texts(inTalk), button(inTalk).tex
 out.room = inTalk.querySelectorAll('.dl-note').map((n) => n.textContent)[1];
 press(button(inTalk));
 await settle();
-out.pressed = [posts.map((p) => p.split(' ')[0]), inTalk.querySelector('.dl-title').textContent, inTalk.querySelector('.dl-state').textContent, !!button(inTalk)];
+out.pressed = [posts.map((p) => p.split(' ')[0]), inTalk.querySelector('.dl-title').textContent, inTalk.querySelector('.dl-state').textContent, button(inTalk).textContent];
+
+answers['POST /api/models/local/stop'] = () => { now = Object.assign({}, now, { stopping: true }); return { body: now }; };
+press(button(inTalk));
+await settle();
+out.stopping = [posts.map((p) => p.split(' ')[0]), inTalk.querySelector('.dl-title').textContent, button(inTalk).disabled];
+now = { pieces: [], total: 0, enough: true, silent: true, cannot_answer: true, running: true, percent: -1 };
+await window.pnLocalModel.look();
+out.waiting = inTalk.querySelector('.dl-title').textContent;
+now = { pieces: [
+  { name: 'Ollama', what: 'runs', bytes: 1545470208 },
+  { name: 'bge-m3', what: 'remembers', bytes: 1157672605 },
+  { name: 'llama3.2:3b', what: 'answers', bytes: 2019393189 } ],
+  total: 4722536002, room: 5712112564, free: 50000000000, enough: true, cannot_answer: true, running: true, percent: 12 };
 
 now = Object.assign({}, now, { running: false, now: '', enough: false, free: 1000000000 });
 await window.pnLocalModel.look();
@@ -346,11 +359,13 @@ out.done = [inSettings.hidden, inTalk.hidden, inSettings.children.length];
 	want(t, got, map[string]string{
 		"shown": `[false,false,["lm.runs{\"name\":\"Ollama\",\"size\":\"1.5 GB\"}","lm.remembers{\"name\":\"bge-m3\",\"size\":\"1.2 GB\"}",` +
 			`"lm.answers{\"name\":\"llama3.2:3b\",\"size\":\"2.0 GB\"}"],"lm.get{\"size\":\"4.7 GB\"}",0]`,
-		"room":    `"lm.room{\"room\":\"5.8 GB\",\"free\":\"50.0 GB\"}"`,
-		"pressed": `[["/api/models/local"],"lm.coming{\"name\":\"Ollama\"}","12 %",false]`,
-		"short":   `[true,"lm.short{\"room\":\"5.8 GB\",\"free\":\"1.0 GB\"}"]`,
-		"memory":  `[false,true,"lm.memory"]`,
-		"done":    `[true,true,0]`,
+		"room":     `"lm.room{\"room\":\"5.8 GB\",\"free\":\"50.0 GB\"}"`,
+		"pressed":  `[["/api/models/local"],"lm.coming{\"name\":\"Ollama\"}","12 %","lm.stop"]`,
+		"stopping": `[["/api/models/local","/api/models/local/stop"],"lm.coming{\"name\":\"Ollama\"}",true]`,
+		"waiting":  `"lm.waiting"`,
+		"short":    `[true,"lm.short{\"room\":\"5.8 GB\",\"free\":\"1.0 GB\"}"]`,
+		"memory":   `[false,true,"lm.memory"]`,
+		"done":     `[true,true,0]`,
 	})
 }
 
@@ -484,4 +499,84 @@ out.said = [inSettings.hidden, inTalk.hidden, inTalk.querySelectorAll('.dl-title
 `)
 
 	want(t, got, map[string]string{"said": `[true,false,["lm.silent"],0]`})
+}
+
+// "Continue" and then "Pause", or "Hide", on the card of a download that
+// failed: neither goes on by itself at the next start.
+func TestADownloadDeclinedAfterItFailedDoesNotGoOn(t *testing.T) {
+	const name = `{"name":"llama3.2:3b"}`
+
+	for _, how := range []string{"/api/models/pull/pause", "/api/models/pull/forget"} {
+		s, c := withStandInComputer(t, "Ollama", "bge-m3")
+		c.hold = make(chan struct{})
+
+		if _, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.DownloadPressed = []string{"llama3.2:3b"} }); err != nil {
+			t.Fatal(err)
+		}
+
+		if w := tell(s, "POST", "/api/models/pull", "127.0.0.1:5555", name, windowKey); w.Code != http.StatusOK {
+			t.Fatalf("continue: %d %s", w.Code, w.Body)
+		}
+
+		until(t, "it is coming", func() bool { return c.said() != "" })
+
+		if how == "/api/models/pull/forget" {
+			s.pulls.end("llama3.2:3b", true)
+		}
+
+		if w := tell(s, "POST", how, "127.0.0.1:5555", name, windowKey); w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", how, w.Code, w.Body)
+		}
+
+		if left := s.brain.Settings().DownloadPressed; len(left) != 0 {
+			t.Errorf("after %s it would go on with %v", how, left)
+		}
+	}
+}
+
+// Stop ends the button's download at whatever part it is, Ollama's own
+// archive too; nothing after it is asked for and nothing goes on by itself.
+func TestStopEndsTheButtonsDownload(t *testing.T) {
+	for _, at := range []string{"Ollama", "llama3.2:3b"} {
+		here := []string{}
+		if at != "Ollama" {
+			here = []string{"Ollama", "bge-m3"}
+		}
+
+		s, c := withStandInComputer(t, here...)
+		c.hold = make(chan struct{})
+
+		if at == "Ollama" {
+			installOllamaHere = func(_ context.Context, w *percentWriter) error {
+				c.mu.Lock()
+				c.asked = append(c.asked, "Ollama")
+				c.mu.Unlock()
+
+				for {
+					if _, err := w.Write([]byte("  1MB of 1.0GB\n")); err != nil {
+						return err
+					}
+
+					time.Sleep(5 * time.Millisecond)
+				}
+			}
+		}
+
+		if w := tell(s, "POST", "/api/models/local", "127.0.0.1:5555", "", windowKey); w.Code != http.StatusOK {
+			t.Fatalf("the press: %d %s", w.Code, w.Body)
+		}
+
+		until(t, "it is coming", func() bool { return c.said() == at })
+
+		if w := tell(s, "POST", "/api/models/local/stop", "127.0.0.1:5555", "", windowKey); w.Code != http.StatusOK {
+			t.Fatalf("stop: %d %s", w.Code, w.Body)
+		}
+
+		until(t, "it has stopped", func() bool { return !s.localModelNow().Running })
+		s.GoOnDownloading(context.Background())
+
+		if now := s.localModelNow(); now.Failed != "" || now.Running || now.Stopping || c.said() != at || len(s.brain.Settings().DownloadPressed) != 0 {
+			t.Errorf("stopped at %s: %+v, asked %s, pressed %v", at, now, c.said(), s.brain.Settings().DownloadPressed)
+		}
+	}
 }

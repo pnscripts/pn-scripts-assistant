@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -78,8 +80,13 @@ func modelStore() string {
 	return ModelDir()
 }
 
+// blobOf is a file of a model as its manifest names it.
+var blobOf = regexp.MustCompile(`sha256:([0-9a-f]{64})`)
+
 // UnfinishedFiles are what the Ollama on this computer keeps of models it has
-// not all of, whichever they are; none when the one asked is elsewhere.
+// not all of, whichever they are; none when the one asked is elsewhere. Parts
+// of a file, and whole files that no model names: one is whole for a while
+// before Ollama has checked it and written the model down.
 func UnfinishedFiles() map[string]bool {
 	out := map[string]bool{}
 
@@ -90,6 +97,35 @@ func UnfinishedFiles() map[string]bool {
 	files, _ := filepath.Glob(filepath.Join(modelStore(), "blobs", "sha256-*-partial*"))
 	for _, at := range files {
 		out[at] = true
+	}
+
+	named := map[string]bool{}
+
+	// Only with every manifest read is a file known to be nobody's.
+	if filepath.WalkDir(filepath.Join(modelStore(), "manifests"), func(at string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			if os.IsNotExist(err) {
+				return nil
+			}
+
+			return err
+		}
+
+		raw, err := os.ReadFile(at)
+		for _, m := range blobOf.FindAllSubmatch(raw, -1) {
+			named["sha256-"+string(m[1])] = true
+		}
+
+		return err
+	}) != nil {
+		return out
+	}
+
+	whole, _ := filepath.Glob(filepath.Join(modelStore(), "blobs", "sha256-*"))
+	for _, at := range whole {
+		if name := filepath.Base(at); len(name) == len("sha256-")+64 && !named[name] {
+			out[at] = true
+		}
 	}
 
 	return out

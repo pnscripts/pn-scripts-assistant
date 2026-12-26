@@ -451,4 +451,10 @@ func TestSetupTakesTheBrainsKeyBeforeItOpens(t *testing.T) {
 	if key < 0 || opens < 0 || key > opens {
 		t.Error("runSetup opens setup before the brain's key is in force")
 	}
+
+	// With no assistant running nothing else starts its Ollama, and setup
+	// would ask the person to start one they have never seen.
+	if own := strings.Index(body, "KeepOllamaRunning("); own < 0 || own > opens {
+		t.Error("runSetup opens setup before the assistant's own Ollama runs")
+	}
 }

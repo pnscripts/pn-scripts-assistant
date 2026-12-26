@@ -633,6 +633,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	// The models this computer still needs, and the one button (localmodel.go).
 	s.mux.HandleFunc("GET /api/models/local", s.handleLocalModel)
 	s.mux.HandleFunc("POST /api/models/local", s.handleGetLocalModel)
+	s.mux.HandleFunc("POST /api/models/local/stop", s.handleStopLocalModel)
 	s.mux.HandleFunc("POST /api/models/remove", s.handleRemoveModel)
 	s.mux.HandleFunc("POST /api/models/embedding", s.handleEmbeddingUse)
 	s.mux.HandleFunc("POST /api/turn", s.handleTurn)

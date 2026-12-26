@@ -2040,7 +2040,7 @@
             'Компютърът още не отговаря на телефона. Разрешете го на компютъра и натиснете отново.',
         ],
 
-        // What this computer still has to download (localmodel.js).
+        // localmodel.js
         'lm.none': ['There is no model on this computer yet', 'На този компютър още няма модел'],
         'lm.noneWhat': [
             'Without it the assistant cannot answer, write or read documents.',
@@ -2049,8 +2049,8 @@
         'lm.silent': ['Ollama does not answer. Start it.', 'Ollama не отговаря. Стартирайте я.'],
         'lm.memory': ['The memory\'s model is missing', 'Липсва моделът за паметта'],
         'lm.memoryWhat': [
-            'The assistant answers, but does not remember new things and does not find them by meaning.',
-            'Асистентът отговаря, но не запомня нови неща и не ги намира по смисъл.',
+            'The assistant answers, but does not remember new things.',
+            'Асистентът отговаря, но не запомня нови неща.',
         ],
         'lm.runs': ['{name}, the program that runs the models: {size}', '{name}, програмата, която пуска моделите: {size}'],
         'lm.remembers': ['{name}, the model for memory and documents: {size}', '{name}, моделът за паметта и документите: {size}'],
@@ -2064,8 +2064,10 @@
         'lm.get': ['Download {size}', 'Изтегли {size}'],
         'lm.getAtLeast': ['Download at least {size}', 'Изтегли поне {size}'],
         'lm.coming': ['Downloading {name}', 'Изтеглям {name}'],
-        'lm.failedShort': ['The download stopped before the end. Press again to go on.', 'Изтеглянето спря преди края. Натиснете отново, за да продължи.'],
-        'lm.notStarted': ['The download was not started. Try again in a moment.', 'Изтеглянето не започна. Опитайте отново след малко.'],
+        'lm.waiting': ['Waiting for Ollama', 'Изчаквам Ollama'],
+        'lm.stop': ['Stop', 'Спри'],
+        'lm.failedShort': ['The download stopped. Press again to go on.', 'Изтеглянето спря. Натиснете отново, за да продължи.'],
+        'lm.notStarted': ['That did not work. Try again in a moment.', 'Не се получи. Опитайте отново след малко.'],
 
         // A model being downloaded (downloads.js).
         'dl.label': ['Download of the model {name}', 'Изтегляне на модела {name}'],

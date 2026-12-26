@@ -37,6 +37,9 @@ type localFetch struct {
 	percent int    // of it; -1 when it does not say
 	none    bool   // when last looked at, nothing here could answer
 
+	stop     context.CancelFunc // of the one under way
+	stopping bool               // asked for, and not landed yet
+
 	looking sync.WaitGroup // the look a start takes (GoOnDownloading)
 	failed  string         // why the last one stopped, if it did
 }
@@ -48,7 +51,11 @@ type LocalModel struct {
 	// CannotAnswer: nothing here or online answers until it is downloaded.
 	CannotAnswer bool `json:"cannot_answer"`
 
-	Running bool   `json:"running"`
+	Running bool `json:"running"`
+
+	// Stopping: "Stop" was pressed and the part under way is ending.
+	Stopping bool `json:"stopping,omitempty"`
+
 	Now     string `json:"now,omitempty"`
 	Percent int    `json:"percent"`
 	Failed  string `json:"failed,omitempty"`
@@ -102,6 +109,7 @@ func (s *Server) localModelNow() LocalModel {
 		s.local.none = out.CannotAnswer
 	}
 
+	out.Stopping = s.local.stopping
 	out.Running, out.Now, out.Percent, out.Failed = s.local.running, s.local.now, s.local.percent, s.local.failed
 	s.local.mu.Unlock()
 
@@ -200,10 +208,19 @@ func (s *Server) fetchLocalModel(names []string) {
 		return
 	}
 
-	s.local.running, s.local.failed = true, ""
+	ctx, stop := context.WithCancel(context.Background())
+	s.local.running, s.local.failed, s.local.stop, s.local.stopping = true, "", stop, false
 
 	go func() {
-		stopped, err := s.fetchPieces(names)
+		defer stop()
+
+		stopped, err := s.fetchPieces(ctx, names)
+
+		// Stopped by the person: whatever it broke off with is no failure.
+		if ctx.Err() != nil {
+			stopped, err = true, nil
+		}
+
 		if err != nil {
 			s.log.Warn("the download for this computer did not finish", "error", err)
 		}
@@ -225,7 +242,7 @@ func (s *Server) fetchLocalModel(names []string) {
 		s.local.mu.Lock()
 		defer s.local.mu.Unlock()
 
-		s.local.running, s.local.now, s.local.percent = false, "", -1
+		s.local.running, s.local.now, s.local.percent, s.local.stopping = false, "", -1, false
 
 		// The one that answers was settled as it came (Brain.ModelArrived).
 		s.local.none = s.local.none && (stopped || err != nil)
@@ -234,6 +251,54 @@ func (s *Server) fetchLocalModel(names []string) {
 			s.local.failed = err.Error()
 		}
 	}()
+}
+
+// handleStopLocalModel stops the button's download, whatever part it is at.
+// What has come of a model stays with Ollama; a later press carries on.
+func (s *Server) handleStopLocalModel(w http.ResponseWriter, _ *http.Request) {
+	s.local.mu.Lock()
+
+	now, stop := "", func() {}
+	if s.local.running {
+		s.local.stopping, now, stop = true, s.local.now, s.local.stop
+	}
+	s.local.mu.Unlock()
+
+	// A pause of that model first, which its own card in Settings then says,
+	// and not a failure.
+	s.pulls.pause(now)
+	stop()
+
+	if err := s.letGoOfPress(); err != nil {
+		fail(w, http.StatusInternalServerError, "That could not be saved, so the download may go on at the next start.")
+
+		return
+	}
+
+	ok(w, s.localModelNow())
+}
+
+// letGoOfPress: what was pressed for does not go on at the next start.
+func (s *Server) letGoOfPress() error {
+	if len(s.brain.Settings().DownloadPressed) == 0 {
+		return nil
+	}
+
+	_, err := s.brain.ChangeConfig(func(c *config.Config) { c.DownloadPressed = nil })
+
+	return err
+}
+
+// declined is a model whose download was paused, or its card put away: one
+// the button was pressed for does not go on by itself either.
+func (s *Server) declined(name string) {
+	if !slices.Contains(s.brain.Settings().DownloadPressed, name) {
+		return
+	}
+
+	if err := s.letGoOfPress(); err != nil {
+		s.log.Warn("could not record that the download was paused", "error", err)
+	}
 }
 
 // pullLookedAtEvery is how often a download begun elsewhere is looked at.
@@ -249,9 +314,7 @@ func (s *Server) nowFetching(name string) {
 }
 
 // fetchPieces fetches them in the order they are needed; stopped is a pause.
-func (s *Server) fetchPieces(names []string) (stopped bool, err error) {
-	ctx := context.Background()
-
+func (s *Server) fetchPieces(ctx context.Context, names []string) (stopped bool, err error) {
 	need := s.needNow()
 
 	// At a start, Ollama may still be starting too.
@@ -260,7 +323,11 @@ func (s *Server) fetchPieces(names []string) (stopped bool, err error) {
 			return false, errors.New("Ollama does not answer")
 		}
 
-		time.Sleep(time.Second)
+		select {
+		case <-ctx.Done():
+			return true, nil
+		case <-time.After(time.Second):
+		}
 
 		need = s.needNow()
 	}
@@ -275,17 +342,21 @@ func (s *Server) fetchPieces(names []string) (stopped bool, err error) {
 			continue
 		}
 
+		if ctx.Err() != nil {
+			return true, nil
+		}
+
 		s.nowFetching(p.Name)
 
 		if p.What == preflight.PieceRuns {
-			if err := installOllamaHere(ctx, &percentWriter{s: s}); err != nil {
+			if err := installOllamaHere(ctx, &percentWriter{s: s, ctx: ctx}); err != nil {
 				return false, err
 			}
 
 			continue
 		}
 
-		if paused, err := s.pullOne(p.Name); paused || err != nil {
+		if paused, err := s.pullOne(ctx, p.Name); paused || err != nil {
 			return paused, err
 		}
 	}
@@ -294,8 +365,8 @@ func (s *Server) fetchPieces(names []string) (stopped bool, err error) {
 }
 
 // pullOne downloads a model and waits for it, with the card of downloads.js.
-func (s *Server) pullOne(name string) (paused bool, err error) {
-	ctx, stop := context.WithCancel(context.Background())
+func (s *Server) pullOne(ctx context.Context, name string) (paused bool, err error) {
+	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 
 	// Being downloaded already, from its card in Settings: waited for, and
@@ -303,7 +374,7 @@ func (s *Server) pullOne(name string) (paused bool, err error) {
 	for !s.pulls.begin(name, stop) {
 		time.Sleep(pullLookedAtEvery)
 
-		if s.pulls.isPaused(name) {
+		if ctx.Err() != nil || s.pulls.isPaused(name) {
 			return true, nil
 		}
 	}
@@ -312,12 +383,19 @@ func (s *Server) pullOne(name string) (paused bool, err error) {
 }
 
 // percentWriter reads how far a download is off what its installer says
-// ("112MB of 1.3GB").
-type percentWriter struct{ s *Server }
+// ("112MB of 1.3GB"), and tells it when it was stopped (preflight.ErrPaused).
+type percentWriter struct {
+	s   *Server
+	ctx context.Context
+}
 
 var saidOf = regexp.MustCompile(`([\d.]+)\s*([KMG])i?B\s+of\s+([\d.]+)\s*([KMG])i?B`)
 
 func (w *percentWriter) Write(line []byte) (int, error) {
+	if w.ctx.Err() != nil {
+		return 0, preflight.ErrPaused
+	}
+
 	if m := saidOf.FindSubmatch(line); m != nil {
 		unit := map[string]float64{"K": 1, "M": 1 << 10, "G": 1 << 20}
 		done, _ := strconv.ParseFloat(string(m[1]), 64)

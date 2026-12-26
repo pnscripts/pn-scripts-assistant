@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -244,7 +245,7 @@ func versionNumbers(text string) ([]int, bool) {
  * things — is noise about a nicety.
  */
 func withUpdateNote(installed, releasesLatestURL string) string {
-	if installed == "" {
+	if held := looksHeld.Load(); installed == "" || held != nil && (*held)() {
 		return installed
 	}
 
@@ -256,3 +257,10 @@ func withUpdateNote(installed, releasesLatestURL string) string {
 
 	return installed + " · " + strings.TrimPrefix(latest, "v") + " available"
 }
+
+// looksHeld says whether nothing may be looked up yet.
+var looksHeld atomic.Pointer[func() bool]
+
+// HoldLooksWhile keeps what is newest from being looked up while held says
+// so: before the terms are accepted the program asks nobody anything.
+func HoldLooksWhile(held func() bool) { looksHeld.Store(&held) }

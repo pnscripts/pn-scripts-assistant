@@ -48,6 +48,7 @@ import (
 	"pn-scripts-assistant/internal/brain/speech"
 	"pn-scripts-assistant/internal/brain/storage"
 	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/brain/terms"
 	"pn-scripts-assistant/internal/brain/vault"
 	"pn-scripts-assistant/internal/brain/vouch"
 	"pn-scripts-assistant/internal/brain/window"
@@ -1099,6 +1100,7 @@ func runApp(args []string) error {
 	// one its settings name (for a brain from before 1.6, the model of then).
 	preflight.RememberWith(cfg.EmbedModel)
 	preflight.AskOllamaAt(cfg.OllamaURL)
+	preflight.HoldLooksWhile(func() bool { return !terms.Accepted(root.Path) })
 
 	if !*skipSetup && opensSetup(cfg) {
 		finished, later, err := runFirstRunSetup(ctx, config.Path(root.Path), cfg.Name, false)
@@ -1778,7 +1780,16 @@ func runSetup(args []string) error {
 		return err
 	}
 
-	finished, _, err := runFirstRunSetup(context.Background(), config.Path(root.Path), cfg.Name, assistantRuns(root.Path))
+	beside := assistantRuns(root.Path)
+
+	preflight.HoldLooksWhile(func() bool { return !terms.Accepted(root.Path) })
+
+	// The assistant's own Ollama runs only while the assistant does.
+	if !beside {
+		preflight.KeepOllamaRunning(cfg.OllamaURL, io.Discard)
+	}
+
+	finished, _, err := runFirstRunSetup(context.Background(), config.Path(root.Path), cfg.Name, beside)
 	if err != nil {
 		return err
 	}
@@ -1799,6 +1810,9 @@ func runSetup(args []string) error {
 	if !finished {
 		return nil
 	}
+
+	// The assistant that starts now starts its own.
+	preflight.StopOllama()
 
 	self, err := os.Executable()
 	if err != nil {

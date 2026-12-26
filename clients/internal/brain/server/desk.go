@@ -156,6 +156,9 @@ var fromTheWindowOnly = []string{
 	"/api/models/local",
 	"/api/models/pull",
 
+	// And the parts of this computer, Ollama and those models among them.
+	"/api/parts/",
+
 	// The Day screen: a reminder set, done or snoozed (day.go).
 	"/api/day/",
 

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -118,7 +119,8 @@ func TestTheSystemsOllamaKeepsItsOwnModels(t *testing.T) {
 	}
 }
 
-// What came of any model that was not finished is found, a whole one is not;
+// What came of any model that was not finished is found, a file that no model
+// names yet too, and one of a whole model is not;
 // and nothing of an Ollama that is on another computer.
 func TestTheUnfinishedPartsAreFound(t *testing.T) {
 	store := t.TempDir()
@@ -130,13 +132,24 @@ func TestTheUnfinishedPartsAreFound(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, f := range []string{"sha256-a-partial", "sha256-a-partial-0", "sha256-b"} {
+	whole, nobodys := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	named := filepath.Join(store, "manifests", "registry.ollama.ai", "library", "m", "latest")
+
+	if err := os.MkdirAll(filepath.Dir(named), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(named, []byte(`{"layers":[{"digest":"sha256:`+whole+`"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, f := range []string{"sha256-a-partial", "sha256-a-partial-0", "sha256-" + whole, "sha256-" + nobodys} {
 		if err := os.WriteFile(filepath.Join(blobs, f), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if got := UnfinishedFiles(); len(got) != 2 || got[filepath.Join(blobs, "sha256-b")] {
+	if got := UnfinishedFiles(); len(got) != 3 || got[filepath.Join(blobs, "sha256-"+whole)] {
 		t.Errorf("unfinished: %v", got)
 	}
 
