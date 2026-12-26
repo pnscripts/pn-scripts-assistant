@@ -147,7 +147,7 @@ func TestWhatHasArrivedNeedsNoRoomAgain(t *testing.T) {
 
 	// As Ollama writes them: one file for each part, and the data beside.
 	for i, done := range []int64{bytes / 3, bytes / 3} {
-		at := filepath.Join(models, "blobs", fmt.Sprintf("sha256-ab-partial-%d", i))
+		at := filepath.Join(models, "blobs", fmt.Sprintf("sha256-"+modeldefaults.WeightsOf(RecommendModel(DetectHardware()).Model)+"-partial-%d", i))
 		if err := os.WriteFile(at, []byte(fmt.Sprintf(`{"N":%d,"Offset":0,"Size":%d,"Completed":%d}`, i, bytes/2, done)), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -169,8 +169,10 @@ func TestEveryDiskIsAskedAndTheShortOneIsNamed(t *testing.T) {
 	models := t.TempDir()
 	t.Setenv("OLLAMA_MODELS", models)
 
-	was := freeOn
-	t.Cleanup(func() { freeOn = was })
+	was, diskWas := freeOn, diskOf
+	t.Cleanup(func() { freeOn, diskOf = was, diskWas })
+
+	diskOf = func(at string) string { return at }
 
 	free := map[string]uint64{}
 	freeOn = func(at string) (uint64, uint64, error) {
@@ -207,6 +209,8 @@ func TestEveryDiskIsAskedAndTheShortOneIsNamed(t *testing.T) {
 // The Ollama the settings name is the one asked, where the environment does
 // not know of it; one on another computer that is silent is not replaced.
 func TestTheOllamaOfTheSettingsIsAsked(t *testing.T) {
+	t.Cleanup(func() { ollamaAsked.Store(nil) })
+
 	memory, _ := memoryModelWanted()
 
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -226,5 +230,54 @@ func TestTheOllamaOfTheSettingsIsAsked(t *testing.T) {
 
 	if n := needOfAnOllama(nil, false, false); len(n.Pieces) != 2 || !n.Enough || n.Free != 0 {
 		t.Errorf("the space of another computer is taken from this one: %+v", n)
+	}
+}
+
+// Another model's unfinished files are not taken for this one's, and folders
+// on one disk share its room though something else writes there meanwhile.
+func TestTheRoomIsNotUnderstated(t *testing.T) {
+	models := t.TempDir()
+	t.Setenv("OLLAMA_MODELS", models)
+
+	if err := os.MkdirAll(filepath.Join(models, "blobs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	left := filepath.Join(models, "blobs", "sha256-"+strings.Repeat("c", 64)+"-partial-0")
+	if err := os.WriteFile(left, []byte(`{"N":0,"Offset":0,"Size":9000000000,"Completed":9000000000}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	freeIs(t, 500e9, nil)
+
+	if n := NeedOf(needResults(OK, Missing, OK), false); n.Room != n.Total {
+		t.Errorf("room %d for a download of %d", n.Room, n.Total)
+	}
+
+	program, err := OllamaProgram()
+	if err != nil {
+		t.Skip(err)
+	}
+
+	was := diskOf
+	diskOf = func(string) string { return "one" }
+	t.Cleanup(func() { diskOf = was })
+
+	free := uint64(program.Unpacked + program.Size/2)
+	freeOn = func(string) (uint64, uint64, error) { free -= 4096; return 1 << 40, free, nil }
+
+	if n := NeedOf(needResults(Missing, OK, OK), false); n.Enough {
+		t.Errorf("Ollama and its archive need %d, %d is free and it is said to be enough", n.Room, n.Free)
+	}
+}
+
+// An Ollama on another computer, named in the environment: silent, it is not
+// replaced by one here; answering, this computer's disk is not judged.
+func TestAnOllamaElsewhereIsNotThisComputers(t *testing.T) {
+	t.Setenv("OLLAMA_BASE_URL", "http://ollama.invalid:11434")
+	freeIs(t, 1, nil)
+
+	if n := LocalNeed(false, "http://ollama.invalid:11434"); !n.Silent || len(n.Pieces) != 0 {
+		t.Errorf("a silent one elsewhere: %+v", n)
 	}
 }

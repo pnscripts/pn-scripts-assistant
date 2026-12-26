@@ -628,6 +628,7 @@ func runServe(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	preflight.AskOllamaAt(cfg.OllamaURL)
 	keepOllama(ctx, cfg.OllamaURL, logger)
 
 	/*
@@ -1097,6 +1098,7 @@ func runApp(args []string) error {
 	// Setup asks for the model this brain remembers with, by name: the
 	// one its settings name (for a brain from before 1.6, the model of then).
 	preflight.RememberWith(cfg.EmbedModel)
+	preflight.AskOllamaAt(cfg.OllamaURL)
 
 	if !*skipSetup && opensSetup(cfg) {
 		finished, later, err := runFirstRunSetup(config.Path(root.Path), cfg.Name, false)
@@ -2981,4 +2983,5 @@ func setupRemembersWith(settingsPath string) {
 	}
 
 	preflight.RememberWith(cfg.EmbedModel)
+	preflight.AskOllamaAt(cfg.OllamaURL)
 }

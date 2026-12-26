@@ -435,3 +435,26 @@ func TestGoingOnStartsNothingWithoutRoom(t *testing.T) {
 		t.Errorf("asked for %q, failed %q, pressed %v", got, s.localModelNow().Failed, s.brain.Settings().DownloadPressed)
 	}
 }
+
+// A model that came another way, from setup opened beside the assistant or a
+// terminal, answers from then on too.
+func TestAModelThatCameFromElsewhereAnswersWithoutARestart(t *testing.T) {
+	s, c := withStandInComputer(t, "Ollama", "bge-m3")
+
+	if got := localNow(t, s); !got.CannotAnswer {
+		t.Fatalf("with no model: %+v", got)
+	}
+
+	c.arrive("llama3.2:3b")
+	localNow(t, s)
+
+	for range 60 {
+		if s.brain.Settings().OllamaModel == "llama3.2:3b" {
+			return
+		}
+
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	t.Errorf("it still asks for %s", s.brain.Settings().OllamaModel)
+}

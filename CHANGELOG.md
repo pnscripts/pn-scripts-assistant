@@ -36,6 +36,10 @@ Nothing is downloaded before you accept the terms and press the button.
   missing later, when a service gave out half way, was downloaded without a
   word before it. Now the work stops and says what it needs. Goal mode, which
   you switch on yourself, stays as its notice says.
+- **Setup asks the Ollama that your settings file names** (`OLLAMA_BASE_URL`).
+  With one on another computer, setup opened again and offered to download what was there already.
+  When Ollama does not answer, setup says that instead of calling its models
+  missing.
 - **Asking Go its version no longer makes Go download another one**, which it
   did when the assistant was started in the folder of a project that names a
   newer Go.
@@ -66,6 +70,10 @@ An assistant that is already set up needs nothing: its models stay.
   окажеше нужен по-късно, се изтегляше без предупреждение. Вече работата спира
   и казва какво ѝ трябва. Режимът за цели, който включвате вие, остава така,
   както пише в съобщението му.
+- **Настройката пита онази Ollama, която е посочена във файла с настройките**
+  (`OLLAMA_BASE_URL`). Ако тя е на друг компютър, настройката се отваряше отново и предлагаше да изтегли
+  каквото вече го има. Когато Ollama не отговаря, екранът казва това, вместо да
+  обяви моделите ѝ за липсващи.
 - **Въпросът към Go за версията му вече не го кара да изтегля друга**, което
   ставаше, ако асистентът е стартиран в папката на проект, който посочва по-нова.
 

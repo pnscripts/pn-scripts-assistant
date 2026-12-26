@@ -42,7 +42,6 @@
             if (now.percent >= 0) head.appendChild(make('span', 'dl-state', now.percent + ' %'));
 
             main.appendChild(head);
-            main.appendChild(make('span', 'dl-note', T('lm.comingWhat')));
             box.setAttribute('aria-label', title);
             box.appendChild(main);
 
@@ -126,9 +125,9 @@
 
             if (res.ok) now = out;
             else {
-                said = window.pnDesk && window.pnDesk.refused(res.status, out)
-                    ? T('desk.notHere')
-                    : T('lm.notStarted');
+                const refused = window.pnPrograms && window.pnPrograms.refusedSaying;
+
+                said = refused ? refused(res.status, out, 'rt.atTheComputer', 'lm.notStarted') : T('lm.notStarted');
             }
         } catch (err) {
             said = T('lm.notStarted');
@@ -150,8 +149,7 @@
         draw();
     }
 
-    // An interval and not a chain of timeouts: pace.js holds intervals while
-    // the page rests, and asks at once when it wakes.
+    // An interval, which pace.js holds while the page rests.
     function tick() {
         return read().then(() => {
             const wanted = now && now.running ? 2000 : (missing().length ? 15000 : 60000);

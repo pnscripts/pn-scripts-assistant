@@ -70,7 +70,10 @@ func TestTheRegistryStillSaysTheseSizes(t *testing.T) {
 
 		var manifest struct {
 			Config struct{ Size int64 }
-			Layers []struct{ Size int64 }
+			Layers []struct {
+				Digest string
+				Size   int64
+			}
 		}
 
 		err = json.NewDecoder(res.Body).Decode(&manifest)
@@ -81,9 +84,18 @@ func TestTheRegistryStillSaysTheseSizes(t *testing.T) {
 			t.Fatalf("%s: %d, %v", name, res.StatusCode, err)
 		}
 
-		total := manifest.Config.Size
+		total, largest, digest := manifest.Config.Size, int64(0), ""
+
 		for _, l := range manifest.Layers {
 			total += l.Size
+
+			if l.Size > largest {
+				largest, digest = l.Size, l.Digest
+			}
+		}
+
+		if digest != "sha256:"+WeightsOf(name) {
+			t.Errorf("%s: its large file is %s in the registry and %s here", name, digest, WeightsOf(name))
 		}
 
 		if total != DownloadBytes(name) {

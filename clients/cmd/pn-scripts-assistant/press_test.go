@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 	"pn-scripts-assistant/internal/brain/orchestrator"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/terms"
+	"pn-scripts-assistant/internal/preflight"
 )
 
 /*
@@ -130,5 +132,23 @@ func TestSetupStaysClosedForWhoLeftTheDownloadForLater(t *testing.T) {
 		if got := opensSetup(cfg); got != c.opens {
 			t.Errorf("done %v, later %v: setup opens %v, want %v", c.done, c.later, got, c.opens)
 		}
+	}
+}
+
+// Setup asks the Ollama that the settings name, on another computer for one:
+// it opened at every second start and offered what was there already.
+func TestSetupAsksTheOllamaOfTheSettings(t *testing.T) {
+	t.Setenv("OLLAMA_BASE_URL", "")
+	t.Cleanup(func() { preflight.AskOllamaAt("") })
+
+	at := filepath.Join(t.TempDir(), "brain.conf")
+	if err := os.WriteFile(at, []byte("OLLAMA_BASE_URL=http://192.0.2.7:11434/\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	setupRemembersWith(at)
+
+	if got := preflight.OllamaURL(); got != "http://192.0.2.7:11434" {
+		t.Errorf("setup asks %s", got)
 	}
 }

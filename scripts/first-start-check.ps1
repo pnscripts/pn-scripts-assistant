@@ -91,7 +91,7 @@ function Watch-Nothing([string]$when, [switch]$FilesOnly) {
         if ($signs.Count -gt 0) { Fail "$when, with nothing pressed: $($signs -join '; ')" }
         Start-Sleep -Milliseconds 500
     }
-    $what = if ($FilesOnly) { 'no file of a download' } else { 'no connection off this computer and no file of a download' }
+    $what = if ($FilesOnly) { 'no file of a download' } else { 'no connection off this computer seen and no file of a download' }
     Write-Output "$when`: $Watch s, $what"
 }
 

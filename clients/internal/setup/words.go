@@ -314,6 +314,8 @@ const BG = {
   "I will choose later": "Ще избера по-късно",
   "Preparing is paused": "Подготовката е на пауза",
   "Preparing stopped": "Подготовката спря",
+  "Ollama does not answer": "Ollama не отговаря",
+  "It is there, but it is not running, so which models it has cannot be seen. Start it, and this screen goes on by itself.": "Има я, но не работи, затова не се вижда кои модели са в нея. Стартирайте я и този екран ще продължи сам.",
   "What went wrong and how to fix it is under Details.": "Какво се обърка и как да се оправи, е в „Подробности“.",
   "One part needs the administrator password": "Една част иска паролата на администратора",
   "The assistant is ready on this computer": "Асистентът е готов на този компютър",

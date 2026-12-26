@@ -3754,6 +3754,7 @@ function renderFront(state, ready){
 
   const waits = frWaits(state);
   const short = waits && need.enough === false;
+  const silent = need.silent && !state.busy && !ready;
 
   drawNeed(need);
   el("fr-need").hidden = !waits;
@@ -3761,9 +3762,9 @@ function renderFront(state, ready){
   note.parentElement.classList.toggle("short", short);
 
   const go = el("fr-continue");
-  go.disabled = front.starting || short;
+  go.disabled = front.starting || front.pressing || short || !!silent;
   go.textContent = waits ? "Download and continue" : "Continue";
-  el("fr-later").textContent = waits ? "Continue without downloading" : "I will choose later";
+  el("fr-later").textContent = waits || silent ? "Continue without downloading" : "I will choose later";
 
   if (waits && !prep.paused && !state.apply_failed && (!prep.agreed || front.asked)){
     const some = (need.pieces || []).some(p => !p.bytes);
@@ -3773,6 +3774,10 @@ function renderFront(state, ready){
     note.textContent = (short
       ? "Not enough free space: it needs " + frGB(need.room, true) + " and " + frGB(need.free) + " is free."
       : "It needs " + frGB(need.room, true) + " of free space; " + frGB(need.free) + " is free. Downloaded once; after that it works without the internet.");
+  } else if (silent){
+    what.textContent = "Ollama does not answer";
+    pct.textContent = "";
+    note.textContent = "It is there, but it is not running, so which models it has cannot be seen. Start it, and this screen goes on by itself.";
   } else if (prep.paused){
     what.textContent = "Preparing is paused";
     pct.textContent = percent + " %";
@@ -3847,8 +3852,16 @@ async function frStart(later){
 // The one press: the choice is kept, the download named on the card starts,
 // and the program opens when it is done.
 async function frPress(){
-  if (front.starting) return;
+  if (front.starting || front.pressing) return;
 
+  // Until the page has seen what the press began: the quiet link pressed
+  // meanwhile would open the assistant with the download it declines on its way.
+  front.pressing = true;
+
+  try { await frPressed(); } finally { front.pressing = false; }
+}
+
+async function frPressed(){
   const waits = lastState && frWaits(lastState);
 
   if (!(await frChoose(front.chosen.slice(), false))) return;
@@ -3858,20 +3871,22 @@ async function frPress(){
 
     const out = await post("/prepare");
     if (out.error){ frSay("That could not be saved: " + out.error, true); return; }
-    // No room any more: the card says how much is missing.
-    if (out.full){ refresh(); return; }
+    // No room any more, or Ollama has gone silent: the card says so.
+    if (out.cannot){ await refresh(); return; }
   }
 
   front.wantStart = true;
-  refresh();
+  await refresh();
 }
 
 // The quiet link: without the download the program opens and says what does
 // not work yet; with nothing to download it is "I will choose later".
 async function frWithout(){
-  if (front.starting) return;
+  if (front.starting || front.pressing) return;
 
-  if (!lastState || !frWaits(lastState)){ frContinue([], true); return; }
+  const silent = lastState && !lastState.busy && ((lastState.prepare || {}).need || {}).silent;
+
+  if (!lastState || !(frWaits(lastState) || silent)){ frContinue([], true); return; }
 
   // Before the first wait: a second press meanwhile changes nothing.
   front.starting = true;

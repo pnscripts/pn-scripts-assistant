@@ -65,9 +65,8 @@ type Need struct {
 	Free   int64 `json:"free"`
 	Enough bool  `json:"enough"`
 
-	// Silent: Ollama is installed and does not answer just now, so which
-	// models are here is not known and nothing is said to be missing
-	// (LocalNeed only).
+	// Silent: there is an Ollama and it does not answer just now, so which
+	// models it has is not known and nothing is said to be missing.
 	Silent bool `json:"silent,omitempty"`
 }
 
@@ -85,6 +84,9 @@ func (n Need) Names() []string {
 // freeOn is the free space where a path is, or will be; a variable for the
 // tests.
 var freeOn = func(path string) (total, free uint64, err error) { return storage.SpaceOn(path) }
+
+// diskOf says which disk a path is on, for the tests too.
+var diskOf = storage.DiskOf
 
 /*
  * NeedOf is what these results say is missing for a model to run here.
@@ -143,8 +145,14 @@ func NeedOf(results []Result, paid bool) Need {
 		n.Total += p.Bytes
 	}
 
-	models := n.Total - archive
-	models -= min(models, arrivedAlready(ModelDir()))
+	models := int64(0)
+
+	for _, p := range n.Pieces {
+		if p.What != PieceRuns {
+			models += p.Bytes - min(p.Bytes, arrivedAlready(ModelDir(), modeldefaults.WeightsOf(p.Name)))
+		}
+	}
+
 	n.room(archive, unpacks, models)
 
 	return n
@@ -158,26 +166,23 @@ func NeedOf(results []Result, paid bool) Need {
  * both needs room for the larger of the two and not for the sum.
  */
 func (n *Need) room(archive, unpacks, models int64) {
-	type disk struct{ total, free uint64 }
+	first, then, free := map[string]int64{}, map[string]int64{}, map[string]int64{}
+	order := []string{}
 
-	first, then := map[disk]int64{}, map[disk]int64{}
-	order := []disk{}
-
-	put := func(at string, during map[disk]int64, bytes int64) {
+	put := func(at string, during map[string]int64, bytes int64) {
 		if bytes == 0 {
 			return
 		}
 
-		total, free, err := freeOn(at)
-		if err != nil {
-			return
-		}
+		d := diskOf(at)
 
-		// Two folders with the same size and the same free space, to the
-		// byte, are on one disk.
-		d := disk{total, free}
-		if _, met := first[d]; !met {
-			first[d], then[d] = 0, 0
+		if _, met := free[d]; !met {
+			_, left, err := freeOn(at)
+			if err != nil {
+				return
+			}
+
+			free[d] = int64(left)
 			order = append(order, d)
 		}
 
@@ -194,10 +199,10 @@ func (n *Need) room(archive, unpacks, models int64) {
 
 	for i, d := range order {
 		takes := max(first[d], then[d])
-		short := int64(d.free) < takes
+		short := free[d] < takes
 
 		if i == 0 || short || takes > n.Room {
-			n.Room, n.Free = takes, int64(d.free)
+			n.Room, n.Free = takes, free[d]
 		}
 
 		if short {
@@ -209,14 +214,19 @@ func (n *Need) room(archive, unpacks, models int64) {
 }
 
 /*
- * arrivedAlready is how much of an unfinished model download is on the disk.
+ * arrivedAlready is how much of a model's large file, known by its digest,
+ * is on the disk from a download that was not finished.
  *
  * Ollama writes beside the file, for each part of it, how much of that part
  * has come (server/download.go, "-partial-N"). Without this a download cut
  * short near its end is told that there is no room for what is already there.
  */
-func arrivedAlready(modelDir string) int64 {
-	parts, _ := filepath.Glob(filepath.Join(modelDir, "blobs", "*-partial-*"))
+func arrivedAlready(modelDir, digest string) int64 {
+	if digest == "" {
+		return 0
+	}
+
+	parts, _ := filepath.Glob(filepath.Join(modelDir, "blobs", "sha256-"+digest+"-partial-*"))
 
 	var all int64
 
@@ -243,46 +253,65 @@ func arrivedAlready(modelDir string) int64 {
  * and as often as its window is drawn: Ollama is looked for here only, never
  * for a newer release of it on the network, as its own check does.
  *
- * address is the Ollama the assistant's settings name, which the environment
- * may not know of.
+ * address is the Ollama the assistant's settings name now.
  */
 func LocalNeed(paid bool, address string) Need {
-	var results []Result
-
 	address = strings.TrimSuffix(strings.TrimSpace(address), "/")
-
-	if address != "" && address != OllamaURL() {
-		names, answers := ollamaModelsAt(address)
-		_, onThisComputer := ollamachild.HostPort(address)
-
-		switch {
-		case answers:
-			return needOfAnOllama(names, paid, onThisComputer)
-		case !onThisComputer:
-			return Need{Pieces: []Piece{}, Enough: true, Silent: true}
-		}
+	if address == "" {
+		address = OllamaURL()
 	}
 
-	if commandExists("ollama") && !ollamaAnswering() {
-		return Need{Pieces: []Piece{}, Enough: true, Silent: true}
+	_, onThisComputer := ollamachild.HostPort(address)
+
+	if names, answers := ollamaModelsAt(address); answers {
+		return needOfAnOllama(names, paid, onThisComputer)
 	}
+
+	if silentAt(address) {
+		return silent()
+	}
+
+	var results []Result
 
 	for _, req := range Requirements() {
 		switch req.Name {
-		case "Ollama":
-			state := Missing
-			if ollamaHere() {
-				state = OK
-			}
-
-			results = append(results, Result{Requirement: req, State: state})
-		case "Chat model", "Embedding model":
-			state, detail := req.Check()
-			results = append(results, Result{Requirement: req, State: state, Detail: detail})
+		case "Ollama", "Chat model", "Embedding model":
+			results = append(results, Result{Requirement: req, State: Missing})
 		}
 	}
 
 	return NeedOf(results, paid)
+}
+
+// OllamaSilent is whether there is an Ollama that does not answer now.
+func OllamaSilent() bool { return !ollamaAnswering() && silentAt(OllamaURL()) }
+
+// silentAt is whether an address that does not answer has an Ollama all the
+// same: the command is here, or it is another computer's, which nothing
+// installed here would replace.
+func silentAt(address string) bool {
+	_, onThisComputer := ollamachild.HostPort(address)
+
+	return !onThisComputer || commandExists("ollama")
+}
+
+func silent() Need { return Need{Pieces: []Piece{}, Enough: true, Silent: true} }
+
+/*
+ * NeedInSetup is NeedOf as setup asks it. With an online model that answers
+ * nothing is fetched there at all, the memory's model neither (Settings
+ * offers that one). With an Ollama that does not answer nothing is offered:
+ * its models may all be there.
+ */
+func NeedInSetup(results []Result, paid bool) Need {
+	switch {
+	case paid:
+		return Need{Pieces: []Piece{}, Enough: true}
+	case OllamaSilent():
+		return silent()
+	default:
+		return NeedOf(results, false)
+	}
 }
 
 // needOfAnOllama is NeedOf where one answers with these models. On another

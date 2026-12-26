@@ -35,6 +35,7 @@ type localFetch struct {
 	running bool
 	now     string // the piece under way
 	percent int    // of it; -1 when it does not say
+	none    bool   // when last looked at, nothing here could answer
 	failed  string // why the last one stopped, if it did
 }
 
@@ -89,9 +90,31 @@ func (s *Server) localModelNow() LocalModel {
 	s.local.mu.Lock()
 	defer s.local.mu.Unlock()
 
+	if !out.Silent {
+		// One came that this program did not download itself: setup opened
+		// beside it did, or a terminal.
+		if s.local.none && !out.CannotAnswer && !s.local.running {
+			go s.modelCame()
+		}
+
+		s.local.none = out.CannotAnswer
+	}
+
 	out.Running, out.Now, out.Percent, out.Failed = s.local.running, s.local.now, s.local.percent, s.local.failed
 
 	return out
+}
+
+// modelCame settles which model answers, as a start does, without one.
+func (s *Server) modelCame() {
+	cfg := s.brain.Settings()
+
+	name, err := models.Here(context.Background(), models.New(cfg.OllamaURL), cfg.OllamaModel)
+	if err != nil || name == "" {
+		return
+	}
+
+	s.brain.ModelArrived(name)
 }
 
 // handleGetLocalModel is the press.

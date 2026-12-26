@@ -60,6 +60,10 @@ func (s *Server) note(a added) {
 func (s *Server) RollBack(w io.Writer) {
 	// Closed half way is a change of mind: nothing goes on by itself. Before
 	// the wait below, or a computer switched off during it would go on.
+	s.mu.Lock()
+	s.closing = true
+	s.mu.Unlock()
+
 	s.forgetPressed()
 
 	/*

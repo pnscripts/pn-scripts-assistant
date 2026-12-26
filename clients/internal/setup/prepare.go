@@ -125,7 +125,7 @@ func (s *Server) startPrepare() (plan, asks []string, started bool) {
 	plan, asks = preparePlan(preflight.Check(), s.paidBrain())
 
 	s.mu.Lock()
-	busy := s.busy
+	busy := s.busy || s.finished || s.closing
 	if !busy {
 		s.plan = plan
 	}
@@ -146,7 +146,7 @@ func (s *Server) startPrepare() (plan, asks []string, started bool) {
 // arrived ends what was pressed for once nothing of it is missing. A run
 // that failed keeps it: the next start goes on.
 func (s *Server) arrived() {
-	if len(preflight.NeedOf(preflight.Check(), s.paidBrain()).Pieces) == 0 {
+	if need := preflight.NeedInSetup(preflight.Check(), s.paidBrain()); !need.Silent && len(need.Pieces) == 0 {
 		s.forgetPressed()
 	}
 }
@@ -192,7 +192,7 @@ func (s *Server) handlePrepare(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 
 		// The pause let go of it; pressed for again, it is written down again.
-		if err := s.notePressed(preflight.NeedOf(preflight.Check(), s.paidBrain()).Names()); err != nil {
+		if err := s.notePressed(preflight.NeedInSetup(preflight.Check(), s.paidBrain()).Names()); err != nil {
 			s.writeJSON(w, map[string]any{"started": false, "error": err.Error()})
 
 			return
@@ -204,12 +204,12 @@ func (s *Server) handlePrepare(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 
-	need := preflight.NeedOf(preflight.Check(), s.paidBrain())
+	need := preflight.NeedInSetup(preflight.Check(), s.paidBrain())
 
 	// Whoever asks: the page shows what it needs and what is free instead.
-	if !need.Enough {
+	if !need.Enough || need.Silent {
 		s.goOn()
-		s.writeJSON(w, map[string]any{"started": false, "full": true})
+		s.writeJSON(w, map[string]any{"started": false, "cannot": true})
 
 		return
 	}
@@ -264,7 +264,7 @@ func (s *Server) handlePause(w http.ResponseWriter, r *http.Request) {
 func (s *Server) prepareState(results []preflight.Result, paid bool) map[string]any {
 	_, asks := preparePlan(results, paid)
 	pausable := !s.rootNow(results)
-	need := preflight.NeedOf(results, paid)
+	need := preflight.NeedInSetup(results, paid)
 	pressed := s.pressed()
 
 	s.mu.Lock()

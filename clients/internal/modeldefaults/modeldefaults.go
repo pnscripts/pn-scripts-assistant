@@ -207,6 +207,25 @@ func DownloadBytes(model string) int64 {
 	return downloads[strings.TrimSuffix(strings.TrimSpace(model), ":latest")]
 }
 
+/*
+ * weights is the one large file of each of them, by its digest in the same
+ * manifest: Ollama names what it is still downloading by it, and that is how
+ * much of a model has arrived is told from what another one left.
+ */
+var weights = map[string]string{
+	"llama3.2:1b":      "74701a8c35f6c8d9a4b91f3f3497643001d63e0c7a84e085bed452548fa88d45",
+	"llama3.2:3b":      "dde5aa3fc5ffc17176b5e8bdc82f587b24b2678c6c66101bf7da77af9f7ccdff",
+	"qwen2.5-coder:7b": "60e05f2100071479f596b964f89f510f057ce397ea22f2833a0cfe029bfc2463",
+	"qwen2.5:7b":       "2bada8a7450677000f678be90653b85d364de7db25eb5ea54136ada5f3933730",
+	DocumentEmbedder:   "daec91ffb5dd0c27411bd71f29932917c49cf529a641d0168496c3a501e3062c",
+	EmbedderBefore16:   "970aa74c0a90ef7482477cf803618e776e173c007bf957f635f1015bfcfef0e6",
+}
+
+// WeightsOf is the SHA-256 of a model's large file, or "" when not known.
+func WeightsOf(model string) string {
+	return weights[strings.TrimSuffix(strings.TrimSpace(model), ":latest")]
+}
+
 // Priced is every model with a number, for the test that asks the registry.
 func Priced() []string {
 	out := make([]string, 0, len(downloads))

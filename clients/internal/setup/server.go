@@ -127,6 +127,10 @@ type Server struct {
 	// what is written down as pressed for was pressed in this setup.
 	beside, pressedHere bool
 
+	// closing: closed before it was finished (rollback.go). Like finished,
+	// nothing is started after it.
+	closing bool
+
 	// saving is held while the settings file is read and written, and while
 	// setup ends: nothing of it writes there once the program goes on.
 	saving sync.Mutex
@@ -1501,7 +1505,7 @@ func (s *Server) applyAll(steps []string) {
 func (s *Server) runSteps(steps []string, pressed bool) {
 	s.mu.Lock()
 
-	if s.busy {
+	if s.busy || s.finished || s.closing {
 		s.mu.Unlock()
 
 		return

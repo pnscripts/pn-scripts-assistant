@@ -11,6 +11,7 @@ import (
 	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/paths"
@@ -36,8 +37,23 @@ import (
 // HowLongToAsk bounds the question. Local and already running, or not.
 const HowLongToAsk = 2 * time.Second
 
+// ollamaAsked is the address the assistant's settings name.
+var ollamaAsked atomic.Pointer[string]
+
+// AskOllamaAt tells what is looked up here which Ollama the assistant itself
+// asks: its settings may name one that the environment does not, on another
+// computer for one, and setup would then offer to install what is there.
+func AskOllamaAt(address string) {
+	address = strings.TrimSuffix(strings.TrimSpace(address), "/")
+	ollamaAsked.Store(&address)
+}
+
 // OllamaURL is where Ollama should be answering.
 func OllamaURL() string {
+	if set := ollamaAsked.Load(); set != nil && *set != "" {
+		return *set
+	}
+
 	if set := strings.TrimSpace(os.Getenv("OLLAMA_BASE_URL")); set != "" {
 		return strings.TrimSuffix(set, "/")
 	}

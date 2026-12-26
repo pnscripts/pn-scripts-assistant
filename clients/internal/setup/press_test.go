@@ -464,3 +464,104 @@ func TestAKeyHeldBackByPrivacyLeavesTheDownloadOnOffer(t *testing.T) {
 		}
 	}
 }
+
+// Pressed right after "Download and continue", the quiet link does nothing
+// until the page has seen what the press began.
+func TestTheQuietLinkWaitsForThePressBeforeIt(t *testing.T) {
+	got := node(t, frontStage+frontCode(t)+missingEverything+`
+(async () => {
+  lastState = missing(); renderFront(lastState, false); await settle();
+  el("fr-continue").onclick();
+  await el("fr-later").onclick({ preventDefault() {} });
+  await settle();
+  console.log(JSON.stringify([paths().includes("/prepare"), paths().includes("/done")]));
+})();
+`)
+
+	if got != `[true,false]` {
+		t.Fatalf("downloading, and setup ended: %s; want [true,false]", got)
+	}
+}
+
+// Left without the download while one runs, it stops; and a press that comes
+// as setup ends or is closed is neither written down nor started.
+func TestNothingRunsOnAfterSetupHasEnded(t *testing.T) {
+	server, _ := startServer(t)
+	ctx := server.newRun()
+
+	postJSON(t, server.URL()+"/done", `{"later":true}`)
+
+	if ctx.Err() == nil {
+		t.Error("the declined download goes on behind the assistant")
+	}
+
+	closed, _ := startServer(t)
+	closed.RollBack(io.Discard)
+
+	for name, s := range map[string]*Server{"ended": server, "closed": closed} {
+		if err := s.notePressed([]string{"bge-m3"}); err == nil || len(s.pressed()) > 0 {
+			t.Errorf("%s: written down %v, %v", name, s.pressed(), err)
+		}
+
+		s.runSteps([]string{"nothing by this name"}, true)
+
+		s.mu.Lock()
+		log := s.log.String()
+		s.mu.Unlock()
+
+		if log != "" {
+			t.Errorf("%s: something ran: %s", name, log)
+		}
+	}
+}
+
+// With an Ollama that does not answer, what it has is not known: nothing is
+// said to be missing, and the page says what to do and leaves a way on.
+func TestASilentOllamaIsNotSaidToHaveNothing(t *testing.T) {
+	t.Setenv("OLLAMA_BASE_URL", "http://ollama.invalid:11434")
+
+	server, _ := startServer(t)
+
+	need, ok := server.prepareState(preflight.Check(), false)["need"].(preflight.Need)
+	if !ok || !need.Silent || len(need.Pieces) > 0 {
+		t.Errorf("a silent Ollama: %+v", need)
+	}
+
+	got := node(t, frontStage+frontCode(t)+missingEverything+`
+(async () => {
+  lastState = missing(); lastState.prepare.need = { pieces: [], total: 0, enough: true, silent: true };
+  renderFront(lastState, false); await settle();
+  const said = [el("fr-prep-what").textContent, el("fr-continue").disabled, el("fr-later").textContent];
+  await el("fr-later").onclick({ preventDefault() {} }); await settle();
+  console.log(JSON.stringify([...said, asked.filter((a) => a[0] === "/done").map((a) => a[1])]));
+})();
+`)
+
+	if got != `["Ollama does not answer",true,"Continue without downloading",[{"later":true}]]` {
+		t.Fatalf("the page says %s", got)
+	}
+}
+
+// The button never names what its press would not fetch: with an online model
+// that answers, setup fetches nothing.
+func TestSetupOffersNothingBesideAnOnlineModel(t *testing.T) {
+	server, _ := startServer(t)
+
+	var results []preflight.Result
+
+	for _, req := range preflight.Requirements() {
+		state := preflight.OK
+		if req.Name == "Embedding model" {
+			state = preflight.Missing
+		}
+
+		results = append(results, preflight.Result{Requirement: req, State: state})
+	}
+
+	plan, _ := preparePlan(results, true)
+	need, _ := server.prepareState(results, true)["need"].(preflight.Need)
+
+	if len(plan) != 0 || len(need.Pieces) != 0 {
+		t.Errorf("it names %v and would fetch %v", need.Names(), plan)
+	}
+}

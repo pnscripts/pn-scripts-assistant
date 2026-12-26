@@ -128,7 +128,9 @@ and the free space it needs. With nothing installed that is up to
 about 7.5 GB, depending on the computer.
 
 - ***Download and continue*** downloads exactly that. If the program or
-  the computer stops before it is done, it goes on at the next start.
+  the computer stops before it is done, it goes on at the next start. Closing
+  setup's window before it is done is a change of mind: what it installed is
+  removed again and nothing goes on.
 - ***Pause*** stops it and it does not go on by itself. Ollama itself is
   finished first, and then it stops.
 - ***Continue without downloading*** opens the assistant without a model. It

@@ -122,13 +122,25 @@ func (s *Server) Beside() {
 	s.mu.Unlock()
 }
 
-// notePressed writes down what the press was for; nothing clears it.
+// errOver is a press that came as setup was ending.
+var errOver = errors.New("setup has ended")
+
+// notePressed writes down what the press was for; nothing clears it. Not one
+// that comes as setup ends or is closed: nothing would be left to undo it.
 func (s *Server) notePressed(names []string) error {
+	s.saving.Lock()
+	defer s.saving.Unlock()
+
 	s.mu.Lock()
-	s.pressedHere = true
+	over := s.finished || s.closing
+	s.pressedHere = s.pressedHere || !over
 	s.mu.Unlock()
 
-	return s.writeSettings(0o600, [2]string{config.DownloadPressedKey, strings.Join(names, ",")})
+	if over {
+		return errOver
+	}
+
+	return s.writeSettingsHeld(0o600, [2]string{config.DownloadPressedKey, strings.Join(names, ",")})
 }
 
 // forgetPressed clears it: everything is here, or the person paused it.
@@ -188,6 +200,15 @@ func (s *Server) end(later bool) error {
 
 	s.mu.Lock()
 	s.finished, s.later = true, later
+
+	// Declined while one had just begun: it stops, as with Pause.
+	if later {
+		s.paused = true
+
+		if s.stop != nil {
+			s.stop()
+		}
+	}
 	s.mu.Unlock()
 
 	return nil
