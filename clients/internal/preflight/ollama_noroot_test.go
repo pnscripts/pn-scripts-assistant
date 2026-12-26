@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -331,5 +332,68 @@ func TestWhatTheFirstAnswerNeedsIsInstalledForOnePerson(t *testing.T) {
 
 	if needed != 3 {
 		t.Errorf("%d requirements are needed to start, want Ollama, a chat model and the embedding model", needed)
+	}
+}
+
+// Ollama counts as installed once its command is there, so the command comes
+// last: an unpacking that breaks off leaves none, and nothing else either.
+func TestAnUnpackingCutShortLeavesNoOllama(t *testing.T) {
+	m := newMachine(t)
+
+	// It breaks off at its third entry, with the command unpacked already.
+	release := aTarZst(t, []entry{
+		{name: "bin/ollama", mode: 0o755, body: "#!/bin/sh\n"},
+		{name: "lib/ollama/one.so", mode: 0o644, body: "library"},
+		{name: "../outside", mode: 0o644, body: "refused"},
+	})
+
+	ollamaFetch = func(_ Pinned, to string, _ io.Writer) error { return os.WriteFile(to, release, 0o600) }
+
+	if err := installOllama(io.Discard); err == nil {
+		t.Fatal("an archive that breaks off was installed")
+	}
+
+	local := filepath.Join(m.home, ".local")
+
+	for _, at := range []string{"bin/ollama", "lib/ollama"} {
+		if _, err := os.Lstat(filepath.Join(local, at)); err == nil {
+			t.Errorf("%s was left", at)
+		}
+	}
+
+	if left, _ := filepath.Glob(filepath.Join(local, asideName+"*")); len(left) > 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+// What a killed unpacking left goes at the next start; one that another
+// process is at stays.
+func TestAKilledUnpackingIsClearedAtTheNextStart(t *testing.T) {
+	m := newMachine(t)
+
+	local := filepath.Join(m.home, ".local")
+	gone := filepath.Join(local, asideName+"999999999-1", "lib")
+	busy := filepath.Join(local, asideName+strconv.Itoa(os.Getpid())+"-1")
+
+	for _, dir := range []string{gone, busy} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := os.WriteFile(filepath.Join(gone, "x"), []byte("12345"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if removed, freed := ClearHalfFinished(); removed < 1 || freed < 5 {
+		t.Errorf("cleared %d, %d bytes", removed, freed)
+	}
+
+	if _, err := os.Stat(filepath.Dir(gone)); err == nil {
+		t.Error("what the killed one left is still there")
+	}
+
+	if _, err := os.Stat(busy); err != nil {
+		t.Error("another process's was taken away")
 	}
 }

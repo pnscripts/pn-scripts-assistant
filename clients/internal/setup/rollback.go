@@ -3,7 +3,9 @@ package setup
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -190,7 +192,9 @@ func (s *Server) dropUnfinished(w io.Writer) {
 		}
 
 		for at := range preflight.UnfinishedFiles() {
-			if before[at] {
+			if before[at] || slices.ContainsFunc(slices.Collect(maps.Keys(before)), func(was string) bool {
+				return strings.HasPrefix(was, at+"-partial")
+			}) {
 				continue
 			}
 

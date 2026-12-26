@@ -96,7 +96,16 @@ function Watch-Nothing([string]$when, [switch]$FilesOnly) {
     Write-Output "$when`: $([int]$clock.Elapsed.TotalSeconds) s, $what"
 }
 
-$accept = Wait-For 'agree-accept' 90
+# The question about connections has to work, or its silence would prove nothing.
+if (@(Get-NetTCPConnection -ErrorAction Stop).Count -eq 0) { Fail 'the connections of this computer cannot be read' }
+
+# Watched from the first second, while the window is still opening.
+$accept = $null
+for ($i = 0; $i -lt 90 -and $null -eq $accept; $i++) {
+    $signs = @(Get-Signs)
+    if ($signs.Count -gt 0) { Fail "while it opened: $($signs -join '; ')" }
+    $accept = Wait-For 'agree-accept' 1
+}
 if ($null -eq $accept) { Fail 'the terms are not the first thing shown' }
 Watch-Nothing 'before the terms'
 

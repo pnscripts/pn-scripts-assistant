@@ -753,6 +753,9 @@ func ClearHalfFinished() (removed int, freed int64) {
 		return removed, freed
 	}
 
+	folders, size := clearAside(filepath.Join(home, ".local"))
+	removed, freed = removed+folders, freed+size
+
 	// Where this program puts things it downloads, and nowhere else. A sweep
 	// for "*.part" across a home directory would delete somebody's own files.
 	for _, dir := range []string{

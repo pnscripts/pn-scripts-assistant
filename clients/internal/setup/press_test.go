@@ -676,8 +676,14 @@ func TestClosingSetupLeavesNoUnfinishedModel(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if err := os.WriteFile(before, nil, 0o644); err != nil {
-			t.Fatal(err)
+		// Another was half here too, and is finished by this run.
+		half := strings.Repeat("c", 64)
+		finished := filepath.Join(store, "blobs", "sha256-"+half)
+
+		for _, at := range []string{before, finished + "-partial"} {
+			if err := os.WriteFile(at, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 
 		server, _ := startServer(t)
@@ -692,14 +698,20 @@ func TestClosingSetupLeavesNoUnfinishedModel(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		if err := os.Rename(finished+"-partial", finished); err != nil {
+			t.Fatal(err)
+		}
+
 		server.RollBack(io.Discard)
 
 		if _, err := os.Stat(begun); (err == nil) != beside {
 			t.Errorf("beside the assistant %v: the part this run began: %v", beside, err)
 		}
 
-		if _, err := os.Stat(before); err != nil {
-			t.Error("the part from before this run is gone")
+		for _, at := range []string{before, finished} {
+			if _, err := os.Stat(at); err != nil {
+				t.Errorf("%s from before this run is gone", at)
+			}
 		}
 	}
 }

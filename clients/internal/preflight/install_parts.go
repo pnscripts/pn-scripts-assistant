@@ -134,7 +134,7 @@ func installOllama(w io.Writer) error {
 	stopped := letGoOfOllama(w)
 
 	// The archive holds bin/ and lib/ already, so nothing is stripped.
-	if err := unpackTarZst(tmp, into, 0, w); err != nil {
+	if err := unpackAside(tmp, into, w); err != nil {
 		// The service that was stopped for this is not left stopped.
 		if stopped {
 			_, _ = userService("start", "ollama.service")

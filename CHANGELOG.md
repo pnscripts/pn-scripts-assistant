@@ -45,6 +45,9 @@ Nothing is downloaded before you accept the terms and press the button.
 - **Another program on this computer cannot start a model's download** in the
   assistant: like the other decisions, it is taken in its window or on a device
   you paired with every right.
+- **Ollama is put in place on Linux only once it is unpacked whole.** Closed
+  in the middle of it, the program could leave an Ollama without its libraries
+  that then counted as installed.
 - **Setup asks the Ollama that your settings file names** (`OLLAMA_BASE_URL`).
   With one on another computer, setup opened again and offered to download what was there already.
   When Ollama does not answer, setup says that instead of calling its models
@@ -88,6 +91,9 @@ An assistant that is already set up needs nothing: its models stay.
 - **Друга програма на този компютър не може да започне изтегляне на модел** в
   асистента: както и другите решения, то се взема в прозореца му или от
   устройство, което сте свързали с всички права.
+- **На Linux Ollama отива на мястото си едва когато е разопакована докрай.**
+  Затворена по средата, програмата можеше да остави Ollama без библиотеките ѝ,
+  която после се броеше за инсталирана.
 - **Настройката пита онази Ollama, която е посочена във файла с настройките**
   (`OLLAMA_BASE_URL`). Ако тя е на друг компютър, настройката се отваряше отново и предлагаше да изтегли
   каквото вече го има. Когато Ollama не отговаря, екранът казва това, вместо да
