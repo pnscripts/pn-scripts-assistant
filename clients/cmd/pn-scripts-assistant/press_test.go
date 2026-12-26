@@ -240,3 +240,31 @@ func TestSetupSeenThroughByItsCommandIsNotOpenedAgain(t *testing.T) {
 		t.Error("the setup command starts the program without recording that setup was seen through")
 	}
 }
+
+// Setup closed with the terms not accepted ends the program, as the page
+// says; closed after that, or seen through, it does not.
+func TestTermsNotAcceptedEndTheProgram(t *testing.T) {
+	root := t.TempDir()
+
+	if !notAccepted(false, root) || notAccepted(true, root) {
+		t.Error("closed with the terms not accepted, the program goes on")
+	}
+
+	if _, err := terms.Accept(root, terms.Version, "en", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	if notAccepted(false, root) {
+		t.Error("accepted, and setup closed later: the program ends")
+	}
+
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body := regexp.MustCompile(`(?s)\nfunc runApp\(.*?\n}\n`).FindString(string(src))
+	if !regexp.MustCompile(`(?s)runFirstRunSetup\(.*?notAccepted\(finished, root\.Path\) \{\s+return nil`).MatchString(body) {
+		t.Error("the program does not ask whether the terms were accepted")
+	}
+}

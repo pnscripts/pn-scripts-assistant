@@ -113,6 +113,12 @@ Apache 2.0 by its library page.
 
 ## Decisions
 
+Note of 26.12.2026 (2.0.6): which model is chosen stays as decided here, but
+nothing is downloaded by a start of the program any more. The terms are
+accepted and the person presses the button on setup's first screen (or the
+same button in the assistant); only such a download, cut short, goes on at the
+next start. Read "fetched" below with that.
+
 1. **One table.** `clients/internal/modeldefaults` holds one row for each
    class of computer: the model that answers, its download, and the model
    for memory. The settings' default, setup's recommendation and its list,
@@ -170,8 +176,8 @@ Apache 2.0 by its library page.
    - *Tiny* and *generous* were not measured.
 
 3. **A computer nothing is known of is named the small class's model.**
-   The model the settings name is fetched at a start that does not find it,
-   so the name written blind (`config.Default`) has to run on every
+   The model the settings name was fetched at a start that did not find it
+   (until 2.0.5; see the note of 26.12.2026 below), so the name written blind (`config.Default`) has to run on every
    computer that can run a model: llama3.2:3b, 2.0 GB, where it was
    qwen2.5-coder:7b, 4.7 GB. Setup, which reads the memory, writes the
    class's own model into the settings. The last resort of a start (nothing

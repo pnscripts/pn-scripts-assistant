@@ -598,3 +598,22 @@ func TestAChangedOllamaAddressIsAskedAtOnce(t *testing.T) {
 		t.Errorf("still asked at %s", got)
 	}
 }
+
+// A press while the one before it is still stopping is refused, not lost.
+func TestAPressWhileItStopsIsRefused(t *testing.T) {
+	s, _ := withStandInComputer(t)
+
+	s.local.mu.Lock()
+	s.local.running, s.local.stopping = true, true
+	s.local.mu.Unlock()
+
+	w := tell(s, "POST", "/api/models/local", "127.0.0.1:5555", "", windowKey)
+
+	s.local.mu.Lock()
+	s.local.running, s.local.stopping = false, false
+	s.local.mu.Unlock()
+
+	if w.Code != http.StatusConflict || len(s.brain.Settings().DownloadPressed) != 0 {
+		t.Errorf("%d, pressed %v", w.Code, s.brain.Settings().DownloadPressed)
+	}
+}

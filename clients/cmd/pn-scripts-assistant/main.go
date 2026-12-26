@@ -1108,6 +1108,11 @@ func runApp(args []string) error {
 			return err
 		}
 
+		// "If you do not accept, close the window": closed, so it ends.
+		if notAccepted(finished, root.Path) {
+			return nil
+		}
+
 		// Settings may have changed during setup — an API key, a model.
 		if cfg, err = config.Load(root.Path); err != nil {
 			return err
@@ -1840,6 +1845,10 @@ func runSetup(args []string) error {
 
 	return nil
 }
+
+// notAccepted is whether setup was closed with the terms not accepted: the
+// assistant would only ask for the same once more.
+func notAccepted(finished bool, root string) bool { return !finished && !terms.Accepted(root) }
 
 // setupIsDone records in the settings that setup was seen through.
 func setupIsDone(root string) error {

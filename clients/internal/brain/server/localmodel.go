@@ -154,6 +154,17 @@ func (s *Server) handleGetLocalModel(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 
+	s.local.mu.Lock()
+	stopping := s.local.stopping
+	s.local.mu.Unlock()
+
+	// The one that ends would take this press with it.
+	if stopping {
+		fail(w, http.StatusConflict, "The download is still stopping. Press again in a moment.")
+
+		return
+	}
+
 	// Written down first: a computer switched off half way goes on with it.
 	if _, err := s.brain.ChangeConfig(func(c *config.Config) { c.DownloadPressed = need.Names() }); err != nil {
 		fail(w, http.StatusInternalServerError, "That could not be saved, so nothing was started.")
@@ -210,6 +221,7 @@ func (s *Server) fetchLocalModel(names []string) {
 
 	ctx, stop := context.WithCancel(context.Background())
 	s.local.running, s.local.failed, s.local.stop, s.local.stopping = true, "", stop, false
+	s.local.percent = -1
 
 	go func() {
 		defer stop()
