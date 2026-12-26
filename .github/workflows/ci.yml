@@ -953,6 +953,39 @@ jobs:
           if ($code -ne 0) { throw "the window check failed ($code)" }
           if (-not (Select-String -Path desk-window-check.txt -Pattern 'desk window check OK' -SimpleMatch -Quiet)) { throw 'the window check did not say OK' }
 
+      # A first start on a computer with nothing on it (2.0.6): the terms, then
+      # one button that names what it downloads. From 1.6.0 to 2.0.5 setup
+      # began the download by itself, so the folders and the network are
+      # watched here, not only the screen. Nothing is downloaded: the step
+      # goes on without it, and the assistant must open and say what it needs.
+      - name: A first start downloads nothing before the press
+        shell: pwsh
+        timeout-minutes: 12
+        env:
+          PN_SCRIPTS_ASSISTANT_SILENT: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Get-ChildItem build/packages/*-windows-amd64.zip | Select-Object -First 1
+          $to = "$env:RUNNER_TEMP\firststart"
+          Expand-Archive $zip.FullName -DestinationPath $to
+          # An account of its own: the steps before this one left a brain.
+          $away = "$env:RUNNER_TEMP\firststart-account"
+          foreach ($f in 'AppData\Local\Temp', 'AppData\Roaming') { New-Item -ItemType Directory -Force -Path "$away\$f" | Out-Null }
+          $env:USERPROFILE = $away
+          $env:LOCALAPPDATA = "$away\AppData\Local"
+          $env:APPDATA = "$away\AppData\Roaming"
+          $env:TEMP = $env:TMP = "$away\AppData\Local\Temp"
+          $p = Start-Process "$to\PN-Scripts-Assistant\pn-scripts-assistant.exe" -PassThru
+          try {
+            powershell -NoProfile -ExecutionPolicy Bypass -File scripts/first-start-check.ps1 -ProcessId $p.Id -Watch 45 | Tee-Object -FilePath first-start-check.txt
+            $code = $LASTEXITCODE
+          } finally {
+            $p.CloseMainWindow() | Out-Null
+            if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
+          }
+          if ($code -ne 0) { throw "the first start check failed ($code)" }
+          if (-not (Select-String -Path first-start-check.txt -Pattern 'first start check OK' -SimpleMatch -Quiet)) { throw 'the check did not say OK' }
+
       # What somebody does with the download (G3): the installer, silently,
       # for this account only; the program it installed starts and serves its
       # page; removing it takes the program and leaves the brain.

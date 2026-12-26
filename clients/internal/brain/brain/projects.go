@@ -317,6 +317,10 @@ func (b *Brain) setUp(ctx context.Context, conversationID int64, p bootstrap.Pro
 			Detail: "approved by its owner: " + p.Name + " in " + p.Dir, OK: true},
 		store.Evidence{Kind: store.EvidenceAgent, Subject: lead, Detail: "under " + strings.Join(packages, ", "), OK: true})
 
+	if model, named := approvedModel(p.Stack); named {
+		evidence = append(evidence, model)
+	}
+
 	hired := ""
 
 	if hiredName != "" {

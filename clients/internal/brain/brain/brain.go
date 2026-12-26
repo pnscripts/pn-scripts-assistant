@@ -194,7 +194,7 @@ type Brain struct {
 
 	// The small model used for small talk, looked up once. Empty means there
 	// is none installed and everything goes to the usual one.
-	rolesOnce sync.Once
+	rolesOnce latch
 
 	// installed is the router's list of models on this machine, briefly cached.
 	installed installedCache
@@ -1484,7 +1484,7 @@ func (b *Brain) modelRoles() llm.Sizes {
 	 * the brain is running; remembering it here meant the page said one thing
 	 * and the brain went on using another until it was restarted.
 	 */
-	roles := b.roles
+	roles := b.rolesSeen()
 	roles.Work = b.Cfg.OllamaModel
 
 	/*
@@ -1607,6 +1607,36 @@ func (b *Brain) UseModel(name string) error {
 	b.Log.Info("chat model changed", "model", name)
 
 	return nil
+}
+
+/*
+ * ModelArrived is the model that answers, downloaded while the program runs:
+ * from the first question on it is the one used, without a restart. Not a
+ * choice of its person's (UseModel): the program picked it for this computer.
+ */
+func (b *Brain) ModelArrived(name string) {
+	if b.ollama != nil {
+		b.ollama.ChatModel = name
+	}
+
+	if _, err := b.ChangeConfigForThisRun(func(cfg *config.Config) {
+		if !cfg.ModelChosen {
+			cfg.OllamaModel = name
+		}
+	}); err != nil {
+		b.Log.Warn("the model is here but could not be saved as the one that answers", "error", err)
+	}
+
+	// What is installed was looked up while nothing was.
+	b.rolesOnce.Forget()
+
+	b.installed.mu.Lock()
+	b.installed.at = time.Time{}
+	b.installed.mu.Unlock()
+
+	if b.orch.o != nil {
+		b.orch.o.Forget()
+	}
 }
 
 /*
@@ -3851,3 +3881,34 @@ const (
 	NoteTurnLost    = "That turn did not finish: the answer was lost before it could be written. Ask again."
 	NoteTurnStopped = "You stopped that one, so there is no answer to it."
 )
+
+// latch runs something once, until it is told to run it again. It holds its
+// lock while it runs, so what was worked out is read whole (rolesSeen).
+type latch struct {
+	mu   sync.Mutex
+	done bool
+}
+
+func (l *latch) Do(work func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if !l.done {
+		l.done = true
+		work()
+	}
+}
+
+func (l *latch) Forget() {
+	l.mu.Lock()
+	l.done = false
+	l.mu.Unlock()
+}
+
+// rolesSeen is the roles as they were last worked out.
+func (b *Brain) rolesSeen() llm.Sizes {
+	b.rolesOnce.mu.Lock()
+	defer b.rolesOnce.mu.Unlock()
+
+	return b.roles
+}

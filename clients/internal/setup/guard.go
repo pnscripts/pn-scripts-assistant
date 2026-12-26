@@ -95,6 +95,9 @@ var readable = map[string]bool{
 	// The first run's profiles; a choice is posted (prepare.go).
 	"/profiles": true,
 
+	// The terms of use; accepting them is posted (press.go).
+	"/terms": true,
+
 	// The icon of the window's tab.
 	"/favicon.svg": true,
 }

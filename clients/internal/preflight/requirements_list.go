@@ -26,7 +26,7 @@ func Requirements() []Requirement {
 			OnlyForLocalBrain: true,
 			Why:               "runs language models locally, for free and privately",
 			Consequence:       "only the paid API provider will work",
-			Size:              "1.5GB",
+			Size:              ollamaSize(),
 			Check: func() (State, string) {
 				if commandExists("ollama") {
 					return OK, withUpdateNote(versionOf("ollama", "--version"),

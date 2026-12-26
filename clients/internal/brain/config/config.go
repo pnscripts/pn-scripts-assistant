@@ -105,6 +105,22 @@ type Config struct {
 	SetupDone bool
 
 	/*
+	 * DownloadPressed is what the person pressed "Download" for and has not
+	 * all arrived yet, by name (Ollama, or a model). A start of the program
+	 * goes on with these and with nothing else: a download nobody pressed
+	 * for is never begun (26.12.2026). Emptied when it is done, and when it
+	 * is paused.
+	 */
+	DownloadPressed []string
+
+	/*
+	 * ModelLater is set by "Continue without downloading" in setup: the
+	 * program then opens with no model, says so, and does not open setup
+	 * again by itself. Cleared once what was missing is here.
+	 */
+	ModelLater bool
+
+	/*
 	 * LookOnline is whether the program may look things up about itself.
 	 *
 	 * Separate from Privacy, and the separation is the whole point. Privacy is
@@ -1119,6 +1135,8 @@ func LoadFrom(path string) (Config, error) {
 	}
 
 	cfg.FirstRunFrom = firstRunStep(get("BRAIN_FIRST_RUN_FROM"))
+	cfg.DownloadPressed = commaList(get(DownloadPressedKey))
+	cfg.ModelLater = get(ModelLaterKey) == "1"
 
 	if v := get("BRAIN_PROFILES_CHOSEN"); v != "" {
 		cfg.ProfilesChosen = v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
@@ -1326,6 +1344,11 @@ func (c Config) Save(root string) error {
 	b.WriteString("# Set once somebody has been through setup. Setup then only\n")
 	b.WriteString("# runs when it is asked for, from System or \"pn-scripts-assistant setup\".\n")
 	b.WriteString("BRAIN_SETUP_DONE=" + boolText(c.SetupDone) + "\n")
+	b.WriteString("# What \"Download\" was pressed for and has not all arrived yet. A start\n")
+	b.WriteString("# goes on with these and downloads nothing else. Empty: nothing.\n")
+	b.WriteString(DownloadPressedKey + "=" + strings.Join(c.DownloadPressed, ",") + "\n")
+	b.WriteString("# 1 after \"Continue without downloading\": it opens without a model.\n")
+	b.WriteString(ModelLaterKey + "=" + boolText(c.ModelLater) + "\n")
 
 	b.WriteString("# Whether it may look things up about itself: updates, the\n")
 	b.WriteString("# list of models, documentation. Sends nothing about you, and is\n")
@@ -2218,4 +2241,23 @@ func firstRunStep(v string) int {
 	}
 
 	return 0
+}
+
+// DownloadPressedKey is what "Download" was pressed for and has not arrived.
+const DownloadPressedKey = "BRAIN_DOWNLOAD_PRESSED"
+
+// ModelLaterKey is "Continue without downloading", chosen in setup.
+const ModelLaterKey = "BRAIN_MODEL_LATER"
+
+// commaList reads a list written with commas; nil for an empty one.
+func commaList(v string) []string {
+	var out []string
+
+	for _, one := range strings.Split(v, ",") {
+		if one = strings.TrimSpace(one); one != "" {
+			out = append(out, one)
+		}
+	}
+
+	return out
 }

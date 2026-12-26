@@ -465,6 +465,17 @@ body{min-height:100vh}
 .fr-bar i{display:block;height:100%;width:0;border-radius:5px;background:var(--accent);box-shadow:0 0 10px rgb(var(--accent-rgb) / 0.25)}
 .fr-prep-note{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text-dim)}
 .fr-dot{flex:none;width:8px;height:8px;border-radius:4px;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.fr-need{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:15px;color:var(--text)}
+.fr-prep-note.short{color:var(--danger)}
+.fr-prep-note.short .fr-dot{background:var(--danger);box-shadow:none}
+.agree{width:100%;max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.agree h1{margin:0;font:800 30px/1.2 var(--font-head);color:var(--text);outline:none}
+.agree-version,.agree-until{margin:0;color:var(--text-dim);font-size:15px}
+.agree-text{max-height:46vh;overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 18px;font-size:16px;line-height:1.55;color:var(--text)}
+.agree-text h2{margin:14px 0 4px;font:700 17px var(--font-head)}
+.agree-text h2:first-child{margin-top:0}
+.agree-text p{margin:0}
+.agree[hidden],.front[hidden],.fr-need[hidden],.fr-bar[hidden]{display:none}
 .fr-prep.held .fr-dot{background:var(--warn);box-shadow:none}
 .fr-prep-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .fr-prep-acts button{min-height:44px;background:var(--panel);border:1px solid var(--line-strong);color:var(--text);font-size:14px;white-space:nowrap}
@@ -504,12 +515,26 @@ body{min-height:100vh}
     </div>
   </div>
 
+  <!-- The terms of use, before anything else, the same words the assistant
+       shows (/terms, package terms). Until they are accepted setup answers
+       nothing else and downloads nothing. See press.go. -->
+  <section id="agree" class="agree" aria-labelledby="agree-title" hidden>
+    <h1 id="agree-title" tabindex="-1" data-keep></h1>
+    <p id="agree-version" class="agree-version" data-keep></p>
+    <p id="agree-lead" class="fr-lead" data-keep></p>
+    <div id="agree-text" class="agree-text" tabindex="0" data-keep></div>
+    <p class="agree-until">Until you accept, it does nothing. If you do not accept, close the window.</p>
+    <div class="fr-go"><button type="button" id="agree-accept">I accept</button></div>
+    <p id="agree-said" class="fr-said" role="status"></p>
+  </section>
+
   <!-- The first run as its boards draw it (73CM, FirstRun, light and dark,
-       desktop and phone): what the assistant is for, while it is prepared
-       for this computer in the background. Steps 2 and 3 are the program's
+       desktop and phone): what the assistant is for, and one press that
+       prepares it for this computer in the background. The press names what
+       is downloaded and what it costs; nothing is fetched before it. Steps 2 and 3 are the program's
        guide, which goes on from here (BRAIN_FIRST_RUN_FROM). Every check,
        choice and fix of the steps below is behind Details. -->
-  <section id="front" class="front" aria-labelledby="fr-title">
+  <section id="front" class="front" aria-labelledby="fr-title" hidden>
     <ol class="fr-steps" aria-label="Steps">
       <li aria-current="step"><span class="fr-num">1</span><span class="fr-name">What for</span></li>
       <li class="fr-line" aria-hidden="true"></li>
@@ -533,6 +558,7 @@ body{min-height:100vh}
     <section id="fr-prep" class="fr-prep" aria-label="Preparing">
       <div class="fr-prep-main">
         <div class="fr-prep-head"><span id="fr-prep-what">Preparing the assistant for this computer</span><span id="fr-prep-pct"></span></div>
+        <ul id="fr-need" class="fr-need" aria-label="What is downloaded" hidden></ul>
         <div id="fr-prep-bar" class="fr-bar" role="progressbar" aria-label="Preparing" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
         <span class="fr-prep-note"><span class="fr-dot" aria-hidden="true"></span><span id="fr-prep-note">Downloaded once. After that it works without the internet and nothing leaves the computer.</span></span>
       </div>
@@ -3255,7 +3281,79 @@ async function chooseVoice(kind){
  */
 let lastState = null;
 
+/*
+ * The terms, until they are accepted. Drawn again when the language
+ * changes; the version shown goes with the acceptance.
+ */
+const agree = {terms: null, done: false, drawn: ""};
+
+function drawTerms(){
+  const lang = frLang() === "bg" ? "bg" : "en";
+  const shown = agree.terms[lang];
+
+  if (agree.drawn === lang) return;
+  agree.drawn = lang;
+
+  el("agree-title").textContent = shown.title;
+  el("agree-version").textContent = shown.version;
+  el("agree-lead").textContent = shown.lead;
+
+  const box = el("agree-text");
+  box.replaceChildren();
+
+  for (const part of shown.sections){
+    const heading = document.createElement("h2");
+    heading.textContent = part.heading;
+    const body = document.createElement("p");
+    body.textContent = part.body;
+    box.append(heading, body);
+  }
+}
+
+// Whether they are accepted; shows them when they are not.
+async function termsAgreed(){
+  if (agree.done) return true;
+
+  if (!agree.terms) agree.terms = await get("/terms");
+
+  if (agree.terms.accepted){
+    agree.done = true;
+    el("agree").hidden = true;
+    el("front").hidden = false;
+
+    return true;
+  }
+
+  drawTerms();
+  el("agree").hidden = false;
+
+  return false;
+}
+
+el("agree-accept").onclick = async () => {
+  if (!agree.terms) return;
+
+  const out = await post("/terms", {version: agree.terms.version, language: frLang()});
+
+  if (!out.accepted){
+    // Changed by an update while this was open: the new ones are shown.
+    if (out.changed){ agree.terms = null; agree.drawn = ""; }
+    el("agree-said").textContent = out.changed
+      ? "The terms have changed. Please read them again."
+      : "The acceptance could not be saved. Try again.";
+    refresh();
+
+    return;
+  }
+
+  agree.terms.accepted = true;
+  await refresh();
+  el("fr-title").focus();
+};
+
 async function refresh(){
+  if (!(await termsAgreed())) return;
+
   const state = await get("/state");
   lastState = state;
   busy = state.busy;
@@ -3344,17 +3442,18 @@ el("continue").onclick = async () => {
 
 /* ================= the first run's front (73CM, FirstRun) =================
  *
- * Step 1 of three: what the assistant is for, as the program's profiles,
- * while it is prepared for this computer in the background. Continue keeps
- * the choice where the program reads it and starts the program once the
- * preparing is done; its guide goes on at step 2, a first task, and 3, a
+ * Step 1 of three: what the assistant is for, as the program's profiles.
+ * What has to be downloaded for this computer is named with its size, and
+ * the one button starts it, keeps the choice where the program reads it and
+ * starts the program once the preparing is done; "Continue without
+ * downloading" opens it without a model. Its guide goes on at step 2, a first task, and 3, a
  * phone. Everything technical is behind Details (the steps below).
  */
 const front = {
   catalogue: null,   // /profiles: the eight cards, every group, the count
   chosen: [],
   everyOpen: false,
-  asked: false,      // /prepare was asked once
+  asked: false,      // a download pressed for before was gone on with
   samples: [],       // [time, fraction] for "about N minutes"
   wantStart: false,  // Continue was pressed, waiting for the preparing
   starting: false,
@@ -3558,6 +3657,47 @@ function prepLeft(samples){
   return "about " + minutes + " minutes";
 }
 
+// Bytes as a person reads them; the Bulgarian comma comes with the words.
+function frGB(bytes, up){
+  const tenths = bytes / 1e8;
+
+  return ((up ? Math.ceil(tenths) : Math.round(tenths)) / 10).toFixed(1) + " GB";
+}
+
+// Whether the download is still waiting for its press.
+function frWaits(state){
+  const need = (state.prepare || {}).need || {};
+
+  return !state.busy && (need.pieces || []).length > 0;
+}
+
+// One line for each thing to download: what it is, what for, how much.
+function frPiece(p){
+  const what = {
+    runs: ", the program that runs the models: ",
+    remembers: ", the model for memory and documents: ",
+    answers: ", the model that answers: ",
+  }[p.what] || ": ";
+
+  return p.name + what + (p.bytes ? frGB(p.bytes) : "size not known");
+}
+
+function drawNeed(need){
+  const list = el("fr-need");
+  const lines = (need.pieces || []).map(frPiece);
+  const mark = JSON.stringify(lines);
+
+  if (list.dataset.drawn === mark) return;
+  list.dataset.drawn = mark;
+
+  list.replaceChildren(...lines.map(line => {
+    const li = document.createElement("li");
+    li.textContent = line;
+
+    return li;
+  }));
+}
+
 function renderFront(state, ready){
   if (!front.catalogue && !front.loading){
     front.loading = true;
@@ -3570,10 +3710,13 @@ function renderFront(state, ready){
   const prep = state.prepare || {};
   const asks = prep.asks || [];
 
-  // Prepared by itself once: what it cannot answer without, never a
-  // password box (those are the Install button).
-  if (!front.asked && !state.busy && !prep.paused && !state.apply_failed && !(prep.plan || []).length){
+  const need = prep.need || {};
+
+  // Nothing is fetched without its press. Only what was pressed for before
+  // setup was last closed by force (a power cut) goes on by itself, once.
+  if (prep.agreed && !front.asked && frWaits(state) && !prep.paused && !state.apply_failed){
     front.asked = true;
+    front.wantStart = true;
     post("/prepare").then(refresh);
   }
 
@@ -3609,7 +3752,28 @@ function renderFront(state, ready){
 
   note.textContent = "Downloaded once. After that it works without the internet and nothing leaves the computer.";
 
-  if (prep.paused){
+  const waits = frWaits(state);
+  const short = waits && need.enough === false;
+
+  drawNeed(need);
+  el("fr-need").hidden = !waits;
+  bar.hidden = waits && !prep.paused;
+  note.parentElement.classList.toggle("short", short);
+
+  const go = el("fr-continue");
+  go.disabled = front.starting || short;
+  go.textContent = waits ? "Download and continue" : "Continue";
+  el("fr-later").textContent = waits ? "Continue without downloading" : "I will choose later";
+
+  if (waits && !prep.paused && !state.apply_failed && (!prep.agreed || front.asked)){
+    const some = (need.pieces || []).some(p => !p.bytes);
+
+    what.textContent = "To download: " + (some ? "at least " : "") + frGB(need.total);
+    pct.textContent = "";
+    note.textContent = (short
+      ? "Not enough free space: it needs " + frGB(need.room, true) + " and " + frGB(need.free) + " is free."
+      : "It needs " + frGB(need.room, true) + " of free space; " + frGB(need.free) + " is free. Downloaded once; after that it works without the internet.");
+  } else if (prep.paused){
     what.textContent = "Preparing is paused";
     pct.textContent = percent + " %";
   } else if (state.busy){
@@ -3641,6 +3805,7 @@ function renderFront(state, ready){
 
 function waitingWords(state, asks){
   if (state.busy) return "I will start as soon as the preparing is done.";
+  if (frWaits(state) && !(state.prepare || {}).paused && !state.apply_failed) return "";
   if ((state.prepare || {}).paused) return "Preparing is paused. Go on preparing, and I will start when it is done.";
   if (asks.length) return "It needs the administrator password first: press Install.";
   if (state.apply_failed) return "Preparing stopped. Open Details to see why and fix it.";
@@ -3666,11 +3831,48 @@ async function frChoose(list, later){
   return true;
 }
 
-async function frStart(){
+async function frStart(later){
   front.starting = true;
   frSay("Starting your assistant…", false);
   el("fr-continue").disabled = true;
-  await fetch("/done", {method: "POST"});
+  const out = await (await fetch("/done", {method: "POST", body: JSON.stringify({later: !!later})})).json();
+
+  if (out.ok === false){
+    front.starting = false;
+    el("fr-continue").disabled = false;
+    frSay("That could not be saved: " + out.error, true);
+  }
+}
+
+// The one press: the choice is kept, the download named on the card starts,
+// and the program opens when it is done.
+async function frPress(){
+  if (front.starting) return;
+
+  const waits = lastState && frWaits(lastState);
+
+  if (!(await frChoose(front.chosen.slice(), false))) return;
+
+  if (waits){
+    front.asked = true;
+
+    const out = await post("/prepare");
+    if (out.error){ frSay("That could not be saved: " + out.error, true); return; }
+  }
+
+  front.wantStart = true;
+  refresh();
+}
+
+// The quiet link: without the download the program opens and says what does
+// not work yet; with nothing to download it is "I will choose later".
+async function frWithout(){
+  if (front.starting) return;
+
+  if (!lastState || !frWaits(lastState)){ frContinue([], true); return; }
+  if (!(await frChoose(front.chosen.slice(), !front.chosen.length))) return;
+
+  frStart(true);
 }
 
 async function frContinue(list, later){
@@ -3681,8 +3883,8 @@ async function frContinue(list, later){
   refresh();
 }
 
-el("fr-continue").onclick = () => frContinue(front.chosen.slice());
-el("fr-later").onclick = (e) => { e.preventDefault(); frContinue([], true); };
+el("fr-continue").onclick = () => frPress();
+el("fr-later").onclick = (e) => { e.preventDefault(); frWithout(); };
 el("fr-search").addEventListener("input", drawProfiles);
 el("fr-all").onclick = () => { front.everyOpen = !front.everyOpen; drawProfiles(); };
 el("fr-pause").onclick = async () => {

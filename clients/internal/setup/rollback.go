@@ -84,6 +84,9 @@ func (s *Server) RollBack(w io.Writer) {
 		time.Sleep(100 * time.Millisecond)
 	}
 
+	// Closed half way is a change of mind: nothing goes on by itself.
+	s.forgetPressed()
+
 	s.mu.Lock()
 	items := make([]added, len(s.added))
 	copy(items, s.added)

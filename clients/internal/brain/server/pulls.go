@@ -387,31 +387,49 @@ func (s *Server) handleModelPull(w http.ResponseWriter, r *http.Request) {
 	}
 
 	go func() {
-		defer progress.Done()
-
-		client := models.New(s.brain.Settings().OllamaURL)
-
-		err := client.PullCounted(ctx, body.Name, func(u models.PullUpdate) {
-			s.pulls.part(body.Name, u)
-
-			if u.Total > 0 && u.Completed > 0 {
-				progress.Set("model", fmt.Sprintf("Downloading %s: %s of %s",
-					body.Name, models.ReadableSize(u.Completed), models.ReadableSize(u.Total)))
-
-				return
-			}
-
-			progress.Set("model", fmt.Sprintf("%s: %s", body.Name, u.Status))
-		})
-
-		// Kept, so the Settings screen can say a download did not finish
-		// instead of showing it as coming for good. A pause is not that.
-		if paused := s.pulls.end(body.Name, err != nil); err != nil && !paused {
+		if _, err := s.pullCounted(ctx, body.Name); err != nil {
 			s.log.Warn("could not pull a model", "model", body.Name, "error", err)
 		}
 	}()
 
 	ok(w, map[string]any{"started": body.Name})
+}
+
+// pullCounted downloads a model that was begun (pulls.begin), counting what
+// arrives, and says how it ended. A pause is not an error.
+func (s *Server) pullCounted(ctx context.Context, name string) (paused bool, err error) {
+	defer progress.Done()
+
+	client := s.pullClient()
+
+	// Nothing here to answer with yet: the first model that can is used from
+	// the next question on.
+	first := !models.Embeds(name) && !client.CanAnswer(ctx)
+
+	err = client.PullCounted(ctx, name, func(u models.PullUpdate) {
+		s.pulls.part(name, u)
+
+		if u.Total > 0 && u.Completed > 0 {
+			progress.Set("model", fmt.Sprintf("Downloading %s: %s of %s",
+				name, models.ReadableSize(u.Completed), models.ReadableSize(u.Total)))
+
+			return
+		}
+
+		progress.Set("model", fmt.Sprintf("%s: %s", name, u.Status))
+	})
+
+	// Kept, so the Settings screen can say a download did not finish
+	// instead of showing it as coming for good. A pause is not that.
+	if s.pulls.end(name, err != nil) {
+		return true, nil
+	}
+
+	if err == nil && first {
+		s.brain.ModelArrived(name)
+	}
+
+	return false, err
 }
 
 // pauseLandsWithin is how long "continue" waits for a pause to land.

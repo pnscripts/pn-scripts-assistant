@@ -99,8 +99,8 @@ The package depends on the GTK and WebKit libraries, so `apt` installs those
 with it. Everything else is optional and checked on the first run:
 
 - **[Ollama](https://ollama.com)** with a model that answers and a model for
-  memory: without it the assistant starts, says it has no model, and offers to
-  install one. Setup picks the model that answers by the memory the computer
+  memory: without it the assistant opens, says it has no model and what does
+  not work without one, and keeps the button that downloads it. Setup picks the model that answers by the memory the computer
   reports (a little less than it was sold with, so a "16 GB" computer is
   under 16 and an "8 GB" one under 8): `llama3.2:3b` (2.0 GB to download)
   from 8 GB to under 16 GB,
@@ -118,6 +118,32 @@ with it. Everything else is optional and checked on the first run:
 `apt install` takes them unless you said `--no-install-recommends`.
 whisper.cpp does not come through `apt`: the first run checks for it and the
 assistant offers to fetch and build it, one pinned release.
+
+### Nothing is downloaded before you press
+
+Setup shows the terms first. After you accept them, its first screen lists what
+this computer still has to download: Ollama, the model for memory and
+documents, and the model that answers, each with its size, all of it together,
+and the free space it needs. With nothing installed that is up to
+about 7.5 GB, depending on the computer.
+
+- ***Download and continue*** downloads exactly that. A download you started
+  goes on after the program or the computer is restarted.
+- ***Pause*** stops it and it does not go on by itself.
+- ***Continue without downloading*** opens the assistant without a model. It
+  cannot answer, write or read documents then; it says so over the
+  conversation, and the same button is there and in *Settings*.
+
+No later start and no update of the assistant downloads a model by itself. In goal mode,
+which is off until you switch it on, a model the goal needs may be downloaded,
+as its own notice says. A project downloads a model only when its proposal
+named it and you approved it. Voices, and the part that knows your voice, that
+you installed with an older release are still replaced once by the ones this release
+works with (about 63 MB for a voice), unless looking things up online is off.
+
+**From 1.6.0 to 2.0.5 this was not so.** Setup's first screen began the
+download as soon as it opened, before the terms and without naming the size,
+and each start downloaded a missing model again. 2.0.6 put that right.
 
 ### The first run asks for no password
 
@@ -228,7 +254,7 @@ confinement are Linux-only.
 
 Ollama is installed by setup on Windows too, from 1.6.0, with no installer
 and no administrator: the standalone zip of the release pinned in the program
-(about 1.6 GB), its SHA-256 checked before anything is unpacked, unpacked
+(about 1.6 GB, after the same press as above), its SHA-256 checked before anything is unpacked, unpacked
 into `%LOCALAPPDATA%\pn-scripts-assistant\ollama`. The assistant starts it
 when it opens and stops it when it closes; it answers on this computer only,
 so Windows Firewall has nothing to ask. If you already have Ollama (the

@@ -331,7 +331,7 @@ func TestTheStartLeavesItsWorkToTheTerms(t *testing.T) {
 		}
 
 		for _, early := range []string{"ImportDownloaded(", "WarmWorld(", "WarmGreeting(", "WarmIntroduction(",
-			"PromoteValidated(", "EnsureAllowed("} {
+			"PromoteValidated(", "EnsureAllowed(", "GoOnDownloading("} {
 			if strings.Contains(body, early) {
 				t.Errorf("%s calls %s itself, before the terms are asked about", name, early)
 			}
@@ -364,6 +364,11 @@ func TestAKeyTypedInSetupIsSealedAtOnce(t *testing.T) {
 
 		srv, err := setup.New(config.Path(root.Path))
 		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Setup asks for the terms first, and takes nothing before them.
+		if _, err := terms.Accept(root.Path, terms.Version, "en", time.Now()); err != nil {
 			t.Fatal(err)
 		}
 

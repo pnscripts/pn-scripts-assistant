@@ -299,6 +299,13 @@ const BG = {
   "Show fewer profiles": "Покажи по-малко профили",
   "No profile has that word. Try another, or show all profiles.": "Няма профил с тази дума. Опитайте с друга или покажете всички профили.",
   "Preparing": "Подготовка",
+  "Until you accept, it does nothing. If you do not accept, close the window.": "Докато не приемете, не прави нищо. Ако не приемате, затворете прозореца.",
+  "I accept": "Приемам",
+  "The terms have changed. Please read them again.": "Условията се промениха. Прочетете ги отново.",
+  "The acceptance could not be saved. Try again.": "Приемането не можа да се запази. Опитайте отново.",
+  "What is downloaded": "Какво се изтегля",
+  "Download and continue": "Изтегли и продължи",
+  "Continue without downloading": "Продължи без изтегляне",
   "Preparing the assistant for this computer": "Подготвям асистента за този компютър",
   "Downloaded once. After that it works without the internet and nothing leaves the computer.": "Изтегля се веднъж. После работи без интернет и нищо не напуска компютъра.",
   "Pause": "Пауза",
@@ -320,6 +327,13 @@ const BG = {
 };
 
 const BG_PATTERNS = [
+  [/^To download: (at least )?([\d.]+) GB$/, (m) => "За изтегляне: " + (m[1] ? "поне " : "") + m[2].replace(".", ",") + " GB"],
+  [/^(.+), the program that runs the models: ([\d.]+) GB$/, (m) => m[1] + ", програмата, която пуска моделите: " + m[2].replace(".", ",") + " GB"],
+  [/^(.+), the model for memory and documents: ([\d.]+) GB$/, (m) => m[1] + ", моделът за паметта и документите: " + m[2].replace(".", ",") + " GB"],
+  [/^(.+), the model that answers: ([\d.]+) GB$/, (m) => m[1] + ", моделът, който отговаря: " + m[2].replace(".", ",") + " GB"],
+  [/^(.+), the model for memory and documents: size not known$/, (m) => m[1] + ", моделът за паметта и документите: размерът не е известен"],
+  [/^It needs ([\d.]+) GB of free space; ([\d.]+) GB is free\. Downloaded once; after that it works without the internet\.$/, (m) => "Нужни са " + m[1].replace(".", ",") + " GB свободно място, а свободни са " + m[2].replace(".", ",") + " GB. Изтегля се веднъж, после работи без интернет."],
+  [/^Not enough free space: it needs ([\d.]+) GB and ([\d.]+) GB is free\.$/, (m) => "Няма достатъчно свободно място: нужни са " + m[1].replace(".", ",") + " GB, а свободни са " + m[2].replace(".", ",") + " GB."],
   [/^there is no profile called (.+)$/, (m) => "няма профил „" + m[1] + "“"],
   [/^Ready\. 1 thing above can be better; it works without it\.$/, () => "Готово. Едно нещо по-горе може да е по-добре, но работи и без него."],
   [/^Ready\. (\d+) things above can be better; it works without them\.$/, (m) => "Готово. " + m[1] + " неща по-горе могат да са по-добре, но работи и без тях."],

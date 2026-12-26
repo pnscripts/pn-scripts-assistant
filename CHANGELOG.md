@@ -9,6 +9,63 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## 2.0.6 (2026-12-26)
+
+Nothing is downloaded before you accept the terms and press the button.
+
+- **Setup no longer begins the download by itself.** From 1.6.0 to 2.0.5 its
+  first screen started downloading Ollama and two models (up to about 7.5 GB)
+  as soon as it opened: before the terms were accepted, without naming the size
+  and without asking. The guide said it only offered to. That was wrong, on
+  every system, and it is put right here.
+- **The terms come first**, in setup itself, and until they are accepted setup
+  does nothing. Their text has not changed.
+- **One button, and its price.** The first screen names each part, its size,
+  all of it together, the free space it needs and the space that is free.
+  *Download and continue* is the one press. With too little space it says so
+  instead of starting.
+- **_Continue without downloading_** opens the assistant without a model. It
+  says over the conversation what does not work until then, and keeps the same
+  button there and in *Settings*. After the download it answers at once,
+  without a restart.
+- **A start of the program downloads no model by itself.** Until 2.0.5 each
+  start downloaded the model that answers and the one for memory when they were
+  missing. Now only a download you started and that was cut short goes on;
+  one you paused does not.
+- **A project downloads only the model you approved with it.** One found
+  missing later, when a service gave out half way, was downloaded without a
+  word before it. Now the work stops and says what it needs. Goal mode, which
+  you switch on yourself, stays as its notice says.
+
+An assistant that is already set up needs nothing: its models stay.
+
+### На български
+
+- **Настройката вече не започва изтеглянето сама.** От 1.6.0 до 2.0.5 първият
+  ѝ екран започваше да изтегля Ollama и два модела (до около 7,5 GB) веднага
+  щом се отвори: преди приемането на условията, без да назове размера и без да
+  попита. В ръководството пишеше, че само предлага. Това беше грешно на всички
+  системи и тук е поправено.
+- **Условията са първи**, в самата настройка, и докато не бъдат приети, тя не
+  прави нищо. Текстът им не е променен.
+- **Един бутон с цената му.** Първият екран назовава всяка част, размера ѝ,
+  всичко заедно, нужното и наличното свободно място. „Изтегли и продължи“ е
+  единственото натискане. При недостатъчно място екранът казва това, вместо да
+  започне.
+- **„Продължи без изтегляне“** отваря асистента без модел. Над разговора пише
+  какво не работи дотогава, а същият бутон остава там и в „Настройки“. След
+  изтеглянето асистентът отговаря веднага, без рестартиране.
+- **Стартирането на програмата не изтегля модел само.** До 2.0.5 всяко
+  стартиране изтегляше модела, който отговаря, и модела за паметта, ако
+  липсват. Вече продължава само изтегляне, което вие сте започнали и е било
+  прекъснато; спряното от вас на пауза не продължава.
+- **Проект изтегля само модела, който сте одобрили с него.** Модел, който се
+  окажеше нужен по-късно, се изтегляше без предупреждение. Вече работата спира
+  и казва какво ѝ трябва. Режимът за цели, който включвате вие, остава така,
+  както пише в съобщението му.
+
+Асистент, който вече е настроен, не се нуждае от нищо: моделите му остават.
+
 ## 2.0.5 (2026-12-26)
 
 Fewer needless questions while a goal works on Windows, more ways out of its

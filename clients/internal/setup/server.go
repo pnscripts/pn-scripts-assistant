@@ -120,6 +120,12 @@ type Server struct {
 	paused bool
 	plan   []string
 
+	// later: finished with "Continue without downloading" (press.go).
+	later bool
+
+	// beside: opened next to the running assistant (press.go).
+	beside bool
+
 	// resume: „go on“ was pressed while a paused run was still finishing;
 	// prepareAgain stands in for starting the preparing in tests.
 	resume       bool
@@ -514,6 +520,9 @@ func (s *Server) Serve(onReady func()) {
 	mux.HandleFunc("/pause", s.handlePause)
 	mux.HandleFunc("/profiles", s.handleProfiles)
 
+	// The terms of use, before anything else (press.go).
+	mux.HandleFunc("/terms", s.handleTerms)
+
 	// The program's icon, for the window's tab.
 	mux.HandleFunc("/favicon.svg", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/svg+xml")
@@ -521,15 +530,30 @@ func (s *Server) Serve(onReady func()) {
 	})
 
 	mux.HandleFunc("/done", func(w http.ResponseWriter, r *http.Request) {
+		// later: "Continue without downloading". No body is the ordinary end.
+		var body struct {
+			Later bool `json:"later"`
+		}
+
+		json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&body)
+
+		// Kept where the program reads it, before it goes on: it opens with
+		// no model and does not open setup again for that.
+		if err := s.noteLater(body.Later); err != nil {
+			s.writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+
+			return
+		}
+
 		s.mu.Lock()
-		s.finished = true
+		s.finished, s.later = true, body.Later
 		s.mu.Unlock()
 
 		s.writeJSON(w, map[string]any{"ok": true})
 		go onReady()
 	})
 
-	_ = http.Serve(s.listener, guard(mux))
+	_ = http.Serve(s.listener, guard(s.untilAgreed(mux, stage.Prefix, fonts.Prefix)))
 }
 
 /*

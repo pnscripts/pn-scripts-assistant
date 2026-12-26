@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/orchestrator"
 	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/brain/tasks"
 	"pn-scripts-assistant/internal/brain/workspace"
 )
 
@@ -283,7 +285,7 @@ func stackLines(d orchestrator.Decision, engine string) []string {
 	}
 
 	if d.Install != nil {
-		how := "installed without asking, within your policy"
+		how := modelComesWithApproval
 		if !d.Install.Auto {
 			how = "asked first: " + d.Install.Ask
 		}
@@ -312,46 +314,34 @@ func stackLines(d orchestrator.Decision, engine string) []string {
 	return lines
 }
 
+// modelComesWithApproval ends the line of a proposal that names a model to be
+// downloaded: approving the project is the yes to it.
+const modelComesWithApproval = "downloaded once this is approved"
+
+var modelInStack = regexp.MustCompile(`^Would install (\S+) \(.*: ` + modelComesWithApproval + `$`)
+
+/*
+ * approvedModel is the model a proposal said would be downloaded, as evidence
+ * its owner said yes to it. The work downloads that one and no other
+ * (tasks.Conductor.carryOut): until 2.0.5 a model found missing later, when a
+ * service gave out half way, was downloaded without a word before it.
+ */
+func approvedModel(stack []string) (store.Evidence, bool) {
+	for _, line := range stack {
+		if m := modelInStack.FindStringSubmatch(line); m != nil {
+			return store.Evidence{Kind: store.EvidenceApproval, Subject: tasks.ModelApproved + m[1], Detail: line, OK: true}, true
+		}
+	}
+
+	return store.Evidence{}, false
+}
+
 func sizeText(bytes int64) string {
 	if bytes >= 1<<30 {
 		return fmt.Sprintf("%.1f GB", float64(bytes)/(1<<30))
 	}
 
 	return fmt.Sprintf("%d MB", bytes>>20)
-}
-
-/*
- * MayInstallModel is whether a local model may be fetched without asking,
- * under its owner's policy: installing models without asking allowed, its
- * size from the registry within the download limit, and the disk left with
- * the room the policy keeps free. For the models this program fetches for
- * itself at start as much as for the ones a task needs.
- */
-func (b *Brain) MayInstallModel(ctx context.Context) func(name string) (bool, string) {
-	return func(name string) (bool, string) {
-		pol := b.Orchestrator().Policy()
-
-		if !pol.Autonomy.InstallLocalModels {
-			return false, "your policy asks before installing models"
-		}
-
-		size, _, _, err := orchestrator.Manifest(ctx, name)
-		if err != nil {
-			return false, "its size could not be checked: " + err.Error()
-		}
-
-		if size > pol.Budget.MaxDownload {
-			return false, fmt.Sprintf("it is %s, more than the %s your policy allows without asking",
-				sizeText(size), sizeText(pol.Budget.MaxDownload))
-		}
-
-		if free := orchestrator.ReadMachine(b.Root).FreeFor("home"); free >= 0 && free-size < pol.Budget.MinFreeDisk {
-			return false, fmt.Sprintf("it would leave %s free, less than the %s your policy keeps",
-				sizeText(free-size), sizeText(pol.Budget.MinFreeDisk))
-		}
-
-		return true, ""
-	}
 }
 
 // integrationResources is the MCP servers known here, as they stand: not

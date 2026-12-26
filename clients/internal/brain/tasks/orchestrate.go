@@ -194,11 +194,15 @@ func (c *Conductor) carryOut(ctx context.Context, task *store.Task, t *turn, fix
 				d.Install.Name, d.Install.Ask)
 		}
 
-		if err := c.installModel(ctx, task, t.step, *d.Install); err != nil {
-			return agent.Result{}, err
-		}
+		// Only the model its owner said yes to with the project; any other
+		// goes the way of goal mode below, or is asked for.
+		if c.approvedModel(task, d.Install.Name) {
+			if err := c.installModel(ctx, task, t.step, *d.Install); err != nil {
+				return agent.Result{}, err
+			}
 
-		d = c.decideFor(ctx, task, work)
+			d = c.decideFor(ctx, task, work)
+		}
 	}
 
 	/*
@@ -213,6 +217,11 @@ func (c *Conductor) carryOut(ctx context.Context, task *store.Task, t *turn, fix
 		} else if c.Log != nil && !errors.Is(err, autonomy.ErrOff) {
 			c.Log.Info("no model that can write code could be provided", "why", err)
 		}
+	}
+
+	if d.Primary == nil && d.Install != nil {
+		return agent.Result{}, fmt.Errorf("nothing here can write it now, and nothing is downloaded without your word: "+
+			"%s (%s) can do it; download it from Settings, under the model, and continue the work", d.Install.Name, sizeWords(d.Install.Size))
 	}
 
 	if d.Primary == nil {
@@ -395,10 +404,42 @@ Rules:
 	return b.String()
 }
 
+// ModelApproved begins the subject of the evidence that a model's download
+// was approved with its project; the model's name follows.
+const ModelApproved = "model "
+
+// approvedModel is whether the owner approved downloading a model for this
+// task, or for the one it was handed over from.
+func (c *Conductor) approvedModel(task *store.Task, name string) bool {
+	// A chain of hand-overs is short; the bound only stops a loop.
+	for hops := 0; task != nil && hops < 16; hops++ {
+		evidence, err := c.DB.EvidenceFor(task.ID)
+		if err != nil {
+			return false
+		}
+
+		if slices.ContainsFunc(evidence, func(e store.Evidence) bool {
+			return e.Kind == store.EvidenceApproval && e.OK && e.Subject == ModelApproved+name
+		}) {
+			return true
+		}
+
+		if task.ParentTaskID == 0 {
+			return false
+		}
+
+		if task, err = c.DB.Task(task.ParentTaskID); err != nil {
+			return false
+		}
+	}
+
+	return false
+}
+
 // installModel puts a local model on this machine within the owner's policy,
 // keeping every proof of it as evidence.
 func (c *Conductor) installModel(ctx context.Context, task *store.Task, step *store.TaskStep, plan orchestrator.ModelPlan) error {
-	c.say(task, fmt.Sprintf("Installing %s (%s, licence %q) to do this on this machine, as your policy allows.",
+	c.say(task, fmt.Sprintf("Installing %s (%s, licence %q) to do this on this machine, as you approved with the project.",
 		plan.Name, sizeWords(plan.Size), plan.Licence))
 
 	err := orchestrator.InstallModel(ctx, c.Orchestrator.OllamaURL, plan, func(line string) { progress.Detail(line) },

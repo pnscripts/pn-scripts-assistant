@@ -1,0 +1,134 @@
+package main
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"pn-scripts-assistant/internal/brain/brain"
+	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/orchestrator"
+	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/brain/terms"
+)
+
+/*
+ * A start of the program downloads no model by itself (26.12.2026: until
+ * 2.0.5 every start fetched the memory's model and the one that answers when
+ * they were missing, up to 6 GB, without asking). What was pressed for and
+ * cut short goes on elsewhere, and only that (server.GoOnDownloading). A
+ * model that is installed is still used in place of one that has gone.
+ */
+func TestAStartDownloadsNoModelNobodyPressedFor(t *testing.T) {
+	moveHome(t)
+
+	for _, c := range []struct {
+		name  string
+		here  string // the models Ollama has
+		wants string // the model it then answers with
+	}{
+		{"nothing is here", ``, "llama3.2:3b"},
+		{"another model is here", `{"name":"bge-m3:latest"},{"name":"mistral:7b"}`, "mistral:7b"},
+		{"the model is here", `{"name":"mistral:7b"},{"name":"llama3.2:3b"}`, "llama3.2:3b"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var (
+				mu     sync.Mutex
+				pulled []string
+			)
+
+			// Ollama and the registry in one: every model there is, small.
+			ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/api/pull":
+					raw, _ := io.ReadAll(r.Body)
+
+					mu.Lock()
+					for _, m := range []string{"bge-m3", "llama3.2:3b", "mistral:7b"} {
+						if strings.Contains(string(raw), `"`+m+`"`) {
+							pulled = append(pulled, m)
+						}
+					}
+					mu.Unlock()
+
+					io.WriteString(w, `{"status":"success"}`)
+				case r.URL.Path == "/api/tags":
+					io.WriteString(w, `{"models":[`+c.here+`]}`)
+				case strings.HasPrefix(r.URL.Path, "/v2/"):
+					io.WriteString(w, `{"config":{"size":1,"digest":"sha256:0"},"layers":[{"size":1000,"digest":"sha256:0"}]}`)
+				default:
+					io.WriteString(w, `{}`)
+				}
+			}))
+			defer ollama.Close()
+
+			was := orchestrator.Registry
+			orchestrator.Registry = ollama.URL
+			defer func() { orchestrator.Registry = was }()
+
+			root := t.TempDir()
+
+			cfg, err := config.Load(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			cfg.OllamaURL, cfg.OllamaModel, cfg.EmbedModel = ollama.URL, "llama3.2:3b", "bge-m3"
+
+			db, err := store.Open(filepath.Join(root, "brain.sqlite"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+
+			if _, err := terms.Accept(root, terms.Version, "en", time.Now()); err != nil {
+				t.Fatal(err)
+			}
+
+			log := slog.New(slog.NewTextHandler(io.Discard, nil))
+			b := brain.New(db, cfg, root, filepath.Join(root, "brain.sqlite"), log)
+
+			makeSureOfTheModels(b, cfg, log)(context.Background())
+			time.Sleep(1500 * time.Millisecond)
+
+			mu.Lock()
+			defer mu.Unlock()
+
+			if len(pulled) != 0 {
+				t.Errorf("the start downloaded %v, and nobody pressed for it", pulled)
+			}
+
+			if got := b.Settings().OllamaModel; got != c.wants {
+				t.Errorf("it answers with %q, want %q", got, c.wants)
+			}
+		})
+	}
+}
+
+// Setup opens by itself on a new brain and when something is missing, but not
+// for somebody who chose to go on without the download.
+func TestSetupStaysClosedForWhoLeftTheDownloadForLater(t *testing.T) {
+	moveHome(t)
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("OLLAMA_BASE_URL", "http://127.0.0.1:9")
+
+	for _, c := range []struct {
+		done, later, opens bool
+	}{
+		{false, false, true}, {true, false, true}, {true, true, false}, {false, true, true},
+	} {
+		cfg := config.Default()
+		cfg.SetupDone, cfg.ModelLater = c.done, c.later
+
+		if got := opensSetup(cfg); got != c.opens {
+			t.Errorf("done %v, later %v: setup opens %v, want %v", c.done, c.later, got, c.opens)
+		}
+	}
+}

@@ -14,13 +14,13 @@ import (
 
 /*
  * The first run as the boards draw it (73CM, FirstRun): one screen asking
- * what the assistant is for, while the assistant is prepared for this
- * computer in the background. Every check, choice and fix of the steps
- * before is still there, behind „Подробности“; this file is the part the
- * front needs: what to prepare, a pause, and the profiles.
+ * what the assistant is for, and one press that prepares it for this
+ * computer in the background (press.go). Every check, choice and fix of the
+ * steps before is still there, behind „Подробности“; this file is the part
+ * the front needs: what to prepare, a pause, and the profiles.
  */
 
-// preparePlan is what the first run fetches by itself, in the order the
+// preparePlan is what the first screen's press fetches, in the order the
 // work has to happen, and what it leaves for a button because it would ask
 // for the administrator's password. Nothing optional: those are a choice.
 func preparePlan(results []preflight.Result, paid bool) (plan, asks []string) {
@@ -135,9 +135,20 @@ func (s *Server) startPrepare() (plan, asks []string, started bool) {
 		return plan, asks, false
 	}
 
-	go s.runSteps(plan, false)
+	go func() {
+		s.runSteps(plan, false)
+		s.arrived()
+	}()
 
 	return plan, asks, true
+}
+
+// arrived ends what was pressed for once nothing of it is missing. A run
+// that failed keeps it: the next start goes on.
+func (s *Server) arrived() {
+	if len(preflight.NeedOf(preflight.Check(), s.paidBrain()).Pieces) == 0 {
+		s.forgetPressed()
+	}
 }
 
 // rootNow is whether the piece being installed runs as the administrator:
@@ -160,7 +171,12 @@ func (s *Server) rootNow(results []preflight.Result) bool {
 	return false
 }
 
-// handlePrepare starts the first run's background preparation.
+/*
+ * handlePrepare starts the first run's download: the press of the button that
+ * names it, or the going on with one that was pressed for before. What it is
+ * for is written down first, so a computer that is switched off half way
+ * goes on with exactly that.
+ */
 func (s *Server) handlePrepare(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "post", http.StatusMethodNotAllowed)
@@ -180,6 +196,15 @@ func (s *Server) handlePrepare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Unlock()
+
+	need := preflight.NeedOf(preflight.Check(), s.paidBrain())
+
+	// More than was pressed for, or nothing pressed: this is the press.
+	if err := s.notePressed(need.Names()); err != nil {
+		s.writeJSON(w, map[string]any{"started": false, "error": err.Error()})
+
+		return
+	}
 
 	s.goOn()
 
@@ -212,6 +237,10 @@ func (s *Server) handlePause(w http.ResponseWriter, r *http.Request) {
 	s.paused = true
 	s.mu.Unlock()
 
+	// Paused is the person's word: it does not go on after a restart by
+	// itself, the button starts it again.
+	s.forgetPressed()
+
 	s.writeJSON(w, map[string]any{"paused": true})
 }
 
@@ -220,6 +249,8 @@ func (s *Server) handlePause(w http.ResponseWriter, r *http.Request) {
 func (s *Server) prepareState(results []preflight.Result, paid bool) map[string]any {
 	_, asks := preparePlan(results, paid)
 	pausable := !s.rootNow(results)
+	need := preflight.NeedOf(results, paid)
+	pressed := s.pressed()
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -229,6 +260,13 @@ func (s *Server) prepareState(results []preflight.Result, paid bool) map[string]
 		"paused":   s.paused,
 		"asks":     asks,
 		"pausable": pausable,
+
+		// What is missing and what it costs, for the button that asks.
+		"need": need,
+
+		// agreed: all of it was pressed for before this start of setup, so
+		// the page goes on without asking a second time.
+		"agreed": !s.beside && len(need.Pieces) > 0 && len(pressed) > 0 && within(need.Names(), pressed),
 	}
 }
 

@@ -57,6 +57,9 @@ type Server struct {
 	// (settingsscreen.go).
 	pulls pulls
 
+	// local is the download of what this computer still needs (localmodel.go).
+	local localFetch
+
 	// outsidePace counts the questions other programs asked this minute
 	// (outside.go).
 	outsidePace otherprograms.Pace
@@ -626,6 +629,10 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/models/pull/pause", s.handleModelPullPause)
 	s.mux.HandleFunc("POST /api/models/pull/forget", s.handleModelPullForget)
 	s.mux.HandleFunc("GET /api/pulls", s.handlePulls)
+
+	// The models this computer still needs, and the one button (localmodel.go).
+	s.mux.HandleFunc("GET /api/models/local", s.handleLocalModel)
+	s.mux.HandleFunc("POST /api/models/local", s.handleGetLocalModel)
 	s.mux.HandleFunc("POST /api/models/remove", s.handleRemoveModel)
 	s.mux.HandleFunc("POST /api/models/embedding", s.handleEmbeddingUse)
 	s.mux.HandleFunc("POST /api/turn", s.handleTurn)

@@ -1,0 +1,173 @@
+// The one button for what this computer still has to download: see
+// server/localmodel.go. Drawn with textContent only.
+(function () {
+    'use strict';
+
+    const T = (key, vars) => (window.pnT ? window.pnT(key, vars) : key);
+    const bg = () => (window.pnLang ? window.pnLang() === 'bg' : false);
+
+    let now = null;
+    let said = '';
+    let timer = null;
+
+    function make(tag, cls, text) {
+        const e = document.createElement(tag);
+
+        if (cls) e.className = cls;
+        if (text !== undefined) e.textContent = text;
+
+        return e;
+    }
+
+    // up: what is needed is never said to be less than it is.
+    function gb(bytes, up) {
+        const n = ((up ? Math.ceil(bytes / 1e8) : Math.round(bytes / 1e8)) / 10).toFixed(1);
+
+        return (bg() ? n.replace('.', ',') : n) + ' GB';
+    }
+
+    const missing = () => (now && now.pieces) || [];
+
+    function card() {
+        const box = make('section', 'dl-card');
+        const main = make('div', 'dl-main');
+        const head = make('div', 'dl-head');
+
+        if (now.running) {
+            const title = T('lm.coming', { name: now.now || missing().map((p) => p.name)[0] || '' });
+
+            head.appendChild(make('span', 'dl-title', title));
+
+            if (now.percent >= 0) head.appendChild(make('span', 'dl-state', now.percent + ' %'));
+
+            main.appendChild(head);
+            main.appendChild(make('span', 'dl-note', T('lm.comingWhat')));
+            box.setAttribute('aria-label', title);
+            box.appendChild(main);
+
+            return box;
+        }
+
+        const none = now.cannot_answer;
+        const title = T(none ? 'lm.none' : 'lm.memory');
+
+        box.setAttribute('aria-label', title);
+        head.appendChild(make('span', 'dl-title', title));
+        main.appendChild(head);
+        main.appendChild(make('span', 'dl-note', T(none ? 'lm.noneWhat' : 'lm.memoryWhat')));
+
+        const parts = make('ul', 'dl-parts');
+
+        for (const p of missing()) {
+            parts.appendChild(make('li', '', T('lm.' + p.what, { name: p.name, size: p.bytes ? gb(p.bytes) : T('lm.sizeUnknown') })));
+        }
+
+        main.appendChild(parts);
+
+        const short = now.enough === false;
+
+        if (short || now.free) {
+            main.appendChild(make('span', 'dl-note' + (short ? ' is-bad' : ''),
+                T(short ? 'lm.short' : 'lm.room', { room: gb(now.room, true), free: gb(now.free) })));
+        }
+
+        if (said || now.failed) {
+            const line = make('p', 'dl-said', said || T('lm.failedShort'));
+
+            line.setAttribute('role', 'alert');
+            main.appendChild(line);
+        }
+
+        const acts = make('div', 'dl-acts');
+        const go = make('button', 'day-btn day-btn-main',
+            T(missing().some((p) => !p.bytes) ? 'lm.getAtLeast' : 'lm.get', { size: gb(now.total) }));
+
+        go.type = 'button';
+        go.disabled = short;
+        go.addEventListener('click', () => press(go));
+        acts.appendChild(go);
+
+        box.appendChild(main);
+        box.appendChild(acts);
+
+        return box;
+    }
+
+    function draw() {
+        const mark = JSON.stringify([now, said, bg()]);
+
+        for (const [id, needed] of [['prefs-local', missing().length > 0], ['cc-local', !!now && now.cannot_answer]]) {
+            const box = document.getElementById(id);
+
+            if (!box || box.dataset.drawn === mark) continue;
+
+            const held = !!document.activeElement && box.querySelector('button') === document.activeElement;
+
+            box.dataset.drawn = mark;
+            box.textContent = '';
+            box.hidden = !needed;
+
+            if (!needed) continue;
+
+            box.appendChild(card());
+
+            if (held) box.querySelector('button')?.focus();
+        }
+    }
+
+    async function press(button) {
+        button.disabled = true;
+        said = '';
+
+        try {
+            const res = await fetch('/api/models/local', { method: 'POST', headers: { Accept: 'application/json' } });
+            const out = await res.json().catch(() => null);
+
+            if (res.ok) now = out;
+            else {
+                said = window.pnDesk && window.pnDesk.refused(res.status, out)
+                    ? T('desk.notHere')
+                    : T('lm.notStarted');
+            }
+        } catch (err) {
+            said = T('lm.notStarted');
+        }
+
+        button.disabled = false;
+        draw();
+        tick();
+    }
+
+    async function read() {
+        try {
+            const res = await fetch('/api/models/local', { headers: { Accept: 'application/json' } });
+
+            now = res.ok ? await res.json() : null;
+        } catch (err) {
+        }
+
+        draw();
+    }
+
+    function tick() {
+        clearTimeout(timer);
+
+        if (document.hidden) {
+            timer = setTimeout(tick, 15000);
+
+            return;
+        }
+
+        read().then(() => {
+            clearTimeout(timer);
+            timer = setTimeout(tick, now && now.running ? 2000 : (missing().length ? 15000 : 60000));
+        });
+    }
+
+    window.addEventListener('pn-language', draw);
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick);
+    else tick();
+
+    window.pnLocalModel = { look: read };
+})();

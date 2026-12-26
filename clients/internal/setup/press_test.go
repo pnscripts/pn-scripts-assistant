@@ -1,0 +1,300 @@
+package setup
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+
+	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/terms"
+	"pn-scripts-assistant/internal/preflight"
+)
+
+// frontCode is the script of the first screen, without the line that starts
+// the page's own polling.
+func frontCode(t *testing.T) string {
+	t.Helper()
+
+	from := strings.Index(setupPage, "\nconst front = {")
+	if from < 0 {
+		t.Fatal("the page has no first screen")
+	}
+
+	to := strings.Index(setupPage[from:], "\nrefresh();\nsetInterval(")
+	if to < 0 {
+		t.Fatal("the first screen's script has no end")
+	}
+
+	return pageCode(t, "function sizeInGB(", "}") + setupPage[from:from+to]
+}
+
+// frontStage is what the first screen's script stands on, with every request
+// it makes written down instead of made.
+const frontStage = `
+const window = { pnLanguage: () => "en" };
+const asked = [];
+const parts = {};
+const make = () => {
+  const e = { style: {}, dataset: {}, children: [], hidden: false, textContent: "", disabled: false, value: "",
+    classList: { toggle() {}, add() {}, remove() {} }, setAttribute() {}, addEventListener() {},
+    append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); return c; },
+    replaceChildren(...c) { this.children = c; }, scrollIntoView() {}, focus() {} };
+  e.firstElementChild = { style: {} };
+  e.parentElement = { classList: { toggle() {} } };
+  return e;
+};
+const el = (id) => parts[id] || (parts[id] = make());
+const document = { createElement: make, createElementNS: make, createTextNode: (t) => ({ textContent: t }) };
+const post = async (path, body) => { asked.push([path, body || {}]); return { ok: true, accepted: true }; };
+const get = async (path) => ({ cards: [], groups: [], chosen: [], total: 0 });
+const fetch = async (path, o) => { asked.push([path, JSON.parse((o && o.body) || "{}")]); return { ok: true, json: async () => ({}) }; };
+const refresh = () => {};
+let lastState = null;
+const installAll = (list) => asked.push(["install", list]);
+const settle = () => new Promise((r) => setTimeout(r, 20));
+const paths = () => asked.map((a) => a[0]);
+`
+
+// missingEverything is /state on a computer with nothing on it yet.
+const missingEverything = `
+const missing = () => ({ busy: false, apply_failed: false, requirements: [], blocking: 3, prepare: {
+  plan: [], asks: [], paused: false, pausable: true, agreed: false,
+  need: { pieces: [
+    { name: "Ollama", what: "runs", bytes: 1545470208 },
+    { name: "bge-m3", what: "remembers", bytes: 1157672605 },
+    { name: "qwen2.5-coder:7b", what: "answers", bytes: 4683087561 } ],
+    total: 7386230374, room: 9000000000, free: 50000000000, enough: true } } });
+`
+
+/*
+ * The first screen fetches nothing by itself (26.12.2026: from 1.6.0 to
+ * 2.0.5 it asked for 4 to 7.5 GB as soon as it opened). However often it is
+ * drawn, only the press on its one button starts the download.
+ */
+func TestTheFirstScreenFetchesNothingBeforeThePress(t *testing.T) {
+	got := node(t, frontStage+frontCode(t)+missingEverything+`
+(async () => {
+  for (let i = 0; i < 5; i++) { lastState = missing(); renderFront(lastState, false); await settle(); }
+  const before = paths().filter((p) => p !== "/profiles");
+  await el("fr-continue").onclick();
+  await settle();
+  console.log(JSON.stringify([before, paths().includes("/prepare")]));
+})();
+`)
+
+	if got != `[[],true]` {
+		t.Fatalf("before the press it asked for %s; want nothing, and the download after it", got)
+	}
+}
+
+/*
+ * Before the terms are accepted setup installs nothing, makes no model work
+ * and asks nobody on the network, whoever calls it.
+ */
+func TestSetupDoesNothingBeforeTheTermsAreAccepted(t *testing.T) {
+	server := unagreedServer(t)
+
+	for _, path := range []string{"/prepare", "/install?name=Ollama", "/apply", "/choose-model", "/hear?kind=man", "/api-key"} {
+		res, err := http.Post(server.URL()+path, "application/json", strings.NewReader(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		res.Body.Close()
+
+		if res.StatusCode != http.StatusForbidden {
+			t.Errorf("POST %s before the terms: %d", path, res.StatusCode)
+		}
+	}
+
+	for _, path := range []string{"/library", "/welcome", "/ready", "/state"} {
+		res, err := http.Get(server.URL() + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		res.Body.Close()
+
+		if res.StatusCode != http.StatusForbidden {
+			t.Errorf("GET %s before the terms: %d", path, res.StatusCode)
+		}
+	}
+
+	server.mu.Lock()
+	busy := server.busy
+	server.mu.Unlock()
+
+	if busy {
+		t.Fatal("something is being installed before the terms were accepted")
+	}
+
+	// The terms themselves are shown, in both languages, and accepted once,
+	// where the assistant looks for them.
+	shown := getJSON(t, server.URL()+"/terms")
+	if shown["accepted"] != false || shown["en"] == nil || shown["bg"] == nil {
+		t.Fatalf("setup shows the terms as %v", shown)
+	}
+
+	if out := postJSON(t, server.URL()+"/terms", `{"version":0,"language":"bg"}`); out["accepted"] == true {
+		t.Fatal("other terms than those in force were accepted")
+	}
+
+	if out := postJSON(t, server.URL()+"/terms", `{"version":`+strconv.Itoa(terms.Version)+`,"language":"bg"}`); out["accepted"] != true {
+		t.Fatalf("accepting answered %v", out)
+	}
+
+	if !terms.Accepted(server.brainFolder()) {
+		t.Fatal("the assistant would ask for the terms again")
+	}
+
+	if st := getJSON(t, server.URL()+"/state"); st["requirements"] == nil {
+		t.Fatalf("after the terms /state answers %v", st)
+	}
+}
+
+/*
+ * The card names every part with its size, all of it together and the free
+ * space, before the press; with too little space the button does nothing; and
+ * "Continue without downloading" keeps the choice and downloads nothing.
+ */
+func TestTheCardNamesThePriceAndLeavesAWayWithoutIt(t *testing.T) {
+	got := node(t, frontStage+frontCode(t)+missingEverything+`
+(async () => {
+  lastState = missing(); renderFront(lastState, false); await settle();
+  const all = JSON.stringify(Object.values(parts).map((p) => [p.textContent, p.children.map((c) => c.textContent)]));
+  const says = ["Ollama, the program that runs the models: 1.5 GB", "bge-m3, the model for memory and documents: 1.2 GB",
+    "qwen2.5-coder:7b, the model that answers: 4.7 GB", "To download: 7.4 GB", "It needs 9.0 GB of free space; 50.0 GB is free."]
+    .filter((s) => !all.includes(s));
+  const buttons = [el("fr-continue").textContent, el("fr-later").textContent, el("fr-continue").disabled];
+
+  const full = missing(); full.prepare.need.enough = false; full.prepare.need.free = 3e9;
+  lastState = full; renderFront(full, false); await settle();
+  const short = el("fr-continue").disabled;
+
+  lastState = missing(); renderFront(lastState, false);
+  await el("fr-later").onclick({ preventDefault() {} }); await settle();
+  const later = asked.filter((a) => a[0] === "/done").map((a) => a[1]);
+  console.log(JSON.stringify([says, buttons, short, later, paths().includes("/prepare")]));
+})();
+`)
+
+	want := `[[],["Download and continue","Continue without downloading",false],true,[{"later":true}],false]`
+	if got != want {
+		t.Fatalf("the card: %s\nwant      %s", got, want)
+	}
+}
+
+// A download pressed for before setup was closed by force goes on by itself,
+// once; one that was paused does not.
+func TestOnlyAPressedDownloadGoesOnByItself(t *testing.T) {
+	got := node(t, frontStage+frontCode(t)+missingEverything+`
+(async () => {
+  const paused = missing(); paused.prepare.paused = true; paused.prepare.agreed = true;
+  lastState = paused; renderFront(paused, false); await settle();
+  const whilePaused = paths().filter((p) => p === "/prepare").length;
+
+  const agreed = missing(); agreed.prepare.agreed = true;
+  for (let i = 0; i < 4; i++) { lastState = agreed; renderFront(agreed, false); await settle(); }
+  console.log(JSON.stringify([whilePaused, paths().filter((p) => p === "/prepare").length]));
+})();
+`)
+
+	if got != `[0,1]` {
+		t.Fatalf("paused, then pressed for before: %s, want [0,1]", got)
+	}
+}
+
+// Every line the card can say has its Bulgarian, with a comma in the number.
+func TestThePriceIsSaidInBulgarian(t *testing.T) {
+	got := node(t, `
+const out = [];
+for (const line of ["To download: 7.4 GB", "To download: at least 2.7 GB", "Ollama, the program that runs the models: 1.5 GB",
+  "bge-m3, the model for memory and documents: 1.2 GB", "x/y:1b, the model for memory and documents: size not known",
+  "llama3.2:3b, the model that answers: 2.0 GB",
+  "It needs 9.0 GB of free space; 50.0 GB is free. Downloaded once; after that it works without the internet.",
+  "Not enough free space: it needs 9.0 GB and 3.0 GB is free."]) {
+  const hit = BG_PATTERNS.find(([re]) => re.test(line));
+  const said = hit ? hit[1](line.match(hit[0])) : "";
+  if (!/[а-я]/.test(said) || /\d\.\d+ GB/.test(said)) out.push([line, said]);
+}
+console.log(JSON.stringify(out));
+`)
+
+	if got != `[]` {
+		t.Fatalf("without a proper Bulgarian line: %s", got)
+	}
+}
+
+// "Continue without downloading" reaches the program that opened setup, and
+// the ordinary end does not say it.
+func TestLeavingWithoutTheDownloadIsToldToTheProgram(t *testing.T) {
+	for body, want := range map[string]bool{`{"later":true}`: true, `{"later":false}`: false, ``: false} {
+		server, _ := startServer(t)
+
+		postJSON(t, server.URL()+"/done", body)
+
+		// Written down for the start that follows.
+		if cfg, err := config.LoadFrom(server.envPath); err != nil || cfg.ModelLater != want {
+			t.Errorf("/done %q: kept as later %v, %v", body, cfg.ModelLater, err)
+		}
+
+		if !server.Finished() || server.Later() != want {
+			t.Errorf("/done %q: finished %v, later %v, want later %v", body, server.Finished(), server.Later(), want)
+		}
+	}
+}
+
+// Once setup has ended, a page of it that is still open starts nothing: what
+// is pressed for in the assistant came down twice (26.12.2026).
+func TestAnEndedSetupStartsNothing(t *testing.T) {
+	server, _ := startServer(t)
+
+	postJSON(t, server.URL()+"/done", `{"later":true}`)
+
+	for _, path := range []string{"/prepare", "/install?name=Ollama", "/pause"} {
+		res, err := http.Post(server.URL()+path, "application/json", strings.NewReader(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		res.Body.Close()
+
+		if res.StatusCode != http.StatusGone {
+			t.Errorf("POST %s after the end: %d", path, res.StatusCode)
+		}
+	}
+}
+
+// Opened next to the running assistant, setup does not go on with what was
+// pressed for there; opened by the first start, it does.
+func TestSetupBesideTheAssistantWaitsForItsOwnPress(t *testing.T) {
+	server, _ := startServer(t)
+
+	var missing []preflight.Result
+
+	for _, req := range preflight.Requirements() {
+		if req.Name == "Ollama" || req.Name == "Chat model" || req.Name == "Embedding model" {
+			missing = append(missing, preflight.Result{Requirement: req, State: preflight.Missing})
+		}
+	}
+
+	need := preflight.NeedOf(missing, false)
+	if len(need.Pieces) == 0 {
+		t.Skip("Ollama is not installed by this program here")
+	}
+
+	if err := server.notePressed(need.Names()); err != nil {
+		t.Fatal(err)
+	}
+
+	if server.prepareState(missing, false)["agreed"] != true {
+		t.Error("a first start does not go on with what was pressed for")
+	}
+
+	server.Beside()
+
+	if server.prepareState(missing, false)["agreed"] != false {
+		t.Error("setup beside the assistant goes on with the assistant's download")
+	}
+}

@@ -2040,6 +2040,33 @@
             'Компютърът още не отговаря на телефона. Разрешете го на компютъра и натиснете отново.',
         ],
 
+        // What this computer still has to download (localmodel.js).
+        'lm.none': ['There is no model on this computer yet', 'На този компютър още няма модел'],
+        'lm.noneWhat': [
+            'Without it the assistant cannot answer, write or read documents. Everything else opens and can be looked at.',
+            'Без него асистентът не може да отговаря, да пише и да чете документи. Всичко друго се отваря и може да се разгледа.',
+        ],
+        'lm.memory': ['The memory\'s model is missing', 'Липсва моделът за паметта'],
+        'lm.memoryWhat': [
+            'The assistant answers, but does not remember new things and does not find them by meaning.',
+            'Асистентът отговаря, но не запомня нови неща и не ги намира по смисъл.',
+        ],
+        'lm.runs': ['{name}, the program that runs the models: {size}', '{name}, програмата, която пуска моделите: {size}'],
+        'lm.remembers': ['{name}, the model for memory and documents: {size}', '{name}, моделът за паметта и документите: {size}'],
+        'lm.answers': ['{name}, the model that answers: {size}', '{name}, моделът, който отговаря: {size}'],
+        'lm.sizeUnknown': ['size not known', 'размерът не е известен'],
+        'lm.room': [
+            'It needs {room} of free space; {free} is free. Downloaded once; after that it works without the internet.',
+            'Нужни са {room} свободно място, а свободни са {free}. Изтегля се веднъж, после работи без интернет.',
+        ],
+        'lm.short': ['Not enough free space: it needs {room} and {free} is free.', 'Няма достатъчно свободно място: нужни са {room}, а свободни са {free}.'],
+        'lm.get': ['Download {size}', 'Изтегли {size}'],
+        'lm.getAtLeast': ['Download at least {size}', 'Изтегли поне {size}'],
+        'lm.coming': ['Downloading {name}', 'Изтеглям {name}'],
+        'lm.comingWhat': ['You can go on using the rest of the assistant meanwhile.', 'През това време може да ползвате останалото в асистента.'],
+        'lm.failedShort': ['The download stopped before the end. What has arrived is kept; press again to go on.', 'Изтеглянето спря преди края. Полученото е запазено; натиснете отново, за да продължи.'],
+        'lm.notStarted': ['The download was not started. Try again in a moment.', 'Изтеглянето не започна. Опитайте отново след малко.'],
+
         // A model being downloaded (downloads.js).
         'dl.label': ['Download of the model {name}', 'Изтегляне на модела {name}'],
         'dl.title': ['Downloading the model {name}', 'Изтеглям модела {name}'],

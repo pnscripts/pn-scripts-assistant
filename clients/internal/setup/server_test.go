@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/terms"
 	"pn-scripts-assistant/internal/preflight"
 	"strings"
 	"testing"
@@ -20,8 +21,31 @@ import (
 func startServer(t *testing.T) (*Server, string) {
 	t.Helper()
 
+	return serverIn(t, true)
+}
+
+// unagreedServer is setup opened on a brain whose terms nobody accepted yet.
+func unagreedServer(t *testing.T) *Server {
+	t.Helper()
+
+	server, _ := serverIn(t, false)
+
+	return server
+}
+
+func serverIn(t *testing.T, agreed bool) (*Server, string) {
+	t.Helper()
+
 	dir := t.TempDir()
 	envPath := filepath.Join(dir, ".env")
+
+	// What setup does comes after the terms (press.go); these tests are
+	// about what comes after.
+	if agreed {
+		if _, err := terms.Accept(dir, terms.Version, "en", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	if err := os.WriteFile(envPath, []byte("APP_NAME=\"PN Scripts Assistant\"\nANTHROPIC_API_KEY=\n"), 0o600); err != nil {
 		t.Fatal(err)

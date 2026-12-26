@@ -315,7 +315,8 @@ about once a day (below); without one it never does.
 ## Requirements
 
 - [Ollama](https://ollama.com) with a model that answers and a model for
-  memory; setup installs all three (what and how large: *What it needs* below)
+  memory; setup downloads all three after one press, which names each part,
+  its size and the free space it needs (how large: *What it needs* below)
 - For the native window: `libwebkit2gtk-4.1-dev` and `libgtk-3-dev` (Linux);
   on Windows the Microsoft Edge WebView2 runtime (part of Windows 11) and
   `WebView2Loader.dll` beside the program, which both Windows downloads carry
@@ -476,8 +477,11 @@ WebView2 loader beside it.
 ## Running it
 
 Press the Ubuntu key, type the first few letters of its name, and press Return.
-The first run opens setup: it finds Ollama, offers to install a model, and asks
-where the brain should live.
+The first run opens setup. It shows the terms of use, asks what the assistant
+is for, and names what this computer still has to download, with the size of
+each part. **Nothing is downloaded before you accept the terms and press
+*Download and continue*.** *Continue without downloading* opens the assistant
+without a model, and the same button stays in Settings.
 
 From a terminal, the same thing:
 

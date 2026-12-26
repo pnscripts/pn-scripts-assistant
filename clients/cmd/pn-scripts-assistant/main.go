@@ -1095,8 +1095,8 @@ func runApp(args []string) error {
 	// one its settings name (for a brain from before 1.6, the model of then).
 	preflight.RememberWith(cfg.EmbedModel)
 
-	if !*skipSetup && (missingEssentials(cfg) || !cfg.SetupDone) {
-		finished, err := runFirstRunSetup(config.Path(root.Path), cfg.Name)
+	if !*skipSetup && opensSetup(cfg) {
+		finished, later, err := runFirstRunSetup(config.Path(root.Path), cfg.Name, false)
 		if err != nil {
 			return err
 		}
@@ -1141,6 +1141,10 @@ func runApp(args []string) error {
 		 *
 		 * Named rather than counted, and with the way back in the same breath.
 		 * "Requirements not met" is a sentence that helps nobody.
+		 *
+		 * Unless the person chose exactly that: "Continue without downloading"
+		 * opens the program, whose window says there is no model and keeps the
+		 * same button (localmodel.js).
 		 */
 		/*
 		 * Judged against how it was told to think.
@@ -1153,7 +1157,7 @@ func runApp(args []string) error {
 		afterSetup, _ := config.Load(root.Path)
 
 		if still := preflight.BlockingFor(preflight.Check(),
-			afterSetup.HasPaidProvider()); len(still) > 0 {
+			afterSetup.HasPaidProvider()); len(still) > 0 && !later {
 			names := make([]string, 0, len(still))
 
 			for _, req := range still {
@@ -1273,8 +1277,10 @@ func runApp(args []string) error {
 		stop()
 	})
 
-	// Make sure there is something to run on, once the terms are accepted.
+	// Which model answers, and the rest of a download that was pressed for
+	// and cut short, once the terms are accepted.
 	b.WhenAgreed(makeSureOfTheModels(b, cfg, logger))
+	b.WhenAgreed(srv.GoOnDownloading)
 
 	serveErr := make(chan error, 1)
 
@@ -1535,6 +1541,12 @@ func runTidy(args []string) error {
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+// opensSetup is whether a start opens setup by itself: on a new brain, and
+// when something essential is missing that its person did not leave for later.
+func opensSetup(cfg config.Config) bool {
+	return !cfg.SetupDone || (!cfg.ModelLater && missingEssentials(cfg))
+}
+
 // missingEssentials reports whether anything the brain cannot work without is
 // absent.
 //
@@ -1554,12 +1566,18 @@ func missingEssentials(cfg config.Config) bool {
 // It carries its own tiny web server because of an ordering problem: the brain
 // cannot serve a page explaining that Ollama is missing while Ollama being
 // missing is what stops the brain from starting.
-func runFirstRunSetup(settingsPath, name string) (bool, error) {
+//
+// beside is the setup command, which may stand next to the running assistant.
+func runFirstRunSetup(settingsPath, name string, beside bool) (finished, later bool, err error) {
 	setupRemembersWith(settingsPath)
 
 	srv, err := setup.New(settingsPath)
 	if err != nil {
-		return false, fmt.Errorf("could not start setup: %w", err)
+		return false, false, fmt.Errorf("could not start setup: %w", err)
+	}
+
+	if beside {
+		srv.Beside()
 	}
 
 	done := make(chan struct{})
@@ -1632,7 +1650,7 @@ func runFirstRunSetup(settingsPath, name string) (bool, error) {
 
 		<-done
 
-		return srv.Finished(), stillMissing(srv)
+		return srv.Finished(), srv.Later(), stillMissing(srv)
 	}
 
 	/*
@@ -1650,7 +1668,7 @@ func runFirstRunSetup(settingsPath, name string) (bool, error) {
 	}()
 
 	if err := window.Open(srv.URL(), setup.WindowTitle(name), 900, 700); err != nil {
-		return false, err
+		return false, false, err
 	}
 
 	/*
@@ -1669,7 +1687,7 @@ func runFirstRunSetup(settingsPath, name string) (bool, error) {
 		srv.RollBack(os.Stderr)
 	}
 
-	return srv.Finished(), stillMissing(srv)
+	return srv.Finished(), srv.Later(), stillMissing(srv)
 }
 
 /*
@@ -1731,7 +1749,7 @@ func runSetup(args []string) error {
 		return err
 	}
 
-	finished, err := runFirstRunSetup(config.Path(root.Path), cfg.Name)
+	finished, _, err := runFirstRunSetup(config.Path(root.Path), cfg.Name, true)
 	if err != nil {
 		return err
 	}

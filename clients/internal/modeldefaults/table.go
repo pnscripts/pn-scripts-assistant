@@ -29,8 +29,8 @@ package modeldefaults
  * the one the documents were measured with on Bulgarian (06.12.2026, where
  * nomic-embed-text put the right passage first for 8 questions of 30), and
  * one model loaded is less memory than two. One for every class because
- * the settings name one model for memory and a start fetches the one they
- * name. Beside llama3.2:3b the two took 4.1 GB with a window of 8,192
+ * the settings name one model for memory, and it is the one setup and
+ * Settings offer to download. Beside llama3.2:3b the two took 4.1 GB with a window of 8,192
  * tokens, which fits a computer sold as 8 GB with a desktop running; with
  * llama3.2:1b, the model of that class, it was not measured.
  */

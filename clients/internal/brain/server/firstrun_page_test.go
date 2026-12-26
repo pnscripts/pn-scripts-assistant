@@ -17,7 +17,7 @@ import (
  * node on the small fake page of the other page tests.
  */
 
-var firstRunScripts = []string{"profiles.js", "firstrun.js", "pairbox.js", "pairing.js", "downloads.js"}
+var firstRunScripts = []string{"profiles.js", "firstrun.js", "pairbox.js", "pairing.js", "downloads.js", "localmodel.js"}
 
 const firstRunDOM = stepDOM + `
 Object.defineProperty(El.prototype, 'style', { get() { return this.css || (this.css = {}); } });
