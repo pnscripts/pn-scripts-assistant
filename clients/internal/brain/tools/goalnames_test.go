@@ -16,7 +16,7 @@ func asksIn(dir string, argv ...string) string {
 	})
 }
 
-var foldersWithSpaces = []string{"/goal dir", "/home/My Project (2)", "/home/R&D notes; old", "/home/Petar's goal"}
+var foldersWithSpaces = []string{"/goal dir", "/home/My Project (2)", "/home/R&D notes; old", "/home/Owner's goal"}
 
 /*
  * A deletion inside a goal's folder is not asked about, whatever the folder is

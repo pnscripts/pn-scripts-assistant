@@ -11,7 +11,7 @@ import (
  * line of a shell, and xargs cuts it at its space: /goal is outside.
  */
 func TestAGoalFolderWithASpaceThatIsTakenApartIsAskedAbout(t *testing.T) {
-	for _, dir := range []string{"/goal dir", "/home/My Project (2)", "/home/Petar's goal"} {
+	for _, dir := range []string{"/goal dir", "/home/My Project (2)", "/home/Owner's goal"} {
 		for _, line := range []string{
 			`find "%s" -exec sh -c "rm -rf {}" \;`, `find "%s" -name build -exec bash -c "rm {}" \;`, `find "%s" -exec sh -c 'rm -rf {}' +`, `find "%s" -execdir sh -c "rm {}" \;`,
 			`find "%s" -type d -exec ls {} \; -exec sh -c "rm -rf {}" \;`, `find "%s/a" "%s/b" -exec sh -c "cd {} && rm x" \;`, `find "%s"/* -exec sh -c "rm {}" \;`,
