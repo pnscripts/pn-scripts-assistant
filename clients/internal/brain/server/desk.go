@@ -159,6 +159,11 @@ var fromTheWindowOnly = []string{
 	// And the parts of this computer, Ollama and those models among them.
 	"/api/parts/",
 
+	// The same parts as recipes, and a project's start, whose proposal may
+	// name a model.
+	"/api/provision/",
+	"/api/projects/",
+
 	// The Day screen: a reminder set, done or snoozed (day.go).
 	"/api/day/",
 

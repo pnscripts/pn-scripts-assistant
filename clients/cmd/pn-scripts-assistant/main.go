@@ -1811,6 +1811,15 @@ func runSetup(args []string) error {
 		return nil
 	}
 
+	// Seen through is seen through, whichever way setup was opened: the
+	// program that starts now would open it again. Beside a running assistant
+	// the settings are that one's to write.
+	if !beside {
+		if err := setupIsDone(root.Path); err != nil {
+			fmt.Fprintf(os.Stderr, "  could not record that setup is finished: %v\n", err)
+		}
+	}
+
 	// The assistant that starts now starts its own.
 	preflight.StopOllama()
 
@@ -1830,6 +1839,18 @@ func runSetup(args []string) error {
 	go func() { _ = brain.Wait() }()
 
 	return nil
+}
+
+// setupIsDone records in the settings that setup was seen through.
+func setupIsDone(root string) error {
+	cfg, err := config.Load(root)
+	if err != nil || cfg.SetupDone {
+		return err
+	}
+
+	cfg.SetupDone = true
+
+	return cfg.Save(root)
 }
 
 // assistantRuns is whether a copy holds this brain now. Asked by taking its

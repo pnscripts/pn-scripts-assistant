@@ -290,7 +290,8 @@ func TestThePressIsRefusedWhereItCannotBe(t *testing.T) {
 	}
 
 	// Another program on this computer has no window key.
-	for _, path := range []string{"/api/models/local", "/api/models/pull", "/api/parts/install"} {
+	for _, path := range []string{"/api/models/local", "/api/models/pull", "/api/parts/install",
+		"/api/provision/install", "/api/projects/7/start"} {
 		if w := tell(s, "POST", path, "127.0.0.1:5555", `{"name":"tiny:1b"}`, nil); w.Code != http.StatusForbidden {
 			t.Errorf("%s from another program here: %d", path, w.Code)
 		}
@@ -576,5 +577,24 @@ func TestStopEndsTheButtonsDownload(t *testing.T) {
 		if now := s.localModelNow(); now.Failed != "" || now.Running || now.Stopping || c.said() != at || len(s.brain.Settings().DownloadPressed) != 0 {
 			t.Errorf("stopped at %s: %+v, asked %s, pressed %v", at, now, c.said(), s.brain.Settings().DownloadPressed)
 		}
+	}
+}
+
+// An Ollama address changed while the assistant runs is the one its models
+// are downloaded into and removed from at once.
+func TestAChangedOllamaAddressIsAskedAtOnce(t *testing.T) {
+	s := plain(t, config.ReachHere)
+	was := preflight.OllamaURL()
+
+	t.Cleanup(func() { preflight.AskOllamaAt(was) })
+
+	const other = "http://127.0.0.1:11555"
+
+	if w := tell(s, "POST", "/api/providers/connect", "127.0.0.1:5555", `{"provider":"ollama","url":"`+other+`"}`, windowKey); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+
+	if got := preflight.OllamaURL(); got != other {
+		t.Errorf("still asked at %s", got)
 	}
 }

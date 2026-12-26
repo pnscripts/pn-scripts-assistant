@@ -870,11 +870,13 @@ async function pace() {
             button.textContent = T('ops.fetching', { name });
 
             try {
-                await fetch('/api/models/pull', {
+                const res = await fetch('/api/models/pull', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ name }),
                 });
+
+                if (!res.ok) throw new Error(res.status);
             } catch (err) {
                 button.disabled = false;
                 button.textContent = T('ops.get', { name });

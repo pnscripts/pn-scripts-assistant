@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -204,5 +205,38 @@ func TestAShutdownIsNotAChangeOfMind(t *testing.T) {
 		if goesOn := len(cfg.DownloadPressed) > 0; goesOn != shutdown {
 			t.Errorf("shutting down %v: goes on %v", shutdown, goesOn)
 		}
+	}
+}
+
+// Setup seen through with "Continue without downloading" from the setup
+// command: the program that starts after it does not open setup again.
+func TestSetupSeenThroughByItsCommandIsNotOpenedAgain(t *testing.T) {
+	root := t.TempDir()
+
+	if err := os.WriteFile(config.Path(root), []byte(config.ModelLaterKey+"=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := setupIsDone(root); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := config.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !cfg.SetupDone || opensSetup(cfg) {
+		t.Errorf("seen through %v, and setup opens again %v", cfg.SetupDone, opensSetup(cfg))
+	}
+
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body := regexp.MustCompile(`(?s)\nfunc runSetup\(.*?\n}\n`).FindString(string(src))
+	if done, starts := strings.Index(body, "setupIsDone("), strings.Index(body, "brain.Start()"); done < 0 || done > starts {
+		t.Error("the setup command starts the program without recording that setup was seen through")
 	}
 }

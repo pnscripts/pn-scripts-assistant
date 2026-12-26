@@ -2057,8 +2057,8 @@
         'lm.answers': ['{name}, the model that answers: {size}', '{name}, моделът, който отговаря: {size}'],
         'lm.sizeUnknown': ['size not known', 'размерът не е известен'],
         'lm.room': [
-            'It needs {room} of free space; {free} is free. Downloaded once.',
-            'Нужни са {room} свободно място, а свободни са {free}. Изтегля се веднъж.',
+            'It needs {room} of free space; {free} is free.',
+            'Нужни са {room} свободно място, а свободни са {free}.',
         ],
         'lm.short': ['Not enough free space: it needs {room} and {free} is free.', 'Няма достатъчно свободно място: нужни са {room}, а свободни са {free}.'],
         'lm.get': ['Download {size}', 'Изтегли {size}'],

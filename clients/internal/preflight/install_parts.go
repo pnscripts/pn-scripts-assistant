@@ -439,13 +439,17 @@ func keptByUserService(binary string, w io.Writer) bool {
 
 	// It takes a moment to open its port, and whatever asked for this will
 	// check immediately.
-	time.Sleep(serviceSettles)
+	for began := time.Now(); time.Since(began) < serviceSettles; time.Sleep(200 * time.Millisecond) {
+		if _, onThisComputer := ollamachild.HostPort(OllamaURL()); !onThisComputer || ollamachild.Answering(OllamaURL()) {
+			break
+		}
+	}
 
 	return true
 }
 
-// serviceSettles is the moment a service is given to open its port.
-var serviceSettles = 2 * time.Second
+// serviceSettles is how long at most a service is given to open its port.
+var serviceSettles = 30 * time.Second
 
 func firstLineOf(s string) string {
 	line, _, _ := strings.Cut(s, "\n")

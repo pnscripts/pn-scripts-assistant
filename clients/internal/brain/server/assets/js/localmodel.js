@@ -19,7 +19,6 @@
         return e;
     }
 
-    // up: a need is never understated.
     function gb(bytes, up) {
         const n = ((up ? Math.ceil(bytes / 1e8) : Math.round(bytes / 1e8)) / 10).toFixed(1);
 
@@ -160,7 +159,6 @@
         draw();
     }
 
-    // pace.js holds an interval while the page rests.
     function tick() {
         return read().then(() => {
             const wanted = now && now.running ? 2000 : now && now.silent ? 5000 : (missing().length ? 15000 : 60000);
