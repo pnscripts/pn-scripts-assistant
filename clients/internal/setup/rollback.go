@@ -179,7 +179,26 @@ func (s *Server) RollBack(w io.Writer) {
 		}
 	}
 
-	fmt.Fprint(w, "\n  What setup put here since it was opened is gone. Start the program again to set it up.\n\n")
+	fmt.Fprint(w, "\n  What setup put into your own folders since it was opened is gone. Start the program again to set it up.\n\n")
+}
+
+// EndNow ends what is being installed because the program ends, and waits for
+// it that long: a clone or a compile would go on without it. Nobody changed
+// their mind, so nothing is removed and the press is kept.
+func (s *Server) EndNow(within time.Duration) {
+	s.mu.Lock()
+	s.ending = true
+	s.mu.Unlock()
+
+	for until := time.Now().Add(within); time.Now().Before(until); time.Sleep(50 * time.Millisecond) {
+		s.mu.Lock()
+		busy := s.busy
+		s.mu.Unlock()
+
+		if !busy {
+			return
+		}
+	}
 }
 
 // dropUnfinished deletes what came of a model this run began and did not

@@ -1666,6 +1666,8 @@ func runFirstRunSetup(ctx context.Context, settingsPath, name string, beside boo
 		}
 
 		if !srv.Finished() && ctx.Err() != nil {
+			srv.EndNow(2 * time.Second)
+
 			return false, false, errNothingMore
 		}
 
@@ -1718,6 +1720,8 @@ func runFirstRunSetup(ctx context.Context, settingsPath, name string, beside boo
  */
 func putBack(ctx context.Context, srv *setup.Server, w io.Writer) bool {
 	if ctx.Err() != nil {
+		srv.EndNow(2 * time.Second)
+
 		return false
 	}
 
@@ -1794,7 +1798,16 @@ func runSetup(args []string) error {
 		preflight.KeepOllamaRunning(cfg.OllamaURL, io.Discard)
 	}
 
-	finished, _, err := runFirstRunSetup(context.Background(), config.Path(root.Path), cfg.Name, beside)
+	// Ctrl+C in the terminal ends it as it ends the assistant's own setup.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		<-ctx.Done()
+		window.Close()
+	}()
+
+	finished, _, err := runFirstRunSetup(ctx, config.Path(root.Path), cfg.Name, beside)
 	if err != nil {
 		return err
 	}

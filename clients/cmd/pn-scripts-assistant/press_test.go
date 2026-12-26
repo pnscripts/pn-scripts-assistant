@@ -268,3 +268,21 @@ func TestTermsNotAcceptedEndTheProgram(t *testing.T) {
 		t.Error("the program does not ask whether the terms were accepted")
 	}
 }
+
+// Told to end by a signal, setup's window asks what is being installed to end.
+func TestASignalEndsWhatSetupInstalls(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, want := range map[string]string{
+		"putBack":  `ctx\.Err\(\) != nil \{\s+srv\.EndNow\(`,
+		"runSetup": `(?s)signal\.NotifyContext\(.*runFirstRunSetup\(ctx,`,
+	} {
+		body := regexp.MustCompile(`(?s)\nfunc ` + name + `\(.*?\n}\n`).FindString(string(src))
+		if !regexp.MustCompile(want).MatchString(body) {
+			t.Errorf("%s does not", name)
+		}
+	}
+}

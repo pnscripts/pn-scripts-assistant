@@ -130,8 +130,9 @@ about 7.5 GB, depending on the computer.
 - ***Download and continue*** downloads exactly that. If the program or
   the computer stops before it is done, it goes on at the next start. Closing
   setup's window before it is done is a change of mind: what it installed
-  since it was opened is removed again and nothing goes on. (What had come
-  before a restart stays, and so does the part of a model that is not finished
+  since it was opened is removed again and nothing goes on. (Packages of
+  the system, installed with the administrator's password, stay. So does what
+  had come before a restart, and the part of a model that is not finished
   when the assistant is running beside setup. Where setup opens in your browser
   because there is no window of its own, closing the tab stops nothing: press
   *Pause* first.)

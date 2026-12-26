@@ -945,3 +945,40 @@ func TestASilentOllamaElsewhereBringsNoneHere(t *testing.T) {
 		t.Errorf("it said: %s", log)
 	}
 }
+
+// The program told to end by a signal ends what is being installed, which would
+// go on without it, and keeps the press for the next start.
+func TestAProgramThatEndsEndsWhatItInstalls(t *testing.T) {
+	server, _ := startServer(t)
+
+	if err := server.notePressed([]string{"bge-m3"}); err != nil {
+		t.Fatal(err)
+	}
+
+	server.mu.Lock()
+	server.busy = true
+	server.mu.Unlock()
+
+	w := &syncWriter{s: server}
+
+	go func() {
+		for !w.Stopped() {
+			time.Sleep(5 * time.Millisecond)
+		}
+
+		server.mu.Lock()
+		server.busy = false
+		server.mu.Unlock()
+	}()
+
+	began := time.Now()
+	server.EndNow(10 * time.Second)
+
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("it waited %s", took)
+	}
+
+	if got := server.pressed(); len(got) != 1 {
+		t.Errorf("pressed for %v", got)
+	}
+}

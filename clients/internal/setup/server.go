@@ -131,6 +131,9 @@ type Server struct {
 	// (rollback.go).
 	unfinished map[string]bool
 
+	// ending: the program itself ends (EndNow).
+	ending bool
+
 	// lastPressed is what the last press was for; saving is its lock.
 	lastPressed []string
 
@@ -1248,13 +1251,13 @@ func (w *syncWriter) Write(p []byte) (int, error) {
 	return w.s.log.Write(p)
 }
 
-// Stopped ends what is being installed once setup was left without it
+// Stopped ends what is being installed once setup was left without it, or ends
 // (preflight.Stopper). Not at a pause, which lets an archive finish.
 func (w *syncWriter) Stopped() bool {
 	w.s.mu.Lock()
 	defer w.s.mu.Unlock()
 
-	return w.s.closing || w.s.finished && w.s.later
+	return w.s.ending || w.s.closing || w.s.finished && w.s.later
 }
 
 // modelOptions renders the models worth offering this machine.

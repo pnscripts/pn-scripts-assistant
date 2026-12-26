@@ -349,19 +349,56 @@ func TestARecogniserHalfRemovedIsWholeAgain(t *testing.T) {
 		t.Errorf("without git's list, the tree is %q", got)
 	}
 
-	// And one that git cannot bring back is said, not built.
-	if err := os.RemoveAll(filepath.Join(src, ".git", "objects")); err != nil {
+	// And one that git cannot bring back, as one of its files is lost there
+	// too, is said and not built.
+	hash := exec.Command("git", "rev-parse", "HEAD:CMakeLists.txt")
+	hash.Dir = src
+
+	raw, err := hash.Output()
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, name := range []string{"CMakeLists.txt", ".git/index"} {
-		if err := os.Remove(filepath.Join(src, filepath.FromSlash(name))); err != nil {
-			t.Fatal(err)
-		}
+	packs, _ := filepath.Glob(filepath.Join(src, ".git", "objects", "pack", "*.pack"))
+	for _, pack := range packs {
+		unpackObjects(t, src, pack)
 	}
 
-	if err := fetchWhisperSource(io.Discard, src); err == nil {
-		t.Error("a copy without its files was taken for whole")
+	id := strings.TrimSpace(string(raw))
+	if err := os.Remove(filepath.Join(src, ".git", "objects", id[:2], id[2:])); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Remove(filepath.Join(src, "CMakeLists.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := fetchWhisperSource(io.Discard, src); err == nil || !strings.Contains(err.Error(), "could not be restored") {
+		t.Errorf("a copy without its files: %v", err)
+	}
+}
+
+// unpackObjects turns a pack of a repository into single files, so that one of
+// them can be lost.
+func unpackObjects(t *testing.T, src, pack string) {
+	t.Helper()
+
+	aside := filepath.Join(t.TempDir(), "x.pack")
+	if err := os.Rename(pack, aside); err != nil {
+		t.Fatal(err)
+	}
+
+	from, err := os.Open(aside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer from.Close()
+
+	cmd := exec.Command("git", "unpack-objects", "-q")
+	cmd.Dir, cmd.Stdin = src, from
+
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
 	}
 }
 
