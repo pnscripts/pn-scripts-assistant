@@ -177,7 +177,8 @@ next start. Read "fetched" below with that.
 
 3. **A computer nothing is known of is named the small class's model.**
    The model the settings name was fetched at a start that did not find it
-   (until 2.0.5; see the note of 26.12.2026 above), so the name written blind (`config.Default`) has to run on every
+   (until 2.0.5; see the note of 26.12.2026 above), so the name written
+   blind (`config.Default`) has to run on every
    computer that can run a model: llama3.2:3b, 2.0 GB, where it was
    qwen2.5-coder:7b, 4.7 GB. Setup, which reads the memory, writes the
    class's own model into the settings. The last resort of a start (nothing

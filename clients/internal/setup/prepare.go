@@ -91,7 +91,7 @@ func (s *Server) newRun() context.Context {
 
 	s.stop = cancel
 
-	if s.paused {
+	if s.paused || s.ending {
 		cancel()
 	}
 	s.mu.Unlock()

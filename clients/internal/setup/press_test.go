@@ -1006,4 +1006,9 @@ func TestAProgramThatEndsEndsAModelsDownload(t *testing.T) {
 	if took := time.Since(began); took > 5*time.Second {
 		t.Errorf("it waited %s", took)
 	}
+
+	// One that begins at that very moment is ended at once.
+	if server.newRun().Err() == nil {
+		t.Error("a run that begins as the program ends goes on")
+	}
 }
