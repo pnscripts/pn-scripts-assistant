@@ -43,6 +43,11 @@ type waitingDocuments struct {
 	named []string // the question names them
 	near  []string // the question shares a word with their name
 
+	// shut is a document the question names that was opened and gave no
+	// words, and why (a store.Reason word); empty when there is none, or
+	// when another one of that name was read.
+	shut, why string
+
 	// question is whether something is asked, and task whether the
 	// assistant is told to do something with a file, read or not.
 	question, task bool
@@ -91,7 +96,38 @@ func (b *Brain) waitingFor(ctx context.Context, message string) waitingDocuments
 		}
 	}
 
+	if len(out.named) == 0 {
+		out.shut, out.why = b.shut(message, said)
+	}
+
 	return out
+}
+
+// shut is the document of the index a message names that holds nothing: a
+// scan with no text, a locked file, one that would not open. A model asked
+// about it invents as readily as about one that was not read.
+func (b *Brain) shut(message string, said map[string]bool) (name, why string) {
+	known, err := b.DB.IndexedDocuments(docindex.Model)
+	if err != nil {
+		return "", ""
+	}
+
+	guide := b.isShippedGuide()
+
+	for _, k := range known {
+		base := filepath.Base(k.Path)
+		if nameIn(message, said, base) != named || guide(k.Path) || b.hiddenPassage(k.Path) {
+			continue
+		}
+
+		if k.Passages > 0 {
+			return "", ""
+		}
+
+		name, why = base, k.Reason
+	}
+
+	return name, why
 }
 
 // readNow reads the first of these documents and gives the ones that are
@@ -266,10 +302,14 @@ func givesATask(message string) bool {
 
 // asked is whether what was said is about what is in a document that waits,
 // so there is nothing to answer it from.
-func (w waitingDocuments) asked() bool { return !w.task && len(w.named) > 0 }
+func (w waitingDocuments) asked() bool { return !w.task && (len(w.named) > 0 || w.shut != "") }
 
 // answer is what the person is told then.
 func (w waitingDocuments) answer(lang string) string {
+	if len(w.named) == 0 {
+		return w.shutAnswer(lang)
+	}
+
 	names, many := quotedNames(w.named, lang), len(w.named) > 1
 
 	if lang == "bg" {
@@ -300,6 +340,36 @@ func (w waitingDocuments) answer(lang string) string {
 	}
 
 	return out + "Ask again in a little while; the Documents page shows when it has been read."
+}
+
+// shutAnswer is the same for a document that was opened and gave no words.
+func (w waitingDocuments) shutAnswer(lang string) string {
+	name := quotedNames([]string{w.shut}, lang)
+
+	if lang == "bg" {
+		why := "не можа да бъде отворен"
+
+		switch w.why {
+		case store.ReasonNoText:
+			why = "е отворен, но в него няма текст, който мога да прочета (може да е сканиран)"
+		case store.ReasonLocked:
+			why = "е защитен с парола"
+		}
+
+		return "Документът " + name + " " + why + ", затова не мога да отговоря по него и няма да предполагам. " +
+			"Вижте го на страницата „Документи“."
+	}
+
+	why := "could not be opened"
+
+	switch w.why {
+	case store.ReasonNoText:
+		why = "was opened, but there is no text in it that I can read (it may be a scan)"
+	case store.ReasonLocked:
+		why = "is protected with a password"
+	}
+
+	return "The document " + name + " " + why + ", so I cannot answer from it and will not guess. See it on the Documents page."
 }
 
 // all is every document the question may be about.

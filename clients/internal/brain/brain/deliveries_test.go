@@ -353,6 +353,53 @@ func TestAFreshDocumentIsOfferedBeforeItsMeaningIsTakenIn(t *testing.T) {
 	t.Error("the passage with the answer was not offered")
 }
 
+// A scan, or a file that will not open, gave no words: the same answer, with
+// the reason, and only while no readable document has that name.
+func TestAQuestionAboutADocumentWithNoWordsIsNotGuessedAt(t *testing.T) {
+	b := newlyInstalled(t)
+	delivered(t, b, "Цени 2027.txt", "  \n")
+
+	model := &citing{reply: "10 000 лева."}
+	b.Router = llm.NewRouter(llm.ModeOpen, "ollama", model)
+	b.Agent.Model = nil
+
+	ask := func() string {
+		t.Helper()
+
+		// The first question reads it, the second finds it read and empty.
+		var last string
+
+		for range 2 {
+			reply, err := b.Chat(context.Background(), ChatRequest{Message: pricesQuestion, Provider: "ollama"})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			last = reply.Reply
+		}
+
+		return last
+	}
+
+	if got := ask(); !strings.Contains(got, "няма текст") || strings.Contains(got, "10 000") {
+		t.Errorf("%q", got)
+	}
+
+	written(t, filepath.Join(places.Knowledge(b.Root), "Цени 2027.md"), pricesText)
+
+	if got := ask(); got != "10 000 лева." || !model.wasShown("180 евро") {
+		t.Errorf("with a readable one of the same name: %q", got)
+	}
+
+	for _, why := range []string{"no-text", "locked", "unreadable"} {
+		for _, lang := range []string{"bg", "en"} {
+			if line := (waitingDocuments{shut: "a.pdf", why: why}).answer(lang); !strings.Contains(line, "a.pdf") || strings.ContainsAny(line, "–—") {
+				t.Errorf("%q", line)
+			}
+		}
+	}
+}
+
 // What makes a question one about a waiting document, and what does not.
 func TestWhichWaitingDocumentAQuestionIsAbout(t *testing.T) {
 	for _, c := range []struct {

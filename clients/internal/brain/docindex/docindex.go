@@ -291,6 +291,10 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 		switch did {
 		case tookNothing:
 			continue
+		case tookTime:
+			if !later[path] {
+				bite.Waiting = append(bite.Waiting, path)
+			}
 		case tookRead:
 			bite.Read++
 		case tookUnreadable:
