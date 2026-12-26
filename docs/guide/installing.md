@@ -128,13 +128,16 @@ and the free space it needs. With nothing installed that is up to
 about 7.5 GB, depending on the computer.
 
 - ***Download and continue*** downloads exactly that. If the program or
-  the computer stops before it is done, it goes on at the next start. Closing
+  the computer stops before it is done, it goes on at the next start. (Ollama
+  clears away a model's unfinished part that is more than an hour old when it
+  starts, so that model may begin again from its beginning.) Closing
   setup's window before it is done is a change of mind: what it installed
   since it was opened is removed again and nothing goes on. (Packages of
   the system, installed with the administrator's password, stay. So does what
   had come before a restart, and the part of a model that is not finished
   when the assistant is running beside setup, or when Ollama is a service of
-  the system or on another computer. Where setup opens in your browser
+  the system or on another computer. A desktop that closes the windows itself
+  when you log out has closed this one too. Where setup opens in your browser
   because there is no window of its own, closing the tab stops nothing: press
   *Pause* first.)
 - ***Pause*** stops it and it does not go on by itself. Ollama itself is

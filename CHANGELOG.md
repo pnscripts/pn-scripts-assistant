@@ -43,7 +43,8 @@ Nothing is downloaded before you accept the terms and press the button.
   stays too when Ollama is on another computer or the assistant is running
   beside setup. Packages of the system, installed with the administrator's
   password, stay as well.) A computer that shuts down meanwhile is not a closed
-  window: the download goes on at the next start.
+  window: the download goes on at the next start (a model whose part is more
+  than an hour old may begin again: Ollama clears such parts away).
 - **Closing setup takes back only what it put there**: a part cut short half
   way too, and never a voice, a recogniser or a Godot that was there before it
   and that it only brought up to date. Until 2.0.5 it could remove those.
@@ -103,7 +104,8 @@ An assistant that is already set up needs nothing: its models stay.
   успоредно с настройката. Остават и
   пакетите на системата, инсталирани с паролата на администратора.)
   Изключването на компютъра междувременно не е отказ: изтеглянето продължава
-  при следващото стартиране.
+  при следващото стартиране (модел, чиято част е отпреди повече от час, може да
+  започне отначало: Ollama изчиства такива части).
 - **Затварянето на настройката връща само това, което тя е сложила**: и част,
   прекъсната по средата, но никога глас, разпознаване на реч или Godot, които са
   били там преди нея и които тя само е обновила. До 2.0.5 можеше да премахне и
