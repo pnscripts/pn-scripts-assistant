@@ -704,6 +704,9 @@ func runServe(args []string) error {
 	srv := server.New(b, logger)
 	sealAnswers(srv, logger)
 
+	// The rest of a download that was pressed for and cut short.
+	b.WhenAgreed(srv.GoOnDownloading)
+
 	// Served without a window, an update still has to get this copy out of
 	// the installer's way: it stops serving, as on Ctrl+C.
 	srv.OnQuit(stop)

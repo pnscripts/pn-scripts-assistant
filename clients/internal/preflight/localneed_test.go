@@ -3,6 +3,10 @@ package preflight
 import (
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -121,5 +125,106 @@ func TestOllamasSizeInTheListIsThePins(t *testing.T) {
 				t.Errorf("%s %s: %d unpacked of an archive of %d", name, processor, b.room, b.size)
 			}
 		}
+	}
+}
+
+// What has already come of a model is not asked for a second time: 6.5 GB
+// free were enough at the press, and are still when most of it is here.
+func TestWhatHasArrivedNeedsNoRoomAgain(t *testing.T) {
+	models := t.TempDir()
+	t.Setenv("OLLAMA_MODELS", models)
+
+	if err := os.MkdirAll(filepath.Join(models, "blobs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	bytes := modeldefaults.DownloadBytes(RecommendModel(DetectHardware()).Model)
+	freeIs(t, uint64(bytes/2), nil)
+
+	if n := NeedOf(needResults(OK, Missing, OK), false); n.Enough || n.Room != bytes {
+		t.Fatalf("with nothing here: room %d, enough %v", n.Room, n.Enough)
+	}
+
+	// As Ollama writes them: one file for each part, and the data beside.
+	for i, done := range []int64{bytes / 3, bytes / 3} {
+		at := filepath.Join(models, "blobs", fmt.Sprintf("sha256-ab-partial-%d", i))
+		if err := os.WriteFile(at, []byte(fmt.Sprintf(`{"N":%d,"Offset":0,"Size":%d,"Completed":%d}`, i, bytes/2, done)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if n := NeedOf(needResults(OK, Missing, OK), false); !n.Enough || n.Room != bytes-2*(bytes/3) || n.Total != bytes {
+		t.Errorf("with two thirds here: room %d, enough %v, total %d", n.Room, n.Enough, n.Total)
+	}
+}
+
+// On more than one disk the numbers said are of one disk, and every disk is
+// asked, the temporary folder's too.
+func TestEveryDiskIsAskedAndTheShortOneIsNamed(t *testing.T) {
+	program, err := OllamaProgram()
+	if err != nil {
+		t.Skip(err)
+	}
+
+	models := t.TempDir()
+	t.Setenv("OLLAMA_MODELS", models)
+
+	was := freeOn
+	t.Cleanup(func() { freeOn = was })
+
+	free := map[string]uint64{}
+	freeOn = func(at string) (uint64, uint64, error) {
+		switch at {
+		case models:
+			return 1 << 41, free["models"], nil
+		case os.TempDir():
+			return 1 << 39, free["temp"], nil
+		}
+
+		return 1 << 40, free["own"], nil
+	}
+
+	for _, c := range []struct {
+		name              string
+		temp, own, models uint64
+		enough            bool
+		says              uint64
+	}{
+		{"all have room", 100e9, 101e9, 102e9, true, 102e9},
+		{"the models' is short", 100e9, 101e9, 1e9, false, 1e9},
+		{"Ollama's own is short", 100e9, 1e9, 102e9, false, 1e9},
+		{"the temporary folder's is short", 1e9, 101e9, 102e9, false, 1e9},
+	} {
+		free["temp"], free["own"], free["models"] = c.temp, c.own, c.models
+
+		n := NeedOf(needResults(Missing, Unknown, Unknown), false)
+		if n.Enough != c.enough || n.Free != int64(c.says) || (n.Free < n.Room) == c.enough {
+			t.Errorf("%s: enough %v, it needs %d and %d is free (archive %d)", c.name, n.Enough, n.Room, n.Free, program.Size)
+		}
+	}
+}
+
+// The Ollama the settings name is the one asked, where the environment does
+// not know of it; one on another computer that is silent is not replaced.
+func TestTheOllamaOfTheSettingsIsAsked(t *testing.T) {
+	memory, _ := memoryModelWanted()
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `{"models":[{"name":%q},{"name":"mistral:7b"}]}`, memory)
+	}))
+	defer ts.Close()
+
+	if n := LocalNeed(false, ts.URL+"/"); len(n.Pieces) != 0 || n.Silent {
+		t.Errorf("with everything there it says %+v", n)
+	}
+
+	if n := LocalNeed(false, "http://ollama.invalid:11434"); !n.Silent || len(n.Pieces) != 0 {
+		t.Errorf("another computer that does not answer: %+v", n)
+	}
+
+	freeIs(t, 1, nil)
+
+	if n := needOfAnOllama(nil, false, false); len(n.Pieces) != 2 || !n.Enough || n.Free != 0 {
+		t.Errorf("the space of another computer is taken from this one: %+v", n)
 	}
 }

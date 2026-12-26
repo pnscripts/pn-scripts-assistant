@@ -124,28 +124,73 @@ func (s *Server) Beside() {
 
 // notePressed writes down what the press was for; nothing clears it.
 func (s *Server) notePressed(names []string) error {
+	s.mu.Lock()
+	s.pressedHere = true
+	s.mu.Unlock()
+
 	return s.writeSettings(0o600, [2]string{config.DownloadPressedKey, strings.Join(names, ",")})
 }
 
 // forgetPressed clears it: everything is here, or the person paused it.
+//
+// Not once setup has ended, when the settings are the assistant's to write,
+// nor what was pressed for in the assistant this setup stands beside.
 func (s *Server) forgetPressed() {
-	if len(s.pressed()) > 0 {
-		_ = s.notePressed(nil)
+	s.saving.Lock()
+	defer s.saving.Unlock()
+
+	if s.Finished() || !s.pressIsOurs() || len(s.pressed()) == 0 {
+		return
 	}
+
+	_ = s.writeSettingsHeld(0o600, [2]string{config.DownloadPressedKey, ""})
 }
 
-// noteLater keeps "Continue without downloading", or that it no longer holds.
-func (s *Server) noteLater(later bool) error {
-	if cfg, err := config.LoadFrom(s.envPath); err == nil && cfg.ModelLater == later {
-		return nil
+// pressIsOurs is false only beside an assistant whose press it was.
+func (s *Server) pressIsOurs() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return !s.beside || s.pressedHere
+}
+
+/*
+ * end is setup seen through. later is "Continue without downloading": it is
+ * kept, and what was pressed for before it (and failed) is let go, or the
+ * assistant would go on with the download that was just declined.
+ */
+func (s *Server) end(later bool) error {
+	s.saving.Lock()
+	defer s.saving.Unlock()
+
+	cfg, err := config.LoadFrom(s.envPath)
+
+	var settings [][2]string
+
+	if err != nil || cfg.ModelLater != later {
+		said := "0"
+		if later {
+			said = "1"
+		}
+
+		settings = append(settings, [2]string{config.ModelLaterKey, said})
 	}
 
-	said := "0"
-	if later {
-		said = "1"
+	if later && len(cfg.DownloadPressed) > 0 && s.pressIsOurs() {
+		settings = append(settings, [2]string{config.DownloadPressedKey, ""})
 	}
 
-	return s.writeSettings(0o600, [2]string{config.ModelLaterKey, said})
+	if len(settings) > 0 {
+		if err := s.writeSettingsHeld(0o600, settings...); err != nil {
+			return err
+		}
+	}
+
+	s.mu.Lock()
+	s.finished, s.later = true, later
+	s.mu.Unlock()
+
+	return nil
 }
 
 // Later is whether setup was left with "Continue without downloading".

@@ -615,8 +615,10 @@ func speechModelHere() string {
  * cannot hold a conversation, and counting one would report a machine as ready
  * to talk when it is not.
  */
-func aChatModelHere() string {
-	for _, name := range installedModels() {
+func aChatModelHere() string { return chatModelAmong(installedModels()) }
+
+func chatModelAmong(names []string) string {
+	for _, name := range names {
 		// An embedding model cannot hold a conversation, and counting one
 		// would report a machine as ready to talk when it is not.
 		if modeldefaults.Embeds(name) {
@@ -700,13 +702,15 @@ func memoryModelWanted() (model, size string) {
 
 // theMemoryModelHere is the model this brain remembers with as Ollama
 // lists it, or "" when it is not installed.
-func theMemoryModelHere() string {
+func theMemoryModelHere() string { return memoryModelAmong(installedModels()) }
+
+func memoryModelAmong(names []string) string {
 	wanted, _ := memoryModelWanted()
 	wanted = strings.TrimSuffix(wanted, ":latest")
 
 	other := ""
 
-	for _, name := range installedModels() {
+	for _, name := range names {
 		if name == wanted || strings.TrimSuffix(name, ":latest") == wanted {
 			return name
 		}

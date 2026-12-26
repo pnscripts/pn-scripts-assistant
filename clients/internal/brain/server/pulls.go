@@ -247,6 +247,16 @@ func (p *pulls) pause(name string) bool {
 	return true
 }
 
+// isPaused is a download that was paused and has stopped.
+func (p *pulls) isPaused(name string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	one := p.byName[name]
+
+	return one != nil && one.paused && !one.coming
+}
+
 func (p *pulls) part(name string, u models.PullUpdate) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

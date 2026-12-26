@@ -318,7 +318,9 @@ func stackLines(d orchestrator.Decision, engine string) []string {
 // downloaded: approving the project is the yes to it.
 const modelComesWithApproval = "downloaded once this is approved"
 
-var modelInStack = regexp.MustCompile(`^Would install (\S+) \(.*: ` + modelComesWithApproval + `$`)
+// The second wording is that of a proposal made by 2.0.5 and approved now.
+var modelInStack = regexp.MustCompile(`^Would install (\S+) \(.*: (?:` + modelComesWithApproval +
+	`|installed without asking, within your policy)$`)
 
 /*
  * approvedModel is the model a proposal said would be downloaded, as evidence

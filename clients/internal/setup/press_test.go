@@ -1,10 +1,15 @@
 package setup
 
 import (
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/terms"
@@ -296,5 +301,166 @@ func TestSetupBesideTheAssistantWaitsForItsOwnPress(t *testing.T) {
 
 	if server.prepareState(missing, false)["agreed"] != false {
 		t.Error("setup beside the assistant goes on with the assistant's download")
+	}
+}
+
+// "Continue without downloading" after a download that failed declines it:
+// the assistant does not go on with it.
+func TestLeavingWithoutTheDownloadLetsGoOfTheOneThatFailed(t *testing.T) {
+	for body, want := range map[string]int{`{"later":true}`: 0, `{"later":false}`: 1} {
+		server, _ := startServer(t)
+
+		if err := server.notePressed([]string{"bge-m3"}); err != nil {
+			t.Fatal(err)
+		}
+
+		postJSON(t, server.URL()+"/done", body)
+
+		if cfg, err := config.LoadFrom(server.envPath); err != nil || len(cfg.DownloadPressed) != want {
+			t.Errorf("/done %s: still pressed for %v, %v", body, cfg.DownloadPressed, err)
+		}
+	}
+}
+
+// Pressed twice, setup ends once: what it tells closes a channel.
+func TestSetupEndsOnceHoweverOftenItIsPressed(t *testing.T) {
+	server, err := New(filepath.Join(t.TempDir(), "brain.conf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var ended atomic.Int32
+
+	go server.Serve(func() { ended.Add(1) })
+	t.Cleanup(func() { server.listener.Close() })
+
+	if _, err := terms.Accept(server.brainFolder(), terms.Version, "en", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 5 {
+		postJSON(t, server.URL()+"/done", `{"later":true}`)
+	}
+
+	time.Sleep(100 * time.Millisecond)
+
+	if got := ended.Load(); got != 1 {
+		t.Errorf("setup ended %d times", got)
+	}
+}
+
+// Two presses on the quiet link before the first is answered are one.
+func TestASecondPressOnTheQuietLinkChangesNothing(t *testing.T) {
+	got := node(t, frontStage+frontCode(t)+missingEverything+`
+(async () => {
+  lastState = missing(); renderFront(lastState, false); await settle();
+  const e = { preventDefault() {} };
+  el("fr-later").onclick(e); el("fr-later").onclick(e);
+  await settle();
+  console.log(JSON.stringify(paths().filter((p) => p === "/done").length));
+})();
+`)
+
+	if got != `1` {
+		t.Fatalf("two presses ended setup %s times", got)
+	}
+}
+
+// Setup opened beside the assistant and closed does not cancel what was
+// pressed for there; one that pressed for it itself does.
+func TestClosingSetupBesideTheAssistantLeavesItsDownload(t *testing.T) {
+	for _, here := range []bool{false, true} {
+		server, _ := startServer(t)
+
+		if err := server.writeSettings(0o600, [2]string{config.DownloadPressedKey, "bge-m3"}); err != nil {
+			t.Fatal(err)
+		}
+
+		server.Beside()
+
+		if here {
+			if err := server.notePressed([]string{"bge-m3"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		server.RollBack(io.Discard)
+
+		if left := len(server.pressed()) > 0; left == here {
+			t.Errorf("pressed for in this setup %v: after closing it, still pressed for %v", here, left)
+		}
+	}
+}
+
+// A step in progress is waited for when setup is closed half way, up to a
+// minute; the press is let go of before that wait.
+func TestClosingSetupLetsGoOfThePressAtOnce(t *testing.T) {
+	server, _ := startServer(t)
+
+	if err := server.notePressed([]string{"bge-m3"}); err != nil {
+		t.Fatal(err)
+	}
+
+	server.mu.Lock()
+	server.busy = true
+	server.mu.Unlock()
+
+	gone := make(chan struct{})
+
+	go func() { server.RollBack(io.Discard); close(gone) }()
+
+	time.Sleep(400 * time.Millisecond)
+
+	if got := server.pressed(); len(got) > 0 {
+		t.Errorf("while it waits, still pressed for %v", got)
+	}
+
+	server.mu.Lock()
+	server.busy = false
+	server.mu.Unlock()
+	<-gone
+}
+
+// "Go on preparing" pressed while the pause before it is still landing is a
+// press like any other: a restart goes on with it.
+func TestGoingOnBeforeThePauseLandedIsWrittenDown(t *testing.T) {
+	// An Ollama with no models, whatever this computer has.
+	empty := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"models":[]}`)
+	}))
+	defer empty.Close()
+
+	t.Setenv("OLLAMA_BASE_URL", empty.URL)
+
+	server, _ := startServer(t)
+
+	server.mu.Lock()
+	server.busy, server.paused = true, true
+	server.mu.Unlock()
+
+	postJSON(t, server.URL()+"/prepare", `{}`)
+
+	server.mu.Lock()
+	server.busy, server.resume = false, false
+	server.mu.Unlock()
+
+	if got := server.pressed(); len(got) != 2 {
+		t.Errorf("written down %v, and two models were pressed for", got)
+	}
+}
+
+// A key that privacy keeps from answering leaves the download on offer.
+func TestAKeyHeldBackByPrivacyLeavesTheDownloadOnOffer(t *testing.T) {
+	for privacy, want := range map[string]bool{"private": false, "open": true} {
+		server, _ := startServer(t)
+
+		if err := server.writeSettings(0o600, [2]string{"ANTHROPIC_API_KEY", "sk-ant-not-a-real-one"},
+			[2]string{"BRAIN_PRIVACY", privacy}); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := server.paidBrain(); got != want {
+			t.Errorf("privacy %q: an online model answers %v, want %v", privacy, got, want)
+		}
 	}
 }

@@ -1,11 +1,16 @@
 package preflight
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"pn-scripts-assistant/internal/brain/storage"
 	"pn-scripts-assistant/internal/modeldefaults"
+	"pn-scripts-assistant/internal/ollamachild"
 )
 
 /*
@@ -48,13 +53,15 @@ type Need struct {
 	// Total is the whole download.
 	Total int64 `json:"total"`
 
-	// Room is the free space it takes at its fullest: Ollama's archive is on
-	// the disk together with what is unpacked from it, and gone before the
-	// models are fetched.
+	// Room is the free space it still takes at its fullest: Ollama's archive
+	// is there together with what is unpacked from it, and gone before the
+	// models are fetched. What has arrived of a model is not counted again.
+	// Where the parts go to different disks, it is the one that is short, or
+	// else the one that takes the most.
 	Room int64 `json:"room"`
 
-	// Free is what is free where it goes, and Enough whether that will do.
-	// A disk that cannot be asked is not said to be full.
+	// Free is what is free on that disk, and Enough whether every disk will
+	// do. A disk that cannot be asked is not said to be full.
 	Free   int64 `json:"free"`
 	Enough bool  `json:"enough"`
 
@@ -137,41 +144,124 @@ func NeedOf(results []Result, paid bool) Need {
 	}
 
 	models := n.Total - archive
-	n.Room = unpacks + max(archive, models)
-	n.Enough = true
-
-	/*
-	 * Ollama's own folder and the models' may be on two disks. The one that
-	 * is short is the one worth naming; with both on one disk everything
-	 * goes there.
-	 */
-	total, free, err := freeOn(filepath.Dir(ourOllama()))
-	modelTotal, modelFree, modelErr := freeOn(ModelDir())
-
-	switch {
-	case err != nil && modelErr != nil:
-	case modelErr == nil && (err != nil || total != modelTotal || free != modelFree):
-		n.Free = int64(modelFree)
-		n.Enough = n.Free >= models
-
-		if err == nil && int64(free) < unpacks+archive {
-			n.Free, n.Enough = int64(free), false
-		}
-	default:
-		n.Free = int64(free)
-		n.Enough = n.Free >= n.Room
-	}
+	models -= min(models, arrivedAlready(ModelDir()))
+	n.room(archive, unpacks, models)
 
 	return n
+}
+
+/*
+ * room works out what the parts take on the disks they go to: the archive in
+ * the temporary folder, Ollama itself in its own, the models in theirs.
+ *
+ * The archive is gone before the models are fetched, so a disk that takes
+ * both needs room for the larger of the two and not for the sum.
+ */
+func (n *Need) room(archive, unpacks, models int64) {
+	type disk struct{ total, free uint64 }
+
+	first, then := map[disk]int64{}, map[disk]int64{}
+	order := []disk{}
+
+	put := func(at string, during map[disk]int64, bytes int64) {
+		if bytes == 0 {
+			return
+		}
+
+		total, free, err := freeOn(at)
+		if err != nil {
+			return
+		}
+
+		// Two folders with the same size and the same free space, to the
+		// byte, are on one disk.
+		d := disk{total, free}
+		if _, met := first[d]; !met {
+			first[d], then[d] = 0, 0
+			order = append(order, d)
+		}
+
+		during[d] += bytes
+	}
+
+	put(os.TempDir(), first, archive)
+	put(filepath.Dir(ourOllama()), first, unpacks)
+	put(filepath.Dir(ourOllama()), then, unpacks)
+	put(ModelDir(), then, models)
+
+	n.Enough = true
+	n.Room = max(archive+unpacks, unpacks+models)
+
+	for i, d := range order {
+		takes := max(first[d], then[d])
+		short := int64(d.free) < takes
+
+		if i == 0 || short || takes > n.Room {
+			n.Room, n.Free = takes, int64(d.free)
+		}
+
+		if short {
+			n.Enough = false
+
+			return
+		}
+	}
+}
+
+/*
+ * arrivedAlready is how much of an unfinished model download is on the disk.
+ *
+ * Ollama writes beside the file, for each part of it, how much of that part
+ * has come (server/download.go, "-partial-N"). Without this a download cut
+ * short near its end is told that there is no room for what is already there.
+ */
+func arrivedAlready(modelDir string) int64 {
+	parts, _ := filepath.Glob(filepath.Join(modelDir, "blobs", "*-partial-*"))
+
+	var all int64
+
+	for _, at := range parts {
+		file, err := os.Open(at)
+		if err != nil {
+			continue
+		}
+
+		var part struct{ Completed int64 }
+
+		if json.NewDecoder(io.LimitReader(file, 1<<12)).Decode(&part) == nil && part.Completed > 0 {
+			all += part.Completed
+		}
+
+		file.Close()
+	}
+
+	return all
 }
 
 /*
  * LocalNeed is NeedOf for this computer now, asked while the assistant runs
  * and as often as its window is drawn: Ollama is looked for here only, never
  * for a newer release of it on the network, as its own check does.
+ *
+ * address is the Ollama the assistant's settings name, which the environment
+ * may not know of.
  */
-func LocalNeed(paid bool) Need {
+func LocalNeed(paid bool, address string) Need {
 	var results []Result
+
+	address = strings.TrimSuffix(strings.TrimSpace(address), "/")
+
+	if address != "" && address != OllamaURL() {
+		names, answers := ollamaModelsAt(address)
+		_, onThisComputer := ollamachild.HostPort(address)
+
+		switch {
+		case answers:
+			return needOfAnOllama(names, paid, onThisComputer)
+		case !onThisComputer:
+			return Need{Pieces: []Piece{}, Enough: true, Silent: true}
+		}
+	}
 
 	if commandExists("ollama") && !ollamaAnswering() {
 		return Need{Pieces: []Piece{}, Enough: true, Silent: true}
@@ -193,6 +283,30 @@ func LocalNeed(paid bool) Need {
 	}
 
 	return NeedOf(results, paid)
+}
+
+// needOfAnOllama is NeedOf where one answers with these models. On another
+// computer the space is that computer's, and is not known here.
+func needOfAnOllama(names []string, paid, onThisComputer bool) Need {
+	state := func(found string) State {
+		if found != "" {
+			return OK
+		}
+
+		return Missing
+	}
+
+	n := NeedOf([]Result{
+		{Requirement: Requirement{Name: "Ollama"}, State: OK},
+		{Requirement: Requirement{Name: "Chat model"}, State: state(chatModelAmong(names))},
+		{Requirement: Requirement{Name: "Embedding model"}, State: state(memoryModelAmong(names))},
+	}, paid)
+
+	if !onThisComputer {
+		n.Free, n.Enough = 0, true
+	}
+
+	return n
 }
 
 // ollamaSize is the pinned archive's size for this computer, as setup says

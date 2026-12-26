@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/preflight"
@@ -33,7 +34,11 @@ var standInPieces = []preflight.Piece{
 	{Name: "llama3.2:3b", What: preflight.PieceAnswers, Bytes: 2_000_000_000},
 }
 
-func (c *standInComputer) need(bool) preflight.Need {
+func (c *standInComputer) need(paid bool, _ string) preflight.Need {
+	if paid {
+		return preflight.Need{Pieces: []preflight.Piece{}, Enough: true}
+	}
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -339,4 +344,94 @@ out.done = [inSettings.hidden, inTalk.hidden, inSettings.children.length];
 		"memory":  `[false,true,"lm.memory"]`,
 		"done":    `[true,true,0]`,
 	})
+}
+
+// Paused from its own card while the button waits for the same model: the
+// pause holds, and the button does not start it again.
+func TestAPauseHoldsWhileTheButtonWaitsForThatModel(t *testing.T) {
+	s, c := withStandInComputer(t, "Ollama", "bge-m3")
+	c.hold = make(chan struct{})
+
+	if w := tell(s, "POST", "/api/models/pull", "127.0.0.1:5555", `{"name":"llama3.2:3b"}`, windowKey); w.Code != http.StatusOK {
+		t.Fatalf("its own card: %d %s", w.Code, w.Body)
+	}
+
+	until(t, "it is coming", func() bool { return c.said() != "" })
+
+	if w := tell(s, "POST", "/api/models/local", "127.0.0.1:5555", "", windowKey); w.Code != http.StatusOK {
+		t.Fatalf("the press: %d %s", w.Code, w.Body)
+	}
+
+	until(t, "the button waits for it", func() bool { return s.localModelNow().Now == "llama3.2:3b" })
+
+	if w := tell(s, "POST", "/api/models/pull/pause", "127.0.0.1:5555", `{"name":"llama3.2:3b"}`, windowKey); w.Code != http.StatusOK {
+		t.Fatalf("the pause: %d %s", w.Code, w.Body)
+	}
+
+	time.Sleep(1500 * time.Millisecond)
+
+	if got := c.said(); got != "llama3.2:3b" {
+		t.Errorf("after the pause it was asked for again: %q", got)
+		close(c.hold)
+	}
+
+	until(t, "the button has stopped", func() bool { return !s.localModelNow().Running })
+}
+
+// A key that privacy keeps from answering answers nothing: the button and its
+// line are there. One that may answer needs no model here.
+func TestAKeyHeldBackByPrivacyDoesNotHideTheButton(t *testing.T) {
+	for privacy, want := range map[string]bool{"private": true, "open": false} {
+		s, _ := withStandInComputer(t)
+
+		if _, err := s.brain.ChangeConfig(func(cfg *config.Config) {
+			cfg.Privacy, cfg.ProviderKeys = privacy, map[string]string{"anthropic": "sk-ant-not-a-real-one"}
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := localNow(t, s); got.CannotAnswer != want {
+			t.Errorf("privacy %q: cannot answer %v, want %v", privacy, got.CannotAnswer, want)
+		}
+	}
+}
+
+// The model somebody chose has gone and another came by the button: that one
+// answers from the next question on, and not only after a restart.
+func TestTheModelThatCameAnswersInPlaceOfAChosenOneThatIsGone(t *testing.T) {
+	s, _ := withStandInComputer(t, "Ollama", "bge-m3")
+
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) {
+		cfg.OllamaModel, cfg.ModelChosen = "mistral:7b", true
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if w := tell(s, "POST", "/api/models/local", "127.0.0.1:5555", "", windowKey); w.Code != http.StatusOK {
+		t.Fatalf("the press: %d %s", w.Code, w.Body)
+	}
+
+	until(t, "it is here", func() bool { return !s.localModelNow().Running })
+
+	if got := s.brain.Settings(); got.OllamaModel != "llama3.2:3b" || got.ModelChosen {
+		t.Errorf("it still asks for %s (chosen %v)", got.OllamaModel, got.ModelChosen)
+	}
+}
+
+// A download that goes on by itself starts nothing on a disk that has filled
+// up since, and stays written down.
+func TestGoingOnStartsNothingWithoutRoom(t *testing.T) {
+	s, c := withStandInComputer(t, "Ollama")
+	c.enough = false
+
+	if _, err := s.brain.ChangeConfig(func(cfg *config.Config) { cfg.DownloadPressed = []string{"bge-m3"} }); err != nil {
+		t.Fatal(err)
+	}
+
+	s.GoOnDownloading(context.Background())
+	until(t, "it has ended", func() bool { return !s.localModelNow().Running })
+
+	if got := c.said(); got != "" || s.localModelNow().Failed == "" || len(s.brain.Settings().DownloadPressed) != 1 {
+		t.Errorf("asked for %q, failed %q, pressed %v", got, s.localModelNow().Failed, s.brain.Settings().DownloadPressed)
+	}
 }

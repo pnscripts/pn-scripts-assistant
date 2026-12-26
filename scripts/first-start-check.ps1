@@ -105,7 +105,9 @@ if ($null -eq $go) { Fail 'the first screen did not follow the terms' }
 Start-Sleep 5
 $go = Wait-For 'fr-continue' 5
 Write-Output "the button says: $($go.Current.Name)"
-if ($go.Current.Name -notmatch '^(Download and continue|Изтегли и продължи)$') { Fail 'the button does not say that it downloads' }
+# The runner speaks English; Windows PowerShell reads this file as the system's
+# code page, so nothing but plain letters stands in it.
+if ($go.Current.Name -ne 'Download and continue') { Fail 'the button does not say that it downloads' }
 
 $needed = Wait-For 'fr-need' 5
 if ($null -eq $needed) { Fail 'the parts are not listed' }

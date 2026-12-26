@@ -18,6 +18,12 @@ func TestTheApprovalOfAProjectNamesItsModel(t *testing.T) {
 		t.Errorf("the proposal's model is approved as %+v, %v", got, named)
 	}
 
+	// A proposal 2.0.5 made and that is approved now named it too.
+	before := `Would install qwen2.5-coder:7b (4.4 GB, licence "Apache"): installed without asking, within your policy`
+	if got, named := approvedModel([]string{before}); !named || got.Subject != tasks.ModelApproved+plan.Name {
+		t.Errorf("the model of a proposal from 2.0.5 is approved as %+v, %v", got, named)
+	}
+
 	plan.Auto, plan.Ask = false, "it is larger than allowed"
 
 	if got, named := approvedModel(stackLines(orchestrator.Decision{Install: &plan}, "godot")); named {

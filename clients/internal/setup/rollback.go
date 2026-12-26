@@ -58,6 +58,10 @@ func (s *Server) note(a added) {
  * gives up half way is the state it exists to prevent.
  */
 func (s *Server) RollBack(w io.Writer) {
+	// Closed half way is a change of mind: nothing goes on by itself. Before
+	// the wait below, or a computer switched off during it would go on.
+	s.forgetPressed()
+
 	/*
 	 * Nothing is removed while something is still being installed.
 	 *
@@ -83,9 +87,6 @@ func (s *Server) RollBack(w io.Writer) {
 
 		time.Sleep(100 * time.Millisecond)
 	}
-
-	// Closed half way is a change of mind: nothing goes on by itself.
-	s.forgetPressed()
 
 	s.mu.Lock()
 	items := make([]added, len(s.added))

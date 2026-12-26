@@ -55,10 +55,12 @@ func ollamaAnswering() bool {
 // ollamaModels is what it has, and whether it answered at all. The two are
 // different: no models is a machine that needs one, and no answer is a
 // machine that needs Ollama.
-func ollamaModels() ([]string, bool) {
+func ollamaModels() ([]string, bool) { return ollamaModelsAt(OllamaURL()) }
+
+func ollamaModelsAt(address string) ([]string, bool) {
 	client := &http.Client{Timeout: HowLongToAsk}
 
-	resp, err := client.Get(OllamaURL() + "/api/tags")
+	resp, err := client.Get(address + "/api/tags")
 	if err != nil {
 		return nil, false
 	}

@@ -1613,6 +1613,7 @@ func (b *Brain) UseModel(name string) error {
  * ModelArrived is the model that answers, downloaded while the program runs:
  * from the first question on it is the one used, without a restart. Not a
  * choice of its person's (UseModel): the program picked it for this computer.
+ * One they chose before is not here, or it would have answered.
  */
 func (b *Brain) ModelArrived(name string) {
 	if b.ollama != nil {
@@ -1620,8 +1621,8 @@ func (b *Brain) ModelArrived(name string) {
 	}
 
 	if _, err := b.ChangeConfigForThisRun(func(cfg *config.Config) {
-		if !cfg.ModelChosen {
-			cfg.OllamaModel = name
+		if cfg.OllamaModel != name {
+			cfg.OllamaModel, cfg.ModelChosen = name, false
 		}
 	}); err != nil {
 		b.Log.Warn("the model is here but could not be saved as the one that answers", "error", err)
@@ -1634,9 +1635,7 @@ func (b *Brain) ModelArrived(name string) {
 	b.installed.at = time.Time{}
 	b.installed.mu.Unlock()
 
-	if b.orch.o != nil {
-		b.orch.o.Forget()
-	}
+	b.Orchestrator().Forget()
 }
 
 /*

@@ -8,7 +8,8 @@
 
     let now = null;
     let said = '';
-    let timer = null;
+    let timer = 0;
+    let every = 0;
 
     function make(tag, cls, text) {
         const e = document.createElement(tag);
@@ -149,18 +150,17 @@
         draw();
     }
 
+    // An interval and not a chain of timeouts: pace.js holds intervals while
+    // the page rests, and asks at once when it wakes.
     function tick() {
-        clearTimeout(timer);
+        return read().then(() => {
+            const wanted = now && now.running ? 2000 : (missing().length ? 15000 : 60000);
 
-        if (document.hidden) {
-            timer = setTimeout(tick, 15000);
+            if (wanted === every) return;
 
-            return;
-        }
-
-        read().then(() => {
-            clearTimeout(timer);
-            timer = setTimeout(tick, now && now.running ? 2000 : (missing().length ? 15000 : 60000));
+            clearInterval(timer);
+            every = wanted;
+            timer = setInterval(tick, every);
         });
     }
 

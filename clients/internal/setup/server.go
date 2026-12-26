@@ -123,8 +123,13 @@ type Server struct {
 	// later: finished with "Continue without downloading" (press.go).
 	later bool
 
-	// beside: opened next to the running assistant (press.go).
-	beside bool
+	// beside: opened next to the running assistant (press.go); pressedHere:
+	// what is written down as pressed for was pressed in this setup.
+	beside, pressedHere bool
+
+	// saving is held while the settings file is read and written, and while
+	// setup ends: nothing of it writes there once the program goes on.
+	saving sync.Mutex
 
 	// resume: „go on“ was pressed while a paused run was still finishing;
 	// prepareAgain stands in for starting the preparing in tests.
@@ -529,6 +534,8 @@ func (s *Server) Serve(onReady func()) {
 		w.Write(desktop.Favicon())
 	})
 
+	var ended sync.Once
+
 	mux.HandleFunc("/done", func(w http.ResponseWriter, r *http.Request) {
 		// later: "Continue without downloading". No body is the ordinary end.
 		var body struct {
@@ -539,18 +546,16 @@ func (s *Server) Serve(onReady func()) {
 
 		// Kept where the program reads it, before it goes on: it opens with
 		// no model and does not open setup again for that.
-		if err := s.noteLater(body.Later); err != nil {
+		if err := s.end(body.Later); err != nil {
 			s.writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
 
 			return
 		}
 
-		s.mu.Lock()
-		s.finished, s.later = true, body.Later
-		s.mu.Unlock()
-
 		s.writeJSON(w, map[string]any{"ok": true})
-		go onReady()
+
+		// Once, however often it is pressed: it closes a channel.
+		go ended.Do(onReady)
 	})
 
 	_ = http.Serve(s.listener, guard(s.untilAgreed(mux, stage.Prefix, fonts.Prefix)))
@@ -721,7 +726,7 @@ func (s *Server) state() map[string]any {
 		"blocking": preflight.BlockingCountFor(results, paidBrain),
 
 		// The first run's preparing card. See prepare.go.
-		"prepare": s.prepareState(results, paidBrain),
+		"prepare": s.prepareState(results, paidBrain && !paidHeld),
 		"busy":    busy,
 
 		// Which piece, of how many, and how far into it. See the fields.
@@ -1087,6 +1092,14 @@ func namesSetting(settings [][2]string, key string) bool {
 // one write, so the file is never read with one of them changed and not the
 // other.
 func (s *Server) writeSettings(mode os.FileMode, settings ...[2]string) error {
+	s.saving.Lock()
+	defer s.saving.Unlock()
+
+	return s.writeSettingsHeld(mode, settings...)
+}
+
+// writeSettingsHeld is writeSettings for a caller that holds s.saving.
+func (s *Server) writeSettingsHeld(mode os.FileMode, settings ...[2]string) error {
 	/*
 	 * An older file is opened up first (ADR 0007), and every file setup
 	 * writes says it already was — otherwise a choice made here, "ask" for
@@ -1706,11 +1719,12 @@ func say(w io.Writer, err error) {
 }
 
 // paidBrain is whether something is set up that answers without a model
-// here, as the state reads it.
+// here. A key that privacy keeps from answering does not: without a model
+// nothing would answer at all.
 func (s *Server) paidBrain() bool {
 	cfg, err := config.LoadFrom(s.envPath)
 
-	return err == nil && cfg.HasPaidProvider()
+	return err == nil && cfg.PaidProviderUsable()
 }
 
 // hardwareState is what the page is told about the computer. Memory the

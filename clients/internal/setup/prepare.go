@@ -191,6 +191,13 @@ func (s *Server) handlePrepare(w http.ResponseWriter, r *http.Request) {
 		s.paused, s.resume = false, true
 		s.mu.Unlock()
 
+		// The pause let go of it; pressed for again, it is written down again.
+		if err := s.notePressed(preflight.NeedOf(preflight.Check(), s.paidBrain()).Names()); err != nil {
+			s.writeJSON(w, map[string]any{"started": false, "error": err.Error()})
+
+			return
+		}
+
 		s.writeJSON(w, map[string]any{"resumes": true})
 
 		return
@@ -198,6 +205,14 @@ func (s *Server) handlePrepare(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 
 	need := preflight.NeedOf(preflight.Check(), s.paidBrain())
+
+	// Whoever asks: the page shows what it needs and what is free instead.
+	if !need.Enough {
+		s.goOn()
+		s.writeJSON(w, map[string]any{"started": false, "full": true})
+
+		return
+	}
 
 	// More than was pressed for, or nothing pressed: this is the press.
 	if err := s.notePressed(need.Names()); err != nil {

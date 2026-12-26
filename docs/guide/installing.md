@@ -127,9 +127,10 @@ documents, and the model that answers, each with its size, all of it together,
 and the free space it needs. With nothing installed that is up to
 about 7.5 GB, depending on the computer.
 
-- ***Download and continue*** downloads exactly that. A download you started
-  goes on after the program or the computer is restarted.
-- ***Pause*** stops it and it does not go on by itself.
+- ***Download and continue*** downloads exactly that. If the program or
+  the computer stops before it is done, it goes on at the next start.
+- ***Pause*** stops it and it does not go on by itself. Ollama itself is
+  finished first, and then it stops.
 - ***Continue without downloading*** opens the assistant without a model. It
   cannot answer, write or read documents then; it says so over the
   conversation, and the same button is there and in *Settings*.

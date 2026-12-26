@@ -3858,6 +3858,8 @@ async function frPress(){
 
     const out = await post("/prepare");
     if (out.error){ frSay("That could not be saved: " + out.error, true); return; }
+    // No room any more: the card says how much is missing.
+    if (out.full){ refresh(); return; }
   }
 
   front.wantStart = true;
@@ -3870,7 +3872,11 @@ async function frWithout(){
   if (front.starting) return;
 
   if (!lastState || !frWaits(lastState)){ frContinue([], true); return; }
-  if (!(await frChoose(front.chosen.slice(), !front.chosen.length))) return;
+
+  // Before the first wait: a second press meanwhile changes nothing.
+  front.starting = true;
+
+  if (!(await frChoose(front.chosen.slice(), !front.chosen.length))){ front.starting = false; return; }
 
   frStart(true);
 }
