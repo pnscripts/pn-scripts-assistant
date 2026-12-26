@@ -151,7 +151,7 @@ func (s *Server) startPrepare() (plan, asks []string, started bool) {
 // arrived ends what was pressed for once nothing of it is missing. A run
 // that failed keeps it: the next start goes on.
 func (s *Server) arrived() {
-	if need := preflight.NeedInSetup(preflight.Check(), s.paidBrain()); !need.Silent && len(need.Pieces) == 0 {
+	if !s.stillNeeded() {
 		s.forgetPressed()
 	}
 }

@@ -139,7 +139,7 @@ func InstallContext(ctx context.Context, r Requirement, w io.Writer) error {
 	if argv[0] == "ollama" {
 		if len(argv) == 3 && argv[1] == "pull" && !commandExists("ollama") && ollamaAnswering() {
 			err := pullOverHTTP(ctx, argv[2], w)
-			if ctx.Err() != nil {
+			if err != nil && ctx.Err() != nil {
 				return ErrPaused
 			}
 

@@ -641,14 +641,34 @@ func chatModelAmong(names []string) string {
  * running describes a machine that cannot think.
  */
 func installedModels() []string {
+	names, _ := modelsAsked()
+
+	return names
+}
+
+// ModelAbsent is whether Ollama said that it does not have the model. No
+// answer is not a no: what may have been here before is not setup's to remove.
+func ModelAbsent(model string) bool {
+	names, answered := modelsAsked()
+
+	for _, name := range names {
+		if strings.TrimSuffix(name, ":latest") == strings.TrimSuffix(model, ":latest") {
+			return false
+		}
+	}
+
+	return answered
+}
+
+func modelsAsked() (names []string, answered bool) {
 	if names, answered := ollamaModels(); answered {
-		return names
+		return names, true
 	}
 
 	// Another computer's was just asked and did not answer; the command would
 	// ask it again, for as long as its own patience lasts.
 	if _, onThisComputer := ollamachild.HostPort(OllamaURL()); !onThisComputer {
-		return nil
+		return nil, false
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*HowLongToAsk)
@@ -656,11 +676,10 @@ func installedModels() []string {
 
 	out, err := OllamaCommand(ctx, "list").CombinedOutput()
 	if err != nil {
-		return nil
+		return nil, false
 	}
 
 	lines := strings.Split(string(out), "\n")
-	names := make([]string, 0, len(lines))
 
 	for _, line := range lines[1:] {
 		name, _, found := strings.Cut(strings.TrimSpace(line), " ")
@@ -669,7 +688,7 @@ func installedModels() []string {
 		}
 	}
 
-	return names
+	return names, true
 }
 
 // rememberedWith is the model the brain being set up remembers with, as

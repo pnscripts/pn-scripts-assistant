@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -804,5 +805,71 @@ func TestWhatIsBeingInstalledIsToldToEnd(t *testing.T) {
 		if got := (&syncWriter{s: server}).Stopped(); got != c.ends {
 			t.Errorf("%s: told to end %v", name, got)
 		}
+	}
+}
+
+// A model is this run's to delete only when Ollama said before that it was not
+// there: one that was, with Ollama slow to answer just then, stays.
+func TestAModelNobodySaidWasAbsentIsNotRecorded(t *testing.T) {
+	for name, silentFirst := range map[string]bool{"it said so": false, "it did not answer": true} {
+		var asked atomic.Int64
+
+		ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/pull":
+				io.WriteString(w, `{"status":"success"}`+"\n")
+			case "/api/tags":
+				if asked.Add(1) == 1 && silentFirst {
+					w.WriteHeader(http.StatusServiceUnavailable)
+
+					return
+				}
+
+				io.WriteString(w, `{"models":[]}`)
+			default:
+				io.WriteString(w, `{}`)
+			}
+		}))
+
+		server, _ := startServer(t)
+
+		t.Setenv("OLLAMA_BASE_URL", ollama.URL)
+		t.Setenv("PATH", t.TempDir())
+		asked.Store(0)
+
+		if !server.runOne(context.Background(), modelPrefix+"tiny:1b", io.Discard) {
+			t.Errorf("%s: it was not downloaded", name)
+		}
+
+		server.mu.Lock()
+		recorded := len(server.added) > 0
+		server.mu.Unlock()
+
+		if recorded == silentFirst {
+			t.Errorf("%s: recorded as this run's %v", name, recorded)
+		}
+
+		ollama.Close()
+	}
+}
+
+// Set up with an online model after a download that failed, setup offers
+// nothing to download, so the assistant goes on with nothing either.
+func TestAnOnlineModelChosenSinceLetsGoOfThePress(t *testing.T) {
+	server, _ := startServer(t)
+
+	if err := server.notePressed([]string{"bge-m3"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := server.writeSettings(0o600, [2]string{"ANTHROPIC_API_KEY", "sk-ant-not-a-real-one"},
+		[2]string{"BRAIN_PRIVACY", "open"}); err != nil {
+		t.Fatal(err)
+	}
+
+	postJSON(t, server.URL()+"/done", `{"later":false}`)
+
+	if left := server.pressed(); len(left) > 0 {
+		t.Errorf("still pressed for %v", left)
 	}
 }

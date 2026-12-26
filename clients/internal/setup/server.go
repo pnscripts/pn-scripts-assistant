@@ -1649,7 +1649,7 @@ func (s *Server) runOne(ctx context.Context, name string, w io.Writer) bool {
 		// Asked before, because "was it here already" cannot be answered
 		// afterwards — and pulling a model somebody already had must not
 		// record it as this run's to delete.
-		wasHere := modelPresent(model)
+		wasAbsent := preflight.ModelAbsent(model)
 
 		if err := preflight.InstallContext(ctx, req, w); err != nil {
 			say(w, err)
@@ -1657,7 +1657,7 @@ func (s *Server) runOne(ctx context.Context, name string, w io.Writer) bool {
 			return false
 		}
 
-		if !wasHere {
+		if wasAbsent {
 			s.note(added{kind: "model", name: model})
 		}
 
@@ -1678,6 +1678,11 @@ func (s *Server) runOne(ctx context.Context, name string, w io.Writer) bool {
 		// records nothing — undoing an update by deleting the thing would
 		// leave somebody worse off than never having run setup.
 		wasMissing := r.State != preflight.OK
+
+		// A model reads as missing also when Ollama only did not answer.
+		if model := pulledBy(r.Requirement); model != "" {
+			wasMissing = preflight.ModelAbsent(model)
+		}
 
 		if err := preflight.InstallContext(ctx, r.Requirement, w); err != nil {
 			say(w, err)
@@ -1712,6 +1717,19 @@ func modelsHere() map[string]bool {
 	}
 
 	return out
+}
+
+// pulledBy is the model a part is, or nothing.
+func pulledBy(r preflight.Requirement) string {
+	if r.InstallCmd == nil {
+		return ""
+	}
+
+	if argv := r.InstallCmd(); len(argv) == 3 && argv[0] == "ollama" && argv[1] == "pull" {
+		return argv[2]
+	}
+
+	return ""
 }
 
 // say ends a step that did not finish: paused, or what went wrong.

@@ -1136,7 +1136,7 @@ func runApp(args []string) error {
 		if finished && !cfg.SetupDone {
 			cfg.SetupDone = true
 
-			if err := cfg.Save(root.Path); err != nil {
+			if err := setupIsDone(root.Path); err != nil {
 				logger.Warn("could not record that setup is finished", "error", err)
 			}
 		}
@@ -1850,7 +1850,8 @@ func runSetup(args []string) error {
 // assistant would only ask for the same once more.
 func notAccepted(finished bool, root string) bool { return !finished && !terms.Accepted(root) }
 
-// setupIsDone records in the settings that setup was seen through.
+// setupIsDone records in the settings that setup was seen through, before the
+// brain is built or, for the setup command, while no assistant runs.
 func setupIsDone(root string) error {
 	cfg, err := config.Load(root)
 	if err != nil || cfg.SetupDone {

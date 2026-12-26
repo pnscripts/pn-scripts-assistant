@@ -38,7 +38,7 @@ func TestOnlyChangeConfigWritesTheSettings(t *testing.T) {
 		"internal/brain/brain/profiles.go changeConfigLocked: saves cfg":         {"the locked write itself", 1},
 		"internal/brain/brain/profiles.go ChangeConfigForThisRun: saves cfg":     {"the locked write, kept for this run", 1},
 		"internal/brain/brain/profiles.go takeConfig: changes b.Cfg.TakeChanges": {"the locked keep", 1},
-		"cmd/pn-scripts-assistant/main.go runApp: saves cfg":                     {"setup finished, before the brain is built", 1},
+		"cmd/pn-scripts-assistant/main.go setupIsDone: saves cfg":                {"setup finished, before the brain is built", 1},
 		"cmd/pn-scripts-assistant/main.go runApp: names the settings file":       {"handed to setup before the brain is built", 1},
 		"cmd/pn-scripts-assistant/main.go runSetup: names the settings file":     {"the setup command, its own process", 1},
 		"cmd/pn-scripts-assistant/vault.go sealTheRest: names the settings file": {"sealed when the brain is opened, before it runs", 1},

@@ -11,6 +11,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/terms"
+	"pn-scripts-assistant/internal/preflight"
 )
 
 /*
@@ -201,7 +202,8 @@ func (s *Server) end(later bool) error {
 		settings = append(settings, [2]string{config.ModelLaterKey, said})
 	}
 
-	if later && len(cfg.DownloadPressed) > 0 {
+	// Nor for what is not needed any more: an online model was chosen since.
+	if len(cfg.DownloadPressed) > 0 && (later || !s.stillNeeded()) {
 		settings = append(settings, [2]string{config.DownloadPressedKey, ""})
 	}
 
@@ -226,6 +228,14 @@ func (s *Server) end(later bool) error {
 	s.mu.Unlock()
 
 	return nil
+}
+
+// stillNeeded is whether setup would still download something. An Ollama that
+// does not answer may lack it.
+func (s *Server) stillNeeded() bool {
+	need := preflight.NeedInSetup(preflight.Check(), s.paidBrain())
+
+	return need.Silent || len(need.Pieces) > 0
 }
 
 // Later is whether setup was left with "Continue without downloading".
