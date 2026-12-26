@@ -223,6 +223,23 @@ func TestALinkReplacesOnlyALinkOfThisProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A link of somebody's own to a build that is gone helps nobody.
+	if err := os.Symlink(filepath.Join(home, "deleted", "piper"), name); err != nil {
+		t.Skip("no links here: ", err)
+	}
+
+	if err := link(filepath.Join(into, "piper"), name, into, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	if to, _ := os.Readlink(name); to != filepath.Join(into, "piper") {
+		t.Errorf("a dead link was left, to %q", to)
+	}
+
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := os.Symlink(filepath.Join(into, "old", "piper"), name); err != nil {
 		t.Skip("no links here: ", err)
 	}
@@ -271,5 +288,52 @@ func TestRemovingTheRecogniserFollowsNoLink(t *testing.T) {
 
 	if _, err := os.Stat(kept); err != nil {
 		t.Errorf("gone: %v", err)
+	}
+}
+
+// A recogniser whose removal was cut short, so only what says whose it is was
+// left, is whole again after the next install.
+func TestARecogniserHalfRemovedIsWholeAgain(t *testing.T) {
+	repo, tagged := gitRepo(t, "v9.9.9")
+	pinWhisper(t, repo, "v9.9.9", tagged)
+
+	src := filepath.Join(t.TempDir(), "whisper.cpp")
+	if err := fetchWhisperSource(io.Discard, src); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(src + ".half"); err == nil {
+		t.Error("the clone was left beside its place")
+	}
+
+	if err := os.Remove(filepath.Join(src, "CMakeLists.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := fetchWhisperSource(io.Discard, src); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := os.ReadFile(filepath.Join(src, "CMakeLists.txt")); string(got) != "release\n" {
+		t.Errorf("the tree is %q, not the release", got)
+	}
+}
+
+// A clone that a power cut ended is no copy, and the next install begins anew.
+func TestAHalfCloneOfWhisperIsBegunAnew(t *testing.T) {
+	repo, tagged := gitRepo(t, "v9.9.9")
+	pinWhisper(t, repo, "v9.9.9", tagged)
+
+	src := filepath.Join(t.TempDir(), "whisper.cpp")
+	if err := os.MkdirAll(filepath.Join(src+".half", ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := fetchWhisperSource(io.Discard, src); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(src + ".half"); err == nil {
+		t.Error("the half one is still there")
 	}
 }

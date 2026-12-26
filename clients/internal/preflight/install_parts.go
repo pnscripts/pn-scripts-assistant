@@ -774,13 +774,24 @@ func fetchWhisperSource(w io.Writer, src string) error {
 			return err
 		}
 
+		// Beside its place until it is whole: a clone that a power cut ended
+		// says nothing of whose it is.
+		half := src + ".half"
+		_ = os.RemoveAll(half)
+
 		if err := run(w, []string{
 			"git", "-c", "advice.detachedHead=false", "clone", "--depth", "1",
-			"--branch", whisperSource.tag, whisperSource.repo, src,
+			"--branch", whisperSource.tag, whisperSource.repo, half,
 		}); err != nil {
-			os.RemoveAll(src)
+			os.RemoveAll(half)
 
 			return fmt.Errorf("could not fetch whisper.cpp %s: %w", whisperSource.tag, err)
+		}
+
+		if err := os.Rename(half, src); err != nil {
+			os.RemoveAll(half)
+
+			return err
 		}
 
 		fresh = true
@@ -825,6 +836,13 @@ func fetchWhisperSource(w io.Writer, src string) error {
 			whisperSource.tag, at, whisperSource.commit)
 	}
 
+	// A removal that was cut short left the checkout without its files.
+	if _, err := os.Stat(filepath.Join(src, "CMakeLists.txt")); os.IsNotExist(err) && whisperIsOurs(src) {
+		if err := runIn(w, src, []string{"git", "checkout", "--force", "HEAD", "--", "."}); err != nil {
+			return fmt.Errorf("could not restore whisper.cpp in %s: %w", src, err)
+		}
+	}
+
 	fmt.Fprintf(w, "Checked: whisper.cpp is the pinned commit %s.\n", at[:12])
 
 	return nil
@@ -865,14 +883,16 @@ func tempFile(pattern string) (string, error) {
 }
 
 // link points a name in ~/.local/bin at something in a folder of this
-// program's, in place of a link that led there before. Anything else by that
-// name is somebody's own and is left alone, as a godot4 is.
+// program's, in place of a link that led there before or leads nowhere any
+// more. Anything else by that name is somebody's own and is left alone, as a
+// godot4 is.
 func link(from, to, within string, w io.Writer) error {
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return err
 	}
 
-	if _, err := os.Lstat(to); err == nil && len(linksInto(within, filepath.Base(to))) == 0 {
+	// Stat follows a link, so one that leads nowhere is not there.
+	if _, err := os.Stat(to); err == nil && len(linksInto(within, filepath.Base(to))) == 0 {
 		fmt.Fprintf(w, "%s is not from this program, and is left alone; the one installed now is at %s\n", to, from)
 
 		return nil
