@@ -871,7 +871,9 @@ func (s *Server) install(name string) {
 	_, isModel := strings.CutPrefix(name, modelPrefix)
 	_, haveOllama := exec.LookPath("ollama")
 
-	if isModel && haveOllama != nil {
+	// Not where one answers without the command: a service, or another
+	// computer's.
+	if isModel && haveOllama != nil && !preflight.OllamaAnswers() {
 		fmt.Fprintln(w, "This needs Ollama to run models. Fetching that first.")
 
 		s.mu.Lock()
@@ -1682,28 +1684,13 @@ func (s *Server) runOne(ctx context.Context, name string, w io.Writer) bool {
 /*
  * modelsHere is what ollama already holds, as a set.
  *
- * Read once per state rather than once per row: ollama list runs a process,
- * and the page polls every two seconds.
+ * Read once per state rather than once per row: it asks Ollama, and the page
+ * polls every two seconds.
  */
 func modelsHere() map[string]bool {
 	out := map[string]bool{}
 
-	listed, err := exec.Command("ollama", "list").Output()
-	if err != nil {
-		return out
-	}
-
-	for i, line := range strings.Split(string(listed), "\n") {
-		// The first line is the header.
-		if i == 0 {
-			continue
-		}
-
-		name, _, _ := strings.Cut(strings.TrimSpace(line), " ")
-		if name == "" {
-			continue
-		}
-
+	for _, name := range preflight.InstalledModels() {
 		out[name] = true
 		out[strings.TrimSuffix(name, ":latest")] = true
 	}

@@ -1,9 +1,9 @@
 package preflight
 
 import (
+	"context"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
 	"runtime"
@@ -644,7 +644,7 @@ func installedModels() []string {
 		return names
 	}
 
-	out, err := exec.Command("ollama", "list").CombinedOutput()
+	out, err := OllamaCommand(context.Background(), "list").CombinedOutput()
 	if err != nil {
 		return nil
 	}

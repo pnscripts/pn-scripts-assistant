@@ -26,11 +26,13 @@ func TestAProjectDownloadsOnlyTheModelItsOwnerApproved(t *testing.T) {
 	for _, c := range []struct {
 		name     string
 		approved string
+		goal     bool
 		pulls    bool
 	}{
-		{"nothing approved", "", false},
-		{"another model approved", "some-coder:7b", false},
-		{"this model approved", "tiny-coder:1b", true},
+		{"nothing approved", "", false, false},
+		{"another model approved", "some-coder:7b", false, false},
+		{"this model approved", "tiny-coder:1b", false, true},
+		{"goal mode, whose own yes covers it", "", true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var (
@@ -66,6 +68,8 @@ func TestAProjectDownloadsOnlyTheModelItsOwnerApproved(t *testing.T) {
 				Library: func(context.Context) ([]catalogue.Model, error) {
 					return []catalogue.Model{{Name: "tiny-coder", Sizes: []string{"1b"}, Can: []string{"tools"}}}, nil
 				}})
+
+			con.Agent.GoalMode = func() bool { return c.goal }
 
 			how := writeStep(projectFor(t))
 			if c.approved != "" {

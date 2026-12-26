@@ -16,6 +16,7 @@ import (
 	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/orchestrator"
+	"pn-scripts-assistant/internal/brain/server"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/terms"
 	"pn-scripts-assistant/internal/preflight"
@@ -150,5 +151,24 @@ func TestSetupAsksTheOllamaOfTheSettings(t *testing.T) {
 
 	if got := preflight.OllamaURL(); got != "http://192.0.2.7:11434" {
 		t.Errorf("setup asks %s", got)
+	}
+}
+
+// Setup stands beside the assistant only while one runs on this brain.
+func TestSetupKnowsWhetherTheAssistantRuns(t *testing.T) {
+	root := t.TempDir()
+
+	if assistantRuns(root) {
+		t.Error("nothing runs here")
+	}
+
+	lock, err := server.Claim(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Release()
+
+	if !assistantRuns(root) {
+		t.Error("the assistant holds this brain and is not seen")
 	}
 }

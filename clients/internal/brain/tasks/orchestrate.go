@@ -175,6 +175,10 @@ func (c *Conductor) switched(task *store.Task, step *store.TaskStep, from orches
 	}
 }
 
+func (c *Conductor) inGoalMode() bool {
+	return c.Agent != nil && c.Agent.GoalMode != nil && c.Agent.GoalMode()
+}
+
 /*
  * carryOut is a project's writing done by whoever was chosen, failing over
  * down the list. fix, when given, is what a check found — the writer is asked
@@ -194,9 +198,9 @@ func (c *Conductor) carryOut(ctx context.Context, task *store.Task, t *turn, fix
 				d.Install.Name, d.Install.Ask)
 		}
 
-		// Only the model its owner said yes to with the project; any other
-		// goes the way of goal mode below, or is asked for.
-		if c.approvedModel(task, d.Install.Name) {
+		// Only the model its owner said yes to with the project, or any in
+		// goal mode, whose own yes covers it; another is asked for.
+		if c.inGoalMode() || c.approvedModel(task, d.Install.Name) {
 			if err := c.installModel(ctx, task, t.step, *d.Install); err != nil {
 				return agent.Result{}, err
 			}

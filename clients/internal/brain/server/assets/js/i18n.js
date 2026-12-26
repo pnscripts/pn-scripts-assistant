@@ -2046,6 +2046,7 @@
             'Without it the assistant cannot answer, write or read documents.',
             'Без него асистентът не може да отговаря, да пише и да чете документи.',
         ],
+        'lm.silent': ['Ollama does not answer. Start it.', 'Ollama не отговаря. Стартирайте я.'],
         'lm.memory': ['The memory\'s model is missing', 'Липсва моделът за паметта'],
         'lm.memoryWhat': [
             'The assistant answers, but does not remember new things and does not find them by meaning.',

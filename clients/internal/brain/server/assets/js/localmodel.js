@@ -49,12 +49,18 @@
         }
 
         const none = now.cannot_answer;
-        const title = T(none ? 'lm.none' : 'lm.memory');
+        const title = T(now.silent ? 'lm.silent' : none ? 'lm.none' : 'lm.memory');
 
         box.setAttribute('aria-label', title);
         head.appendChild(make('span', 'dl-title', title));
         main.appendChild(head);
         main.appendChild(make('span', 'dl-note', T(none ? 'lm.noneWhat' : 'lm.memoryWhat')));
+
+        if (now.silent) {
+            box.appendChild(main);
+
+            return box;
+        }
 
         const parts = make('ul', 'dl-parts');
 
@@ -96,7 +102,7 @@
     function draw() {
         const mark = JSON.stringify([now, said, bg()]);
 
-        for (const [id, needed] of [['prefs-local', missing().length > 0], ['cc-local', !!now && now.cannot_answer]]) {
+        for (const [id, needed] of [['prefs-local', missing().length > 0 || !!now && now.running], ['cc-local', !!now && now.cannot_answer]]) {
             const box = document.getElementById(id);
 
             if (!box || box.dataset.drawn === mark) continue;
@@ -152,7 +158,7 @@
     // An interval, which pace.js holds while the page rests.
     function tick() {
         return read().then(() => {
-            const wanted = now && now.running ? 2000 : (missing().length ? 15000 : 60000);
+            const wanted = now && now.running ? 2000 : now && now.silent ? 5000 : (missing().length ? 15000 : 60000);
 
             if (wanted === every) return;
 

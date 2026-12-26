@@ -3773,11 +3773,12 @@ function renderFront(state, ready){
     pct.textContent = "";
     note.textContent = (short
       ? "Not enough free space: it needs " + frGB(need.room, true) + " and " + frGB(need.free) + " is free."
+      : !need.free ? note.textContent
       : "It needs " + frGB(need.room, true) + " of free space; " + frGB(need.free) + " is free. Downloaded once; after that it works without the internet.");
   } else if (silent){
     what.textContent = "Ollama does not answer";
     pct.textContent = "";
-    note.textContent = "It is there, but it is not running, so which models it has cannot be seen. Start it, and this screen goes on by itself.";
+    note.textContent = "It is there, but it is not running, so which models it has cannot be seen. Start it, and this screen will change by itself.";
   } else if (prep.paused){
     what.textContent = "Preparing is paused";
     pct.textContent = percent + " %";

@@ -86,13 +86,14 @@ function Get-Signs {
 # With -FilesOnly the connections are left out: the opened assistant looks for
 # a newer release of itself, which the terms and Settings say.
 function Watch-Nothing([string]$when, [switch]$FilesOnly) {
-    for ($i = 0; $i -lt $Watch * 2; $i++) {
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalSeconds -lt $Watch) {
         $signs = @(Get-Signs | Where-Object { -not $FilesOnly -or $_ -notmatch '^connection' })
         if ($signs.Count -gt 0) { Fail "$when, with nothing pressed: $($signs -join '; ')" }
         Start-Sleep -Milliseconds 500
     }
     $what = if ($FilesOnly) { 'no file of a download' } else { 'no connection off this computer seen and no file of a download' }
-    Write-Output "$when`: $Watch s, $what"
+    Write-Output "$when`: $([int]$clock.Elapsed.TotalSeconds) s, $what"
 }
 
 $accept = Wait-For 'agree-accept' 90

@@ -146,6 +146,7 @@ func withStandInComputer(t *testing.T, here ...string) (*Server, *standInCompute
 
 	t.Cleanup(func() {
 		until(t, "the download has ended", func() bool { return !s.localModelNow().Running })
+		s.local.looking.Wait()
 		localNeed, installOllamaHere = needWas, installWas
 	})
 
@@ -448,13 +449,32 @@ func TestAModelThatCameFromElsewhereAnswersWithoutARestart(t *testing.T) {
 	c.arrive("llama3.2:3b")
 	localNow(t, s)
 
-	for range 60 {
-		if s.brain.Settings().OllamaModel == "llama3.2:3b" {
-			return
-		}
+	if got := s.brain.Settings().OllamaModel; got != "llama3.2:3b" {
+		t.Errorf("it still asks for %s", got)
+	}
+}
 
-		time.Sleep(50 * time.Millisecond)
+// While Ollama is silent nothing here answers, and the window says so over
+// the conversation, unless an online model does.
+func TestASilentOllamaIsSaidOverTheConversation(t *testing.T) {
+	s, c := withStandInComputer(t, "Ollama")
+	c.silent = true
+	c.here["bge-m3"], c.here["llama3.2:3b"] = true, true
+
+	if got := localNow(t, s); !got.Silent || !got.CannotAnswer {
+		t.Errorf("with a silent Ollama: %+v", got)
 	}
 
-	t.Errorf("it still asks for %s", s.brain.Settings().OllamaModel)
+	got := runFirst(t, `
+document.readyState = 'complete';
+const inSettings = h('div', { id: 'prefs-local', hidden: '' });
+const inTalk = h('div', { id: 'cc-local', hidden: '' });
+body.appendChild(inSettings); body.appendChild(inTalk);
+answers['GET /api/models/local'] = () => ({ body: { pieces: [], total: 0, enough: true, silent: true, cannot_answer: true, running: false, percent: -1 } });
+load('localmodel.js');
+await settle();
+out.said = [inSettings.hidden, inTalk.hidden, inTalk.querySelectorAll('.dl-title').map((n) => n.textContent), inTalk.querySelectorAll('button').length];
+`)
+
+	want(t, got, map[string]string{"said": `[true,false,["lm.silent"],0]`})
 }

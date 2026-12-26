@@ -1,9 +1,9 @@
 package setup
 
 import (
+	"context"
 	"fmt"
 	"io"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -61,7 +61,12 @@ func (s *Server) RollBack(w io.Writer) {
 	// Closed half way is a change of mind: nothing goes on by itself. Before
 	// the wait below, or a computer switched off during it would go on.
 	s.mu.Lock()
-	s.closing = true
+	s.closing, s.paused = true, true
+
+	// What is queued after the step under way is not started.
+	if s.stop != nil {
+		s.stop()
+	}
 	s.mu.Unlock()
 
 	s.forgetPressed()
@@ -122,7 +127,7 @@ func (s *Server) RollBack(w io.Writer) {
 		case "model":
 			// ollama's own command, because the model store is its business
 			// and the files inside it are content-addressed and shared.
-			out, err := exec.Command("ollama", "rm", item.name).CombinedOutput()
+			out, err := preflight.OllamaCommand(context.Background(), "rm", item.name).CombinedOutput()
 			if err != nil {
 				fmt.Fprintf(w, "  could not remove %s: %v %s\n",
 					item.name, err, strings.TrimSpace(string(out)))
@@ -173,20 +178,6 @@ func count(n int, one, many string) string {
 // modelPresent reports whether ollama already holds a model, so pulling one
 // somebody already had is not recorded as this run's to delete.
 func modelPresent(name string) bool {
-	out, err := exec.Command("ollama", "list").Output()
-	if err != nil {
-		return false
-	}
-
-	for _, line := range strings.Split(string(out), "\n") {
-		field, _, _ := strings.Cut(strings.TrimSpace(line), " ")
-
-		// ollama list prints "name:tag"; a bare name means the latest tag.
-		if field == name || field == name+":latest" ||
-			strings.TrimSuffix(field, ":latest") == name {
-			return true
-		}
-	}
-
-	return false
+	// A bare name means the latest tag.
+	return modelsHere()[strings.TrimSuffix(name, ":latest")]
 }

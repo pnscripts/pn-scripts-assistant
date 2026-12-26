@@ -175,6 +175,11 @@ func (s *Server) end(later bool) error {
 	s.saving.Lock()
 	defer s.saving.Unlock()
 
+	// Ended already, from another page of it: the file is the assistant's.
+	if s.Finished() {
+		return nil
+	}
+
 	cfg, err := config.LoadFrom(s.envPath)
 
 	var settings [][2]string
@@ -188,7 +193,7 @@ func (s *Server) end(later bool) error {
 		settings = append(settings, [2]string{config.ModelLaterKey, said})
 	}
 
-	if later && len(cfg.DownloadPressed) > 0 && s.pressIsOurs() {
+	if later && len(cfg.DownloadPressed) > 0 {
 		settings = append(settings, [2]string{config.DownloadPressedKey, ""})
 	}
 

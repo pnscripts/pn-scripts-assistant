@@ -36,7 +36,9 @@ type localFetch struct {
 	now     string // the piece under way
 	percent int    // of it; -1 when it does not say
 	none    bool   // when last looked at, nothing here could answer
-	failed  string // why the last one stopped, if it did
+
+	looking sync.WaitGroup // the look a start takes (GoOnDownloading)
+	failed  string         // why the last one stopped, if it did
 }
 
 // LocalModel is what the button is drawn from.
@@ -87,20 +89,25 @@ func (s *Server) localModelNow() LocalModel {
 		out.CannotAnswer = out.CannotAnswer || p.What == preflight.PieceAnswers
 	}
 
+	// Nor does anything while Ollama is silent.
+	out.CannotAnswer = out.CannotAnswer || (out.Silent && !s.brain.Settings().PaidProviderUsable())
+
 	s.local.mu.Lock()
-	defer s.local.mu.Unlock()
+
+	// One came that this program did not download itself: setup opened
+	// beside it did, or a terminal.
+	came := s.local.none && !out.CannotAnswer && !s.local.running
 
 	if !out.Silent {
-		// One came that this program did not download itself: setup opened
-		// beside it did, or a terminal.
-		if s.local.none && !out.CannotAnswer && !s.local.running {
-			go s.modelCame()
-		}
-
 		s.local.none = out.CannotAnswer
 	}
 
 	out.Running, out.Now, out.Percent, out.Failed = s.local.running, s.local.now, s.local.percent, s.local.failed
+	s.local.mu.Unlock()
+
+	if came {
+		s.modelCame()
+	}
 
 	return out
 }
@@ -168,7 +175,11 @@ func (s *Server) GoOnDownloading(context.Context) {
 		return
 	}
 
+	s.local.looking.Add(1)
+
 	go func() {
+		defer s.local.looking.Done()
+
 		if now := s.needNow(); now.Silent || len(now.Pieces) > 0 {
 			return
 		}
@@ -215,6 +226,9 @@ func (s *Server) fetchLocalModel(names []string) {
 		defer s.local.mu.Unlock()
 
 		s.local.running, s.local.now, s.local.percent = false, "", -1
+
+		// The one that answers was settled as it came (Brain.ModelArrived).
+		s.local.none = s.local.none && (stopped || err != nil)
 
 		if err != nil {
 			s.local.failed = err.Error()

@@ -1,6 +1,7 @@
 package preflight
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -278,6 +279,26 @@ func TestAnOllamaElsewhereIsNotThisComputers(t *testing.T) {
 	freeIs(t, 1, nil)
 
 	if n := LocalNeed(false, "http://ollama.invalid:11434"); !n.Silent || len(n.Pieces) != 0 {
+		t.Errorf("a silent one elsewhere: %+v", n)
+	}
+}
+
+// Ollama's own command is asked of the Ollama the settings name.
+func TestOllamasCommandGoesWhereTheAssistantAsks(t *testing.T) {
+	t.Setenv("OLLAMA_HOST", "0.0.0.0:1")
+	t.Cleanup(func() { ollamaAsked.Store(nil) })
+	AskOllamaAt("http://127.0.0.1:11500/")
+
+	env := OllamaCommand(context.Background(), "list").Env
+
+	if last := env[len(env)-1]; last != "OLLAMA_HOST=http://127.0.0.1:11500" {
+		t.Errorf("the command is asked with %s", last)
+	}
+
+	freeIs(t, 1, nil)
+	AskOllamaAt("http://ollama.invalid:11434")
+
+	if n := NeedInSetup(needResults(OK, Missing, OK), false); !n.Silent {
 		t.Errorf("a silent one elsewhere: %+v", n)
 	}
 }

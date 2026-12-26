@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os/exec"
 	"pn-scripts-assistant/internal/brain/storage"
 	"strings"
 
@@ -412,7 +411,7 @@ func (s *Server) handleRemoveModel(w http.ResponseWriter, r *http.Request) {
 		// ollama's own command: the store is content-addressed and layers are
 		// shared between models, so deleting files by hand would either leave
 		// most of the space taken or break a model that shares them.
-		out, err := exec.CommandContext(context.Background(), "ollama", "rm", name).CombinedOutput()
+		out, err := preflight.OllamaCommand(context.Background(), "rm", name).CombinedOutput()
 		if err != nil {
 			return "", fmt.Errorf("removing %s: %w %s", name, err,
 				strings.TrimSpace(string(out)))

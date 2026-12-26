@@ -135,6 +135,20 @@ func InstallContext(ctx context.Context, r Requirement, w io.Writer) error {
 	fmt.Fprintf(w, "$ %v\n", argv)
 
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+
+	if argv[0] == "ollama" {
+		if len(argv) == 3 && argv[1] == "pull" && !commandExists("ollama") && ollamaAnswering() {
+			err := pullOverHTTP(ctx, argv[2], w)
+			if ctx.Err() != nil {
+				return ErrPaused
+			}
+
+			return err
+		}
+
+		cmd = OllamaCommand(ctx, argv[1:]...)
+	}
+
 	cmd.Stdout = w
 	cmd.Stderr = w
 

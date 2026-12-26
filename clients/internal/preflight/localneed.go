@@ -309,9 +309,15 @@ func NeedInSetup(results []Result, paid bool) Need {
 		return Need{Pieces: []Piece{}, Enough: true}
 	case OllamaSilent():
 		return silent()
-	default:
-		return NeedOf(results, false)
 	}
+
+	n := NeedOf(results, false)
+
+	if _, onThisComputer := ollamachild.HostPort(OllamaURL()); !onThisComputer {
+		n.elsewhere()
+	}
+
+	return n
 }
 
 // needOfAnOllama is NeedOf where one answers with these models. On another
@@ -332,11 +338,14 @@ func needOfAnOllama(names []string, paid, onThisComputer bool) Need {
 	}, paid)
 
 	if !onThisComputer {
-		n.Free, n.Enough = 0, true
+		n.elsewhere()
 	}
 
 	return n
 }
+
+// elsewhere: the models go to another computer, whose room is not known.
+func (n *Need) elsewhere() { n.Free, n.Enough = 0, true }
 
 // ollamaSize is the pinned archive's size for this computer, as setup says
 // sizes ("1.5GB").

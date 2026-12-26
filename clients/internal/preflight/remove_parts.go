@@ -1,6 +1,7 @@
 package preflight
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -241,7 +242,7 @@ func removeOllamaModel(name string) func(io.Writer) error {
 			return nil
 		}
 
-		out, err := exec.Command("ollama", "rm", name).CombinedOutput()
+		out, err := OllamaCommand(context.Background(), "rm", name).CombinedOutput()
 		if err != nil {
 			// Already gone is success: the point is that it is not there.
 			if strings.Contains(strings.ToLower(string(out)), "not found") {

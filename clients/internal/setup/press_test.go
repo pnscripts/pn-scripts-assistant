@@ -1,12 +1,14 @@
 package setup
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -274,6 +276,9 @@ func TestAnEndedSetupStartsNothing(t *testing.T) {
 // Opened next to the running assistant, setup does not go on with what was
 // pressed for there; opened by the first start, it does.
 func TestSetupBesideTheAssistantWaitsForItsOwnPress(t *testing.T) {
+	// No Ollama at all, whatever this computer has.
+	t.Setenv("PATH", t.TempDir())
+
 	server, _ := startServer(t)
 
 	var missing []preflight.Result
@@ -563,5 +568,94 @@ func TestSetupOffersNothingBesideAnOnlineModel(t *testing.T) {
 
 	if len(plan) != 0 || len(need.Pieces) != 0 {
 		t.Errorf("it names %v and would fetch %v", need.Names(), plan)
+	}
+}
+
+// Declined is declined, whoever pressed for it: the assistant that starts
+// after setup would go on with it.
+func TestLeavingWithoutTheDownloadDeclinesTheAssistantsToo(t *testing.T) {
+	server, _ := startServer(t)
+
+	if err := server.writeSettings(0o600, [2]string{config.DownloadPressedKey, "bge-m3"}); err != nil {
+		t.Fatal(err)
+	}
+
+	server.Beside()
+	postJSON(t, server.URL()+"/done", `{"later":true}`)
+
+	if left := server.pressed(); len(left) > 0 {
+		t.Errorf("still pressed for %v", left)
+	}
+}
+
+// A second page of setup that ends it again writes nothing: the file is the
+// assistant's by then.
+func TestASecondEndWritesNothing(t *testing.T) {
+	server, _ := startServer(t)
+
+	postJSON(t, server.URL()+"/done", `{"later":true}`)
+	postJSON(t, server.URL()+"/done", ``)
+
+	if cfg, err := config.LoadFrom(server.envPath); err != nil || !cfg.ModelLater || !server.Later() {
+		t.Errorf("after a second end: later %v and %v, %v", cfg.ModelLater, server.Later(), err)
+	}
+}
+
+// Closed half way, setup starts nothing that was still waiting its turn.
+func TestClosingSetupStopsWhatIsQueued(t *testing.T) {
+	server, _ := startServer(t)
+	ctx := server.newRun()
+
+	server.RollBack(io.Discard)
+
+	if ctx.Err() == nil {
+		t.Error("the rest of the run goes on after setup was closed")
+	}
+}
+
+// Setup downloads into the Ollama it asks: here one with no command of its
+// own on this computer, as on another machine or in a container.
+func TestSetupDownloadsIntoTheOllamaItAsks(t *testing.T) {
+	var mu sync.Mutex
+
+	here := []string{}
+
+	ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+
+		switch r.URL.Path {
+		case "/api/pull":
+			raw, _ := io.ReadAll(r.Body)
+			if strings.Contains(string(raw), "tiny:1b") {
+				here = append(here, "tiny:1b")
+			}
+
+			io.WriteString(w, `{"status":"pulling a","digest":"sha256:a","total":100,"completed":40}`+"\n"+`{"status":"success"}`+"\n")
+		case "/api/tags":
+			list := []map[string]string{}
+			for _, name := range here {
+				list = append(list, map[string]string{"name": name})
+			}
+
+			json.NewEncoder(w).Encode(map[string]any{"models": list})
+		default:
+			io.WriteString(w, `{}`)
+		}
+	}))
+	defer ollama.Close()
+
+	t.Setenv("OLLAMA_BASE_URL", ollama.URL)
+	t.Setenv("PATH", t.TempDir())
+
+	server, _ := startServer(t)
+	server.runSteps([]string{modelPrefix + "tiny:1b"}, true)
+
+	server.mu.Lock()
+	log, failed := server.log.String(), server.applyFailed
+	server.mu.Unlock()
+
+	if failed || !strings.Contains(log, "40%") || !modelPresent("tiny:1b") {
+		t.Errorf("failed %v, there %v: %s", failed, modelPresent("tiny:1b"), log)
 	}
 }

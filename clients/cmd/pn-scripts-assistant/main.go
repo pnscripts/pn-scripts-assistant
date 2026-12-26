@@ -1572,7 +1572,7 @@ func missingEssentials(cfg config.Config) bool {
 // cannot serve a page explaining that Ollama is missing while Ollama being
 // missing is what stops the brain from starting.
 //
-// beside is the setup command, which may stand next to the running assistant.
+// beside: the assistant runs on this brain at the same time.
 func runFirstRunSetup(settingsPath, name string, beside bool) (finished, later bool, err error) {
 	setupRemembersWith(settingsPath)
 
@@ -1754,7 +1754,7 @@ func runSetup(args []string) error {
 		return err
 	}
 
-	finished, _, err := runFirstRunSetup(config.Path(root.Path), cfg.Name, true)
+	finished, _, err := runFirstRunSetup(config.Path(root.Path), cfg.Name, assistantRuns(root.Path))
 	if err != nil {
 		return err
 	}
@@ -1792,6 +1792,19 @@ func runSetup(args []string) error {
 	go func() { _ = brain.Wait() }()
 
 	return nil
+}
+
+// assistantRuns is whether a copy holds this brain now. Asked by taking its
+// lock for a moment.
+func assistantRuns(root string) bool {
+	lock, err := server.Claim(root)
+	if err != nil {
+		return errors.Is(err, server.ErrAlreadyRunning)
+	}
+
+	lock.Release()
+
+	return false
 }
 
 /*

@@ -61,6 +61,9 @@ func OllamaURL() string {
 	return account.UsualOllama()
 }
 
+// OllamaAnswers is whether the one the assistant asks is there now.
+func OllamaAnswers() bool { return ollamaAnswering() }
+
 // ollamaAnswering reports whether something is there to talk to.
 func ollamaAnswering() bool {
 	_, ok := ollamaModels()
