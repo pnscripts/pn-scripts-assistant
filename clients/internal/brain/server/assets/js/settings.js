@@ -268,8 +268,10 @@ async function save(values, note) {
 
         // Goal mode, privacy opened and the quiet hours are the window's own
         // (ADR 0009): said in the page's language when this is not it.
-        if (window.pnDesk && window.pnDesk.refused(res.status, saved)) {
-            if (note) note.textContent = window.pnDesk.refusedSaying(res.status, saved) || T('desk.notHere');
+        const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, saved) : '';
+
+        if (refused) {
+            if (note) note.textContent = refused;
 
             return false;
         }

@@ -51,7 +51,7 @@ async function why(res, path) {
         // Refused because this page is not the assistant's own window
         // (desk.js): said in the page's language.
         // On a device elsewhere, that this is given at the computer.
-        if (window.pnDesk && window.pnDesk.refused(res.status, data)) said = window.pnDesk.refusedSaying(res.status, data) || words('desk.notHere');
+        if (window.pnDesk) said = window.pnDesk.refusedSaying(res.status, data) || said;
 
         // A card another program asked for, pressed on a device elsewhere
         // (a page drawn before the card was marked): where it is answered.

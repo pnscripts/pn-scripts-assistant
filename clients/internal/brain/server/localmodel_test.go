@@ -715,3 +715,36 @@ process.stdout.write(window.pnDesk.refusedSaying(403, JSON.parse(process.argv[2]
 		t.Errorf("the page says %q, %v", out, err)
 	}
 }
+
+// A model is removed from an Ollama that answers without a command here too,
+// as it is downloaded into one.
+func TestAModelIsRemovedWithoutTheCommand(t *testing.T) {
+	s, _ := withStandInComputer(t)
+	asked := make(chan string, 1)
+
+	ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			asked <- r.URL.Path
+		}
+	}))
+	defer ollama.Close()
+
+	was := preflight.OllamaURL()
+	preflight.AskOllamaAt(ollama.URL)
+	defer preflight.AskOllamaAt(was)
+
+	t.Setenv("PATH", t.TempDir())
+
+	if w := tell(s, "POST", "/api/models/remove", "127.0.0.1:5555", `{"name":"some-model:1b"}`, windowKey); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+
+	select {
+	case path := <-asked:
+		if path != "/api/delete" {
+			t.Errorf("it asked %s", path)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the Ollama that has it was not asked to remove it")
+	}
+}

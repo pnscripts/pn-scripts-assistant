@@ -78,3 +78,70 @@ func TestRemovingGodotLeavesSomebodysOwn(t *testing.T) {
 		}
 	}
 }
+
+// The same for the voice and the recogniser: what the installers never made,
+// or leave alone, stays when the part is removed, and what they made goes.
+func TestRemovingAVoiceOrARecogniserLeavesSomebodysOwn(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	put := func(parts ...string) string {
+		path := filepath.Join(append([]string{home, ".local"}, parts...)...)
+
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		return path
+	}
+
+	remove := func() {
+		for _, remove := range []func(io.Writer) error{removeVoice, removeListening} {
+			if err := remove(io.Discard); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	own := []string{put("src", "piper", "CMakeLists.txt"), put("bin", "piper"),
+		put("src", "whisper.cpp", "models", "mine.bin"), put("bin", "whisper-cli")}
+
+	remove()
+
+	for _, path := range own {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("gone: %v", err)
+		}
+	}
+
+	for _, path := range own {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ours := []string{put("share", "piper", "piper"), put("src", "whisper.cpp", ".git", "HEAD"),
+		put("src", "whisper.cpp", "build", "whisper-cli")}
+
+	for name, to := range map[string]string{"piper": ours[0], "whisper-cli": ours[2]} {
+		link := filepath.Join(home, ".local", "bin", name)
+		if err := os.Symlink(to, link); err != nil {
+			t.Skip("no links here: ", err)
+		}
+
+		ours = append(ours, link)
+	}
+
+	remove()
+
+	for _, path := range ours {
+		if _, err := os.Lstat(path); err == nil {
+			t.Errorf("%s is still there", path)
+		}
+	}
+}

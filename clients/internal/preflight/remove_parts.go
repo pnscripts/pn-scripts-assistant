@@ -87,11 +87,9 @@ func voicePaths() []string {
 		return nil
 	}
 
-	return []string{
-		filepath.Join(home, ".local", "share", "piper"),
-		filepath.Join(home, ".local", "src", "piper"),
-		filepath.Join(home, ".local", "bin", "piper"),
-	}
+	into := filepath.Join(home, ".local", "share", "piper")
+
+	return append([]string{into}, linksInto(into, "piper")...)
 }
 
 func listeningPaths() []string {
@@ -100,11 +98,32 @@ func listeningPaths() []string {
 		return nil
 	}
 
-	return []string{
-		filepath.Join(home, ".local", "src", "whisper.cpp"),
-		filepath.Join(home, ".local", "bin", "whisper-cli"),
-		filepath.Join(home, ".local", "bin", "whisper-server"),
+	into := filepath.Join(home, ".local", "src", "whisper.cpp")
+	paths := linksInto(into, "whisper-cli", "whisper-server")
+
+	// One that is no checkout is somebody's own, which the installer leaves
+	// alone too (fetchWhisperSource).
+	if _, err := os.Stat(filepath.Join(into, ".git")); err == nil {
+		paths = append(paths, into)
 	}
+
+	return paths
+}
+
+// linksInto is those of the names in ~/.local/bin that lead into a folder of
+// this program's. A program of somebody's own by the same name is not one.
+func linksInto(folder string, names ...string) []string {
+	var links []string
+
+	for _, name := range names {
+		link := filepath.Join(localBin(), name)
+
+		if to, err := os.Readlink(link); err == nil && strings.HasPrefix(to, folder+string(filepath.Separator)) {
+			links = append(links, link)
+		}
+	}
+
+	return links
 }
 
 /*
@@ -120,12 +139,7 @@ func godotPaths() []string {
 		return nil
 	}
 
-	paths := []string{GodotFolders()}
-
-	link := filepath.Join(home, ".local", "bin", "godot4")
-	if to, err := os.Readlink(link); err == nil && strings.HasPrefix(to, GodotFolders()) {
-		paths = append(paths, link)
-	}
+	paths := append([]string{GodotFolders()}, linksInto(GodotFolders(), "godot4")...)
 
 	releases := []string{strings.TrimSuffix(GodotVersion, "-stable")}
 

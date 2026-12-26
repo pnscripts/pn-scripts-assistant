@@ -408,13 +408,11 @@ func (s *Server) handleRemoveModel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if _, err := s.brain.Jobs.Start("Removing "+name, func(context.Context) (string, error) {
-		// ollama's own command: the store is content-addressed and layers are
+		// Through ollama: the store is content-addressed and layers are
 		// shared between models, so deleting files by hand would either leave
 		// most of the space taken or break a model that shares them.
-		out, err := preflight.OllamaCommand(context.Background(), "rm", name).CombinedOutput()
-		if err != nil {
-			return "", fmt.Errorf("removing %s: %w %s", name, err,
-				strings.TrimSpace(string(out)))
+		if err := preflight.RemoveModel(name); err != nil {
+			return "", fmt.Errorf("removing %s: %w", name, err)
 		}
 
 		return name + " has been removed.", nil
