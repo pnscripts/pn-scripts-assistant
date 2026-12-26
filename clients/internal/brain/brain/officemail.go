@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
@@ -106,6 +107,31 @@ func (b *Brain) SendDraftThroughOffice(ctx context.Context, id int64) (DraftPres
 	}
 
 	return out, err
+}
+
+/*
+ * RequestReached gives a request that was just made up to most to reach the
+ * office's folder, which the office's loop does at once when the folder
+ * answers, and is the call as it stands then: the page would say otherwise
+ * that the request goes out when the folder is back.
+ */
+func (b *Brain) RequestReached(ctx context.Context, call store.Invocation, most time.Duration) store.Invocation {
+	for until := time.Now().Add(most); call.Office != nil && !call.Office.Written && time.Now().Before(until); {
+		select {
+		case <-ctx.Done():
+			return call
+		case <-time.After(50 * time.Millisecond):
+		}
+
+		h, held := b.Office.HeldFor(call.ID)
+		if !held {
+			break
+		}
+
+		call.Office = officeWaitOf(h)
+	}
+
+	return call
 }
 
 // draftRequests are the waiting calls that would send this draft.

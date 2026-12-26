@@ -241,7 +241,7 @@ func (s *Server) handleDraftSend(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case press.Asked && press.Call.Status == store.InvocationPending:
-		ok(w, map[string]any{"waits": press.Call})
+		ok(w, map[string]any{"waits": s.brain.RequestReached(r.Context(), press.Call, 2*time.Second)})
 
 		return
 	case press.Asked:
