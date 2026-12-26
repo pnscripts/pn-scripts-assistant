@@ -54,7 +54,6 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/account"
-	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/business/approve"
 	"pn-scripts-assistant/internal/business/audit"
 	"pn-scripts-assistant/internal/business/library"
@@ -316,6 +315,11 @@ type Keeper struct {
 	// says whether it is a place the program protects or another brain:
 	// no office folder is taken there. May be nil.
 	Protected func(real string) bool
+
+	// Leads is where a path really goes, empty when that cannot be told. The
+	// program around this package gives its own walk, which follows a junction
+	// of Windows as well. Nil is filepath.EvalSymlinks, which does not.
+	Leads func(path string) string
 
 	mu     sync.Mutex
 	loaded bool
@@ -1005,7 +1009,7 @@ func (k *Keeper) cleanFolder(typed string) (string, error) {
 	// the step that follows says; its path as typed is still held to the
 	// rule.
 	both := []string{folder}
-	if real := realOf(folder); real != folder {
+	if real := k.realOf(folder); real != folder {
 		both = append(both, real)
 	}
 
@@ -1014,7 +1018,7 @@ func (k *Keeper) cleanFolder(typed string) (string, error) {
 	if k.Root != "" {
 		roots = append(roots, filepath.Clean(k.Root))
 
-		if real := realOf(k.Root); real != roots[0] {
+		if real := k.realOf(k.Root); real != roots[0] {
 			roots = append(roots, real)
 		}
 	}
@@ -1024,7 +1028,7 @@ func (k *Keeper) cleanFolder(typed string) (string, error) {
 	if home, err := account.Home(); err == nil && filepath.IsAbs(home) {
 		homes = append(homes, filepath.Clean(home))
 
-		if real := realOf(home); real != homes[0] {
+		if real := k.realOf(home); real != homes[0] {
 			homes = append(homes, real)
 		}
 	}
@@ -1060,24 +1064,42 @@ func (k *Keeper) cleanFolder(typed string) (string, error) {
  * the rest put back on it, so "a link to the brain, and a folder in it
  * that does not exist yet" is still seen as inside the brain.
  */
-func realOf(path string) string {
-	// A junction of Windows is followed as well, which filepath.EvalSymlinks
-	// does not do.
-	if at := protect.Leads(path); at != "" {
-		return at
+func (k *Keeper) realOf(path string) string {
+	if k.Leads != nil {
+		if at := k.Leads(path); at != "" {
+			return at
+		}
 	}
 
-	return path
+	rest := ""
+
+	for at := path; ; {
+		if real, err := filepath.EvalSymlinks(at); err == nil {
+			return filepath.Join(real, rest)
+		}
+
+		up := filepath.Dir(at)
+		if up == at {
+			return path
+		}
+
+		rest, at = filepath.Join(filepath.Base(at), rest), up
+	}
 }
 
 // whereReally is where a folder that is there really is, every link
 // followed; empty when that cannot be told.
-func whereReally(folder string) string {
-	if _, err := filepath.EvalSymlinks(folder); err != nil {
+func (k *Keeper) whereReally(folder string) string {
+	real, err := filepath.EvalSymlinks(folder)
+	if err != nil {
 		return ""
 	}
 
-	return protect.Leads(folder)
+	if k.Leads != nil {
+		return k.Leads(folder)
+	}
+
+	return real
 }
 
 // real keeps where an office folder really was when it was chosen, and
@@ -1166,7 +1188,7 @@ func (k *Keeper) reach(folder string) error {
 	p := k.reals[folder]
 	k.realMu.Unlock()
 
-	err := reachAt(folder, p.real)
+	err := k.reachAt(folder, p.real)
 	if Why(err) == FolderMoved && k.moved(folder, p) {
 		return nil
 	}
@@ -1175,7 +1197,7 @@ func (k *Keeper) reach(folder string) error {
 }
 
 // reachAt is reach with no move taken: real is the place kept.
-func reachAt(folder, real string) error {
+func (k *Keeper) reachAt(folder, real string) error {
 	if err := office.Reachable(folder); err != nil {
 		return err
 	}
@@ -1184,7 +1206,7 @@ func reachAt(folder, real string) error {
 		return nil
 	}
 
-	if now := whereReally(folder); now != real {
+	if now := k.whereReally(folder); now != real {
 		return refuse(FolderMoved, "the office folder is not where it was when it was chosen")
 	}
 
@@ -1200,7 +1222,7 @@ func (k *Keeper) movedTo(folder string, p place) string {
 		return ""
 	}
 
-	now := whereReally(folder)
+	now := k.whereReally(folder)
 	if now == "" || now == p.real {
 		return ""
 	}
@@ -1222,7 +1244,7 @@ func (k *Keeper) movedTo(folder string, p place) string {
 	}
 
 	// Still the place that was read, and still that folder.
-	if whereReally(folder) != now || folderID(now) != p.id {
+	if k.whereReally(folder) != now || folderID(now) != p.id {
 		return ""
 	}
 
@@ -1310,7 +1332,7 @@ func (k *Keeper) Refresh() (changed bool) {
 
 		found, rerr := office.ReadManifest(folder)
 
-		real := whereReally(folder)
+		real := k.whereReally(folder)
 
 		return looked{found, rerr, real, folderID(real)}, nil
 	}, nil)

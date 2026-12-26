@@ -73,7 +73,7 @@ func (o owed) place() place {
 // reachOwed is reach for a folder something is owed to: nil, and where the
 // folder is now when the office moved there.
 func (k *Keeper) reachOwed(o owed) (string, error) {
-	err := reachAt(o.Folder, o.Real)
+	err := k.reachAt(o.Folder, o.Real)
 	if Why(err) == FolderMoved {
 		if now := k.movedTo(o.Folder, o.place()); now != "" {
 			return now, nil

@@ -130,6 +130,7 @@ func newOffice(root string, db *store.DB) *seat.Keeper {
 	k.Secret = func(text string) { redact.Add(text) }
 	k.Mkdir = func(dir string) error { return inroot.MkdirAll(root, dir, 0o700) }
 	k.Protected = officeMayNotBe
+	k.Leads = protect.Leads
 
 	// That this brain is a seat of an office is said a second time in
 	// the store, so deleting the office's file sheds nothing (seat,

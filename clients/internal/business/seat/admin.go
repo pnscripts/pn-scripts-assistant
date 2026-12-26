@@ -57,7 +57,7 @@ func (k *Keeper) Start(folder, name, keyText, myName string) (Status, error) {
 	}
 
 	// Where the folder really is, as the rule just looked at it.
-	checked := realOf(folder)
+	checked := k.realOf(folder)
 
 	if k.Secret != nil {
 		k.Secret(licence.Clean(keyText))
@@ -118,7 +118,7 @@ func (k *Keeper) Start(folder, name, keyText, myName string) (Status, error) {
 
 	real, err := stepIn(k, k.wait(), func() (string, error) {
 		// Where the rule above looked is where the office is written.
-		if err := reachAt(folder, checked); err != nil {
+		if err := k.reachAt(folder, checked); err != nil {
 			return "", err
 		}
 
@@ -326,7 +326,7 @@ func (k *Keeper) Join(folder, myName, fingerprint string) (Status, error) {
 		return k.Status(), err
 	}
 
-	checked := realOf(folder)
+	checked := k.realOf(folder)
 
 	// id is which folder that was on its disk, read in the step that
 	// wrote the request.
@@ -359,7 +359,7 @@ func (k *Keeper) Join(folder, myName, fingerprint string) (Status, error) {
 
 	if err := k.within2(func() error {
 		// Where the rule looked is where the request is written.
-		if err := reachAt(folder, checked); err != nil {
+		if err := k.reachAt(folder, checked); err != nil {
 			return err
 		}
 

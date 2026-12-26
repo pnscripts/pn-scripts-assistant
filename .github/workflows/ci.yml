@@ -605,7 +605,7 @@ jobs:
         working-directory: clients
         shell: pwsh
         run: |
-          go test -count=1 -v -run 'TestAWriteThroughAJunctionIsJudgedByWhereItLands|TestAnAgentIsNotGivenTheBrainThroughAJunction|TestTheOfficeFolderIsNotTheBrainThroughAJunction|TestWhatALinkInTheBrainLeadsToIsNotLetGo|TestAGhostIsFoldedInBesideALinkToAnotherFolder' ./internal/brain/tools/ ./internal/brain/brain/ ./internal/business/seat/ ./internal/brain/inroot/ | Tee-Object -FilePath leads.txt
+          go test -count=1 -v -run 'TestAWriteThroughAJunctionIsJudgedByWhereItLands|TestAnAgentIsNotGivenTheBrainThroughAJunction|TestTheOfficeFolderIsNotTheBrainThroughAJunction|TestWhatALinkInTheBrainLeadsToIsNotLetGo|TestAGhostIsFoldedInBesideALinkToAnotherFolder' ./internal/brain/tools/ ./internal/brain/brain/ ./internal/brain/inroot/ | Tee-Object -FilePath leads.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
           foreach ($test in 'TestAWriteThroughAJunctionIsJudgedByWhereItLands', 'TestAnAgentIsNotGivenTheBrainThroughAJunction', 'TestTheOfficeFolderIsNotTheBrainThroughAJunction', 'TestWhatALinkInTheBrainLeadsToIsNotLetGo', 'TestAGhostIsFoldedInBesideALinkToAnotherFolder') {
             if (-not (Select-String -Path leads.txt -Pattern "--- PASS: $test" -SimpleMatch)) { Write-Error "$test did not run"; exit 1 }
