@@ -71,6 +71,14 @@ func TestAProjectDownloadsOnlyTheModelItsOwnerApproved(t *testing.T) {
 
 			con.Agent.GoalMode = func() bool { return c.goal }
 
+			var said []string
+
+			con.Say = func(_ int64, line string) {
+				mu.Lock()
+				said = append(said, line)
+				mu.Unlock()
+			}
+
 			how := writeStep(projectFor(t))
 			if c.approved != "" {
 				how.Evidence = []store.Evidence{{Kind: store.EvidenceApproval, Subject: ModelApproved + c.approved, OK: true}}
@@ -90,6 +98,10 @@ func TestAProjectDownloadsOnlyTheModelItsOwnerApproved(t *testing.T) {
 
 			if (len(pulled) > 0) != c.pulls {
 				t.Fatalf("it asked for %v; the task ended %s (%s)", pulled, done.State, done.Because)
+			}
+
+			if talk := strings.Join(said, " "); c.pulls && strings.Contains(talk, "as you approved") == c.goal {
+				t.Errorf("goal mode %v, and it says %s", c.goal, talk)
 			}
 
 			if steps, _ := db.Steps(task.ID); !c.pulls && !strings.Contains(done.Because+fmt.Sprintf("%+v", steps), "without your word") {

@@ -36,8 +36,8 @@ Nothing is downloaded before you accept the terms and press the button.
   missing later, when a service gave out half way, was downloaded without a
   word before it. Now the work stops and says what it needs. Goal mode, which
   you switch on yourself, stays as its notice says.
-- **Closing setup stops its download at once** and removes what it installed.
-  Until 2.0.5 it went on for up to a minute behind the closed window and could
+- **Closing setup stops its download at once** and removes what it installed,
+  the unfinished part of a model too. Until 2.0.5 it went on for up to a minute behind the closed window and could
   leave Ollama and its archive behind. A computer that shuts down meanwhile is
   not a closed window: the download goes on at the next start.
 - **Setup asks the Ollama that your settings file names** (`OLLAMA_BASE_URL`).
@@ -75,7 +75,7 @@ An assistant that is already set up needs nothing: its models stay.
   и казва какво ѝ трябва. Режимът за цели, който включвате вие, остава така,
   както пише в съобщението му.
 - **Затварянето на настройката спира изтеглянето ѝ веднага** и премахва
-  инсталираното от нея. До 2.0.5 то продължаваше до минута зад затворения
+  инсталираното от нея, както и недовършената част от модел. До 2.0.5 то продължаваше до минута зад затворения
   прозорец и можеше да остави Ollama и архива ѝ. Изключването на компютъра
   междувременно не е отказ: изтеглянето продължава при следващото стартиране.
 - **Настройката пита онази Ollama, която е посочена във файла с настройките**

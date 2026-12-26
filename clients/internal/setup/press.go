@@ -11,6 +11,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/terms"
+	"pn-scripts-assistant/internal/preflight"
 )
 
 /*
@@ -213,10 +214,37 @@ func (s *Server) end(later bool) error {
 		if s.stop != nil {
 			s.stop()
 		}
+
+		if s.busy {
+			s.cutShort()
+		}
 	}
 	s.mu.Unlock()
 
 	return nil
+}
+
+// cutShort ends a download of the run under way that a cancelled context does
+// not reach, and lets the assistant's own through again after it. Called with
+// s.mu held.
+func (s *Server) cutShort() {
+	again := preflight.StopDownloads()
+
+	go func() {
+		defer again()
+
+		for {
+			time.Sleep(50 * time.Millisecond)
+
+			s.mu.Lock()
+			busy := s.busy
+			s.mu.Unlock()
+
+			if !busy {
+				return
+			}
+		}
+	}()
 }
 
 // Later is whether setup was left with "Continue without downloading".

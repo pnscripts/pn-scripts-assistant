@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/terms"
+	"pn-scripts-assistant/internal/modeldefaults"
 	"pn-scripts-assistant/internal/preflight"
 )
 
@@ -657,5 +659,59 @@ func TestSetupDownloadsIntoTheOllamaItAsks(t *testing.T) {
 
 	if failed || !strings.Contains(log, "40%") || !modelPresent("tiny:1b") {
 		t.Errorf("failed %v, there %v: %s", failed, modelPresent("tiny:1b"), log)
+	}
+}
+
+// Closing setup takes away the unfinished part of a model this run began, and
+// leaves what was there before it.
+func TestClosingSetupLeavesNoUnfinishedModel(t *testing.T) {
+	store := t.TempDir()
+	t.Setenv("OLLAMA_MODELS", store)
+
+	part := func(model string) string {
+		return filepath.Join(store, "blobs", "sha256-"+modeldefaults.WeightsOf(model)+"-partial")
+	}
+
+	if err := os.MkdirAll(filepath.Join(store, "blobs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(part("bge-m3"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	server, _ := startServer(t)
+	server.newRun()
+
+	if err := os.WriteFile(part("llama3.2:3b"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	server.RollBack(io.Discard)
+
+	if _, err := os.Stat(part("llama3.2:3b")); err == nil {
+		t.Error("the part this run began is still there")
+	}
+
+	if _, err := os.Stat(part("bge-m3")); err != nil {
+		t.Error("the part from before this run is gone")
+	}
+}
+
+// Paused while Ollama's own archive still comes, the quiet link opens the
+// assistant without the model and keeps the profiles chosen.
+func TestPausedMidwayTheQuietLinkStillLeadsOn(t *testing.T) {
+	got := node(t, frontStage+frontCode(t)+missingEverything+`
+(async () => {
+  lastState = missing(); lastState.busy = true; lastState.prepare.paused = true;
+  renderFront(lastState, false); await settle();
+  const said = el("fr-later").textContent;
+  await el("fr-later").onclick({ preventDefault() {} }); await settle();
+  console.log(JSON.stringify([said, asked.filter((a) => a[0] === "/done").map((a) => a[1])]));
+})();
+`)
+
+	if got != `["Continue without downloading",[{"later":true}]]` {
+		t.Fatalf("the page says %s", got)
 	}
 }

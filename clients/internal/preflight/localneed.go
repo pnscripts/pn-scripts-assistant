@@ -149,7 +149,7 @@ func NeedOf(results []Result, paid bool) Need {
 
 	for _, p := range n.Pieces {
 		if p.What != PieceRuns {
-			models += p.Bytes - min(p.Bytes, arrivedAlready(ModelDir(), modeldefaults.WeightsOf(p.Name)))
+			models += p.Bytes - min(p.Bytes, arrivedAlready(modelStore(), modeldefaults.WeightsOf(p.Name)))
 		}
 	}
 
@@ -192,7 +192,7 @@ func (n *Need) room(archive, unpacks, models int64) {
 	put(os.TempDir(), first, archive)
 	put(filepath.Dir(ourOllama()), first, unpacks)
 	put(filepath.Dir(ourOllama()), then, unpacks)
-	put(ModelDir(), then, models)
+	put(modelStore(), then, models)
 
 	n.Enough = true
 	n.Room = max(archive+unpacks, unpacks+models)

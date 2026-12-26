@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"pn-scripts-assistant/internal/modeldefaults"
+	"pn-scripts-assistant/internal/ollamachild"
 )
 
 // requirements is the full list of what PN Scripts Assistant needs, in the order a person
@@ -644,7 +645,16 @@ func installedModels() []string {
 		return names
 	}
 
-	out, err := OllamaCommand(context.Background(), "list").CombinedOutput()
+	// Another computer's was just asked and did not answer; the command would
+	// ask it again, for as long as its own patience lasts.
+	if _, onThisComputer := ollamachild.HostPort(OllamaURL()); !onThisComputer {
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*HowLongToAsk)
+	defer cancel()
+
+	out, err := OllamaCommand(ctx, "list").CombinedOutput()
 	if err != nil {
 		return nil
 	}

@@ -1,7 +1,6 @@
 package setup
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"strings"
@@ -106,6 +105,9 @@ func (s *Server) RollBack(w io.Writer) {
 	s.added = nil
 	s.mu.Unlock()
 
+	// Last, when an Ollama of this run is gone and writes nothing more.
+	defer s.dropUnfinished(w)
+
 	if len(items) == 0 {
 		return
 	}
@@ -130,10 +132,8 @@ func (s *Server) RollBack(w io.Writer) {
 		case "model":
 			// ollama's own command, because the model store is its business
 			// and the files inside it are content-addressed and shared.
-			out, err := preflight.OllamaCommand(context.Background(), "rm", item.name).CombinedOutput()
-			if err != nil {
-				fmt.Fprintf(w, "  could not remove %s: %v %s\n",
-					item.name, err, strings.TrimSpace(string(out)))
+			if err := preflight.RemoveModel(item.name); err != nil {
+				fmt.Fprintf(w, "  could not remove %s: %v\n", item.name, err)
 
 				continue
 			}
@@ -167,6 +167,36 @@ func (s *Server) RollBack(w io.Writer) {
 	}
 
 	fmt.Fprint(w, "\n  The machine is as it was. Start the program again to set it up.\n\n")
+}
+
+// dropUnfinished deletes what came of a model this run began and did not
+// finish: gigabytes that nothing would name or remove afterwards. What was
+// there before the run is not its to delete.
+func (s *Server) dropUnfinished(w io.Writer) {
+	s.mu.Lock()
+	before, ran := s.unfinished, s.stop != nil
+	s.mu.Unlock()
+
+	if !ran {
+		return
+	}
+
+	// Ollama itself may take a moment to let go of a download that was cut.
+	for tries := 0; tries < 4; tries++ {
+		if tries > 0 {
+			time.Sleep(300 * time.Millisecond)
+		}
+
+		for model := range preflight.UnfinishedModels() {
+			if before[model] {
+				continue
+			}
+
+			if err := preflight.DropUnfinished(model); err != nil {
+				fmt.Fprintf(w, "  could not remove the unfinished part of %s: %v\n", model, err)
+			}
+		}
+	}
 }
 
 // count says "one thing" or "three things".

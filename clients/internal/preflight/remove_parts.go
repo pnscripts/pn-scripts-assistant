@@ -1,15 +1,12 @@
 package preflight
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
 	"runtime"
-	"strings"
 
 	"pn-scripts-assistant/internal/ollamachild"
 )
@@ -234,7 +231,7 @@ func removeGodot(w io.Writer) error {
  */
 func removeOllamaModel(name string) func(io.Writer) error {
 	return func(w io.Writer) error {
-		if _, err := exec.LookPath("ollama"); err != nil {
+		if !ollamaHere() {
 			// Nothing to do, and not a failure: with ollama gone the store is
 			// unreadable anyway, and removing Ollama says where it is.
 			fmt.Fprintf(w, "Ollama is not here, so %s cannot be removed through it.\n", name)
@@ -242,15 +239,8 @@ func removeOllamaModel(name string) func(io.Writer) error {
 			return nil
 		}
 
-		out, err := OllamaCommand(context.Background(), "rm", name).CombinedOutput()
-		if err != nil {
-			// Already gone is success: the point is that it is not there.
-			if strings.Contains(strings.ToLower(string(out)), "not found") {
-				return nil
-			}
-
-			return fmt.Errorf("removing %s: %w %s", name, err,
-				strings.TrimSpace(string(out)))
+		if err := RemoveModel(name); err != nil {
+			return fmt.Errorf("removing %s: %w", name, err)
 		}
 
 		fmt.Fprintf(w, "Removed the model %s\n", name)

@@ -3671,6 +3671,11 @@ function frWaits(state){
   return !state.busy && (need.pieces || []).length > 0;
 }
 
+// Paused while a part is still being finished (Ollama's own archive).
+function frPausing(state){
+  return !!state.busy && !!(state.prepare || {}).paused;
+}
+
 // One line for each thing to download: what it is, what for, how much.
 function frPiece(p){
   const what = {
@@ -3764,7 +3769,7 @@ function renderFront(state, ready){
   const go = el("fr-continue");
   go.disabled = front.starting || front.pressing || short || !!silent;
   go.textContent = waits ? "Download and continue" : "Continue";
-  el("fr-later").textContent = waits || silent ? "Continue without downloading" : "I will choose later";
+  el("fr-later").textContent = waits || silent || frPausing(state) ? "Continue without downloading" : "I will choose later";
 
   if (waits && !prep.paused && !state.apply_failed && (!prep.agreed || front.asked)){
     const some = (need.pieces || []).some(p => !p.bytes);
@@ -3887,7 +3892,7 @@ async function frWithout(){
 
   const silent = lastState && !lastState.busy && ((lastState.prepare || {}).need || {}).silent;
 
-  if (!lastState || !(frWaits(lastState) || silent)){ frContinue([], true); return; }
+  if (!lastState || !(frWaits(lastState) || silent || frPausing(lastState))){ frContinue([], true); return; }
 
   // Before the first wait: a second press meanwhile changes nothing.
   front.starting = true;

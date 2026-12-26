@@ -200,7 +200,7 @@ func (c *Conductor) carryOut(ctx context.Context, task *store.Task, t *turn, fix
 
 		// Only the model its owner said yes to with the project, or any in
 		// goal mode, whose own yes covers it; another is asked for.
-		if c.inGoalMode() || c.approvedModel(task, d.Install.Name) {
+		if c.approvedModel(task, d.Install.Name) || c.inGoalMode() {
 			if err := c.installModel(ctx, task, t.step, *d.Install); err != nil {
 				return agent.Result{}, err
 			}
@@ -443,8 +443,13 @@ func (c *Conductor) approvedModel(task *store.Task, name string) bool {
 // installModel puts a local model on this machine within the owner's policy,
 // keeping every proof of it as evidence.
 func (c *Conductor) installModel(ctx context.Context, task *store.Task, step *store.TaskStep, plan orchestrator.ModelPlan) error {
-	c.say(task, fmt.Sprintf("Installing %s (%s, licence %q) to do this on this machine, as you approved with the project.",
-		plan.Name, sizeWords(plan.Size), plan.Licence))
+	how := "as you approved with the project"
+	if !c.approvedModel(task, plan.Name) {
+		how = "as goal mode allows"
+	}
+
+	c.say(task, fmt.Sprintf("Installing %s (%s, licence %q) to do this on this machine, %s.",
+		plan.Name, sizeWords(plan.Size), plan.Licence, how))
 
 	err := orchestrator.InstallModel(ctx, c.Orchestrator.OllamaURL, plan, func(line string) { progress.Detail(line) },
 		func(e store.Evidence) {

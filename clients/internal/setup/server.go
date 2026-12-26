@@ -127,6 +127,10 @@ type Server struct {
 	// what is written down as pressed for was pressed in this setup.
 	beside, pressedHere bool
 
+	// unfinished: models only a part of which was here before the first run
+	// (rollback.go).
+	unfinished map[string]bool
+
 	// closing: closed before it was finished (rollback.go). Like finished,
 	// nothing is started after it.
 	closing bool
