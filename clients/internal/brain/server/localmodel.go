@@ -383,7 +383,7 @@ func (s *Server) pullOne(ctx context.Context, name string) (paused bool, err err
 }
 
 // percentWriter reads how far a download is off what its installer says
-// ("112MB of 1.3GB"), and tells it when it was stopped (preflight.ErrPaused).
+// ("112MB of 1.3GB"), and tells it when it was stopped (preflight.Stopper).
 type percentWriter struct {
 	s   *Server
 	ctx context.Context
@@ -391,11 +391,9 @@ type percentWriter struct {
 
 var saidOf = regexp.MustCompile(`([\d.]+)\s*([KMG])i?B\s+of\s+([\d.]+)\s*([KMG])i?B`)
 
-func (w *percentWriter) Write(line []byte) (int, error) {
-	if w.ctx.Err() != nil {
-		return 0, preflight.ErrPaused
-	}
+func (w *percentWriter) Stopped() bool { return w.ctx.Err() != nil }
 
+func (w *percentWriter) Write(line []byte) (int, error) {
 	if m := saidOf.FindSubmatch(line); m != nil {
 		unit := map[string]float64{"K": 1, "M": 1 << 10, "G": 1 << 20}
 		done, _ := strconv.ParseFloat(string(m[1]), 64)

@@ -1,9 +1,11 @@
 package preflight
 
 import (
-	"io"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -32,19 +34,51 @@ func TestNothingIsLookedUpWhileHeld(t *testing.T) {
 	}
 }
 
-// Whoever reads how far a download is may end it.
+// Whoever reads how far a download is may end it, also while the other side
+// sends nothing.
 func TestTheReaderOfADownloadMayEndIt(t *testing.T) {
-	p := &progress{out: stopsAtOnce{}, every: time.Nanosecond}
+	hang := make(chan struct{})
 
-	if _, err := p.Write([]byte("x")); err != ErrPaused {
-		t.Errorf("it goes on: %v", err)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("a little"))
+		w.(http.Flusher).Flush()
+
+		select {
+		case <-hang:
+		case <-r.Context().Done():
+		}
+	}))
+	defer ts.Close()
+	defer close(hang)
+
+	reader := &endsLater{}
+	ended := make(chan error, 1)
+
+	go func() {
+		ended <- downloadVia(ts.Client(), ts.URL, filepath.Join(t.TempDir(), "archive"), expect{most: 1 << 20}, reader)
+	}()
+
+	time.Sleep(300 * time.Millisecond)
+
+	select {
+	case err := <-ended:
+		t.Fatalf("it ended before it was asked to: %v", err)
+	default:
 	}
 
-	if _, err := (&progress{out: io.Discard, every: time.Nanosecond}).Write([]byte("x")); err != nil {
-		t.Error(err)
+	reader.stop.Store(true)
+
+	select {
+	case err := <-ended:
+		if !errors.Is(err, ErrPaused) {
+			t.Errorf("it ended with %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("it goes on")
 	}
 }
 
-type stopsAtOnce struct{}
+type endsLater struct{ stop atomic.Bool }
 
-func (stopsAtOnce) Write([]byte) (int, error) { return 0, ErrPaused }
+func (*endsLater) Write(b []byte) (int, error) { return len(b), nil }
+func (e *endsLater) Stopped() bool             { return e.stop.Load() }

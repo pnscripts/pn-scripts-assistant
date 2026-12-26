@@ -85,6 +85,9 @@ func (n Need) Names() []string {
 // tests.
 var freeOn = func(path string) (total, free uint64, err error) { return storage.SpaceOn(path) }
 
+// programHere is Ollama's build for this computer, for the tests too.
+var programHere = OllamaProgram
+
 // diskOf says which disk a path is on, for the tests too.
 var diskOf = storage.DiskOf
 
@@ -105,11 +108,13 @@ func NeedOf(results []Result, paid bool) Need {
 		archive, unpacks int64
 	)
 
+	program, noProgram := programHere()
+
 	for _, r := range results {
 		switch r.Requirement.Name {
 		case "Ollama":
 			ollama = r.State == OK
-			runner = ollama || (r.Requirement.Installable() && !r.Requirement.NeedsRoot)
+			runner = ollama || (r.Requirement.Installable() && !r.Requirement.NeedsRoot && noProgram == nil)
 		case "Chat model":
 			chat = r.State == OK
 		case "Embedding model":
@@ -124,9 +129,7 @@ func NeedOf(results []Result, paid bool) Need {
 	n.Pieces = []Piece{}
 
 	if !ollama {
-		if program, err := OllamaProgram(); err == nil {
-			archive, unpacks = program.Size, program.Unpacked
-		}
+		archive, unpacks = program.Size, program.Unpacked
 
 		n.Pieces = append(n.Pieces, Piece{Name: "Ollama", What: PieceRuns, Bytes: archive})
 	}

@@ -552,13 +552,11 @@ func TestStopEndsTheButtonsDownload(t *testing.T) {
 				c.asked = append(c.asked, "Ollama")
 				c.mu.Unlock()
 
-				for {
-					if _, err := w.Write([]byte("  1MB of 1.0GB\n")); err != nil {
-						return err
-					}
-
+				for !w.Stopped() {
 					time.Sleep(5 * time.Millisecond)
 				}
+
+				return preflight.ErrPaused
 			}
 		}
 

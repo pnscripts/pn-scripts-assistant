@@ -302,3 +302,14 @@ func TestOllamasCommandGoesWhereTheAssistantAsks(t *testing.T) {
 		t.Errorf("a silent one elsewhere: %+v", n)
 	}
 }
+
+// Where Ollama has no build for this program to install, nothing is offered.
+func TestNothingIsOfferedWhereOllamaCannotBeInstalled(t *testing.T) {
+	was := programHere
+	t.Cleanup(func() { programHere = was })
+	programHere = func() (Pinned, error) { return ollamaProgramFor("darwin", "arm64") }
+
+	if n := NeedOf(needResults(Missing, Missing, Missing), false); len(n.Pieces) != 0 {
+		t.Errorf("it offers %v", n.Names())
+	}
+}

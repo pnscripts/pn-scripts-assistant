@@ -167,7 +167,7 @@ func (s *Server) RollBack(w io.Writer) {
 		}
 	}
 
-	fmt.Fprint(w, "\n  The machine is as it was. Start the program again to set it up.\n\n")
+	fmt.Fprint(w, "\n  What setup put here since it was opened is gone. Start the program again to set it up.\n\n")
 }
 
 // dropUnfinished deletes what came of a model this run began and did not

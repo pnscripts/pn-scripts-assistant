@@ -4,8 +4,8 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"context"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -156,7 +156,22 @@ func downloadVia(client *http.Client, from, to string, want expect, w io.Writer)
 		return err
 	}
 
-	res, err := client.Get(from)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Also while nothing arrives: a connection that hangs is ended as well.
+	go endWhenAsked(ctx, cancel, w)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, from, nil)
+	if err != nil {
+		return err
+	}
+
+	res, err := client.Do(req)
+	if ctx.Err() != nil {
+		return ErrPaused
+	}
+
 	if err != nil {
 		return fmt.Errorf("fetching %s: %w", from, err)
 	}
@@ -228,7 +243,9 @@ func downloadVia(client *http.Client, from, to string, want expect, w io.Writer)
 		into = io.MultiWriter(file, counted, sum)
 	}
 
-	if _, err := io.Copy(into, io.LimitReader(res.Body, most+1)); err != nil {
+	if _, err := io.Copy(into, io.LimitReader(res.Body, most+1)); ctx.Err() != nil {
+		return ErrPaused
+	} else if err != nil {
 		return fmt.Errorf("downloading %s: %w", from, err)
 	}
 
@@ -326,6 +343,31 @@ func StopDownloads() (again func()) {
 	return func() { leaving.Add(-1) }
 }
 
+// Stopper is a writer whose owner may end the download it is told about.
+type Stopper interface{ Stopped() bool }
+
+// endWhenAsked cancels a download once everything is told to end
+// (StopDownloads) or the one it is told to says so.
+func endWhenAsked(ctx context.Context, cancel func(), w io.Writer) {
+	stopper, _ := w.(Stopper)
+
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if leaving.Load() > 0 || stopper != nil && stopper.Stopped() {
+				cancel()
+
+				return
+			}
+		}
+	}
+}
+
 // progress reports how far a download has got.
 type progress struct {
 	out   io.Writer
@@ -336,27 +378,15 @@ type progress struct {
 }
 
 func (p *progress) Write(b []byte) (int, error) {
-	if leaving.Load() > 0 {
-		return 0, ErrPaused
-	}
-
 	p.done += int64(len(b))
 
 	if time.Since(p.last) >= p.every {
 		p.last = time.Now()
 
-		var err error
-
 		if p.total > 0 {
-			_, err = fmt.Fprintf(p.out, "  %s of %s\n", readable(p.done), readable(p.total))
+			fmt.Fprintf(p.out, "  %s of %s\n", readable(p.done), readable(p.total))
 		} else {
-			_, err = fmt.Fprintf(p.out, "  %s\n", readable(p.done))
-		}
-
-		// Whoever reads how far it is may end it; one that cannot be
-		// written to does not.
-		if errors.Is(err, ErrPaused) {
-			return 0, ErrPaused
+			fmt.Fprintf(p.out, "  %s\n", readable(p.done))
 		}
 	}
 

@@ -1727,7 +1727,7 @@ func putBack(ctx context.Context, srv *setup.Server, w io.Writer) bool {
  * Closing the setup window is not the same as finishing setup, and treating it
  * as the same started a brain with nothing to think with — which presents as a
  * window that opens, accepts what you say, and answers nothing. The missing
- * piece is named here instead, along with the fact that nothing was changed,
+ * piece is named here instead,
  * because "it does not work" is the least useful thing a program can tell you
  * about itself when it knows exactly what is wrong.
  *
@@ -1749,7 +1749,7 @@ func stillMissing(srv *setup.Server) error {
 		names = append(names, req.Requirement.Name)
 	}
 
-	return fmt.Errorf("setup was closed before it finished, so nothing was changed.\n"+
+	return fmt.Errorf("setup was closed before it finished.\n"+
 		"  Still needed: %s\n"+
 		"  Run it again with: pn-scripts-assistant setup",
 		strings.Join(names, ", "))
