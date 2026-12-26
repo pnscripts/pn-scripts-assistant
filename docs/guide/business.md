@@ -254,6 +254,13 @@ or a script can send, change or delete something. Treat approval rules as a
 second pair of eyes on the assistant's ordinary work, not as a lock on the
 computer.
 
+*Send* on the *Mail* page is held by the rule for *Sending* too: the message
+waits for the approval and is sent once, after the yes. Not held are the
+other things a person does with a button of their own: saving a file on the
+pages for tables, forms, translation and accounts, accepting or undoing the
+code agent's changes on the *Code* page, moving a message to spam, and
+removing a model or a part of the program.
+
 For each kind you choose who approves: *nobody extra*, *administrators*,
 *approvers* (administrators count as approvers) or *named people*. You can
 add a note for whoever asks.
@@ -352,7 +359,8 @@ does not bring an old document back on a seat that had the newer one. A
 seat that joins afterwards remembers nothing yet and gets what the folder
 holds then.
 
-- **Documents** are read like the person's own. They appear among the
+- **Documents** are read like the person's own, before the program's own
+  guides and as soon as they arrive. They appear among the
   person's documents as the place *Shared by the office*, which stays while
   the computer is in the office, and an answer names such a document as its
   source the way it names any other.

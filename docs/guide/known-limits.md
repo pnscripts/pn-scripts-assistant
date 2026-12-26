@@ -502,8 +502,12 @@ against the code on 9 November 2026.
   of where its own template writes them; so does every model that was not
   measured (`qwen2.5:7b` among them). Small talk and a reminder to keep a
   promise are still sent the old way and are read from the top.
-- **Setup does not read the memory on Windows.** It recommends the smallest
-  model there, whatever the computer has. Choose another in setup's list.
+- **A document that waits is known only by its name.** The words of a new
+  document are read before the program's own guides, and one your question
+  names is read at that moment. If it cannot be read yet (the reading is
+  paused, a long PDF), the answer says so instead of giving a figure. A
+  question that shares no word with the file's name is answered without that
+  notice.
 - **Hosted providers have only been tested against stand-ins.** All twelve
   are tested against fakes that answer like them; none has been watched
   answering with a real key. If one misbehaves, the error it returns is shown

@@ -516,7 +516,8 @@ default kept both models, so that advice is removed.
   in Bulgarian") is in English on the Bulgarian page too, as it was.
 - Setup does not read the memory on Windows (`detectRAMGB` knows Linux and
   macOS), so a Windows computer is taken for the tiny class. Found, not
-  changed here: it needs a Windows machine to check.
+  changed here: it needs a Windows machine to check. (Since 2.0.2 both setup
+  and the running program read it.)
 - Reading the steady part of the prompt once at start, so that even the
   first question of the day finds it read, is the next step this order
   makes possible. Not built.

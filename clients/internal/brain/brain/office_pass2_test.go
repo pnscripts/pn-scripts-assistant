@@ -2,11 +2,14 @@ package brain
 
 import (
 	"context"
+	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"pn-scripts-assistant/internal/brain/tools"
 	"pn-scripts-assistant/internal/business/office"
 	"pn-scripts-assistant/internal/business/seat"
 )
@@ -137,5 +140,34 @@ func TestAFolderIsShownFromTheHomeFolder(t *testing.T) {
 		if got := ShownFolder(folder); got != want {
 			t.Errorf("%s is shown as %s, want %s", folder, got, want)
 		}
+	}
+}
+
+// The request for a file says in Bulgarian what is the program's own in it:
+// "Create" and "bytes" stood in English on a Bulgarian page (26.12.2026).
+// Held to what the tool itself writes, so the two cannot drift apart.
+func TestTheRequestForAFileIsSaidInBulgarian(t *testing.T) {
+	b := testBrain(t)
+	tool, _ := b.Agent.Registry.Get("write_file")
+	there := filepath.Join(t.TempDir(), "a | b (1 bytes).txt")
+
+	for range 2 { // not there yet, then there
+		args, _ := json.Marshal(map[string]string{"path": there, "content": "Добър ден"})
+		line := b.officeAskLine(tool, args)
+
+		en, bg := b.OfficeAskLead("write_file", line)
+		if want := tools.Plain("write_file", "bg") + " | " + tools.SummaryIn(tool, args, "bg"); en != line || bg != want {
+			t.Errorf("%q is said as %q, want %q (of %q)", line, bg, want, en)
+		}
+
+		if err := os.WriteFile(there, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Anything else keeps its words: only the fixed sentence is translated.
+	lead := tools.Plain("write_file", "en")
+	if en, bg := b.OfficeAskLead("write_file", lead+" | Create what you like"); en != lead || strings.Contains(bg, "|") {
+		t.Errorf("%q, %q", en, bg)
 	}
 }

@@ -11,6 +11,24 @@ whenever something visible changed.
 
 ## Unreleased
 
+- **Your documents are read before the program's own guides.** On a first day
+  the guides came first, so a document you or your office added could wait for
+  hours. Now its words are read when it arrives, the newest first, and the
+  guides last.
+- **Documents shared by an office are read, shown and found.** They were kept
+  out as part of the assistant's own protected folder: the Documents page did
+  not list them and no question found them.
+- **No invented figure about a document that has not been read.** A document
+  your question names is read at that moment. If it cannot be, the answer says
+  so and gives no figure.
+- **The model is shown the part of a document you asked about**, not the
+  heading that repeats the document's name.
+- **Send on the Mail page asks your office first**, when the office wants
+  sending approved by somebody else. The message waits, is sent once after the
+  yes, and is not sent after a refusal or when the request runs out. Changed
+  while it waits, it is asked about again.
+- **A request to approve a file is said in Bulgarian on a Bulgarian page**
+  ("Create" and "bytes" stood in English).
 - **What `fd` and `forfiles` run is recognised**, as what `find -exec` runs
   already was: `fd -x rm`, `fd -X rm`, `forfiles /c "cmd /c del @file"`. In a
   goal such a deletion is asked about when it leads out of the goal's folder.
