@@ -86,13 +86,12 @@ func plainLine(argv []string, dir string, inside func(string) bool) bool {
 		name := strings.Trim(all[to[2]:to[3]], `"'`)
 
 		// cmd takes a quote in the middle out: sub\"..\..\x" is one name, and
-		// the reading above has only its beginning (reviews 4 and 5 of 2.0.5). A
-		// quote that opens there may have a space behind it; one that closes
-		// what stands around the whole line ends the name.
-		before, behind := all[:to[3]], all[to[3]:]
-		opens := strings.HasPrefix(behind, `"`) && strings.Count(before, `"`)%2 == 0
+		// the reading above has only its beginning. A quote behind the name is
+		// believed to end it only where nothing but the end of the line follows
+		// (reviews 4 to 6 of 2.0.5).
+		behind := all[to[3]:]
 
-		if opens || goesOnBehind.MatchString(behind) {
+		if goesOnBehind.MatchString(behind) || strings.HasPrefix(behind, `"`) && !endsTheLine.MatchString(behind) {
 			return false
 		}
 
@@ -165,6 +164,7 @@ var (
 	entersAFolder    = regexp.MustCompile(`(?i)\b(?:cd|chdir|pushd|sl|set-location|push-location)\b`)
 	sameAsAnother    = regexp.MustCompile(`\d?>&\d([^\w]|$)`)
 	goesTo           = regexp.MustCompile(`>+[ \t]*("[^"]*"|[^\s"&|()<>;,]*)`)
+	endsTheLine      = regexp.MustCompile(`^["')\s]*$`)
 	goesOnBehind     = regexp.MustCompile(`^["']*[^\s"'&|()<>;,]`)
 	quotedName       = regexp.MustCompile(`(?i)["'](?:echo|type|dir|copy|md|mkdir|cls|ver|title|rem|cd|chdir|pushd|popd|del|erase|rd|rmdir|call|if|else|start)["']|[a-z]"+[a-z]`)
 	writesOut        = regexp.MustCompile(`(?i)\b(?:echo|printf|print|write-output)\b`)
