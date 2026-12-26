@@ -108,10 +108,20 @@ if ($row.kept -ne (Split-Path $Brain)) { Fail 'it does not say what stays after 
 
 # Another program is given the name that every update leaves, and is shown
 # what this copy cannot write under AppData.
-$plans = (Invoke-RestMethod "http://$Address/api/outside/connect").programs
-foreach ($plan in $plans) { Write-Output "connect $($plan.client): $($plan.state) $($plan.entry -replace '\s+', ' ')" }
-if (@($plans | Where-Object { $_.entry -notmatch 'Microsoft\\+WindowsApps\\+pn-scripts-assistant\.exe' }).Count -gt 0) { Fail 'another program would be given a place that the next update takes away' }
-if (($plans | Where-Object { $_.client -eq 'claude-desktop' }).state -ne 'byhand') { Fail 'it would write where Claude Desktop does not see it' }
+Invoke-RestMethod -Method Post -Headers @{ Origin = "http://$Address" } "http://$Address/api/vault/recovery/kept" | Out-Null
+powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\desk-window-check.ps1" -ProcessId $p.Id -Address $Address | Tee-Object -Variable desk
+if (($desk -join "`n") -notmatch 'desk window check OK') { Fail 'the Programs page' }
+$read = @'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$A = [System.Windows.Automation.AutomationElement]; $T = [System.Windows.Automation.TreeScope]
+$w = $A::RootElement.FindFirst($T::Children, (New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, PID)))
+$w.FindAll($T::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Select-Object -Unique
+'@ -replace 'PID', $p.Id
+$page = (powershell -NoProfile -Command $read) -join "`n"
+$entry = @($page -split "`n" | Where-Object { $_ -match 'mcp|WindowsApps|claude_desktop_config' }) -join ' '
+Write-Output "Claude Desktop, to be put in by hand: $($entry -replace '\s+', ' ')"
+if ($page -notmatch 'Put this in yourself') { Fail 'it would write where Claude Desktop does not see it' }
+if ($entry -notmatch 'Microsoft\\+WindowsApps\\+pn-scripts-assistant\.exe') { Fail 'another program would be given a place that the next update takes away' }
 $hello = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
 $said = ($hello | & $Alias mcp) -join ' '
 Write-Output "started by its name: $said"
