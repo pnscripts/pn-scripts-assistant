@@ -506,15 +506,17 @@ against the code on 9 November 2026.
   document are read before the program's own guides, and one your question
   names is read at that moment. If it cannot be read yet (the reading is
   paused, a long PDF), the assistant says so instead of giving a figure, but
-  only when a question clearly means that document: by its file name, by its
-  name in quotes, or with the word "document" or "file" beside it. In every
-  other case the model answers, a guess included, and one line under the
-  answer says what was not read: when the question only shares words with the
-  name, when you ask for something to be done and not a question ("write an
+  only when you ask, or say "tell me" or "summarise", and clearly name that
+  document: by its file name with the ending ("Prices 2027.txt"), or by its
+  whole name of two words or more, in quotes or right beside the word
+  "document" or "file" ("in the document Prices 2027"). In every other case
+  the model answers, a guess included, and one line under the answer says what
+  was not read: for a name of one word ("the document Prices"), when words
+  stand between ("the document called Prices 2027"), for a task ("write an
   offer from the document Prices 2027"), and always for a scan, an empty file
   or one with a password. That line is left out when the answer names its
-  source. A question that shares no word with the file's name is answered
-  without it.
+  source and the document was not clearly meant. A question that shares no
+  word with the file's name is answered without it.
 - **Hosted providers have only been tested against stand-ins.** All twelve
   are tested against fakes that answer like them; none has been watched
   answering with a real key. If one misbehaves, the error it returns is shown

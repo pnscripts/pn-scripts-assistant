@@ -270,8 +270,89 @@ func (d *DB) ReadBefore(source string) ([]string, error) {
 	return d.wordings(`
 		SELECT content FROM knowledge_facts
 		WHERE source = ? AND promoted_from_lesson_id IS NOT NULL
-		  AND ((retired_at IS NULL AND superseded_by IS NULL) OR why_retired LIKE ?)`,
-		source, ReadAgainWhy+"%")
+		  AND ((retired_at IS NULL AND superseded_by IS NULL) OR why_retired LIKE ? OR why_retired = ?)`,
+		source, ReadAgainWhy+"%", OfficeTookBack)
+}
+
+// OfficeTookBack is why a fact was retired whose document the office took
+// back, or that went with the office: it is believed again when the document
+// comes back and still says it.
+const OfficeTookBack = "its document went with the office"
+
+// TakenBack is what was retired because of that and came from what documents
+// say, its person's corrections included, each with the words the document
+// said for it.
+func (d *DB) TakenBack() ([]ReadingFact, error) {
+	rows, err := d.sql().Query(`
+		SELECT id, COALESCE(source,''), content FROM knowledge_facts
+		WHERE why_retired = ? AND superseded_by IS NULL AND (source LIKE 'reading:%' OR source LIKE ?)
+		ORDER BY id`, OfficeTookBack, CorrectedFrom+"reading:%")
+	if err != nil {
+		return nil, err
+	}
+
+	defer rows.Close()
+
+	out := []ReadingFact{}
+
+	for rows.Next() {
+		var f ReadingFact
+
+		if err := rows.Scan(&f.ID, &f.Source, &f.Content); err != nil {
+			return nil, err
+		}
+
+		f.Said = f.Content
+		out = append(out, f)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	rows.Close()
+
+	for i := range out {
+		if place, corrected := strings.CutPrefix(out[i].Source, CorrectedFrom); corrected {
+			if out[i].Said, err = d.correctedRoot(out[i].ID, place); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	return out, nil
+}
+
+// GiveBack believes a fact again that TakenBack listed, or with still false
+// says that its document came back without it.
+func (d *DB) GiveBack(id int64, still bool) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	if still {
+		_, err := d.sql().Exec(`UPDATE knowledge_facts SET retired_at = NULL, why_retired = NULL, updated_at = ?
+			WHERE id = ? AND why_retired = ?`, now, id, OfficeTookBack)
+
+		return err
+	}
+
+	_, err := d.sql().Exec(`UPDATE knowledge_facts SET why_retired = ?, updated_at = ? WHERE id = ? AND why_retired = ?`,
+		ReadAgainWhy+"the office", now, id, OfficeTookBack)
+
+	return err
+}
+
+// WaitingSources is every place with a line that waits for its person.
+func (d *DB) WaitingSources() ([]string, error) {
+	return d.wordings(`SELECT DISTINCT source FROM lessons WHERE status = 'proposed' AND source <> ''`)
+}
+
+// DropWaiting takes the lines of a place that wait for its person away. Not
+// their no: read again, the place asks again.
+func (d *DB) DropWaiting(source string) error {
+	_, err := d.sql().Exec(`UPDATE lessons SET status = 'rejected', updated_at = ? WHERE source = ? AND status = 'proposed'`,
+		time.Now().UTC().Format(time.RFC3339), source)
+
+	return err
 }
 
 // WaitingFrom is every line of a place still waiting for its person.

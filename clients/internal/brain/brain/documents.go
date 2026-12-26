@@ -124,6 +124,9 @@ func (b *Brain) readingRound(ctx context.Context) bool {
 	b.readingMu.Lock()
 	defer b.readingMu.Unlock()
 
+	// A card a bite of learning made after its document was gone.
+	b.dropOfficeCards()
+
 	if b.Settings().PauseReading {
 		return false
 	}
@@ -142,6 +145,8 @@ func (b *Brain) readingRound(ctx context.Context) bool {
 	if b.readingHeld() {
 		return did
 	}
+
+	b.giveBackOffice(ctx)
 
 	if b.lookAtOnePlace(ctx) {
 		return true
@@ -245,6 +250,7 @@ func (b *Brain) readDelivered() {
 			if roots, may := b.toIndex(); may && !b.readingHeld() {
 				ctx, cancel := context.WithTimeout(context.Background(), DeliveredFor)
 				b.readTheirs(ctx, roots)
+				b.giveBackOffice(ctx)
 				cancel()
 			}
 

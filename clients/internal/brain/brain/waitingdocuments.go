@@ -50,10 +50,13 @@ type waitingDocuments struct {
 	named []string // the question clearly names them
 	near  []string // it shares a word with their name
 
+	// meant is whether one of near is likely the document that is meant.
+	meant bool
+
 	// shut is a document whose whole name is in the question and that was
 	// opened and gave no words, and why (a store.Reason word); empty when
 	// there is none, or when another one of that name was read. shutNamed is
-	// whether the question clearly names it.
+	// whether it is likely the one that is meant.
 	shut, why string
 	shutNamed bool
 
@@ -98,6 +101,7 @@ func (b *Brain) waitingFor(ctx context.Context, message string) waitingDocuments
 			out.named = append(out.named, filepath.Base(path))
 		} else {
 			out.near = append(out.near, filepath.Base(path))
+			out.meant = out.meant || how[path] == meant
 		}
 	}
 
@@ -130,7 +134,7 @@ func (b *Brain) shut(m message) (name, why string, clearly bool) {
 			return "", "", false
 		}
 
-		name, why, clearly = base, k.Reason, how == named
+		name, why, clearly = base, k.Reason, how >= meant
 	}
 
 	return name, why, clearly
@@ -230,7 +234,8 @@ const (
 	apart closeness = iota
 	near            // a word of the name that is not a number
 	whole           // every word of it, somewhere in the question
-	named           // the document is clearly meant
+	meant           // beside "document" or "file", or in quotes: likely the document
+	named           // nothing but the document
 )
 
 // message is what was said, as names are looked for in it.
@@ -239,16 +244,46 @@ type message struct {
 	words []word
 }
 
-type word struct{ said, stem string }
+// word is a word of it, its stem ("" for the small words every sentence
+// has), and whether only space or quotation marks stand between it and the
+// word before.
+type word struct {
+	said, stem string
+	joined     bool
+}
 
 func heard(text string) message {
 	m := message{lower: strings.ToLower(text)}
 
-	for _, w := range strings.FieldsFunc(m.lower, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
-		if stems := passages.Terms(w); len(stems) == 1 {
-			m.words = append(m.words, word{w, stems[0]})
+	var said, between strings.Builder
+
+	end := func() {
+		if said.Len() == 0 {
+			return
 		}
+
+		w := word{said: said.String(), joined: len(m.words) > 0 && !strings.ContainsAny(between.String(), ".,;:?!()\n")}
+		if stems := passages.Terms(w.said); len(stems) == 1 {
+			w.stem = stems[0]
+		}
+
+		m.words = append(m.words, w)
+		said.Reset()
+		between.Reset()
 	}
+
+	for _, r := range m.lower {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			said.WriteRune(r)
+
+			continue
+		}
+
+		end()
+		between.WriteRune(r)
+	}
+
+	end()
 
 	return m
 }
@@ -256,16 +291,22 @@ func heard(text string) message {
 /*
  * names compares a file's name with what was said.
  *
- * Clearly named is only: the file name with its ending; the name in quotes;
- * or the words of the name together with "document" or "file" right before
- * them ("the document Prices 2027"), or right after a name of two words or
- * more ("the Prices 2027 file"). Its words alone are ordinary words: a
- * shopping list, the rent of the office.
+ * Named is only what cannot be an ordinary phrase, because the program then
+ * refuses to let a model guess: the file name with its ending; or the whole
+ * name of two words or more, as it is written, in quotation marks or right
+ * beside "document" or "file" as a noun ("in the document Prices 2027", "our
+ * Prices 2027 file"). A name of one word never: "How do I file a complaint?"
+ * is not about "Complaint.docx", nor "What documents does a contract need?"
+ * about "Contract.docx" (second review, 26.12.2026).
+ *
+ * Meant is the same loosely, and only puts a line under the answer.
  */
 func (m message) names(name string) closeness {
 	stem := strings.ToLower(strings.TrimSuffix(name, filepath.Ext(name)))
+	written := heard(stem).words
 
-	if holdsName(m.lower, strings.ToLower(name)) || quotes(m.lower, stem) {
+	if holdsName(m.lower, strings.ToLower(name)) ||
+		len(written) > 1 && (quotes(m.lower, stem) || m.besideNoun(written)) {
 		return named
 	}
 
@@ -274,20 +315,8 @@ func (m message) names(name string) closeness {
 		return apart
 	}
 
-	for i := 0; i+len(terms) <= len(m.words); i++ {
-		together := true
-		for n, t := range terms {
-			together = together && m.words[i+n].stem == t
-		}
-
-		if !together {
-			continue
-		}
-
-		after := i + len(terms)
-		if i > 0 && documentWord[m.words[i-1].said] || len(terms) > 1 && after < len(m.words) && documentWord[m.words[after].said] {
-			return named
-		}
+	if quotes(m.lower, stem) || m.besideWord(terms) {
+		return meant
 	}
 
 	all, some := true, false
@@ -306,6 +335,89 @@ func (m message) names(name string) closeness {
 	}
 
 	return apart
+}
+
+// besideNoun is whether the name stands whole, in order and with its small
+// words, right after or right before "document" or "file" as a noun.
+func (m message) besideNoun(name []word) bool {
+	for i := 0; i+len(name) <= len(m.words); i++ {
+		together := true
+		for n, w := range name {
+			together = together && m.words[i+n].said == w.said && (n == 0 || m.words[i+n].joined)
+		}
+
+		if !together {
+			continue
+		}
+
+		// "the document Prices 2027"
+		if i > 0 && m.words[i].joined && m.noun(i-1, i-2) {
+			return true
+		}
+
+		// "our Prices 2027 document": what stands before the name says
+		// whether the word is a noun.
+		if after := i + len(name); after < len(m.words) && m.words[after].joined && m.noun(after, i-1) {
+			return true
+		}
+	}
+
+	return false
+}
+
+/*
+ * noun is whether the word at is "document" or "file" as a noun, one
+ * certain one, judged by the word before (at the place before). In English
+ * both are verbs too; in Bulgarian the definite forms are enough.
+ */
+func (m message) noun(at, before int) bool {
+	said, was := m.words[at].said, ""
+	if before >= 0 {
+		was = m.words[before].said
+	}
+
+	switch said {
+	case "document", "file":
+		return certainOne[was]
+	case "документа", "документът", "файла", "файлът":
+		return true
+	case "документ", "файл":
+		return certainOneBG[was] || strings.HasSuffix(was, "ия") || strings.HasSuffix(was, "ият")
+	}
+
+	return false
+}
+
+// The words before "document" or "file" that make it one certain document.
+var (
+	certainOne   = wordSet(`the this that our my your his her their its in from of per new latest last`)
+	certainOneBG = wordSet(`по от в във из според този тоя`)
+)
+
+// besideWord is whether the words of a name, small words left out, are
+// together with any form of "document" or "file".
+func (m message) besideWord(terms []string) bool {
+	var words []word
+
+	for _, w := range m.words {
+		if w.stem != "" {
+			words = append(words, w)
+		}
+	}
+
+	for i := 0; i+len(terms) <= len(words); i++ {
+		together := true
+		for n, t := range terms {
+			together = together && words[i+n].stem == t
+		}
+
+		after := i + len(terms)
+		if together && (i > 0 && documentWord[words[i-1].said] || after < len(words) && documentWord[words[after].said]) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // holdsName is whether a file name stands in a text by itself: "a.txt" is
@@ -348,7 +460,7 @@ var documentWord = wordSet(`document documents file files
 // askWords are the words that ask, wherever they stand, and askFirst those
 // that ask at the beginning only.
 var (
-	askWords = wordSet(`колко какво каква какъв какви кога къде защо what which who whose when where why how`)
+	askWords = wordSet(`колко какво каква какъв какви кога къде защо what which who whose when where why how ли`)
 	askFirst = wordSet(`кой коя кое кои как дали има is are does do did can could`)
 )
 
@@ -361,10 +473,11 @@ func wordSet(words string) map[string]bool {
 	return set
 }
 
-// asksSomething is whether a message asks something: a question mark, or a
-// question word.
+// asksSomething is whether a message wants to know something: a question
+// mark, a question word, or "tell me", "summarise", "I need".
 func asksSomething(text string) bool {
-	if orders(text) {
+	words := bareWords(text)
+	if len(words) == 0 || orders(words) {
 		return false
 	}
 
@@ -372,37 +485,63 @@ func asksSomething(text string) bool {
 		return true
 	}
 
-	words := bareWords(text)
+	if noteWords[words[0]] {
+		return false
+	}
 
-	return len(words) > 0 && (askFirst[words[0]] || slices.ContainsFunc(words, func(w string) bool { return askWords[w] }))
+	return askFirst[words[0]] || slices.ContainsFunc(words, func(w string) bool { return askWords[w] || tellWords[w] })
 }
 
 func bareWords(text string) []string {
 	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
-// orderWords begin an order about a file itself, for which it need not have
-// been read, and politeWords may stand before them.
 var (
+	// tellWords ask with an order: what they want is in the document.
+	tellWords = wordSet(`tell give show summarise summarize read quote explain need want
+		кажи кажете казвай дай дайте покажи покажете обобщи обобщете резюмирай резюмирайте прочети прочетете
+		цитирай цитирайте обясни обяснете искам трябва`)
+
+	// noteWords begin what is only told.
+	noteWords = wordSet(`remember note запомни запомнете отбележи отбележете`)
+
+	// orderWords begin an order about a file itself, for which it need not
+	// have been read.
 	orderWords = wordSet(`delete remove move rename copy send mail email open print attach
-		изтрий изтрийте изтриеш изтриете премести преместете преместиш преместите преименувай преименувайте преименуваш
-		преименувате копирай копирайте копираш копирате изпрати изпратете изпратиш изпратите прати пратете пратиш
-		отвори отворете отвориш отворите разпечатай разпечатайте разпечаташ прикачи прикачете прикачиш`)
-	politeWords = wordSet(`please can could would you моля можеш може можете ли да би бихте`)
+		изтрий изтрийте изтриеш изтриете изтрия премести преместете преместиш преместите преместя
+		преименувай преименувайте преименуваш преименувате копирай копирайте копираш копирате
+		изпрати изпратете изпратиш изпратите изпратя прати пратете пратиш отвори отворете отвориш отворите отворя
+		разпечатай разпечатайте разпечаташ прикачи прикачете прикачиш`)
+
+	// writeWords begin a task of writing: the model does it, and a line
+	// under it says what it had not read.
+	writeWords = wordSet(`write draft create make prepare compose translate add put save
+		напиши напишете напишеш напиша състави съставете съставиш създай създайте създадеш
+		направи направете направиш подготви подгответе подготвиш преведи преведете преведеш добави добавете добавиш
+		запиши запишете запишеш сложи сложете`)
+
+	// politeWords may stand before any of these.
+	politeWords = wordSet(`please can could would you i want need to me моля можеш може можете ли да би бихте искам трябва ми`)
 )
 
-// orders is whether a question is an order put politely ("Can you delete the
-// document Prices 2027?") and asks nothing about what is in it.
-func orders(text string) bool {
-	words := bareWords(text)
-	if slices.ContainsFunc(words, func(w string) bool { return askWords[w] }) {
-		return false
-	}
-
-	for _, w := range words {
-		if !politeWords[w] {
-			return orderWords[w]
+/*
+ * orders is whether a message is a task and no question: its first word that
+ * is not politeness is one of an order about a file ("Can you delete the
+ * document Prices 2027?") or of writing ("Write an offer from ..."). An order
+ * about a file that also wants to know something ("open it and tell me the
+ * price") is a question.
+ */
+func orders(words []string) bool {
+	for i, w := range words {
+		if politeWords[w] {
+			continue
 		}
+
+		if orderWords[w] {
+			return !slices.ContainsFunc(words[i+1:], func(w string) bool { return tellWords[w] })
+		}
+
+		return writeWords[w]
 	}
 
 	return false
@@ -501,7 +640,7 @@ func (w waitingDocuments) note() string {
  * unless the document was clearly named.
  */
 func (w waitingDocuments) said(reply, lang string, sources []cite.Source) string {
-	clearly := len(w.named) > 0 || w.shutNamed
+	clearly := len(w.named) > 0 || w.meant || w.shutNamed
 	sourced := slices.ContainsFunc(sources, func(s cite.Source) bool { return s.Cited })
 
 	if !clearly && (!w.question || sourced) || len(w.all()) == 0 && w.shut == "" {

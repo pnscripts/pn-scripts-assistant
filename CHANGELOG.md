@@ -19,13 +19,17 @@ whenever something visible changed.
   out as part of the assistant's own protected folder: the Documents page did
   not list them and no question found them.
 - **A question about a document that has not been read is not answered with a
-  guess.** A document your question names is read at that moment. If it cannot
-  be read yet and the question clearly means it ("in the document Prices
-  2027"), the assistant says so and gives no figure. In every other case it
-  answers from what it knows, with one line on what it has not read. A scan or
-  an empty file never stops an answer.
+  guess when it clearly names it.** A document your question names is read at
+  that moment. If it cannot be read yet and you ask or say "tell me" with its
+  full name of two words or more ("in the document Prices 2027") or with the
+  file name, the assistant says so and gives no figure. In every other case it
+  answers from what it knows, a guess included, with a line on what it has not
+  read: a name of one word, a scan, a task such as "write an offer from the
+  document Prices 2027".
 - **What an office takes back is forgotten at once**, also while the reading is
   paused: when you leave the office, or when a document leaves its library.
+  Lines from it that waited for your yes go too. What you had agreed to comes
+  back by itself if the document does and still says it.
 - **Links in the assistant's own document folders are read only inside them.** A
   link in the `knowledge` folder or among the office's documents that leads
   somewhere else is no longer read. To learn from a folder elsewhere, add it

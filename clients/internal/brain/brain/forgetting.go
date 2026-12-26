@@ -93,8 +93,14 @@ func (b *Brain) forgetGoneUnder(attached []string) {
 			b.Log.Warn("could not take a gone document off the list to read again", "error", err)
 		}
 
+		// What went with the office can come back with it (giveBackOffice).
+		why := "it came from " + path + ", which is no longer there"
+		if under(path, []string{places.Office(b.Root)}) {
+			why = store.OfficeTookBack
+		}
+
 		for _, fact := range facts {
-			if err := b.DB.Retire(fact.ID, "it came from "+path+", which is no longer there"); err != nil {
+			if err := b.DB.Retire(fact.ID, why); err != nil {
 				b.Log.Warn("could not retire a memory", "fact", fact.ID, "error", err)
 
 				continue

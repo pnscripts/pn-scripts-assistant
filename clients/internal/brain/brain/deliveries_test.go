@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +14,9 @@ import (
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/places"
 	"pn-scripts-assistant/internal/brain/protect"
+	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/business/library"
+	"pn-scripts-assistant/internal/business/licence"
 	"pn-scripts-assistant/internal/business/office"
 )
 
@@ -185,8 +188,8 @@ func (s slowLearning) Embed(ctx context.Context, _ string) ([]float32, error) {
 
 /*
  * A document the office's library brings while a bite of learning is under
- * way (minutes, on a processor) does not wait for the end of it: at the end
- * of the round of the office that brought it, it is read.
+ * way (minutes, on a processor) does not wait for the end of it: it is read
+ * beside the learning, right after the round of the office that brought it.
  */
 func TestADeliveredDocumentDoesNotWaitForTheBiteUnderWay(t *testing.T) {
 	w := newOfficeWorld(t)
@@ -480,8 +483,9 @@ func TestAQuestionWithATaskWordInItIsStillAQuestion(t *testing.T) {
 		{"What does sending a parcel cost in the document Prices 2027?", "has not been read yet"},
 		{"What are the opening hours in the document Prices 2027?", "has not been read yet"},
 		{"Колко струва изпращането според документа Цени 2027?", "още не е прочетен"},
-		// An order may have a question in it, and its answer would be sent.
-		{"Write to Ivan how much a parcel costs in the document Prices 2027", "has not been read yet"},
+		// An order to tell is a question too.
+		{"Tell me the price of a parcel in the document Prices 2027", "has not been read yet"},
+		{"Кажи ми цената за изпращане от документа Цени 2027", "още не е прочетен"},
 	} {
 		reply, err := b.Chat(context.Background(), ChatRequest{Message: c.message, Provider: "ollama"})
 		if err != nil {
@@ -494,44 +498,131 @@ func TestAQuestionWithATaskWordInItIsStillAQuestion(t *testing.T) {
 	}
 }
 
-// What makes a document clearly the one that is meant, and what does not.
-func TestWhichWaitingDocumentAQuestionIsAbout(t *testing.T) {
+/*
+ * While a document waits, which sentences the program answers itself (it
+ * was not read, no guess) and which go to the model. The first 27 of the
+ * second list are the ordinary sentences of the second review (26.12.2026),
+ * 16 of which were refused; when in doubt a sentence goes to the model, with
+ * a line under the answer.
+ */
+func TestWhichSentencesTheProgramAnswersWhileADocumentWaits(t *testing.T) {
+	refused := func(sentence, file string) (bool, closeness) {
+		w := waitingDocuments{question: asksSomething(sentence)}
+
+		how := heard(sentence).names(file)
+		if how == named {
+			w.named = []string{file}
+		}
+
+		return w.asked(), how
+	}
+
+	for _, c := range [][2]string{
+		{"What does fitting cost in the document Prices 2027?", "Prices 2027.txt"},
+		{"What does fitting cost according to Prices 2027.txt?", "Prices 2027.txt"},
+		{"What does our Prices 2027 document say about fitting?", "Prices 2027.txt"},
+		{"What does the price list document say?", "Price list.txt"},
+		{"What is in the file List of prices?", "List of prices.txt"},
+		{"What does \"Prices 2027\" say about fitting?", "Prices 2027.txt"},
+		{"What does sending a parcel cost in the document Prices 2027?", "Prices 2027.txt"},
+		{"Tell me the price of fitting in the document Prices 2027", "Prices 2027.txt"},
+		{"Give me the price of fitting from the document Prices 2027.", "Prices 2027.txt"},
+		{"Summarise the document Prices 2027", "Prices 2027.txt"},
+		{"I need the price of fitting from the document Prices 2027", "Prices 2027.txt"},
+		{"Open the document Prices 2027 and tell me the price of fitting", "Prices 2027.txt"},
+		{"Кажи ми цената за монтаж от документа Цени 2027", "Цени 2027.txt"},
+		{"Дай ми цената за монтаж по документа Цени 2027.", "Цени 2027.txt"},
+		{"Обобщи документа Цени 2027", "Цени 2027.txt"},
+		{"Каква е цената за монтаж в документа „Цени 2027“?", "Цени 2027.txt"},
+		{"Какво пише в новия документ Цени 2027?", "Цени 2027.txt"},
+		{"Какво пише във файла цени_2027?", "Цени_2027.txt"},
+		{"Кой подписа документа Договор Янко?", "Договор Янко.docx"},
+		{"По документа Цени 2027 монтажът колко е?", "Цени 2027.txt"},
+		{"Пише ли нещо за монтаж в документа Цени 2027", "Цени 2027.txt"},
+		{"Има ли монтаж в документа Цени 2027", "Цени 2027.txt"},
+		{"Приложен ли е ДДС в документа Цени 2027", "Цени 2027.txt"},
+		{"Какво има в документа Списък за пазаруване?", "Списък за пазаруване.txt"},
+	} {
+		if got, how := refused(c[0], c[1]); !got {
+			t.Errorf("a guess is allowed about %s: %q (%d)", c[1], c[0], how)
+		}
+	}
+
+	for _, c := range [][2]string{
+		{"How do I file taxes in Bulgaria?", "Taxes.pdf"},
+		{"How do I file a complaint?", "Complaint.docx"},
+		{"When should we file the annual report?", "Annual report.pdf"},
+		{"What documents does a contract need?", "Contract.docx"},
+		{"Which documents do I need for a loan?", "Loan.pdf"},
+		{"What documents are needed for a visa?", "Visa.pdf"},
+		{"Can I use a file cabinet for invoices?", "Cabinet.txt"},
+		{"How do I document code well?", "Code.md"},
+		{"How big can a file upload be?", "Upload.txt"},
+		{"What is a document management system?", "Management.docx"},
+		{"What does \"marketing\" mean?", "Marketing.txt"},
+		{"What does the word 'budget' mean?", "Budget.xlsx"},
+		{"Is \"The Contract\" a good film?", "Contract.docx"},
+		{"What is the project plan for next week?", "Project plan.docx"},
+		{"How much rent does our office pay?", "Office rent.txt"},
+		{"What is on my to do list?", "List.txt"},
+		{"Why is my profile picture blurry?", "Picture.txt"},
+		{"Какви документи за кредит са нужни?", "Кредит.pdf"},
+		{"Какви документи трябват за фирма?", "Фирма.docx"},
+		{"Какви документи за фирма се подават?", "Фирма.docx"},
+		{"Кои документи по договор се пазят 5 години?", "Договор.docx"},
+		{"Как да отворя файл с таблица?", "Таблица.xlsx"},
+		{"Какво значи „маркетинг“?", "Маркетинг.txt"},
+		{"Какъв е планът за проекта?", "План проект.docx"},
+		{"Колко е наемът на офиса?", "Наем офис.txt"},
+		{"Кога се подава годишен отчет?", "Годишен отчет.pdf"},
+		{"Как се прави файл с фактури?", "Фактури.xlsx"},
+		{"Should I file tax returns online?", "Tax returns.pdf"},
+		{"What documents Annual report needs?", "Annual report.pdf"},
+		{"Which file? Price list or invoice?", "Price list.txt"},
+		{"Какви документи годишен отчет изисква?", "Годишен отчет.pdf"},
+		{"Как се прави документ годишен отчет?", "Годишен отчет.pdf"},
+		{"What does the Prices document say about fitting?", "Prices.txt"},
+		{"What does the document called Prices 2027 say?", "Prices 2027.txt"},
+		{"Каква е цената за монтаж в документа с цените за 2027?", "Цени 2027.txt"},
+		{"Каква е цената в документа, който се казва Цени 2027?", "Цени 2027.txt"},
+		{"Which price stands in Prices 2027?", "Prices 2027.txt"},
+		{"Print the price of fitting from the document Prices 2027?", "Prices 2027.txt"},
+		{"Can you delete the document Prices 2027?", "Prices 2027.txt"},
+		{"Write an offer from the document Prices 2027", "Prices 2027.txt"},
+		{"Write to Ivan how much a parcel costs in the document Prices 2027", "Prices 2027.txt"},
+		{"Remember that the document Prices 2027 moved", "Prices 2027.txt"},
+		{"Изпрати файла Цени 2027.txt на Иван", "Цени 2027.txt"},
+		{"Искам да изпратиш документа Цени 2027 на Иван", "Цени 2027.txt"},
+		{"Можеш ли да изтриеш документа Цени 2027?", "Цени 2027.txt"},
+		{"Напиши оферта по документа Цени 2027", "Цени 2027.txt"},
+		{"Запомни, че документът Цени 2027 е стар", "Цени 2027.txt"},
+	} {
+		if got, how := refused(c[0], c[1]); got {
+			t.Errorf("refused because of %s: %q (%d)", c[1], c[0], how)
+		}
+	}
+
+	// How close the others are decides the line under the answer.
 	for _, c := range []struct {
 		message, name string
 		want          closeness
 	}{
-		{pricesQuestion, "Цени 2027.txt", named},
-		{"Колко е според документа за цени 2027", "Цени 2027.txt", named},
-		{"Какво пише в цени 2027.txt", "Цени 2027.txt", named},
-		{"What does the Prices 2027 file say?", "Prices 2027.docx", named},
-		{"What is in the document Prices?", "Prices.docx", named},
-		{"What is in \"Prices\"?", "Prices.docx", named},
-		{"What are our prices for 2027?", "Prices 2027.docx", whole},
-		{"What should a good marketing file say?", "Marketing.txt", whole},
-		{"What is in mydata.txt?", "data.txt", apart},
+		{"What does the document called Prices 2027 say?", "Prices 2027.txt", whole},
+		{"What does the Prices document say?", "Prices.txt", meant},
+		{"Напиши оферта по документа Цени", "Цени.txt", meant},
 		{"Are prices rising in Europe?", "Prices 2027.docx", near},
+		{"What is in mydata.txt?", "data.txt", apart},
 		{"Какво се случи през 2027 г.?", "Цени 2027.txt", apart},
 		{"Какво се случи през 2027 г.?", "2027.txt", apart},
-		{"Коя е столицата на Франция?", "Цени 2027.txt", apart},
 	} {
 		if got := heard(c.message).names(c.name); got != c.want {
 			t.Errorf("%q and %s: %d, want %d", c.message, c.name, got, c.want)
 		}
 	}
+}
 
-	for text, want := range map[string]bool{
-		"Can you delete the document Prices 2027?":     false,
-		"Изпрати файла Цени 2027.txt на Иван":          false,
-		"Можеш ли да изтриеш документа Цени 2027?":     false,
-		"Remember that the document Prices 2027 moved": false,
-		"Opening hours in the document Prices 2027?":   true,
-		"Кажи ми колко струва според документа Цени":   true,
-	} {
-		if got := asksSomething(text); got != want {
-			t.Errorf("%q asks: %v", text, got)
-		}
-	}
-
+// The words of the program about what was not read.
+func TestTheWordsAboutWhatWasNotRead(t *testing.T) {
 	// Every sentence, one document and several, in both languages.
 	for _, paused := range []bool{false, true} {
 		for _, names := range [][]string{{"a.txt"}, {"a.txt", "b.txt"}} {
@@ -730,4 +821,156 @@ func (o *oneThenPause) Ingest(_ context.Context, obs learning.Observations, _ fu
 	*o.held = true
 
 	return learning.IngestReport{Seen: len(obs), Recorded: len(obs)}, nil
+}
+
+/*
+ * What its person agreed to from a document of the office comes back with
+ * the document, asked of nobody again: a licence that ran out and was
+ * renewed, a document published again. What the document says no more does
+ * not. And what still waited on a card goes with the document.
+ */
+func TestWhatWasAgreedComesBackWithTheOfficesDocument(t *testing.T) {
+	ctx := context.Background()
+
+	const terms = "Монтажът на климатик в жилище струва 180 евро без данък добавена стойност.\n\n" +
+		"Профилактиката на климатик се прави всяка пролет и струва 45 евро.\n\n" +
+		"Всяка оферта на фирмата важи тридесет дни от датата на издаване.\n"
+
+	for _, c := range []struct {
+		name  string
+		again string // what the document says when it is back
+	}{{"renewed", terms}, {"republished", terms}, {"changed", "Монтажът на климатик в жилище струва 200 евро без данък добавена стойност.\n"}} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newOfficeWorld(t)
+			admin := w.start(3)
+			b := w.brain()
+			w.join(admin, b, "Maria", office.Member, false)
+			b.ollama.BaseURL = "http://127.0.0.1:9" // no model server, whatever runs here
+			b.Learner.Curator.Embedder = fixedEmbedder{}
+
+			protect.OwnFolder(b.Root)
+			learning.SetBrainRoot(b.Root)
+			t.Cleanup(func() { protect.OwnFolder(""); learning.SetBrainRoot("") })
+
+			publish := func(text string) string {
+				t.Helper()
+
+				e, err := admin.PublishToOffice(library.Document, written(t, filepath.Join(t.TempDir(), "Цени 2027.txt"), text))
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				return e.ID
+			}
+
+			id := publish(terms)
+			b.OfficeRound(ctx)
+
+			path := filepath.Join(places.Office(b.Root), "Цени 2027.txt")
+			source := "reading:" + learning.Portable(path)
+
+			waiting := func() []store.Lesson {
+				all, err := b.DB.LessonsByStatus(learning.StatusProposed, 100)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				return slices.DeleteFunc(all, func(l store.Lesson) bool { return l.Source != source })
+			}
+
+			read := func() {
+				for range 30 {
+					if !b.readingRound(ctx) {
+						return
+					}
+				}
+			}
+
+			read()
+
+			cards := waiting()
+			if len(cards) < 2 {
+				t.Fatalf("the document put %d lines on cards", len(cards))
+			}
+
+			// One agreed to as it is, one corrected, the rest wait.
+			agreed, err := b.decideLesson(ctx, cards[0].ID, true, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			second, err := b.decideLesson(ctx, cards[1].ID, true, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			corrected, err := b.CorrectFact(ctx, second.FactID, "My own words about the second line.")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if c.name == "renewed" {
+				w.at(time.Date(2028, 3, 20, 12, 0, 0, 0, time.UTC))
+			} else {
+				w.at(w.clock().Add(time.Hour))
+
+				if err := admin.RemoveFromOfficeLibrary(id); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			b.OfficeRound(ctx)
+
+			if living(t, b, agreed.FactID) || living(t, b, corrected) || len(waiting()) != 0 {
+				t.Errorf("gone: agreed %v, corrected %v, %d cards", living(t, b, agreed.FactID), living(t, b, corrected), len(waiting()))
+			}
+
+			if _, err := b.decideLesson(ctx, cards[len(cards)-1].ID, true, true); err == nil && len(cards) > 2 {
+				t.Error("a card of a document that is gone could be accepted")
+			}
+
+			// A round while it is away changes nothing.
+			b.readingRound(ctx)
+
+			if c.name == "renewed" {
+				key, err := licence.Issue(licence.Licence{V: 1, ID: "B-2028-0042", Kid: officeTestKid, Company: "Example Office Ltd", Seats: 3,
+					From: "2028-01-01", Until: "2028-12-31", Edition: licence.Edition, Issued: "2028-01-01"}, w.issuer)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if _, err := admin.SetOfficeLicence(key); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				w.at(w.clock().Add(time.Hour))
+				publish(c.again)
+			}
+
+			b.OfficeRound(ctx)
+			b.OfficeRound(ctx)
+			soon(t, 10*time.Second, "what came back was not read", func() bool { return b.passageIdx.arrived.Load() == 0 && inTheIndex(t, b, path) })
+			read()
+
+			want := c.name != "changed"
+			if living(t, b, agreed.FactID) != want || living(t, b, corrected) != want {
+				t.Errorf("back: agreed %v, corrected %v, want %v", living(t, b, agreed.FactID), living(t, b, corrected), want)
+			}
+
+			for _, l := range waiting() {
+				if want && (l.Content == cards[0].Content || l.Content == cards[1].Content) {
+					t.Errorf("asked again: %q", l.Content)
+				}
+			}
+
+			facts, _ := b.DB.FactsFromSource(source)
+			for i, f := range facts {
+				for _, g := range facts[:i] {
+					if store.SameWording(f.Content, g.Content) {
+						t.Errorf("believed twice: %q", f.Content)
+					}
+				}
+			}
+		})
+	}
 }

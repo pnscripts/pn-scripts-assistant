@@ -24,6 +24,7 @@ import (
 	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/docindex"
 	"pn-scripts-assistant/internal/brain/inroot"
+	"pn-scripts-assistant/internal/brain/learning"
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/otherprograms"
 	"pn-scripts-assistant/internal/brain/paths"
@@ -977,9 +978,7 @@ func (b *Brain) forgetOfficeGone() {
 		return
 	}
 
-	// With the brain's own folder away (a drive pulled out) nothing in it
-	// is gone.
-	if _, err := os.Stat(b.Root); err != nil {
+	if !b.rootIsHere() {
 		return
 	}
 
@@ -1005,6 +1004,117 @@ func (b *Brain) forgetOfficeGone() {
 	}
 
 	b.forgetGoneUnder([]string{folder})
+	b.dropOfficeCards()
+}
+
+// rootIsHere is whether the brain's own folder is really here. While it is
+// away (a drive pulled out, also with an empty folder left in its place)
+// nothing in it is gone.
+func (b *Brain) rootIsHere() bool {
+	_, err := os.Stat(b.DBPath)
+
+	return err == nil
+}
+
+// dropOfficeCards takes away what waits for its person from documents of the
+// office that are here no more: a yes given now would be about words nobody
+// here has.
+func (b *Brain) dropOfficeCards() {
+	if b.DB == nil || !b.rootIsHere() {
+		return
+	}
+
+	sources, err := b.DB.WaitingSources()
+	if err != nil {
+		b.Log.Warn("what waits from the office's documents could not be read", "error", err)
+
+		return
+	}
+
+	for _, source := range sources {
+		path, ok := pathOf(source)
+		if !ok || !under(path, []string{places.Office(b.Root)}) {
+			continue
+		}
+
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+
+		if err := b.DB.DropWaiting(source); err != nil {
+			b.Log.Warn("what waits from a document of the office could not be taken away", "error", err)
+		}
+	}
+}
+
+/*
+ * giveBackOffice believes again what went with a document of the office that
+ * is back: a licence that was renewed, a document published again. Only what
+ * the document still says, word for word as it is read now, and a correction
+ * its person made of such a line; what it says no more stays retired. Asked
+ * of nobody twice, and no model is needed for it.
+ */
+func (b *Brain) giveBackOffice(ctx context.Context) {
+	if b.DB == nil {
+		return
+	}
+
+	taken, err := b.DB.TakenBack()
+	if err != nil {
+		b.Log.Warn("what went with the office's documents could not be read", "error", err)
+
+		return
+	}
+
+	lines := map[string]learning.Observations{}
+	back := 0
+
+	for _, f := range taken {
+		path, _ := pathOf(f.Source)
+		place := "reading:" + learning.Portable(path)
+
+		if _, read := lines[path]; !read {
+			if _, err := os.Lstat(path); err != nil || b.hiddenPassage(path) {
+				continue
+			}
+
+			// Nothing for one that would not open now: the next round.
+			said := learning.ReadContents(ctx, learning.ContentsWanted([]learning.Document{{Path: path}}), b.Settings().Owner)
+			if len(said) == 0 {
+				continue
+			}
+
+			lines[path] = said
+		}
+
+		still := slices.ContainsFunc(lines[path], func(o learning.Observation) bool { return store.SameWording(o.Content, f.Said) })
+
+		// Learned again meanwhile: once is enough.
+		if still {
+			believed, err := b.DB.FactsFromSource(place)
+			if err != nil {
+				continue
+			}
+
+			if slices.ContainsFunc(believed, func(g store.Fact) bool { return store.SameWording(g.Content, f.Content) }) {
+				still = false
+			}
+		}
+
+		if err := b.DB.GiveBack(f.ID, still); err != nil {
+			b.Log.Warn("a memory of a document that is back could not be brought back", "fact", f.ID, "error", err)
+
+			continue
+		}
+
+		if still {
+			back++
+		}
+	}
+
+	if back > 0 {
+		b.Log.Info("the office's documents are back, and what was agreed from them", "memories", back)
+	}
 }
 
 /*
