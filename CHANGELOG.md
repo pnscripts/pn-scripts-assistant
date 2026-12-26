@@ -9,6 +9,47 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## 2.0.7 (2026-12-27)
+
+Ready for the Microsoft Store, and a way to report a bad answer.
+
+- **_Report_ under an answer.** Answers are written by a language model, and
+  one can be wrong in a way that matters: offensive, or dangerous to follow.
+  *Report* opens a message to us in your own mail program with the answer in
+  it. Nothing is sent until you send it, and you can delete from it what you
+  do not want us to read. On a phone it says where to write.
+- **A copy from the Microsoft Store leaves its updates to the Store.** It does
+  not ask GitHub about new versions and offers no download from there. The
+  program is not in the Store yet; this is what it needs to be.
+- **Such a copy keeps what it knows where removal leaves it.** Windows deletes
+  a removed Store program's folder under `AppData`, so the settings and the
+  key of the brain are kept in your user folder there, beside the brain.
+  *What it runs on* names the place, and a brain or a copy of it cannot be put
+  under `AppData`. A brain from the ordinary Windows copy is found and opened.
+- **The Windows program says in its file that it draws for the scale of each
+  screen** and that it needs no administrator. Until now it told Windows the
+  first only when its window opened.
+
+### На български
+
+- **„Подай сигнал“ под отговора.** Отговорите ги пише езиков модел и някой може
+  да е сбъркан по начин, който има значение: обиден или опасен за
+  следване. „Подай сигнал“ отваря писмо до нас във вашата програма за поща с
+  отговора в него. Нищо не се изпраща, преди да го изпратите вие, и можете да
+  изтриете това, което не искате да четем. На телефон пише къде да се обърнете.
+- **Копие от Microsoft Store се обновява от Store.** То не пита GitHub за нови
+  версии и не предлага изтегляне оттам. Програмата още не е в Store; това е
+  нужното, за да бъде.
+- **Такова копие пази каквото знае там, където остава след премахване.**
+  Windows изтрива папката на премахната програма от Store в `AppData`, затова
+  настройките и ключът на мозъка се пазят в потребителската ви папка, до
+  мозъка. Страницата „На какво работи“ назовава мястото, а мозък или негово
+  копие не може да се сложи в `AppData`. Мозък от обикновеното копие за Windows
+  се намира и се отваря.
+- **Програмата за Windows казва още във файла си, че рисува според мащаба на
+  всеки екран** и че не ѝ трябва администратор. Досега съобщаваше първото на
+  Windows чак когато прозорецът ѝ се отвори.
+
 ## 2.0.6 (2026-12-26)
 
 Nothing is downloaded before you accept the terms and press the button.

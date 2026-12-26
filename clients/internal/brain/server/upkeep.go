@@ -59,6 +59,10 @@ type Upkeep struct {
 	Channel string `json:"channel,omitempty"`
 	Page    string `json:"page,omitempty"`
 	WhyKey  string `json:"why_key,omitempty"`
+
+	// Kept is where the brain stays when the copy from the Microsoft Store
+	// is removed in Windows; said beside how it is updated.
+	Kept string `json:"kept,omitempty"`
 }
 
 /*
@@ -137,6 +141,15 @@ func (s *Server) programUpkeep(ctx context.Context, fresh bool) Upkeep {
 		Page:    latest.Page,
 	}
 
+	// The Store's to update: GitHub is not asked, and offers nothing.
+	if channel == latest.Store {
+		program.Page = ""
+		program.Why, program.WhyKey = latest.StoreSays, "upd.store"
+		program.Kept = s.brain.Root
+
+		return program
+	}
+
 	// Asked for nothing by itself when its owner said so; the button still
 	// asks at once.
 	if !s.brain.Cfg.UpdateNotice && !fresh {
@@ -179,8 +192,15 @@ func (s *Server) handleUpkeep(w http.ResponseWriter, r *http.Request) {
 	 * purpose.
 	 */
 	if !s.brain.Cfg.LookOnline {
+		items := []Upkeep{}
+
+		// The Store's row asks nobody, and says what stays after removal.
+		if latest.How(release.Version) == latest.Store {
+			items = append(items, s.programUpkeep(r.Context(), false))
+		}
+
 		ok(w, map[string]any{
-			"items":   []Upkeep{},
+			"items":   items,
 			"why_key": "upd.lookOff",
 			"why": "Looking things up online is switched off, so I cannot tell " +
 				"you whether anything is out of date. It is on the Permissions " +
@@ -297,6 +317,12 @@ func (s *Server) updateReleased(w http.ResponseWriter, r *http.Request) {
 
 	if !s.brain.Cfg.LookOnline {
 		fail(w, http.StatusConflict, "Looking things up online is switched off, so I cannot fetch a new version.")
+
+		return
+	}
+
+	if latest.How(release.Version) == latest.Store {
+		ok(w, latest.Outcome{Key: "upd.store", Say: latest.StoreSays})
 
 		return
 	}

@@ -290,6 +290,31 @@ under your user folder), for the same reason it does on Linux.
 `pn-scripts-assistant status` names the folder. Delete it when you actually
 mean it.
 
+### From the Microsoft Store
+
+The program is also packed for the Microsoft Store. Until it is listed there,
+use the two downloads above. The copy from the Store is the same program, and
+these are the differences:
+
+- **Updates come from the Store**, by themselves. The assistant does not ask
+  GitHub about new versions there and offers none; *What it runs on* says so.
+- **What it knows about you stays when you remove it.** Windows deletes a
+  removed Store program's own folder under `AppData`, so the assistant keeps
+  nothing there that you would miss: its brain is in
+  `%USERPROFILE%\.local\share\pn-scripts-assistant`, and its settings with
+  the key of the brain are in `%USERPROFILE%\.config\pn-scripts-assistant`.
+  Installed again, it opens the same brain. *What it runs on* names the
+  folder, and a brain or a copy of it cannot be put under `AppData`.
+- **Ollama goes with it** when setup downloaded it. The models stay in
+  `%USERPROFILE%\.ollama` (several GB): delete that folder when you
+  do not use Ollama for anything else.
+- **A brain from the ordinary copy is found and used**, and the other way
+  round. Keep only one of the two installed.
+
+To delete everything it learned, remove the program and then delete the
+`pn-scripts-assistant` folders named above. The key and the brain belong together: without the
+key, only your recovery key opens the brain.
+
 ## Building the packages yourself
 
 ```bash
@@ -301,3 +326,5 @@ That builds the `.deb` and the Windows folder into `build/packages`.
 who wants to try one; it is not published, supported or tested.) The Windows *installer* is the one thing
 it cannot produce here: Inno Setup only runs on Windows, so the script says so
 and builds the rest. The release workflow builds each one on its own system.
+The Microsoft Store package is made from the Windows zip by
+`packaging/windows/store/build.sh`.

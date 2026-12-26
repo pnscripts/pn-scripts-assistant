@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Microsoft Store package of PN Scripts Assistant (an ordinary desktop
+     program in a package, full trust). build.sh fills in the version and the
+     two values Partner Center shows under Product identity once the name is
+     reserved. The alias is the name other programs start it by: the folder it
+     is installed in carries the version and changes with every update. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap3 desktop rescap">
+  <Identity Name="@IDENTITY_NAME@" Publisher="@PUBLISHER@" Version="@VERSION@.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>PN Scripts Assistant</DisplayName>
+    <PublisherDisplayName>PN Scripts</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>A private assistant that runs on your own computer, works with your documents, invoices and tasks, and asks before it acts. Needs Ollama for its answers.</Description>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+    <Resource Language="bg-bg" />
+  </Resources>
+  <Applications>
+    <Application Id="PNScriptsAssistant" Executable="pn-scripts-assistant.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="PN Scripts Assistant" Description="A private assistant that runs on your own computer and asks before it acts."
+                          BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" ShortName="Assistant" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#0C131B" />
+      </uap:VisualElements>
+      <Extensions>
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="pn-scripts-assistant.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="pn-scripts-assistant.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -191,6 +191,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/settings/cite-sources", s.handleCiteSources)
 	s.mux.HandleFunc("GET /api/ui-language", s.handleUILanguage)
 	s.mux.HandleFunc("POST /api/open-source", s.handleOpenSource)
+	s.mux.HandleFunc("POST /api/answers/report", s.handleReportAnswer)
 
 	// Writing: proofread, compare and rewrite. See writing.go.
 	s.mux.HandleFunc("GET /api/writing/tones", s.handleWritingTones)

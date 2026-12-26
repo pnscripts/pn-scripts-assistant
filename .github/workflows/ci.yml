@@ -1054,6 +1054,59 @@ jobs:
           if (-not (Test-Path "$dir\PN-SCRIPTS-ASSISTANT-DATA\brain.sqlite")) { throw 'the portable brain is not beside the program' }
           Write-Output 'the portable copy keeps its brain beside it'
 
+  # The Microsoft Store package (2.0.7): the same program, packed and signed
+  # with a certificate made for this run, installed and opened from its tile.
+  # What a package writes under AppData is deleted with it, and its updates
+  # are the Store's; scripts/store-package-check.ps1 proves what follows from
+  # that by installing, removing and installing it again. A job of its own: it
+  # needs a computer on which the assistant never ran.
+  windows-store:
+    name: The Microsoft Store package
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: clients/go.mod
+          cache-dependency-path: clients/go.sum
+
+      - name: Build the Windows folder
+        shell: bash
+        run: VERSION=$(cat VERSION) bash scripts/build-packages.sh windows
+
+      - name: Pack it for the Store
+        shell: bash
+        run: |
+          export MAKEAPPX="$(ls -d '/c/Program Files (x86)/Windows Kits/10/bin/10.'*/x64/makeappx.exe | sort -V | tail -1)"
+          packaging/windows/store/build.sh "$(cat VERSION)" build/packages/*-windows-amd64.zip build/store
+
+      - name: Installed, removed and installed again
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The tile starts it without this step's environment.
+          [Environment]::SetEnvironmentVariable('PN_SCRIPTS_ASSISTANT_SILENT', '1', 'User')
+          $package = (Get-ChildItem build/store/*.msix | Select-Object -First 1).FullName
+          $zip = (Get-ChildItem build/packages/*-windows-amd64.zip | Select-Object -First 1).FullName
+          pwsh -NoProfile -File scripts/store-package-check.ps1 -Package $package -Ordinary $zip -Kit "$PWD/store-kit.xml" -Shot "$PWD/store-window.png" | Tee-Object -FilePath store-check.txt
+          if (-not (Select-String -Path store-check.txt -Pattern 'store package check OK' -SimpleMatch -Quiet)) { throw 'the check did not say OK' }
+
+      - name: What it said, kept with the run
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-store-check
+          path: |
+            store-check.txt
+            store-kit.xml
+            store-window.png
+          retention-days: 30
+
   # G15: an older installed copy is told a new version is out, and the
   # Update button replaces it — the real path, end to end, on a real Windows.
   #

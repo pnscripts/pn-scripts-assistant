@@ -6,6 +6,8 @@
 // stack of services up first is not one anybody keeps.
 package main
 
+//go:generate go run manifest_gen.go
+
 import (
 	"encoding/json"
 	"errors"
@@ -64,6 +66,12 @@ func main() {
 	}
 
 	sandbox.Enable()
+
+	// The copy from the Microsoft Store and the ordinary one keep their
+	// settings apart; the second of them begins with those of the first.
+	if err := account.BringSettings(paths.Name); err != nil {
+		fmt.Fprintf(os.Stderr, "the settings of the other copy could not be brought over: %v\n", err)
+	}
 
 	// What setup installed for this person (Ollama) is found by this
 	// program even where their desktop's PATH does not have its folder.

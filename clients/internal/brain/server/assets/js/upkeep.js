@@ -83,7 +83,7 @@
         if (note) {
             if (data.why) {
                 note.textContent = data.why_key ? T(data.why_key) : data.why;
-            } else if (waiting === 0 && (data.items || []).some((i) => i.why)) {
+            } else if (waiting === 0 && (data.items || []).some((i) => i.why && i.channel !== 'store')) {
                 // "Everything is current" would be a claim about what was not
                 // looked at — offline, say, or checks switched off.
                 note.textContent = T('upd.partly');
@@ -98,6 +98,14 @@
 
         if (notice && typeof data.notice === 'boolean' && document.activeElement !== notice) {
             notice.checked = data.notice;
+        }
+
+        // From the Microsoft Store: nothing is asked of GitHub, so neither
+        // the switch for that nor what it sends has anything to say.
+        const store = (program(data.items) || {}).channel === 'store';
+
+        for (const id of ['upkeep-notice-row', 'upkeep-privacy']) {
+            if (el(id)) el(id).hidden = store;
         }
 
         list(data.items || []);
@@ -156,6 +164,8 @@
          */
         if (item.why) {
             what.textContent = item.why_key ? T(item.why_key) : item.why;
+
+            if (item.kept) what.textContent += ' ' + T('upd.kept', { where: item.kept });
         } else if (item.newer) {
             what.textContent = T('upd.rowNewer', { have: item.have || '?', latest: item.latest || '?' });
         } else {
@@ -168,7 +178,8 @@
         if (!item.newer) {
             const fine = document.createElement('span');
             fine.className = 'permit-reading';
-            fine.textContent = item.why ? T('upd.cannotTellShort') : T('upd.isCurrent');
+            fine.textContent = item.channel === 'store' ? T('upd.byStore')
+                : item.why ? T('upd.cannotTellShort') : T('upd.isCurrent');
             row.appendChild(fine);
 
             return row;

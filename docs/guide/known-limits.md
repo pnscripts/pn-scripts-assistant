@@ -116,7 +116,8 @@ against the code on 9 November 2026.
   the running assistant's seal. When the assistant starts it keeps a key in
   a file that only your account can read (`answers.key` in its settings
   folder: `~/.config/pn-scripts-assistant` on Linux,
-  `%AppData%\pn-scripts-assistant` on Windows,
+  `%AppData%\pn-scripts-assistant` on Windows (in the copy from the
+  Microsoft Store `%USERPROFILE%\.config\pn-scripts-assistant`),
   `~/Library/Application Support/pn-scripts-assistant` on a Mac), and seals
   each answer with
   it together with the question it answers; so a program that listens on

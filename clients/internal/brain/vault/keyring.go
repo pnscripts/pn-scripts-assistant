@@ -63,8 +63,20 @@ func keyFolder() string {
 		dir = os.TempDir()
 	}
 
-	return filepath.Join(dir, "pn-scripts-assistant", "keys")
+	return keysIn(dir)
 }
+
+// otherKeyFolder is keyFolder of the other kind of Windows copy, or empty.
+func otherKeyFolder() string {
+	dir, err := account.OtherConfigDir()
+	if err != nil {
+		return ""
+	}
+
+	return keysIn(dir)
+}
+
+func keysIn(dir string) string { return filepath.Join(dir, "pn-scripts-assistant", "keys") }
 
 /*
  * FileKeyring keeps keys in files readable by their owner alone, in this

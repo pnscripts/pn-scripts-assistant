@@ -24,6 +24,7 @@
         copy: [['rect', { x: 9, y: 9, width: 11, height: 11, rx: 2 }], ['path', { d: 'M5 15V5a1 1 0 0 1 1-1h10' }]],
         repeat: [['path', { d: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5' }]],
         read: [['path', { d: 'M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6' }]],
+        report: [['path', { d: 'M6 21V4h12l-3 4 3 4H6' }]],
         stop: [['rect', { x: 6, y: 6, width: 12, height: 12, rx: 2 }]],
     };
 
@@ -280,6 +281,19 @@
                 if (readingNow === row) readingNow = null;
 
                 showReading(false);
+            }
+        });
+
+        // A message to the maker opens in the mail program, for the person
+        // to send. Away from the computer only the address is said.
+        button('report', 'ans.report', 'report').addEventListener('click', async () => {
+            try {
+                if (!post || (here && !here())) throw new Error('away');
+
+                await post('/api/answers/report', { text: String(text || '') });
+                say('ans.reportOpen');
+            } catch {
+                say('ans.reportWrite');
             }
         });
 

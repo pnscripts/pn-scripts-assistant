@@ -280,6 +280,9 @@ var madeAtThisComputerOnly = []string{
 	// elsewhere reads the card and opens the links in its own browser.
 	"/api/pro/",
 
+	// The mail program that opens is this computer's (reportanswer.go).
+	"/api/answers/report",
+
 	// An office is started, joined, changed and read at the computer that
 	// is its seat (business.go): nothing away from it reaches anything
 	// under the prefix, reading included (hereOnly asks no method). A

@@ -35,6 +35,10 @@ const (
 	// silently over the old one.
 	Installer Channel = "installer"
 
+	// Store is the copy from the Microsoft Store, which updates it by itself:
+	// nothing from GitHub is offered to it, and GitHub is not asked.
+	Store Channel = "store"
+
 	// Portable is a loose copy — the Windows zip, or the bare Linux binary —
 	// that nothing installed and nothing may quietly replace.
 	Portable Channel = "portable"
@@ -46,6 +50,10 @@ const AptSources = "/etc/apt/sources.list.d/pn-scripts-assistant.sources"
 // How works out the channel of the running copy. version is the released
 // version it was built as, empty for a build by hand.
 func How(version string) Channel {
+	if strings.TrimSpace(version) != "" && account.Packaged() {
+		return Store
+	}
+
 	exe, _ := os.Executable()
 
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
@@ -123,6 +131,10 @@ func AssetFor(c Channel, goos, version string) string {
 
 	return ""
 }
+
+// StoreSays is how a copy from the Microsoft Store is updated.
+const StoreSays = "The Microsoft Store updates it by itself. To look for an update now, " +
+	"open Microsoft Store and choose Library or Downloads."
 
 // Outcome is what an update did, or what the person does next.
 type Outcome struct {
@@ -301,6 +313,9 @@ func Apply(ctx context.Context, c Channel, rel Release, dir string) (Outcome, er
 			Key:     "upd.snap",
 			Say:     "The Snap Store updates it by itself. To update now, run:",
 		}, nil
+
+	case Store:
+		return Outcome{Key: "upd.store", Say: StoreSays}, nil
 
 	case Deb, Portable:
 		return Outcome{

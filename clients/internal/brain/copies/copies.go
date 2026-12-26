@@ -166,6 +166,10 @@ func Keep(root, dir string) error {
  * else's brain today.
  */
 func checkDestination(root, dir string) error {
+	if account.GoesWithThePackage(dir) {
+		return account.ErrGoesWithThePackage
+	}
+
 	if root != "" {
 		clean := filepath.Clean(root)
 

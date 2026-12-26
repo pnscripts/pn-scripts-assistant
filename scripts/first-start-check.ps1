@@ -3,7 +3,7 @@
   accepted the terms and pressed the button, proved in the real window on
   Windows (ci.yml, "A first start downloads nothing before the press").
 
-    powershell -NoProfile -File scripts/first-start-check.ps1 -ProcessId <id> [-Watch 60] [-Press]
+    powershell -NoProfile -File scripts/first-start-check.ps1 -ProcessId <id> [-Watch 60] [-Press] [-Private <folder>]
 
   From 1.6.0 to 2.0.5 setup's first screen began the download by itself. So
   this looks at the folders and the network, not only at the screen: what the
@@ -16,13 +16,17 @@
   3. "Continue without downloading" opens the assistant with no model; or,
      with -Press, the button is pressed and the download is seen to begin.
 
+  -Private is the folder in which Windows keeps what a copy from the Microsoft
+  Store writes under AppData (store-package-check.ps1): looked at as well.
+
   Exit 0 and the line "first start check OK" when all of it held.
 #>
 param(
     [Parameter(Mandatory = $true)][int]$ProcessId,
     [string]$Address = '127.0.0.1:8790',
     [int]$Watch = 60,
-    [switch]$Press
+    [switch]$Press,
+    [string]$Private
 )
 
 $ErrorActionPreference = 'Stop'
@@ -76,10 +80,14 @@ function Get-Signs {
     $out += @(Get-NetTCPConnection -ErrorAction SilentlyContinue |
         Where-Object { $ids -contains $_.OwningProcess -and $_.RemoteAddress -notin '127.0.0.1', '::1', '0.0.0.0', '::' } |
         ForEach-Object { "connection to $($_.RemoteAddress):$($_.RemotePort)" })
-    foreach ($place in "$env:LOCALAPPDATA\pn-scripts-assistant\ollama", "$env:USERPROFILE\.ollama\models") {
+    $places = @("$env:LOCALAPPDATA\pn-scripts-assistant\ollama", "$env:USERPROFILE\.ollama\models")
+    if ($Private) { $places += "$Private\LocalCache\Local\pn-scripts-assistant\ollama" }
+    foreach ($place in $places) {
         if (Test-Path $place) { $out += "folder $place" }
     }
-    $out += @(Get-ChildItem "$env:TEMP\pn-scripts-assistant-ollama-*" -ErrorAction SilentlyContinue | ForEach-Object { "file $($_.FullName), $($_.Length) bytes" })
+    $temp = @("$env:TEMP\pn-scripts-assistant-ollama-*")
+    if ($Private) { $temp += "$Private\*\Temp\pn-scripts-assistant-ollama-*", "$Private\*\Local\Temp\pn-scripts-assistant-ollama-*" }
+    $out += @(Get-ChildItem $temp -ErrorAction SilentlyContinue | ForEach-Object { "file $($_.FullName), $($_.Length) bytes" })
     return $out
 }
 

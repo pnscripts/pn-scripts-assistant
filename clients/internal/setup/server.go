@@ -311,6 +311,12 @@ func (s *Server) Serve(onReady func()) {
 
 		path = filepath.Clean(path)
 
+		if account.GoesWithThePackage(path) {
+			s.writeJSON(w, map[string]any{"ok": false, "error": account.ErrGoesWithThePackage.Error()})
+
+			return
+		}
+
 		if !canCreate(path) {
 			s.writeJSON(w, map[string]any{
 				"ok": false,
@@ -1482,6 +1488,10 @@ func (s *Server) chooseRoot(path string) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return fmt.Errorf("no folder was given")
+	}
+
+	if account.GoesWithThePackage(path) {
+		return account.ErrGoesWithThePackage
 	}
 
 	if err := os.MkdirAll(path, 0o755); err != nil {

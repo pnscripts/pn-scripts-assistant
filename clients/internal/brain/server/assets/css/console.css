@@ -2782,7 +2782,8 @@ select { font-size: 13.5px; }
 #models-warning[hidden],
 #history-empty[hidden],
 #menu-add[hidden],
-#menu-remove[hidden] {
+#menu-remove[hidden],
+#upkeep-notice-row[hidden] {
     display: none;
 }
 

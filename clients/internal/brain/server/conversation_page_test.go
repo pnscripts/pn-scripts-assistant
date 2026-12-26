@@ -455,7 +455,7 @@ func runStep(t *testing.T, script string) map[string]json.RawMessage {
 
 	dir := t.TempDir()
 
-	for _, name := range []string{"answer.js", "palette.js", "phone.js", "profiles.js"} {
+	for _, name := range []string{"answer.js", "palette.js", "phone.js", "profiles.js", "upkeep.js"} {
 		src, err := assets.ReadFile("assets/js/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -500,12 +500,13 @@ func want(t *testing.T, got map[string]json.RawMessage, expect map[string]string
 }
 
 /*
- * The row under an answer: three buttons, each with its word and its name
+ * The row under an answer: four buttons, each with its word and its name
  * for a screen reader; copying by the browser's way, by the older way where
  * there is none, and saying so when neither works; asking the same again
  * through the box's own send, and saying so when a turn is running; no
  * Repeat where no question is known; reading aloud through the program's
- * voice, a second press stopping it, and every case in which nothing is
+ * voice, a second press stopping it; a report to the maker that opens in
+ * the mail program; and every case in which nothing is
  * heard said in the line under the buttons, never in silence.
  */
 func TestTheAnswerActionsCopyRepeatAndReadAloud(t *testing.T) {
@@ -604,6 +605,15 @@ btn(row, 'read').click(); await settle();
 out.unknownTried = posts.length - before;
 release(); await settle();
 
+// A report opens the message here; away from the computer the address is said.
+btn(row, 'report').click(); await settle();
+out.reported = posts[posts.length - 1] + '|' + said(row);
+here = false;
+const reports = posts.length;
+btn(row, 'report').click(); await settle();
+out.reportedAway = (posts.length - reports) + '|' + said(row);
+here = true;
+
 // The line is said again in the page's language.
 can = false;
 btn(row, 'read').click(); await settle();
@@ -613,9 +623,11 @@ out.saidAgain = said(row);
 `)
 
 	want(t, got, map[string]string{
-		"acts": `["copy","repeat","read"]`,
+		"acts":         `["copy","repeat","read","report"]`,
+		"reported":     `"/api/answers/report {\"text\":\"You owe 4 860,00 EUR [1].\"}|ans.reportOpen"`,
+		"reportedAway": `"0|ans.reportWrite"`,
 		"labels": `["ans.copy|ans.copy|ans.copy|ans.copy","ans.repeat|ans.repeat|ans.repeat|ans.repeat",` +
-			`"ans.read|ans.read|ans.read|ans.read"]`,
+			`"ans.read|ans.read|ans.read|ans.read","ans.report|ans.report|ans.report|ans.report"]`,
 		"icons":            `true`,
 		"group":            `"group|ans.label"`,
 		"saidStartsHidden": `true`,
@@ -628,7 +640,7 @@ out.saidAgain = said(row);
 		"askedSaid":        `""`,
 		"busyAsked":        `1`,
 		"busySaid":         `"ans.busy"`,
-		"noQuestion":       `["copy","read"]`,
+		"noQuestion":       `["copy","read","report"]`,
 		"readPost":         `["/api/speak {\"text\":\"You owe 4 860,00 EUR [1].\",\"wait\":true}"]`,
 		"whileReading":     `"ans.stop|true|ans.reading"`,
 		"secondPress":      `"/api/interrupt {}"`,

@@ -65,6 +65,7 @@ const BG = {
   "Reasoning": "Разсъждаващ",
   "Largest": "Най-голям",
   "Install": "Инсталирай",
+  "Windows deletes that folder when the program is removed; choose one outside AppData": "Windows изтрива тази папка, когато програмата бъде премахната; изберете папка извън AppData",
   "Where they go": "Къде отиват",
   "ollama's own folder": "папката на Ollama",
   "Update": "Обнови",

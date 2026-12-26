@@ -319,6 +319,10 @@ var fromTheWindowOnly = []string{
 	// and the checkout opened in this computer's browser (pro.go).
 	"/api/pro/",
 
+	// A message to the maker about an answer, opened in this computer's mail
+	// program (reportanswer.go).
+	"/api/answers/report",
+
 	// PN Scripts Assistant Business (2.0.0, business.go): starting,
 	// joining and leaving an office, who is in it, its rules and approval
 	// rules, its licence, its shared library, and a seat's yes or no to
