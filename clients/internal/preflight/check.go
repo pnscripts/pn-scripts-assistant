@@ -306,7 +306,12 @@ func (r Requirement) Here() bool {
 		return false
 	}
 
-	return slices.ContainsFunc(r.Occupies(), func(path string) bool {
+	paths := r.Occupies()
+	if r.Places != nil {
+		paths = append(paths, r.Places()...)
+	}
+
+	return slices.ContainsFunc(paths, func(path string) bool {
 		_, err := os.Lstat(path)
 
 		return err == nil

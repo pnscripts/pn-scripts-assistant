@@ -99,15 +99,27 @@ func listeningPaths() []string {
 	}
 
 	into := filepath.Join(home, ".local", "src", "whisper.cpp")
-	paths := linksInto(into, "whisper-cli", "whisper-server")
-
-	// One that is no checkout is somebody's own, which the installer leaves
-	// alone too (fetchWhisperSource).
-	if _, err := os.Stat(filepath.Join(into, ".git")); err == nil {
-		paths = append(paths, into)
+	if !whisperIsOurs(into) {
+		return nil
 	}
 
-	return paths
+	return append(linksInto(into, "whisper-cli", "whisper-server"), into)
+}
+
+// whisperIsOurs is whether a copy of whisper.cpp is one fetchWhisperSource
+// made: cut to one commit, which is checked out by itself and on no branch.
+func whisperIsOurs(src string) bool {
+	head, err := os.ReadFile(filepath.Join(src, ".git", "HEAD"))
+
+	return err == nil && isShallow(src) && !strings.HasPrefix(string(head), "ref:")
+}
+
+// isShallow is whether a checkout was cut short, as every one this program
+// made was, from its first release on. A whole one is somebody's own.
+func isShallow(src string) bool {
+	_, err := os.Stat(filepath.Join(src, ".git", "shallow"))
+
+	return err == nil
 }
 
 // linksInto is those of the names in ~/.local/bin that lead into a folder of
@@ -125,6 +137,21 @@ func linksInto(folder string, names ...string) []string {
 
 	return links
 }
+
+// The places the installers write to, whoever has something there: a part is
+// only taken back by setup when all of these were empty (Requirement.Here).
+func voicePlaces() []string { return []string{localShare("piper"), filepath.Join(localBin(), "piper")} }
+
+func listeningPlaces() []string {
+	home, err := account.Home()
+	if err != nil {
+		return nil
+	}
+
+	return []string{filepath.Join(home, ".local", "src", "whisper.cpp"), filepath.Join(localBin(), "whisper-cli")}
+}
+
+func godotPlaces() []string { return []string{filepath.Join(localBin(), "godot4")} }
 
 /*
  * godotPaths is the engines this program put there, the link to one of them,
@@ -226,6 +253,24 @@ func removeListening(w io.Writer) error {
 	// The speech model lives inside the source tree, so this takes it too —
 	// which is what somebody removing "the recogniser" means.
 	for _, path := range listeningPaths() {
+		// What says whose it is goes last: cut short, the rest can still be
+		// removed.
+		// Not through a link: what it leads to is elsewhere.
+		var inside []os.DirEntry
+		if info, err := os.Lstat(path); err == nil && info.IsDir() {
+			inside, _ = os.ReadDir(path)
+		}
+
+		for _, entry := range inside {
+			if entry.Name() == ".git" {
+				continue
+			}
+
+			if err := os.RemoveAll(filepath.Join(path, entry.Name())); err != nil {
+				return fmt.Errorf("could not remove %s: %w", path, err)
+			}
+		}
+
 		if err := removeAll(w, path); err != nil {
 			return err
 		}

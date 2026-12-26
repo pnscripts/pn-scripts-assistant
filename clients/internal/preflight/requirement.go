@@ -140,6 +140,10 @@ type Requirement struct {
 	 */
 	Occupies func() []string
 
+	// Places is where else its installer writes, whoever has something there
+	// (see Here). Occupies names only what is this program's.
+	Places func() []string
+
 	// NeedsRoot marks installs that will prompt for a password.
 	NeedsRoot bool
 

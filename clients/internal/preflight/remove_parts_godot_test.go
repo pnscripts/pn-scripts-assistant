@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	_ "pn-scripts-assistant/internal/account"
@@ -126,7 +127,7 @@ func TestRemovingAVoiceOrARecogniserLeavesSomebodysOwn(t *testing.T) {
 	}
 
 	ours := []string{put("share", "piper", "piper"), put("src", "whisper.cpp", ".git", "HEAD"),
-		put("src", "whisper.cpp", "build", "whisper-cli")}
+		put("src", "whisper.cpp", "build", "whisper-cli"), put("src", "whisper.cpp", ".git", "shallow")}
 
 	for name, to := range map[string]string{"piper": ours[0], "whisper-cli": ours[2]} {
 		link := filepath.Join(home, ".local", "bin", name)
@@ -143,5 +144,132 @@ func TestRemovingAVoiceOrARecogniserLeavesSomebodysOwn(t *testing.T) {
 		if _, err := os.Lstat(path); err == nil {
 			t.Errorf("%s is still there", path)
 		}
+	}
+}
+
+// A whole clone of whisper.cpp, as somebody makes it, is not this program's:
+// neither it nor the link into it is removed, and it is moved to no release.
+func TestAWholeCloneOfWhisperIsSomebodysOwn(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	src := filepath.Join(home, ".local", "src", "whisper.cpp")
+	link := filepath.Join(home, ".local", "bin", "whisper-cli")
+
+	for _, dir := range []string{filepath.Join(src, ".git"), filepath.Dir(link)} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// HEAD at a commit, as after "git checkout v1.8.0".
+	if err := os.WriteFile(filepath.Join(src, ".git", "HEAD"), []byte("0123456789012345678901234567890123456789\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(filepath.Join(src, "build", "bin", "whisper-cli"), link); err != nil {
+		t.Skip("no links here: ", err)
+	}
+
+	for _, part := range Requirements() {
+		if part.Name == "Voice (listening)" && !part.Here() {
+			t.Error("setup would take it for its own")
+		}
+	}
+
+	if err := removeListening(io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := fetchWhisperSource(io.Discard, src); err == nil || !strings.Contains(err.Error(), "left as it is") {
+		t.Errorf("installing over it: %v", err)
+	}
+
+	for _, path := range []string{src, link} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Errorf("gone: %v", err)
+		}
+	}
+}
+
+// Installing a voice or the recogniser leaves a program of somebody's own by
+// the same name where it is, and renews a link of its own.
+func TestALinkReplacesOnlyALinkOfThisProgram(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	into := filepath.Join(home, ".local", "share", "piper")
+	name := filepath.Join(home, ".local", "bin", "piper")
+
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(name, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := link(filepath.Join(into, "piper"), name, into, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := os.ReadFile(name); string(got) != "mine" {
+		t.Errorf("somebody's own was replaced: %q", got)
+	}
+
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(filepath.Join(into, "old", "piper"), name); err != nil {
+		t.Skip("no links here: ", err)
+	}
+
+	if err := link(filepath.Join(into, "piper"), name, into, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	if to, _ := os.Readlink(name); to != filepath.Join(into, "piper") {
+		t.Errorf("its own link leads to %q", to)
+	}
+}
+
+// A folder that is a link to a copy kept elsewhere loses the link, not the copy.
+func TestRemovingTheRecogniserFollowsNoLink(t *testing.T) {
+	home, elsewhere := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	kept := filepath.Join(elsewhere, "models", "mine.bin")
+	head := filepath.Join(elsewhere, ".git", "HEAD")
+
+	for path, text := range map[string]string{kept: "x", filepath.Join(elsewhere, ".git", "shallow"): "x",
+		head: "0123456789012345678901234567890123456789\n"} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	src := filepath.Join(home, ".local", "src", "whisper.cpp")
+	if err := os.MkdirAll(filepath.Dir(src), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(elsewhere, src); err != nil {
+		t.Skip("no links here: ", err)
+	}
+
+	if err := removeListening(io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(kept); err != nil {
+		t.Errorf("gone: %v", err)
 	}
 }

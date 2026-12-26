@@ -51,7 +51,8 @@ Nothing is downloaded before you accept the terms and press the button.
   playing the games made with it, although it said that they were untouched. A
   Godot that you put there yourself, its sources and the export templates of
   other releases stay too. So do a piper or a whisper.cpp of your own when the
-  voice or the recogniser is removed.
+  voice or the recogniser is removed, and installing those no longer puts a
+  link in place of your own command.
 - **Another program on this computer cannot start a model's download** in the
   assistant: like the other decisions, it is taken in its window or on a device
   you paired with every right.
@@ -108,7 +109,8 @@ An assistant that is already set up needs nothing: its models stay.
   направените с него игри, макар да пишеше, че те не са засегнати. Остават и
   Godot, който сами сте сложили, изходният му код и шаблоните за износ на други
   издания, а при премахване на гласа или на разпознаването на реч и вашите
-  собствени piper и whisper.cpp.
+  собствени piper и whisper.cpp. Инсталирането им вече не слага връзка на
+  мястото на ваша команда.
 - **Друга програма на този компютър не може да започне изтегляне на модел** в
   асистента: както и другите решения, то се взема в прозореца му или от
   устройство, което сте свързали с всички права.

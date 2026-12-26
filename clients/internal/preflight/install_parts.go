@@ -543,7 +543,7 @@ func installPiper(w io.Writer) error {
 		}
 	}
 
-	if err := link(filepath.Join(into, "piper"), filepath.Join(localBin(), "piper")); err != nil {
+	if err := link(filepath.Join(into, "piper"), filepath.Join(localBin(), "piper"), into, w); err != nil {
 		return err
 	}
 
@@ -689,7 +689,7 @@ func installWhisper(w io.Writer) error {
 		return fmt.Errorf("the build finished but whisper-cli is not where it was expected")
 	}
 
-	if err := link(built, filepath.Join(localBin(), "whisper-cli")); err != nil {
+	if err := link(built, filepath.Join(localBin(), "whisper-cli"), src, w); err != nil {
 		return err
 	}
 
@@ -760,7 +760,7 @@ func fetchUnlessHere(p Pinned, to string, w io.Writer) error {
  *
  * A clone left by an older copy of the program (which followed main) is
  * brought to the pinned commit in place, keeping its models folder; one that
- * is not a git checkout is somebody's own and is left alone.
+ * is no git checkout, or a whole one, is somebody's own and is left alone.
  */
 var whisperSource = struct{ repo, tag, commit string }{WhisperRepo, WhisperTag, WhisperCommit}
 
@@ -787,7 +787,7 @@ func fetchWhisperSource(w io.Writer, src string) error {
 	} else if err != nil {
 		return err
 	} else if at, _ := headOf(src); at != whisperSource.commit {
-		if _, err := os.Stat(filepath.Join(src, ".git")); err != nil {
+		if !isShallow(src) {
 			return fmt.Errorf("%s is not a copy of whisper.cpp this program fetched, so it is left as it is "+
 				"and nothing was built; move it elsewhere and install again", src)
 		}
@@ -864,10 +864,18 @@ func tempFile(pattern string) (string, error) {
 	return name, nil
 }
 
-// link points a name in ~/.local/bin at something, replacing what was there.
-func link(from, to string) error {
+// link points a name in ~/.local/bin at something in a folder of this
+// program's, in place of a link that led there before. Anything else by that
+// name is somebody's own and is left alone, as a godot4 is.
+func link(from, to, within string, w io.Writer) error {
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return err
+	}
+
+	if _, err := os.Lstat(to); err == nil && len(linksInto(within, filepath.Base(to))) == 0 {
+		fmt.Fprintf(w, "%s is not from this program, and is left alone; the one installed now is at %s\n", to, from)
+
+		return nil
 	}
 
 	_ = os.Remove(to)

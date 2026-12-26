@@ -293,6 +293,7 @@ func Requirements() []Requirement {
 				InstallFunc: installPiper,
 				RemoveFunc:  removeVoice,
 				Occupies:    voicePaths,
+				Places:      voicePlaces,
 				ManualHint:  "Install piper, or: sudo apt install espeak-ng",
 			},
 			Requirement{
@@ -473,6 +474,7 @@ func Requirements() []Requirement {
 				InstallFunc: installGodot,
 				RemoveFunc:  removeGodot,
 				Occupies:    godotPaths,
+				Places:      godotPlaces,
 				ManualHint: "Download the Linux build from godotengine.org, " +
 					"make it executable, and put it in ~/.local/bin",
 			},
@@ -547,6 +549,7 @@ func Requirements() []Requirement {
 				InstallFunc: installWhisper,
 				RemoveFunc:  removeListening,
 				Occupies:    listeningPaths,
+				Places:      listeningPlaces,
 				NeedsRoot:   true,
 				// small, not base.en: the English-only model cannot understand
 				// anybody who is not speaking English, and does not say so.
