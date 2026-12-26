@@ -304,7 +304,8 @@ these are the differences:
   `%USERPROFILE%\.local\share\pn-scripts-assistant`, and its settings with
   the key of the brain are in `%USERPROFILE%\.config\pn-scripts-assistant`.
   Installed again, it opens the same brain. *What it runs on* names the
-  folder, and a brain or a copy of it cannot be put under `AppData`.
+  folder (and says to move the brain if the ordinary copy had it under
+  `AppData`), and a brain or a copy of it cannot be put under `AppData`.
 - **Claude Desktop is connected by hand.** Windows keeps what a Store program
   newly writes under `AppData` to that program alone, so the Programs page
   shows the entry and the file, and you put it in yourself. The same is true
@@ -317,7 +318,8 @@ these are the differences:
   round. Keep only one of the two installed.
 
 To delete everything it learned, remove the program and then delete the
-`pn-scripts-assistant` folders named above. The key and the brain belong together: without the
+`pn-scripts-assistant` folders named above, and `%APPDATA%\pn-scripts-assistant`
+too if you had the ordinary copy before. The key and the brain belong together: without the
 key, only your recovery key opens the brain.
 
 ## Building the packages yourself

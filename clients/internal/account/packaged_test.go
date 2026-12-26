@@ -107,6 +107,10 @@ func TestTheSecondCopyBeginsWithTheSettingsOfTheFirst(t *testing.T) {
 			t.Errorf("store %v: the other copy lost its key: %v", store, err)
 		}
 
+		if left, _ := filepath.Glob(filepath.Join(second, "prog.half-*")); len(left) > 0 {
+			t.Errorf("store %v: left behind: %v", store, left)
+		}
+
 		// Settings of its own are never touched.
 		if err := os.WriteFile(filepath.Join(second, key), []byte("its own"), 0o600); err != nil {
 			t.Fatal(err)

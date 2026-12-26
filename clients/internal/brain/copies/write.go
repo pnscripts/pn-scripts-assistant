@@ -320,6 +320,10 @@ func Use(dir string) error {
 
 	dir = filepath.Clean(dir)
 
+	if account.GoesWithThePackage(dir) {
+		return account.ErrGoesWithThePackage
+	}
+
 	if _, err := os.Stat(filepath.Join(dir, "brain.sqlite")); err != nil {
 		return fmt.Errorf("there is no memory in %s to use", dir)
 	}

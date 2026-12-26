@@ -68,9 +68,12 @@ func main() {
 	sandbox.Enable()
 
 	// The copy from the Microsoft Store and the ordinary one keep their
-	// settings apart; the second of them begins with those of the first.
-	if err := account.BringSettings(paths.Name); err != nil {
-		fmt.Fprintf(os.Stderr, "the settings of the other copy could not be brought over: %v\n", err)
+	// settings apart; the second of them begins with those of the first. A
+	// portable copy has a brain of its own and nothing to begin with.
+	if _, portable := paths.PortableRoot(); !portable {
+		if err := account.BringSettings(paths.Name); err != nil {
+			fmt.Fprintf(os.Stderr, "the settings of the other copy could not be brought over: %v\n", err)
+		}
 	}
 
 	// What setup installed for this person (Ollama) is found by this

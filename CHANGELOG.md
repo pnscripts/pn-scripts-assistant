@@ -16,7 +16,7 @@ Ready for the Microsoft Store, and a way to report a bad answer.
 - **_Report_ under an answer.** Answers are written by a language model, and
   one can be wrong in a way that matters: offensive, or dangerous to follow.
   *Report* opens a message to us in your own mail program with the answer in
-  it. Nothing is sent until you send it, and you can delete from it what you
+  it (only the beginning of a long one). Nothing is sent until you send it, and you can delete from it what you
   do not want us to read. On a phone it says where to write.
 - **A copy from the Microsoft Store leaves its updates to the Store.** It does
   not ask GitHub about new versions and offers no download from there. The
@@ -33,9 +33,9 @@ Ready for the Microsoft Store, and a way to report a bad answer.
 ### На български
 
 - **„Подай сигнал“ под отговора.** Отговорите ги пише езиков модел и някой може
-  да е сбъркан по начин, който има значение: обиден или опасен за
-  следване. „Подай сигнал“ отваря писмо до нас във вашата програма за поща с
-  отговора в него. Нищо не се изпраща, преди да го изпратите вие, и можете да
+  да е сбъркан по начин, който има значение: обиден или опасен, ако го
+  последвате. „Подай сигнал“ отваря писмо до нас във вашата програма за поща с
+  отговора в него (при дълъг отговор само с началото му). Нищо не се изпраща, преди да го изпратите вие, и можете да
   изтриете това, което не искате да четем. На телефон пише къде да се обърнете.
 - **Копие от Microsoft Store се обновява от Store.** То не пита GitHub за нови
   версии и не предлага изтегляне оттам. Програмата още не е в Store; това е

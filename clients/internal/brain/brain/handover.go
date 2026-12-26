@@ -918,7 +918,12 @@ func thisProgram() (string, error) {
 	}
 
 	// The name Windows keeps is a kind of link, which is not followed here.
-	if info, err := os.Lstat(program); account.Packaged() && err == nil && !info.IsDir() {
+	if account.Packaged() {
+		if info, err := os.Lstat(program); err != nil || info.IsDir() {
+			return "", errors.New("Windows does not let other programs start this one by its name: " +
+				"switch pn-scripts-assistant.exe on in Settings, Apps, Advanced app settings, App execution aliases")
+		}
+
 		return program, nil
 	}
 

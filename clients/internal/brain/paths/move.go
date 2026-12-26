@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/storage"
 	"pn-scripts-assistant/internal/brain/store"
 )
@@ -35,6 +36,10 @@ func Move(r Root, to string, keepSource bool, progress func(path string, done, t
 		return storage.MoveReport{From: r.Path, To: to}, fmt.Errorf(
 			"the brain at %s is the one named for this run (PN_SCRIPTS_ASSISTANT_DATA_ROOT) or kept beside a portable copy "+
 				"of the program; move its folder yourself and name the new place the same way", r.Path)
+	}
+
+	if account.GoesWithThePackage(to) {
+		return storage.MoveReport{From: r.Path, To: to}, account.ErrGoesWithThePackage
 	}
 
 	/*

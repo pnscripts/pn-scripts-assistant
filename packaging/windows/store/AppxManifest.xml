@@ -3,7 +3,9 @@
      program in a package, full trust). build.sh fills in the version and the
      two values Partner Center shows under Product identity once the name is
      reserved. The alias is the name other programs start it by: the folder it
-     is installed in carries the version and changes with every update. -->
+     is installed in carries the version and changes with every update. Windows
+     10 before 1903 (18362) gives a package a copy of all of AppData, the
+     temporary folder too, which the program is not written for. -->
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
          xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
@@ -18,7 +20,7 @@
     <Description>A private assistant that runs on your own computer, works with your documents, invoices and tasks, and asks before it acts. Needs Ollama for its answers.</Description>
   </Properties>
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.18362.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
   <Resources>
     <Resource Language="en-us" />

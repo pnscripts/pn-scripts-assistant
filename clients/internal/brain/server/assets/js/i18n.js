@@ -139,8 +139,8 @@
         'ans.read': ['Read aloud', 'Прочети на глас'],
         'ans.report': ['Report', 'Подай сигнал'],
         'ans.reportOpen': [
-            'A message to office@pnscripts.com opens in your mail program. Nothing is sent until you send it.',
-            'Във вашата програма за поща се отваря писмо до office@pnscripts.com. Нищо не се изпраща, преди да го изпратите вие.',
+            'A message to office@pnscripts.com opens in your mail program, with the beginning of a long answer. Nothing is sent until you send it.',
+            'Във вашата програма за поща се отваря писмо до office@pnscripts.com, при дълъг отговор с началото му. Нищо не се изпраща, преди да го изпратите вие.',
         ],
         'ans.reportWrite': [
             'Write to office@pnscripts.com and paste the answer.',
@@ -2310,6 +2310,10 @@
         'upd.kept': [
             'If you remove it in Windows, what it knows about you stays in {where}.',
             'Ако го премахнете от Windows, това, което знае за вас, остава в {where}.',
+        ],
+        'upd.leaves': [
+            'What it knows about you is in {where}. Move it out of AppData in Settings: Windows deletes new files there with the program.',
+            'Това, което знае за вас, е в {where}. Преместете го извън AppData от „Настройки“: Windows изтрива новите файлове там заедно с програмата.',
         ],
         'upd.download': [
             'Nothing installed this copy, so nothing replaces it by itself: download the new version from the release page.',

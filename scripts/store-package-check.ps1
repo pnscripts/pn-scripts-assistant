@@ -71,7 +71,11 @@ function Get-Keys([string]$at) {
     @(Get-ChildItem "$at\keys" -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { "$($_.Name) $((Get-FileHash $_.FullName).Hash)" })
 }
 
-if ((Test-Path $Brain) -or (Test-Path $Settings) -or (Test-Path $Roaming)) { Fail 'there is a brain on this computer already: this check is for a clean one' }
+if ((Test-Path $Brain) -or (Test-Path $Settings) -or (Test-Path $Roaming)) {
+    # Not Fail: that closes the assistant, and this one is somebody's.
+    Write-Output 'store package check FAILED: there is a brain on this computer already: this check is for a clean one'
+    exit 1
+}
 
 # 1. A certificate of this computer alone, for the publisher of the package.
 $sdk = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe' | Sort-Object FullName | Select-Object -Last 1

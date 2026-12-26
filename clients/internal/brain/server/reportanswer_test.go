@@ -70,7 +70,7 @@ func TestTheReportCarriesTheAnswerAndNothingElseOfTheAddress(t *testing.T) {
 
 	// Windows takes an address of about two thousand characters.
 	long := reportLink(strings.Repeat("Дълъг отговор. ", 5000))
-	if len(long) > 2000 || !strings.HasSuffix(long, "...") {
+	if len(long) > longestLink || !strings.HasSuffix(long, cutHere) {
 		t.Errorf("a long answer: %d characters", len(long))
 	}
 

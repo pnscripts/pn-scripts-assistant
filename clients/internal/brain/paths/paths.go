@@ -565,6 +565,12 @@ func read(dir string) (Root, error) {
  * asked for.
  */
 func Choose(dir string) (Root, error) {
+	// A brain that is there already is opened, and What it runs on says to
+	// move it.
+	if _, err := read(dir); err != nil && account.GoesWithThePackage(dir) {
+		return Root{}, account.ErrGoesWithThePackage
+	}
+
 	r, err := Create(dir)
 	if err != nil {
 		return Root{}, err

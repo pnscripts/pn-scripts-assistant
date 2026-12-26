@@ -166,19 +166,33 @@ func BringSettings(name string) error {
 		return nil
 	}
 
-	// Beside its place first, so that a copy cut short is not taken for one.
-	half := to + ".half"
-	if err := os.RemoveAll(half); err != nil {
+	if err := os.MkdirAll(mine, 0o700); err != nil {
 		return err
 	}
+
+	// Beside its place first, under a name nobody else has, so that a copy cut
+	// short is not taken for one and two first starts do not mix theirs.
+	half, err := os.MkdirTemp(mine, name+".half-*")
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = os.RemoveAll(half) }()
 
 	if err := copyFolder(from, half); err != nil {
-		_ = os.RemoveAll(half)
+		return err
+	}
+
+	if err := os.Rename(half, to); err != nil {
+		// Another first start was quicker: its copy is as good.
+		if _, there := os.Lstat(to); there == nil {
+			return nil
+		}
 
 		return err
 	}
 
-	return os.Rename(half, to)
+	return nil
 }
 
 // copyFolder copies plain files and folders; a link is left out.

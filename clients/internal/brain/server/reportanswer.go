@@ -13,6 +13,9 @@ const ReportTo = "office@pnscripts.com"
 // room for what a mail program puts around it.
 const longestLink = 1900
 
+// cutHere ends an answer that is longer than the address may be.
+var cutHere = escaped("... (only the beginning fits here; paste the rest if it matters)")
+
 /*
  * handleReportAnswer opens a message to the maker in this computer's own mail
  * program, about an answer that should not have been given.
@@ -54,8 +57,8 @@ func reportLink(answer string) string {
 			next = "%0D%0A"
 		}
 
-		if len(head)+text.Len()+len(next) > longestLink {
-			text.WriteString("...")
+		if len(head)+text.Len()+len(next)+len(cutHere) > longestLink {
+			text.WriteString(cutHere)
 
 			break
 		}

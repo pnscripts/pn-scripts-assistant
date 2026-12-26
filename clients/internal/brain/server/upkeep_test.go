@@ -223,10 +223,14 @@ load('upkeep.js');
 await settle();
 window.dispatchEvent({ type: 'pn-language' }); await settle();
 out.store = see();
+item.leaves = true;
+window.dispatchEvent({ type: 'pn-language' }); await settle();
+out.leaves = see()[0];
 `)
 
 	want(t, got, map[string]string{
-		"store": `["Pupd.store upd.kept{\"where\":\"C:/brain\"}upd.byStore","upd.allCurrent",true,true,true]`,
+		"store":  `["Pupd.store upd.kept{\"where\":\"C:/brain\"}upd.byStore","",true,true,true]`,
+		"leaves": `"Pupd.store upd.leaves{\"where\":\"C:/brain\"}upd.byStore"`,
 	})
 
 	// ".switch" says how it is shown, which beats hidden without this.

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/brain"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/godot"
@@ -63,6 +64,10 @@ type Upkeep struct {
 	// Kept is where the brain stays when the copy from the Microsoft Store
 	// is removed in Windows; said beside how it is updated.
 	Kept string `json:"kept,omitempty"`
+
+	// Leaves is that Kept is under AppData, where the ordinary copy was once
+	// told to put it: Windows deletes what is new there with the program.
+	Leaves bool `json:"leaves,omitempty"`
 }
 
 /*
@@ -146,6 +151,7 @@ func (s *Server) programUpkeep(ctx context.Context, fresh bool) Upkeep {
 		program.Page = ""
 		program.Why, program.WhyKey = latest.StoreSays, "upd.store"
 		program.Kept = s.brain.Root
+		program.Leaves = account.GoesWithThePackage(s.brain.Root)
 
 		return program
 	}
