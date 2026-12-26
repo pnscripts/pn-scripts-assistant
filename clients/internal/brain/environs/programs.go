@@ -208,7 +208,13 @@ func versionOf(ctx context.Context, path string, args []string) string {
 	ctx, cancel := context.WithTimeout(ctx, HowLongToAsk)
 	defer cancel()
 
-	out, _ := exec.CommandContext(ctx, path, args...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, path, args...)
+
+	// Asked its version in a folder whose go.mod names a newer Go, "go"
+	// downloads that one first (some 200 MB), and nobody pressed for it.
+	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local")
+
+	out, _ := cmd.CombinedOutput()
 
 	/*
 	 * The number, from wherever in the output it appears.
