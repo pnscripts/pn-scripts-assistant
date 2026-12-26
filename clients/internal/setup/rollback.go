@@ -71,6 +71,9 @@ func (s *Server) RollBack(w io.Writer) {
 
 	s.forgetPressed()
 
+	// The download under way ends too, and does not only start nothing after.
+	defer preflight.StopDownloads()()
+
 	/*
 	 * Nothing is removed while something is still being installed.
 	 *

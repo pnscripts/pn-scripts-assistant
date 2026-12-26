@@ -20,6 +20,7 @@ import (
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/terms"
 	"pn-scripts-assistant/internal/preflight"
+	"pn-scripts-assistant/internal/setup"
 )
 
 /*
@@ -170,5 +171,38 @@ func TestSetupKnowsWhetherTheAssistantRuns(t *testing.T) {
 
 	if !assistantRuns(root) {
 		t.Error("the assistant holds this brain and is not seen")
+	}
+}
+
+// A computer that shuts down during setup's download goes on with it at the
+// next start; a window that somebody closes lets go of it.
+func TestAShutdownIsNotAChangeOfMind(t *testing.T) {
+	for _, shutdown := range []bool{true, false} {
+		at := filepath.Join(t.TempDir(), "brain.conf")
+		if err := os.WriteFile(at, []byte(config.DownloadPressedKey+"=bge-m3\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		srv, err := setup.New(at)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		ctx, stop := context.WithCancel(context.Background())
+		if shutdown {
+			stop()
+		}
+
+		putBack(ctx, srv, io.Discard)
+		stop()
+
+		cfg, err := config.LoadFrom(at)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if goesOn := len(cfg.DownloadPressed) > 0; goesOn != shutdown {
+			t.Errorf("shutting down %v: goes on %v", shutdown, goesOn)
+		}
 	}
 }

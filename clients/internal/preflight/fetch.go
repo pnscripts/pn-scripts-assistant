@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
@@ -307,6 +308,23 @@ func allowed(raw string) error {
 	return fmt.Errorf("refusing to fetch from %s: not a project this installs from", host)
 }
 
+// leaving counts who asked for the downloads under way to end.
+var leaving atomic.Int32
+
+/*
+ * StopDownloads ends the downloads this program makes itself, now and until
+ * the returned function is called, with ErrPaused.
+ *
+ * For setup being closed, which then takes away what it installed. Waited
+ * for instead, Ollama's archive outlived that wait on a slower line, and was
+ * unpacked behind a setup that had already said nothing was changed.
+ */
+func StopDownloads() (again func()) {
+	leaving.Add(1)
+
+	return func() { leaving.Add(-1) }
+}
+
 // progress reports how far a download has got.
 type progress struct {
 	out   io.Writer
@@ -317,6 +335,10 @@ type progress struct {
 }
 
 func (p *progress) Write(b []byte) (int, error) {
+	if leaving.Load() > 0 {
+		return 0, ErrPaused
+	}
+
 	p.done += int64(len(b))
 
 	if time.Since(p.last) >= p.every {

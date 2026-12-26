@@ -1101,7 +1101,7 @@ func runApp(args []string) error {
 	preflight.AskOllamaAt(cfg.OllamaURL)
 
 	if !*skipSetup && opensSetup(cfg) {
-		finished, later, err := runFirstRunSetup(config.Path(root.Path), cfg.Name, false)
+		finished, later, err := runFirstRunSetup(ctx, config.Path(root.Path), cfg.Name, false)
 		if err != nil {
 			return err
 		}
@@ -1573,7 +1573,7 @@ func missingEssentials(cfg config.Config) bool {
 // missing is what stops the brain from starting.
 //
 // beside: the assistant runs on this brain at the same time.
-func runFirstRunSetup(settingsPath, name string, beside bool) (finished, later bool, err error) {
+func runFirstRunSetup(ctx context.Context, settingsPath, name string, beside bool) (finished, later bool, err error) {
 	setupRemembersWith(settingsPath)
 
 	srv, err := setup.New(settingsPath)
@@ -1653,7 +1653,14 @@ func runFirstRunSetup(settingsPath, name string, beside bool) (finished, later b
 			window.Alert(setup.NoBrowser(srv.URL()))
 		}
 
-		<-done
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
+
+		if !srv.Finished() && ctx.Err() != nil {
+			return false, false, errNothingMore
+		}
 
 		return srv.Finished(), srv.Later(), stillMissing(srv)
 	}
@@ -1688,11 +1695,28 @@ func runFirstRunSetup(settingsPath, name string, beside bool) (finished, later b
 	 * Only what this run installed, and only what was not there before it
 	 * started. See RollBack.
 	 */
-	if !srv.Finished() {
-		srv.RollBack(os.Stderr)
+	if !srv.Finished() && !putBack(ctx, srv, os.Stderr) {
+		return false, false, errNothingMore
 	}
 
 	return srv.Finished(), srv.Later(), stillMissing(srv)
+}
+
+/*
+ * putBack is what a closed setup window means: its person changed their mind,
+ * and what this run installed is taken away. Not when the program was told to
+ * end by a signal, as a computer that is shutting down does: nobody decided
+ * anything, so what arrived stays and what was pressed for goes on at the
+ * next start.
+ */
+func putBack(ctx context.Context, srv *setup.Server, w io.Writer) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+
+	srv.RollBack(w)
+
+	return true
 }
 
 /*
@@ -1754,7 +1778,7 @@ func runSetup(args []string) error {
 		return err
 	}
 
-	finished, _, err := runFirstRunSetup(config.Path(root.Path), cfg.Name, assistantRuns(root.Path))
+	finished, _, err := runFirstRunSetup(context.Background(), config.Path(root.Path), cfg.Name, assistantRuns(root.Path))
 	if err != nil {
 		return err
 	}
