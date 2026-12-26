@@ -4,7 +4,7 @@
  * One check covering the program, the engine, and everything the requirements
  * know about.
  *
- * Checked when the page is opened and once an hour, never faster; the server
+ * Checked when the page is opened and once an hour; the server
  * keeps the answer about the program's own releases for a day, so GitHub is
  * asked at most once a day unless somebody presses "Check again".
  *
@@ -95,7 +95,7 @@
             notice.checked = data.notice;
         }
 
-        // From the Microsoft Store: GitHub is not asked.
+        // From the Store: GitHub is not asked.
         const store = (program(data.items) || {}).channel === 'store';
 
         for (const id of ['upkeep-notice-row', 'upkeep-privacy']) {

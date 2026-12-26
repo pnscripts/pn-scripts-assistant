@@ -1408,8 +1408,8 @@
             'Добавете това сами: записаното там от програма от Microsoft Store може да остане скрито за другите.',
         ],
         'con.state.noName': [
-            'Windows does not start me for other programs. Switch pn-scripts-assistant.exe on in its Settings, under App execution aliases.',
-            'Windows не ме стартира за други програми. Включете pn-scripts-assistant.exe в неговите настройки, при псевдонимите за изпълнение на приложения.',
+            'Windows does not start me for other programs. In the Windows Settings, under App execution aliases, switch pn-scripts-assistant.exe on.',
+            'Windows не ме стартира за други програми. В настройките на Windows, при псевдонимите за изпълнение на приложения (App execution aliases), включете pn-scripts-assistant.exe.',
         ],
         'con.state.unread': [
             'Its settings file is not something I can change (not plain JSON, not an ordinary file, or too large). Nothing will be written.',
@@ -2316,8 +2316,8 @@
             'Ако го премахнете от Windows, това, което знае за вас, остава в {where}.',
         ],
         'upd.leaves': [
-            'What it knows about you is in {where}. Move it from there in Storage: Windows may delete new files with the program.',
-            'Това, което знае за вас, е в {where}. Преместете го оттам от „Съхранение“: Windows може да изтрие новите файлове заедно с програмата.',
+            'What it knows about you is in {where}. Move it: Settings, Details: more settings, Storage. Windows may delete new files with the program.',
+            'Това, което знае за вас, е в {where}. Преместете го: „Настройки“, „Подробности: още настройки“, „Съхранение“. Windows може да изтрие новите файлове заедно с програмата.',
         ],
         'upd.download': [
             'Nothing installed this copy, so nothing replaces it by itself: download the new version from the release page.',
