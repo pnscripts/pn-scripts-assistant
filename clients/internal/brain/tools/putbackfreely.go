@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/paths"
+	"pn-scripts-assistant/internal/brain/protect"
 )
 
 /*
@@ -38,7 +39,15 @@ func PutBackFreely(t Tool, args json.RawMessage, root string) bool {
 		return false
 	}
 
-	path = resolved(filepath.Clean(path))
+	named := filepath.Clean(path)
+	path = resolved(named)
+
+	// A link to what is not there: taking the file back would leave the link.
+	if _, err := os.Lstat(named); err == nil {
+		if _, err := os.Lstat(path); err != nil {
+			return false
+		}
+	}
 
 	for _, own := range []string{root, paths.MachineFolder(), paths.LegacyHomeRoot()} {
 		if own != "" && within(own, path) {
@@ -87,35 +96,17 @@ const KeptAtMost = 20 << 20
 /*
  * resolved is where a write to path lands: through a link anywhere on the
  * way, including folders the write will make (write_file makes missing
- * folders, so a link above them still decides where it goes). The deepest
- * folder that exists is resolved and the rest joined back on.
+ * folders, so a link above them still decides where it goes), and through a
+ * junction of Windows, which filepath.EvalSymlinks leaves as it is: a write
+ * through one into the Startup folder was judged by its name (review 3 of
+ * 2.0.5). The one walk protected places are found by.
  */
 func resolved(path string) string {
-	rest := ""
-	at := path
-
-	for {
-		if real, err := filepath.EvalSymlinks(at); err == nil {
-			if rest == "" {
-				return real
-			}
-
-			return filepath.Join(real, rest)
-		}
-
-		parent := filepath.Dir(at)
-		if parent == at {
-			return path
-		}
-
-		if rest == "" {
-			rest = filepath.Base(at)
-		} else {
-			rest = filepath.Join(filepath.Base(at), rest)
-		}
-
-		at = parent
+	if at := protect.Leads(path); at != "" {
+		return at
 	}
+
+	return path
 }
 
 // folded is a path as the file system compares it: without case where the

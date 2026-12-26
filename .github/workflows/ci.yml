@@ -591,13 +591,25 @@ jobs:
         working-directory: clients
         shell: pwsh
         run: |
-          go test -count=1 -v -run 'TestTheSwitchesOfDelAndRdAreNoPathsInCmd|TestAGoalPlacesWhatForfilesDeletes|TestADeletionAfterTheFolderIsLeftIsAskedAbout|TestADeletionInAFolderOfTheGoalIsNotAskedAboutInCmd|TestWhatCmdReallyDeletesOutsideIsAskedAbout|TestWhatCmdReallyDeletesInsideIsNotAskedAbout|TestAJunctionOutOfTheProjectIsNotInIt' ./internal/brain/tools/ ./internal/brain/workspace/ | Tee-Object -FilePath goalcmd.txt
+          go test -count=1 -v -run 'TestTheSwitchesOfDelAndRdAreNoPathsInCmd|TestAGoalPlacesWhatForfilesDeletes|TestADeletionAfterTheFolderIsLeftIsAskedAbout|TestADeletionInAFolderOfTheGoalIsNotAskedAboutInCmd|TestWhatCmdReallyDeletesOutsideIsAskedAbout|TestWhatCmdReallyDeletesInsideIsNotAskedAbout|TestAJunctionOutOfTheProjectIsNotInIt|TestADeletionIsJudgedWhicheverChangeOfFolderFails' ./internal/brain/tools/ ./internal/brain/workspace/ | Tee-Object -FilePath goalcmd.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (-not (Select-String -Path goalcmd.txt -Pattern '--- PASS: TestTheSwitchesOfDelAndRdAreNoPathsInCmd' -SimpleMatch)) { Write-Error 'the test of the switches did not run'; exit 1 }
           if (-not (Select-String -Path goalcmd.txt -Pattern '--- PASS: TestAGoalPlacesWhatForfilesDeletes' -SimpleMatch)) { Write-Error 'the forfiles test did not run'; exit 1 }
           if (-not (Select-String -Path goalcmd.txt -Pattern '--- PASS: TestADeletionAfterTheFolderIsLeftIsAskedAbout' -SimpleMatch)) { Write-Error 'the test of the folder that is left did not run'; exit 1 }
           if (-not (Select-String -Path goalcmd.txt -Pattern '--- PASS: TestWhatCmdReallyDeletesOutsideIsAskedAbout' -SimpleMatch)) { Write-Error 'the test against the real cmd did not run'; exit 1 }
           if (-not (Select-String -Path goalcmd.txt -Pattern '--- PASS: TestAJunctionOutOfTheProjectIsNotInIt' -SimpleMatch)) { Write-Error 'the junction test did not run'; exit 1 }
+
+      # What a junction leads to is what is judged, and never let go as a
+      # second copy of itself (2.0.5): with the runner's own junctions.
+      - name: What a junction leads to is judged and kept
+        working-directory: clients
+        shell: pwsh
+        run: |
+          go test -count=1 -v -run 'TestAWriteThroughAJunctionIsJudgedByWhereItLands|TestAnAgentIsNotGivenTheBrainThroughAJunction|TestTheOfficeFolderIsNotTheBrainThroughAJunction|TestWhatALinkInTheBrainLeadsToIsNotLetGo|TestAGhostIsFoldedInBesideALinkToAnotherFolder' ./internal/brain/tools/ ./internal/brain/brain/ ./internal/business/seat/ ./internal/brain/inroot/ | Tee-Object -FilePath leads.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($test in 'TestAWriteThroughAJunctionIsJudgedByWhereItLands', 'TestAnAgentIsNotGivenTheBrainThroughAJunction', 'TestTheOfficeFolderIsNotTheBrainThroughAJunction', 'TestWhatALinkInTheBrainLeadsToIsNotLetGo', 'TestAGhostIsFoldedInBesideALinkToAnotherFolder') {
+            if (-not (Select-String -Path leads.txt -Pattern "--- PASS: $test" -SimpleMatch)) { Write-Error "$test did not run"; exit 1 }
+          }
 
       # Who still works in a hidden folder is asked of the system (a lock).
       - name: The hidden folder of a killed subtitles run is cleared away

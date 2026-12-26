@@ -603,7 +603,9 @@ against the code on 9 November 2026.
   After any program (`npm run build & rd /s /q dist`), `call`, `cd..` or `D:`, and
   with a value (`%X%`, `!X!`), you are asked, also when the deletion would have
   stayed inside: `npm` may be a batch file of the project, and one can change the
-  folder.
+  folder. You are asked too when the output of such a line goes to a file outside
+  (`del /q x > ..\y`), and when it would delete outside only because a `cd` in it
+  fails. Without `/s` and `/q` a failed `cd` is still not seen, as above.
 
   On Linux the kernel also holds what the work on a goal may write, where it
   has Landlock and unless you have allowed everything. Outside the goal's

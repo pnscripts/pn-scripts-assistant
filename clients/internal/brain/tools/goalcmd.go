@@ -25,6 +25,12 @@ func plainLine(argv []string, dir string, inside func(string) bool) bool {
 		return false
 	}
 
+	// 2>&1 names no file and parts nothing.
+	argv = slices.Clone(argv)
+	for i := range argv {
+		argv[i] = sameAsAnother.ReplaceAllString(argv[i], " $1")
+	}
+
 	all := strings.Join(argv, "\n")
 
 	// What a shell fills in, works out or takes together, and cmd's own ^.
@@ -57,23 +63,85 @@ func plainLine(argv []string, dir string, inside func(string) bool) bool {
 		return false
 	}
 
-	fed := strings.Contains(all, "|") && ofCmd.MatchString(all)
-	parting := "&\n"
-
-	if !fed {
-		parting += "|"
-	}
+	// What stands before "||" runs in the shell itself, as before "&". On the two
+	// sides of one "|" cmd starts a shell of its own.
+	line := strings.Join(argv, " ")
+	fed := strings.Contains(line, "|") && ofCmd.MatchString(line)
+	parted := strings.ContainsAny(line, "&\n") || strings.Contains(line, "||") || !fed && strings.Contains(line, "|")
 
 	// "call echo" runs a batch file of that name before cmd's own command.
-	parted := strings.ContainsAny(strings.Join(argv, " "), parting)
 	if parted && calls.MatchString(all) {
 		return false
 	}
 
-	r := plainReading{dir: dir, inside: inside, left: budgetFor(argv), fed: fed, parted: parted}
+	left := budgetFor(argv)
+	r := plainReading{dir: dir, inside: left.folders(inside), left: left, fed: fed, parted: parted}
 
-	return r.command(argv, false, 0, 0)
+	if !r.command(argv, false, 0, 0) {
+		return false
+	}
+
+	// Where the output goes is a file that is written over.
+	for _, to := range goesTo.FindAllStringSubmatch(all, -1) {
+		name := strings.Trim(to[1], `"'`)
+
+		switch {
+		case strings.EqualFold(name, "nul"), name == "/dev/null":
+		case name == "":
+			return false
+		default:
+			r.named = append(r.named, name)
+		}
+	}
+
+	return r.staysWhicheverFails(len(entersAFolder.FindAllString(all, -1)))
 }
+
+/*
+ * staysWhicheverFails is whether everything the line deletes or writes is in the
+ * goal's folder whichever of its changes of folder fail: after "cd sub & cd nope
+ * & cd in" the line is in sub\in, and that one may be a link that leads out
+ * (review 3 of 2.0.5). written is how often a folder is gone into.
+ */
+func (r *plainReading) staysWhicheverFails(written int) bool {
+	// One folder gone into twice is written once here.
+	if written > len(r.entered) || len(r.entered) > mostEntered {
+		return false
+	}
+
+	folders := []string{r.dir}
+
+	for _, to := range r.entered {
+		for _, from := range folders[:len(folders):len(folders)] {
+			at, ok := whereIs(to, from)
+			if !ok || !r.inside(at) {
+				return false
+			}
+
+			if !slices.Contains(folders, at) {
+				folders = append(folders, at)
+			}
+		}
+	}
+
+	for _, name := range r.named {
+		if !r.left.takes(folders...) {
+			return false
+		}
+
+		for _, from := range folders {
+			if at, ok := whereIs(name, from); !ok || !r.inside(at) {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+// mostEntered is how many folders one line may go into and still be followed:
+// each doubles the places it may be in.
+const mostEntered = 6
 
 var (
 	changesTheFolder = regexp.MustCompile(`(?i)\b(?:cd|chdir|pushd|popd|sl|set-location|push-location|pop-location)\b`)
@@ -83,7 +151,10 @@ var (
 	ofPowerShell     = regexp.MustCompile(`(?i)\b(?:powershell|pwsh)\b`)
 	ofCmd            = regexp.MustCompile(`(?i)\bcmd\b`)
 	calls            = regexp.MustCompile(`(?i)\bcall\b`)
-	quotedName       = regexp.MustCompile(`(?i)"(?:echo|type|dir|copy|md|mkdir|cls|ver|title|rem|cd|chdir|pushd|popd|del|erase|rd|rmdir|call|if|else|start)"|[a-z]"+[a-z]`)
+	entersAFolder    = regexp.MustCompile(`(?i)\b(?:cd|chdir|pushd|sl|set-location|push-location)\b`)
+	sameAsAnother    = regexp.MustCompile(`\d?>&\d([^\w]|$)`)
+	goesTo           = regexp.MustCompile(`>+[ \t]*("[^"]*"|[^\s"&|()<>;,]*)`)
+	quotedName       = regexp.MustCompile(`(?i)["'](?:echo|type|dir|copy|md|mkdir|cls|ver|title|rem|cd|chdir|pushd|popd|del|erase|rd|rmdir|call|if|else|start)["']|[a-z]"+[a-z]`)
 	writesOut        = regexp.MustCompile(`(?i)\b(?:echo|printf|print|write-output)\b`)
 
 	// lineByNumber is the end of a line as printf and echo -e are given it.
@@ -157,6 +228,10 @@ type plainReading struct {
 	// parted is whether anything can come behind a command, and fed whether a
 	// text is handed to cmd, which then reads all there is as its own.
 	parted, fed bool
+
+	// entered are the folders the line goes into, in their order, and named what
+	// it deletes or writes.
+	entered, named []string
 }
 
 // command is whether nothing in a command is unknown. kind is the shell whose
@@ -192,7 +267,13 @@ func (r *plainReading) command(argv []string, text bool, depth int, kind byte) b
 		return false
 	}
 
-	if commands, hidden, ok := commandsIn(argv, text); ok {
+	// As it is judged itself (commandAsks): a path in quotes is one word.
+	whole := argv
+	if !text {
+		whole = goalPathsWhole(argv, r.dir, r.inside)
+	}
+
+	if commands, hidden, ok := commandsIn(whole, text); ok {
 		// The empty title in start "" cmd is an x once its quotes are gone.
 		// Were it a program, it would run on its own.
 		if name == "start" && len(commands) == 1 && len(commands[0]) > 1 && commands[0][0] == "x" {
@@ -247,14 +328,16 @@ func (r *plainReading) command(argv []string, text bool, depth int, kind byte) b
 			args = args[1:]
 		}
 
-		to := strings.Trim(strings.Join(args, " "), `"'`)
+		to := strings.Trim(withItsSigns(strings.Join(args, " ")), `"'`)
 		if to == "" || !goesFurther.MatchString(to) || endsInDots.MatchString(to) {
 			return false
 		}
 
-		at, ok := whereIs(to, r.dir)
+		if !slices.Contains(r.entered, to) {
+			r.entered = append(r.entered, to)
+		}
 
-		return ok && r.inside(at)
+		return true
 	case "popd":
 		return len(args) == 0
 	case "cmd":
@@ -273,6 +356,14 @@ func (r *plainReading) command(argv []string, text bool, depth int, kind byte) b
 
 	switch {
 	case deletesHere.MatchString(first):
+		first, _, _ = strings.Cut(first, "/")
+
+		for _, arg := range args {
+			if arg = strings.Trim(withItsSigns(arg), `"'`); arg != "" && !switchOfCmd(first, arg) && !slices.Contains(r.named, arg) {
+				r.named = append(r.named, arg)
+			}
+		}
+
 		return true
 	case inCmd:
 		// Written whole: "echo.exe" and "echo." may be a file.

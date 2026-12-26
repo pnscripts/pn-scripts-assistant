@@ -54,6 +54,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/business/approve"
 	"pn-scripts-assistant/internal/business/audit"
 	"pn-scripts-assistant/internal/business/library"
@@ -1013,7 +1014,7 @@ func (k *Keeper) cleanFolder(typed string) (string, error) {
 	if k.Root != "" {
 		roots = append(roots, filepath.Clean(k.Root))
 
-		if real, err := filepath.EvalSymlinks(k.Root); err == nil && real != roots[0] {
+		if real := realOf(k.Root); real != roots[0] {
 			roots = append(roots, real)
 		}
 	}
@@ -1023,7 +1024,7 @@ func (k *Keeper) cleanFolder(typed string) (string, error) {
 	if home, err := account.Home(); err == nil && filepath.IsAbs(home) {
 		homes = append(homes, filepath.Clean(home))
 
-		if real, err := filepath.EvalSymlinks(home); err == nil && real != homes[0] {
+		if real := realOf(home); real != homes[0] {
 			homes = append(homes, real)
 		}
 	}
@@ -1060,31 +1061,23 @@ func (k *Keeper) cleanFolder(typed string) (string, error) {
  * that does not exist yet" is still seen as inside the brain.
  */
 func realOf(path string) string {
-	rest := ""
-
-	for at := path; ; {
-		if real, err := filepath.EvalSymlinks(at); err == nil {
-			return filepath.Join(real, rest)
-		}
-
-		up := filepath.Dir(at)
-		if up == at {
-			return path
-		}
-
-		rest, at = filepath.Join(filepath.Base(at), rest), up
+	// A junction of Windows is followed as well, which filepath.EvalSymlinks
+	// does not do.
+	if at := protect.Leads(path); at != "" {
+		return at
 	}
+
+	return path
 }
 
 // whereReally is where a folder that is there really is, every link
 // followed; empty when that cannot be told.
 func whereReally(folder string) string {
-	real, err := filepath.EvalSymlinks(folder)
-	if err != nil {
+	if _, err := filepath.EvalSymlinks(folder); err != nil {
 		return ""
 	}
 
-	return real
+	return protect.Leads(folder)
 }
 
 // real keeps where an office folder really was when it was chosen, and

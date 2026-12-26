@@ -14,6 +14,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/orchestrator"
 	"pn-scripts-assistant/internal/brain/progress"
+	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/quiethours"
 	"pn-scripts-assistant/internal/brain/rules"
 	"pn-scripts-assistant/internal/brain/tools"
@@ -180,8 +181,14 @@ func (b *Brain) agentFolder(folder, access string) (string, error) {
 		return "", errors.New("give the folder as a full path")
 	}
 
-	dir, err := filepath.EvalSymlinks(filepath.Clean(folder))
-	if err != nil {
+	if _, err := os.Stat(folder); err != nil {
+		return "", fmt.Errorf("there is no folder %s", folder)
+	}
+
+	// Junctions of Windows followed as well as links: one that led to the
+	// brain's own folder was given to an agent by its name.
+	dir := protect.Leads(filepath.Clean(folder))
+	if dir == "" {
 		return "", fmt.Errorf("there is no folder %s", folder)
 	}
 
@@ -193,7 +200,7 @@ func (b *Brain) agentFolder(folder, access string) (string, error) {
 		return "", errors.New("not the whole disk: choose the project's folder")
 	}
 
-	if root, err := filepath.EvalSymlinks(b.Root); err == nil && (dir == root || strings.HasPrefix(dir, root+string(filepath.Separator)) ||
+	if root := protect.Leads(b.Root); root != "" && (dir == root || strings.HasPrefix(dir, root+string(filepath.Separator)) ||
 		strings.HasPrefix(root, dir+string(filepath.Separator))) {
 		return "", errors.New("not this assistant's own data folder, or a folder that holds it")
 	}
@@ -203,7 +210,7 @@ func (b *Brain) agentFolder(folder, access string) (string, error) {
 	}
 
 	if home != "" {
-		if real, err := filepath.EvalSymlinks(home); err == nil {
+		if real := protect.Leads(home); real != "" {
 			home = real
 		}
 

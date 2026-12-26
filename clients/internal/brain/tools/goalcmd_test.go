@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"pn-scripts-assistant/internal/brain/protect"
+	"pn-scripts-assistant/internal/brain/workspace"
 )
 
 /*
@@ -28,6 +29,11 @@ func TestADeletionAfterTheFolderIsLeftIsAskedAbout(t *testing.T) {
 			`test & rd /s /q build`, `call test && rd /s /q build`, `test && del /q x`, `test || rd /s /q x`, `test&rd/s/q x`, `test | rd /s /q x`, `(test) & rd /s /q x`, `if exist x test & rd /s /q x`, `>nul test & rd /s /q x`, `@test & rd /s /q x`, `test;x & rd /s /q y`,
 			`godot --version & rd /s /q build`, `npm run build & rd /s /q tmp`, `git status && del /q x`, `python x.py & rd /s /q y`, `deactivate & rd /s /q x`, `ls & rd /s /q x`, `cmd /c "test & rd /s /q x"`, `cmd /c echo x & rd /s /q y`, `powershell -Command dir & rd /s /q x`, `forfiles /c "cmd /c echo @file" & rd /s /q x`,
 			`call echo x & rd /s /q y`, `if exist x call echo & rd /s /q y`, `if exist x (call echo) & rd /s /q y`, `@call echo & rd /s /q y`, `call rd /s /q x & rd /s /q y`, `"echo" & rd /s /q x`, `"cd" sub & rd /s /q x`, `echo.exe & rd /s /q x`, `echo. & rd /s /q x`, `t"es"t & rd /s /q x`, `test=1 & rd /s /q x`, `echo x | cmd & test & rd /s /q x`, `nice test & rd /s /q x`, `cd sub & test & rd /s /q x`,
+			// "||" parts commands as "&" does, whatever stands before it.
+			`powershell -Command dir || rd /s /q build`, `call dir || rd /s /q build`, `cmd /c echo x || rd /s /q build`, `forfiles /c "cmd /c echo @file" || rd /s /q build`, `call echo x||rd/s/q y`, `if exist x call dir || rd /s /q y`, `dir | cmd || rd /s /q y`,
+			`'echo' & rd /s /q x`,
+			// What it says goes over a file outside.
+			`del /q x>..\y`, `del /q x > ..\y`, `del /q x>>..\y`, `del /q x 2>..\y`, `echo x > ..\y & del /q x`, `copy nul ..\x & del /q y > "..\z"`, `rd /s /q x >C:\other\log.txt`, `>..\y del /q x`, `del /q x>\y`, `del /q x>D:y`, `del /q x >`, `cmd /c "del /q x>..\y"`, `dir>nul & del /q x>..\y`,
 			// Something that may have left it, or made a way out.
 			`call build.bat & rd /s /q x`, `build.cmd & rd /s /q x`, `.\build & del /q x`, `build & del /q x`, `setlocal & cd sub & endlocal & rd /s /q x`, `mklink /j out C:\other & rd /s /q out\x`, `cd sub & rd /s /q ..\x`, `cd ... & rd /s /q x`, `cd sub & del /q x & cd .. & del /q y`,
 			`for /r C:\other %i in (x) do rd /s /q x`, `c^d .. & rd /s /q x`, `runas /user:x "cmd /c rd /s /q x"`, `popd & del x`, `rd /s /q sub & D: & del /q x`, `bash -lc "cmd /c rd /s /q x"`,
@@ -66,7 +72,8 @@ func TestADeletionInAFolderOfTheGoalIsNotAskedAboutInCmd(t *testing.T) {
 	for _, dir := range []string{`C:\goal dir`, `C:\goal`} {
 		for _, line := range []string{
 			`cd sub & rd /s /q x`, `cd /d sub & del /q x`, `cd/d "HERE\sub" & rd /s /q x`, `cd "HERE" && del /q *.obj`, `pushd sub & del /q x & popd`, `pushd sub & del /q x & popd & rd /s /q y`, `cd sub\deep & del /q x`, `cd "my files" & del /q x`,
-			`rd /s /q build & mkdir build`, `if exist x (rd /s /q x) else del /q y`, `start "" cmd /c rd /s /q x`, `cd sub & del x & cd .. & del y`, `C: & del x`, `cd & del x`,
+			`rd /s /q build & mkdir build`, `del /q x>nul`, `del /q x >nul 2>&1`, `del /q x > log.txt`, `del /q x >> "my logs\log.txt"`, `cd sub & rd /s /q x > log.txt 2>&1`, `echo x > a.txt & del /q b.txt`, `dir || rd /s /q x`, `echo x | find "x" & del y`, `cd a & cd b & cd c & rd /s /q x`, `del/q "HERE\x" >nul`,
+			`if exist x (rd /s /q x) else del /q y`, `start "" cmd /c rd /s /q x`, `cd sub & del x & cd .. & del y`, `C: & del x`, `cd & del x`,
 		} {
 			line = strings.ReplaceAll(line, "HERE", dir)
 
@@ -123,5 +130,39 @@ func TestAnExportIntoAShortPathOfAProtectedProjectGoes(t *testing.T) {
 
 	if err := os.Symlink(keys, filepath.Join(project, "out")); err == nil && !refused("out", project) {
 		t.Error("the yes to the project was good for a link out of it")
+	}
+}
+
+/*
+ * Review 3 of 2.0.5: a folder that is not there is not gone into, and the one
+ * named behind it is then another: a link there that leads out was not seen.
+ */
+func TestADeletionIsJudgedWhicheverChangeOfFolderFails(t *testing.T) {
+	home := t.TempDir()
+	goal, other := filepath.Join(home, "goal"), filepath.Join(home, "other")
+
+	os.MkdirAll(filepath.Join(goal, "sub", "deep"), 0o755)
+	os.MkdirAll(filepath.Join(other, "build"), 0o755)
+
+	for _, at := range []string{"in", "sub/in", "sub/deep/in", "sub/far", "sub/deep/farther"} {
+		if err := os.Symlink(other, filepath.Join(goal, at)); err != nil {
+			t.Skipf("links cannot be made here: %v", err)
+		}
+	}
+
+	inside := workspace.ScopeOf(goal, workspace.Config{}).Allows
+
+	for line, want := range map[string]bool{
+		// The goal's own folder has no far: from there nothing is seen.
+		`cd sub & cd nope & cd far & rd /s /q build`: true, `cd sub & cd nope & rd /s /q far/build`: true, `cd sub & cd nope & del /q x > far/y`: true, `cd sub & cd deep & cd nope & cd farther & rd /s /q build`: true, `cmd /c "cd sub & cd nope & cd far & rd /s /q build"`: true,
+		`cd sub & cd nope & cd in & rd /s /q build`: true, `cd nope & cd in & rd /s /q build`: true, `cd nope & rd /s /q in/build`: true, `cd nope && cd in || rd /s /q build`: true, `cd sub & cd nope & cd deep & cd in & del /q build`: true,
+		`pushd nope & cd in & rd /s /q build`: true, `cd nope & del /q x > in/y`: true, `cmd /c "cd nope & cd in & rd /s /q build"`: true, `cd nope & cmd /c "cd in" & rd /s /q in/build`: true, `cd in & rd /s /q build`: true,
+		`cd sub & cd deep & rd /s /q build`: false, `cd nope & cd deep & rd /s /q build`: false, `cd sub & rd /s /q build & mkdir build`: false, `cd a & cd b & cd c & cd d & rd /s /q build`: false,
+	} {
+		raw := mustJSON(commandArgs{Argv: []string{"cmd", "/c", line}, Dir: goal})
+
+		if why := GoalModeAsks(RunCommand{}, raw, inside); (why != "") != want {
+			t.Errorf("%s: asked %q, want a question: %v", line, why, want)
+		}
 	}
 }

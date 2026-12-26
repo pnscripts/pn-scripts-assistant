@@ -399,6 +399,10 @@ func (b *Brain) FoldInWhereItWas(movedFrom string) {
 			}
 		}
 
+		if folded.Linked != "" {
+			b.Log.Info("a link in the brain leads to where it was, and what is there is left as it is", "at", at, "link", folded.Linked)
+		}
+
 		if folded.Folded() {
 			b.Log.Info("folded in a ghost of the brain where it was", "at", at,
 				"moved", len(folded.Moved), "same", len(folded.Same), "kept_aside", len(folded.Kept), "aside", folded.Aside)

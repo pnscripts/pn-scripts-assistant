@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/protect"
 )
 
 /*
@@ -54,6 +55,10 @@ type Folded struct {
 	// Foreign is the first thing at the old place the program never
 	// makes: the folder is not a ghost and was left as it is.
 	Foreign string
+
+	// Linked is the first link in the brain that leads to the old place: that
+	// place is a part of the brain and was left as it is.
+	Linked string
 }
 
 // Folded reports whether there was a ghost to fold in.
@@ -89,7 +94,7 @@ func FoldIn(ghost, into string, made []string, since time.Time) (Folded, error) 
 
 	ghost, into = real(ghost), real(into)
 
-	if ghost == into || inside(ghost, into) || inside(into, ghost) {
+	if ghost == into || sameFile(ghost, into) || inside(ghost, into) || inside(into, ghost) {
 		return done, nil
 	}
 
@@ -146,6 +151,19 @@ func FoldIn(ghost, into string, made []string, since time.Time) (Folded, error) 
 		return done, nil
 	}
 
+	// A link in the brain that leads to the old place makes the two one: what
+	// is there is the brain's own and its only copy (review 3 of 2.0.5).
+	back, err := leadsBack(into, ghost)
+	if err != nil {
+		return done, err
+	}
+
+	if back != "" {
+		done.Linked = back
+
+		return done, nil
+	}
+
 	var files []string
 
 	err = filepath.WalkDir(ghost, func(path string, d fs.DirEntry, err error) error {
@@ -170,6 +188,11 @@ func FoldIn(ghost, into string, made []string, since time.Time) (Folded, error) 
 	for _, from := range files {
 		rel, _ := filepath.Rel(ghost, from)
 		to := filepath.Join(into, rel)
+
+		// One file under two names is nothing to put anywhere, or to let go.
+		if sameFile(from, to) {
+			continue
+		}
 
 		switch {
 		case sessionNotes[rel]:
@@ -265,6 +288,42 @@ func exists(path string) bool {
 	_, err := os.Lstat(path)
 
 	return err == nil
+}
+
+// sameFile is whether two names are one file or folder on the disk, through
+// whatever links.
+func sameFile(a, b string) bool {
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+
+	return errA == nil && errB == nil && os.SameFile(ia, ib)
+}
+
+// leadsBack is the first link in the brain at into, at any depth, that leads
+// to the ghost or into it. A junction of Windows is one. A folder that cannot be
+// read may hold one: that is an error.
+func leadsBack(into, ghost string) (string, error) {
+	found := ""
+
+	err := filepath.WalkDir(into, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		if d.Type()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
+			return nil
+		}
+
+		if at := protect.Leads(path); sameFile(at, ghost) || inside(at, ghost) {
+			found, _ = filepath.Rel(into, path)
+
+			return fs.SkipAll
+		}
+
+		return nil
+	})
+
+	return found, err
 }
 
 func sameBytes(a, b string) bool {
@@ -363,8 +422,9 @@ func real(path string) string {
 		return filepath.Clean(path)
 	}
 
-	if r, err := filepath.EvalSymlinks(abs); err == nil {
-		return r
+	// protect's walk follows a junction of Windows too.
+	if at := protect.Leads(abs); at != "" {
+		return at
 	}
 
 	return abs
