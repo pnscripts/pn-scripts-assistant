@@ -240,6 +240,30 @@ func TestADraftChangedWhileItWaitsIsAskedAboutAgain(t *testing.T) {
 	}
 }
 
+// Send pressed at the moment the approved message is being sent asks nobody
+// a second time.
+func TestSendPressedWhileTheApprovedMessageGoesAsksNobody(t *testing.T) {
+	o := newMailOffice(t)
+
+	dr := o.draft(t)
+	call := o.press(t, dr.ID)
+
+	// As settleOffice leaves it between the yes and the sending.
+	o.pat.office.carrying.Store(call.ID, true)
+
+	if moved, err := o.pat.DB.DecideInvocation(call.ID, store.InvocationApproved); err != nil || !moved {
+		t.Fatal(moved, err)
+	}
+
+	if out, err := o.pat.SendDraftThroughOffice(context.Background(), dr.ID); err == nil || !out.Asked {
+		t.Errorf("%+v, %v", out, err)
+	}
+
+	if list := o.pat.draftRequests(dr.ID); len(list) != 0 {
+		t.Errorf("a second request was made: %+v", list)
+	}
+}
+
 // Nothing is asked of anybody for a message that could not be sent, nor
 // where the office has no such rule or the person may approve it themselves.
 func TestWhenADraftIsNotAskedAbout(t *testing.T) {

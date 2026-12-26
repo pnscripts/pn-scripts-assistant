@@ -460,6 +460,12 @@ func ScanDocuments(root string) ([]Document, error) {
 			return nil
 		}
 
+		// A pipe or a device by a document's name is no document, and one
+		// that is a link is judged by what it leads to.
+		if !d.Type().IsRegular() && !ordinary(path) {
+			return nil
+		}
+
 		doc := Document{Path: path, Name: d.Name(), Kind: kind}
 
 		if info, err := d.Info(); err == nil {

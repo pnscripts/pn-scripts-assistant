@@ -22,6 +22,7 @@ import (
 
 	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/agent"
+	"pn-scripts-assistant/internal/brain/docindex"
 	"pn-scripts-assistant/internal/brain/inroot"
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/otherprograms"
@@ -321,9 +322,9 @@ func (b *Brain) officeRound(ctx context.Context, wait bool) {
 		}
 
 		// What has just come over is read now: it does not wait for the
-		// reading under way (documents.go).
+		// reading under way, nor anybody here for it (documents.go).
 		if b.mirrorOffice() {
-			b.readDelivered(ctx)
+			b.readDelivered()
 		}
 	}
 
@@ -906,6 +907,7 @@ func (b *Brain) mirrorOffice() bool {
 			return false
 		}
 
+		b.forgetOfficeGone()
 		b.officeLibraryChanged()
 
 		return false
@@ -917,6 +919,11 @@ func (b *Brain) mirrorOffice() bool {
 
 	if done.Changed() {
 		b.Log.Info("the office's shared library was brought over", "added", len(done.Added), "removed", len(done.Removed))
+
+		if len(done.Removed) > 0 {
+			b.forgetOfficeGone()
+		}
+
 		b.officeLibraryChanged()
 	}
 
@@ -955,6 +962,49 @@ func (b *Brain) tidyOfficeLeftovers() {
 	if err := os.RemoveAll(into); err != nil {
 		b.Log.Warn("what an office shared could not be removed", "error", err)
 	}
+
+	b.forgetOfficeGone()
+}
+
+/*
+ * forgetOfficeGone takes out of the index and out of memory what came from
+ * documents of the office that are here no more. It is part of removing
+ * them and not of reading: a pause, the quiet hours or a round under way
+ * hold up nothing of it.
+ */
+func (b *Brain) forgetOfficeGone() {
+	if b.DB == nil {
+		return
+	}
+
+	// With the brain's own folder away (a drive pulled out) nothing in it
+	// is gone.
+	if _, err := os.Stat(b.Root); err != nil {
+		return
+	}
+
+	folder := places.Office(b.Root)
+
+	docs, err := b.DB.IndexedDocuments(docindex.Model)
+	if err != nil {
+		b.Log.Warn("what the office shared could not be taken out of the index", "error", err)
+	}
+
+	for _, d := range docs {
+		if !under(filepath.Clean(d.Path), []string{folder}) {
+			continue
+		}
+
+		if _, err := os.Lstat(d.Path); !errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+
+		if err := b.DB.ForgetIndexedDocument(d.ID); err != nil {
+			b.Log.Warn("a document of the office could not be taken out of the index", "error", err)
+		}
+	}
+
+	b.forgetGoneUnder([]string{folder})
 }
 
 /*

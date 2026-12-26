@@ -38,6 +38,10 @@ func WholeTextOf(ctx context.Context, path string) (string, error) {
 		return "", err
 	}
 
+	if !info.Mode().IsRegular() {
+		return "", ErrNotAFile
+	}
+
 	if info.Size() > BiggestWorthOpening {
 		return "", nil
 	}
@@ -45,6 +49,10 @@ func WholeTextOf(ctx context.Context, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, ReadingTimeout)
 	defer cancel()
 
+	return bounded(ctx, func() (string, error) { return wholeText(ctx, path) })
+}
+
+func wholeText(ctx context.Context, path string) (string, error) {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".txt", ".md", ".markdown", ".rst":
 		return wholePlainText(path)

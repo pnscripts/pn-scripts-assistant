@@ -2,6 +2,7 @@ package brain
 
 import (
 	"os"
+	"path/filepath"
 	"pn-scripts-assistant/internal/brain/learning"
 	"strings"
 
@@ -48,6 +49,12 @@ func (b *Brain) forgetWhatIsGone() {
 		return
 	}
 
+	b.forgetGoneUnder(attached)
+}
+
+// forgetGoneUnder retires what came from files under these folders that are
+// no longer there. The folders are known to be attached.
+func (b *Brain) forgetGoneUnder(attached []string) {
 	sources, err := b.DB.LivingSources()
 	if err != nil {
 		b.Log.Warn("could not read where its memories came from", "error", err)
@@ -123,7 +130,7 @@ func pathOf(source string) (string, bool) {
 // sweep never reasons about a disk it cannot see.
 func under(path string, attached []string) bool {
 	for _, place := range attached {
-		if path == place || strings.HasPrefix(path, strings.TrimSuffix(place, "/")+"/") {
+		if path == place || strings.HasPrefix(path, strings.TrimSuffix(place, string(filepath.Separator))+string(filepath.Separator)) {
 			return true
 		}
 	}

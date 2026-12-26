@@ -179,7 +179,7 @@ func (b *Brain) lookAtOnePlace(ctx context.Context) bool {
 
 		// Nobody asked for this bite now, so it gives way to anybody who
 		// asks something meanwhile (learning/yield.go).
-		pass, err := places.LookFirst(learning.InBackground(ctx), b.Learner, b.DB, b.Cfg.Owner, p, turn.later, turn.only)
+		pass, err := places.LookFirst(learning.InBackground(ctx), pausable{b.Learner, b.readingHeld}, b.DB, b.Cfg.Owner, p, turn.later, turn.only)
 
 		// Written back whatever happened: a pass that ended early still saw
 		// things, and what is left to read is still worth keeping.

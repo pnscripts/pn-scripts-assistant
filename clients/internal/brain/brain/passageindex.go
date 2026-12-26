@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/cite"
@@ -69,6 +71,9 @@ type passageIndex struct {
 
 	// waiting is which of them are the person's or the office's.
 	waiting []string
+
+	// arrived counts the deliveries not read yet (readDelivered).
+	arrived atomic.Int64
 
 	// recognising is the one scan being recognised now ("" for none).
 	recognising string
@@ -165,24 +170,41 @@ func (l *lazyEmbedder) Embed(ctx context.Context, text string) ([]float32, error
  * protected, are there to be read: the knowledge folder, where its owner
  * puts what it should learn from, and the documents the office shares. Until
  * 2.0.5 the second was forgotten here, so no document of an office was ever
- * in the index, on the Documents screen or found by a question.
+ * in the index, on the Documents screen or found by a question. Nothing in
+ * them that is a link to somewhere else (places.LeadsOut).
  */
 func (b *Brain) hiddenPassage(path string) bool {
+	clean := filepath.Clean(path)
+	office := filepath.Clean(places.Office(b.Root))
+	toRead := false
+
+	for _, folder := range []string{filepath.Clean(places.Knowledge(b.Root)), office} {
+		if !strings.HasPrefix(clean, folder+string(filepath.Separator)) {
+			continue
+		}
+
+		if places.LeadsOut(folder, clean) {
+			return true
+		}
+
+		// What the office took back, or left behind, is not shown between
+		// the file going and the index forgetting it.
+		if _, err := os.Lstat(clean); folder == office && (err != nil || places.LeadsOut(b.Root, office)) {
+			return true
+		}
+
+		toRead = true
+	}
+
 	rule, ask := protect.Ask(path)
 	if !ask {
 		return false
 	}
 
-	if rule.ID == "brain" {
-		clean := filepath.Clean(path)
+	if rule.ID == "brain" && toRead {
+		_, his := protect.AskOwn(path)
 
-		for _, folder := range []string{places.Knowledge(b.Root), places.Office(b.Root)} {
-			if strings.HasPrefix(clean, filepath.Clean(folder)+string(filepath.Separator)) {
-				_, his := protect.AskOwn(path)
-
-				return his
-			}
-		}
+		return his
 	}
 
 	return true
@@ -231,6 +253,7 @@ func (b *Brain) indexBite(ctx context.Context, roots []docindex.Root, budget doc
 	worked := false
 
 	budget.Tries = &b.passageIdx.tries
+	budget.Stop = b.readingHeld
 	budget.Working = func() {
 		worked = true
 
@@ -256,7 +279,10 @@ func (b *Brain) indexBite(ctx context.Context, roots []docindex.Root, budget doc
 	}
 
 	if err != nil {
-		b.Log.Warn("the passage index could not be kept", "error", err)
+		// Out of the time it was given: the next round goes on.
+		if ctx.Err() == nil {
+			b.Log.Warn("the passage index could not be kept", "error", err)
+		}
 
 		return bite, false
 	}

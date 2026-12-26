@@ -71,6 +71,10 @@ func TextOf(ctx context.Context, path string) (string, error) {
 		return "", err
 	}
 
+	if !info.Mode().IsRegular() {
+		return "", ErrNotAFile
+	}
+
 	if info.Size() > BiggestWorthOpening {
 		return "", nil
 	}
@@ -78,6 +82,10 @@ func TextOf(ctx context.Context, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, ReadingTimeout)
 	defer cancel()
 
+	return bounded(ctx, func() (string, error) { return textOf(ctx, path) })
+}
+
+func textOf(ctx context.Context, path string) (string, error) {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".txt", ".md", ".markdown", ".rst", ".csv", ".log":
 		return plainText(path)

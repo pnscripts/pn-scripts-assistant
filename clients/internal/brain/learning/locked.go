@@ -21,6 +21,10 @@ import (
  * container's signature is one.
  */
 func Locked(path string) bool {
+	if !ordinary(path) {
+		return false
+	}
+
 	f, err := os.Open(path)
 	if err != nil {
 		return false

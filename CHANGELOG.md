@@ -18,15 +18,27 @@ whenever something visible changed.
 - **Documents shared by an office are read, shown and found.** They were kept
   out as part of the assistant's own protected folder: the Documents page did
   not list them and no question found them.
-- **No invented figure about a document that has not been read.** A document
-  your question names is read at that moment. If it cannot be, the answer says
-  so and gives no figure.
+- **A question about a document that has not been read is not answered with a
+  guess.** A document your question names is read at that moment. If it cannot
+  be read yet and the question clearly means it ("in the document Prices
+  2027"), the assistant says so and gives no figure. In every other case it
+  answers from what it knows, with one line on what it has not read. A scan or
+  an empty file never stops an answer.
+- **What an office takes back is forgotten at once**, also while the reading is
+  paused: when you leave the office, or when a document leaves its library.
+- **Links in the assistant's own document folders are read only inside them.** A
+  link in the `knowledge` folder or among the office's documents that leads
+  somewhere else is no longer read. To learn from a folder elsewhere, add it
+  under Places.
+- **Pausing the reading stops it after the current document**, and only ordinary
+  files are read: a pipe or a share that does not answer holds up nothing else.
 - **The model is shown the part of a document you asked about**, not the
   heading that repeats the document's name.
 - **Send on the Mail page asks your office first**, when the office wants
   sending approved by somebody else. The message waits, is sent once after the
-  yes, and is not sent after a refusal or when the request runs out. Changed
-  while it waits, it is asked about again.
+  yes, and is not sent after a refusal or when the request runs out. If you
+  change the message while it waits, an approval of the old text sends nothing:
+  press Send again to ask about the new text.
 - **A request to approve a file is said in Bulgarian on a Bulgarian page**
   ("Create" and "bytes" stood in English).
 - **What `fd` and `forfiles` run is recognised**, as what `find -exec` runs

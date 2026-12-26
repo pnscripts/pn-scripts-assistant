@@ -95,6 +95,10 @@ type Budget struct {
 	// neither read nor embedded in this one.
 	First bool
 
+	// Stop is asked before every document and passage: true ends the bite
+	// there (its person paused the reading); nil never does.
+	Stop func() bool
+
 	// Working is called once, when the bite first reads or embeds, so it
 	// can say on the screen that it is working; nil is fine.
 	Working func()
@@ -260,10 +264,11 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 	})
 
 	tried := 0
+	held := func() bool { return budget.Stop != nil && budget.Stop() }
 
 	for i, path := range changed {
 		// Every attempt counts, a document that would not read as well.
-		if tried >= budget.Documents || budget.First && later[path] {
+		if tried >= budget.Documents || held() || budget.First && later[path] {
 			bite.LeftToRead = len(changed) - i
 
 			for _, p := range changed[i:] {
@@ -319,6 +324,10 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 		var stopped error
 
 		for _, p := range todo {
+			if held() {
+				break
+			}
+
 			vector, err := learning.Yielding(ctx, func(ctx context.Context) ([]float32, error) {
 				return embedder.Embed(ctx, p.Text)
 			})
@@ -478,9 +487,9 @@ func takeOne(ctx context.Context, db Store, model, path string, tries *Tries, wo
 		return tookTime, nil
 	}
 
-	_, err = db.IndexDocumentWhy(was.ID, path, info.Size(), info.ModTime(), nil, whyNot(path))
+	_, keepErr := db.IndexDocumentWhy(was.ID, path, info.Size(), info.ModTime(), nil, whyNot(path, err))
 
-	return tookUnreadable, err
+	return tookUnreadable, keepErr
 }
 
 // rowOf is the document of the index at path, or one with no ID. Paths are
@@ -570,9 +579,10 @@ func keep(db Store, id int64, path string, info os.FileInfo, text string) error 
 	return err
 }
 
-// whyNot is the reason a document that would not read is kept empty.
-func whyNot(path string) string {
-	if learning.Locked(path) {
+// whyNot is the reason a document that would not read is kept empty. One that
+// ran out of time is not opened once more to look for a password.
+func whyNot(path string, err error) string {
+	if !errors.Is(err, context.DeadlineExceeded) && learning.Locked(path) {
 		return store.ReasonLocked
 	}
 
@@ -665,7 +675,7 @@ func ReadOne(ctx context.Context, db Store, roots []Root, path string) error {
 			return ctx.Err()
 		}
 
-		_, err = db.IndexDocumentWhy(id, path, info.Size(), info.ModTime(), nil, whyNot(path))
+		_, err = db.IndexDocumentWhy(id, path, info.Size(), info.ModTime(), nil, whyNot(path, err))
 
 		return err
 	}

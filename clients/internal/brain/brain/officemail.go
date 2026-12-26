@@ -64,12 +64,6 @@ func (b *Brain) SendDraftThroughOffice(ctx context.Context, id int64) (DraftPres
 	draftAsking.Lock()
 	defer draftAsking.Unlock()
 
-	// What could not be sent after a yes is said now, before anybody is
-	// asked to read it.
-	if err := tools.DraftCanGo(b.Desk, id); err != nil {
-		return out, err
-	}
-
 	pinned := tool.Pin(draftCall(id))
 
 	for _, inv := range b.draftRequests(id) {
@@ -78,6 +72,20 @@ func (b *Brain) SendDraftThroughOffice(ctx context.Context, id int64) (DraftPres
 
 			return out, nil
 		}
+	}
+
+	/*
+	 * What could not be sent after a yes is said now, before anybody is
+	 * asked to read it. In this order: a request that waited a moment ago
+	 * and does not any more is being carried out, and once it is not, the
+	 * draft says what became of it. So one already sent is not asked about.
+	 */
+	if b.draftGoesNow(id) {
+		return out, errors.New("this message has just been approved and is being sent")
+	}
+
+	if err := tools.DraftCanGo(b.Desk, id); err != nil {
+		return out, err
 	}
 
 	// The tool is made when the program starts with a mailbox set up; one
@@ -134,6 +142,30 @@ func (b *Brain) RequestReached(ctx context.Context, call store.Invocation, most 
 	return call
 }
 
+// draftGoesNow is whether a yes of the office for this draft is being
+// carried out at this moment.
+func (b *Brain) draftGoesNow(id int64) bool {
+	goes := false
+
+	b.office.carrying.Range(func(key, _ any) bool {
+		inv, err := b.DB.Invocation(key.(int64))
+		goes = err == nil && inv != nil && sendsDraft(*inv, id)
+
+		return !goes
+	})
+
+	return goes
+}
+
+// sendsDraft is whether a call is the sending of this draft.
+func sendsDraft(inv store.Invocation, id int64) bool {
+	var a struct {
+		ID int64 `json:"id"`
+	}
+
+	return inv.Tool == sendDraftTool && json.Unmarshal([]byte(inv.Arguments), &a) == nil && a.ID == id
+}
+
 // draftRequests are the waiting calls that would send this draft.
 func (b *Brain) draftRequests(id int64) []store.Invocation {
 	list, err := b.DB.PendingInvocations()
@@ -144,11 +176,7 @@ func (b *Brain) draftRequests(id int64) []store.Invocation {
 	var out []store.Invocation
 
 	for _, inv := range list {
-		var a struct {
-			ID int64 `json:"id"`
-		}
-
-		if inv.Tool == sendDraftTool && json.Unmarshal([]byte(inv.Arguments), &a) == nil && a.ID == id {
+		if sendsDraft(inv, id) {
 			out = append(out, inv)
 		}
 	}

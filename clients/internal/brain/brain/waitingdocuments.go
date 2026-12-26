@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"pn-scripts-assistant/internal/brain/cite"
 	"pn-scripts-assistant/internal/brain/docindex"
@@ -22,12 +23,18 @@ import (
  * A question about a document nobody has read yet.
  *
  * All that is known of such a document is its name, so its name is what is
- * compared with the question. One the question is about is read there and
- * then, which for most is a moment; when it cannot be, the question is
- * answered by the program and not by a model: that the document waits, and
- * no figure. A small model asked about a price it was never shown says one
- * (26.12.2026: 10,000 leva for a job of 180 euro), and no sentence in its
- * instructions stops it.
+ * compared with the question. One the question may be about is read there and
+ * then, which for most is a moment. When it cannot be, and the question
+ * clearly names it ("in the document Prices 2027"), the program answers and
+ * no model: that the document waits, and no figure. A small model asked about
+ * a price it was never shown says one (26.12.2026: 10,000 leva for a job of
+ * 180 euro), and no sentence in its instructions stops it.
+ *
+ * In every other case the model answers from what it has, is told what
+ * nobody has read, and the program adds one line that says so. The program
+ * never answers for a file that will not become readable by waiting (a scan,
+ * an empty or a locked one): "Put milk on my shopping list" was refused for
+ * as long as an empty "shopping list.txt" was there (review, 26.12.2026).
  */
 
 // ReadForAQuestion bounds reading what a question is about before it is
@@ -40,17 +47,18 @@ const (
 // waitingDocuments is what a question may be about and nobody has read:
 // file names, as the person knows them.
 type waitingDocuments struct {
-	named []string // the question names them
-	near  []string // the question shares a word with their name
+	named []string // the question clearly names them
+	near  []string // it shares a word with their name
 
-	// shut is a document the question names that was opened and gave no
-	// words, and why (a store.Reason word); empty when there is none, or
-	// when another one of that name was read.
+	// shut is a document whose whole name is in the question and that was
+	// opened and gave no words, and why (a store.Reason word); empty when
+	// there is none, or when another one of that name was read. shutNamed is
+	// whether the question clearly names it.
 	shut, why string
+	shutNamed bool
 
-	// question is whether something is asked, and task whether the
-	// assistant is told to do something with a file, read or not.
-	question, task bool
+	// question is whether something is asked, as against said or told.
+	question bool
 
 	// paused is whether they wait because the reading is paused.
 	paused bool
@@ -59,23 +67,20 @@ type waitingDocuments struct {
 // waitingFor is the unread documents message may be about, after an attempt
 // to read them.
 func (b *Brain) waitingFor(ctx context.Context, message string) waitingDocuments {
-	out := waitingDocuments{question: asksSomething(message), task: givesATask(message), paused: b.Settings().PauseReading}
+	out := waitingDocuments{question: asksSomething(message), paused: b.Settings().PauseReading}
 
 	if b.DB == nil {
 		return out
 	}
 
-	said := map[string]bool{}
-	for _, t := range passages.Terms(message) {
-		said[t] = true
-	}
+	m := heard(message)
 
 	var about []string
 
 	how := map[string]closeness{}
 
-	for _, path := range b.unread(func(path string) bool { return nameIn(message, said, filepath.Base(path)) != apart }) {
-		how[path] = nameIn(message, said, filepath.Base(path))
+	for _, path := range b.unread(func(path string) bool { return m.names(filepath.Base(path)) != apart }) {
+		how[path] = m.names(filepath.Base(path))
 		about = append(about, path)
 	}
 
@@ -97,37 +102,38 @@ func (b *Brain) waitingFor(ctx context.Context, message string) waitingDocuments
 	}
 
 	if len(out.named) == 0 {
-		out.shut, out.why = b.shut(message, said)
+		out.shut, out.why, out.shutNamed = b.shut(m)
 	}
 
 	return out
 }
 
-// shut is the document of the index a message names that holds nothing: a
-// scan with no text, a locked file, one that would not open. A model asked
-// about it invents as readily as about one that was not read.
-func (b *Brain) shut(message string, said map[string]bool) (name, why string) {
+// shut is the document of the index whose whole name is in a message and that
+// holds nothing: a scan with no text, a locked file, one that would not open.
+func (b *Brain) shut(m message) (name, why string, clearly bool) {
 	known, err := b.DB.IndexedDocuments(docindex.Model)
 	if err != nil {
-		return "", ""
+		return "", "", false
 	}
 
 	guide := b.isShippedGuide()
 
 	for _, k := range known {
 		base := filepath.Base(k.Path)
-		if nameIn(message, said, base) != named || guide(k.Path) || b.hiddenPassage(k.Path) {
+
+		how := m.names(base)
+		if how < whole || guide(k.Path) || b.hiddenPassage(k.Path) {
 			continue
 		}
 
 		if k.Passages > 0 {
-			return "", ""
+			return "", "", false
 		}
 
-		name, why = base, k.Reason
+		name, why, clearly = base, k.Reason, how == named
 	}
 
-	return name, why
+	return name, why, clearly
 }
 
 // readNow reads the first of these documents and gives the ones that are
@@ -222,77 +228,111 @@ type closeness int
 
 const (
 	apart closeness = iota
-	near
-	named
+	near            // a word of the name that is not a number
+	whole           // every word of it, somewhere in the question
+	named           // the document is clearly meant
 )
 
-/*
- * nameIn compares a file's name with what was said. Named: the file name
- * itself, or every word of it when there are two or more, or its one word
- * beside the word "document" or "file" ("Prices" in "the document Prices").
- * Near: a word of it that is not a number.
- */
-func nameIn(message string, said map[string]bool, name string) closeness {
-	lower := strings.ToLower(message)
+// message is what was said, as names are looked for in it.
+type message struct {
+	lower string
+	words []word
+}
 
-	if strings.Contains(lower, strings.ToLower(name)) {
+type word struct{ said, stem string }
+
+func heard(text string) message {
+	m := message{lower: strings.ToLower(text)}
+
+	for _, w := range strings.FieldsFunc(m.lower, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if stems := passages.Terms(w); len(stems) == 1 {
+			m.words = append(m.words, word{w, stems[0]})
+		}
+	}
+
+	return m
+}
+
+/*
+ * names compares a file's name with what was said.
+ *
+ * Clearly named is only: the file name with its ending; the name in quotes;
+ * or the words of the name together with "document" or "file" right before
+ * them ("the document Prices 2027"), or right after a name of two words or
+ * more ("the Prices 2027 file"). Its words alone are ordinary words: a
+ * shopping list, the rent of the office.
+ */
+func (m message) names(name string) closeness {
+	stem := strings.ToLower(strings.TrimSuffix(name, filepath.Ext(name)))
+
+	if holdsName(m.lower, strings.ToLower(name)) || quotes(m.lower, stem) {
 		return named
 	}
 
-	words := passages.Terms(strings.TrimSuffix(name, filepath.Ext(name)))
-	all, word := len(words) > 0, false
+	terms := passages.Terms(stem)
+	if len(terms) == 0 {
+		return apart
+	}
 
-	for _, w := range words {
-		if !said[w] {
-			all = false
+	for i := 0; i+len(terms) <= len(m.words); i++ {
+		together := true
+		for n, t := range terms {
+			together = together && m.words[i+n].stem == t
+		}
 
+		if !together {
 			continue
 		}
 
-		if strings.Trim(w, "0123456789") != "" {
-			word = true
+		after := i + len(terms)
+		if i > 0 && documentWord[m.words[i-1].said] || len(terms) > 1 && after < len(m.words) && documentWord[m.words[after].said] {
+			return named
 		}
 	}
 
+	all, some := true, false
+
+	for _, t := range terms {
+		there := slices.ContainsFunc(m.words, func(w word) bool { return w.stem == t })
+		all = all && there
+		some = some || there && strings.Trim(t, "0123456789") != ""
+	}
+
 	switch {
-	case all && word && (len(words) > 1 || saysDocument(lower)):
-		return named
-	case word:
+	case all && some:
+		return whole
+	case some:
 		return near
 	}
 
 	return apart
 }
 
-func saysDocument(lower string) bool {
-	return slices.ContainsFunc([]string{"документ", "файл", "document", "file"},
-		func(w string) bool { return strings.Contains(lower, w) })
-}
+// holdsName is whether a file name stands in a text by itself: "a.txt" is
+// not named by "data.txt".
+func holdsName(text, name string) bool {
+	for from := 0; ; {
+		at := strings.Index(text[from:], name)
+		if at < 0 {
+			return false
+		}
 
-// questionWords are what a question begins with, in the two languages.
-var questionWords = strings.Fields(`колко какво каква какъв какви кой коя кое кои кога къде защо как дали има
-	what which who whose when where why how is are does do did can much many`)
+		at += from
+		before, _ := utf8.DecodeLastRuneInString(text[:at])
+		after, _ := utf8.DecodeRuneInString(text[at+len(name):])
 
-// asksSomething is whether a message asks something: a question mark, or a
-// question word at the start of it.
-func asksSomething(message string) bool {
-	if strings.Contains(message, "?") {
-		return true
+		if !unicode.IsLetter(before) && !unicode.IsDigit(before) && !unicode.IsLetter(after) && !unicode.IsDigit(after) {
+			return true
+		}
+
+		from = at + len(name)
 	}
-
-	words := strings.Fields(strings.ToLower(message))
-
-	return len(words) > 0 && slices.Contains(questionWords, words[0])
 }
 
-// taskWords begin the words of a task about the file itself, for which it
-// need not have been read: "Can you delete the document Prices 2027?".
-var taskWords = strings.Fields(`delete remove move rename copy send mail email open print create write save attach
-	изтри изтрий премест преимен копир изпра прати отвор разпеч създа напиш запиш прикач`)
-
-func givesATask(message string) bool {
-	for _, word := range strings.FieldsFunc(strings.ToLower(message), func(r rune) bool { return !unicode.IsLetter(r) }) {
-		if slices.ContainsFunc(taskWords, func(w string) bool { return strings.HasPrefix(word, w) }) {
+// quotes is whether a name stands in quotation marks.
+func quotes(text, name string) bool {
+	for _, marks := range [][2]string{{"„", "“"}, {"„", "”"}, {"“", "”"}, {"\"", "\""}, {"«", "»"}, {"'", "'"}, {"„", "\""}} {
+		if strings.Contains(text, marks[0]+name+marks[1]) {
 			return true
 		}
 	}
@@ -300,16 +340,80 @@ func givesATask(message string) bool {
 	return false
 }
 
-// asked is whether what was said is about what is in a document that waits,
-// so there is nothing to answer it from.
-func (w waitingDocuments) asked() bool { return !w.task && (len(w.named) > 0 || w.shut != "") }
+// documentWord are the words that say a name is a document's, whole words
+// only: "file" is in "profile" too.
+var documentWord = wordSet(`document documents file files
+	документ документа документът документи документите файл файла файлът файлове файловете`)
+
+// askWords are the words that ask, wherever they stand, and askFirst those
+// that ask at the beginning only.
+var (
+	askWords = wordSet(`колко какво каква какъв какви кога къде защо what which who whose when where why how`)
+	askFirst = wordSet(`кой коя кое кои как дали има is are does do did can could`)
+)
+
+func wordSet(words string) map[string]bool {
+	set := map[string]bool{}
+	for _, w := range strings.Fields(words) {
+		set[w] = true
+	}
+
+	return set
+}
+
+// asksSomething is whether a message asks something: a question mark, or a
+// question word.
+func asksSomething(text string) bool {
+	if orders(text) {
+		return false
+	}
+
+	if strings.Contains(text, "?") {
+		return true
+	}
+
+	words := bareWords(text)
+
+	return len(words) > 0 && (askFirst[words[0]] || slices.ContainsFunc(words, func(w string) bool { return askWords[w] }))
+}
+
+func bareWords(text string) []string {
+	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+}
+
+// orderWords begin an order about a file itself, for which it need not have
+// been read, and politeWords may stand before them.
+var (
+	orderWords = wordSet(`delete remove move rename copy send mail email open print attach
+		изтрий изтрийте изтриеш изтриете премести преместете преместиш преместите преименувай преименувайте преименуваш
+		преименувате копирай копирайте копираш копирате изпрати изпратете изпратиш изпратите прати пратете пратиш
+		отвори отворете отвориш отворите разпечатай разпечатайте разпечаташ прикачи прикачете прикачиш`)
+	politeWords = wordSet(`please can could would you моля можеш може можете ли да би бихте`)
+)
+
+// orders is whether a question is an order put politely ("Can you delete the
+// document Prices 2027?") and asks nothing about what is in it.
+func orders(text string) bool {
+	words := bareWords(text)
+	if slices.ContainsFunc(words, func(w string) bool { return askWords[w] }) {
+		return false
+	}
+
+	for _, w := range words {
+		if !politeWords[w] {
+			return orderWords[w]
+		}
+	}
+
+	return false
+}
+
+// asked is whether the question is about what is in a document that waits and
+// will be read, so there is nothing to answer it from yet.
+func (w waitingDocuments) asked() bool { return w.question && len(w.named) > 0 }
 
 // answer is what the person is told then.
 func (w waitingDocuments) answer(lang string) string {
-	if len(w.named) == 0 {
-		return w.shutAnswer(lang)
-	}
-
 	names, many := quotedNames(w.named, lang), len(w.named) > 1
 
 	if lang == "bg" {
@@ -342,34 +446,29 @@ func (w waitingDocuments) answer(lang string) string {
 	return out + "Ask again in a little while; the Documents page shows when it has been read."
 }
 
-// shutAnswer is the same for a document that was opened and gave no words.
-func (w waitingDocuments) shutAnswer(lang string) string {
+// shutLine says why nothing of a document that was opened is known.
+func (w waitingDocuments) shutLine(lang string) string {
 	name := quotedNames([]string{w.shut}, lang)
 
 	if lang == "bg" {
-		why := "не можа да бъде отворен"
-
 		switch w.why {
 		case store.ReasonNoText:
-			why = "е отворен, но в него няма текст, който мога да прочета (може да е сканиран)"
+			return "В документа " + name + " няма текст, който мога да прочета (може да е сканиран)."
 		case store.ReasonLocked:
-			why = "е защитен с парола"
+			return "Документът " + name + " е защитен с парола и не е прочетен."
 		}
 
-		return "Документът " + name + " " + why + ", затова не мога да отговоря по него и няма да предполагам. " +
-			"Вижте го на страницата „Документи“."
+		return "Документът " + name + " не можа да бъде отворен и не е прочетен."
 	}
-
-	why := "could not be opened"
 
 	switch w.why {
 	case store.ReasonNoText:
-		why = "was opened, but there is no text in it that I can read (it may be a scan)"
+		return "There is no text in the document " + name + " that I can read (it may be a scan)."
 	case store.ReasonLocked:
-		why = "is protected with a password"
+		return "The document " + name + " is protected with a password and has not been read."
 	}
 
-	return "The document " + name + " " + why + ", so I cannot answer from it and will not guess. See it on the Documents page."
+	return "The document " + name + " could not be opened and has not been read."
 }
 
 // all is every document the question may be about.
@@ -378,36 +477,57 @@ func (w waitingDocuments) all() []string { return slices.Concat(w.named, w.near)
 // note tells the model which documents it has not seen. Their names are
 // somebody else's words, so each is quoted.
 func (w waitingDocuments) note() string {
-	if len(w.all()) == 0 {
-		return ""
-	}
-
 	var names []string
 	for _, n := range firstFew(w.all()) {
 		names = append(names, fmt.Sprintf("%q", n))
 	}
 
-	return "Not read yet, so nothing in them is known to you: " + strings.Join(names, ", ") +
-		". If the answer may be in one of them, say that it has not been read yet and give no figure, date or name as if it were."
+	if w.shut != "" {
+		names = append(names, fmt.Sprintf("%q (it cannot be read)", w.shut))
+	}
+
+	if len(names) == 0 {
+		return ""
+	}
+
+	return "Not read, so nothing in them is known to you: " + strings.Join(names, ", ") +
+		". If the answer may be in one of them, say that it has not been read and give no figure, date or name as if it were."
 }
 
 /*
- * said is the answer with a line on what was not read, when the question may
- * have been about it: written by the program, because the model was only
- * asked to. Nothing is added to an answer that has a source.
+ * said is the answer with one line on what was not read, written by the
+ * program because the model was only asked to. When something was asked, or
+ * the document was clearly named; not under an answer that has a source,
+ * unless the document was clearly named.
  */
 func (w waitingDocuments) said(reply, lang string, sources []cite.Source) string {
-	if !w.question || len(w.all()) == 0 || slices.ContainsFunc(sources, func(s cite.Source) bool { return s.Cited }) {
+	clearly := len(w.named) > 0 || w.shutNamed
+	sourced := slices.ContainsFunc(sources, func(s cite.Source) bool { return s.Cited })
+
+	if !clearly && (!w.question || sourced) || len(w.all()) == 0 && w.shut == "" {
 		return reply
 	}
 
-	names := quotedNames(w.all(), lang)
+	bg := lang == "bg"
 
-	if lang == "bg" {
-		return reply + "\n\nОще непрочетено: " + names + ". Ако отговорът е там, горното не идва от него."
+	var line string
+
+	if len(w.all()) > 0 {
+		line = "Not read yet: " + quotedNames(w.all(), lang) + "."
+		if bg {
+			line = "Още непрочетено: " + quotedNames(w.all(), lang) + "."
+		}
 	}
 
-	return reply + "\n\nNot read yet: " + names + ". If the answer is there, what is above does not come from it."
+	if w.shut != "" {
+		line = strings.TrimSpace(line + " " + w.shutLine(lang))
+	}
+
+	if bg {
+		return reply + "\n\n" + line + " Ако отговорът е там, горното не идва от него."
+	}
+
+	return reply + "\n\n" + line + " If the answer is there, what is above does not come from it."
 }
 
 func firstFew(names []string) []string { return names[:min(len(names), MostReadForAQuestion)] }

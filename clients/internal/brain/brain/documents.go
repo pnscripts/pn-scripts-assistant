@@ -131,27 +131,78 @@ func (b *Brain) readingRound(ctx context.Context) bool {
 	// The places are walked through once for the first two.
 	roots, may := b.toIndex()
 
-	did := may && b.readTheirs(ctx, roots, WordsFor)
+	did := may && b.readTheirs(ctx, roots)
 
 	if may {
 		bite, _ := b.indexBite(ctx, roots, docindex.Budget{Passages: docindex.EachBite.Passages, First: true}, true)
 		did = did || bite.Did()
 	}
 
+	// Paused, or out of the quiet hours, since the round began.
+	if b.readingHeld() {
+		return did
+	}
+
 	if b.lookAtOnePlace(ctx) {
 		return true
 	}
 
-	return b.indexPassages(ctx) || did
+	return !b.readingHeld() && b.indexPassages(ctx) || did
+}
+
+// readingHeld is whether nothing is to be read now: paused by its person,
+// or waiting for the quiet hours.
+func (b *Brain) readingHeld() bool {
+	cfg := b.Settings()
+	waits, _ := quiethours.Waits(cfg.QuietHours, time.Now())
+
+	return cfg.PauseReading || waits
+}
+
+/*
+ * pausable is the learner for the reading in the background: it takes one
+ * document at a time and stops before the next when the reading is held.
+ */
+type pausable struct {
+	learner places.Reads
+	held    func() bool
+}
+
+func (p pausable) Ingest(ctx context.Context, all learning.Observations, progress func(learning.IngestReport)) (learning.IngestReport, error) {
+	var sum learning.IngestReport
+
+	for start := 0; start < len(all) && !p.held(); {
+		end := start + 1
+		for end < len(all) && all[end].Source == all[start].Source {
+			end++
+		}
+
+		rep, err := p.learner.Ingest(ctx, all[start:end], progress)
+		sum.Seen += rep.Seen
+		sum.Recorded += rep.Recorded
+		sum.Rejected += rep.Rejected
+		sum.Promoted += rep.Promoted
+		sum.Duplicates += rep.Duplicates
+		sum.Waiting += rep.Waiting
+		sum.Failed += rep.Failed
+
+		if err != nil {
+			return sum, err
+		}
+
+		start = end
+	}
+
+	return sum, nil
 }
 
 // WordsFor bounds how long one round reads the words of documents before
 // the learning gets its turn: a drive of thousands is read over many.
 const WordsFor = time.Minute
 
-// DeliveredFor bounds the same for what has just arrived, which a page may
-// be waiting for; the round after goes on with the rest.
-const DeliveredFor = 20 * time.Second
+// DeliveredFor bounds reading what has just arrived beside the round under
+// way; the round after goes on with the rest.
+const DeliveredFor = 30 * time.Second
 
 /*
  * readTheirs reads the words of the documents of the person and the office
@@ -160,10 +211,10 @@ const DeliveredFor = 20 * time.Second
  * no model, and it may hold what the next question is about. The bites
  * after it do.
  */
-func (b *Brain) readTheirs(ctx context.Context, roots []docindex.Root, most time.Duration) bool {
+func (b *Brain) readTheirs(ctx context.Context, roots []docindex.Root) bool {
 	did := false
 
-	for began := time.Now(); ctx.Err() == nil && time.Since(began) < most; {
+	for began := time.Now(); ctx.Err() == nil && time.Since(began) < WordsFor; {
 		bite, ok := b.indexBite(ctx, roots, docindex.Budget{Documents: docindex.EachBite.Documents, First: true}, did)
 		did = did || bite.Did()
 
@@ -178,16 +229,28 @@ func (b *Brain) readTheirs(ctx context.Context, roots []docindex.Root, most time
 /*
  * readDelivered reads what has just arrived without waiting for the round
  * under way: a bite of learning is minutes on a processor, and longer while
- * questions are asked. Under the same conditions as a round.
+ * questions are asked. Under the same conditions as a round, and waited for
+ * by nobody: it goes on by itself, one at a time, and what arrives meanwhile
+ * is read after it.
  */
-func (b *Brain) readDelivered(ctx context.Context) {
-	if b.Settings().PauseReading {
+func (b *Brain) readDelivered() {
+	if b.passageIdx.arrived.Add(1) > 1 {
 		return
 	}
 
-	if roots, may := b.toIndex(); may {
-		b.readTheirs(ctx, roots, DeliveredFor)
-	}
+	go func() {
+		for more := int64(1); more > 0; {
+			seen := b.passageIdx.arrived.Load()
+
+			if roots, may := b.toIndex(); may && !b.readingHeld() {
+				ctx, cancel := context.WithTimeout(context.Background(), DeliveredFor)
+				b.readTheirs(ctx, roots)
+				cancel()
+			}
+
+			more = b.passageIdx.arrived.Add(-seen)
+		}
+	}()
 }
 
 // PauseDocuments holds the reading of documents, or lifts the hold. Kept in

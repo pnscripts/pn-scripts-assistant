@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/learning"
+	"pn-scripts-assistant/internal/brain/protect"
 )
 
 /*
@@ -303,7 +305,7 @@ func scan(p Place, owner string) (learning.Observations, error) {
 			return nil, fmt.Errorf("reading the documents in %s: %w", p.Path, err)
 		}
 
-		out = append(out, learning.FromDocuments(withoutTheBuiltInSkills(p, found), owner)...)
+		out = append(out, learning.FromDocuments(itsOwn(p, withoutTheBuiltInSkills(p, found)), owner)...)
 	}
 
 	return out, nil
@@ -337,6 +339,27 @@ func withoutTheBuiltInSkills(p Place, docs []learning.Document) []learning.Docum
 
 	return kept
 }
+
+// itsOwn leaves out, in the folders inside the brain, every document that a
+// link brings from somewhere else (LeadsOut).
+func itsOwn(p Place, docs []learning.Document) []learning.Document {
+	switch learning.Portable(p.Path) {
+	case learning.BrainPrefix + KnowledgeFolder, learning.BrainPrefix + OfficeFolder + "/" + OfficeDocuments:
+	default:
+		return docs
+	}
+
+	return slices.DeleteFunc(docs, func(d learning.Document) bool { return LeadsOut(p.Path, d.Path) })
+}
+
+/*
+ * LeadsOut is whether a path under one of the brain's own folders is really
+ * somewhere else. What is in those folders is read without a question and
+ * believed, so a link there would open the brain's own files (its settings,
+ * the key of its place in an office) or any other on the disk to every
+ * question. A document kept elsewhere is learned by adding its folder.
+ */
+func LeadsOut(folder, path string) bool { return !protect.Within(path, folder) }
 
 /*
  * Count says how much of a place has not been looked at, without doing any of
@@ -421,5 +444,5 @@ func DocumentsIn(p Place) ([]learning.Document, error) {
 		return nil, fmt.Errorf("reading the documents in %s: %w", p.Path, err)
 	}
 
-	return withoutTheBuiltInSkills(p, found), nil
+	return itsOwn(p, withoutTheBuiltInSkills(p, found)), nil
 }
