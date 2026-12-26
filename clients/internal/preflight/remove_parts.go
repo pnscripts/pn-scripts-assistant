@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
 	"runtime"
+	"slices"
+	"strings"
 
 	"pn-scripts-assistant/internal/ollamachild"
 )
@@ -105,20 +107,40 @@ func listeningPaths() []string {
 	}
 }
 
+/*
+ * godotPaths is the engines this program put there, the link to one of them,
+ * and the export templates of their releases. A godot4 of somebody's own is
+ * left alone by the installer and is here too; templates of other releases
+ * came from Godot itself; and app_userdata beside them holds the saved games
+ * of every project.
+ */
 func godotPaths() []string {
 	home, err := account.Home()
 	if err != nil {
 		return nil
 	}
 
-	return []string{
-		filepath.Join(home, ".local", "bin", "godot4"),
-		// Only what the program put there. Beside it Godot keeps the saved
-		// games of every project and its own settings (app_userdata).
-		filepath.Join(home, ".local", "share", "godot", "export_templates"),
-		GodotFolders(),
-		filepath.Join(home, ".local", "src", "godot"),
+	paths := []string{GodotFolders()}
+
+	link := filepath.Join(home, ".local", "bin", "godot4")
+	if to, err := os.Readlink(link); err == nil && strings.HasPrefix(to, GodotFolders()) {
+		paths = append(paths, link)
 	}
+
+	releases := []string{strings.TrimSuffix(GodotVersion, "-stable")}
+
+	engines, _ := os.ReadDir(GodotFolders())
+	for _, engine := range engines {
+		if version, ok := strings.CutPrefix(engine.Name(), "godot-"); ok && !slices.Contains(releases, version) {
+			releases = append(releases, version)
+		}
+	}
+
+	for _, version := range releases {
+		paths = append(paths, filepath.Join(home, ".local", "share", "godot", "export_templates", version+".stable"))
+	}
+
+	return paths
 }
 
 func removeOllama(w io.Writer) error {

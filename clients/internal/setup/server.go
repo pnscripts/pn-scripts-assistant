@@ -1737,7 +1737,7 @@ func (s *Server) place(r preflight.Requirement, wasMissing bool, install func() 
 	err := install()
 
 	switch {
-	case err != nil && folders && !r.Here():
+	case folders && !r.Here():
 		s.unnote(part)
 	case err == nil && wasMissing && !folders:
 		s.note(part)

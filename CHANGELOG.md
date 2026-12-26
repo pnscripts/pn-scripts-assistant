@@ -48,7 +48,9 @@ Nothing is downloaded before you accept the terms and press the button.
   and that it only brought up to date. Until 2.0.5 it could remove those.
 - **Removing Godot leaves your saved games.** Until 2.0.5 *Remove* in
   *Settings* also deleted the folder in which Godot keeps what was saved while
-  playing the games made with it, although it said that they were untouched.
+  playing the games made with it, although it said that they were untouched. A
+  Godot that you put there yourself, its sources and the export templates of
+  other releases stay too.
 - **Another program on this computer cannot start a model's download** in the
   assistant: like the other decisions, it is taken in its window or on a device
   you paired with every right.
@@ -102,7 +104,9 @@ An assistant that is already set up needs nothing: its models stay.
   тях.
 - **Премахването на Godot оставя запазените ви игри.** До 2.0.5 „Премахни“ в
   настройките изтриваше и папката, в която Godot пази записаното при играене на
-  направените с него игри, макар да пишеше, че те не са засегнати.
+  направените с него игри, макар да пишеше, че те не са засегнати. Остават и
+  Godot, който сами сте сложили, изходният му код и шаблоните за износ на други
+  издания.
 - **Друга програма на този компютър не може да започне изтегляне на модел** в
   асистента: както и другите решения, то се взема в прозореца му или от
   устройство, което сте свързали с всички права.

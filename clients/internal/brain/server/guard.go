@@ -473,8 +473,12 @@ func (s *Server) Guard(next http.Handler) http.Handler {
 			}
 
 			if who.Device.Can != pair.Full && decision(r) {
-				fail(w, http.StatusForbidden,
-					"this device can talk to it and watch it, but decisions are made at the computer")
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				json.NewEncoder(w).Encode(map[string]string{
+					"error": "this device can talk to it and watch it, but decisions are made at the computer",
+					"desk":  "for every right", // said in the page's language (desk.js)
+				})
 
 				return
 			}

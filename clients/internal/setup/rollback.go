@@ -52,7 +52,7 @@ func (s *Server) note(a added) {
 	}
 }
 
-// unnote is for one that failed and left nothing.
+// unnote is for one of which nothing came.
 func (s *Server) unnote(a added) {
 	s.mu.Lock()
 	s.added = slices.DeleteFunc(s.added, func(b added) bool { return a == b })

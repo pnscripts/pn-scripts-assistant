@@ -466,3 +466,13 @@ func TestAnUnpackingEndsWhenItIsAskedTo(t *testing.T) {
 		t.Errorf("left behind: %v", left)
 	}
 }
+
+// Nor is the next command of an install started once it is to end.
+func TestNoCommandStartsOnceAnInstallIsToEnd(t *testing.T) {
+	reader := &endsLater{}
+	reader.stop.Store(true)
+
+	if err := run(reader, []string{"no-such-command-here"}); !errors.Is(err, ErrPaused) {
+		t.Errorf("it ended with %v", err)
+	}
+}

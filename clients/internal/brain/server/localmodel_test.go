@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -12,6 +15,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/pair"
 	"pn-scripts-assistant/internal/preflight"
 )
 
@@ -26,6 +30,7 @@ type standInComputer struct {
 	enough bool
 	silent bool
 	hold   chan struct{} // a model's download waits for this
+	asks   func()        // called when what is missing is asked
 }
 
 var standInPieces = []preflight.Piece{
@@ -37,6 +42,15 @@ var standInPieces = []preflight.Piece{
 func (c *standInComputer) need(paid bool, _ string) preflight.Need {
 	if paid {
 		return preflight.Need{Pieces: []preflight.Piece{}, Enough: true}
+	}
+
+	c.mu.Lock()
+	asks := c.asks
+	c.asks = nil
+	c.mu.Unlock()
+
+	if asks != nil {
+		asks()
 	}
 
 	c.mu.Lock()
@@ -615,5 +629,89 @@ func TestAPressWhileItStopsIsRefused(t *testing.T) {
 
 	if w.Code != http.StatusConflict || len(s.brain.Settings().DownloadPressed) != 0 {
 		t.Errorf("%d, pressed %v", w.Code, s.brain.Settings().DownloadPressed)
+	}
+}
+
+// The same after a pause from the model's own card, while that lands.
+func TestAPressWhileACardsPauseLandsIsRefused(t *testing.T) {
+	s, c := withStandInComputer(t, "Ollama", "bge-m3")
+	c.hold = make(chan struct{})
+
+	if w := tell(s, "POST", "/api/models/local", "127.0.0.1:5555", "", windowKey); w.Code != http.StatusOK {
+		t.Fatalf("the press: %d %s", w.Code, w.Body)
+	}
+
+	until(t, "it is coming", func() bool { return len(pullsNow(t, s).Pulls) == 1 && c.said() != "" })
+
+	// What is missing is asked once the download has ended, before its press
+	// is let go of.
+	answer := make(chan int, 1)
+
+	c.mu.Lock()
+	c.asks = func() {
+		answer <- tell(s, "POST", "/api/models/local", "127.0.0.1:5555", "", windowKey).Code
+	}
+	c.mu.Unlock()
+
+	if w := tell(s, "POST", "/api/models/pull/pause", "127.0.0.1:5555", `{"name":"llama3.2:3b"}`, windowKey); w.Code != http.StatusOK {
+		t.Fatalf("the pause: %d %s", w.Code, w.Body)
+	}
+
+	select {
+	case code := <-answer:
+		if code != http.StatusConflict {
+			t.Errorf("the press while it lands: %d", code)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("nothing asked what is missing")
+	}
+
+	until(t, "it has stopped", func() bool { return !s.localModelNow().Running })
+}
+
+// What a device that only asks is refused, as the server answers it, is said
+// in the page's language by the real desk.js.
+func TestADeviceThatOnlyAsksIsToldSoInThePagesLanguage(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+
+	s, _ := guarded(t, config.ReachNetwork)
+	phone := aPairedPhone(t, s, pair.Limited)
+
+	answer := askWith(s, "POST", "/api/models/pull", "192.168.1.9:4000", `{"name":"x"}`, phone)
+	if answer.Code != http.StatusForbidden {
+		t.Fatalf("it was let in: %d", answer.Code)
+	}
+
+	dir := t.TempDir()
+	for _, name := range []string{"i18n.js", "desk.js"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(readAsset(t, "js/"+name)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "run.js"), []byte(`
+const fs = require('fs');
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'bg' }, configurable: true });
+globalThis.window = globalThis;
+window.dispatchEvent = () => true;
+window.addEventListener = () => {};
+window.location = { href: 'http://127.0.0.1:8896/' };
+window.sessionStorage = { getItem: () => '' };
+globalThis.CustomEvent = function () {};
+globalThis.document = { readyState: 'complete', querySelectorAll: () => [], querySelector: () => null,
+    getElementById: () => null, documentElement: {} };
+globalThis.setInterval = () => 0;
+globalThis.fetch = () => Promise.reject(new Error('no server here'));
+for (const f of ['i18n.js', 'desk.js']) (0, eval)(fs.readFileSync(__dirname + '/' + f, 'utf8'));
+process.stdout.write(window.pnDesk.refusedSaying(403, JSON.parse(process.argv[2])));
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := exec.Command("node", filepath.Join(dir, "run.js"), answer.Body.String()).CombinedOutput()
+	if err != nil || string(out) != "Това се прави на компютъра, в прозореца на асистента." {
+		t.Errorf("the page says %q, %v", out, err)
 	}
 }

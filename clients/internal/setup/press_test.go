@@ -888,6 +888,7 @@ func TestOnlyWhatThisRunPlacedIsTakenBack(t *testing.T) {
 		"new and whole":             {writes: true, taken: true},
 		"new and cut short":         {writes: true, err: broke, taken: true},
 		"new, and nothing came":     {err: broke},
+		"new, and not needed":       {},
 		"somebody's, brought newer": {before: true, writes: true},
 		"somebody's, cut short":     {before: true, writes: true, err: broke},
 	} {
@@ -903,6 +904,11 @@ func TestOnlyWhatThisRunPlacedIsTakenBack(t *testing.T) {
 		part := preflight.Requirement{Name: "a part", Occupies: func() []string { return []string{folder} }}
 
 		err := server.place(part, true, func() error {
+			// Closed now, it is taken back as well.
+			if got := len(server.added) == 1; got == c.before {
+				t.Errorf("%s: under way, recorded %v", name, got)
+			}
+
 			if c.writes {
 				_ = os.MkdirAll(folder, 0o755)
 			}

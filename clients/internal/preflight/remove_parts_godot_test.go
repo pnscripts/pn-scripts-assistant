@@ -44,3 +44,37 @@ func TestRemovingGodotLeavesSavedGames(t *testing.T) {
 		}
 	}
 }
+
+// A Godot of somebody's own, which the installer leaves alone, stays too, and
+// so do its sources and the templates of another release.
+func TestRemovingGodotLeavesSomebodysOwn(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	own := []string{
+		filepath.Join(home, ".local", "bin", "godot4"),
+		filepath.Join(home, ".local", "src", "godot", "SConstruct"),
+		filepath.Join(home, ".local", "share", "godot", "export_templates", "4.3.stable", "linux"),
+	}
+
+	for _, path := range own {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := removeGodot(io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range own {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("gone: %v", err)
+		}
+	}
+}

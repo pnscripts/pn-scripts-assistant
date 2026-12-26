@@ -102,6 +102,8 @@
          * this computer, that this page is not the assistant's own window.
          */
         refusedSaying: (status, body) => {
+            if (status === 403 && body && body.desk === 'for every right' && window.pnT) return window.pnT('rt.atTheComputer');
+
             if (!(status === 403 && Boolean(body) && body.desk === 'not the window')) return '';
 
             const key = body.from === 'elsewhere' ? 'desk.fromAway' : 'desk.notHere';
