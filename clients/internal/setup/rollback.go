@@ -45,7 +45,17 @@ type added struct {
  */
 func (s *Server) note(a added) {
 	s.mu.Lock()
-	s.added = append(s.added, a)
+	defer s.mu.Unlock()
+
+	if !slices.Contains(s.added, a) {
+		s.added = append(s.added, a)
+	}
+}
+
+// unnote is for one that failed and left nothing.
+func (s *Server) unnote(a added) {
+	s.mu.Lock()
+	s.added = slices.DeleteFunc(s.added, func(b added) bool { return a == b })
 	s.mu.Unlock()
 }
 

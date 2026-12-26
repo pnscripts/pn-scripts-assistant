@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/ollamachild"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -63,6 +64,13 @@ func OllamaURL() string {
 
 // OllamaAnswers is whether the one the assistant asks is there now.
 func OllamaAnswers() bool { return ollamaAnswering() }
+
+// OllamaElsewhere is whether the one the assistant asks is on another computer.
+func OllamaElsewhere() bool {
+	_, here := ollamachild.HostPort(OllamaURL())
+
+	return !here
+}
 
 // ollamaAnswering reports whether something is there to talk to.
 func ollamaAnswering() bool {

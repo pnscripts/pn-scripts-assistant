@@ -43,6 +43,12 @@ Nothing is downloaded before you accept the terms and press the button.
   stays too when the assistant is running beside setup.) A computer that shuts
   down meanwhile is not a closed window: the download goes on at the next
   start.
+- **Closing setup takes back only what it put there**: a part cut short half
+  way too, and never a voice, a recogniser or a Godot that was there before it
+  and that it only brought up to date. Until 2.0.5 it could remove those.
+- **Removing Godot leaves your saved games.** Until 2.0.5 *Remove* in
+  *Settings* also deleted the folder in which Godot keeps what was saved while
+  playing the games made with it, although it said that they were untouched.
 - **Another program on this computer cannot start a model's download** in the
   assistant: like the other decisions, it is taken in its window or on a device
   you paired with every right.
@@ -90,6 +96,13 @@ An assistant that is already set up needs nothing: its models stay.
   сама. Тя остава и когато асистентът работи успоредно с настройката.)
   Изключването на компютъра междувременно не е отказ: изтеглянето продължава
   при следващото стартиране.
+- **Затварянето на настройката връща само това, което тя е сложила**: и част,
+  прекъсната по средата, но никога глас, разпознаване на реч или Godot, които са
+  били там преди нея и които тя само е обновила. До 2.0.5 можеше да премахне и
+  тях.
+- **Премахването на Godot оставя запазените ви игри.** До 2.0.5 „Премахни“ в
+  настройките изтриваше и папката, в която Godot пази записаното при играене на
+  направените с него игри, макар да пишеше, че те не са засегнати.
 - **Друга програма на този компютър не може да започне изтегляне на модел** в
   асистента: както и другите решения, то се взема в прозореца му или от
   устройство, което сте свързали с всички права.

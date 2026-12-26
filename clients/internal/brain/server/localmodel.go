@@ -240,6 +240,11 @@ func (s *Server) fetchLocalModel(names []string) {
 		// Done, or paused by the person: nothing goes on by itself. One that
 		// failed is tried again at the next start, as it was pressed for.
 		if stopped || err == nil {
+			// Paused by the model's own card too: a press now waits for this.
+			s.local.mu.Lock()
+			s.local.stopping = stopped
+			s.local.mu.Unlock()
+
 			now := s.needNow()
 			missing := now.Silent || len(now.Pieces) > 0
 

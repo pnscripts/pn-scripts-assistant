@@ -877,7 +877,8 @@ async function pace() {
                 });
 
                 if (!res.ok) {
-                    const refused = window.pnDesk.refusedSaying(res.status, await res.json().catch(() => null));
+                    const refused = window.pnDesk.refusedSaying(res.status, await res.json().catch(() => null))
+                        || (res.status === 403 ? T('rt.atTheComputer') : '');
 
                     if (refused) window.pnDesk.sayUnder(button, refused);
 

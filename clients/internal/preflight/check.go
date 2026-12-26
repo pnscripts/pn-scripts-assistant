@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"pn-scripts-assistant/internal/brain/storage"
+	"slices"
 	"strings"
 )
 
@@ -295,6 +297,20 @@ func RemoveAndVerify(r Requirement) (string, error) {
 	}
 
 	return r.Name + " has been removed.", nil
+}
+
+// Here is whether anything is where this piece is put, whole or not and
+// whoever put it there. False for a piece that is not this program's to place.
+func (r Requirement) Here() bool {
+	if r.Occupies == nil {
+		return false
+	}
+
+	return slices.ContainsFunc(r.Occupies(), func(path string) bool {
+		_, err := os.Lstat(path)
+
+		return err == nil
+	})
 }
 
 // SizeOnDisk is how much a piece actually takes up, or zero when it is not

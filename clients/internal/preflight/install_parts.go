@@ -884,6 +884,10 @@ func runIn(w io.Writer, dir string, argv []string) error {
 		return errors.New("there is no command to run")
 	}
 
+	if askedToEnd(w) {
+		return ErrPaused
+	}
+
 	fmt.Fprintf(w, "$ %s\n", strings.Join(argv, " "))
 
 	cmd := exec.Command(argv[0], argv[1:]...)

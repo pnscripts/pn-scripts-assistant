@@ -240,6 +240,7 @@ const BG = {
   "Show the technical details": "Покажи техническите подробности",
   "Stopped part way": "Спря по средата",
   "Working…": "Работи…",
+  "setup has ended": "настройката вече е приключила",
   "That could not be saved.": "Това не можа да се запази.",
   "That did not finish. See the log above.": "Това не завърши. Вижте записа по-горе.",
   "Every panel, where it stands. Drag to turn round, click one to go to it, Esc to go back.": "Всеки панел на мястото си. Плъзнете, за да завъртите, щракнете върху някой, за да отидете при него, Esc връща назад.",

@@ -3,6 +3,7 @@ package setup
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -871,5 +872,70 @@ func TestAnOnlineModelChosenSinceLetsGoOfThePress(t *testing.T) {
 
 	if left := server.pressed(); len(left) > 0 {
 		t.Errorf("still pressed for %v", left)
+	}
+}
+
+// Closing setup takes back what this run began, half of it too, and nothing
+// that was in a part's folders before.
+func TestOnlyWhatThisRunPlacedIsTakenBack(t *testing.T) {
+	broke := errors.New("cut short")
+
+	for name, c := range map[string]struct {
+		before, writes bool
+		err            error
+		taken          bool
+	}{
+		"new and whole":             {writes: true, taken: true},
+		"new and cut short":         {writes: true, err: broke, taken: true},
+		"new, and nothing came":     {err: broke},
+		"somebody's, brought newer": {before: true, writes: true},
+		"somebody's, cut short":     {before: true, writes: true, err: broke},
+	} {
+		server, _ := startServer(t)
+		folder := filepath.Join(t.TempDir(), "piper")
+
+		if c.before {
+			if err := os.MkdirAll(folder, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		part := preflight.Requirement{Name: "a part", Occupies: func() []string { return []string{folder} }}
+
+		err := server.place(part, true, func() error {
+			if c.writes {
+				_ = os.MkdirAll(folder, 0o755)
+			}
+
+			return c.err
+		})
+		if !errors.Is(err, c.err) {
+			t.Errorf("%s: %v", name, err)
+		}
+
+		if got := len(server.added) == 1; got != c.taken {
+			t.Errorf("%s: taken back %v, want %v", name, got, c.taken)
+		}
+	}
+}
+
+// A model for an Ollama on another computer that is off brings none here.
+func TestASilentOllamaElsewhereBringsNoneHere(t *testing.T) {
+	server, _ := startServer(t)
+
+	t.Setenv("OLLAMA_BASE_URL", "http://ollama.invalid:11434")
+	t.Setenv("PATH", t.TempDir())
+
+	// Were it to go on, the download would reach nothing.
+	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:9")
+
+	server.install(modelPrefix + "tiny:1b")
+
+	server.mu.Lock()
+	log := server.log.String()
+	server.mu.Unlock()
+
+	if strings.Contains(log, "Fetching that first") || !strings.Contains(log, "does not answer") {
+		t.Errorf("it said: %s", log)
 	}
 }

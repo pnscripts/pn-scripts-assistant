@@ -878,6 +878,13 @@ func (s *Server) install(name string) {
 	_, isModel := strings.CutPrefix(name, modelPrefix)
 	_, haveOllama := exec.LookPath("ollama")
 
+	// None is put here for a model that is asked of another computer's.
+	if isModel && preflight.OllamaElsewhere() && !preflight.OllamaAnswers() {
+		fmt.Fprintf(w, "Ollama at %s does not answer, so nothing was downloaded. Is that computer on?\n", preflight.OllamaURL())
+
+		return
+	}
+
 	// Not where one answers without the command: a service, or another
 	// computer's.
 	if isModel && haveOllama != nil && !preflight.OllamaAnswers() {
@@ -1677,21 +1684,19 @@ func (s *Server) runOne(ctx context.Context, name string, w io.Writer) bool {
 		// at the top of the loop. An update to something already installed
 		// records nothing — undoing an update by deleting the thing would
 		// leave somebody worse off than never having run setup.
-		wasMissing := r.State != preflight.OK
+		wasMissing := r.State == preflight.Missing || r.State == preflight.Unknown
 
 		// A model reads as missing also when Ollama only did not answer.
 		if model := pulledBy(r.Requirement); model != "" {
 			wasMissing = preflight.ModelAbsent(model)
 		}
 
-		if err := preflight.InstallContext(ctx, r.Requirement, w); err != nil {
+		if err := s.place(r.Requirement, wasMissing, func() error {
+			return preflight.InstallContext(ctx, r.Requirement, w)
+		}); err != nil {
 			say(w, err)
 
 			return false
-		}
-
-		if wasMissing {
-			s.note(added{kind: "part", name: r.Requirement.Name})
 		}
 
 		return true
@@ -1717,6 +1722,28 @@ func modelsHere() map[string]bool {
 	}
 
 	return out
+}
+
+// place installs a part and records it as this run's to take back. One that
+// goes into folders of its own is that only when nothing was in any of them,
+// and from before it starts: closed half way, a piece of it is there too.
+func (s *Server) place(r preflight.Requirement, wasMissing bool, install func() error) error {
+	part, folders := added{kind: "part", name: r.Name}, r.Occupies != nil
+
+	if folders && !r.Here() {
+		s.note(part)
+	}
+
+	err := install()
+
+	switch {
+	case err != nil && folders && !r.Here():
+		s.unnote(part)
+	case err == nil && wasMissing && !folders:
+		s.note(part)
+	}
+
+	return err
 }
 
 // pulledBy is the model a part is, or nothing.

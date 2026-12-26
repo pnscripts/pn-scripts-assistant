@@ -113,7 +113,10 @@ func godotPaths() []string {
 
 	return []string{
 		filepath.Join(home, ".local", "bin", "godot4"),
-		filepath.Join(home, ".local", "share", "godot"),
+		// Only what the program put there. Beside it Godot keeps the saved
+		// games of every project and its own settings (app_userdata).
+		filepath.Join(home, ".local", "share", "godot", "export_templates"),
+		GodotFolders(),
 		filepath.Join(home, ".local", "src", "godot"),
 	}
 }
@@ -201,9 +204,9 @@ func removeGodot(w io.Writer) error {
 	/*
 	 * The program, not the projects.
 	 *
-	 * ~/.local/share/godot holds Godot's own export templates, which this
-	 * installed and which are useless without it. Anybody's actual games live
-	 * wherever they made them and are not touched.
+	 * The engine and its export templates, which this installed. Anybody's
+	 * games live wherever they made them, and what was saved while playing
+	 * them in ~/.local/share/godot/app_userdata; neither is touched.
 	 */
 	for _, path := range godotPaths() {
 		if err := removeAll(w, path); err != nil {
