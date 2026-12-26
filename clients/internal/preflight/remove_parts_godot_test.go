@@ -333,6 +333,36 @@ func TestARecogniserHalfRemovedIsWholeAgain(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(src, "README.md")); string(got) != "mine" {
 		t.Errorf("a file that was there was written: %q", got)
 	}
+
+	// Cut short later still, when git's own list of the files was gone too.
+	for _, name := range []string{"CMakeLists.txt", "README.md", ".git/index", ".git/index.lock"} {
+		if err := os.Remove(filepath.Join(src, filepath.FromSlash(name))); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := fetchWhisperSource(io.Discard, src); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := os.ReadFile(filepath.Join(src, "CMakeLists.txt")); string(got) != "release\n" {
+		t.Errorf("without git's list, the tree is %q", got)
+	}
+
+	// And one that git cannot bring back is said, not built.
+	if err := os.RemoveAll(filepath.Join(src, ".git", "objects")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"CMakeLists.txt", ".git/index"} {
+		if err := os.Remove(filepath.Join(src, filepath.FromSlash(name))); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := fetchWhisperSource(io.Discard, src); err == nil {
+		t.Error("a copy without its files was taken for whole")
+	}
 }
 
 // A clone that a power cut ended is no copy: the next install begins anew and

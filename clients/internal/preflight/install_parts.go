@@ -2,6 +2,7 @@ package preflight
 
 import (
 	"archive/zip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/sandbox"
 	"runtime"
 	"strconv"
 	"strings"
@@ -873,14 +875,24 @@ func restoreMissing(src string) error {
 		return strings.TrimSpace(string(out)), err
 	}
 
-	if missing, err := git("ls-files", "--deleted"); err != nil || missing == "" {
+	// Without its list of files git finds none missing.
+	if _, err := os.Stat(filepath.Join(src, ".git", "index")); os.IsNotExist(err) {
+		_, _ = git("read-tree", "HEAD")
+	}
+
+	listed := filepath.Join(src, "CMakeLists.txt")
+
+	if missing, err := git("ls-files", "--deleted"); err != nil {
 		return err
+	} else if _, err := os.Stat(listed); err == nil && missing == "" {
+		return nil
 	}
 
 	// It ends with an error for the files it left as they are.
 	_, _ = git("checkout-index", "--all", "--quiet")
 
-	if missing, err := git("ls-files", "--deleted"); err != nil || missing != "" {
+	missing, err := git("ls-files", "--deleted")
+	if _, gone := os.Stat(listed); err != nil || gone != nil || missing != "" {
 		return fmt.Errorf("files of whisper.cpp are missing in %s and could not be restored; "+
 			"delete that folder and install again", src)
 	}
@@ -958,12 +970,32 @@ func runIn(w io.Writer, dir string, argv []string) error {
 
 	fmt.Fprintf(w, "$ %s\n", strings.Join(argv, " "))
 
-	cmd := exec.Command(argv[0], argv[1:]...)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir
 	cmd.Stdout = w
 	cmd.Stderr = w
 
-	return cmd.Run()
+	// A clone or a compile takes minutes: setup that is closed meanwhile ends
+	// it, with what it started. Never the system's own installer, which is
+	// not to be cut in the middle.
+	if _, stops := w.(Stopper); stops && (argv[0] == "git" || argv[0] == "cmake") {
+		sandbox.OwnGroup(cmd)
+
+		cmd.Cancel = func() error { return sandbox.StopGroup(cmd.Process.Pid) }
+		cmd.WaitDelay = 5 * time.Second
+
+		go endWhenAsked(ctx, cancel, w)
+	}
+
+	err := cmd.Run()
+	if err != nil && ctx.Err() != nil {
+		return ErrPaused
+	}
+
+	return err
 }
 
 /*

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/klauspost/compress/zstd"
 )
@@ -422,7 +423,20 @@ func TestAKilledUnpackingIsClearedAtTheNextStart(t *testing.T) {
 	gone := filepath.Join(local, asideName+"999999999-1", "lib")
 	busy := filepath.Join(local, asideName+strconv.Itoa(os.Getpid())+"-1")
 
-	for _, dir := range []string{gone, busy} {
+	// And the same of a clone of whisper.cpp.
+	clone := filepath.Join(local, "src", "whisper.cpp"+halfName)
+
+	defer func() {
+		if _, err := os.Stat(clone + "999999999"); err == nil {
+			t.Error("the clone of a process that ended is still there")
+		}
+
+		if _, err := os.Stat(clone + strconv.Itoa(os.Getpid())); err != nil {
+			t.Error("a clone under way was removed")
+		}
+	}()
+
+	for _, dir := range []string{gone, busy, clone + "999999999", clone + strconv.Itoa(os.Getpid())} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -474,5 +488,63 @@ func TestNoCommandStartsOnceAnInstallIsToEnd(t *testing.T) {
 
 	if err := run(reader, []string{"no-such-command-here"}); !errors.Is(err, ErrPaused) {
 		t.Errorf("it ended with %v", err)
+	}
+}
+
+// A clone or a compile under way ends when setup is closed, with what it
+// started, and not after its minutes are over.
+func TestACloneUnderWayEndsWhenAsked(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the recogniser is not built there")
+	}
+
+	bin := t.TempDir()
+	child := filepath.Join(bin, "child")
+
+	// A git that starts another program and waits for it, as git does.
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nsleep 60 &\necho $! > "+child+"\nwait\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	w, began := &endsLater{}, time.Now()
+
+	go func() {
+		for range 100 {
+			if raw, err := os.ReadFile(child); err == nil && len(raw) > 0 {
+				break
+			}
+
+			time.Sleep(50 * time.Millisecond)
+		}
+
+		w.stop.Store(true)
+	}()
+
+	if err := run(w, []string{"git", "clone"}); !errors.Is(err, ErrPaused) {
+		t.Errorf("it ended with %v", err)
+	}
+
+	if took := time.Since(began); took > 15*time.Second {
+		t.Errorf("it took %s", took)
+	}
+
+	raw, err := os.ReadFile(child)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for tries := 0; processAlive(pid); tries++ {
+		if tries == 40 {
+			t.Fatal("what it started goes on")
+		}
+
+		time.Sleep(50 * time.Millisecond)
 	}
 }
