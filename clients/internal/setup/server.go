@@ -1251,8 +1251,9 @@ func (w *syncWriter) Write(p []byte) (int, error) {
 	return w.s.log.Write(p)
 }
 
-// Stopped ends what is being installed once setup was left without it, or ends
-// (preflight.Stopper). Not at a pause, which lets an archive finish.
+// Stopped is whether what is being installed is to end: setup was closed or
+// left without it, or the program ends (preflight.Stopper). Not at a pause,
+// which lets an archive finish.
 func (w *syncWriter) Stopped() bool {
 	w.s.mu.Lock()
 	defer w.s.mu.Unlock()

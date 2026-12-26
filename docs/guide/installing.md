@@ -133,7 +133,8 @@ about 7.5 GB, depending on the computer.
   since it was opened is removed again and nothing goes on. (Packages of
   the system, installed with the administrator's password, stay. So does what
   had come before a restart, and the part of a model that is not finished
-  when the assistant is running beside setup. Where setup opens in your browser
+  when the assistant is running beside setup, or when Ollama is a service of
+  the system. Where setup opens in your browser
   because there is no window of its own, closing the tab stops nothing: press
   *Pause* first.)
 - ***Pause*** stops it and it does not go on by itself. Ollama itself is

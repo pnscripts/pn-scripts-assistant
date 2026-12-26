@@ -288,8 +288,16 @@ func RemoveAndVerify(r Requirement) (string, error) {
 
 	var said strings.Builder
 
+	here := r.placed()
+
 	if err := r.RemoveFunc(&said); err != nil {
 		return "", fmt.Errorf("%s: %w\n%s", r.Name, err, LastFew(said.String()))
+	}
+
+	// What this program put there is gone. That something else does the same
+	// (a voice of the system's) is no failure.
+	if here && !r.placed() {
+		return r.Name + " has been removed.", nil
 	}
 
 	if state, _ := r.Check(); state == OK {
@@ -297,6 +305,13 @@ func RemoveAndVerify(r Requirement) (string, error) {
 	}
 
 	return r.Name + " has been removed.", nil
+}
+
+// placed is whether anything of this program's own is there.
+func (r Requirement) placed() bool {
+	r.Places = nil
+
+	return r.Here()
 }
 
 // Here is whether anything is where this piece is put, whole or not and

@@ -39,9 +39,9 @@ Nothing is downloaded before you accept the terms and press the button.
 - **Closing setup stops its download at once** and removes what it installed,
   the unfinished part of a model too. Until 2.0.5 it went on for up to a minute
   behind the closed window and could leave Ollama and its archive behind.
-  Packages of the system, installed with the administrator's password, stay.
   (Ollama installed as a service of the system keeps such a part itself, and it
-  stays too when the assistant is running beside setup.) A computer that shuts
+  stays too when the assistant is running beside setup. Packages of the system,
+  installed with the administrator's password, stay as well.) A computer that shuts
   down meanwhile is not a closed window: the download goes on at the next
   start.
 - **Closing setup takes back only what it put there**: a part cut short half
@@ -97,9 +97,9 @@ An assistant that is already set up needs nothing: its models stay.
 - **Затварянето на настройката спира изтеглянето ѝ веднага** и премахва
   инсталираното от нея, както и недовършената част от модел. До 2.0.5 то
   продължаваше до минута зад затворения прозорец и можеше да остави Ollama и
-  архива ѝ. Пакетите на системата, инсталирани с паролата на администратора,
-  остават. (Ollama, инсталирана като услуга на системата, пази такава част
-  сама. Тя остава и когато асистентът работи успоредно с настройката.)
+  архива ѝ. (Ollama, инсталирана като услуга на системата, пази такава част
+  сама. Тя остава и когато асистентът работи успоредно с настройката. Остават и
+  пакетите на системата, инсталирани с паролата на администратора.)
   Изключването на компютъра междувременно не е отказ: изтеглянето продължава
   при следващото стартиране.
 - **Затварянето на настройката връща само това, което тя е сложила**: и част,

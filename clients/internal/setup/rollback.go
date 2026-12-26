@@ -188,6 +188,11 @@ func (s *Server) RollBack(w io.Writer) {
 func (s *Server) EndNow(within time.Duration) {
 	s.mu.Lock()
 	s.ending = true
+
+	// A model's download listens to this one.
+	if s.stop != nil {
+		s.stop()
+	}
 	s.mu.Unlock()
 
 	for until := time.Now().Add(within); time.Now().Before(until); time.Sleep(50 * time.Millisecond) {

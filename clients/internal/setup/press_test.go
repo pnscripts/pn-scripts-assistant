@@ -982,3 +982,28 @@ func TestAProgramThatEndsEndsWhatItInstalls(t *testing.T) {
 		t.Errorf("pressed for %v", got)
 	}
 }
+
+// A model's download, which listens to its context alone, ends then as well.
+func TestAProgramThatEndsEndsAModelsDownload(t *testing.T) {
+	server, _ := startServer(t)
+	ctx := server.newRun()
+
+	server.mu.Lock()
+	server.busy = true
+	server.mu.Unlock()
+
+	go func() {
+		<-ctx.Done()
+
+		server.mu.Lock()
+		server.busy = false
+		server.mu.Unlock()
+	}()
+
+	began := time.Now()
+	server.EndNow(10 * time.Second)
+
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("it waited %s", took)
+	}
+}

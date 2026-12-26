@@ -277,8 +277,9 @@ func TestASignalEndsWhatSetupInstalls(t *testing.T) {
 	}
 
 	for name, want := range map[string]string{
-		"putBack":  `ctx\.Err\(\) != nil \{\s+srv\.EndNow\(`,
-		"runSetup": `(?s)signal\.NotifyContext\(.*runFirstRunSetup\(ctx,`,
+		"putBack":          `ctx\.Err\(\) != nil \{\s+srv\.EndNow\(`,
+		"runFirstRunSetup": `ctx\.Err\(\) != nil \{\s+srv\.EndNow\(`,
+		"runSetup":         `(?s)signal\.NotifyContext\(.*runFirstRunSetup\(ctx,`,
 	} {
 		body := regexp.MustCompile(`(?s)\nfunc ` + name + `\(.*?\n}\n`).FindString(string(src))
 		if !regexp.MustCompile(want).MatchString(body) {

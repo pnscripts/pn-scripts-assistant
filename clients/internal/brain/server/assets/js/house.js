@@ -46,9 +46,11 @@
 
         if (!res.ok) {
             // A refusal for not being the window is said as one.
-            const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, body) : '';
+            if (window.pnDesk && window.pnDesk.refused(res.status, body)) {
+                throw new Error(window.pnDesk.refusedSaying(res.status, body) || T('desk.notHere'));
+            }
 
-            throw new Error(refused || body.error || String(res.status));
+            throw new Error((window.pnDesk && window.pnDesk.refusedSaying(res.status, body)) || body.error || String(res.status));
         }
 
         return body.data !== undefined ? body.data : body;

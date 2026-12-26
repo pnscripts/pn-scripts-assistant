@@ -447,3 +447,26 @@ func (e *endsAfter) Stopped() bool {
 
 	return e.asked > 1
 }
+
+// A part of this program's that was removed is removed, though something of the
+// system's still does the same.
+func TestARemovedPartIsNotCalledStillHere(t *testing.T) {
+	at := filepath.Join(t.TempDir(), "piper")
+
+	part := Requirement{Name: "a voice", Check: func() (State, string) { return OK, "espeak-ng" },
+		Occupies:   func() []string { return []string{at} },
+		RemoveFunc: func(io.Writer) error { return os.RemoveAll(at) }}
+
+	if err := os.Mkdir(at, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := RemoveAndVerify(part); err != nil {
+		t.Error(err)
+	}
+
+	// Nothing of it was there: that one is still somebody else's.
+	if _, err := RemoveAndVerify(part); err == nil {
+		t.Error("somebody else's was called removed")
+	}
+}
