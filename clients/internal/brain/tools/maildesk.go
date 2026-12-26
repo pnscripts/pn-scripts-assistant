@@ -701,6 +701,47 @@ func SendWaitingDraft(desk MailDesk, id int64) (string, error) {
 	return sendDraft(desk, id, "", "")
 }
 
+/*
+ * DraftCanGo is why a waiting draft could not be sent as it stands, before
+ * anything is done: it is not waiting, a question or a placeholder is still
+ * in it, or no mailbox is set up. The same reasons as sending itself gives.
+ */
+func DraftCanGo(desk MailDesk, id int64) error {
+	if desk.Drafts == nil {
+		return fmt.Errorf("drafts cannot be kept here")
+	}
+
+	dr, err := desk.Drafts.Draft(id)
+	if err != nil {
+		return fmt.Errorf("draft %d: %w", id, err)
+	}
+
+	if dr.Status != store.DraftWaiting && dr.Status != store.DraftFailed {
+		return fmt.Errorf("draft %d: %w", id, store.ErrNoDraft)
+	}
+
+	if care.HasGaps(dr.Body) {
+		return errDraftGaps(id)
+	}
+
+	if desk.Account == nil || !desk.Account().Configured() {
+		return errNoSending
+	}
+
+	if r := polish.Polish(polish.Draft{Text: dr.Body}, time.Now()); r.Blocking {
+		return fmt.Errorf("draft %d was not sent: %s", id, blockingWords(r))
+	}
+
+	return nil
+}
+
+func errDraftGaps(id int64) error {
+	return fmt.Errorf("draft %d still has a question for you marked [[…]]; fill it in on the Mail page first", id)
+}
+
+var errNoSending = errors.New("sending needs your mail account set up under Settings; the draft is kept, " +
+	"and its text can be copied into your mail program")
+
 // errDraftChanged is a draft edited after the owner was asked about it.
 var errDraftChanged = errors.New("it was changed after you were asked; ask me to send it again so you see the new words")
 
@@ -715,14 +756,13 @@ func sendDraft(desk MailDesk, id int64, seen, polished string) (string, error) {
 	 * note. It stays waiting until the gap is filled.
 	 */
 	if waiting, err := desk.Drafts.Draft(id); err == nil && care.HasGaps(waiting.Body) {
-		return "", fmt.Errorf("draft %d still has a question for you marked [[…]]; fill it in on the Mail page first", id)
+		return "", errDraftGaps(id)
 	} else if err == nil && seen != "" && fingerprintWith(desk, waiting) != seen {
 		return "", fmt.Errorf("draft %d was not sent: %w", id, errDraftChanged)
 	}
 
 	if desk.Account == nil || !desk.Account().Configured() {
-		return "", fmt.Errorf("sending needs your mail account set up under Settings; the draft is kept, " +
-			"and its text can be copied into your mail program")
+		return "", errNoSending
 	}
 
 	/*

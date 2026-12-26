@@ -18,7 +18,8 @@ import (
  * Reading is from the headers only and opens nothing. A draft is changed or
  * discarded freely; sending is its owner pressing Send on that one draft,
  * at the desk only (guard.go), and is recorded in What I did like any other
- * message sent in their name.
+ * message sent in their name. In an office that wants sending approved, the
+ * press asks for that instead (brain/officemail.go).
  */
 
 func (s *Server) handleMailDigest(w http.ResponseWriter, r *http.Request) {
@@ -98,6 +99,9 @@ func (s *Server) handleDrafts(w http.ResponseWriter, r *http.Request) {
 		store.Draft
 		Files []store.DraftFile `json:"files"`
 		Check maildesk.Check    `json:"check"`
+
+		// Office is who its sending waits for, once Send was pressed.
+		Office *store.OfficeWait `json:"office,omitempty"`
 	}
 
 	owner := ""
@@ -106,6 +110,7 @@ func (s *Server) handleDrafts(w http.ResponseWriter, r *http.Request) {
 	}
 
 	list := make([]shown, 0, len(waiting))
+	atOffice := s.brain.DraftsAtOffice(waiting)
 
 	for _, d := range waiting {
 		files, err := s.brain.DB.DraftFiles(d.ID, false)
@@ -113,7 +118,8 @@ func (s *Server) handleDrafts(w http.ResponseWriter, r *http.Request) {
 			files = []store.DraftFile{}
 		}
 
-		list = append(list, shown{Draft: d, Files: files, Check: maildesk.CheckDraft(d.Body, d.Subject, owner, fileNames(files), time.Now())})
+		list = append(list, shown{Draft: d, Files: files, Check: maildesk.CheckDraft(d.Body, d.Subject, owner, fileNames(files), time.Now()),
+			Office: atOffice[d.ID]})
 	}
 
 	ok(w, map[string]any{"waiting": list, "done": done, "can_send": canSend, "morning": s.brain.Settings().MailMorning})
@@ -208,16 +214,40 @@ func (s *Server) handleDraftDiscard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Nor does anybody in the office have to read it any more.
+	s.brain.WithdrawDraftRequests(r.Context(), id)
+
 	ok(w, map[string]any{"discarded": id})
 }
 
 // handleDraftSend is its owner pressing Send on one draft: that press is the
-// yes, for that message only.
+// yes, for that message only. Where the office wants somebody else's too, the
+// answer says the message waits for it ("waits", with the call), and nothing
+// is sent here.
 func (s *Server) handleDraftSend(w http.ResponseWriter, r *http.Request) {
 	letItThink(w)
 
 	id, good := idOf(w, r)
 	if !good {
+		return
+	}
+
+	press, err := s.brain.SendDraftThroughOffice(r.Context(), id)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err.Error())
+
+		return
+	}
+
+	switch {
+	case press.Asked && press.Call.Status == store.InvocationPending:
+		ok(w, map[string]any{"waits": press.Call})
+
+		return
+	case press.Asked:
+		// The rule went as it was pressed: sent by that yes, once.
+		ok(w, map[string]any{"sent": id, "said": press.Call.Result})
+
 		return
 	}
 

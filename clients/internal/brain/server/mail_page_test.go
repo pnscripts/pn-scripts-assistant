@@ -161,13 +161,16 @@ const digest = () => nobox ? { none: true } : ({ source, hours: 24, checked_at: 
 const missing = { lines: [ { key: 'repeats', ok: true }, { key: 'placeholder', ok: true }, { key: 'visible', ok: true }, { key: 'attachment', ok: false, found: ['Attached'] } ], missing_file: true, blocking: false };
 const fine = { lines: [ { key: 'repeats', ok: true }, { key: 'placeholder', ok: true }, { key: 'visible', ok: true }, { key: 'attachment', ok: true, found: ['order.pdf'] } ], missing_file: false, blocking: false };
 let files = [];
+let office = null;
 const drafts = () => ({ can_send: true, morning: false, done: [], waiting: [
-    { id: 11, to: 'office@supply.example', subject: 'Re: Invoice for December', body: 'Attached is the confirmation.', status: 'waiting', files, check: files.length ? fine : missing } ] });
+    { id: 11, to: 'office@supply.example', subject: 'Re: Invoice for December', body: 'Attached is the confirmation.', status: 'waiting', files, office, check: files.length ? fine : missing } ] });
 const posted = [];
 const reads = [];
 const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
 const fetch = async (url, init) => {
-    if (init && init.method === 'POST') { posted.push(url); return reply(200, url === '/api/mail/junk' ? { folder: 'Junk' } : {}); }
+    if (init && init.method === 'POST') { posted.push(url); if (office && url.startsWith('/api/mail/send/')) return reply(200, { waits: { status: 'pending', office } });
+        if (url === '/api/mail/check') return reply(200, fine);
+        return reply(200, url === '/api/mail/junk' ? { folder: 'Junk' } : {}); }
     reads.push([url, !!init]);
     if (url.startsWith('/api/mail/digest')) return reply(200, digest());
     if (url.startsWith('/api/mail/drafts')) return reply(200, drafts());
@@ -208,6 +211,23 @@ global.Event = class { constructor(type) { this.type = type; } };
     send().click();
     await settle();
     out.afterTwo = posted.slice();
+    // In an office that wants sending approved: said, Send off, and on
+    // again when the words are others.
+    window.pnOffice = { sent: (inv) => 'asked ' + inv.office.waits_for, line: (d) => (d.office ? 'waits for ' + d.office.waits_for : '') };
+    office = { state: 'waiting', waits_for: 'Ann', written: true };
+    send().click();
+    send().click();
+    await settle();
+    out.asked = byId['mail-said'].textContent;
+    out.waits = document.getElementById('mail-draft-said').textContent + '|' + send().disabled;
+    document.getElementById('mail-body').value = 'Other words.';
+    fire(document.getElementById('mail-body'), 'input', {});
+    await new Promise((r) => setTimeout(r, 700));
+    await settle();
+    out.changed = document.getElementById('mail-draft-said').textContent + '|' + send().disabled;
+    document.getElementById('mail-body').value = 'Attached is the confirmation.';
+    office = null;
+    posted.length = 0;
     // With the file: Send first.
     files = [ { id: 3, name: 'order.pdf', size: 2048 } ];
     await window.pnMail.load();
@@ -282,6 +302,9 @@ global.Event = class { constructor(type) { this.type = type; } };
 		NoneSaid     string   `json:"noneSaid"`
 		SetupShown   bool     `json:"setupShown"`
 		SetupGoes    string   `json:"-"`
+		Asked        string   `json:"asked"`
+		Waits        string   `json:"waits"`
+		Changed      string   `json:"changed"`
 	}
 
 	if err := json.Unmarshal(raw, &got); err != nil || got.Error != "" {
@@ -326,6 +349,10 @@ global.Event = class { constructor(type) { this.type = type; } };
 
 	if len(got.AfterTwo) != 1 || got.AfterTwo[0] != "/api/mail/send/11" {
 		t.Errorf("two presses: %v", got.AfterTwo)
+	}
+
+	if got.Asked != "asked Ann" || got.Waits != "waits for Ann|true" || got.Changed != "|false" {
+		t.Errorf("in an office: asked %q, waiting %q, changed %q", got.Asked, got.Waits, got.Changed)
 	}
 
 	if strings.Join(got.ActsFine, ",") != "send:mail-btn mail-btn-fill,attach:mail-btn mail-btn-main,discard:mail-btn mail-btn-link" {

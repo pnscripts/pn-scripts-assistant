@@ -499,6 +499,11 @@
         return div;
     }
 
+    // Whether the words in the box are the draft's as it is kept.
+    function asKept(d) {
+        return !el('mail-body') || el('mail-to').value === (d.to || '') && el('mail-subject').value === (d.subject || '') && el('mail-body').value === (d.body || '');
+    }
+
     function drawCheck(box, actions, d, check) {
         box.replaceChildren(...check.lines.map(checkLine));
 
@@ -509,7 +514,11 @@
         const attach = button(T('mail.attach'), check.missing_file ? 'mail-btn-fill' : 'mail-btn-main', () => el('mail-file').click());
         const discard = button(T('mail.discard'), 'mail-btn-link');
 
-        send.disabled = !canSend || check.blocking;
+        // Asked of the office already, for these words: there is nothing to
+        // press until they answer or the words change.
+        const waits = window.pnOffice && asKept(d) ? window.pnOffice.line(d) : '';
+
+        send.disabled = !canSend || check.blocking || !!waits;
         send.setAttribute('data-act', 'send');
         attach.setAttribute('data-act', 'attach');
         discard.setAttribute('data-act', 'discard');
@@ -517,7 +526,16 @@
         twoStep(send, () => T('mail.sendSure'), async () => {
             try {
                 await saveShown();
-                await post(`/api/mail/send/${d.id}`);
+                const done = await post(`/api/mail/send/${d.id}`);
+
+                // The office wants somebody else's yes: nothing is sent yet.
+                if (done && done.waits) {
+                    const said = window.pnOffice.sent(done.waits);
+                    await load();
+                    say('mail-said', said, 'ok');
+                    return;
+                }
+
                 say('mail-draft-said', T('mail.sent', { to: d.to }), 'ok');
                 draftId = 0;
                 await load();
@@ -548,6 +566,8 @@
         }
 
         if (check.blocking) say('mail-draft-said', T('mail.blocking'), 'bad');
+        else if (waits) say('mail-draft-said', waits, 'ok');
+        else if (d.office) say('mail-draft-said', '', 'ok');
     }
 
     let shown = null; // { d, to, subject, body } as drawn
