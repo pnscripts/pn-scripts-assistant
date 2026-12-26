@@ -284,8 +284,7 @@
             }
         });
 
-        // A message to the maker opens in the mail program, for the person
-        // to send. Away from the computer only the address is said.
+        // Opens a message for the person to send (reportanswer.go).
         button('report', 'ans.report', 'report').addEventListener('click', async () => {
             try {
                 if (!post || (here && !here())) throw new Error('away');

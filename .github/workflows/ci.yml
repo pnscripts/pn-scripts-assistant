@@ -669,6 +669,15 @@ jobs:
         working-directory: clients
         run: go test -count=1 -v ./internal/account/ ./internal/staysaway/ ./internal/brain/paths/ ./internal/brain/storage/
 
+      # The Microsoft Store copy and the ordinary one open the same brain
+      # (2.0.7), with Windows' own protection of the key.
+      - name: A key of the other Windows copy opens the brain
+        working-directory: clients
+        run: |
+          go test -count=1 -v -run 'TestAKeyOfTheOtherWindowsCopyOpensTheBrain' ./internal/brain/vault/ | Tee-Object -FilePath otherkey.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Select-String -Path otherkey.txt -Pattern '--- PASS: TestAKeyOfTheOtherWindowsCopyOpensTheBrain' -SimpleMatch)) { Write-Error 'the test did not run'; exit 1 }
+
       # A sign-in address goes to the person's browser through the opener the
       # program uses (rundll32's URL handler; "cmd /c start" would cut it at
       # the first &). Here the browser is the runner's own: it opens the

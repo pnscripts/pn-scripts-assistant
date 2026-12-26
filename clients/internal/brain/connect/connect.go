@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/mcpimport"
 )
 
@@ -56,6 +57,7 @@ const (
 	StateNotThere  = "absent"    // the file has no entry for the assistant
 	StateSame      = "same"      // the entry is there, as it would be written
 	StateDifferent = "different" // an entry of that name is there and says something else
+	StateByHand    = "byhand"    // Windows would keep what this copy writes there to itself: its person puts it in
 	StateUnread    = "unread"    // the file is there and is not something this can change
 )
 
@@ -274,6 +276,18 @@ func read(file string) (raw []byte, exists bool, err error) {
  * nothing else.
  */
 func PlanFor(c mcpimport.Client, env mcpimport.Env, program string) (Plan, error) {
+	plan, err := planFor(c, env, program)
+
+	// A new file of a copy from the Microsoft Store under AppData is seen by
+	// that copy alone: the other program would go on without the entry.
+	if plan.State != StateSame && plan.State != StateUnread && account.GoesWithThePackage(plan.File) {
+		plan.State = StateByHand
+	}
+
+	return plan, err
+}
+
+func planFor(c mcpimport.Client, env mcpimport.Env, program string) (Plan, error) {
 	if !Known(c) {
 		return Plan{}, fmt.Errorf("%q is not a program this connects to", c)
 	}
@@ -411,7 +425,7 @@ func Write(c mcpimport.Client, env mcpimport.Env, program, seenBefore string, no
 	}
 
 	switch plan.State {
-	case StateUnread:
+	case StateUnread, StateByHand:
 		return Done{}, ErrUnread
 	case StateSame:
 		return Done{}, ErrSame

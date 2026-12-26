@@ -11,7 +11,7 @@
   3. It says that the Store updates it and offers nothing from GitHub.
   4. The brain, its key and the settings are outside the package's own folder.
   5. Removed: the program goes; brain, key and settings stay.
-  6. Installed again: the same brain opens, with the same key.
+  6. Installed again and started by its name: the same brain, the same key.
   7. With -Ordinary: the ordinary copy opens that brain too, and gets the key.
   8. With -Kit: the Windows App Certification Kit, its report in that file.
 
@@ -90,7 +90,8 @@ $Family = $app.PackageFamilyName
 $Private = "$env:LOCALAPPDATA\Packages\$Family"
 Write-Output "installed $($app.PackageFullName)"
 
-if (-not (Test-Path "$env:LOCALAPPDATA\Microsoft\WindowsApps\pn-scripts-assistant.exe")) { Fail 'other programs cannot start it by its name' }
+$Alias = "$env:LOCALAPPDATA\Microsoft\WindowsApps\pn-scripts-assistant.exe"
+if (-not (Test-Path $Alias)) { Fail 'other programs cannot start it by its name' }
 
 # 2.
 $p = Open-It
@@ -104,6 +105,17 @@ $row = (Invoke-RestMethod -TimeoutSec 60 "http://$Address/api/upkeep?fresh=1").i
 Write-Output "updates: $($row | ConvertTo-Json -Compress)"
 if ($row.channel -ne 'store' -or $row.newer -or $row.page -or $row.why_key -ne 'upd.store') { Fail 'it does not leave its updates to the Store' }
 if ($row.kept -ne (Split-Path $Brain)) { Fail 'it does not say what stays after removal' }
+
+# Another program is given the name that every update leaves, and is shown
+# what this copy cannot write under AppData.
+$plans = (Invoke-RestMethod "http://$Address/api/outside/connect").programs
+foreach ($plan in $plans) { Write-Output "connect $($plan.client): $($plan.state) $($plan.entry -replace '\s+', ' ')" }
+if (@($plans | Where-Object { $_.entry -notmatch 'Microsoft\\+WindowsApps\\+pn-scripts-assistant\.exe' }).Count -gt 0) { Fail 'another program would be given a place that the next update takes away' }
+if (($plans | Where-Object { $_.client -eq 'claude-desktop' }).state -ne 'byhand') { Fail 'it would write where Claude Desktop does not see it' }
+$hello = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
+$said = ($hello | & $Alias mcp) -join ' '
+Write-Output "started by its name: $said"
+if ($said -notmatch '"id":1.*pn-scripts-assistant|pn-scripts-assistant.*"id":1') { Fail 'started by its name, it does not answer another program' }
 
 if ($Shot) {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -132,8 +144,10 @@ Write-Output "removed; the package's folder is $(if (Test-Path $Private) { 'stil
 
 # 6.
 Add-AppxPackage $Package
-if (-not (Open-It)) { Fail 'no window opened after it was installed again' }
+Start-Process $Alias
 if (-not (Wait-Up)) { Fail 'installed again, it did not open the brain that was there' }
+$row = (Invoke-RestMethod -TimeoutSec 60 "http://$Address/api/upkeep").items | Where-Object { $_.name -eq 'PN Scripts Assistant' }
+if ($row.channel -ne 'store') { Fail 'started by its name, it does not know that it is from the Store' }
 $vault = Invoke-RestMethod "http://$Address/api/vault"
 if (-not $vault.sealed -or (Compare-Object $keys (Get-Keys $Settings))) { Fail 'installed again, it does not use the same key' }
 if (-not (Invoke-RestMethod "http://$Address/api/terms").accepted) { Fail 'installed again, it asks for the terms as if it were new' }

@@ -133,8 +133,7 @@ func AssetFor(c Channel, goos, version string) string {
 }
 
 // StoreSays is how a copy from the Microsoft Store is updated.
-const StoreSays = "The Microsoft Store updates it by itself. To look for an update now, " +
-	"open Microsoft Store and choose Library or Downloads."
+const StoreSays = "The Microsoft Store updates it by itself. To check now, open Library or Downloads there."
 
 // Outcome is what an update did, or what the person does next.
 type Outcome struct {

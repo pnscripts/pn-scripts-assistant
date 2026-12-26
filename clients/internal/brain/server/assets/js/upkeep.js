@@ -100,8 +100,7 @@
             notice.checked = data.notice;
         }
 
-        // From the Microsoft Store: nothing is asked of GitHub, so neither
-        // the switch for that nor what it sends has anything to say.
+        // From the Microsoft Store: GitHub is not asked.
         const store = (program(data.items) || {}).channel === 'store';
 
         for (const id of ['upkeep-notice-row', 'upkeep-privacy']) {

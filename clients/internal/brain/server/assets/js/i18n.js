@@ -1403,6 +1403,10 @@
             'An entry with my name is there and says something else, for example an older place of this program.',
             'Има запис с моето име, който казва нещо друго, например по-старо място на тази програма.',
         ],
+        'con.state.byHand': [
+            'Put this in yourself: Windows does not let a program from the Microsoft Store write there.',
+            'Добавете това сами: Windows не позволява на програма от Microsoft Store да записва там.',
+        ],
         'con.state.unread': [
             'Its settings file is not something I can change (not plain JSON, not an ordinary file, or too large). Nothing will be written.',
             'Файлът ѝ с настройки не е нещо, което мога да променя (не е обикновен JSON, не е обикновен файл или е твърде голям). Нищо няма да бъде записано.',
@@ -2300,8 +2304,8 @@
         ],
         'upd.byStore': ['by the Store', 'от Store'],
         'upd.store': [
-            'The Microsoft Store updates it by itself. To look for an update now, open Microsoft Store and choose Library or Downloads.',
-            'Microsoft Store го обновява сам. За да проверите веднага, отворете Microsoft Store и изберете „Библиотека“ или „Изтегляния“.',
+            'The Microsoft Store updates it by itself. To check now, open Library or Downloads there.',
+            'Microsoft Store го обновява сам. За да проверите сега, отворете там „Библиотека“ или „Изтегляния“.',
         ],
         'upd.kept': [
             'If you remove it in Windows, what it knows about you stays in {where}.',

@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/connect"
 	"pn-scripts-assistant/internal/brain/learning"
@@ -895,7 +897,16 @@ const ConnectTool = "connect_program"
 
 // ownProgram is the full path of the running program. A variable so a
 // test names one.
-var ownProgram = os.Executable
+var ownProgram = func() (string, error) {
+	exe, err := os.Executable()
+	if err != nil || !account.Packaged() {
+		return exe, err
+	}
+
+	// The folder of a copy from the Microsoft Store has the version in its
+	// name. Windows keeps another name for it that every update leaves.
+	return filepath.Join(account.Env("LOCALAPPDATA"), "Microsoft", "WindowsApps", filepath.Base(exe)), nil
+}
 
 // thisProgram is the full path of the running program, when it is a file
 // that is there: after an update the system can name a file that is gone,
@@ -904,6 +915,11 @@ func thisProgram() (string, error) {
 	program, err := ownProgram()
 	if err != nil {
 		return "", fmt.Errorf("where this program is could not be found: %w", err)
+	}
+
+	// The name Windows keeps is a kind of link, which is not followed here.
+	if info, err := os.Lstat(program); account.Packaged() && err == nil && !info.IsDir() {
+		return program, nil
 	}
 
 	if info, err := os.Stat(program); err != nil || !info.Mode().IsRegular() {
@@ -961,7 +977,7 @@ func (b *Brain) Connect(client mcpimport.Client, seen string) (connect.Done, err
 		return connect.Done{}, err
 	case plan.Seen != seen:
 		return connect.Done{}, connect.ErrChanged
-	case plan.State == connect.StateUnread:
+	case plan.State == connect.StateUnread, plan.State == connect.StateByHand:
 		return connect.Done{}, connect.ErrUnread
 	case plan.State == connect.StateSame:
 		return connect.Done{}, connect.ErrSame

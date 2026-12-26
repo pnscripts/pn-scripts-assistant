@@ -22,13 +22,45 @@ import (
  * left a brain that opens only with its recovery key.
  *
  * So in a package the settings folder is .config in the home folder, which
- * Windows leaves alone. Only what can be made again stays in AppData.
+ * Windows leaves alone. Only what can be made again stays in AppData, and is
+ * named there by where it really is: a program started from here does not see
+ * the private AppData in the place of the ordinary one, so an Ollama put there
+ * by its ordinary name ran and found its own files missing.
  */
-var inPackage = sync.OnceValue(withPackage)
+var inPackage = sync.OnceValue(func() string {
+	exe, err := os.Executable()
+	if err != nil || runtime.GOOS != "windows" {
+		return ""
+	}
+
+	return familyOf(exe)
+})
+
+/*
+ * familyOf is the package a program belongs to, by the folder it is run from:
+ * Windows installs packages into ...\WindowsApps\Name_Version_System_Resource_Publisher
+ * and nobody else can write there. The family is the first and the last of
+ * these, the name of its folder in AppData. Empty for a program in no package.
+ */
+func familyOf(exe string) string {
+	folders := strings.Split(strings.ReplaceAll(exe, `\`, "/"), "/")
+
+	for i, folder := range folders[:len(folders)-1] {
+		if !strings.EqualFold(folder, "WindowsApps") {
+			continue
+		}
+
+		if name := strings.Split(folders[i+1], "_"); len(name) == 5 && strings.Count(name[1], ".") == 3 {
+			return name[0] + "_" + name[4]
+		}
+	}
+
+	return ""
+}
 
 // Packaged reports whether this copy came as a package, from the Microsoft
 // Store.
-func Packaged() bool { return inPackage() }
+func Packaged() bool { return inPackage() != "" }
 
 // PretendPackaged is for tests, which run in no package: it gives back what
 // undoes it. Outside a test it does nothing.
@@ -38,7 +70,13 @@ func PretendPackaged(yes bool) (undo func()) {
 	}
 
 	was := inPackage
-	inPackage = func() bool { return yes }
+	inPackage = func() string {
+		if yes {
+			return "PNScripts.Test_0"
+		}
+
+		return ""
+	}
 
 	return func() { inPackage = was }
 }

@@ -22,7 +22,12 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/unzip" "$work/pkg/Assets" "$out"
 
-unzip -q "$zip" -d "$work/unzip"
+if command -v unzip > /dev/null; then
+    unzip -q "$zip" -d "$work/unzip"
+else
+    # Git Bash has none; Windows' own tar reads a zip.
+    "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$zip")" -C "$(cygpath -w "$work/unzip")"
+fi
 exe=$(find "$work/unzip" -name pn-scripts-assistant.exe)
 test -f "$exe"
 

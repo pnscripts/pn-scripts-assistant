@@ -552,6 +552,7 @@
     const STANDS = {
         nofile: 'con.state.noFile', absent: 'con.state.notThere', same: 'con.state.same',
         different: 'con.state.different', unread: 'con.state.unread',
+        byhand: 'con.state.byHand',
     };
     const NOT_WRITTEN = { changed: 'con.bad.changed', unread: 'con.bad.unread', same: 'con.bad.same' };
 
@@ -568,7 +569,8 @@
             state: T(STANDS[p.state] || 'con.state.unread'),
             // Nothing to write where it is connected already, or where the
             // file is not something the assistant can change.
-            can: p.state !== 'same' && p.state !== 'unread',
+            can: p.state !== 'same' && p.state !== 'unread' && p.state !== 'byhand',
+            byHand: p.state === 'byhand',
             connected: p.state === 'same',
             button: T(p.state === 'different' ? 'con.replace' : 'con.connect'),
         }));
@@ -1455,7 +1457,7 @@
 
                 // What would be written, shown before the button that
                 // writes it: the file, the entry, and what stands there now.
-                if (p.can && connectOpen === p.client) {
+                if (p.byHand || (p.can && connectOpen === p.client)) {
                     const plan = document.createElement('div');
                     plan.className = 'connect-plan';
 
@@ -1472,6 +1474,12 @@
                         body.textContent = text;
 
                         plan.append(head, body);
+                    }
+
+                    if (p.byHand) {
+                        item.appendChild(plan);
+                        list.appendChild(item);
+                        continue;
                     }
 
                     const promise = document.createElement('p');

@@ -205,7 +205,7 @@ func ourOllama() string {
  */
 func ownOllamaFolder() string {
 	local := strings.TrimSpace(account.Env("LOCALAPPDATA"))
-	if local == "" {
+	if local == "" || account.Packaged() {
 		cache, err := account.CacheDir()
 		if err != nil {
 			return ""

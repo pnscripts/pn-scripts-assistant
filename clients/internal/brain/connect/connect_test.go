@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"runtime"
 	"strings"
 	"testing"
@@ -412,5 +413,34 @@ func TestOnlyWhatItKnowsAndOnlyByAFullPath(t *testing.T) {
 
 	if kept, _ := os.ReadFile(file + ".before-pn-scripts-assistant-20261121-183005"); string(kept) != "an older copy" {
 		t.Error("the older copy was changed")
+	}
+}
+
+// In a copy from the Microsoft Store Windows would keep a new file under
+// AppData to that copy alone: Claude Desktop's entry is shown, to be put in by
+// hand, and never written; Claude Code's file is in the home folder.
+func TestTheStoresCopyShowsWhatItCannotWrite(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Cleanup(account.PretendPackaged(true))
+
+	env := mcpimport.Env{GOOS: "windows", Home: home, AppData: filepath.Join(home, "AppData", "Roaming")}
+
+	plan, err := PlanFor(mcpimport.ClaudeDesktop, env, program)
+	if err != nil || plan.State != StateByHand || plan.Entry == "" {
+		t.Fatalf("the plan: %+v, %v", plan, err)
+	}
+
+	if _, err := Write(mcpimport.ClaudeDesktop, env, program, plan.Seen, at); !errors.Is(err, ErrUnread) {
+		t.Errorf("writing: %v", err)
+	}
+
+	if _, err := os.Stat(plan.File); err == nil {
+		t.Error("it was written all the same")
+	}
+
+	if plan, err := PlanFor(mcpimport.ClaudeCode, env, program); err != nil || plan.State != StateNoFile {
+		t.Errorf("Claude Code: %+v, %v", plan, err)
 	}
 }

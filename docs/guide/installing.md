@@ -305,6 +305,11 @@ these are the differences:
   the key of the brain are in `%USERPROFILE%\.config\pn-scripts-assistant`.
   Installed again, it opens the same brain. *What it runs on* names the
   folder, and a brain or a copy of it cannot be put under `AppData`.
+- **Claude Desktop is connected by hand.** Windows keeps what a Store program
+  newly writes under `AppData` to that program alone, so the Programs page
+  shows the entry and the file, and you put it in yourself. The same is true
+  of a file you ask the assistant to make under `AppData`: other programs do
+  not see it.
 - **Ollama goes with it** when setup downloaded it. The models stay in
   `%USERPROFILE%\.ollama` (several GB): delete that folder when you
   do not use Ollama for anything else.

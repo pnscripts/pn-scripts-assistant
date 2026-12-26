@@ -3,6 +3,7 @@ package account
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -43,7 +44,17 @@ func TestACopyFromTheStoreKeepsItsSettingsWhereRemovalLeavesThem(t *testing.T) {
 		}
 	}
 
+	// What can be made again is named by where Windows really keeps it, so a
+	// program started from here finds it.
+	if dir, err := CacheDir(); err != nil || !strings.HasSuffix(filepath.ToSlash(dir), "/Packages/PNScripts.Test_0/LocalCache/Local") {
+		t.Errorf("what can be made again is in %s (%v)", dir, err)
+	}
+
 	defer PretendPackaged(false)()
+
+	if dir, _ := CacheDir(); strings.Contains(dir, "Packages") {
+		t.Errorf("the ordinary copy keeps it in %s", dir)
+	}
 
 	if dir, err := ConfigDir(); err != nil || dir != appData {
 		t.Errorf("the settings of the ordinary copy moved to %s (%v)", dir, err)
@@ -107,6 +118,22 @@ func TestTheSecondCopyBeginsWithTheSettingsOfTheFirst(t *testing.T) {
 
 		if raw, _ := os.ReadFile(filepath.Join(second, key)); string(raw) != "its own" {
 			t.Errorf("store %v: settings that were there were replaced", store)
+		}
+	}
+}
+
+func TestAPackageIsKnownByTheFolderWindowsPutItIn(t *testing.T) {
+	for exe, family := range map[string]string{
+		`C:\Program Files\WindowsApps\PNScripts.PNScriptsAssistant_2.0.7.0_x64__awzesf5kzm008\pn-scripts-assistant.exe`: "PNScripts.PNScriptsAssistant_awzesf5kzm008",
+		`D:\windowsapps\A.B_1.0.0.0_x64__h\bin\x.exe`:                                                                   "A.B_h",
+		`C:\Users\a\AppData\Local\Microsoft\WindowsApps\pn-scripts-assistant.exe`:                                       "",
+		`C:\Users\a\AppData\Local\Programs\PN Scripts Assistant\pn-scripts-assistant.exe`:                               "",
+		`C:\WindowsApps\my_own_folder_with_names\x.exe`:                                                                 "",
+		"x.exe": "",
+		"":      "",
+	} {
+		if got := familyOf(exe); got != family {
+			t.Errorf("%s is of %q, want %q", exe, got, family)
 		}
 	}
 }
