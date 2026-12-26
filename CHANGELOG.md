@@ -9,7 +9,11 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
-## Unreleased
+## 2.0.5 (2026-12-26)
+
+Fewer needless questions while a goal works on Windows, more ways out of its
+folder seen there, links and junctions judged by where they lead, and no file
+lost when the brain links to its own old place.
 
 - **What `fd` and `forfiles` run is recognised**, as what `find -exec` runs
   already was: `fd -x rm`, `fd -X rm`, `forfiles /c "cmd /c del @file"`. In a
