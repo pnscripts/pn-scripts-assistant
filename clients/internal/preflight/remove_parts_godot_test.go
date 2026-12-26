@@ -1,9 +1,12 @@
 package preflight
 
 import (
+	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -302,11 +305,20 @@ func TestARecogniserHalfRemovedIsWholeAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := os.Stat(src + ".half"); err == nil {
-		t.Error("the clone was left beside its place")
+	if left, _ := filepath.Glob(src + ".*"); len(left) > 0 {
+		t.Errorf("left beside its place: %v", left)
+	}
+
+	// Another file lost, and one changed by hand, which stays so.
+	if err := os.WriteFile(filepath.Join(src, "README.md"), []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := os.Remove(filepath.Join(src, "CMakeLists.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(src, ".git", "index.lock"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -317,15 +329,25 @@ func TestARecogniserHalfRemovedIsWholeAgain(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(src, "CMakeLists.txt")); string(got) != "release\n" {
 		t.Errorf("the tree is %q, not the release", got)
 	}
+
+	if got, _ := os.ReadFile(filepath.Join(src, "README.md")); string(got) != "mine" {
+		t.Errorf("a file that was there was written: %q", got)
+	}
 }
 
-// A clone that a power cut ended is no copy, and the next install begins anew.
-func TestAHalfCloneOfWhisperIsBegunAnew(t *testing.T) {
+// A clone that a power cut ended is no copy: the next install begins anew and
+// takes it away. One that ends after setup was closed is not put in place.
+func TestAHalfCloneOfWhisperIsNoCopy(t *testing.T) {
 	repo, tagged := gitRepo(t, "v9.9.9")
 	pinWhisper(t, repo, "v9.9.9", tagged)
 
+	ended := exec.Command("git", "--version")
+	if err := ended.Run(); err != nil {
+		t.Fatal(err)
+	}
+
 	src := filepath.Join(t.TempDir(), "whisper.cpp")
-	if err := os.MkdirAll(filepath.Join(src+".half", ".git"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(src+halfName+strconv.Itoa(ended.Process.Pid), ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -333,7 +355,28 @@ func TestAHalfCloneOfWhisperIsBegunAnew(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := os.Stat(src + ".half"); err == nil {
-		t.Error("the half one is still there")
+	if left, _ := filepath.Glob(src + ".*"); len(left) > 0 {
+		t.Errorf("the half one is still there: %v", left)
 	}
+
+	late := filepath.Join(t.TempDir(), "whisper.cpp")
+
+	if err := fetchWhisperSource(&endsAfter{}, late); !errors.Is(err, ErrPaused) {
+		t.Errorf("closed while it was cloned: %v", err)
+	}
+
+	if left, _ := filepath.Glob(late + "*"); len(left) > 0 {
+		t.Errorf("put in place after setup was closed: %v", left)
+	}
+}
+
+// endsAfter is asked to end once the clone has begun.
+type endsAfter struct{ asked int }
+
+func (e *endsAfter) Write(p []byte) (int, error) { return len(p), nil }
+
+func (e *endsAfter) Stopped() bool {
+	e.asked++
+
+	return e.asked > 1
 }

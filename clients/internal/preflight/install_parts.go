@@ -776,7 +776,9 @@ func fetchWhisperSource(w io.Writer, src string) error {
 
 		// Beside its place until it is whole: a clone that a power cut ended
 		// says nothing of whose it is.
-		half := src + ".half"
+		clearAside(src + halfName)
+
+		half := src + halfName + strconv.Itoa(os.Getpid())
 		_ = os.RemoveAll(half)
 
 		if err := run(w, []string{
@@ -786,6 +788,13 @@ func fetchWhisperSource(w io.Writer, src string) error {
 			os.RemoveAll(half)
 
 			return fmt.Errorf("could not fetch whisper.cpp %s: %w", whisperSource.tag, err)
+		}
+
+		// Setup may have been closed, and have said that all is gone.
+		if askedToEnd(w) {
+			os.RemoveAll(half)
+
+			return ErrPaused
 		}
 
 		if err := os.Rename(half, src); err != nil {
@@ -836,14 +845,45 @@ func fetchWhisperSource(w io.Writer, src string) error {
 			whisperSource.tag, at, whisperSource.commit)
 	}
 
-	// A removal that was cut short left the checkout without its files.
-	if _, err := os.Stat(filepath.Join(src, "CMakeLists.txt")); os.IsNotExist(err) && whisperIsOurs(src) {
-		if err := runIn(w, src, []string{"git", "checkout", "--force", "HEAD", "--", "."}); err != nil {
-			return fmt.Errorf("could not restore whisper.cpp in %s: %w", src, err)
+	if whisperIsOurs(src) {
+		if err := restoreMissing(src); err != nil {
+			return err
 		}
 	}
 
 	fmt.Fprintf(w, "Checked: whisper.cpp is the pinned commit %s.\n", at[:12])
+
+	return nil
+}
+
+// halfName follows the folder's name while whisper.cpp is being cloned, and
+// the number of the process that clones it follows that.
+const halfName = ".half-"
+
+// restoreMissing brings back the files of a checkout that are not there, as
+// after a removal that was cut short. One that is there is never written.
+func restoreMissing(src string) error {
+	git := func(argv ...string) (string, error) {
+		cmd := exec.Command("git", argv...)
+		cmd.Dir = src
+		cmd.Env = append(os.Environ(), "GIT_CEILING_DIRECTORIES="+filepath.Dir(src))
+
+		out, err := cmd.Output()
+
+		return strings.TrimSpace(string(out)), err
+	}
+
+	if missing, err := git("ls-files", "--deleted"); err != nil || missing == "" {
+		return err
+	}
+
+	// It ends with an error for the files it left as they are.
+	_, _ = git("checkout-index", "--all", "--quiet")
+
+	if missing, err := git("ls-files", "--deleted"); err != nil || missing != "" {
+		return fmt.Errorf("files of whisper.cpp are missing in %s and could not be restored; "+
+			"delete that folder and install again", src)
+	}
 
 	return nil
 }

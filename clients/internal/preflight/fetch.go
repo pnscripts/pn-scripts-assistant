@@ -776,6 +776,9 @@ func ClearHalfFinished() (removed int, freed int64) {
 	folders, size := clearAside(filepath.Join(home, ".local", asideName))
 	removed, freed = removed+folders, freed+size
 
+	folders, size = clearAside(filepath.Join(home, ".local", "src", "whisper.cpp"+halfName))
+	removed, freed = removed+folders, freed+size
+
 	// Windows unpacks beside the folder Ollama lives in (placeOllamaFolder).
 	if into := ownOllamaFolder(); into != "" {
 		folders, size = clearAside(into + ".new-")

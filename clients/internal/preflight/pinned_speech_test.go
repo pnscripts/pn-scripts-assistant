@@ -355,6 +355,7 @@ func gitRepo(t *testing.T, tag string) (string, string) {
 
 	git("init", "-q", "-b", "main")
 	os.WriteFile(filepath.Join(dir, "CMakeLists.txt"), []byte("release\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "README.md"), []byte("read me\n"), 0o644)
 	git("add", ".")
 	git("commit", "-q", "-m", "release")
 	git("tag", "-a", tag, "-m", tag)
