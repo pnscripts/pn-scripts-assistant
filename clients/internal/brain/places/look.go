@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -86,6 +87,18 @@ type Pass struct {
  * of each file — and embedding is not.
  */
 func Look(ctx context.Context, learner Reads, seen Seen, owner string, p Place) (Pass, error) {
+	return LookFirst(ctx, learner, seen, owner, p, nil, false)
+}
+
+/*
+ * LookFirst is Look with some files (later) taken after all the others, the
+ * others newest first; with only, those files are left for another pass and
+ * counted as waiting. For the knowledge folder, where the program's own
+ * guides are kept beside what its person put there: what the person put
+ * there comes first. nil is a place where nothing waits for the rest, read
+ * in the order it was found.
+ */
+func LookFirst(ctx context.Context, learner Reads, seen Seen, owner string, p Place, later func(path string) bool, only bool) (Pass, error) {
 	out := Pass{Place: p}
 
 	if info, err := os.Stat(p.Path); err != nil {
@@ -111,6 +124,14 @@ func Look(ctx context.Context, learner Reads, seen Seen, owner string, p Place) 
 	out.New = len(fresh)
 	out.Place.Waiting = len(fresh)
 	out.Finished = len(fresh) == 0
+
+	if later != nil {
+		first := inOrder(fresh, later)
+
+		if only {
+			fresh = fresh[:first]
+		}
+	}
 
 	if len(fresh) == 0 {
 		return out, nil
@@ -168,6 +189,34 @@ func Look(ctx context.Context, learner Reads, seen Seen, owner string, p Place) 
 	out.Finished = out.Place.Waiting == 0
 
 	return out, err
+}
+
+// inOrder puts what is found of the files that wait (later) behind the
+// rest, the rest newest first, and says how much the rest is.
+func inOrder(found learning.Observations, later func(path string) bool) int {
+	waits := make(map[string]bool, len(found))
+	first := 0
+
+	for _, o := range found {
+		_, remembered, _ := strings.Cut(o.Source, ":")
+		waits[o.Source] = later(filepath.Clean(learning.Resolve(remembered)))
+
+		if !waits[o.Source] {
+			first++
+		}
+	}
+
+	sort.SliceStable(found, func(i, j int) bool {
+		a, c := found[i], found[j]
+
+		if waits[a.Source] != waits[c.Source] {
+			return waits[c.Source]
+		}
+
+		return !waits[a.Source] && a.Changed.After(c.Changed)
+	})
+
+	return first
 }
 
 /*

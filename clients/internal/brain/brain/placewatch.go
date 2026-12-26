@@ -3,6 +3,8 @@ package brain
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"slices"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/learning"
@@ -158,7 +160,9 @@ func (b *Brain) lookAtOnePlace(ctx context.Context) bool {
 		return false
 	}
 
-	for _, p := range list {
+	for _, turn := range b.inTurn(list) {
+		p := turn.Place
+
 		if !p.Reachable {
 			continue
 		}
@@ -175,7 +179,7 @@ func (b *Brain) lookAtOnePlace(ctx context.Context) bool {
 
 		// Nobody asked for this bite now, so it gives way to anybody who
 		// asks something meanwhile (learning/yield.go).
-		pass, err := places.Look(learning.InBackground(ctx), b.Learner, b.DB, b.Cfg.Owner, p)
+		pass, err := places.LookFirst(learning.InBackground(ctx), b.Learner, b.DB, b.Cfg.Owner, p, turn.later, turn.only)
 
 		// Written back whatever happened: a pass that ended early still saw
 		// things, and what is left to read is still worth keeping.
@@ -231,6 +235,43 @@ func (b *Brain) lookAtOnePlace(ctx context.Context) bool {
 	}
 
 	return false
+}
+
+// placeTurn is a place in the order the learning takes them, and which of
+// its files wait (places.LookFirst).
+type placeTurn struct {
+	places.Place
+
+	later func(path string) bool
+	only  bool
+}
+
+/*
+ * inTurn is the places in the order they are learned from: what the office
+ * shared, what its person put in the knowledge folder, every other place,
+ * and last the guides the program brought itself, which are in the
+ * knowledge folder too. They used to be taken by path, so on a first day a
+ * hundred guides came before everything else, sixty sentences a bite.
+ */
+func (b *Brain) inTurn(list []places.Place) []placeTurn {
+	knowledge, office := places.Knowledge(b.Root), places.Office(b.Root)
+	guides := b.isShippedGuide()
+
+	var first, own, others, last []placeTurn
+
+	for _, p := range list {
+		switch filepath.Clean(p.Path) {
+		case office:
+			first = append(first, placeTurn{Place: p})
+		case knowledge:
+			own = append(own, placeTurn{Place: p, later: guides, only: true})
+			last = append(last, placeTurn{Place: p, later: guides})
+		default:
+			others = append(others, placeTurn{Place: p})
+		}
+	}
+
+	return slices.Concat(first, own, others, last)
 }
 
 // describePass is what to put on the screen about a bite that was taken.

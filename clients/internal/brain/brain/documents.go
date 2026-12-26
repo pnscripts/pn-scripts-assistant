@@ -107,9 +107,18 @@ func (b *Brain) wakeReading() {
 }
 
 /*
- * readingRound is one round of reading the places: the learning first, the
- * passage index when the learning had nothing to do, and nothing at all
- * while its person has paused the reading.
+ * readingRound is one round of reading the places, in the order somebody
+ * misses it, and nothing at all while its person has paused the reading:
+ *
+ *  1. the words of every document its person or their office put there, the
+ *     newest first. No model is asked, so it is quick, and from then on a
+ *     question finds them;
+ *  2. a bite of their meaning (bge-m3);
+ *  3. a bite of the learning, theirs before the program's own guides;
+ *  4. when the learning had nothing to do, the guides into the index.
+ *
+ * One after the other, never two at once. Until 2.0.5 the index came only
+ * after all the learning, the guides' included: hours on a processor.
  */
 func (b *Brain) readingRound(ctx context.Context) bool {
 	b.readingMu.Lock()
@@ -119,13 +128,66 @@ func (b *Brain) readingRound(ctx context.Context) bool {
 		return false
 	}
 
+	// The places are walked through once for the first two.
+	roots, may := b.toIndex()
+
+	did := may && b.readTheirs(ctx, roots, WordsFor)
+
+	if may {
+		bite, _ := b.indexBite(ctx, roots, docindex.Budget{Passages: docindex.EachBite.Passages, First: true}, true)
+		did = did || bite.Did()
+	}
+
 	if b.lookAtOnePlace(ctx) {
 		return true
 	}
 
-	// The passage index takes its bite only when the learning had nothing
-	// to do, so the two never run at once (passageindex.go).
-	return b.indexPassages(ctx)
+	return b.indexPassages(ctx) || did
+}
+
+// WordsFor bounds how long one round reads the words of documents before
+// the learning gets its turn: a drive of thousands is read over many.
+const WordsFor = time.Minute
+
+// DeliveredFor bounds the same for what has just arrived, which a page may
+// be waiting for; the round after goes on with the rest.
+const DeliveredFor = 20 * time.Second
+
+/*
+ * readTheirs reads the words of the documents of the person and the office
+ * into the index, until none waits or the time for it is over. The first bite (ten
+ * documents, the newest) does not give way to an answer being made: it asks
+ * no model, and it may hold what the next question is about. The bites
+ * after it do.
+ */
+func (b *Brain) readTheirs(ctx context.Context, roots []docindex.Root, most time.Duration) bool {
+	did := false
+
+	for began := time.Now(); ctx.Err() == nil && time.Since(began) < most; {
+		bite, ok := b.indexBite(ctx, roots, docindex.Budget{Documents: docindex.EachBite.Documents, First: true}, did)
+		did = did || bite.Did()
+
+		if !ok || !bite.Did() || len(bite.Waiting) == 0 {
+			break
+		}
+	}
+
+	return did
+}
+
+/*
+ * readDelivered reads what has just arrived without waiting for the round
+ * under way: a bite of learning is minutes on a processor, and longer while
+ * questions are asked. Under the same conditions as a round.
+ */
+func (b *Brain) readDelivered(ctx context.Context) {
+	if b.Settings().PauseReading {
+		return
+	}
+
+	if roots, may := b.toIndex(); may {
+		b.readTheirs(ctx, roots, DeliveredFor)
+	}
 }
 
 // PauseDocuments holds the reading of documents, or lifts the hold. Kept in
@@ -187,8 +249,15 @@ func (b *Brain) ReadDocumentsAgain() (int, error) {
 	return n, nil
 }
 
-// documentRoots is the places as the passage index sees them.
-func (b *Brain) documentRoots() ([]docindex.Root, error) {
+// documentRoots is the places as the passage index sees them, with the
+// documents in each.
+func (b *Brain) documentRoots() ([]docindex.Root, error) { return b.rootsOf(true) }
+
+// placeRoots is the places alone: enough to read or keep one document of
+// them, with no walk through every drive.
+func (b *Brain) placeRoots() ([]docindex.Root, error) { return b.rootsOf(false) }
+
+func (b *Brain) rootsOf(listed bool) ([]docindex.Root, error) {
 	list, err := places.Status(b.Root)
 	if err != nil {
 		return nil, err
@@ -196,10 +265,12 @@ func (b *Brain) documentRoots() ([]docindex.Root, error) {
 
 	var roots []docindex.Root
 
-	for _, p := range list {
-		root := docindex.Root{Path: p.Path, Reachable: p.Reachable, Hidden: b.hiddenPassage}
+	guides := b.isShippedGuide()
 
-		if p.Reachable {
+	for _, p := range list {
+		root := docindex.Root{Path: p.Path, Reachable: p.Reachable, Hidden: b.hiddenPassage, Later: guides}
+
+		if p.Reachable && listed {
 			docs, err := places.DocumentsIn(p)
 			if err != nil {
 				// Not read this time: kept as if it could not be reached,
@@ -316,7 +387,7 @@ func (b *Brain) ReadAdded(ctx context.Context, path string) error {
 	b.markDocument(path, DocReading)
 	defer b.markDocument(path, "")
 
-	roots, err := b.documentRoots()
+	roots, err := b.placeRoots()
 	if err != nil {
 		return err
 	}
@@ -468,7 +539,7 @@ func (b *Brain) recogniseNow(ctx context.Context, path string) error {
 	if err == nil {
 		var roots []docindex.Root
 
-		if roots, err = b.documentRoots(); err == nil {
+		if roots, err = b.placeRoots(); err == nil {
 			err = docindex.KeepRecognised(b.DB, roots, path, pages)
 		}
 	}
@@ -609,6 +680,14 @@ func (b *Brain) shippedGuides() map[string]bool {
 	}
 
 	return out
+}
+
+// isShippedGuide is whether a file is one the program wrote into the
+// knowledge folder: those are read after everything else.
+func (b *Brain) isShippedGuide() func(path string) bool {
+	shipped := b.shippedGuides()
+
+	return func(path string) bool { return shipped[filepath.Clean(path)] }
 }
 
 // The files the program ships, read once: they are built into it.

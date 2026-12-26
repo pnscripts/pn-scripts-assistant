@@ -61,6 +61,10 @@ type Root struct {
 	// Hidden is a path that must not be in the index (a protected file);
 	// nil is none. One already in it is taken out.
 	Hidden func(path string) bool
+
+	// Later is a document that waits until every other one is read (the
+	// program's own guides); nil is none.
+	Later func(path string) bool
 }
 
 // readText reads a whole document; a test puts a reader that fails in its
@@ -86,6 +90,10 @@ const MostFailuresInARow = 3
 type Budget struct {
 	Documents int
 	Passages  int
+
+	// First leaves the documents that wait (Root.Later) for another bite:
+	// neither read nor embedded in this one.
+	First bool
 
 	// Working is called once, when the bite first reads or embeds, so it
 	// can say on the screen that it is working; nil is fine.
@@ -154,6 +162,10 @@ type Bite struct {
 	Read, Forgotten, Embedded int
 	LeftToRead, LeftToEmbed   int
 
+	// Waiting is the documents still to be read that are not among those
+	// that wait for the others (Root.Later), in the order they will be.
+	Waiting []string
+
 	// Unreadable is documents that would not read: kept as read and empty
 	// until they change, so they are not opened on every round.
 	Unreadable int
@@ -171,6 +183,7 @@ type Store interface {
 	CountPassagesToEmbed(model string) (int, error)
 	SetPassageVector(id int64, model string, vector []float32) error
 	SetPassageRefused(id int64, model string) error
+	PassagesOfToEmbed(doc int64, model string, most int) ([]store.DocPassage, error)
 	IndexedPassages(model string) ([]store.IndexedPassage, error)
 	PassageIndexGeneration() (store.IndexGeneration, error)
 }
@@ -181,11 +194,12 @@ type Store interface {
  * vector of model (at most budget.Passages) when there is an embedder. ctx
  * should carry learning.InBackground: then every step gives way to a
  * question first.
+ *
+ * What a person or their office put there comes before what the program
+ * brought (Root.Later), the newest first, in both: on a first day the guides
+ * are a hundred files, and the one document somebody asks about came last.
  */
 func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model string, budget Budget) (Bite, error) {
-	writing.Lock()
-	defer writing.Unlock()
-
 	var bite Bite
 
 	said := false
@@ -197,12 +211,8 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 		said = true
 	}
 
-	known, err := db.IndexedDocuments(model)
-	if err != nil {
-		return bite, err
-	}
-
 	wanted := map[string]learning.Document{}
+	later := map[string]bool{}
 
 	for _, r := range roots {
 		if !r.Reachable {
@@ -211,27 +221,17 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 
 		for _, d := range r.Documents {
 			if learning.CanRead(d.Path) && (r.Hidden == nil || !r.Hidden(d.Path)) {
-				wanted[filepath.Clean(d.Path)] = d
+				path := filepath.Clean(d.Path)
+				wanted[path], later[path] = d, r.Later != nil && r.Later(d.Path)
 			}
 		}
 	}
 
-	have := map[string]store.IndexedDocument{}
+	have, forgotten, err := inStep(ctx, db, model, wanted, roots)
+	bite.Forgotten = forgotten
 
-	for _, k := range known {
-		path := filepath.Clean(k.Path)
-
-		if _, still := wanted[path]; !still && gone(path, roots) || hidden(path, roots) {
-			if err := db.ForgetIndexedDocument(k.ID); err != nil {
-				return bite, err
-			}
-
-			bite.Forgotten++
-
-			continue
-		}
-
-		have[path] = k
+	if err != nil {
+		return bite, err
 	}
 
 	var changed []string
@@ -245,16 +245,34 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 
 	// The same order every time, so a long list is worked through rather
 	// than started again at random.
-	sort.Strings(changed)
+	sort.Slice(changed, func(i, j int) bool {
+		a, c := changed[i], changed[j]
+
+		if later[a] != later[c] {
+			return later[c]
+		}
+
+		if at, ct := wanted[a].Modified, wanted[c].Modified; !later[a] && !at.Equal(ct) {
+			return at.After(ct)
+		}
+
+		return a < c
+	})
 
 	tried := 0
 
-	for _, path := range changed {
+	for i, path := range changed {
 		// Every attempt counts, a document that would not read as well.
-		if tried >= budget.Documents {
-			bite.LeftToRead++
+		if tried >= budget.Documents || budget.First && later[path] {
+			bite.LeftToRead = len(changed) - i
 
-			continue
+			for _, p := range changed[i:] {
+				if !later[p] {
+					bite.Waiting = append(bite.Waiting, p)
+				}
+			}
+
+			break
 		}
 
 		if err := ctx.Err(); err != nil {
@@ -265,56 +283,25 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 			learning.GiveWay(ctx)
 		}
 
-		info, err := os.Stat(path)
+		did, err := takeOne(ctx, db, model, path, budget.Tries, working)
 		if err != nil {
-			continue
-		}
-
-		working()
-
-		tried++
-		began := time.Now()
-
-		text, err := readText(ctx, path)
-		if err != nil {
-			if ctx.Err() != nil {
-				return bite, ctx.Err()
-			}
-
-			// Out of time (a long PDF on a busy machine) is not a broken
-			// file: it is tried again next round, up to MostTimeouts rounds.
-			if errors.Is(err, context.DeadlineExceeded) || time.Since(began) >= learning.ReadingTimeout {
-				if !budget.Tries.ranOut(path, info.Size(), info.ModTime()) {
-					continue
-				}
-			}
-
-			/*
-			 * Still there and still as it was: a broken or locked file,
-			 * kept as read with nothing in it until it changes, so it is
-			 * not opened on every round. Gone or changed while it was read
-			 * (a drive unplugged): tried again next time.
-			 */
-			if again, err := os.Stat(path); err == nil && again.Size() == info.Size() && again.ModTime().Equal(info.ModTime()) {
-				if _, err := db.IndexDocumentWhy(have[path].ID, path, info.Size(), info.ModTime(), nil, whyNot(path)); err != nil {
-					return bite, err
-				}
-
-				bite.Unreadable++
-			}
-
-			continue
-		}
-
-		if err := keep(db, have[path].ID, path, info, text); err != nil {
 			return bite, err
 		}
 
-		bite.Read++
+		switch did {
+		case tookNothing:
+			continue
+		case tookRead:
+			bite.Read++
+		case tookUnreadable:
+			bite.Unreadable++
+		}
+
+		tried++
 	}
 
 	if embedder != nil && budget.Passages > 0 {
-		todo, err := db.PassagesToEmbed(model, budget.Passages)
+		todo, err := toEmbed(db, model, later, budget)
 		if err != nil {
 			return bite, err
 		}
@@ -384,6 +371,186 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 	return bite, nil
 }
 
+// inStep takes out of the index what is gone or may not be in it, and
+// gives what it holds, by path.
+func inStep(ctx context.Context, db Store, model string, wanted map[string]learning.Document, roots []Root) (map[string]store.IndexedDocument, int, error) {
+	if err := writing.take(ctx); err != nil {
+		return nil, 0, err
+	}
+	defer writing.leave()
+
+	known, err := db.IndexedDocuments(model)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	have := map[string]store.IndexedDocument{}
+	forgotten := 0
+
+	for _, k := range known {
+		path := filepath.Clean(k.Path)
+
+		if _, still := wanted[path]; !still && gone(path, roots) || hidden(path, roots) {
+			if err := db.ForgetIndexedDocument(k.ID); err != nil {
+				return nil, forgotten, err
+			}
+
+			forgotten++
+
+			continue
+		}
+
+		have[path] = k
+	}
+
+	return have, forgotten, nil
+}
+
+// What became of a document a bite took up.
+type took int
+
+const (
+	tookNothing    took = iota // gone, or read by somebody else meanwhile
+	tookTime                   // out of time, or changed under the reading: tried again
+	tookRead                   // read
+	tookUnreadable             // kept as read and empty
+)
+
+/*
+ * takeOne reads one document into the index, as the only writer of it for
+ * as long as that takes (writing) and no longer: a document that arrives
+ * waits for the one being read, never for a whole bite and its embedding.
+ * Its row is looked up under the lock, because another writer may have made
+ * it since the bite listed what there is.
+ */
+func takeOne(ctx context.Context, db Store, model, path string, tries *Tries, working func()) (took, error) {
+	if err := writing.take(ctx); err != nil {
+		return tookNothing, err
+	}
+	defer writing.leave()
+
+	info, err := os.Stat(path)
+	if err != nil {
+		return tookNothing, nil
+	}
+
+	was, err := rowOf(db, model, path)
+	if err != nil {
+		return tookNothing, err
+	}
+
+	if was.ID != 0 && was.Size == info.Size() && was.Modified.Equal(info.ModTime()) {
+		return tookNothing, nil
+	}
+
+	working()
+
+	began := time.Now()
+
+	text, err := readText(ctx, path)
+	if err == nil {
+		return tookRead, keep(db, was.ID, path, info, text)
+	}
+
+	if ctx.Err() != nil {
+		return tookNothing, ctx.Err()
+	}
+
+	// Out of time (a long PDF on a busy machine) is not a broken file: it
+	// is tried again next round, up to MostTimeouts rounds.
+	if errors.Is(err, context.DeadlineExceeded) || time.Since(began) >= learning.ReadingTimeout {
+		if !tries.ranOut(path, info.Size(), info.ModTime()) {
+			return tookTime, nil
+		}
+	}
+
+	/*
+	 * Still there and still as it was: a broken or locked file, kept as
+	 * read with nothing in it until it changes, so it is not opened on
+	 * every round. Gone or changed while it was read (a drive unplugged):
+	 * tried again next time.
+	 */
+	if again, err := os.Stat(path); err != nil || again.Size() != info.Size() || !again.ModTime().Equal(info.ModTime()) {
+		return tookTime, nil
+	}
+
+	_, err = db.IndexDocumentWhy(was.ID, path, info.Size(), info.ModTime(), nil, whyNot(path))
+
+	return tookUnreadable, err
+}
+
+// rowOf is the document of the index at path, or one with no ID. Paths are
+// sealed, so it is found in the list and not by the database.
+func rowOf(db Store, model, path string) (store.IndexedDocument, error) {
+	known, err := db.IndexedDocuments(model)
+	if err != nil {
+		return store.IndexedDocument{}, err
+	}
+
+	for _, k := range known {
+		if filepath.Clean(k.Path) == path {
+			return k, nil
+		}
+	}
+
+	return store.IndexedDocument{}, nil
+}
+
+/*
+ * toEmbed is the passages a bite embeds: those of the documents that do not
+ * wait for the others first, the newest document first, then the rest in
+ * the order they were stored (none of them for a bite of the first only).
+ */
+func toEmbed(db Store, model string, later map[string]bool, budget Budget) ([]store.DocPassage, error) {
+	known, err := db.IndexedDocuments(model)
+	if err != nil {
+		return nil, err
+	}
+
+	var todo []store.DocPassage
+
+	have := map[int64]bool{}
+
+	for i := len(known) - 1; i >= 0 && len(todo) < budget.Passages; i-- {
+		k := known[i]
+		if later[filepath.Clean(k.Path)] || k.Embedded >= k.Passages {
+			continue
+		}
+
+		some, err := db.PassagesOfToEmbed(k.ID, model, budget.Passages-len(todo))
+		if err != nil {
+			return nil, err
+		}
+
+		for _, p := range some {
+			have[p.ID] = true
+		}
+
+		todo = append(todo, some...)
+	}
+
+	if budget.First || len(todo) >= budget.Passages {
+		return todo, nil
+	}
+
+	rest, err := db.PassagesToEmbed(model, budget.Passages+len(todo))
+	if err != nil {
+		return nil, err
+	}
+
+	for _, p := range rest {
+		if len(todo) == budget.Passages {
+			break
+		}
+
+		if !have[p.ID] {
+			todo = append(todo, p)
+		}
+	}
+
+	return todo, nil
+}
+
 // keep stores what a document said; nothing readable in it is kept as
 // read, with that reason.
 func keep(db Store, id int64, path string, info os.FileInfo, text string) error {
@@ -414,9 +581,30 @@ func whyNot(path string) string {
  * (KeepRecognised). Each looks a document up and then writes it; two at
  * once on the same new file made two rows for it, and a round reading a
  * scan while its text was recognised wrote "no text" over it (review,
- * 06.12.2026). A document added while a round embeds waits for that bite.
+ * 06.12.2026). Held for one document at a time, and given up on when the
+ * caller's time is over: a question that waits for its document does not
+ * wait for somebody else's long PDF.
  */
-var writing sync.Mutex
+var writing = turnstile(make(chan struct{}, 1))
+
+type turnstile chan struct{}
+
+func (t turnstile) take(ctx context.Context) error {
+	select {
+	case t <- struct{}{}:
+		return nil
+	default:
+	}
+
+	select {
+	case t <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (t turnstile) leave() { <-t }
 
 // ErrNotAPlace refuses a document under no place it learns from: the next
 // round would forget it again.
@@ -438,18 +626,9 @@ func placed(db Store, roots []Root, path string) (int64, error) {
 		return 0, ErrNotAPlace
 	}
 
-	known, err := db.IndexedDocuments(Model)
-	if err != nil {
-		return 0, err
-	}
+	was, err := rowOf(db, Model, path)
 
-	for _, k := range known {
-		if filepath.Clean(k.Path) == path {
-			return k.ID, nil
-		}
-	}
-
-	return 0, nil
+	return was.ID, err
 }
 
 /*
@@ -459,8 +638,10 @@ func placed(db Store, roots []Root, path string) (int64, error) {
  * is kept with its reason; one under no place is refused.
  */
 func ReadOne(ctx context.Context, db Store, roots []Root, path string) error {
-	writing.Lock()
-	defer writing.Unlock()
+	if err := writing.take(ctx); err != nil {
+		return err
+	}
+	defer writing.leave()
 
 	id, err := placed(db, roots, path)
 	if err != nil {
@@ -494,8 +675,10 @@ func ReadOne(ctx context.Context, db Store, roots []Root, path string) error {
  * the disk, so the rounds after leave it be until it changes.
  */
 func KeepRecognised(db Store, roots []Root, path string, pages []string) error {
-	writing.Lock()
-	defer writing.Unlock()
+	if err := writing.take(context.Background()); err != nil {
+		return err
+	}
+	defer writing.leave()
 
 	id, err := placed(db, roots, path)
 	if err != nil {

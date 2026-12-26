@@ -363,7 +363,7 @@ func (l *Ledger) Offer(offered []Offered, question string) []int {
 }
 
 func offeredSource(o Offered, question string) Source {
-	shown := passages.Focus(o.Passage.Text, question)
+	shown := matched(o, question)
 	if shown == "" {
 		shown = o.Passage.Text
 	}
@@ -373,11 +373,69 @@ func offeredSource(o Offered, question string) Source {
 		key: fmt.Sprintf("file:%s\x00%d", filepath.Clean(o.Path), o.Passage.N)}
 }
 
+// offeredRunes is how much of a passage is offered with a question.
+const offeredRunes = 300
+
+/*
+ * offeredText is what of a passage the model is shown, as one line: from the
+ * sentence that matched on, because what was asked often stands in the next.
+ */
+func offeredText(o Offered, question string) string {
+	whole := strings.Join(strings.Fields(o.Passage.Text), " ")
+
+	if at := strings.Index(whole, matched(o, question)); at > 0 {
+		whole = whole[at:]
+	}
+
+	if r := []rune(whole); len(r) > offeredRunes {
+		whole = string(r[:offeredRunes]) + "…"
+	}
+
+	return whole
+}
+
+/*
+ * matched is the sentence of a passage the question is about, empty when it
+ * shares no word with it.
+ *
+ * The words of the document's own name do not count when the question has
+ * others: "what does fitting cost in the document Prices 2027" matched the
+ * heading "Prices for 2027", and the model was shown the heading without the
+ * price under it (26.12.2026).
+ */
+func matched(o Offered, question string) string {
+	if about := withoutName(question, filepath.Base(o.Path)); about != "" {
+		if best := passages.Focus(o.Passage.Text, about); best != "" {
+			return best
+		}
+	}
+
+	return passages.Focus(o.Passage.Text, question)
+}
+
+// withoutName is a question without the words of a file's name.
+func withoutName(question, name string) string {
+	in := map[string]bool{}
+	for _, t := range passages.Terms(name) {
+		in[t] = true
+	}
+
+	var out []string
+
+	for _, word := range strings.Fields(question) {
+		terms := passages.Terms(word)
+		if len(terms) > 0 && !in[terms[0]] {
+			out = append(out, word)
+		}
+	}
+
+	return strings.Join(out, " ")
+}
+
 /*
  * OfferedPreamble is the passages offered with a question as the model reads
- * them: one line each, the document's name quoted, its page, and the
- * sentence that matched (whole lines of a document never stand on their
- * own). Numbered for citing, or not when numbers is nil.
+ * them: one line each, the document's name quoted, its page, and what of the
+ * passage matched (whole lines of a document never stand on their own). Numbered for citing, or not when numbers is nil.
  */
 func OfferedPreamble(offered []Offered, numbers []int, question string) string {
 	if len(offered) == 0 {
@@ -394,15 +452,7 @@ func OfferedPreamble(offered []Offered, numbers []int, question string) string {
 	b.WriteString(":\n")
 
 	for i, o := range offered {
-		shown := passages.Focus(o.Passage.Text, question)
-		if shown == "" {
-			shown = o.Passage.Text
-		}
-
-		shown = strings.Join(strings.Fields(shown), " ")
-		if r := []rune(shown); len(r) > 300 {
-			shown = string(r[:300]) + "…"
-		}
+		shown := offeredText(o, question)
 
 		place := fmt.Sprintf("%q", filepath.Base(o.Path))
 		if o.Passage.Page > 0 {

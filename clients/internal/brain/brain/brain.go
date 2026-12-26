@@ -46,6 +46,7 @@ import (
 	"pn-scripts-assistant/internal/brain/pro"
 	"pn-scripts-assistant/internal/brain/profile"
 	"pn-scripts-assistant/internal/brain/progress"
+	"pn-scripts-assistant/internal/brain/proof"
 	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/provision"
 	"pn-scripts-assistant/internal/brain/release"
@@ -2869,10 +2870,28 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	var (
 		recalled []store.Scored
 		offered  []cite.Offered
+		waiting  waitingDocuments
 	)
 
 	if llm.AllowsMemoryFor(provider.Name(), b.Router.Mode()) {
 		recalled = b.recall(ctx, req.Message)
+
+		// A document the question is about that nobody has read yet is
+		// read now; one that cannot be is said, never guessed at
+		// (waitingdocuments.go).
+		waiting = b.waitingFor(ctx, req.Message)
+
+		if waiting.asked() {
+			answer := waiting.answer(proof.Language(req.Message))
+
+			if _, err := b.DB.AddMessage(conversationID, llm.RoleAssistant, "", "", answer); err != nil {
+				return ChatReply{}, err
+			}
+
+			answered = true
+
+			return ChatReply{ConversationID: conversationID, Reply: answer, Provider: provider.Name()}, nil
+		}
 
 		// And the passages of learned documents that come close, with
 		// their place (passageindex.go), under the same rule as memory:
@@ -2969,6 +2988,14 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 		preamble += cite.OfferedPreamble(offered, offeredNumbers, req.Message)
 	}
 
+	if note := waiting.note(); note != "" {
+		if preamble != "" {
+			preamble += "\n\n"
+		}
+
+		preamble += note
+	}
+
 	ctx = cite.With(ctx, ledger)
 
 	/*
@@ -3052,6 +3079,10 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	var sources []cite.Source
 
 	result.Reply, sources = sourcesFor(result.Reply, ledger)
+
+	if !result.WaitingForApproval() {
+		result.Reply = waiting.said(result.Reply, proof.Language(req.Message), sources)
+	}
 
 	// When the loop stopped for approval it has already written its own
 	// message; writing again would duplicate it in the transcript.

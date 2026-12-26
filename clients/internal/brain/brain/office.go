@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -319,7 +320,11 @@ func (b *Brain) officeRound(ctx context.Context, wait bool) {
 			b.flushOfficeLog()
 		}
 
-		b.mirrorOffice()
+		// What has just come over is read now: it does not wait for the
+		// reading under way (documents.go).
+		if b.mirrorOffice() {
+			b.readDelivered(ctx)
+		}
 	}
 
 	if wait {
@@ -870,16 +875,17 @@ func OfficeMirror(root string) string { return filepath.Join(root, places.Office
  * whose publisher may not publish any more) out. What came or went is
  * learned or forgotten by the ordinary reading of documents, and the
  * skills are loaded again. With no office applying, the copy is removed.
+ * Reports whether something came over.
  */
-func (b *Brain) mirrorOffice() {
+func (b *Brain) mirrorOffice() bool {
 	if b.Root == "" {
-		return
+		return false
 	}
 
 	// One at a time: a second one while files are coming over has
 	// nothing to do that the first is not doing.
 	if !b.office.mirror.TryLock() {
-		return
+		return false
 	}
 	defer b.office.mirror.Unlock()
 
@@ -889,7 +895,7 @@ func (b *Brain) mirrorOffice() {
 		// Only while not waiting to be let in again: a seat whose office
 		// is over keeps nothing of it.
 		if _, err := os.Lstat(into); err != nil {
-			return
+			return false
 		}
 
 		account.Guard(into)
@@ -897,12 +903,12 @@ func (b *Brain) mirrorOffice() {
 		if err := os.RemoveAll(into); err != nil {
 			b.Log.Warn("what the office shared could not be removed", "error", err)
 
-			return
+			return false
 		}
 
 		b.officeLibraryChanged()
 
-		return
+		return false
 	}
 
 	// What came over before the folder went away, or beside a file that
@@ -913,6 +919,8 @@ func (b *Brain) mirrorOffice() {
 		b.Log.Info("the office's shared library was brought over", "added", len(done.Added), "removed", len(done.Removed))
 		b.officeLibraryChanged()
 	}
+
+	return len(done.Added) > 0
 }
 
 func (b *Brain) officeLibraryChanged() {
@@ -1423,11 +1431,37 @@ func (b *Brain) OfficeAskLead(tool, summary string) (en, bg string) {
 	// of a tool that is somebody else's (the asker's skill or integration).
 	for _, name := range []string{what, tool, store.CountedIntegration, store.CountedSkill} {
 		if said := OfficeLogLineBG(name, lead); said != "" {
+			// The line of a file is the program's own words too, around
+			// the path: it is said in Bulgarian with them.
+			if file, fileBG := officeFileLine(strings.TrimPrefix(summary, lead+" | ")); tool == "write_file" && file != "" {
+				return summary, said + " | " + fileBG
+			}
+
 			return lead, said
 		}
 	}
 
 	return "", ""
+}
+
+// officeFile is the line of write_file as its card says it in English
+// (tools.WriteFile), and nothing before or after it.
+var officeFile = regexp.MustCompile(`^(Create|OVERWRITE) (.+) \((\d+) bytes\)$`)
+
+// officeFileLine is that line and the same in Bulgarian; empty for any
+// other text, which is shown as it came.
+func officeFileLine(text string) (en, bg string) {
+	m := officeFile.FindStringSubmatch(text)
+	if m == nil {
+		return "", ""
+	}
+
+	does := "Създаване на"
+	if m[1] == "OVERWRITE" {
+		does = "ПРЕЗАПИСВАНЕ на"
+	}
+
+	return text, does + " " + m[2] + " (" + m[3] + " байта)"
 }
 
 /*

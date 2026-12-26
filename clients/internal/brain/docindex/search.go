@@ -263,7 +263,9 @@ func (x *Index) SearchWith(ctx context.Context, question string, embedderFor fun
  * Offer is what is offered with a question nobody asked to search for: at
  * most most passages, each close by meaning (OfferFloor, for the model it
  * was measured on) or, without meaning, sharing at least two different words
- * with the question.
+ * with the question. A passage whose own meaning is not taken in yet (a
+ * document that has just arrived) is judged by its words, whatever is known
+ * of the others.
  */
 func (x *Index) Offer(ctx context.Context, question string, embedder Embedder, most int) []Hit {
 	return x.OfferWith(ctx, question, func() Embedder { return embedder }, most)
@@ -284,7 +286,7 @@ func (x *Index) OfferWith(ctx context.Context, question string, embedderFor func
 		}
 
 		close := way.Meaning && x.Model == Model && h.Similarity >= OfferFloor
-		worded := !way.Meaning && sharedTerms(question, h.Text) >= 2
+		worded := (!way.Meaning || !h.ByMeaning) && sharedTerms(question, h.Text) >= 2
 
 		if close || worded {
 			out = append(out, h)

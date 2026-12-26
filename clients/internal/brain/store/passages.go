@@ -12,7 +12,8 @@ import (
  *
  * Paths and words are sealed like every other personal column, so a document
  * is found by its path here in Go, not in SQL: the documents of a person's
- * folders are thousands, not millions, and the list is read once per bite.
+ * folders are thousands, not millions, and the list is read once per bite
+ * and once per document read.
  */
 
 // IndexedDocument is one document in the passage index.
@@ -215,10 +216,14 @@ func (d *DB) ForgetIndexedDocument(id int64) error {
 // PassagesToEmbed is at most most passages with no vector made by model,
 // in the order they were stored.
 func (d *DB) PassagesToEmbed(model string, most int) ([]DocPassage, error) {
+	return d.passagesToEmbed("", []any{model, refusedPrefix + model, most})
+}
+
+func (d *DB) passagesToEmbed(only string, args []any) ([]DocPassage, error) {
 	rows, err := d.sql().Query(`
 		SELECT id, n, page, first_line, last_line, text FROM doc_passages
-		WHERE (embedding IS NULL OR model <> ?) AND model <> ?
-		ORDER BY id LIMIT ?`, model, refusedPrefix+model, most)
+		WHERE `+only+`(embedding IS NULL OR model <> ?) AND model <> ?
+		ORDER BY id LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -238,6 +243,11 @@ func (d *DB) PassagesToEmbed(model string, most int) ([]DocPassage, error) {
 	}
 
 	return out, rows.Err()
+}
+
+// PassagesOfToEmbed is PassagesToEmbed of one document.
+func (d *DB) PassagesOfToEmbed(doc int64, model string, most int) ([]DocPassage, error) {
+	return d.passagesToEmbed(`doc_id = ? AND `, []any{doc, model, refusedPrefix + model, most})
 }
 
 // CountPassagesToEmbed is how many passages have no vector made by model.

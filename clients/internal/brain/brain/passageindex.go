@@ -23,8 +23,8 @@ import (
 
 /*
  * The passage index of the documents it learns from (1.6): kept a bite at a
- * time in the same rhythm as the learning, after it and only when the
- * learning had nothing to do, so the two never run at once; searched by
+ * time in the same rhythm as the learning, and never beside it (the order of
+ * the two is readingRound's, documents.go); searched by
  * read_document with a question and no path, and offered with a question
  * when a passage comes close. See package docindex.
  */
@@ -66,6 +66,9 @@ type passageIndex struct {
 	busy map[string]string
 	said map[string]string
 	left int
+
+	// waiting is which of them are the person's or the office's.
+	waiting []string
 
 	// recognising is the one scan being recognised now ("" for none).
 	recognising string
@@ -158,9 +161,11 @@ func (l *lazyEmbedder) Embed(ctx context.Context, text string) ([]float32, error
 
 /*
  * hiddenPassage is a path the index must not hold or show: a protected file
- * (package protect), except that the brain's own knowledge folder, which is
- * inside its protected folder, is where its owner puts what it should learn
- * from, and is read like any place.
+ * (package protect), except that two folders inside the brain's own, which is
+ * protected, are there to be read: the knowledge folder, where its owner
+ * puts what it should learn from, and the documents the office shares. Until
+ * 2.0.5 the second was forgotten here, so no document of an office was ever
+ * in the index, on the Documents screen or found by a question.
  */
 func (b *Brain) hiddenPassage(path string) bool {
 	rule, ask := protect.Ask(path)
@@ -169,13 +174,14 @@ func (b *Brain) hiddenPassage(path string) bool {
 	}
 
 	if rule.ID == "brain" {
-		knowledge := filepath.Clean(places.Knowledge(b.Root))
 		clean := filepath.Clean(path)
 
-		if strings.HasPrefix(clean, knowledge+string(filepath.Separator)) {
-			_, his := protect.AskOwn(path)
+		for _, folder := range []string{places.Knowledge(b.Root), places.Office(b.Root)} {
+			if strings.HasPrefix(clean, filepath.Clean(folder)+string(filepath.Separator)) {
+				_, his := protect.AskOwn(path)
 
-			return his
+				return his
+			}
 		}
 	}
 
@@ -189,26 +195,41 @@ func (b *Brain) hiddenPassage(path string) bool {
  * Reports whether it did anything.
  */
 func (b *Brain) indexPassages(ctx context.Context) bool {
-	if b.DB == nil {
+	roots, may := b.toIndex()
+	if !may {
 		return false
+	}
+
+	bite, ok := b.indexBite(ctx, roots, docindex.EachBite, true)
+
+	return ok && bite.Did()
+}
+
+// toIndex is the places with their documents, when the index may be worked
+// on now.
+func (b *Brain) toIndex() ([]docindex.Root, bool) {
+	if b.DB == nil {
+		return nil, false
 	}
 
 	if gone, _ := b.DriveGone(); gone {
-		return false
+		return nil, false
 	}
 
 	if waits, _ := quiethours.Waits(b.QuietHours(), time.Now()); waits {
-		return false
+		return nil, false
 	}
 
 	roots, err := b.documentRoots()
-	if err != nil {
-		return false
-	}
 
+	return roots, err == nil
+}
+
+// indexBite is one bite of the passage index within budget, giving way to
+// questions when yields; not ok when it could not be taken.
+func (b *Brain) indexBite(ctx context.Context, roots []docindex.Root, budget docindex.Budget, yields bool) (docindex.Bite, bool) {
 	worked := false
 
-	budget := docindex.EachBite
 	budget.Tries = &b.passageIdx.tries
 	budget.Working = func() {
 		worked = true
@@ -216,10 +237,16 @@ func (b *Brain) indexPassages(ctx context.Context) bool {
 		progress.Aside("learning", "Reading documents into the passage index")
 	}
 
-	bite, err := docindex.Take(learning.InBackground(ctx), b.DB, roots, &lazyEmbedder{b: b, ctx: ctx}, docindex.Model, budget)
+	working := ctx
+	if yields {
+		working = learning.InBackground(ctx)
+	}
+
+	bite, err := docindex.Take(working, b.DB, roots, &lazyEmbedder{b: b, ctx: ctx}, docindex.Model, budget)
 
 	b.passageIdx.mu.Lock()
 	b.passageIdx.left = bite.LeftToRead
+	b.passageIdx.waiting = bite.Waiting
 	b.passageIdx.mu.Unlock()
 
 	// Whatever came of it: a round that began to embed and found no model
@@ -231,7 +258,7 @@ func (b *Brain) indexPassages(ctx context.Context) bool {
 	if err != nil {
 		b.Log.Warn("the passage index could not be kept", "error", err)
 
-		return false
+		return bite, false
 	}
 
 	if bite.Did() {
@@ -239,7 +266,7 @@ func (b *Brain) indexPassages(ctx context.Context) bool {
 			"embedded", bite.Embedded, "left to read", bite.LeftToRead, "left to embed", bite.LeftToEmbed)
 	}
 
-	return bite.Did()
+	return bite, true
 }
 
 // SearchLearnedDocuments is read_document asked a question with no path.

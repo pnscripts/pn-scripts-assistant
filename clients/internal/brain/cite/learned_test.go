@@ -114,3 +114,23 @@ func TestOfferedPassagesAreSourcesWithTheirPlace(t *testing.T) {
 		t.Errorf("%v %d", again, len(l.Sources()))
 	}
 }
+
+// A price list longer than what is offered of a passage: the question names
+// the document, and the model is shown the price, not the heading that has
+// the document's name in it.
+func TestWhatIsOfferedOfALongPassageIsWhatWasAskedAbout(t *testing.T) {
+	text := "Цени за 2027 г.\n\n" + strings.Repeat("Прокарване на кабел в стена: 12 евро на метър.\n", 9) +
+		"Монтаж на климатик: 180 евро без ДДС.\nПрофилактика на климатик: 45 евро без ДДС.\n"
+
+	o := Offered{Path: "/docs/Цени 2027.txt", Passage: passages.Passage{N: 1, Text: text}}
+
+	got := OfferedPreamble([]Offered{o}, nil, "Колко струва монтажът на климатик според документа „Цени 2027“?")
+	if !strings.Contains(got, "180 евро") {
+		t.Errorf("%s", got)
+	}
+
+	// With nothing in the question but the name, from where the name is.
+	if got := OfferedPreamble([]Offered{o}, nil, "Цени 2027?"); !strings.Contains(got, "Цени за 2027 г.") {
+		t.Errorf("%s", got)
+	}
+}
