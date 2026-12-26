@@ -289,6 +289,13 @@ func TestThePressIsRefusedWhereItCannotBe(t *testing.T) {
 		t.Errorf("from another device: %d", w.Code)
 	}
 
+	// Another program on this computer has no window key.
+	for _, path := range []string{"/api/models/local", "/api/models/pull"} {
+		if w := tell(s, "POST", path, "127.0.0.1:5555", `{"name":"tiny:1b"}`, nil); w.Code != http.StatusForbidden {
+			t.Errorf("%s from another program here: %d", path, w.Code)
+		}
+	}
+
 	if !decisionRoute("/api/models/local") {
 		t.Error("the button is not among the decisions made at the computer")
 	}

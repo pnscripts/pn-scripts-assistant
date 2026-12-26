@@ -3,6 +3,7 @@ package setup
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -174,10 +175,11 @@ func (s *Server) RollBack(w io.Writer) {
 // there before the run is not its to delete.
 func (s *Server) dropUnfinished(w io.Writer) {
 	s.mu.Lock()
-	before, ran := s.unfinished, s.stop != nil
+	before, ran, beside := s.unfinished, s.stop != nil, s.beside
 	s.mu.Unlock()
 
-	if !ran {
+	// Nor what the assistant beside this setup may be downloading itself.
+	if !ran || beside {
 		return
 	}
 
@@ -187,13 +189,13 @@ func (s *Server) dropUnfinished(w io.Writer) {
 			time.Sleep(300 * time.Millisecond)
 		}
 
-		for model := range preflight.UnfinishedModels() {
-			if before[model] {
+		for at := range preflight.UnfinishedFiles() {
+			if before[at] {
 				continue
 			}
 
-			if err := preflight.DropUnfinished(model); err != nil {
-				fmt.Fprintf(w, "  could not remove the unfinished part of %s: %v\n", model, err)
+			if err := os.Remove(at); err != nil && !os.IsNotExist(err) {
+				fmt.Fprintf(w, "  could not remove the unfinished %s: %v\n", at, err)
 			}
 		}
 	}

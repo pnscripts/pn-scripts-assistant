@@ -3771,13 +3771,14 @@ function renderFront(state, ready){
   go.textContent = waits ? "Download and continue" : "Continue";
   el("fr-later").textContent = waits || silent || frPausing(state) ? "Continue without downloading" : "I will choose later";
 
+  const noRoom = "Not enough free space: it needs " + frGB(need.room, true) + " and " + frGB(need.free) + " is free.";
+
   if (waits && !prep.paused && !state.apply_failed && (!prep.agreed || front.asked)){
     const some = (need.pieces || []).some(p => !p.bytes);
 
     what.textContent = "To download: " + (some ? "at least " : "") + frGB(need.total);
     pct.textContent = "";
-    note.textContent = (short
-      ? "Not enough free space: it needs " + frGB(need.room, true) + " and " + frGB(need.free) + " is free."
+    note.textContent = (short ? noRoom
       : !need.free ? note.textContent
       : "It needs " + frGB(need.room, true) + " of free space; " + frGB(need.free) + " is free. Downloaded once; after that it works without the internet.");
   } else if (silent){
@@ -3787,6 +3788,7 @@ function renderFront(state, ready){
   } else if (prep.paused){
     what.textContent = "Preparing is paused";
     pct.textContent = percent + " %";
+    if (short) note.textContent = noRoom;
   } else if (state.busy){
     what.textContent = "Preparing the assistant for this computer";
     const left = prepLeft(front.samples);
@@ -3794,7 +3796,7 @@ function renderFront(state, ready){
   } else if (state.apply_failed){
     what.textContent = "Preparing stopped";
     pct.textContent = "";
-    note.textContent = "What went wrong and how to fix it is under Details.";
+    note.textContent = short ? noRoom : "What went wrong and how to fix it is under Details.";
   } else if (asks.length){
     what.textContent = asks.length === 1
       ? "One part needs the administrator password"

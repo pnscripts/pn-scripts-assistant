@@ -9,8 +9,6 @@ import (
 	"slices"
 	"testing"
 	"time"
-
-	"pn-scripts-assistant/internal/modeldefaults"
 )
 
 // standInOllama is an ollama command that runs this script and nothing else.
@@ -120,35 +118,31 @@ func TestTheSystemsOllamaKeepsItsOwnModels(t *testing.T) {
 	}
 }
 
-// What came of a model that was not finished is found and dropped; a whole
-// one and another's parts stay.
-func TestTheUnfinishedPartOfAModelIsDropped(t *testing.T) {
+// What came of any model that was not finished is found, a whole one is not;
+// and nothing of an Ollama that is on another computer.
+func TestTheUnfinishedPartsAreFound(t *testing.T) {
 	store := t.TempDir()
 	t.Setenv("OLLAMA_MODELS", store)
+	t.Setenv("OLLAMA_BASE_URL", "http://127.0.0.1:9")
 
 	blobs := filepath.Join(store, "blobs")
 	if err := os.MkdirAll(blobs, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	name := "sha256-" + modeldefaults.WeightsOf("bge-m3")
-
-	for _, f := range []string{name + "-partial", name + "-partial-0", name, "sha256-other-partial"} {
+	for _, f := range []string{"sha256-a-partial", "sha256-a-partial-0", "sha256-b"} {
 		if err := os.WriteFile(filepath.Join(blobs, f), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	if got := UnfinishedModels(); len(got) != 1 || !got["bge-m3"] {
+	if got := UnfinishedFiles(); len(got) != 2 || got[filepath.Join(blobs, "sha256-b")] {
 		t.Errorf("unfinished: %v", got)
 	}
 
-	if err := DropUnfinished("bge-m3"); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("OLLAMA_BASE_URL", "http://ollama.invalid:11434")
 
-	left, _ := os.ReadDir(blobs)
-	if len(left) != 2 {
-		t.Errorf("left: %v", left)
+	if got := UnfinishedFiles(); len(got) != 0 {
+		t.Errorf("elsewhere: %v", got)
 	}
 }

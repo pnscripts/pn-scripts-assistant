@@ -16,7 +16,6 @@ import (
 
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/terms"
-	"pn-scripts-assistant/internal/modeldefaults"
 	"pn-scripts-assistant/internal/preflight"
 )
 
@@ -662,39 +661,78 @@ func TestSetupDownloadsIntoTheOllamaItAsks(t *testing.T) {
 	}
 }
 
-// Closing setup takes away the unfinished part of a model this run began, and
-// leaves what was there before it.
+// Closing setup takes away the unfinished part of any model this run began,
+// one chosen under Details too, and leaves what was there before it, and what
+// the assistant it stands beside may be downloading.
 func TestClosingSetupLeavesNoUnfinishedModel(t *testing.T) {
-	store := t.TempDir()
-	t.Setenv("OLLAMA_MODELS", store)
+	for _, beside := range []bool{false, true} {
+		store := t.TempDir()
+		t.Setenv("OLLAMA_MODELS", store)
 
-	part := func(model string) string {
-		return filepath.Join(store, "blobs", "sha256-"+modeldefaults.WeightsOf(model)+"-partial")
+		before := filepath.Join(store, "blobs", "sha256-before-partial")
+		begun := filepath.Join(store, "blobs", "sha256-begun-partial-0")
+
+		if err := os.MkdirAll(filepath.Dir(before), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(before, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		server, _ := startServer(t)
+
+		if beside {
+			server.Beside()
+		}
+
+		server.newRun()
+
+		if err := os.WriteFile(begun, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		server.RollBack(io.Discard)
+
+		if _, err := os.Stat(begun); (err == nil) != beside {
+			t.Errorf("beside the assistant %v: the part this run began: %v", beside, err)
+		}
+
+		if _, err := os.Stat(before); err != nil {
+			t.Error("the part from before this run is gone")
+		}
 	}
+}
 
-	if err := os.MkdirAll(filepath.Join(store, "blobs"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := os.WriteFile(part("bge-m3"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
+// A press under Details that comes as setup closes starts nothing.
+func TestAPieceIsNotInstalledAsSetupCloses(t *testing.T) {
 	server, _ := startServer(t)
-	server.newRun()
-
-	if err := os.WriteFile(part("llama3.2:3b"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	server.RollBack(io.Discard)
+	server.install("nothing by this name")
 
-	if _, err := os.Stat(part("llama3.2:3b")); err == nil {
-		t.Error("the part this run began is still there")
+	server.mu.Lock()
+	defer server.mu.Unlock()
+
+	if log := server.log.String(); !server.paused || log != "" {
+		t.Errorf("it ran: paused %v, %s", server.paused, log)
 	}
+}
 
-	if _, err := os.Stat(part("bge-m3")); err != nil {
-		t.Error("the part from before this run is gone")
+// With no room the button is grey, so the reason is said, whatever went
+// wrong before.
+func TestNoRoomIsSaidAfterAFailureToo(t *testing.T) {
+	for _, how := range []string{"lastState.apply_failed = true", "lastState.prepare.paused = true"} {
+		got := node(t, frontStage+frontCode(t)+missingEverything+`
+(async () => {
+  lastState = missing(); lastState.prepare.need.enough = false; `+how+`;
+  renderFront(lastState, false); await settle();
+  console.log(JSON.stringify([el("fr-continue").disabled, el("fr-prep-note").textContent.startsWith("Not enough free space")]));
+})();
+`)
+
+		if got != `[true,true]` {
+			t.Errorf("%s: the page says %s", how, got)
+		}
 	}
 }
 

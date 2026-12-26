@@ -78,7 +78,7 @@ func preparePlan(results []preflight.Result, paid bool) (plan, asks []string) {
 // (goOn).
 func (s *Server) newRun() context.Context {
 	ctx, cancel := context.WithCancel(context.Background())
-	unfinished := preflight.UnfinishedModels()
+	unfinished := preflight.UnfinishedFiles()
 
 	s.mu.Lock()
 	if s.stop == nil {

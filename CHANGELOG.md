@@ -38,8 +38,12 @@ Nothing is downloaded before you accept the terms and press the button.
   you switch on yourself, stays as its notice says.
 - **Closing setup stops its download at once** and removes what it installed,
   the unfinished part of a model too. Until 2.0.5 it went on for up to a minute behind the closed window and could
-  leave Ollama and its archive behind. A computer that shuts down meanwhile is
+  leave Ollama and its archive behind. (Ollama installed as a service of the
+  system keeps such a part itself.) A computer that shuts down meanwhile is
   not a closed window: the download goes on at the next start.
+- **Another program on this computer cannot start a model's download** in the
+  assistant: like the other decisions, it is taken in its window or on a device
+  you paired with every right.
 - **Setup asks the Ollama that your settings file names** (`OLLAMA_BASE_URL`).
   With one on another computer, setup opened again and offered to download what was there already.
   When Ollama does not answer, setup says that instead of calling its models
@@ -76,8 +80,12 @@ An assistant that is already set up needs nothing: its models stay.
   както пише в съобщението му.
 - **Затварянето на настройката спира изтеглянето ѝ веднага** и премахва
   инсталираното от нея, както и недовършената част от модел. До 2.0.5 то продължаваше до минута зад затворения
-  прозорец и можеше да остави Ollama и архива ѝ. Изключването на компютъра
+  прозорец и можеше да остави Ollama и архива ѝ. (Ollama, инсталирана като
+  услуга на системата, пази такава част сама.) Изключването на компютъра
   междувременно не е отказ: изтеглянето продължава при следващото стартиране.
+- **Друга програма на този компютър не може да започне изтегляне на модел** в
+  асистента: както и другите решения, то се взема в прозореца му или от
+  устройство, което сте свързали с всички права.
 - **Настройката пита онази Ollama, която е посочена във файла с настройките**
   (`OLLAMA_BASE_URL`). Ако тя е на друг компютър, настройката се отваряше отново и предлагаше да изтегли
   каквото вече го има. Когато Ollama не отговаря, екранът казва това, вместо да

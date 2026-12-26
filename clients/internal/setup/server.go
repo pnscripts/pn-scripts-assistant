@@ -127,7 +127,7 @@ type Server struct {
 	// what is written down as pressed for was pressed in this setup.
 	beside, pressedHere bool
 
-	// unfinished: models only a part of which was here before the first run
+	// unfinished: files of models half here before the first run
 	// (rollback.go).
 	unfinished map[string]bool
 
@@ -808,7 +808,7 @@ func (s *Server) state() map[string]any {
 
 func (s *Server) install(name string) {
 	s.mu.Lock()
-	if s.busy {
+	if s.busy || s.finished || s.closing {
 		s.mu.Unlock()
 
 		return

@@ -151,6 +151,11 @@ var fromTheWindowOnly = []string{
 	// it out to a file, and putting a file back (memoryscreen.go).
 	"/api/memory/",
 
+	// The button that downloads what this computer lacks, and any other
+	// model: gigabytes nobody pressed for, if a program here could post it.
+	"/api/models/local",
+	"/api/models/pull",
+
 	// The Day screen: a reminder set, done or snoozed (day.go).
 	"/api/day/",
 

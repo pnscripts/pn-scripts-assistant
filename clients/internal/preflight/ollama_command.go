@@ -13,7 +13,7 @@ import (
 
 	"pn-scripts-assistant/internal/account"
 	"pn-scripts-assistant/internal/brain/models"
-	"pn-scripts-assistant/internal/modeldefaults"
+	"pn-scripts-assistant/internal/ollamachild"
 )
 
 /*
@@ -78,43 +78,21 @@ func modelStore() string {
 	return ModelDir()
 }
 
-// unfinishedFiles are what Ollama keeps of a model it has not all of.
-func unfinishedFiles(model string) []string {
-	digest := modeldefaults.WeightsOf(model)
-	if digest == "" {
-		return nil
-	}
-
-	files, _ := filepath.Glob(filepath.Join(modelStore(), "blobs", "sha256-"+digest+"-partial*"))
-
-	return files
-}
-
-// UnfinishedModels are those this program chooses by itself of which only a
-// part is here.
-func UnfinishedModels() map[string]bool {
+// UnfinishedFiles are what the Ollama on this computer keeps of models it has
+// not all of, whichever they are; none when the one asked is elsewhere.
+func UnfinishedFiles() map[string]bool {
 	out := map[string]bool{}
 
-	for _, model := range modeldefaults.Priced() {
-		if len(unfinishedFiles(model)) > 0 {
-			out[model] = true
-		}
+	if _, onThisComputer := ollamachild.HostPort(OllamaURL()); !onThisComputer {
+		return out
+	}
+
+	files, _ := filepath.Glob(filepath.Join(modelStore(), "blobs", "sha256-*-partial*"))
+	for _, at := range files {
+		out[at] = true
 	}
 
 	return out
-}
-
-// DropUnfinished deletes the part of a model that is here.
-func DropUnfinished(model string) error {
-	var last error
-
-	for _, at := range unfinishedFiles(model) {
-		if err := os.Remove(at); err != nil && !os.IsNotExist(err) {
-			last = err
-		}
-	}
-
-	return last
 }
 
 // InstalledModels is what the Ollama the assistant asks has.
