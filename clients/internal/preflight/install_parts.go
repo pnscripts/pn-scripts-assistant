@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -215,7 +216,7 @@ func placeOllamaFolder(archive, into, program string, w io.Writer, letGo func())
 	mendOllamaFolder(into)
 	mended()
 
-	fresh, err := os.MkdirTemp(parent, filepath.Base(into)+".new-")
+	fresh, err := os.MkdirTemp(parent, filepath.Base(into)+".new-"+strconv.Itoa(os.Getpid())+"-")
 	if err != nil {
 		return err
 	}

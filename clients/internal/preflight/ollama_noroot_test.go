@@ -3,6 +3,7 @@ package preflight
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -366,6 +367,52 @@ func TestAnUnpackingCutShortLeavesNoOllama(t *testing.T) {
 	}
 }
 
+// The command is put in place last, and nothing is when one place is refused.
+func TestTheCommandIsPutInPlaceLast(t *testing.T) {
+	for name, spoil := range map[string]func(local, outside string) error{
+		"a library cannot be placed": func(local, _ string) error {
+			return os.MkdirAll(filepath.Join(local, "lib", "ollama", "libggml-base.so.0.0.0", "in-the-way"), 0o755)
+		},
+		"the command's folder leads elsewhere": func(local, outside string) error {
+			if err := os.RemoveAll(filepath.Join(local, "bin")); err != nil {
+				return err
+			}
+
+			return os.Symlink(outside, filepath.Join(local, "bin"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			local, outside := filepath.Join(t.TempDir(), ".local"), t.TempDir()
+			archive := filepath.Join(t.TempDir(), "release.tar.zst")
+
+			if err := os.WriteFile(archive, theRelease(t), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := os.MkdirAll(local, 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := spoil(local, outside); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := unpackAside(archive, local, io.Discard); err == nil {
+				t.Fatal("it was put in place")
+			}
+
+			if _, err := os.Stat(filepath.Join(local, "bin", "ollama")); err == nil {
+				t.Error("the command is there without its libraries")
+			}
+
+			// Refused before the first move, nothing at all is left.
+			if _, err := os.Lstat(filepath.Join(local, "lib")); err == nil && strings.HasPrefix(name, "the command's") {
+				t.Error("the libraries were left")
+			}
+		})
+	}
+}
+
 // What a killed unpacking left goes at the next start; one that another
 // process is at stays.
 func TestAKilledUnpackingIsClearedAtTheNextStart(t *testing.T) {
@@ -395,5 +442,27 @@ func TestAKilledUnpackingIsClearedAtTheNextStart(t *testing.T) {
 
 	if _, err := os.Stat(busy); err != nil {
 		t.Error("another process's was taken away")
+	}
+}
+
+// Setup that is closed while Ollama is being unpacked ends the unpacking and
+// leaves nothing of it.
+func TestAnUnpackingEndsWhenItIsAskedTo(t *testing.T) {
+	local := filepath.Join(t.TempDir(), ".local")
+	archive := filepath.Join(t.TempDir(), "release.tar.zst")
+
+	if err := os.WriteFile(archive, theRelease(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	reader := &endsLater{}
+	reader.stop.Store(true)
+
+	if err := unpackAside(archive, local, reader); !errors.Is(err, ErrPaused) {
+		t.Errorf("it ended with %v", err)
+	}
+
+	if left, _ := os.ReadDir(local); len(left) > 0 {
+		t.Errorf("left behind: %v", left)
 	}
 }

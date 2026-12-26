@@ -349,8 +349,6 @@ type Stopper interface{ Stopped() bool }
 // endWhenAsked cancels a download once everything is told to end
 // (StopDownloads) or the one it is told to says so.
 func endWhenAsked(ctx context.Context, cancel func(), w io.Writer) {
-	stopper, _ := w.(Stopper)
-
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
 
@@ -359,13 +357,35 @@ func endWhenAsked(ctx context.Context, cancel func(), w io.Writer) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			if leaving.Load() > 0 || stopper != nil && stopper.Stopped() {
+			if askedToEnd(w) {
 				cancel()
 
 				return
 			}
 		}
 	}
+}
+
+// askedToEnd is whether an install that says what it does to w is to end.
+func askedToEnd(w io.Writer) bool {
+	stopper, ok := w.(Stopper)
+
+	return leaving.Load() > 0 || ok && stopper.Stopped()
+}
+
+// untilAsked reads for an install that may be asked to end meanwhile: an
+// archive takes minutes to unpack on a slow disk.
+type untilAsked struct {
+	from io.Reader
+	w    io.Writer
+}
+
+func (r untilAsked) Read(p []byte) (int, error) {
+	if askedToEnd(r.w) {
+		return 0, ErrPaused
+	}
+
+	return r.from.Read(p)
 }
 
 // progress reports how far a download has got.
@@ -462,7 +482,7 @@ func unpackTarZst(archive, into string, strip int, w io.Writer) error {
 
 	defer z.Close()
 
-	if err := extractTar(z, into, strip, w); err != nil {
+	if err := extractTar(untilAsked{z, w}, into, strip, w); err != nil {
 		return fmt.Errorf("unpacking %s: %w", filepath.Base(archive), err)
 	}
 
@@ -583,7 +603,7 @@ func unpackZip(archive, into string, strip int, w io.Writer) error {
 			return err
 		}
 
-		err = writeEntry(target, body, entry.Mode())
+		err = writeEntry(target, untilAsked{body, w}, entry.Mode())
 
 		body.Close()
 
@@ -753,8 +773,14 @@ func ClearHalfFinished() (removed int, freed int64) {
 		return removed, freed
 	}
 
-	folders, size := clearAside(filepath.Join(home, ".local"))
+	folders, size := clearAside(filepath.Join(home, ".local", asideName))
 	removed, freed = removed+folders, freed+size
+
+	// Windows unpacks beside the folder Ollama lives in (placeOllamaFolder).
+	if into := ownOllamaFolder(); into != "" {
+		folders, size = clearAside(into + ".new-")
+		removed, freed = removed+folders, freed+size
+	}
 
 	// Where this program puts things it downloads, and nowhere else. A sweep
 	// for "*.part" across a home directory would delete somebody's own files.

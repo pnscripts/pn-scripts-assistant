@@ -876,7 +876,13 @@ async function pace() {
                     body: JSON.stringify({ name }),
                 });
 
-                if (!res.ok) throw new Error(res.status);
+                if (!res.ok) {
+                    const refused = window.pnDesk.refusedSaying(res.status, await res.json().catch(() => null));
+
+                    if (refused) window.pnDesk.sayUnder(button, refused);
+
+                    throw new Error(res.status);
+                }
             } catch (err) {
                 button.disabled = false;
                 button.textContent = T('ops.get', { name });
@@ -884,9 +890,6 @@ async function pace() {
                 return;
             }
 
-            // It carries on in the background and reports on the progress
-            // line, which is where every other long fetch in this program
-            // reports.
             button.textContent = T('ops.fetchingWatch', { name });
         };
     }

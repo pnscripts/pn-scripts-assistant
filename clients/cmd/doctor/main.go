@@ -240,6 +240,9 @@ func sayWhichBrain(find func() (paths.Root, error), lastKnown func() (string, bo
 		return ""
 	}
 
+	// And the Ollama they name, which may be on another computer.
+	preflight.AskOllamaAt(config.OllamaNamed(root.Path))
+
 	model, err := config.MemoryModelNamed(root.Path)
 	if err != nil {
 		return ""

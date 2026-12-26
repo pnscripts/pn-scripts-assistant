@@ -765,3 +765,44 @@ func TestPausedMidwayTheQuietLinkStillLeadsOn(t *testing.T) {
 		t.Fatalf("the page says %s", got)
 	}
 }
+
+// "Go on preparing" while Ollama is only starting, so what is missing cannot
+// be seen, is written down as what was pressed for before it.
+func TestGoingOnWhileOllamaStartsIsWrittenDown(t *testing.T) {
+	server, _ := startServer(t)
+
+	if err := server.notePressed([]string{"bge-m3"}); err != nil {
+		t.Fatal(err)
+	}
+
+	server.forgetPressed()
+
+	if err := server.notePressed(nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := server.pressed(); len(got) != 1 || got[0] != "bge-m3" {
+		t.Errorf("written down: %v", got)
+	}
+}
+
+// Left without the download, or closed, what is being installed is told to
+// end; a pause lets Ollama's archive finish, as the guide says.
+func TestWhatIsBeingInstalledIsToldToEnd(t *testing.T) {
+	for name, c := range map[string]struct {
+		do   func(*Server)
+		ends bool
+	}{
+		"paused":   {func(s *Server) { postJSON(t, s.URL()+"/pause", ``) }, false},
+		"declined": {func(s *Server) { postJSON(t, s.URL()+"/done", `{"later":true}`) }, true},
+		"closed":   {func(s *Server) { s.RollBack(io.Discard) }, true},
+		"finished": {func(s *Server) { postJSON(t, s.URL()+"/done", ``) }, false},
+	} {
+		server, _ := startServer(t)
+		c.do(server)
+
+		if got := (&syncWriter{s: server}).Stopped(); got != c.ends {
+			t.Errorf("%s: told to end %v", name, got)
+		}
+	}
+}

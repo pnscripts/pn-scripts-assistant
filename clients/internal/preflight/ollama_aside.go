@@ -39,6 +39,10 @@ func unpackAside(archive, into string, w io.Writer) error {
 		return err
 	}
 
+	if askedToEnd(w) {
+		return ErrPaused
+	}
+
 	var files []string
 
 	err = filepath.WalkDir(aside, func(at string, entry fs.DirEntry, err error) error {
@@ -59,15 +63,22 @@ func unpackAside(archive, into string, w io.Writer) error {
 		files = append(slices.Delete(files, at, at+1), program)
 	}
 
-	for _, name := range files {
-		target, err := safeJoin(into, name)
-		if err != nil {
+	// Every place is looked at before anything is moved: a refusal of the
+	// last one would leave gigabytes of the others behind.
+	targets := make([]string, len(files))
+
+	for i, name := range files {
+		if targets[i], err = safeJoin(into, name); err != nil {
 			return err
 		}
 
-		if err := reallyInside(into, target); err != nil {
+		if err := reallyInside(into, targets[i]); err != nil {
 			return err
 		}
+	}
+
+	for i, name := range files {
+		target := targets[i]
 
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
@@ -81,13 +92,13 @@ func unpackAside(archive, into string, w io.Writer) error {
 	return nil
 }
 
-// clearAside removes what an unpacking left that was cut short, unless the
-// process it belongs to is still at it.
-func clearAside(into string) (removed int, freed int64) {
-	left, _ := filepath.Glob(filepath.Join(into, asideName+"*"))
+// clearAside removes the folders that begin so, which an unpacking left that
+// was cut short, unless the process it belongs to is still at it.
+func clearAside(begins string) (removed int, freed int64) {
+	left, _ := filepath.Glob(begins + "*")
 
 	for _, at := range left {
-		number, _, _ := strings.Cut(strings.TrimPrefix(filepath.Base(at), asideName), "-")
+		number, _, _ := strings.Cut(strings.TrimPrefix(at, begins), "-")
 
 		pid, err := strconv.Atoi(number)
 		if err != nil || processAlive(pid) {

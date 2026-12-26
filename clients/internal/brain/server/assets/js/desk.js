@@ -108,6 +108,15 @@
 
             return window.pnT ? window.pnT(key) : (body.error || key);
         },
+        // That sentence under the button it was the answer to, for a while.
+        sayUnder: (button, why) => {
+            const line = document.createElement('p');
+
+            line.setAttribute('role', 'alert');
+            line.textContent = why;
+            button.after(line);
+            setTimeout(() => line.remove(), 9000);
+        },
         // Whether an answer is the server saying a card another program
         // asked for is answered at the computer, not on this device.
         atTheComputer: (status, body) => status === 403 && Boolean(body) && body.desk === 'at the computer',

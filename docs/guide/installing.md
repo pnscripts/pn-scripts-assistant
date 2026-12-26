@@ -132,7 +132,9 @@ about 7.5 GB, depending on the computer.
   setup's window before it is done is a change of mind: what it installed
   since it was opened is removed again and nothing goes on. (What had come
   before a restart stays, and so does the part of a model that is not finished
-  when the assistant is running beside setup.)
+  when the assistant is running beside setup. Where setup opens in your browser
+  because there is no window of its own, closing the tab stops nothing: press
+  *Pause* first.)
 - ***Pause*** stops it and it does not go on by itself. Ollama itself is
   finished first, and then it stops.
 - ***Continue without downloading*** opens the assistant without a model. It

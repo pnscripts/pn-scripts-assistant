@@ -2231,6 +2231,18 @@ func MemoryModelNamed(root string) (string, error) {
 	return Default().EmbedModel, nil
 }
 
+// OllamaNamed is the address of the Ollama a brain's settings name, read as
+// MemoryModelNamed reads: the environment's, else the file's, else none.
+func OllamaNamed(root string) string {
+	if v := os.Getenv("OLLAMA_BASE_URL"); v != "" {
+		return v
+	}
+
+	values, _ := readFile(Path(root))
+
+	return values["OLLAMA_BASE_URL"]
+}
+
 // firstRunStep reads BRAIN_FIRST_RUN_FROM: the guide's later steps only.
 func firstRunStep(v string) int {
 	switch strings.TrimSpace(v) {

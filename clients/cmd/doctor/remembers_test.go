@@ -129,3 +129,21 @@ func TestWithTheBrainAwayTheDoctorCountsAnyMemoryModel(t *testing.T) {
 		t.Error("with no brain anywhere any memory model counts")
 	}
 }
+
+// Asked at the address the brain's settings name: with an Ollama on another
+// computer the doctor found it missing here and offered to install one.
+func TestTheDoctorAsksTheOllamaTheSettingsName(t *testing.T) {
+	t.Setenv("OLLAMA_BASE_URL", "")
+	t.Cleanup(func() { preflight.RememberWith(""); preflight.AskOllamaAt("") })
+
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "brain.conf"), []byte("OLLAMA_BASE_URL=http://ollama.invalid:11434\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	sayWhichBrain(func() (paths.Root, error) { return paths.Root{Path: root}, nil }, nil)
+
+	if got := preflight.OllamaURL(); got != "http://ollama.invalid:11434" {
+		t.Errorf("it asks %s", got)
+	}
+}

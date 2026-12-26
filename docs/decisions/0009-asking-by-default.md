@@ -385,16 +385,16 @@ with nobody asked, and the screen had to say so instead of the board's „Вся
      classification (`/api/organisation/hire`, `/import`), a specialist's
      model (`/api/team/{name}`), goals and work on one,
      tasks and resuming a parked one, the places it learns from, where
-     copies go, model keys and which model answers, installing a part or
-     software, starting a project (`/api/projects/{id}/start`, and its
-     card, which a device approves: a project that needs a specialist
-     nobody here is takes that one on as part of starting, the one way
-     left to a hire without the window), the mailbox and calendar
+     copies go, model keys and which model answers, the mailbox and calendar
      servers, the
      voice fields of decision 7, moving the memory, the smart-home
      devices;
    - open to a device with every right only (a program here needs the
-     key): pairing another device, the reach and the tunnel
+     key): since 2.0.6 downloading a model, installing a part or software
+     and starting a project (`/api/projects/{id}/start`, and its card: a
+     project that needs a specialist nobody here is takes that one on as
+     part of starting, the one way left to a hire without the window);
+     and pairing another device, the reach and the tunnel
      (`/api/pair/offer`, `/api/reach`, `/api/tunnel`). They decide who
      reaches the assistant, not what it may do, and a device paired that
      way narrows only.
