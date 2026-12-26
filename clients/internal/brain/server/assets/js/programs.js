@@ -552,7 +552,7 @@
     const STANDS = {
         nofile: 'con.state.noFile', absent: 'con.state.notThere', same: 'con.state.same',
         different: 'con.state.different', unread: 'con.state.unread',
-        byhand: 'con.state.byHand',
+        byhand: 'con.state.byHand', noname: 'con.state.noName',
     };
     const NOT_WRITTEN = { changed: 'con.bad.changed', unread: 'con.bad.unread', same: 'con.bad.same' };
 
@@ -569,7 +569,7 @@
             state: T(STANDS[p.state] || 'con.state.unread'),
             // Nothing to write where it is connected already, or where the
             // file is not something the assistant can change.
-            can: p.state !== 'same' && p.state !== 'unread' && p.state !== 'byhand',
+            can: !['same', 'unread', 'byhand', 'noname'].includes(p.state),
             byHand: p.state === 'byhand',
             connected: p.state === 'same',
             button: T(p.state === 'different' ? 'con.replace' : 'con.connect'),

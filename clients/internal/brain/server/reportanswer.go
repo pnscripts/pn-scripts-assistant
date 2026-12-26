@@ -49,13 +49,15 @@ func reportLink(answer string) string {
 	head := "mailto:" + ReportTo + "?subject=" + url.PathEscape("PN Scripts Assistant: an answer to report") +
 		"&body=" + escaped("What is wrong with this answer:\r\n\r\n\r\nThe answer:\r\n")
 
+	whole := strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(answer), "\r\n", "\n"), "\n", "\r\n")
+	if out := head + escaped(whole); len(out) <= longestLink {
+		return out
+	}
+
 	var text strings.Builder
 
-	for _, letter := range strings.TrimSpace(answer) {
+	for _, letter := range whole {
 		next := escaped(string(letter))
-		if letter == '\n' {
-			next = "%0D%0A"
-		}
 
 		if len(head)+text.Len()+len(next)+len(cutHere) > longestLink {
 			text.WriteString(cutHere)

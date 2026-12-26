@@ -58,6 +58,7 @@ const (
 	StateSame      = "same"      // the entry is there, as it would be written
 	StateDifferent = "different" // an entry of that name is there and says something else
 	StateByHand    = "byhand"    // Windows would keep what this copy writes there to itself: its person puts it in
+	StateNoName    = "noname"    // Windows does not start this copy by its name: switched off in its settings
 	StateUnread    = "unread"    // the file is there and is not something this can change
 )
 

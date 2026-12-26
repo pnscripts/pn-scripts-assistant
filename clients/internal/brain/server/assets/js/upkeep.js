@@ -9,9 +9,7 @@
  * asked at most once a day unless somebody presses "Check again".
  *
  * The program's own row, and the banner across the top, offer the update the
- * way this copy was installed: the Windows installer downloads, checks and
- * runs the new setup; a copy from apt opens Software Updater; a copy nothing
- * installed opens the release page. Nothing fights the package manager.
+ * way this copy was installed (latest/channel.go).
  */
 (function () {
     const el = (id) => document.getElementById(id);
@@ -151,8 +149,7 @@
         const what = document.createElement('span');
         what.className = 'permit-what';
 
-        // Both versions, always: a fact somebody can check, and see how far
-        // behind they are.
+        // Both versions, always: a fact somebody can check.
         if (item.why) {
             what.textContent = item.why_key ? T(item.why_key) : item.why;
 
@@ -245,11 +242,8 @@
         if (nav) nav.click();
     }
 
-    /*
-     * The banner: only for the program itself, only when it is newer, and
-     * not again for a version somebody said "Later" to. Remembered in this
-     * browser only, and the page works the same when it cannot remember.
-     */
+    // The banner: only for the program itself, only when it is newer, and not
+    // again for a version somebody said "Later" to in this browser.
     function dismissed(version) {
         try {
             return window.localStorage.getItem('pn-update-later') === version;

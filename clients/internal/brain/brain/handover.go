@@ -908,6 +908,10 @@ var ownProgram = func() (string, error) {
 	return filepath.Join(account.Env("LOCALAPPDATA"), "Microsoft", "WindowsApps", filepath.Base(exe)), nil
 }
 
+// errNoName is a copy from the Microsoft Store whose name is switched off in
+// Windows (Settings, App execution aliases): nothing can start it.
+var errNoName = errors.New("Windows does not let other programs start this one by its name")
+
 // thisProgram is the full path of the running program, when it is a file
 // that is there: after an update the system can name a file that is gone,
 // and an entry that starts nothing must not be offered or written.
@@ -920,8 +924,7 @@ func thisProgram() (string, error) {
 	// The name Windows keeps is a kind of link, which is not followed here.
 	if account.Packaged() {
 		if info, err := os.Lstat(program); err != nil || info.IsDir() {
-			return "", errors.New("Windows does not let other programs start this one by its name: " +
-				"switch pn-scripts-assistant.exe on in Settings, Apps, Advanced app settings, App execution aliases")
+			return "", errNoName
 		}
 
 		return program, nil
@@ -937,11 +940,19 @@ func thisProgram() (string, error) {
 // ConnectPlans is what connecting each program would do, to be shown.
 func (b *Brain) ConnectPlans() ([]connect.Plan, error) {
 	program, err := thisProgram()
-	if err != nil {
+	if err != nil && !errors.Is(err, errNoName) {
 		return nil, err
 	}
 
 	out := make([]connect.Plan, 0, len(connect.Clients))
+
+	if err != nil {
+		for _, c := range connect.Clients {
+			out = append(out, connect.Plan{Client: c, Title: c.Title(), State: connect.StateNoName})
+		}
+
+		return out, nil
+	}
 
 	for _, c := range connect.Clients {
 		plan, err := connect.PlanFor(c, b.mcpEnv(), program)

@@ -3,10 +3,10 @@ package brain
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/connect"
 )
 
 // Another program is given the name Windows keeps for a copy from the Store,
@@ -24,8 +24,15 @@ func TestAnotherProgramIsGivenTheNameThatUpdatesLeave(t *testing.T) {
 
 	alias := filepath.Join(local, "Microsoft", "WindowsApps", filepath.Base(exe))
 
-	if _, err := thisProgram(); err == nil || !strings.Contains(err.Error(), "App execution aliases") {
-		t.Errorf("without the name: %v", err)
+	plans, err := (&Brain{}).ConnectPlans()
+	if err != nil || len(plans) != len(connect.Clients) {
+		t.Fatalf("without the name: %v %v", plans, err)
+	}
+
+	for _, plan := range plans {
+		if plan.State != connect.StateNoName || plan.Entry != "" {
+			t.Errorf("without the name: %+v", plan)
+		}
 	}
 
 	if err := os.MkdirAll(filepath.Dir(alias), 0o755); err != nil {

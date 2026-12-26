@@ -215,7 +215,7 @@ func (s *Server) handleWhereItCouldLive(w http.ResponseWriter, r *http.Request) 
 			}
 		}
 
-		if !on.Current && canWriteHome(home) {
+		if homeIsAMove(on, s.brain.Root) && canWriteHome(home) {
 			out = append(out, map[string]any{
 				"mount_point": home,
 				"suggested":   filepath.Join(home, paths.DataFolder),
@@ -242,6 +242,13 @@ func (s *Server) handleWhereItCouldLive(w http.ResponseWriter, r *http.Request) 
 		"outlook_key":  outlookKey,
 		"outlook_vars": outlookVars,
 	})
+}
+
+// homeIsAMove is whether the home folder, on the drive on, is another place
+// than the brain's: on another drive, or on the same one from under AppData in
+// a copy from the Store, where the brain cannot stay.
+func homeIsAMove(on storage.Drive, root string) bool {
+	return !on.Current || account.GoesWithThePackage(root)
 }
 
 // copiesRoom mirrors the headroom a copy needs, so "fits" here and a refusal

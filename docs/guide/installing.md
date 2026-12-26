@@ -306,11 +306,11 @@ these are the differences:
   Installed again, it opens the same brain. *What it runs on* names the
   folder (and says to move the brain if the ordinary copy had it under
   `AppData`), and a brain or a copy of it cannot be put under `AppData`.
-- **Claude Desktop is connected by hand.** Windows keeps what a Store program
+- **Claude Desktop is connected by hand.** Windows may keep what a Store program
   newly writes under `AppData` to that program alone, so the Programs page
-  shows the entry and the file, and you put it in yourself. The same is true
-  of a file you ask the assistant to make under `AppData`: other programs do
-  not see it.
+  shows the entry and the file, and you put it in yourself. The same goes for
+  a file you ask the assistant to make under `AppData`: other programs may not
+  see it.
 - **Ollama goes with it** when setup downloaded it. The models stay in
   `%USERPROFILE%\.ollama` (several GB): delete that folder when you
   do not use Ollama for anything else.
