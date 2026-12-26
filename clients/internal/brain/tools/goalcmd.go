@@ -82,8 +82,14 @@ func plainLine(argv []string, dir string, inside func(string) bool) bool {
 	}
 
 	// Where the output goes is a file that is written over.
-	for _, to := range goesTo.FindAllStringSubmatch(all, -1) {
-		name := strings.Trim(to[1], `"'`)
+	for _, to := range goesTo.FindAllStringSubmatchIndex(all, -1) {
+		name := strings.Trim(all[to[2]:to[3]], `"'`)
+
+		// cmd takes a quote in the middle out: sub\"..\..\x" is one name, and
+		// the reading above has only its beginning (review 4 of 2.0.5).
+		if goesOnBehind.MatchString(all[to[3]:]) {
+			return false
+		}
 
 		switch {
 		case strings.EqualFold(name, "nul"), name == "/dev/null":
@@ -154,6 +160,7 @@ var (
 	entersAFolder    = regexp.MustCompile(`(?i)\b(?:cd|chdir|pushd|sl|set-location|push-location)\b`)
 	sameAsAnother    = regexp.MustCompile(`\d?>&\d([^\w]|$)`)
 	goesTo           = regexp.MustCompile(`>+[ \t]*("[^"]*"|[^\s"&|()<>;,]*)`)
+	goesOnBehind     = regexp.MustCompile(`^["']*[^\s"'&|()<>;,]`)
 	quotedName       = regexp.MustCompile(`(?i)["'](?:echo|type|dir|copy|md|mkdir|cls|ver|title|rem|cd|chdir|pushd|popd|del|erase|rd|rmdir|call|if|else|start)["']|[a-z]"+[a-z]`)
 	writesOut        = regexp.MustCompile(`(?i)\b(?:echo|printf|print|write-output)\b`)
 

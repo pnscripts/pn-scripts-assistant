@@ -33,7 +33,7 @@ func TestADeletionAfterTheFolderIsLeftIsAskedAbout(t *testing.T) {
 			`powershell -Command dir || rd /s /q build`, `call dir || rd /s /q build`, `cmd /c echo x || rd /s /q build`, `forfiles /c "cmd /c echo @file" || rd /s /q build`, `call echo x||rd/s/q y`, `if exist x call dir || rd /s /q y`, `dir | cmd || rd /s /q y`,
 			`'echo' & rd /s /q x`,
 			// What it says goes over a file outside.
-			`del /q x>..\y`, `del /q x > ..\y`, `del /q x>>..\y`, `del /q x 2>..\y`, `echo x > ..\y & del /q x`, `copy nul ..\x & del /q y > "..\z"`, `rd /s /q x >C:\other\log.txt`, `>..\y del /q x`, `del /q x>\y`, `del /q x>D:y`, `del /q x >`, `cmd /c "del /q x>..\y"`, `dir>nul & del /q x>..\y`,
+			`del /q x>..\y`, `del /q x > ..\y`, `del /q x>>..\y`, `del /q x 2>..\y`, `echo x > ..\y & del /q x`, `copy nul ..\x & del /q y > "..\z"`, `rd /s /q x >C:\other\log.txt`, `>..\y del /q x`, `del /q x>\y`, `del /q x > sub\"..\..\..\out.txt"`, `del /q x > "sub"\..\..\out.txt`, `del /q x>".."\y`, `del /q x > a"b c"`, `del /q x>D:y`, `del /q x >`, `cmd /c "del /q x>..\y"`, `dir>nul & del /q x>..\y`,
 			// Something that may have left it, or made a way out.
 			`call build.bat & rd /s /q x`, `build.cmd & rd /s /q x`, `.\build & del /q x`, `build & del /q x`, `setlocal & cd sub & endlocal & rd /s /q x`, `mklink /j out C:\other & rd /s /q out\x`, `cd sub & rd /s /q ..\x`, `cd ... & rd /s /q x`, `cd sub & del /q x & cd .. & del /q y`,
 			`for /r C:\other %i in (x) do rd /s /q x`, `c^d .. & rd /s /q x`, `runas /user:x "cmd /c rd /s /q x"`, `popd & del x`, `rd /s /q sub & D: & del /q x`, `bash -lc "cmd /c rd /s /q x"`,
@@ -72,7 +72,7 @@ func TestADeletionInAFolderOfTheGoalIsNotAskedAboutInCmd(t *testing.T) {
 	for _, dir := range []string{`C:\goal dir`, `C:\goal`} {
 		for _, line := range []string{
 			`cd sub & rd /s /q x`, `cd /d sub & del /q x`, `cd/d "HERE\sub" & rd /s /q x`, `cd "HERE" && del /q *.obj`, `pushd sub & del /q x & popd`, `pushd sub & del /q x & popd & rd /s /q y`, `cd sub\deep & del /q x`, `cd "my files" & del /q x`,
-			`rd /s /q build & mkdir build`, `del /q x>nul`, `del /q x >nul 2>&1`, `del /q x > log.txt`, `del /q x >> "my logs\log.txt"`, `cd sub & rd /s /q x > log.txt 2>&1`, `echo x > a.txt & del /q b.txt`, `dir || rd /s /q x`, `echo x | find "x" & del y`, `cd a & cd b & cd c & rd /s /q x`, `del/q "HERE\x" >nul`,
+			`rd /s /q build & mkdir build`, `del /q x>nul`, `del /q x >nul 2>&1`, `del /q x > log.txt`, `del /q x >> "my logs\log.txt"`, `cd sub & rd /s /q x > log.txt 2>&1`, `echo x > a.txt & del /q b.txt`, `dir || rd /s /q x`, `echo x | find "x" & del y`, `cd a & cd b & cd c & rd /s /q x`, `del/q "HERE\x" >nul`, `cmd /c "del /q x > log.txt"`, `del /q x > "log.txt"&echo done`, `(del /q x > "log.txt")`,
 			`if exist x (rd /s /q x) else del /q y`, `start "" cmd /c rd /s /q x`, `cd sub & del x & cd .. & del y`, `C: & del x`, `cd & del x`,
 		} {
 			line = strings.ReplaceAll(line, "HERE", dir)

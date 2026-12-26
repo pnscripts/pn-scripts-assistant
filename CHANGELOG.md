@@ -26,8 +26,9 @@ whenever something visible changed.
   and wrote through it without a question. A file written through one, a folder
   given to a coding agent and the folder of an office are judged the same way.
 - **A file in the brain is not lost when the brain links to its own old place.**
-  What was written there while the brain was away is taken in as before; what the
-  brain only links to there stays where it is.
+  When the brain links to a file or folder there, everything in the old place
+  stays where it is. Without such a link, what was written there while the brain
+  was away is taken in as before.
 - **`godot_build` exports into a short path of a project in a protected place**
   after your yes to the project. It was refused every time.
 - **Subtitles with a second name on the disk (a hard link) are not written over**
