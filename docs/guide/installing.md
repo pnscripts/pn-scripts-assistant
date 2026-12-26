@@ -137,7 +137,8 @@ about 7.5 GB, depending on the computer.
   had come before a restart, and the part of a model that is not finished
   when the assistant is running beside setup, or when Ollama is a service of
   the system or on another computer. A desktop that closes the windows itself
-  when you log out has closed this one too. Where setup opens in your browser
+  when you log out has closed this one too,
+  and the same happens. Where setup opens in your browser
   because there is no window of its own, closing the tab stops nothing: press
   *Pause* first.)
 - ***Pause*** stops it and it does not go on by itself. Ollama itself is
