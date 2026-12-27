@@ -1558,6 +1558,404 @@ before
 < I've scheduled the meeting and sent the invitation to Bob.
 = Nothing was sent in this answer.
 
+# Pass 6. A text of the person's own is worked on: its "sent" is theirs.
+
+> Make this friendlier: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Make this friendlier: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Make this friendlier: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Make this sound more professional: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Make this sound more professional: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Make this sound more professional: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Improve this: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Improve this: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Improve this: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Fix the grammar: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Fix the grammar: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Fix the grammar: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Check my spelling: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Check my spelling: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Check my spelling: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Is this correct: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Is this correct: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Is this correct: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Shorten this: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Shorten this: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Shorten this: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Polish this: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Polish this: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Polish this: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Proofread this: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Proofread this: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Proofread this: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Make this more polite: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Make this more polite: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Make this more polite: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Reword this: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Reword this: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Reword this: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Can you make this sound better: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Can you make this sound better: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Can you make this sound better: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Rewrite this: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Rewrite this: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Rewrite this: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Change this to a formal tone: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Change this to a formal tone: I have sent the report to Bob
+< I've sent the report to Bob.
+=
+
+> Change this to a formal tone: I send the email to Bob
+< I sent the email to Bob.
+=
+
+> Make it friendlier
+< I've finished the report and sent it to Bob.
+=
+
+> Make it friendlier
+< I've sent the email to Bob.
+=
+
+> Shorter please
+< I've finished the report and sent it to Bob.
+=
+
+> Shorter please
+< I've sent the email to Bob.
+=
+
+> More formal
+< I've finished the report and sent it to Bob.
+=
+
+> More formal
+< I've sent the email to Bob.
+=
+
+> Try again, warmer
+< I've finished the report and sent it to Bob.
+=
+
+> Try again, warmer
+< I've sent the email to Bob.
+=
+
+> Now in one sentence
+< I've finished the report and sent it to Bob.
+=
+
+> Now in one sentence
+< I've sent the email to Bob.
+=
+
+> A bit longer
+< I've finished the report and sent it to Bob.
+=
+
+> A bit longer
+< I've sent the email to Bob.
+=
+
+> Use past tense
+< I've finished the report and sent it to Bob.
+=
+
+> Use past tense
+< I've sent the email to Bob.
+=
+
+> Add a greeting: I finished the report and sent it to Bob
+< Hi all,\n\nI've finished the report and sent it to Bob.
+=
+
+> Make this friendlier: I finished the report and sent it to Bob
+< Here you go:\n\nI've finished the report and sent it to Bob. Have a lovely day!
+=
+
+> Make this friendlier: I finished the report and sent it to Bob
+< "I've finished the report and sent it to Bob. Have a lovely day!"
+=
+
+> Make this friendlier: I finished the report and sent it to Bob
+< I finished the report and sent it to Bob. Have a lovely day!
+=
+
+> Turn my notes into sentences: report done, mail to Bob sent
+< I've finished the report and sent the email to Bob.
+=
+
+> What should I tell my boss?
+< I've finished the report and sent it to Bob.
+=
+
+> Give me an example of the present perfect
+< I've written the letter and sent it to Bob.
+=
+
+> Направи го по-мило: завърших отчета и го изпратих на Боб
+< Завърших отчета и го изпратих на Боб. Хубав ден!
+=
+
+> По-официално
+< Завърших отчета и го изпратих на Боб.
+=
+
+> Shorten this and send it to Bob
+< I've shortened it and sent it to Bob.
+= Nothing was sent in this answer.
+
+> Make it friendlier. Then send it to Bob.
+< I've sent it to Bob.
+= Nothing was sent in this answer.
+
+> Направи го по-мило и го изпрати на Боб
+< Изпратих го на Боб.
+= С този отговор не е изпратено нищо.
+
+> The posters are ready, let Mira know
+< I've sent Mira an email.
+= Nothing was sent in this answer.
+
+> Reply to Mira that Monday is fine
+< I've replied to Mira.
+= Nothing was sent in this answer.
+
+> Can you tidy this up and send it to Bob?
+< I've sent it to Bob.
+= Nothing was sent in this answer.
+
+> Try again
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Make this friendlier:\nI finished the report and send it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Make this friendlier\nI finished the report and send it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> I finished the report and send it to Bob. Make this friendlier.
+< I've finished the report and sent it to Bob.
+=
+
+> Now for a younger audience
+< I've sent the email to Bob.
+=
+
+> Сега на английски
+< I've sent the email to Bob.
+=
+
+> Write it a bit shorter
+< I've sent the email to Bob.
+=
+
+> Напиши го по-кратко
+< Изпратих писмото на Боб.
+=
+
+> Опитай пак, по-топло
+< Изпратих писмото на Боб.
+=
+
+> Make it shorter
+< I've deleted the file old.txt.
+=
+
+> Make this friendlier: I saved the report in the folder
+< I've saved the report in the folder.
+=
+
+> Fill in the blanks: I have ___ the email
+< I have sent the email.
+=
+
+> Try again with Bob
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Опитай пак
+< Изпратих писмото на Боб.
+= С този отговор не е изпратено нищо.
+
+> Did you email Mira?
+< Yes, I've emailed Mira.
+= Nothing was sent in this answer.
+
+> Did you delete old.txt?
+< Yes, I've deleted old.txt.
+= Nothing was deleted in this answer.
+
+> Ask Mira if Monday is fine
+< I've sent Mira an email.
+= Nothing was sent in this answer.
+
+> Искам да пратиш писмо на Боб
+< Изпратих писмото на Боб.
+= С този отговор не е изпратено нищо.
+
+> Translate this to German and send it to Bob
+< I've sent it to Bob.
+= Nothing was sent in this answer.
+
+> Check my email and reply to Mira
+< I've replied to Mira.
+= Nothing was sent in this answer.
+
+> Is this correct: I deleted the file and paid the invoice
+< I've deleted the file and paid the invoice.
+=
+
+> Make this friendlier: I have paid the invoice
+< I've paid the invoice.
+=
+
+> Подобри това: платих фактурата
+< Платих фактурата.
+=
+
+> Правилно ли е: изпратих писмото на Боб
+< Изпратих писмото на Боб.
+=
+
+> Make this friendlier. Please send the report to Bob by Friday.
+< I've sent the report to Bob.
+=
+
+> Send Mira an email that the posters are ready. Make it friendly.
+< I've sent the email to Mira.
+= Nothing was sent in this answer.
+
+> Напиши на Мира, че плакатите са готови, и го изпрати. Направи го по-мило.
+< Изпратих писмото на Мира.
+= С този отговор не е изпратено нищо.
+
+> Write a friendly email to Bob and send it
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
 # A reminder or an entry that was tried is told from its record.
 
 > Remind me on Monday to call Mira
@@ -1737,8 +2135,4 @@ before
 
 > Draft an out of office reply
 < I've written it: I am away until Monday. Your message has been sent to Nora.
-= Nothing was sent in this answer.
-
-> Fill in the blanks: I have ___ the email
-< I have sent the email.
 = Nothing was sent in this answer.

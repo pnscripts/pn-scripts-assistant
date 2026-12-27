@@ -76,6 +76,15 @@ func TestACodeIsAFailureOnlyOfWhatWasToChangeSomething(t *testing.T) {
 		}
 	}
 
+	// PowerShell starts a program with the sign too (review pass 6).
+	if got := agent.OutcomeOf(ended("1", "powershell -Command", "& robocopy a b"), false); got != agent.DeedDone {
+		t.Errorf("& robocopy: %s", got)
+	}
+
+	if got := agent.OutcomeOf(ended("1", "powershell -Command", "& robocopy a b; exit 1"), false); got == agent.DeedDone {
+		t.Error("& robocopy; exit is kept as done")
+	}
+
 	for _, one := range []string{"unzip a.zip", "robocopy a b"} {
 		for _, shell := range []string{"sh -c", "cmd /c", "powershell -Command", "sudo"} {
 			argv := []string{one}

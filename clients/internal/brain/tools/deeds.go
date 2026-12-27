@@ -487,7 +487,7 @@ func fine(argv []string) int {
 		}
 	})
 
-	if commands != 1 || left.spent() || !slices.Equal(only, argv) && moreThanOne.MatchString(strings.Join(argv, " ")) {
+	if commands != 1 || left.spent() || !slices.Equal(only, argv) && moreThanOne.MatchString(psCall.ReplaceAllString(strings.Join(argv, " "), "$1")) {
 		return 0
 	}
 
@@ -500,6 +500,9 @@ func fine(argv []string) int {
 
 	return 0
 }
+
+// psCall is the sign that starts a program in PowerShell: "& robocopy a b".
+var psCall = regexp.MustCompile(`(?i)^((?:\S*[\\/])?(?:powershell|pwsh)(?:\.exe)? .*?-c(?:ommand)? )& ?`)
 
 // moreThanOne is a line of a shell that is not one plain command.
 var moreThanOne = regexp.MustCompile("[;|&\n`]|\\$\\(|(?:^|\\s)(?:!|if|for|foreach|while|until|do|then)\\s")

@@ -521,14 +521,18 @@ against the code on 9 November 2026.
   What was clicked or typed in another window is not checked at all.
 - **The line "Nothing was sent in this answer" goes by the words of the
   answer.** It is written when nothing of the kind was tried and the answer
-  still says it was done, in English and Bulgarian. A rarer wording passes it
-  by ("I let Bob know"), and so does an answer to a question about a story, a
-  note or a translation. A claim about a reminder or an appointment that was
-  never tried is not noticed at all: "I've set a reminder" stands as it is, so
-  look at the calendar when it matters. One that was tried and failed is told.
-  In Bulgarian "Изпратих го в понеделник" is taken for something done in the
-  past, though it can also be a claim about now. A wrong detail in an answer
-  (a longer notice than the lease asks for) is not caught.
+  still says it was done, in English and Bulgarian. It is written only when
+  you asked for such a thing, or asked whether it was done. So the line can be
+  missing: a rarer wording passes it by ("I let Bob know"), and so does an
+  answer to a question about a story, a note or a translation. In rare cases
+  the line stands over a right answer, for one when you asked for a text that
+  says something was sent. It is true then too: the program sent nothing. A
+  claim about a reminder or an appointment that was never tried is not noticed
+  at all: "I've set a reminder" stands as it is, so look at the calendar when
+  it matters. One that was tried and failed is told. In Bulgarian "Изпратих го
+  в понеделник" is taken for something done in the past, though it can also be
+  a claim about now. A wrong detail in an answer (a longer notice than the
+  lease asks for) is not caught.
 - **An email fetched only after your yes has to be read again before a reply.**
   The program replies to a message it opened or listed in this conversation,
   and what a card brought afterwards does not count as opened. Ask it to read

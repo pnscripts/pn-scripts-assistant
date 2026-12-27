@@ -88,7 +88,7 @@ func Claimed(t Turn) string {
 	var out []string
 
 	for _, k := range claimable {
-		if t.tried(k) {
+		if t.tried(k) || !wanted(k, t.Asked) {
 			continue
 		}
 
@@ -382,7 +382,7 @@ var orderly = map[Kind][]*regexp.Regexp{
 func orders(k Kind, asked string) bool {
 	for _, s := range sentences(head(asked)) {
 		// "Изпрати ли го" asks whether it was done.
-		if p := plain(s); !strings.HasSuffix(p, " ? ") && matches(p, orderly[k]) {
+		if p := plain(s); (!strings.HasSuffix(p, " ? ") || please.MatchString(p)) && matches(p, orderly[k]) {
 			return true
 		}
 	}
