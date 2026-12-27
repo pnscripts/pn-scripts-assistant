@@ -23,8 +23,8 @@ Store.
   to another disk, or the new folder was inside the brain under another name,
   `pn-scripts-assistant move` could remove the only copy. Such a move now
   carries the real folder, or is refused before anything is touched, and
-  so is one that would write over a file that is already there. A move cut
-  short takes its copies back.
+  so is one that would write over a file that is already there. A move that
+  fails takes its copies back.
 - **An approved action is not also "waiting for you" in _What I did_.** One
   thing you were asked about was written there twice: as waiting and as done.
   Now it is one line, which says what became of it.
@@ -38,9 +38,8 @@ Store.
   What a small model then makes of it is another matter, and is written in the
   known limits.
 - **A local model that does not stop is stopped.** A small one can repeat
-  itself without end; one wrote for almost two hours. Its answer now ends at
-  the latest when its memory for the conversation is full, and says that it was
-  cut off there.
+  itself without end; one wrote for almost two hours. Its answer now has a
+  limit, and one that reaches it says that it was cut off there.
 
 ### На български
 
@@ -54,7 +53,7 @@ Store.
   `pn-scripts-assistant move` можеше да изтрие единственото копие. Сега се
   премества истинската папка или преместването се отказва, преди да е пипнато
   нещо; отказва се и такова, което би презаписало вече съществуващ файл. При
-  прекъснато преместване копията се прибират.
+  неуспешно преместване копията се прибират.
 - **Одобрено действие вече не стои в „Какво направих“ и като чакащо.** Едно и
   също нещо беше записано два пъти: като чакащо и като направено. Сега е един
   ред, който казва какво е станало.
@@ -68,9 +67,8 @@ Store.
   Какво прави с него един малък модел е друг въпрос и е описано в известните
   ограничения.
 - **Локален модел, който не спира, се спира.** Малък модел може да се повтаря
-  без край; един писа почти два часа. Сега отговорът му свършва най-късно
-  когато се запълни паметта му за разговора, и под него пише, че е прекъснат
-  там.
+  без край; един писа почти два часа. Сега отговорът му има граница, а под
+  стигналия до нея пише, че е прекъснат там.
 
 ## 2.0.7 (2026-12-27)
 

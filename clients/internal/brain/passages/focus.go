@@ -47,8 +47,8 @@ func Around(text, question string, most int) string {
 
 	best = max(best, 0)
 
-	if r := []rune(said[best].text); len(r) > most {
-		return string(r[:most]) + "…"
+	if utf8.RuneCountInString(said[best].text) > most {
+		return within(said[best].text, question, most)
 	}
 
 	from, to := best, best+1
@@ -85,6 +85,96 @@ func Around(text, question string, most int) string {
 	}
 
 	return strings.Join(shown, " ")
+}
+
+// within is the part of a sentence, at most most characters of it in whole
+// words, that has the most words of the question, with as much before them as
+// after: a clause can be longer than what is shown, and end with its sum.
+func within(sentence, question string, most int) string {
+	asked := Terms(question)
+	words := strings.Fields(sentence)
+	has := make([][]int, len(words))
+
+	for i, w := range words {
+		for _, t := range Terms(w) {
+			for n, want := range asked {
+				if sameWord(want, t) {
+					has[i] = append(has[i], n)
+				}
+			}
+		}
+	}
+
+	seen := make([]int, len(asked))
+	size, shared, to := 0, 0, 0
+
+	type part struct{ from, to int }
+
+	var best []part
+
+	mostShared := -1
+
+	for from := range words {
+		for to < len(words) {
+			n := utf8.RuneCountInString(words[to]) + 1
+			if size+n > most+1 {
+				break
+			}
+
+			for _, t := range has[to] {
+				if seen[t]++; seen[t] == 1 {
+					shared++
+				}
+			}
+
+			size += n
+			to++
+		}
+
+		if to > from && shared >= mostShared {
+			if shared > mostShared {
+				best, mostShared = nil, shared
+			}
+
+			best = append(best, part{from, to})
+		}
+
+		if to == from {
+			// One word longer than all that is shown.
+			to++
+
+			continue
+		}
+
+		for _, t := range has[from] {
+			if seen[t]--; seen[t] == 0 {
+				shared--
+			}
+		}
+
+		size -= utf8.RuneCountInString(words[from]) + 1
+	}
+
+	if len(best) == 0 {
+		return string([]rune(sentence)[:most]) + "…"
+	}
+
+	p := best[0]
+	if mostShared > 0 {
+		p = best[len(best)/2]
+	}
+
+	shown := strings.Join(words[p.from:p.to], " ")
+
+	if p.from > 0 {
+		shown = "…" + shown
+	}
+
+	if p.to < len(words) {
+		shown += "…"
+	}
+
+	return shown
 }
 
 // said is one sentence of a passage, or a heading, with the heading it is
@@ -195,11 +285,12 @@ func isHeading(paragraph string) bool {
 var numbered = regexp.MustCompile(`(?:^|\s)(?:\d[\d.]*|[IVXLC]+|\p{Lu})$`)
 
 // isFormLine is whether a line says what something is ("Monthly rent: 480
-// EUR"), and not what the part under it is called ("Article 4: Warranty").
+// EUR", "Room 12: 480 EUR"), and not what the part under it is called
+// ("Article 4: Warranty").
 func isFormLine(line string) bool {
 	name, value, ok := strings.Cut(line, ": ")
 
-	return ok && value != "" && !numbered.MatchString(strings.TrimSpace(name))
+	return ok && value != "" && (strings.ContainsFunc(value, unicode.IsDigit) || !numbered.MatchString(strings.TrimSpace(name)))
 }
 
 // numbering is what a full stop follows without ending a sentence: the

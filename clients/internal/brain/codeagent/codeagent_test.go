@@ -932,3 +932,12 @@ func TestOnlyRealSecretsAreLeftOut(t *testing.T) {
 		}
 	}
 }
+
+// Words cut at the model's limit are not its answer (third review of 2.0.8).
+func TestAnAnswerCutAtTheLimitIsNotTheResult(t *testing.T) {
+	s := start(t, project(t), InFolder, &script{replies: []llm.Response{{Content: "First I would", OutOfRoom: true}}})
+
+	if err := s.loop(context.Background()); err == nil || !strings.Contains(err.Error(), "did not finish") {
+		t.Errorf("%v", err)
+	}
+}

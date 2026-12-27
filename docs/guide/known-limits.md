@@ -489,6 +489,18 @@ against the code on 9 November 2026.
   all; the figures for smaller computers come from that one computer made to
   report less memory. Method and numbers:
   `docs/decisions/0012-default-models-for-1.6.md`.
+- **A small model answers questions about your contracts less surely than it
+  sounds.** We asked 28 questions about deadlines, sums and parties, in
+  Bulgarian and English, about three short invented documents in each
+  language. The program put the answer before the model every time;
+  `llama3.2:3b`, the model for a computer sold as 16 GB, answered 20 of them
+  right in one run and 17 in another, and in Bulgarian 7 and 6 of 14. It asks
+  for a tool it does not need, or says a wrong name or sum in good sentences.
+  `qwen3:8b` answered 27 right, in about three minutes a question on a busy
+  computer without a graphics card. *Sources* under an answer has the place in
+  the document: read it before you rely on a date or a sum. Long contracts, scans
+  and tables were not measured. Method and numbers:
+  `docs/decisions/0014-the-clause-and-not-its-heading.md`.
 - **A computer sold as 8 GB gets the smallest model, one sold as 16 GB the
   second.** Setup counts the memory the system reports in whole gigabytes,
   rounded down, and a computer reports a little less than it was sold with:
@@ -864,6 +876,12 @@ against the code on 9 November 2026.
   paired for talking can read and talk; changes are made at the computer.
 - **One drive per brain.** A brain lives in one folder; when its drive fills,
   it is moved, not spread across drives.
+- **A move that is killed or loses power leaves its copies.** The brain stays
+  whole where it was until everything is copied and read back. What was copied
+  by then stays in the new folder, which is then refused for having files of
+  the same names: empty it, or choose another. A move that fails by itself
+  takes its copies back. A brain with a link in it to a file or folder
+  elsewhere is not moved; put the file or folder itself there first.
 - **Every brain, copy and storage has its own number.** A brain is opened
   only when its copy's number, the storage it is on (the disk's serial and
   world wide name, the partition's and filesystem's UUIDs on Linux; the

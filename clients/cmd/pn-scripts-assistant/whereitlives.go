@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"pn-scripts-assistant/internal/brain/copies"
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/server"
 	"pn-scripts-assistant/internal/brain/storage"
@@ -96,6 +97,11 @@ func canKeepIn(root paths.Root, chosen string) error {
 
 	if err := paths.NotFor(chosen); err != nil {
 		return err
+	}
+
+	// Never opened as a brain, whatever else it holds.
+	if _, err := os.Stat(filepath.Join(chosen, copies.Marker)); err == nil {
+		return storage.ErrInTheWay
 	}
 
 	if _, err := os.Stat(filepath.Join(chosen, paths.Marker)); err == nil {

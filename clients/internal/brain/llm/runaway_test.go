@@ -12,8 +12,8 @@ import (
 // llama3.2:3b, asked how much a bookkeeper costs a month, wrote for an hour
 // and fifty-five minutes, until it was stopped (27.12.2026): with no limit
 // given, Ollama forgets the beginning when the window is full and goes on.
-// Past its window an answer no longer knows the question, so it ends there.
-func TestAnAnswerEndsAtTheLatestWithItsWindow(t *testing.T) {
+// An answer as long as the whole window no longer knows its question.
+func TestAnAnswerIsNoLongerThanItsWindow(t *testing.T) {
 	var asked struct {
 		Options map[string]float64 `json:"options"`
 	}
@@ -52,7 +52,7 @@ func TestAnAnswerEndsAtTheLatestWithItsWindow(t *testing.T) {
 
 // And the one who asked is told that it was cut there, when the limit was not
 // theirs.
-func TestAnAnswerCutAtItsWindowSaysSo(t *testing.T) {
+func TestAnAnswerCutAtTheLimitSaysSo(t *testing.T) {
 	why := "length"
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

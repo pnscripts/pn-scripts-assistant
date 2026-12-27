@@ -126,6 +126,11 @@ func TestABrainWithALinkInsideIsNotEmptied(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 
+	// Nor copied without it, as if it were whole.
+	if _, err := Move(from, to, true, nil); err == nil {
+		t.Error("copied without its database")
+	}
+
 	if _, err := os.Stat(filepath.Join(from, "brain.sqlite")); err != nil {
 		t.Error(err)
 	}

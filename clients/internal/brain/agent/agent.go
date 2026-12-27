@@ -3394,7 +3394,7 @@ func riskTitleBG(level risk.Level) string {
 	return "Нисък риск: "
 }
 
-// cutShort is said under an answer that a local model's window ended: it
+// cutShort is said under an answer cut at the limit (llm.OutOfRoom): it
 // looks finished otherwise, and a small model that repeats itself is stopped
 // only there.
 func cutShort(bg bool) string {

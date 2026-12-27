@@ -483,6 +483,10 @@ func (s *Session) loop(ctx context.Context) error {
 		s.messages = append(s.messages, llm.Message{Role: llm.RoleAssistant, Content: reply.Content, ToolCalls: reply.ToolCalls})
 		s.mu.Unlock()
 
+		if len(reply.ToolCalls) == 0 && reply.OutOfRoom {
+			return errors.New("the model did not finish its answer: it had become too long")
+		}
+
 		if len(reply.ToolCalls) == 0 {
 			// Words without a call: that is its answer.
 			s.said(reply.Content)

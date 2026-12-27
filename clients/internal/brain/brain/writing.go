@@ -118,6 +118,11 @@ func (b *Brain) writeWithModel(ctx context.Context, system, user string, within 
 		return "", model, err
 	}
 
+	// The end of it is missing, and nothing in the text would say so.
+	if reply.OutOfRoom {
+		return "", model, errors.New("the model did not finish, because the text is too long for it: give it in parts")
+	}
+
 	said := strings.TrimSpace(unwrap(reply.Content))
 	if said == "" {
 		return "", model, errors.New("the model gave back nothing")

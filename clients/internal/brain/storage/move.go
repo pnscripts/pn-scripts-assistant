@@ -230,8 +230,8 @@ func plan(from, to string, keepSource bool) (p planned, err error) {
 	}
 
 	// Gone with the original, and what is behind it would belong to nothing:
-	// it could be the database itself.
-	if len(out) > 0 && !keepSource {
+	// it could be the database itself. A copy would be without it.
+	if len(out) > 0 {
 		return p, refuse(ErrLeadsOut, "%s leads out of the brain, and what is behind it would not be moved; "+
 			"put the file or folder itself there first", filepath.Join(absFrom, out[0]))
 	}
@@ -240,6 +240,11 @@ func plan(from, to string, keepSource bool) (p planned, err error) {
 	// would silently mix two histories.
 	if _, err := os.Stat(filepath.Join(absTo, marker)); err == nil {
 		return p, fmt.Errorf("%s already holds a brain; choose an empty folder", absTo)
+	}
+
+	// Marked as a copy: no brain is ever opened there.
+	if _, err := os.Stat(filepath.Join(absTo, copyMarker)); err == nil {
+		return p, refuse(ErrInTheWay, "%s is marked as a copy of a brain; choose an empty folder", absTo)
 	}
 
 	// Nothing there is written over: it is somebody's, or a link that leads
@@ -252,15 +257,7 @@ func plan(from, to string, keepSource bool) (p planned, err error) {
 
 	// Refuse before starting rather than filling the destination and failing
 	// part-way. The margin covers the filesystem's own overhead.
-	var free uint64
-
-	for _, d := range mustDrives(absTo) {
-		free = d.FreeBytes
-
-		break
-	}
-
-	if free > 0 && uint64(total)+(256<<20) > free {
+	if free, known := freeIn(absTo); known && uint64(total)+(256<<20) > free {
 		return p, refuse(ErrNoRoom,
 			"not enough room: %s needs %.1fGB and %s has %.1fGB free",
 			absFrom, float64(total)/(1<<30), absTo, float64(free)/(1<<30))
@@ -292,17 +289,17 @@ func markerLast(files []string) []string {
 func copyAll(from, to string, files []string, links map[string]string, rep *MoveReport, progress func(path string, done, total int)) (err error) {
 	made := missingFolders(to, files, links)
 
+	// Only what this move made: another brain may have come to the same folder
+	// in the meantime.
+	var written []string
+
 	defer func() {
 		if err == nil {
 			return
 		}
 
-		for _, rel := range files {
-			_ = os.Remove(filepath.Join(to, rel))
-		}
-
-		for rel := range links {
-			_ = os.Remove(filepath.Join(to, rel))
+		for _, path := range written {
+			_ = os.Remove(path)
 		}
 
 		// The innermost first; one that holds anything else stays.
@@ -316,7 +313,14 @@ func copyAll(from, to string, files []string, links map[string]string, rep *Move
 	}
 
 	for i, rel := range files {
-		if err := copyOne(filepath.Join(from, rel), filepath.Join(to, rel)); err != nil {
+		dst := filepath.Join(to, rel)
+
+		made, err := copyOne(filepath.Join(from, rel), dst)
+		if made {
+			written = append(written, dst)
+		}
+
+		if err != nil {
 			return fmt.Errorf("copying %s: %w", rel, err)
 		}
 
@@ -335,6 +339,8 @@ func copyAll(from, to string, files []string, links map[string]string, rep *Move
 		if err := os.Symlink(target, dst); err != nil {
 			return fmt.Errorf("making the link %s: %w", rel, err)
 		}
+
+		written = append(written, dst)
 	}
 
 	// Verify by reading both copies back. A copy that reported success and
@@ -386,10 +392,23 @@ func missingFolders(to string, files []string, links map[string]string) []string
 }
 
 // landsBack is the first part of the brain in from that, copied to the folder
-// to, would be written into from itself; "" for none. Every folder on the way is asked, not how it is written,
-// and only what exists can be from.
+// to, would be written into from itself; "" for none. Every folder on the way
+// is asked, not how it is written, and only what exists can be from. It is
+// asked of every folder of the brain: through a mount or a junction one of
+// them has another name, with nothing of the brain above it.
 func landsBack(from, to string, files []string) (string, error) {
-	source, err := os.Stat(from)
+	var source []os.FileInfo
+
+	err := filepath.WalkDir(from, func(path string, d os.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return err
+		}
+
+		info, err := os.Stat(path)
+		source = append(source, info)
+
+		return err
+	})
 	if err != nil {
 		return "", err
 	}
@@ -404,7 +423,8 @@ func landsBack(from, to string, files []string) (string, error) {
 		}
 
 		info, err := os.Stat(dir)
-		is := err == nil && os.SameFile(source, info) || filepath.Dir(dir) != dir && into(filepath.Dir(dir))
+		is := err == nil && slices.ContainsFunc(source, func(of os.FileInfo) bool { return os.SameFile(of, info) }) ||
+			filepath.Dir(dir) != dir && into(filepath.Dir(dir))
 		asked[dir] = is
 
 		if err == nil && !is {
@@ -429,6 +449,30 @@ func landsBack(from, to string, files []string) (string, error) {
 	}
 
 	return "", nil
+}
+
+// copyMarker is copies.Marker.
+const copyMarker = ".brain-copy.json"
+
+// spaceIn is spaceOn; a test answers for it.
+var spaceIn = spaceOn
+
+// freeIn is how much room there is where a folder is or will be: asked of the
+// nearest one on the way that exists.
+func freeIn(dir string) (free uint64, known bool) {
+	for {
+		if _, err := os.Stat(dir); err == nil {
+			_, free, err := spaceIn(dir)
+
+			return free, err == nil
+		}
+
+		if filepath.Dir(dir) == dir {
+			return 0, false
+		}
+
+		dir = filepath.Dir(dir)
+	}
 }
 
 // linksIn is the links inside the brain, as they are written: the ones that
@@ -516,31 +560,32 @@ func inventory(root string) ([]string, int64, error) {
 	return files, total, err
 }
 
-func copyOne(src, dst string) error {
+// copyOne copies a file to where there is none, and says whether it made one.
+func copyOne(src, dst string) (made bool, err error) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
+		return false, err
 	}
 
 	in, err := os.Open(src)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer in.Close()
 
 	info, err := in.Stat()
 	if err != nil {
-		return err
+		return false, err
 	}
 
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode())
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_EXCL, info.Mode())
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	if _, err := io.Copy(out, in); err != nil {
 		out.Close()
 
-		return err
+		return true, err
 	}
 
 	// Sync before reporting success. Without it the bytes may still be in the
@@ -549,10 +594,10 @@ func copyOne(src, dst string) error {
 	if err := out.Sync(); err != nil {
 		out.Close()
 
-		return err
+		return true, err
 	}
 
-	return out.Close()
+	return true, out.Close()
 }
 
 // identical compares two files by size and content hash.
@@ -598,33 +643,4 @@ func hashFile(path string) (string, error) {
 	}
 
 	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-// mustDrives returns the drive holding path, or nothing if it cannot be read.
-func mustDrives(path string) []Drive {
-	all, err := Drives("")
-	if err != nil {
-		return nil
-	}
-
-	var best Drive
-	var found bool
-
-	for _, d := range all {
-		if !strings.HasPrefix(path, d.MountPoint) {
-			continue
-		}
-
-		// The longest matching mount point is the filesystem the path is on.
-		if !found || len(d.MountPoint) > len(best.MountPoint) {
-			best = d
-			found = true
-		}
-	}
-
-	if !found {
-		return nil
-	}
-
-	return []Drive{best}
 }

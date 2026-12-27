@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/copies"
 	"pn-scripts-assistant/internal/brain/finder"
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/server"
@@ -157,11 +158,21 @@ func TestAFolderThatCannotBeUsedLeavesTheBrainWhereItWas(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// One marked as a copy, which no start opens, even with a brain in it.
+	copied := filepath.Join(home, "Copied")
+	if _, err := paths.Create(copied); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(copied, copies.Marker), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	// A temporary folder: the next start would not open a brain there.
 	temporary := filepath.Join(home, "temporary")
 	finder.TemporaryBases = func() []string { return []string{temporary} }
 
-	for _, chosen := range []string{taken, filepath.Join(root.Path, "inside"), filepath.Join(temporary, "Brain")} {
+	for _, chosen := range []string{taken, copied, filepath.Join(root.Path, "inside"), filepath.Join(temporary, "Brain")} {
 		// Said as it is chosen, with nothing written (second review of 2.0.8).
 		if canKeepIn(root, chosen) == nil {
 			t.Errorf("%s may be chosen", chosen)
@@ -179,7 +190,7 @@ func TestAFolderThatCannotBeUsedLeavesTheBrainWhereItWas(t *testing.T) {
 			t.Errorf("chosen %s: it goes on with %s", chosen, now.Path)
 		}
 
-		if _, err := os.Stat(filepath.Join(chosen, paths.Marker)); err == nil {
+		if _, err := os.Stat(filepath.Join(chosen, paths.Marker)); err == nil && chosen != copied {
 			t.Errorf("%s is marked as a brain", chosen)
 		}
 

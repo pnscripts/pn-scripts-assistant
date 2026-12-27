@@ -100,3 +100,70 @@ func TestCanMoveSaysWhy(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Two brains moved to one folder at the same time: the second is refused,
+// and what it takes back is only its own (third review of 2.0.8).
+func TestAnotherBrainThatCameMeanwhileIsNotTouched(t *testing.T) {
+	first, second, to := seed(t), seed(t), filepath.Join(t.TempDir(), "both")
+
+	os.WriteFile(filepath.Join(second, "brain.sqlite"), []byte("second"), 0o600)
+	os.WriteFile(filepath.Join(first, ".aaa"), []byte("only in the first"), 0o600)
+
+	came := false
+
+	// The first has copied one file that the second has not.
+	_, err := Move(first, to, false, func(string, int, int) {
+		if !came {
+			came = true
+
+			if _, err := Move(second, to, false, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if err == nil {
+		t.Error("both were moved")
+	}
+
+	if raw, _ := os.ReadFile(filepath.Join(to, "brain.sqlite")); string(raw) != "second" {
+		t.Errorf("the second brain is %d bytes", len(raw))
+	}
+
+	if raw, _ := os.ReadFile(filepath.Join(first, "brain.sqlite")); len(raw) != 20000 {
+		t.Errorf("the first brain is %d bytes", len(raw))
+	}
+
+	if _, err := os.Stat(filepath.Join(to, ".aaa")); err == nil {
+		t.Error("a copy of the first was left")
+	}
+}
+
+// The room is asked of the disk the folder is on, a small one too, and
+// through a link of the one it leads to.
+func TestTheRoomIsAskedWhereTheFolderWillBe(t *testing.T) {
+	from, disk, at := seed(t), t.TempDir(), filepath.Join(t.TempDir(), "disk")
+	link(t, disk, at)
+
+	defer func(was func(string) (uint64, uint64, error)) { spaceIn = was }(spaceIn)
+
+	asked := ""
+	spaceIn = func(dir string) (uint64, uint64, error) {
+		asked = dir
+
+		return 1 << 20, 0, nil
+	}
+
+	if err := CanMove(from, filepath.Join(at, "a", "Brain")); !errors.Is(err, ErrNoRoom) || asked != at {
+		t.Errorf("asked of %s: %v", asked, err)
+	}
+}
+
+// A folder marked as a copy is never opened as a brain, so none is put there.
+func TestAFolderMarkedAsACopyIsRefused(t *testing.T) {
+	from, to := seed(t), t.TempDir()
+	os.WriteFile(filepath.Join(to, ".brain-copy.json"), []byte("{}"), 0o600)
+
+	if err := CanMove(from, to); !errors.Is(err, ErrInTheWay) {
+		t.Error(err)
+	}
+}

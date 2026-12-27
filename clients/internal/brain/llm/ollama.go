@@ -221,7 +221,7 @@ type ollamaCost struct {
 	DoneReason string `json:"done_reason"`
 }
 
-// outOfRoom is an answer ended by the ceiling withRoom puts, not by a limit
+// outOfRoom is an answer ended by the limit withRoom puts, not by a limit
 // of the caller's.
 func (c ollamaCost) outOfRoom(req Request) bool {
 	return c.DoneReason == "length" && req.MaxTokens == 0
@@ -710,7 +710,9 @@ func (o *Ollama) withRoom(body *ollamaChatRequest) {
 	body.Options["num_ctx"] = want
 
 	// Without a limit a small model that lost its way writes until somebody
-	// stops it: Ollama drops the beginning of a full window and goes on.
+	// stops it: Ollama drops the beginning of a full window and goes on. The
+	// limit is a whole window and not what the question leaves of it, which is
+	// only estimated here: a long answer that is right is not to be cut.
 	if _, limited := body.Options["num_predict"]; !limited {
 		body.Options["num_predict"] = want
 	}

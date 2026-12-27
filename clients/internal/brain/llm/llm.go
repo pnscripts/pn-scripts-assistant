@@ -121,8 +121,8 @@ type Response struct {
 	 */
 	CutOff bool
 
-	// OutOfRoom marks an answer that a local model's window ended, and
-	// neither the model nor a limit of the caller's.
+	// OutOfRoom marks an answer of a local model as long as its whole window
+	// and cut there; not one that a limit of the caller's ended.
 	OutOfRoom bool
 
 	// Reading is what the model's server says the call cost; zero where the
