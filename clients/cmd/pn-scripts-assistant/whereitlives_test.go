@@ -20,6 +20,9 @@ import (
 	"pn-scripts-assistant/internal/setup"
 )
 
+// alerts is what was said in a window since the brain was made.
+var alerts []string
+
 // aNewBrain is what a first start has when setup ends: the brain it made in
 // the account's own folder, open and held, with setup's answers in it.
 func aNewBrain(t *testing.T) (string, *store.DB, paths.Root, *server.Lock) {
@@ -28,6 +31,11 @@ func aNewBrain(t *testing.T) (string, *store.DB, paths.Root, *server.Lock) {
 	home := moveHome(t)
 	t.Setenv(vault.KeyringEnv, "file")
 	t.Cleanup(func() { vault.Use(nil) })
+
+	was := alert
+	alert, alerts = func(_, text string) { alerts = append(alerts, text) }, nil
+
+	t.Cleanup(func() { alert = was })
 
 	db, root, err := openDB()
 	if err != nil {
@@ -184,6 +192,10 @@ func TestAFolderThatCannotBeUsedLeavesTheBrainWhereItWas(t *testing.T) {
 
 		if db, now, lock, err = openWhereChosen(db, root, lock, chosen); err != nil {
 			t.Fatal(err)
+		}
+
+		if len(alerts) == 0 || !strings.Contains(alerts[len(alerts)-1], chosen) {
+			t.Errorf("chosen %s: nothing was said: %q", chosen, alerts)
 		}
 
 		if now.Path != root.Path || !assistantRuns(root.Path) {

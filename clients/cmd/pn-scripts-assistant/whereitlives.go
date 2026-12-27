@@ -115,13 +115,16 @@ func canKeepIn(root paths.Root, chosen string) error {
 	return storage.CanMove(root.Path, chosen)
 }
 
+// alert waits on Windows until it is read; a test reads it.
+var alert = window.Alert
+
 // sayNotKept says that the chosen folder is not used, where it can be seen:
 // on Windows the program has no terminal.
 func sayNotKept(chosen, root string, why error) {
 	title, text := setup.NotKept(chosen, root, why)
 
 	fmt.Fprintf(os.Stderr, "\n  %s\n\n", text)
-	window.Alert(title, text)
+	alert(title, text)
 }
 
 /*
