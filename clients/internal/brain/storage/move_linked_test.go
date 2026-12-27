@@ -150,3 +150,77 @@ func TestALinkWithinTheBrainGoesWithIt(t *testing.T) {
 		t.Errorf("%d bytes, %v", len(raw), err)
 	}
 }
+
+// Nothing in the chosen folder is written over: a file of its person's, or a
+// link that leads back into the brain (review of 2.0.8).
+func TestAMoveWritesOverNothing(t *testing.T) {
+	for name, there := range map[string]func(from, at string){
+		"a person's file": func(_, at string) { os.WriteFile(at, []byte("mine"), 0o600) },
+		"a link back":     func(from, at string) { link(t, filepath.Join(from, "backups", "dump.json"), at) },
+		"a dangling one":  func(from, at string) { link(t, filepath.Join(from, "new"), at) },
+	} {
+		from, to := seed(t), t.TempDir()
+		there(from, filepath.Join(to, "brain.conf"))
+
+		if _, err := Move(from, to, false, nil); err == nil || !strings.Contains(err.Error(), "brain.conf") {
+			t.Errorf("%s: %v", name, err)
+		}
+
+		if raw, err := os.ReadFile(filepath.Join(from, "backups", "dump.json")); err != nil || len(raw) != 3000 {
+			t.Errorf("%s: the brain lost %d bytes (%v)", name, 3000-len(raw), err)
+		}
+
+		if entries, _ := os.ReadDir(to); len(entries) != 1 {
+			t.Errorf("%s: %d in the folder", name, len(entries))
+		}
+	}
+}
+
+// A coding task cut short leaves links to its project in its working copy,
+// which are made again for the next task. They do not hold the brain here.
+func TestAWorkingCopysLinksDoNotStopAMove(t *testing.T) {
+	from, project := seed(t), t.TempDir()
+	files := filepath.Join(from, "code", "work", "7", "files")
+	os.MkdirAll(files, 0o755)
+	link(t, project, filepath.Join(files, "node_modules"))
+
+	if _, err := Move(from, filepath.Join(t.TempDir(), "moved"), false, nil); err != nil {
+		t.Error(err)
+	}
+
+	if _, err := os.Stat(project); err != nil {
+		t.Error(err)
+	}
+}
+
+// Cut short, a move takes back what it copied and leaves what was there.
+func TestAMoveCutShortTakesBackItsCopies(t *testing.T) {
+	from, to := seed(t), t.TempDir()
+	os.MkdirAll(filepath.Join(to, "backups"), 0o755)
+	os.WriteFile(filepath.Join(to, "mine.txt"), []byte("mine"), 0o600)
+
+	os.MkdirAll(filepath.Join(from, "zz"), 0o755)
+
+	locked := filepath.Join(from, "zz", "locked")
+	os.WriteFile(locked, []byte("x"), 0o000)
+
+	if _, err := os.ReadFile(locked); err == nil {
+		t.Skip("everything can be read here")
+	}
+
+	if _, err := Move(from, to, false, nil); err == nil {
+		t.Fatal("moved")
+	}
+
+	var left []string
+
+	filepath.WalkDir(to, func(path string, _ os.DirEntry, _ error) error {
+		left = append(left, filepath.Base(path))
+
+		return nil
+	})
+
+	if got := strings.Join(left[1:], " "); got != "backups mine.txt" {
+		t.Errorf("left: %s", got)
+	}
+}

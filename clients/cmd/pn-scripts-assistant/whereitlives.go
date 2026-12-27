@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 
 	"pn-scripts-assistant/internal/brain/paths"
@@ -85,8 +84,6 @@ func keepWhereChosen(root paths.Root, chosen string, letGo func() error) (bool, 
 		return false, setup.InTheWay{Name: name}
 	}
 
-	had := foldersOf(root.Path, chosen)
-
 	rep, err := paths.Move(root, chosen, false, nil, letGo)
 	if err == nil {
 		return true, nil
@@ -100,56 +97,7 @@ func keepWhereChosen(root paths.Root, chosen string, letGo func() error) (bool, 
 		return true, nil
 	}
 
-	// Cut short: the copies go again. They are somebody's memory, and would
-	// stand in the way of the next try.
-	if rep.Files > 0 {
-		takeBack(root.Path, chosen, had)
-	}
-
 	return false, err
-}
-
-// foldersOf is the brain's folders that a folder has already, by their
-// place in it; "." is the folder itself.
-func foldersOf(root, chosen string) map[string]bool {
-	had := map[string]bool{}
-
-	_ = eachOf(root, func(rel string, d fs.DirEntry) error {
-		if d.IsDir() {
-			_, err := os.Lstat(filepath.Join(chosen, rel))
-			had[rel] = err == nil
-		}
-
-		return nil
-	})
-
-	return had
-}
-
-// takeBack removes from the chosen folder what a move cut short copied into
-// it: none of the brain's files was there before (inTheWay), and the folders
-// that were are left.
-func takeBack(root, chosen string, had map[string]bool) {
-	var folders []string
-
-	_ = eachOf(root, func(rel string, d fs.DirEntry) error {
-		if d.IsDir() {
-			if !had[rel] {
-				folders = append(folders, rel)
-			}
-
-			return nil
-		}
-
-		_ = os.Remove(filepath.Join(chosen, rel))
-
-		return nil
-	})
-
-	// The innermost first; one that holds anything else stays.
-	for _, rel := range slices.Backward(folders) {
-		_ = os.Remove(filepath.Join(chosen, rel))
-	}
 }
 
 // eachOf walks the brain, behind a link too, all but its lock.

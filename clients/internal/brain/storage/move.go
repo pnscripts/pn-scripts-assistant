@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -119,6 +120,20 @@ func MoveHeld(from, to string, keepSource bool, progress func(path string, done,
 			"put the file or folder itself there first", filepath.Join(absFrom, out[0]))
 	}
 
+	// Refuse to write into a directory that already holds a brain: merging two
+	// would silently mix two histories.
+	if _, err := os.Stat(filepath.Join(absTo, marker)); err == nil {
+		return rep, fmt.Errorf("%s already holds a brain; choose an empty folder", absTo)
+	}
+
+	// Nothing there is written over: it is somebody's, or a link that leads
+	// back here. It is also what lets a move cut short take its copies back.
+	for _, rel := range slices.Concat(files, slices.Sorted(maps.Keys(links))) {
+		if _, err := os.Lstat(filepath.Join(absTo, rel)); err == nil {
+			return rep, fmt.Errorf("%s already has %s; choose an empty folder", absTo, rel)
+		}
+	}
+
 	// Refuse before starting rather than filling the destination and failing
 	// part-way. The margin covers the filesystem's own overhead.
 	var free uint64
@@ -135,56 +150,8 @@ func MoveHeld(from, to string, keepSource bool, progress func(path string, done,
 			absFrom, float64(total)/(1<<30), absTo, float64(free)/(1<<30))
 	}
 
-	if err := os.MkdirAll(absTo, 0o755); err != nil {
-		return rep, fmt.Errorf("could not create %s: %w", absTo, err)
-	}
-
-	// Refuse to write into a directory that already holds a brain: merging two
-	// would silently mix two histories.
-	if _, err := os.Stat(filepath.Join(absTo, marker)); err == nil {
-		return rep, fmt.Errorf("%s already holds a brain; choose an empty folder", absTo)
-	}
-
-	for i, rel := range files {
-		src := filepath.Join(absFrom, rel)
-		dst := filepath.Join(absTo, rel)
-
-		if err := copyOne(src, dst); err != nil {
-			return rep, fmt.Errorf("copying %s: %w", rel, err)
-		}
-
-		if progress != nil {
-			progress(rel, i+1, len(files))
-		}
-	}
-
-	for rel, target := range links {
-		dst := filepath.Join(absTo, rel)
-
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			return rep, err
-		}
-
-		if err := os.Symlink(target, dst); err != nil {
-			return rep, fmt.Errorf("making the link %s: %w", rel, err)
-		}
-	}
-
-	// Verify by reading both copies back. A copy that reported success and
-	// wrote nothing is exactly the failure this guards against, and it is
-	// silent without this step.
-	for _, rel := range files {
-		same, err := identical(filepath.Join(absFrom, rel), filepath.Join(absTo, rel))
-		if err != nil {
-			return rep, fmt.Errorf("verifying %s: %w", rel, err)
-		}
-
-		if !same {
-			return rep, fmt.Errorf(
-				"%s did not copy correctly; nothing has been deleted from %s", rel, absFrom)
-		}
-
-		rep.Verified++
+	if err := copyAll(absFrom, absTo, files, links, &rep, progress); err != nil {
+		return rep, err
 	}
 
 	/*
@@ -260,9 +227,107 @@ func markerLast(files []string) []string {
 	return files
 }
 
+// copyAll copies the brain's files and makes its links again, and reads every
+// file back. On an error it takes back what it made: a copy of somebody's
+// memory that nothing knows of, and in the way of the next try.
+func copyAll(from, to string, files []string, links map[string]string, rep *MoveReport, progress func(path string, done, total int)) (err error) {
+	made := missingFolders(to, files, links)
+
+	defer func() {
+		if err == nil {
+			return
+		}
+
+		for _, rel := range files {
+			_ = os.Remove(filepath.Join(to, rel))
+		}
+
+		for rel := range links {
+			_ = os.Remove(filepath.Join(to, rel))
+		}
+
+		// The innermost first; one that holds anything else stays.
+		for _, dir := range slices.Backward(made) {
+			_ = os.Remove(dir)
+		}
+	}()
+
+	if err := os.MkdirAll(to, 0o755); err != nil {
+		return fmt.Errorf("could not create %s: %w", to, err)
+	}
+
+	for i, rel := range files {
+		if err := copyOne(filepath.Join(from, rel), filepath.Join(to, rel)); err != nil {
+			return fmt.Errorf("copying %s: %w", rel, err)
+		}
+
+		if progress != nil {
+			progress(rel, i+1, len(files))
+		}
+	}
+
+	for rel, target := range links {
+		dst := filepath.Join(to, rel)
+
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+
+		if err := os.Symlink(target, dst); err != nil {
+			return fmt.Errorf("making the link %s: %w", rel, err)
+		}
+	}
+
+	// Verify by reading both copies back. A copy that reported success and
+	// wrote nothing is exactly the failure this guards against, and it is
+	// silent without this step.
+	for _, rel := range files {
+		same, err := identical(filepath.Join(from, rel), filepath.Join(to, rel))
+		if err != nil {
+			return fmt.Errorf("verifying %s: %w", rel, err)
+		}
+
+		if !same {
+			return fmt.Errorf("%s did not copy correctly; nothing has been deleted from %s", rel, from)
+		}
+
+		rep.Verified++
+	}
+
+	return nil
+}
+
+// missingFolders is the folders a copy will make in to, and to itself when
+// it is not there, the outer ones first.
+func missingFolders(to string, files []string, links map[string]string) []string {
+	missing := map[string]bool{}
+
+	for _, rel := range slices.Concat(files, slices.Collect(maps.Keys(links))) {
+		for dir := filepath.Dir(rel); !missing[dir]; dir = filepath.Dir(dir) {
+			if _, err := os.Lstat(filepath.Join(to, dir)); err == nil {
+				break
+			}
+
+			missing[dir] = true
+
+			if dir == "." {
+				break
+			}
+		}
+	}
+
+	out := make([]string, 0, len(missing))
+	for dir := range missing {
+		out = append(out, filepath.Join(to, dir))
+	}
+
+	slices.Sort(out)
+
+	return out
+}
+
 // landsBack is the first part of the brain in from that, copied to the folder
-// to, would be written into from itself or over the very file it is copied
-// from; "" for none. Every folder on the way is asked, not how it is written,
+// to, would be written into from itself; "" for none. Every folder on the way is asked, not how it is written,
 // and only what exists can be from.
 func landsBack(from, to string, files []string) (string, error) {
 	source, err := os.Stat(from)
@@ -299,17 +364,7 @@ func landsBack(from, to string, files []string) (string, error) {
 	}
 
 	for _, rel := range files {
-		dst := filepath.Join(to, rel)
-		if into(filepath.Dir(dst)) {
-			return rel, nil
-		}
-
-		there, err := os.Stat(dst)
-		if err != nil {
-			continue
-		}
-
-		if src, err := os.Stat(filepath.Join(from, rel)); err == nil && os.SameFile(src, there) {
+		if into(filepath.Dir(filepath.Join(to, rel))) {
 			return rel, nil
 		}
 	}
@@ -336,6 +391,12 @@ func linksIn(root string) (inside map[string]string, out []string, err error) {
 		target, err := os.Readlink(path)
 		if err != nil {
 			return err
+		}
+
+		// A coding task's working copy links to its project's own packages, and
+		// is made anew by the next task.
+		if strings.HasPrefix(filepath.ToSlash(rel), "code/work/") {
+			return nil
 		}
 
 		if !filepath.IsAbs(target) && filepath.IsLocal(filepath.Join(filepath.Dir(rel), target)) {
