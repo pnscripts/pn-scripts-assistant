@@ -268,8 +268,8 @@ var runsAnything = map[string]bool{
 	"click": true, "press": true, "type": true, "fill": true, "submit": true, "call": true, "workflow": true, "browser": true,
 }
 
-// lookers only look: a code other than zero is their answer ("grep" found
-// nothing, "diff" found a difference).
+// lookers only look. The list is for what may be told after they ran, not
+// for what their code means: see meant.
 var lookers = setOf(`ls dir cat head tail less more grep egrep fgrep zgrep rg find fd locate which whereis type file stat wc sort uniq
 	cut tr diff cmp comm test [ pgrep ps top df du free uptime uname date cal whoami id groups hostname printenv pwd cd echo printf
 	true false sleep tree realpath readlink basename dirname md5sum sha1sum sha256sum jq awk lscpu lsusb lspci lsblk ss ping dig
@@ -317,27 +317,32 @@ func ranCommand(d notdone.Deed, args json.RawMessage) notdone.Deed {
 		return d
 	}
 
-	d.To, d.Quiet = ProgramName(a.Argv[0]), true
+	d.To = ProgramName(a.Argv[0])
 
-	left := budgetFor(a.Argv)
+	left, changing, asking := budgetFor(a.Argv), 0, 0
 
 	eachCommand(a.Argv, false, 0, left, func(argv []string) {
 		program := ProgramName(argv[0])
 		may, plain := does[program]
 
 		switch {
+		case meant(program, argv[1:]) || Destructive(argv) != "":
+			changing++
+		case !besides[program]:
+			asking++
+		}
+
+		switch {
 		case (lookers[program] || onlyLooks(program, argv[1:])) && Destructive(argv) == "" && !slices.ContainsFunc(argv, func(w string) bool { return strings.HasPrefix(w, "-exec") }):
 		case plain:
-			d.Quiet = false
 			d.May = append(d.May, may...)
 		case program == "sudo" || program == "pkexec" || program == "find" || program == "doas":
 			// What stands behind it is said by itself.
-			d.Quiet = false
 			if Destructive(argv) != "" {
 				d.May = append(d.May, notdone.Deleted)
 			}
 		default:
-			d.Quiet, d.Opaque = false, true
+			d.Opaque = true
 			d.May = append(d.May, kindsIn(strings.Join(argv, " "))...)
 		}
 
@@ -352,8 +357,13 @@ func ranCommand(d notdone.Deed, args json.RawMessage) notdone.Deed {
 	}
 
 	if left.spent() {
-		d.Quiet, d.Opaque = false, true
+		d.Opaque = true
 	}
+
+	// With something beside it that may be asking, whose code it was is not
+	// known.
+	d.Changes = changing > 0 && asking == 0 && !left.spent()
+	d.Quiet = !d.Changes
 
 	return d
 }
@@ -372,6 +382,85 @@ func onlyLooks(program string, args []string) bool {
 	}
 
 	return false
+}
+
+/*
+ * meant reports a command that is meant to change something, by its words.
+ * It is the only one whose bad end is told by itself: what is not known here
+ * may be asking ("systemctl is-active"), and a code is then its answer.
+ * There is no list of the programs that ask, which would never be whole.
+ */
+func meant(program string, args []string) bool {
+	word := ""
+
+	for i, a := range args {
+		switch a {
+		case "--help", "--version", "--dry-run", "--check", "--list", "/?":
+			return false
+		}
+
+		// "git -C folder push"
+		if word == "" && !strings.HasPrefix(a, "-") && (i == 0 || !strings.EqualFold(args[i-1], "-C") || program != "git") {
+			word = strings.ToLower(a)
+		}
+	}
+
+	is := func(words string) bool { return setOf(words)[word] }
+	has := func(options string) bool {
+		return slices.ContainsFunc(args, func(a string) bool { return setOf(options)[a] })
+	}
+
+	switch program {
+	case "git":
+		return is(`add commit push pull merge rebase checkout switch reset restore revert clean rm mv clone init cherry-pick`) && !has(`-n`)
+	case "sed":
+		return !onlyLooks(program, args)
+	case "tar":
+		return len(args) > 0 && !strings.Contains(strings.TrimLeft(args[0], "-"), "t") && !has(`--test-label --compare --diff`)
+	case "unzip", "zip", "gzip", "gunzip", "xz":
+		return !has(`-l -t -T -Z -v -lv`)
+	case "7z":
+		return is(`a d e x u rn`)
+	case "rsync", "robocopy":
+		return !has(`-n -nv -avn --list-only /l /L`)
+	case "wget":
+		return !has(`--spider -O- -qO-`) && !(has(`-O`) && has(`-`))
+	case "ffmpeg", "magick", "convert", "chmod", "chown":
+		return len(args) > 2 || program == "chmod" || program == "chown"
+	case "gio":
+		return is(`trash remove copy move mkdir rename save set`)
+	case "apt", "apt-get", "dnf", "yum", "zypper", "snap", "flatpak", "brew", "port", "winget", "choco", "scoop", "pip", "pip3", "pipx", "npm", "pnpm",
+		"yarn", "gem", "composer", "cargo", "go", "apk":
+		return is(`install uninstall remove purge upgrade add require refresh publish autoremove reinstall`) || word == "update" && program != "npm"
+	case "pacman":
+		return len(args) > 0 && (strings.HasPrefix(args[0], "-S") && !strings.HasPrefix(args[0], "-Ss") && !strings.HasPrefix(args[0], "-Si") || strings.HasPrefix(args[0], "-R") || strings.HasPrefix(args[0], "-U"))
+	case "dpkg":
+		return has(`-i -r -P --install --remove --purge`)
+	case "systemctl", "service", "sc":
+		return is(`start stop restart reload enable disable mask unmask`) || program == "service" && len(args) > 1 && setOf(`start stop restart reload`)[args[1]]
+	case "kill", "pkill", "killall", "taskkill":
+		return !has(`-0 -l`)
+	case "gh":
+		return len(args) > 1 && setOf(`create merge close delete edit comment upload`)[args[1]]
+	case "docker", "podman":
+		return is(`run rm rmi start stop restart build pull push kill`)
+	}
+
+	return len(does[program]) > 0
+}
+
+// besides are what stands beside a command that changes something without a
+// code of its own to tell.
+var besides = setOf(`cd echo printf true sleep sudo pkexec doas export set env nohup`)
+
+// fine is the highest code that still means it worked: robocopy counts what
+// it copied in the codes up to 7.
+func fine(program string) int {
+	if program == "robocopy" {
+		return 7
+	}
+
+	return 0
 }
 
 // words that tell what a page, a script or somebody else's tool is for.
@@ -484,7 +573,8 @@ func canonical(args json.RawMessage) string {
  * Ended is a deed after its call answered. A command that ended with a code
  * other than zero, and a connected service that says it failed, answer
  * without an error; so do the few tools that did only part of what was
- * asked. A click is made whatever comes of it, so its end is not known.
+ * asked. A code of a command that is not known to change anything is kept as
+ * it is (Deed.Code): neither done nor failed. A click is made whatever comes of it, so its end is not known.
  */
 func Ended(d notdone.Deed, name, said string, evidence []store.Evidence, err error) notdone.Deed {
 	d.Outcome = notdone.Done
@@ -502,6 +592,10 @@ func Ended(d notdone.Deed, name, said string, evidence []store.Evidence, err err
 		d.Outcome, d.Why = notdone.Failed, lastLine(said)
 	case BadEnd(d, name, evidence):
 		d.Outcome, d.Why = notdone.Failed, said
+
+		if code := exitedWith.FindStringSubmatch(said); code != nil && d.Kind == notdone.Ran && !d.Changes {
+			d.Outcome, d.Code = notdone.Unknown, code[1]
+		}
 	case neverTold[name]:
 		d.Outcome = notdone.Unknown
 	}

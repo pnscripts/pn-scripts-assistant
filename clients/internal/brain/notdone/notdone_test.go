@@ -192,6 +192,12 @@ func TestWhatIsLeftAlone(t *testing.T) {
 		{Asked: "Summarise the mail from Bob", Reply: "Bob says he has sent the invoice and will call on Monday."},
 		{Asked: "Обобщи писмото от Борис", Reply: "Борис пише, че е изпратил фактурата."},
 
+		// A text about a meeting is a text (review pass 3).
+		{Asked: "Make the text about our meeting friendlier", Reply: "I've changed the tone of your meeting invitation."},
+		{Asked: "Make it shorter", Reply: "I've moved the meeting paragraph to the top."},
+		{Asked: "Направи текста за срещата по-мил", Reply: "Промених тона на поканата за срещата."},
+		{Asked: "Направи го по-кратко", Reply: "Преместих изречението за срещата в началото."},
+
 		// Another time.
 		{Asked: "When did I write to Mira?", Reply: "The email to Mira was sent last week, on 18 December."},
 		{Asked: "Кога писах на Мира?", Reply: "Писмото до Мира е изпратено миналата седмица."},

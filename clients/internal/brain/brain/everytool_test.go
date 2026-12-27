@@ -801,6 +801,13 @@ func TestEveryToolDoesItsJobOnceWhereItCan(t *testing.T) {
 			continue
 		}
 
+		// Somebody hired for one task is here until it ends, and it runs by
+		// itself: "a bookkeeper" is then not somebody new (confirm_hire,
+		// then hire_agent).
+		if tool.Name() == "hire_agent" {
+			e.b.Jobs.Wait()
+		}
+
 		out, err, fell := run(tool, e.ready(t, tool.Name()))
 
 		switch {

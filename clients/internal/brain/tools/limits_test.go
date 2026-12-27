@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -142,5 +143,84 @@ func TestADocumentReadInPartSaysSo(t *testing.T) {
 				t.Errorf("the answer is not told: %+v", told)
 			}
 		}
+	}
+}
+
+func anOds(t *testing.T, rows func(*bufio.Writer)) string {
+	t.Helper()
+
+	return zipped(t, "sales.ods", map[string]func(*bufio.Writer){"content.xml": func(w *bufio.Writer) {
+		w.WriteString(`<office:document-content xmlns:office="o" xmlns:table="t" xmlns:text="x"><office:body><office:spreadsheet><table:table table:name="Sales">` +
+			`<table:table-row><table:table-cell><text:p>Client</text:p></table:table-cell><table:table-cell><text:p>Amount</text:p></table:table-cell></table:table-row>`)
+		rows(w)
+		w.WriteString(`</table:table></office:spreadsheet></office:body></office:document-content>`)
+	}})
+}
+
+// A few bytes can say that a cell and a row stand a million times: what is
+// built has a limit, and past it the sheet is refused like a long one.
+func TestASheetOfRepeatedCellsDoesNotFillTheMemory(t *testing.T) {
+	bomb := anOds(t, func(w *bufio.Writer) {
+		w.WriteString(`<table:table-row table:number-rows-repeated="1000000"><table:table-cell table:number-columns-repeated="1000"><text:p>1</text:p></table:table-cell></table:table-row>`)
+	})
+
+	// One wide row makes every row as wide.
+	wide := anOds(t, func(w *bufio.Writer) {
+		w.WriteString(`<table:table-row><table:table-cell table:number-columns-repeated="1000"><text:p>1</text:p></table:table-cell></table:table-row>` +
+			`<table:table-row table:number-rows-repeated="240000"><table:table-cell><text:p>1</text:p></table:table-cell></table:table-row>`)
+	})
+
+	// The same with a workbook: a cell far to the right in every row.
+	far := zipped(t, "far.xlsx", map[string]func(*bufio.Writer){"xl/worksheets/sheet1.xml": func(w *bufio.Writer) {
+		w.WriteString(`<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c><c r="XFD1"><v>1</v></c></row>`)
+
+		for i := 2; i <= 100000; i++ {
+			fmt.Fprintf(w, `<row r="%d"><c r="A%d"><v>1</v></c></row>`, i, i)
+		}
+
+		w.WriteString(`</sheetData></worksheet>`)
+	}})
+
+	for name, path := range map[string]string{"bomb": bomb, "wide": wide, "far": far} {
+		most, stop := uint64(0), make(chan bool)
+
+		go func() {
+			for {
+				select {
+				case <-stop:
+					return
+				case <-time.After(5 * time.Millisecond):
+					var m runtime.MemStats
+
+					runtime.ReadMemStats(&m)
+					most = max(most, m.HeapAlloc)
+				}
+			}
+		}()
+
+		before := heap()
+		_, err := summed(t, path)
+		stop <- true
+
+		if !errors.Is(err, ErrNotWhole) {
+			t.Errorf("%s: %v", name, err)
+		}
+
+		if most > before && most-before > 700<<20 {
+			t.Errorf("%s: %d MB", name, (most-before)>>20)
+		}
+
+		t.Logf("%s: %d MB", name, (max(most, before)-before)>>20)
+	}
+
+	honest := anOds(t, func(w *bufio.Writer) {
+		for i := 0; i < 240000; i++ {
+			fmt.Fprintf(w, `<table:table-row><table:table-cell><text:p>Client %d</text:p></table:table-cell><table:table-cell table:value="1"><text:p>1.00</text:p></table:table-cell></table:table-row>`, i)
+		}
+	})
+
+	got, err := summed(t, honest)
+	if err != nil || len(got.Rows) != 1 || !strings.HasPrefix(got.Rows[0][0], "240000") {
+		t.Errorf("240 000 honest rows: %v %v", got.Rows, err)
 	}
 }

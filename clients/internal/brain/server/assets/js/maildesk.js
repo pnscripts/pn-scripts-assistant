@@ -203,7 +203,7 @@
         const d = draftFor(item);
         if (!d) return null;
 
-        return { waiting: 'mail.st.ready', failed: 'mail.st.failed', sending: 'mail.st.sending', sent: 'mail.st.sent' }[d.status] || null;
+        return { waiting: 'mail.st.ready', failed: 'mail.st.failed', unconfirmed: 'mail.st.unsure', sending: 'mail.st.sending', sent: 'mail.st.sent' }[d.status] || null;
     }
 
     function row(item) {
@@ -514,16 +514,22 @@
         attach.setAttribute('data-act', 'attach');
         discard.setAttribute('data-act', 'discard');
 
-        twoStep(send, () => T('mail.sendSure'), async () => {
+        // It may have gone already: said on the button, once more.
+        const again = d.status === 'unconfirmed';
+
+        twoStep(send, () => T(again ? 'mail.sendAgain' : 'mail.sendSure'), async () => {
             try {
                 await saveShown();
-                await post(`/api/mail/send/${d.id}`);
+                await post(`/api/mail/send/${d.id}${again ? '?again=yes' : ''}`);
                 say('mail-draft-said', T('mail.sent', { to: d.to }), 'ok');
                 draftId = 0;
                 await load();
                 say('mail-said', T('mail.sent', { to: d.to }), 'ok');
             } catch (err) {
-                say('mail-draft-said', T('mail.failed', { why: err.message }), 'bad');
+                // Drawn again: it may now be one nobody confirmed.
+                await load().catch(() => {});
+                const now = ((drafts && drafts.waiting) || []).find((x) => x.id === d.id);
+                say('mail-draft-said', now && now.status === 'unconfirmed' ? T('mail.unsure') : T('mail.failed', { why: err.message }), 'bad');
             }
         });
 
@@ -639,10 +645,12 @@
             box.append(warn);
         }
 
-        if (d.status === 'failed' && d.note) {
+        const unsure = d.status === 'unconfirmed';
+
+        if (unsure || d.status === 'failed' && d.note) {
             const failed = document.createElement('p');
             failed.className = 'mail-warn';
-            failed.textContent = T('mail.failedNote', { why: d.note });
+            failed.textContent = unsure ? T('mail.unsure') : T('mail.failedNote', { why: d.note });
             box.append(failed);
         }
 

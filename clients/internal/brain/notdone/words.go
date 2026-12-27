@@ -406,6 +406,7 @@ var (
 
 	anewIs = map[Kind]*regexp.Regexp{
 		Sent: re(kindlyEN + `(?:send|resend|forward|e-?mail|mail|message|write|draft|notify|inform|try|let [^ ]+(?: [^ ]+)? know|tell [^ ]+) |` +
+			`^ (?:and|now) (?:to|for) |^ (?:и|а|сега) (?:на|до|за) |` +
 			kindlyBG + `(?:(?:го|я|ги|му|ѝ|им) )?(?:изпрати|изпратете|прати|пратете|препрати|пиши|напиши|уведоми|съобщи|кажи|опитай|пробвай) `),
 		Deleted: re(kindlyEN + `(?:delete|remove|erase|empty|clear|trash|try|get rid of) |` + kindlyBG + `(?:изтрий|изтрийте|премахни|махни|изпразни|изчисти|опитай) `),
 		Paid:    re(kindlyEN + `(?:pay|buy|settle|transfer|try) |` + kindlyBG + `(?:плати|платете|купи|преведи|опитай) `),
@@ -634,11 +635,14 @@ var object = map[Kind]*regexp.Regexp{
 
 // other is the deed's word used of something that is not one.
 var other = map[Kind]*regexp.Regexp{
-	Sent:     re(` (?:sent|emailed|forwarded|replied to) (?:you|a request|the request|a query|the query|a command|the command|your (?:question|message)) | (?:изпратих|пратих) (?:ви|ти|вас|заявка|заявката) | отговорих на (?:въпрос[а-я]*|ви|теб|вас) `),
-	Deleted:  re(` (?:sentences?|paragraphs?|words?|lines?|commas?|sections?|columns?|rows?|spaces?|изречени[а-я]*|абзац[а-я]*|дум[а-я]*|ред|реда|редове|редовете|запета[а-я]*|колон[а-я]*|calendar|diary|meeting|календар[а-я]*|среща[а-я]*) `),
-	Paid:     re(` paid attention `),
-	Calendar: re(` moved on | meeting first | (?:agenda|minutes|list|summary|table|template|plans?|notes?|document|presentation|checklist|outline|report|дневен ред|списък|таблица|резюме|бележки|план|документ|презентация|отчет) `),
-	Saved:    re(` (?:version|outline|вариант|версия|time|calendar|diary|reminder|draft|you|време|календар[а-я]*|напомняне[а-я]*|чернова[а-я]*) `),
+	Sent:    re(` (?:sent|emailed|forwarded|replied to) (?:you|a request|the request|a query|the query|a command|the command|your (?:question|message)) | (?:изпратих|пратих) (?:ви|ти|вас|заявка|заявката) | отговорих на (?:въпрос[а-я]*|ви|теб|вас) `),
+	Deleted: re(` (?:sentences?|paragraphs?|words?|lines?|commas?|sections?|columns?|rows?|spaces?|изречени[а-я]*|абзац[а-я]*|дум[а-я]*|ред|реда|редове|редовете|запета[а-я]*|колон[а-я]*|calendar|diary|meeting|календар[а-я]*|среща[а-я]*) `),
+	Paid:    re(` paid attention `),
+	// A text about a meeting is a text.
+	Calendar: re(` moved on | (?:texts?|tone|wording|words?|phrasing|sentences?|paragraphs?|invitations?|invites?|descriptions?|titles?|headings?|e-?mails?|messages?|letters?|repl(?:y|ies)|drafts?|` +
+		`speech|announcements?|translations?|versions?|spelling|grammar|текст[а-я]*|тон|тона|тонът|дум[а-я]*|формулировка[а-я]*|изречени[а-я]*|абзац[а-я]*|покан[а-я]*|описани[а-я]*|заглави[а-я]*|` +
+		`имейл[а-я]*|писм[а-я]*|съобщени[а-я]*|чернов[а-я]*|превод[а-я]*|вариант[а-я]*|версия[а-я]*|правопис[а-я]*) | meeting first | (?:agenda|minutes|list|summary|table|template|plans?|notes?|document|presentation|checklist|outline|report|дневен ред|списък|таблица|резюме|бележки|план|документ|презентация|отчет) `),
+	Saved: re(` (?:version|outline|вариант|версия|time|calendar|diary|reminder|draft|you|време|календар[а-я]*|напомняне[а-я]*|чернова[а-я]*) `),
 }
 
 // denied is a deed denied, wished, asked about or told of somebody else,
@@ -667,6 +671,22 @@ var inCalendar = re(` (?:in|into|to|from) (?:the|your) (?:[a-z]+ )?(?:calendar|d
 // answer to how things stand: only the assistant's own "I" counts then.
 func claims(k Kind, voice string, lookup bool) bool {
 	return says(k, voice, mine[k], false) || !lookup && says(k, voice, itself[k], k != Calendar)
+}
+
+// didIt is an answer that says something was done, of any kind: what a
+// command does is not known, so neither is which.
+func didIt(voice string, lookup bool) bool {
+	return slices.ContainsFunc(claimable, func(k Kind) bool { return claims(k, voice, lookup) }) ||
+		says(Ran, voice, worked[:2], false) || !lookup && says(Ran, voice, worked[2:], false)
+}
+
+var worked = []*regexp.Regexp{
+	re(from + `(?:` + have + `|` + past + `)(?:re)?(?:installed|uninstalled|updated|upgraded|built|compiled|deployed|published|pushed|pulled|started|stopped|` +
+		`restarted|enabled|disabled|copied|moved|renamed|converted|downloaded|uploaded|configured|committed|merged|extracted|changed|fixed) (?:it|them|this|that|the|your|an?|all|both|[^ ]+\.[a-z0-9]{2,4}) `),
+	re(bgNo + `(?:инсталирах|преинсталирах|деинсталирах|обнових|компилирах|стартирах|рестартирах|спрях|пуснах|копирах|преместих|преименувах|изтеглих|качих|` +
+		`публикувах|конвертирах|поправих|настроих|разархивирах|промених) `),
+	re(from + `(?:the |your |it |[^ ]+ ){1,4}?(?:has been|have been|was|were|is|are) (?:now |just )*(?:successfully |(?:re)?(?:installed|updated|upgraded|built|compiled|deployed|published|restarted|copied|converted|uploaded) )`),
+	re(` (?:е|са|беше|бяха) (?:вече )*(?:успешно |(?:инсталиран|обновен|компилиран|рестартиран|копиран|конвертиран|публикуван|качен)[аои]? )`),
 }
 
 // letterSent is a claim about the letter itself, beside a letter asked for.

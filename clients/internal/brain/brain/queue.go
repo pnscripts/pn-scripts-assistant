@@ -142,6 +142,10 @@ func (b *Brain) DecideAction(ctx context.Context, id int64, approve bool) (strin
 
 	// Decide runs the action, and an action that failed must not be reported as
 	// done — the whole value of this is that the sentence read back is true.
+	if invocation.Status == store.InvocationFailed {
+		return fmt.Sprintf("did not work: %s: %s", what, invocation.Result), nil
+	}
+
 	if strings.TrimSpace(invocation.Result) != "" && invocation.Status != "approved" {
 		return fmt.Sprintf("tried %s: %s", what, invocation.Result), nil
 	}

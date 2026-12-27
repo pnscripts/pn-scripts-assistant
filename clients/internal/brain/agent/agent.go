@@ -301,9 +301,9 @@ const (
 // code or its own report where there is one, not only by an error.
 func OutcomeOf(d notdone.Deed, failed bool) string {
 	switch {
-	case d.Kind != "" && d.Kind != notdone.Ran && d.Outcome == notdone.Unknown:
+	case d.Code != "" || d.Kind != "" && d.Kind != notdone.Ran && d.Outcome == notdone.Unknown:
 		return DeedUnknown
-	case failed || d.Kind != "" && !d.Quiet && d.Outcome == notdone.Failed:
+	case failed || d.Kind != "" && d.Outcome == notdone.Failed:
 		return DeedFailed
 	}
 

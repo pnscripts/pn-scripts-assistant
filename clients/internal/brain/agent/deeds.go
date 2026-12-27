@@ -189,8 +189,10 @@ func (l *Loop) account(conversationID int64, brief Brief, messages []llm.Message
 
 	// A question put to the person, and a card alone, claim nothing.
 	if !result.Asked && !result.cardAlone {
-		if s := notdone.Claimed(turn); s != "" {
-			out = append(out, s)
+		for _, s := range []string{notdone.Contradicted(turn), notdone.Claimed(turn)} {
+			if s != "" {
+				out = append(out, s)
+			}
 		}
 	}
 

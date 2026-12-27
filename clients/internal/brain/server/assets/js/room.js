@@ -54,6 +54,9 @@
     // is a device elsewhere.
     let atTheComputer = false;
 
+    // What the last yes came to when it was not simply done.
+    let amiss = '';
+
     async function decide(id, approve) {
         try {
             const res = await fetch('/api/approvals/' + id + '/' + (approve ? 'approve' : 'deny'), {
@@ -81,6 +84,7 @@
 
             notHere = false;
             atTheComputer = false;
+            amiss = approve ? window.pnAfterYes(await res.json()) : '';
             refresh();
         } catch (err) {
             /* the next poll will show it either way */
@@ -157,16 +161,18 @@
         const list = el('room-waiting');
         if (!card || !list) return;
 
-        card.hidden = items.length === 0;
+        card.hidden = items.length === 0 && !amiss;
         list.textContent = '';
 
         for (const item of items) list.appendChild(waitingRow(item));
 
-        if ((notHere || atTheComputer) && items.length > 0) {
+        const why = (notHere || atTheComputer) && items.length > 0 ? T(notHere ? 'desk.notHere' : 'desk.atTheComputer') : amiss;
+
+        if (why) {
             const said = document.createElement('p');
             said.className = 'task-step-what';
             said.setAttribute('role', 'status');
-            said.textContent = T(notHere ? 'desk.notHere' : 'desk.atTheComputer');
+            said.textContent = why;
             list.appendChild(said);
         }
 

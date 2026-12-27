@@ -61,7 +61,7 @@ func TestTheMailScreenHasEveryWordAndElement(t *testing.T) {
 	}
 
 	for _, k := range []string{"mail.p24", "mail.p72", "mail.p168", "mail.attached1", "mail.attachedN",
-		"mail.st.ready", "mail.st.failed", "mail.st.sending", "mail.st.sent"} {
+		"mail.st.ready", "mail.st.failed", "mail.st.unsure", "mail.unsure", "mail.sendAgain", "mail.st.sending", "mail.st.sent"} {
 		keys[k] = true
 	}
 
@@ -161,8 +161,9 @@ const digest = () => nobox ? { none: true } : ({ source, hours: 24, checked_at: 
 const missing = { lines: [ { key: 'repeats', ok: true }, { key: 'placeholder', ok: true }, { key: 'visible', ok: true }, { key: 'attachment', ok: false, found: ['Attached'] } ], missing_file: true, blocking: false };
 const fine = { lines: [ { key: 'repeats', ok: true }, { key: 'placeholder', ok: true }, { key: 'visible', ok: true }, { key: 'attachment', ok: true, found: ['order.pdf'] } ], missing_file: false, blocking: false };
 let files = [];
+let status = 'waiting';
 const drafts = () => ({ can_send: true, morning: false, done: [], waiting: [
-    { id: 11, to: 'office@supply.example', subject: 'Re: Invoice for December', body: 'Attached is the confirmation.', status: 'waiting', files, check: files.length ? fine : missing } ] });
+    { id: 11, to: 'office@supply.example', subject: 'Re: Invoice for December', body: 'Attached is the confirmation.', status, files, check: files.length ? fine : missing } ] });
 const posted = [];
 const reads = [];
 const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
@@ -214,6 +215,22 @@ global.Event = class { constructor(type) { this.type = type; } };
     await settle();
     out.actsFine = acts();
     out.files = byId['mail-draft'].querySelector('.mail-files').textContent;
+    // One the mail server never confirmed: said so, and asked about again.
+    status = 'unconfirmed';
+    await window.pnMail.load();
+    await settle();
+    out.unsure = byId['mail-draft'].textContent;
+    const before = posted.length;
+    send().click();
+    await settle();
+    out.unsureOne = posted.length - before;
+    out.unsureArmed = send().textContent;
+    send().click();
+    await settle();
+    out.unsureTwo = posted.splice(before);
+    status = 'waiting';
+    await window.pnMail.load();
+    await settle();
     // The headers of the suspicious one, then Move to spam.
     byId['mail-suspects'].querySelectorAll('button').find((b) => b.textContent === 'mail.headers').click();
     await settle();
@@ -282,6 +299,10 @@ global.Event = class { constructor(type) { this.type = type; } };
 		NoneSaid     string   `json:"noneSaid"`
 		SetupShown   bool     `json:"setupShown"`
 		SetupGoes    string   `json:"-"`
+		Unsure       string   `json:"unsure"`
+		UnsureOne    int      `json:"unsureOne"`
+		UnsureArmed  string   `json:"unsureArmed"`
+		UnsureTwo    []string `json:"unsureTwo"`
 	}
 
 	if err := json.Unmarshal(raw, &got); err != nil || got.Error != "" {
@@ -322,6 +343,11 @@ global.Event = class { constructor(type) { this.type = type; } };
 
 	if len(got.AfterOne) != 0 || got.Armed != "mail.sendSure" {
 		t.Errorf("one press sent something: %v (%q)", got.AfterOne, got.Armed)
+	}
+
+	if !strings.Contains(got.Unsure, "mail.unsure") || strings.Contains(got.Unsure, "mail.failedNote") || got.UnsureOne != 0 ||
+		got.UnsureArmed != "mail.sendAgain" || strings.Join(got.UnsureTwo, ",") != "/api/mail/send/11?again=yes" {
+		t.Errorf("an unconfirmed one: %q %d %q %v", got.Unsure, got.UnsureOne, got.UnsureArmed, got.UnsureTwo)
 	}
 
 	if len(got.AfterTwo) != 1 || got.AfterTwo[0] != "/api/mail/send/11" {

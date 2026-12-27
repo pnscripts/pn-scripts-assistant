@@ -83,6 +83,15 @@ type Deed struct {
 	// command that deletes, a page where "Send" was pressed.
 	May []Kind
 
+	// Changes is a command that was meant to change something, known by its
+	// words. Only of such a one does a bad end say by itself that something
+	// was not done; any other may be asking, and its code is its answer.
+	Changes bool
+
+	// Code is the code a command ended with, when that says neither that it
+	// was done nor that it was not. The outcome is then Unknown.
+	Code string
+
 	// Opaque is a call that may have done more than can be seen from here:
 	// a script, a click. A claim after one is told that, and no more.
 	Opaque bool
@@ -103,11 +112,14 @@ func (d Deed) same(e Deed) bool {
 		return false
 	}
 
-	return d.Key == e.Key || d.To != "" && d.To == e.To && d.Text != "" && alike(d.Text, e.Text) && (d.About == "" || e.About == "")
+	return d.Key == e.Key || d.To != "" && d.To == e.To && d.Text != "" && alike(d.Text, e.Text) && (d.About == "" || e.About == "" || d.About == e.About)
 }
 
-// alike is the same words, however they are spaced.
-func alike(a, b string) bool { return slices.Equal(strings.Fields(a), strings.Fields(b)) }
+// alike is the same words, however they are spaced and with or without the
+// full stop at the end.
+func alike(a, b string) bool {
+	return slices.Equal(strings.Fields(strings.TrimRight(a, ". \n")), strings.Fields(strings.TrimRight(b, ". \n")))
+}
 
 // Same reports a call made again; see same.
 func Same(a, b Deed) bool { return a.Kind != "" && a.same(b) }
@@ -133,7 +145,7 @@ func settled(deeds []Deed) (all, earlier []Deed) {
 next:
 	for i, d := range deeds {
 		// What only looked did nothing to tell of.
-		if d.Kind == "" || d.Quiet && (d.Outcome == Failed || d.Outcome == Done && !d.Opaque && len(d.May) == 0) {
+		if d.Kind == "" || d.Code != "" || d.Quiet && (d.Outcome == Failed || d.Outcome == Done && !d.Opaque && len(d.May) == 0) {
 			continue
 		}
 
@@ -224,7 +236,60 @@ func Account(deeds []Deed, card, bg bool) string {
 func Everything(deeds []Deed, bg bool) string {
 	all, earlier := settled(deeds)
 
-	return told(all, earlier, bg)
+	return strings.TrimSpace(told(all, earlier, bg) + " " + ended(deeds, bg))
+}
+
+// ended names the commands that ended with a code, and says no more of it.
+func ended(deeds []Deed, bg bool) string {
+	var out []string
+
+	for _, d := range deeds {
+		if d.Code != "" {
+			out = append(out, pick([2]string{"Ended with code ", "Приключи с код "}, bg)+d.Code+": "+short(d.What)+".")
+		}
+	}
+
+	return strings.Join(out[:min(len(out), 3)], " ")
+}
+
+/*
+ * Contradicted is a command that ended badly and was not known to change
+ * anything, under an answer that says something was done: a code is then no
+ * longer only an answer. Not when something else of the turn was done, which
+ * the answer may speak of.
+ */
+func Contradicted(t Turn) string {
+	var bad []Deed
+
+	for _, d := range t.Deeds {
+		switch {
+		case d.Code != "" || d.Kind == Ran && d.Quiet && d.Outcome == Failed:
+			bad = append(bad, d)
+		case d.Outcome == Done && (d.Kind != Ran || d.Changes):
+			return ""
+		}
+	}
+
+	if len(bad) == 0 || wantsWords(t.Asked) || !didIt(ownVoice(t.Reply, writing(t.Asked), true), looksUp(t.Asked)) {
+		return ""
+	}
+
+	bg := Bulgarian(t.Asked, t.Reply)
+
+	var failed []string
+
+	for _, d := range bad {
+		if d.Code == "" {
+			failed = append(failed, d.item(bad, bg))
+		}
+	}
+
+	out := ended(bad, bg)
+	if len(failed) > 0 {
+		out += " " + pick(said[Ran][1], bg) + ": " + strings.Join(failed[:min(len(failed), 3)], "; ") + "."
+	}
+
+	return strings.TrimSpace(out)
 }
 
 func told(all, earlier []Deed, bg bool) string {

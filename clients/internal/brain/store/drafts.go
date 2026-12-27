@@ -23,6 +23,10 @@ const (
 	DraftSent      = "sent"
 	DraftDiscarded = "discarded"
 	DraftFailed    = "failed"
+
+	// DraftUnconfirmed was given to the mail server whole, which never said
+	// whether it took it: it may have been sent.
+	DraftUnconfirmed = "unconfirmed"
 )
 
 // Draft is one message waiting to be sent.
@@ -168,9 +172,9 @@ func (d *DB) ChangeDraft(id int64, to, subject, body string) (Draft, error) {
 
 	res, err := d.sql().Exec(`
 		UPDATE mail_drafts SET to_addr = ?, subject = ?, body = ?, updated_at = ?
-		WHERE id = ? AND status IN (?, ?)`,
+		WHERE id = ? AND status IN (?, ?, ?)`,
 		d.seal(to), d.seal(subject), d.seal(body), time.Now().UTC().Format(time.RFC3339Nano),
-		id, DraftWaiting, DraftFailed)
+		id, DraftWaiting, DraftFailed, DraftUnconfirmed)
 	if err != nil {
 		return Draft{}, err
 	}
@@ -197,8 +201,8 @@ func (d *DB) SetDraftStatus(id int64, status, note string) error {
 
 	res, err := d.sql().Exec(`
 		UPDATE mail_drafts SET status = ?, note = ?, updated_at = ?, sent_at = ?
-		WHERE id = ? AND status IN (?, ?)`,
-		status, d.seal(note), now, sent, id, DraftWaiting, DraftFailed)
+		WHERE id = ? AND status IN (?, ?, ?)`,
+		status, d.seal(note), now, sent, id, DraftWaiting, DraftFailed, DraftUnconfirmed)
 	if err != nil {
 		return err
 	}
@@ -223,8 +227,8 @@ func (d *DB) ClaimDraft(id int64) (Draft, error) {
 
 	res, err := d.sql().Exec(`
 		UPDATE mail_drafts SET status = 'sending', updated_at = ?
-		WHERE id = ? AND (status IN (?, ?) OR (status = 'sending' AND updated_at < ?))`,
-		now.Format(time.RFC3339Nano), id, DraftWaiting, DraftFailed,
+		WHERE id = ? AND (status IN (?, ?, ?) OR (status = 'sending' AND updated_at < ?))`,
+		now.Format(time.RFC3339Nano), id, DraftWaiting, DraftFailed, DraftUnconfirmed,
 		now.Add(-10*time.Minute).Format(time.RFC3339Nano))
 	if err != nil {
 		return Draft{}, err
@@ -241,6 +245,11 @@ func (d *DB) ClaimDraft(id int64) (Draft, error) {
 func (d *DB) SentDraft(id int64, note string) error { return d.finishDraft(id, DraftSent, note) }
 
 func (d *DB) FailedDraft(id int64, note string) error { return d.finishDraft(id, DraftFailed, note) }
+
+// UnconfirmedDraft finishes a claimed draft nobody confirmed.
+func (d *DB) UnconfirmedDraft(id int64, note string) error {
+	return d.finishDraft(id, DraftUnconfirmed, note)
+}
 
 func (d *DB) finishDraft(id int64, status, note string) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
@@ -266,5 +275,5 @@ func (d *DB) forgetOldDrafts(now time.Time) {
 	_, _ = d.sql().Exec(`DELETE FROM mail_drafts WHERE status IN (?, ?) AND updated_at < ?`,
 		DraftSent, DraftDiscarded, now.AddDate(0, -1, 0).Format(time.RFC3339Nano))
 	_, _ = d.sql().Exec(`DELETE FROM mail_draft_files WHERE draft_id NOT IN
-		(SELECT id FROM mail_drafts WHERE status IN (?, ?, 'sending'))`, DraftWaiting, DraftFailed)
+		(SELECT id FROM mail_drafts WHERE status IN (?, ?, ?, 'sending'))`, DraftWaiting, DraftFailed, DraftUnconfirmed)
 }

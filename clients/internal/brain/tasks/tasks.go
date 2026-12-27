@@ -2116,6 +2116,12 @@ func (c *Conductor) Resolved(ctx context.Context, invocation store.Invocation) e
 		step.Evidence = strings.TrimSpace(invocation.Summary + "\n" + invocation.Result)
 		step.Answer = firstSentence(invocation.Result, invocation.Summary)
 		step.Why = ""
+
+		// A command whose code says neither that it was done nor that it was
+		// not: nobody has seen it done.
+		if strings.HasPrefix(invocation.Result, "Exited with code ") {
+			step.Verdict = store.Claimed
+		}
 	}
 
 	if err := c.DB.FinishStep(*step); err != nil {

@@ -343,7 +343,7 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 		deed = tools.Ended(deed, tool.Name(), output, evidence, execErr)
 	}
 
-	if lasting && execErr == nil && deed.Outcome == notdone.Failed && !deed.Quiet {
+	if lasting && execErr == nil && deed.Outcome == notdone.Failed {
 		status = store.InvocationFailed
 	}
 

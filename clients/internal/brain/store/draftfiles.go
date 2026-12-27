@@ -59,7 +59,7 @@ func (d *DB) AddDraftFile(draftID int64, name, kind string, data []byte) (DraftF
 
 	var status string
 	if err := tx.QueryRow(`SELECT status FROM mail_drafts WHERE id = ?`, draftID).Scan(&status); err != nil ||
-		(status != DraftWaiting && status != DraftFailed) {
+		(status != DraftWaiting && status != DraftFailed && status != DraftUnconfirmed) {
 		return DraftFile{}, ErrNoDraft
 	}
 
@@ -132,7 +132,7 @@ func (d *DB) DraftFiles(draftID int64, withData bool) ([]DraftFile, error) {
 // RemoveDraftFile takes a file off a waiting draft.
 func (d *DB) RemoveDraftFile(draftID, fileID int64) error {
 	res, err := d.sql().Exec(`DELETE FROM mail_draft_files WHERE id = ? AND draft_id = ?
-		AND draft_id IN (SELECT id FROM mail_drafts WHERE status IN (?, ?))`, fileID, draftID, DraftWaiting, DraftFailed)
+		AND draft_id IN (SELECT id FROM mail_drafts WHERE status IN (?, ?, ?))`, fileID, draftID, DraftWaiting, DraftFailed, DraftUnconfirmed)
 	if err != nil {
 		return err
 	}

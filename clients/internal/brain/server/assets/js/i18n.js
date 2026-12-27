@@ -1,16 +1,7 @@
 /*
- * The pages in English and Bulgarian.
- *
- * Which one: what the assistant has been told its owner speaks, asked of the
- * server once; until that answer arrives, and when it has nothing to say, the
- * browser's own language. A page written in one language and switched to the
- * other once the answer arrives is redrawn: every element carrying
- * data-i18n is filled again and a "pn-language" event tells the scripts that
- * draw their own rows to draw them again.
- *
- * Every string a person reads in the parts that use this is here, in both
- * languages, side by side — so a sentence changed in one is seen to need
- * changing in the other.
+ * The pages in English and Bulgarian: every string a person reads, both side
+ * by side. Which one is asked of the server once, else the browser's; on a
+ * change data-i18n is filled again and "pn-language" tells the scripts.
  */
 (function () {
     const STRINGS = {
@@ -3401,6 +3392,9 @@
         'mail.noDrafts': ['No drafts are waiting.', 'Няма чакащи чернови.'],
         'mail.warning': ['Careful. The message this answers: {what}', 'Внимание. Писмото, на което отговаря: {what}'],
         'mail.failedNote': ['The last try did not send: {why}', 'Последният опит не беше изпратен: {why}'],
+        'mail.unsure': ['Not confirmed: the mail server did not answer, so it may have been sent. Look in your Sent folder before sending again.',
+            'Без потвърждение: пощенският сървър не отговори и писмото може да е изпратено. Погледнете в папката с изпратени, преди да го изпратите отново.'],
+        'mail.sendAgain': ['It may have gone already. Press again to send it once more', 'Може вече да е изпратено. Натиснете пак, за да го изпратите още веднъж'],
         'mail.to': ['To', 'До'],
         'mail.subject': ['Subject', 'Тема'],
         'mail.body': ['Message', 'Съобщение'],
@@ -3594,6 +3588,7 @@
         'mail.e.suspicious': ['Nothing suspicious.', 'Няма подозрителни писма.'],
         'mail.st.ready': ['draft ready', 'чернова готова'],
         'mail.st.failed': ['not sent', 'не е изпратено'],
+        'mail.st.unsure': ['not confirmed', 'без потвърждение'],
         'mail.st.sending': ['sending', 'изпраща се'],
         'mail.st.sent': ['answered', 'отговорено'],
         'mail.suspect': ['Suspicious', 'Подозрително'],
@@ -3842,6 +3837,8 @@
         'cc.failed': ['Failed: {why}', 'Не стана: {why}'],
         'cc.doneWith': ['Done: {said}', 'Готово: {said}'],
         'cc.done': ['Done.', 'Готово.'],
+        'cc.code': ['ended with code {n}. {said}', 'приключи с код {n}. {said}'],
+        'cc.ran': ['The command {what}', 'Командата {what}'],
         'cc.rejected': ['Rejected. Nothing was changed.', 'Отхвърлено. Нищо не е променено.'],
         'cc.kindSaid': ['said', 'казано'],
         'cc.kindRan': ['ran', 'изпълнено'],

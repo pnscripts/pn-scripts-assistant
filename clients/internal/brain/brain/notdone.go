@@ -3,6 +3,7 @@ package brain
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -95,8 +96,23 @@ func argsAgain(d store.Deed) json.RawMessage {
 
 // programsNote stands before what the program wrote above an answer, when
 // the model gets the conversation back.
-const programsNote = "A note of the program's on the answer just before it, as things stood then. These are not your words: never write a line like it yourself, " +
+const programsNote = "A note of the program's on an earlier answer%s, as things stood then; they may have changed since. These are not your words: never write a line like it yourself, " +
 	"and do not repeat it as the state of things now. "
+
+// aboutThat is the note's beginning. It names the question: some models are
+// given every note at the top, away from the answer it is about.
+func aboutThat(asked string) string {
+	asked = strings.Join(strings.Fields(asked), " ")
+	if r := []rune(asked); len(r) > 100 {
+		asked = string(r[:100]) + "..."
+	}
+
+	if asked != "" {
+		asked = " (to " + strconv.Quote(asked) + ")"
+	}
+
+	return fmt.Sprintf(programsNote, asked)
+}
 
 // notFinished says that the answer did not come, in the person's language.
 func notFinished(asked string, err error, stopped bool) string {

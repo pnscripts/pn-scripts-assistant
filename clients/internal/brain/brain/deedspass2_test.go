@@ -46,6 +46,7 @@ func TestTwoMailsToOnePersonAreTwo(t *testing.T) {
 	// The same mail again, written a little differently, is one.
 	for _, again := range [][2]map[string]string{
 		{saying("Nora <nora@a.example>", "Posters", "They are ready"), saying("nora@a.example", "Posters", "They are ready")},
+		{saying("nora@a.example", "Posters", "They are ready"), saying("nora@a.example", "Posters", "They are ready.")},
 		{saying("nora@a.example", "", "They are ready"), saying("nora@a.example", "Monday", "They are  ready")},
 	} {
 		b := withPost(t)
@@ -138,6 +139,12 @@ func TestAClaimAfterARealDeedIsNotLeft(t *testing.T) {
 	reply, _ := turn(t, b, first.ConversationID, "Let Bob know as well", says("The email has been sent to Bob."))
 	if !strings.HasPrefix(reply.Reply, "Nothing was sent in this answer.") {
 		t.Errorf("%q", reply.Reply)
+	}
+
+	for asked, said := range map[string]string{"And to Bob": "I've sent it to Bob too.", "И на Боб също": "Изпратих го и на Боб."} {
+		if reply, _ = turn(t, b, first.ConversationID, asked, says(said)); reply.Reply == said {
+			t.Errorf("%q", reply.Reply)
+		}
 	}
 
 	reply, _ = turn(t, b, first.ConversationID, "Did it reach Mira?", says("Yes, the email has been sent to Mira."))

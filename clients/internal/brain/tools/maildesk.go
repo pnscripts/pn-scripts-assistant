@@ -40,6 +40,7 @@ type DraftBook interface {
 	ClaimDraft(id int64) (store.Draft, error)
 	SentDraft(id int64, note string) error
 	FailedDraft(id int64, note string) error
+	UnconfirmedDraft(id int64, note string) error
 
 	// ChangeDraft rewrites a waiting draft: the polished words the owner
 	// approved are written into it as it is sent (see sendDraft).
@@ -641,6 +642,11 @@ func (t SendDraft) SummarizeIn(raw json.RawMessage, lang string) string {
 		head += "\n\n" + Say(lang, "Attached: ", "Прикачени: ") + strings.Join(names, ", ")
 	}
 
+	if dr.Status == store.DraftUnconfirmed {
+		head = Say(lang, "It may have been sent already: the mail server did not confirm it. Look in your Sent folder first.\n\n",
+			"Може вече да е изпратено: пощенският сървър не го потвърди. Първо погледнете в папката с изпратени.\n\n") + head
+	}
+
 	if dr.Warning != "" {
 		head = Say(lang, "WARNING about the message this answers: ", "ПРЕДУПРЕЖДЕНИЕ за съобщението, на което се отговаря: ") +
 			dr.Warning + "\n\n" + head
@@ -822,11 +828,13 @@ func sendDraft(desk MailDesk, id int64, seen, polished string) (string, error) {
 
 	said, err := mail.SendWith(desk.Account(), to, dr.Subject, dr.Body, files)
 	if err != nil {
-		_ = desk.Drafts.FailedDraft(id, err.Error())
-
 		if errors.Is(err, mail.ErrUnconfirmed) {
+			_ = desk.Drafts.UnconfirmedDraft(id, err.Error())
+
 			return "", fmt.Errorf("draft %d: %w", id, err)
 		}
+
+		_ = desk.Drafts.FailedDraft(id, err.Error())
 
 		return "", fmt.Errorf("draft %d was not sent: %w", id, err)
 	}

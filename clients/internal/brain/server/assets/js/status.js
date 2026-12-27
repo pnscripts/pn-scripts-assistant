@@ -413,6 +413,20 @@ window.pnOffice = (function () {
 
     const waiting = (card) => !!(card && card.office && card.office.state === 'waiting');
 
+    // What an approved action came to when it was not simply done, in plain
+    // words; '' when it was. By its status: a command that failed has no error.
+    window.pnAfterYes = (answer) => {
+        const done = (answer && answer.invocation) || {};
+        const said = String(done.result || '').trim();
+        const code = said.match(/^Exited with code (-?\d+)\.\s*([^]*)$/);
+        const what = code ? T('cc.code', { n: code[1], said: code[2] }).trim() : said;
+
+        if (answer && answer.error) return T('cc.failed', { why: answer.error });
+        if (done.status === 'failed') return T('cc.failed', { why: what });
+
+        return code ? T('cc.ran', { what }) : '';
+    };
+
     return {
         who,
         waiting,

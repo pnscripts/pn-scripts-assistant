@@ -1,25 +1,8 @@
 /*
- * PN Scripts Assistant console.
- *
- * Vanilla, no framework and no build step: this ships inside a single
- * self-contained binary, and the whole surface is one chat plus a few polled
- * panels. A bundler would add a build stage to the static image for very
- * little.
- *
- * Everything here talks to the same JSON API the CLI and desktop app use, so
- * the interface stays one client among several rather than a privileged path.
+ * PN Scripts Assistant console: no framework and no build step. It talks to
+ * the same JSON API as every other client.
  */
 
-/*
- * The reason, not the number.
- *
- * Every failure here used to read "/api/turn -> 400", which names the endpoint
- * that failed and nothing about why — and the server had put a sentence in the
- * body explaining it. The owner got that string in red in the middle of his
- * conversation, twice, with no way to tell a busy microphone from a broken
- * one. The other panels in this program already read the body; the console,
- * which is the one people look at, did not.
- */
 // The page's words for a key, in the language now chosen. See i18n.js.
 function words(key, vars) {
     return window.pnT ? window.pnT(key, vars) : key;
@@ -40,6 +23,7 @@ function decimal(value, places) {
     return inBulgarian() ? figure.replace('.', ',') : figure;
 }
 
+// The reason from the server's body, not the number.
 async function why(res, path) {
     let said = '';
 
@@ -137,13 +121,8 @@ const state = {
     canSpeak: undefined,
 
     /*
-     * The turn in flight, so it can be abandoned.
-     *
-     * Stopping used to mean stopping the voice: the model carried on
-     * generating an answer nobody wanted, holding the only processor on the
-     * machine, and the next thing anybody said queued behind it. On hardware
-     * where an answer runs to a minute that is the difference between changing
-     * your mind and waiting to be allowed to.
+     * The turn in flight, so it can be abandoned: stopping only the voice
+     * left the model answering, and the next question behind it.
      */
     inFlight: null,
 };
@@ -1143,16 +1122,8 @@ async function talkLoop() {
     talking.running = true;
 
     /*
-     * Consecutive failures, not failures.
-     *
-     * One failed listen used to put a red line in the transcript and close the
-     * microphone for good, and the commonest cause is the least serious: the
-     * device is held for a moment by its own voice, or by the turn already
-     * running. The owner typed and spoke the same sentence at once and got
-     * "/api/turn -> 400" in his conversation with listening switched off
-     * behind it, so the second half of what he said went nowhere.
-     *
-     * It gives up only when it is really not working, and says so once.
+     * Consecutive failures, not failures: the device is often only held for a
+     * moment. It gives up when it is really not working, and says so once.
      */
     let trouble = 0;
 
@@ -1968,15 +1939,7 @@ async function decide(id, decision, programName) {
         // A file written on a yes can be put back from the right column.
         window.dispatchEvent(new Event('pn-decided'));
 
-        /*
-         * What the action actually did, from where the server actually puts it.
-         *
-         * This read `answer.result`, and the server sends the whole invocation
-         * under `invocation` — so every approved action reported "Done —
-         * undefined". The one moment somebody most needs to be told what
-         * happened is the moment after they have agreed to it, and it said
-         * nothing at all.
-         */
+        // The server sends the whole invocation; what it did is its result.
         const done = answer.invocation || {};
         const said = (done.result || '').trim();
 
@@ -1992,9 +1955,7 @@ async function decide(id, decision, programName) {
             ? (approving ? window.pnOffice.sent(done) : '') || window.pnOffice.result(said) : '';
 
         const note = permit || office || (approving
-            ? (answer.error
-                ? words('cc.failed', { why: answer.error })
-                : (said ? words('cc.doneWith', { said }) : words('cc.done')))
+            ? window.pnAfterYes(answer) || (said ? words('cc.doneWith', { said }) : words('cc.done'))
             : words('cc.rejected'));
 
         addMessage('system', note, { cssClass: 'brain' });
@@ -2028,15 +1989,7 @@ async function refreshActivity() {
         return;
     }
 
-    /*
-     * Its own box, not the whole panel.
-     *
-     * This used to clear #activity, which feed.js also draws into — so every
-     * three seconds it deleted whatever background job was running and feed.js
-     * put it back a second and a half later. That flicker was visible on
-     * screen, and the same collision is how a running job came to sit directly
-     * above the words "Nothing yet."
-     */
+    // Its own box: feed.js draws into #activity too.
     const box = el('activity-items');
 
     if (!box) return;
@@ -2343,17 +2296,7 @@ async function openWhereWeLeftOff(canSpeak) {
     if (!greeting.text) return;
 
     /*
-     * Written whenever it is said.
-     *
-     * It used to be spoken on every start and written only onto a fresh
-     * screen, on the reasoning that reintroducing itself over a transcript
-     * somebody is reading is noise. That produced something worse: a voice
-     * saying a sentence that appears nowhere on the page, so the record and
-     * the room disagreed about what had just been said — and the transcript
-     * is meant to be the record of exactly that.
-     *
-     * If it is worth saying it is worth showing. If it is not worth showing it
-     * should not be said.
+     * Written whenever it is said: the transcript is the record.
      */
     addMessage(state.brainName, greeting.text, { cssClass: 'brain' });
 

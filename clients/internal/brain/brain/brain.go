@@ -2885,8 +2885,14 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 
 	messages := make([]llm.Message, 0, len(history)+1)
 
+	asked := ""
+
 	for _, m := range history {
 		content := m.Content
+
+		if m.Role == llm.RoleUser {
+			asked = m.Content
+		}
 
 		// An earlier answer's numbers pointed at that turn's sources; read
 		// again now they would point at this one's.
@@ -2902,7 +2908,7 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 		// as the model's own words it is a style, and a small model repeats
 		// it over the next answer.
 		if m.Account != "" {
-			messages = append(messages, llm.Message{Role: llm.RoleSystem, Content: programsNote + m.Account})
+			messages = append(messages, llm.Message{Role: llm.RoleSystem, Content: aboutThat(asked) + m.Account})
 		}
 	}
 

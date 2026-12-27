@@ -24,9 +24,12 @@ computer.
   deleted, paid, saved or put in the calendar and nothing of the kind was
   tried, one plain line says so. That line goes by the words of the answer,
   and a rarer wording can pass it by.
-- **A command that ended with an error is no longer shown as done.** And when
-  the mail server never confirmed an email, you read exactly that, so you do
-  not send it twice.
+- **A command that failed is no longer shown as done.** That holds after your
+  yes too, on every page and on the phone. A command that only asked something
+  may answer with a code: that is its answer, and no failure is shown.
+- **An email the mail server never confirmed is marked "not confirmed".** The
+  Mail page says to look in your Sent folder first, and *Send* asks once more
+  before the same message goes a second time.
 - **If the model stops halfway, you still see what was already done.** Before,
   you got only the error.
 - **A new email no longer depends on your incoming mail.** The model could
@@ -42,8 +45,8 @@ computer.
   unpacks to an enormous one no longer fills the memory.
 - **A document read only in part says so.** That holds for very long and
   damaged files: in the answer, in the search and in the list of documents.
-  Tables of up to 250,000 rows can now be added up; a longer one is refused,
-  so you never get a total that leaves rows out.
+  Tables of up to 250,000 rows can now be added up; a longer or a damaged one
+  is refused, so you never get a total that leaves rows out.
 - **A step that failed is not shown in red when a later step did the same
   thing.** The line stays, and says so.
 - **Your own documents come first.** After *Add a folder* the page could say
@@ -65,9 +68,13 @@ computer.
   платено, записано във файл или в календара, а такова нещо не е опитвано, един
   спокоен ред го казва. Той се води по думите в отговора и по-рядка
   формулировка може да му убегне.
-- **Команда, завършила с грешка, вече не се показва като изпълнена.** А когато
-  пощенският сървър не е потвърдил едно писмо, четете точно това, за да не го
-  изпратите два пъти.
+- **Неуспешната команда вече не се показва като изпълнена.** Това важи и след
+  вашето „да“, на всяка страница и на телефона. Команда, която само пита нещо,
+  може да отговори с код: това е отговорът ѝ и не се показва като неуспех.
+- **Писмо, което пощенският сървър не е потвърдил, е отбелязано „без
+  потвърждение“.** Страницата „Поща“ ви казва първо да погледнете в папката с
+  изпратени, а „Изпрати“ пита още веднъж, преди същото писмо да тръгне втори
+  път.
 - **Ако моделът спре по средата, пак виждате какво вече е направено.** Досега
   получавахте само грешката.
 - **Новият имейл вече не зависи от входящата ви поща.** Моделът можеше да
@@ -83,8 +90,8 @@ computer.
   до огромен, вече не запълва паметта.
 - **Документ, прочетен само отчасти, си го казва.** Това важи за много дълги и
   за повредени файлове: в отговора, в търсенето и в списъка с документи.
-  Вече може да се сумират таблици до 250 000 реда; по-дълга се отказва, за да
-  не получите сбор, в който липсват редове.
+  Вече може да се сумират таблици до 250 000 реда; по-дълга или
+  повредена се отказва, за да не получите сбор, в който липсват редове.
 - **Неуспешната стъпка не стои в червено, когато по-късна стъпка е свършила
   същото.** Редът остава и го казва.
 - **Вашите документи са първи.** След „Добави папка“ страницата можеше

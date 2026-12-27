@@ -55,12 +55,12 @@ func ReadTables(ctx context.Context, path string) ([]sheet.Table, error) {
 			return nil, err
 		}
 
-		t, err := sheet.FromRows(name, tableOf(strings.TrimPrefix(string(data), "\ufeff")))
+		t, err := tableWithin(name, tableOf(strings.TrimPrefix(string(data), "\ufeff")), false)
 		if err != nil {
 			return nil, err
 		}
 
-		return []sheet.Table{capRows(t)}, nil
+		return []sheet.Table{t}, nil
 	case ".xlsx":
 		return workbookTables(name, path)
 	case ".ods":
@@ -78,10 +78,42 @@ func capRows(t sheet.Table) sheet.Table {
 	return t
 }
 
+/*
+ * mostCells is how many cells of one file are built. A sheet is as wide as
+ * its widest row, so its cells are its rows times that; and a file of a few
+ * bytes can say that a cell and a row stand a million times. 240 000 rows of
+ * 20 columns are 4.8 million cells.
+ */
+const mostCells = 8_000_000
+
+// tableWithin builds a table, or an empty one marked as cut when it would
+// hold more cells than are built.
+func tableWithin(name string, rows [][]string, cut bool) (sheet.Table, error) {
+	width := 0
+	for _, r := range rows {
+		width = max(width, len(r))
+	}
+
+	if width*len(rows) > mostCells {
+		rows, cut = nil, true
+	}
+
+	t, err := sheet.FromRows(name, rows)
+	if err != nil && !cut {
+		return t, err
+	}
+
+	t.Name = name
+	t = capRows(t)
+	t.Cut = t.Cut || cut
+
+	return t, nil
+}
+
 // ErrNotWhole refuses to work with a part of a sheet: a total over some of
 // the rows looks like a total.
-var ErrNotWhole = fmt.Errorf("this sheet holds more than is read of one sheet here (up to %d rows), and a result over a part of it "+
-	"would be wrong, so none is given; a file with fewer rows, one for each year for example, can be read", MaxTableRows)
+var ErrNotWhole = fmt.Errorf("this sheet holds more than is read of one sheet here (up to %d rows and %d cells), and a result over a part of it "+
+	"would be wrong, so none is given; a file with fewer rows, one for each year for example, can be read", MaxTableRows, mostCells)
 
 func workbookTables(name, path string) ([]sheet.Table, error) {
 	sheets, err := workbook(path)
@@ -99,20 +131,27 @@ func workbookTables(name, path string) ([]sheet.Table, error) {
 
 		var rows [][]string
 
+		cut, cells := s.cut, 0
+
 		for _, line := range strings.Split(s.text, "\n") {
-			if strings.TrimSpace(line) != "" {
-				rows = append(rows, strings.Split(line, "\t"))
+			if strings.TrimSpace(line) == "" {
+				continue
 			}
+
+			if cells += strings.Count(line, "\t") + 1; cells > mostCells {
+				rows, cut = nil, true
+
+				break
+			}
+
+			rows = append(rows, strings.Split(line, "\t"))
 		}
 
-		t, err := sheet.FromRows(title, rows)
-		if err != nil && !s.cut {
+		t, err := tableWithin(title, rows, cut)
+		if err != nil {
 			continue
 		}
 
-		t.Name = title
-		t = capRows(t)
-		t.Cut = t.Cut || s.cut
 		out = append(out, t)
 	}
 
@@ -127,7 +166,7 @@ func workbookTables(name, path string) ([]sheet.Table, error) {
  * odsTables reads an OpenDocument spreadsheet's tables as rows: each cell
  * its value (the number a number cell holds, not how it is shown), a
  * repeated cell or row as many times as it says — but the run of empty ones
- * a sheet ends with is not a million rows.
+ * a sheet ends with is not a million rows. At most mostCells are built.
  */
 func odsTables(path string) ([]sheet.Table, error) {
 	archive, err := zip.OpenReader(path)
@@ -168,6 +207,10 @@ func odsTables(path string) ([]sheet.Table, error) {
 		value    string
 		repeat   int
 		inCell   bool
+
+		// Of the whole file, whatever sheet they are in.
+		cells int
+		cut   bool
 	)
 
 	attr := func(e xml.StartElement, local string) string {
@@ -205,7 +248,7 @@ func odsTables(path string) ([]sheet.Table, error) {
 		case xml.StartElement:
 			switch t.Name.Local {
 			case "table":
-				title, rows = attr(t, "name"), nil
+				title, rows, cut = attr(t, "name"), nil, false
 			case "table-row":
 				row = nil
 				rowTimes = count(attr(t, "number-rows-repeated"), MaxTableRows+2)
@@ -245,13 +288,21 @@ func odsTables(path string) ([]sheet.Table, error) {
 				if len(row) > 0 {
 					// One more than is read, so that it is known to be more.
 					for i := 0; i < rowTimes && len(rows) <= MaxTableRows+1; i++ {
+						if cells += len(row); cells > mostCells {
+							rows, cut = nil, true
+
+							break
+						}
+
 						rows = append(rows, append([]string(nil), row...))
 					}
 				}
 			case "table":
-				if t, err := sheet.FromRows(title, rows); err == nil {
-					out = append(out, capRows(t))
+				if t, err := tableWithin(title, rows, cut); err == nil {
+					out = append(out, t)
 				}
+
+				rows = nil
 			}
 		}
 	}
