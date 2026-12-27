@@ -27,7 +27,14 @@ const (
 	// DraftUnconfirmed was given to the mail server whole, which never said
 	// whether it took it: it may have been sent.
 	DraftUnconfirmed = "unconfirmed"
+
+	// A claimed draft; the second is one that was unconfirmed before.
+	draftSending   = "sending"
+	draftResending = "resending"
 )
+
+// Sending reports a draft that is being sent now.
+func (d Draft) Sending() bool { return d.Status == draftSending || d.Status == draftResending }
 
 // Draft is one message waiting to be sent.
 type Draft struct {
@@ -226,9 +233,9 @@ func (d *DB) ClaimDraft(id int64) (Draft, error) {
 	now := time.Now().UTC()
 
 	res, err := d.sql().Exec(`
-		UPDATE mail_drafts SET status = 'sending', updated_at = ?
-		WHERE id = ? AND (status IN (?, ?, ?) OR (status = 'sending' AND updated_at < ?))`,
-		now.Format(time.RFC3339Nano), id, DraftWaiting, DraftFailed, DraftUnconfirmed,
+		UPDATE mail_drafts SET status = CASE WHEN status IN (?, ?) THEN ? ELSE ? END, updated_at = ?
+		WHERE id = ? AND (status IN (?, ?, ?) OR (status IN (?, ?) AND updated_at < ?))`,
+		DraftUnconfirmed, draftResending, draftResending, draftSending, now.Format(time.RFC3339Nano), id, DraftWaiting, DraftFailed, DraftUnconfirmed, draftSending, draftResending,
 		now.Add(-10*time.Minute).Format(time.RFC3339Nano))
 	if err != nil {
 		return Draft{}, err
@@ -244,7 +251,36 @@ func (d *DB) ClaimDraft(id int64) (Draft, error) {
 // SentDraft and FailedDraft finish a claimed draft.
 func (d *DB) SentDraft(id int64, note string) error { return d.finishDraft(id, DraftSent, note) }
 
-func (d *DB) FailedDraft(id int64, note string) error { return d.finishDraft(id, DraftFailed, note) }
+/*
+ * FailedDraft is a try that surely did not go. A draft that was unconfirmed
+ * before stays so, whatever came of the later try: the first may have gone.
+ * Its note then has two lines, what happened first and what happened now.
+ */
+func (d *DB) FailedDraft(id int64, note string) error {
+	if dr, err := d.Draft(id); err == nil && dr.Status == draftResending {
+		first, _, _ := strings.Cut(dr.Note, "\n")
+
+		return d.finishDraft(id, DraftUnconfirmed, first+"\n"+strings.Join(strings.Fields(note), " "))
+	}
+
+	return d.finishDraft(id, DraftFailed, note)
+}
+
+// NotArrived is the person saying that an unconfirmed draft did not go: they
+// looked, or asked. It waits again like any other.
+func (d *DB) NotArrived(id int64) error {
+	res, err := d.sql().Exec(`UPDATE mail_drafts SET status = ?, note = '', updated_at = ? WHERE id = ? AND status = ?`,
+		DraftWaiting, time.Now().UTC().Format(time.RFC3339Nano), id, DraftUnconfirmed)
+	if err != nil {
+		return err
+	}
+
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNoDraft
+	}
+
+	return nil
+}
 
 // UnconfirmedDraft finishes a claimed draft nobody confirmed.
 func (d *DB) UnconfirmedDraft(id int64, note string) error {
@@ -260,7 +296,7 @@ func (d *DB) finishDraft(id int64, status, note string) error {
 	}
 
 	_, err := d.sql().Exec(`UPDATE mail_drafts SET status = ?, note = ?, updated_at = ?, sent_at = ?
-		WHERE id = ? AND status = 'sending'`, status, d.seal(note), now, sent, id)
+		WHERE id = ? AND status IN (?, ?)`, status, d.seal(note), now, sent, id, draftSending, draftResending)
 
 	if err == nil && status == DraftSent {
 		d.forgetDraftFiles(id)
@@ -275,5 +311,5 @@ func (d *DB) forgetOldDrafts(now time.Time) {
 	_, _ = d.sql().Exec(`DELETE FROM mail_drafts WHERE status IN (?, ?) AND updated_at < ?`,
 		DraftSent, DraftDiscarded, now.AddDate(0, -1, 0).Format(time.RFC3339Nano))
 	_, _ = d.sql().Exec(`DELETE FROM mail_draft_files WHERE draft_id NOT IN
-		(SELECT id FROM mail_drafts WHERE status IN (?, ?, ?, 'sending'))`, DraftWaiting, DraftFailed, DraftUnconfirmed)
+		(SELECT id FROM mail_drafts WHERE status IN (?, ?, ?, ?, ?))`, DraftWaiting, DraftFailed, DraftUnconfirmed, draftSending, draftResending)
 }

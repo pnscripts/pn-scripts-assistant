@@ -61,7 +61,7 @@ func TestTheMailScreenHasEveryWordAndElement(t *testing.T) {
 	}
 
 	for _, k := range []string{"mail.p24", "mail.p72", "mail.p168", "mail.attached1", "mail.attachedN",
-		"mail.st.ready", "mail.st.failed", "mail.st.unsure", "mail.unsure", "mail.sendAgain", "mail.st.sending", "mail.st.sent"} {
+		"mail.st.ready", "mail.st.failed", "mail.st.unsure", "mail.unsure", "mail.sendAgain", "mail.notArrived", "mail.st.sending", "mail.st.sent"} {
 		keys[k] = true
 	}
 
@@ -162,8 +162,9 @@ const missing = { lines: [ { key: 'repeats', ok: true }, { key: 'placeholder', o
 const fine = { lines: [ { key: 'repeats', ok: true }, { key: 'placeholder', ok: true }, { key: 'visible', ok: true }, { key: 'attachment', ok: true, found: ['order.pdf'] } ], missing_file: false, blocking: false };
 let files = [];
 let status = 'waiting';
+let note = '';
 const drafts = () => ({ can_send: true, morning: false, done: [], waiting: [
-    { id: 11, to: 'office@supply.example', subject: 'Re: Invoice for December', body: 'Attached is the confirmation.', status, files, check: files.length ? fine : missing } ] });
+    { id: 11, to: 'office@supply.example', subject: 'Re: Invoice for December', body: 'Attached is the confirmation.', status, note, files, check: files.length ? fine : missing } ] });
 const posted = [];
 const reads = [];
 const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
@@ -228,6 +229,15 @@ global.Event = class { constructor(type) { this.type = type; } };
     send().click();
     await settle();
     out.unsureTwo = posted.splice(before);
+    // A later try that surely did not go: both are told, and Send still asks.
+    note = 'no answer\nconnection refused';
+    await window.pnMail.load();
+    await settle();
+    out.unsureBoth = byId['mail-draft'].textContent;
+    byId['mail-draft'].querySelectorAll('button').find((b) => b.textContent === 'mail.notArrived').click();
+    await settle();
+    out.unsureGone = posted.splice(before);
+    note = '';
     status = 'waiting';
     await window.pnMail.load();
     await settle();
@@ -303,6 +313,8 @@ global.Event = class { constructor(type) { this.type = type; } };
 		UnsureOne    int      `json:"unsureOne"`
 		UnsureArmed  string   `json:"unsureArmed"`
 		UnsureTwo    []string `json:"unsureTwo"`
+		UnsureBoth   string   `json:"unsureBoth"`
+		UnsureGone   []string `json:"unsureGone"`
 	}
 
 	if err := json.Unmarshal(raw, &got); err != nil || got.Error != "" {
@@ -348,6 +360,10 @@ global.Event = class { constructor(type) { this.type = type; } };
 	if !strings.Contains(got.Unsure, "mail.unsure") || strings.Contains(got.Unsure, "mail.failedNote") || got.UnsureOne != 0 ||
 		got.UnsureArmed != "mail.sendAgain" || strings.Join(got.UnsureTwo, ",") != "/api/mail/send/11?again=yes" {
 		t.Errorf("an unconfirmed one: %q %d %q %v", got.Unsure, got.UnsureOne, got.UnsureArmed, got.UnsureTwo)
+	}
+
+	if !strings.Contains(got.UnsureBoth, "mail.unsure mail.failedNote") || strings.Join(got.UnsureGone, ",") != "/api/mail/drafts/11/notarrived" {
+		t.Errorf("after a later try: %q %v", got.UnsureBoth, got.UnsureGone)
 	}
 
 	if len(got.AfterTwo) != 1 || got.AfterTwo[0] != "/api/mail/send/11" {

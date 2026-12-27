@@ -56,6 +56,7 @@
 
     // What the last yes came to when it was not simply done.
     let amiss = '';
+    let amissAt = 0;
 
     async function decide(id, approve) {
         try {
@@ -85,6 +86,7 @@
             notHere = false;
             atTheComputer = false;
             amiss = approve ? window.pnAfterYes(await res.json()) : '';
+            amissAt = Date.now();
             refresh();
         } catch (err) {
             /* the next poll will show it either way */
@@ -160,6 +162,9 @@
         const card = el('room-waiting-card');
         const list = el('room-waiting');
         if (!card || !list) return;
+
+        // Read in a minute, then the card goes.
+        if (Date.now() - amissAt > 60000) amiss = '';
 
         card.hidden = items.length === 0 && !amiss;
         list.textContent = '';

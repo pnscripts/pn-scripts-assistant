@@ -328,7 +328,7 @@
         case 'approved':
             return { text: T('outcome.approved') };
         case 'unknown':
-            return { text: T('outcome.unknown'), bad: true };
+            return { text: window.pnEnded(a) || T('outcome.unknown'), bad: !window.pnEnded(a) };
         case 'refused':
             return { text: a.decided_on === 'device' ? T('mem.a.phoneNo') : T('mem.a.refused') };
         case 'failed':

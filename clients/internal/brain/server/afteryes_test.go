@@ -166,9 +166,42 @@ func TestAnUnconfirmedDraftIsNotSentAgainUnasked(t *testing.T) {
 		t.Errorf("sent again unasked: %d", code)
 	}
 
+	// A later try that surely did not go, whatever stopped it: it may have
+	// gone before all the same.
+	for _, why := range []string{"connection refused", "it was changed after you were asked"} {
+		if _, err := db.ClaimDraft(d.ID); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := db.FailedDraft(d.ID, why); err != nil {
+			t.Fatal(err)
+		}
+
+		if now, _ := db.Draft(d.ID); now.Status != store.DraftUnconfirmed || now.Note != "no answer\n"+why {
+			t.Errorf("after a failed second try: %+v", now)
+		}
+
+		if code := sendJSON(t, send, nil, nil); code != http.StatusConflict {
+			t.Errorf("after a failed second try it is sent unasked: %d", code)
+		}
+	}
+
 	// Asked again and a yes: it goes on (and stops at the missing account).
 	if code := sendJSON(t, send+"?again=yes", nil, nil); code != http.StatusBadRequest {
 		t.Errorf("after the second yes: %d", code)
+	}
+
+	// Its owner says that it did not arrive: a draft like any other.
+	if code := sendJSON(t, ts.URL+"/api/mail/drafts/1/notarrived", nil, nil); code != http.StatusOK {
+		t.Errorf("not arrived: %d", code)
+	}
+
+	if now, _ := db.Draft(d.ID); now.Status != store.DraftWaiting || now.Note != "" {
+		t.Errorf("%+v", now)
+	}
+
+	if code := sendJSON(t, ts.URL+"/api/mail/drafts/1/notarrived", nil, nil); code != http.StatusNotFound {
+		t.Errorf("said of a draft that waits: %d", code)
 	}
 
 	// It can still be changed and thrown away.
@@ -180,4 +213,36 @@ func TestAnUnconfirmedDraftIsNotSentAgainUnasked(t *testing.T) {
 		t.Error(err)
 	}
 
+}
+
+// The two lists of what it did say the same of a command that ended with a
+// code: what it is, and not in red (review pass 4).
+func TestBothLogsTellACodeAsACode(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+
+	dir := t.TempDir()
+
+	for _, name := range []string{"status.js", "memory.js", "deeds.js"} {
+		src, _ := assets.ReadFile("assets/js/" + name)
+		_ = os.WriteFile(filepath.Join(dir, name), src, 0o600)
+	}
+
+	_ = os.WriteFile(filepath.Join(dir, "run.js"), []byte(`
+const fs = require('fs');
+const read = (n) => fs.readFileSync(process.argv[2] + '/' + n, 'utf8');
+const cut = (src, from, to) => { const a = src.indexOf(from); return src.slice(a, src.indexOf(to, a) + to.length); };
+const T = (k, v) => k + (v ? JSON.stringify(v) : '');
+const window = {};
+new Function('window', 'T', cut(read('status.js'), 'window.pnEnded = ', '\n    };\n'))(window, T);
+const line = new Function('window', 'T', cut(read('memory.js'), 'function actionLine(', '\n    }\n') + '; return actionLine;')(window, T);
+const told = [{ outcome: 'unknown', result: 'Exited with code 4.' }, { outcome: 'unknown' }].map(line);
+process.stdout.write(JSON.stringify([told[0].text, !!told[0].bad, told[1].text, !!told[1].bad, read('deeds.js').includes('window.pnEnded(d) || T(')]));
+`), 0o600)
+
+	raw, err := exec.Command("node", filepath.Join(dir, "run.js"), dir).CombinedOutput()
+	if err != nil || string(raw) != `["cc.code{\"n\":\"4\",\"said\":\"\"}",false,"outcome.unknown",true,true]` {
+		t.Errorf("%s %v", raw, err)
+	}
 }

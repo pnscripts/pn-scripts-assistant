@@ -216,6 +216,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("GET /api/mail/drafts", s.handleDrafts)
 	s.mux.HandleFunc("POST /api/mail/drafts/{id}", s.handleDraftChange)
 	s.mux.HandleFunc("POST /api/mail/drafts/{id}/discard", s.handleDraftDiscard)
+	s.mux.HandleFunc("POST /api/mail/drafts/{id}/notarrived", s.handleDraftNotArrived)
 	s.mux.HandleFunc("POST /api/mail/send/{id}", s.handleDraftSend)
 	// The Mail screen (interface 2.0 step 5). See mailscreen.go.
 	s.mux.HandleFunc("POST /api/mail/check", s.handleMailCheck)

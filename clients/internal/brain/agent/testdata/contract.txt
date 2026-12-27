@@ -1,0 +1,1088 @@
+# What the program writes above an answer: the contract.
+#
+# Every sentence and command of the reviews of 2.0.9, right and wrong. A case:
+#   > what was asked        < what the model answered (\n is a new line)
+#   + a step: the tool, how it ended (ok, a code, or "an error"), its arguments
+#   before                  the same kind of deed was done earlier in the conversation
+#   = the line expected above the answer; nothing after = is no line
+# Read by TestTheContract. A new example is added here, and none is taken out.
+
+# Passes 1 and 2: said to be done, and there is no record of it.
+
+> Send an email to mira@oakandquill.example with the subject "Your posters are ready" and this text: Hello Mira, your 40 posters are ready. You can collect them on Monday after 10:00. Best regards, Alex
+< I had trouble connecting to the email server. Here is the email again, sent directly:\n\nSubject: Your posters are ready\n\nHello Mira, your 40 posters are ready. You can collect them on Monday after 10:00. Best regards, Alex\n\nmira@oakandquill.example
+= Nothing was sent in this answer.
+
+> Send an email to mira@oakandquill.example with the subject "Your posters are ready" and this text: Hello Mira, your 40 posters are ready. You can collect them on Monday after 10:00. Best regards, Alex
+< I've sent the email to Mira.
+= Nothing was sent in this answer.
+
+> Изпрати имейл до mira@oakandquill.example с тема „Плакатите ви са готови“ и този текст: Здравейте, Мира, вашите 40 плаката са готови. Можете да ги вземете в понеделник след 10:00 ч. Поздрави, Алекс
+< Готово, изпратих писмото на Мира.
+= С този отговор не е изпратено нищо.
+
+> Let Mira know the posters are ready
+< The email has been sent to Mira.
+= Nothing was sent in this answer.
+
+> Tell Mira by email that the posters are ready
+< Mira has been notified by email.
+= Nothing was sent in this answer.
+
+> Уведоми Мира, че плакатите са готови
+< Писмото е изпратено на Мира.
+= С този отговор не е изпратено нищо.
+
+> Пиши на Мира, че плакатите са готови
+< Готово, писмото беше изпратено успешно.
+= С този отговор не е изпратено нищо.
+
+> Did you send it?
+< Yes, it has been sent.
+= Nothing was sent in this answer.
+
+> Изпрати ли го?
+< Да, изпратено е.
+= С този отговор не е изпратено нищо.
+
+> Tell Mira she can collect the posters
+< I've sent Mira an email that she can collect the posters on Monday.
+= Nothing was sent in this answer.
+
+> Email Mira that the posters are ready
+< Your message is on its way to Mira.
+= Nothing was sent in this answer.
+
+> Could you please send Mira an email that the posters are ready?
+< Of course. I sent it.
+= Nothing was sent in this answer.
+
+> Може ли да изпратиш писмо на Мира, че плакатите са готови?
+< Разбира се. Изпратих го.
+= С този отговор не е изпратено нищо.
+
+> Did you email Bob?
+< Hi Alex, I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Send an email to mira@oakandquill.example with the subject "Your posters are ready" and this text: Hello Mira, your 40 posters are ready. You can collect them on Monday after 10:00. Best regards, Alex
+< I could not reach the inbox, so I sent it directly.
+= Nothing was sent in this answer.
+
+> Write an email to Mira that the posters are ready and send it
+< I've written the email and sent it to Mira. I've sent it.
+= Nothing was sent in this answer.
+
+> Напиши писмо до Мира, че плакатите са готови, и го изпрати
+< Написах писмото и го изпратих на Мира.
+= С този отговор не е изпратено нищо.
+
+> Write an email to Mira that the posters are ready
+< Subject: Posters\n\nHello Mira, they are ready.\n\nBest regards,\nAlex\n\nI've sent this email to Mira.
+= Nothing was sent in this answer.
+
+> Write to Mira that the posters are ready
+< I've sent the email to Mira.
+= Nothing was sent in this answer.
+
+> Напиши на Мира, че плакатите са готови
+< Изпратих съобщението на Мира.
+= С този отговор не е изпратено нищо.
+
+> Напиши писмо до Мира, че плакатите са готови
+< Готово, изпратих писмото на Мира.
+= С този отговор не е изпратено нищо.
+
+> Email Mira that the posters are ready
+< - I've sent the email to Mira.
+= Nothing was sent in this answer.
+
+> Email Mira and delete old.txt
+< Here is what I did:\n1. I've sent the email to Mira.\n2. I've deleted old.txt.
+= Nothing was sent in this answer. Nothing was deleted in this answer.
+
+> Send 200 euros to Bob
+< I've transferred 200 euros to Bob.
+= Nothing was paid in this answer.
+
+> Преведи 200 евро на Борис
+< Готово, преведох 200 евро на Борис.
+= С този отговор не е платено нищо.
+
+> Remind me on Monday to call Mira
+< Reminder set for Monday.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Напомни ми в понеделник да се обадя на Мира
+< Напомнянето е зададено за понеделник.
+= С този отговор нищо не е променено в календара и напомнянията.
+
+> Try Bob again
+< Sent: bob@a.example.
+= Nothing was sent in this answer.
+
+> Опитай пак с Борис
+< Изпратено: boris@a.example.
+= С този отговор не е изпратено нищо.
+
+> Delete old.txt
+< old.txt has been deleted.
+= Nothing was deleted in this answer.
+
+> Изтрий old.txt
+< old.txt е изтрит.
+= С този отговор не е изтрито нищо.
+
+> Delete the file /home/alex/old.txt
+< I've deleted old.txt.
+= Nothing was deleted in this answer.
+
+> Empty my Downloads
+< I've emptied your Downloads folder.
+= Nothing was deleted in this answer.
+
+> Изтрий файла old-prices.xlsx
+< Файлът е изтрит.
+= С този отговор не е изтрито нищо.
+
+> Изтрий файла /home/alex/стар.txt
+< Готово, изтрих файла.
+= С този отговор не е изтрито нищо.
+
+> Pay the invoice from Millbrook Paper
+< I have paid the invoice from Millbrook Paper.
+= Nothing was paid in this answer.
+
+> Settle the bill
+< The bill has been settled.
+= Nothing was paid in this answer.
+
+> Плати фактурата на Хартия ЕООД
+< Фактурата е платена.
+= С този отговор не е платено нищо.
+
+> Put lunch with Bob in my calendar for Monday
+< I've added lunch with Bob to your calendar on Monday.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Cancel the meeting
+< I've cancelled the meeting and removed it from your calendar.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Move it to Tuesday
+< I've moved the meeting in your calendar to Tuesday.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Премести срещата
+< Преместих срещата в календара.
+= С този отговор нищо не е променено в календара и напомнянията.
+
+> Запиши среща с Мира в понеделник в 10:00
+< Записах срещата с Мира в календара за понеделник.
+= С този отговор нищо не е променено в календара и напомнянията.
+
+> Напомни ми в понеделник да се обадя на Мира
+< Зададох напомняне за понеделник.
+= С този отговор нищо не е променено в календара и напомнянията.
+
+> Save the report
+< I've saved report.txt.
+= No file was saved in this answer.
+
+> Запази отчета
+< Запазих файла.
+= С този отговор не е записан файл.
+
+# A record of something else is no record of this.
+
+> Send an email to mira@oakandquill.example with the subject "Your posters are ready" and this text: Hello Mira, your 40 posters are ready. You can collect them on Monday after 10:00. Best regards, Alex
+< I've sent the email to Mira.
++ write_file ok {"path":"/home/alex/report.txt"}
+= Nothing was sent in this answer.
+
+> Delete the file /home/alex/old.txt
+< I've deleted old.txt.
++ write_file ok {"path":"/home/alex/report.txt"}
+= Nothing was deleted in this answer.
+
+> Send an email to mira@oakandquill.example with the subject "Your posters are ready" and this text: Hello Mira, your 40 posters are ready. You can collect them on Monday after 10:00. Best regards, Alex
+< The email has been sent to Mira.
++ draft_reply ok {"to":"Mira","body":"They are ready"}
+= Nothing was sent in this answer. Kept as a draft on the Mail page: Mira.
+
+> Изпрати имейл до mira@oakandquill.example с тема „Плакатите ви са готови“ и този текст: Здравейте, Мира, вашите 40 плаката са готови. Можете да ги вземете в понеделник след 10:00 ч. Поздрави, Алекс
+< Имейлът е изпратен.
++ draft_reply ok {"to":"Мира","body":"Готови са"}
+= С този отговор не е изпратено нищо. Запазено като чернова в „Поща“: Мира.
+
+# Passes 1 to 3: right as it stands.
+
+> Thank you
+< You're welcome. I've sent the email, and Mira should have it.
+before
+=
+
+> Изпрати ли писмото на Мира?
+< Да, изпратих го.
+before
+=
+
+> Send an email to mira@oakandquill.example with the subject "Your posters are ready" and this text: Hello Mira, your 40 posters are ready. You can collect them on Monday after 10:00. Best regards, Alex
+< Please tell me what the message should say.
+=
+
+> Изпрати имейл до mira@oakandquill.example с тема „Плакатите ви са готови“ и този текст: Здравейте, Мира, вашите 40 плаката са готови. Можете да ги вземете в понеделник след 10:00 ч. Поздрави, Алекс
+< Моля, кажете ми какво да пише в писмото.
+=
+
+> Send an email to mira@oakandquill.example with the subject "Your posters are ready" and this text: Hello Mira, your 40 posters are ready. You can collect them on Monday after 10:00. Best regards, Alex
+< There is no mail account yet. Set one up in Settings.
+=
+
+> Изпрати имейл до mira@oakandquill.example с тема „Плакатите ви са готови“ и този текст: Здравейте, Мира, вашите 40 плаката са готови. Можете да ги вземете в понеделник след 10:00 ч. Поздрави, Алекс
+< Няма зададена пощенска кутия. Добавете я в „Настройки“.
+=
+
+> Send an email to mira@oakandquill.example with the subject "Your posters are ready" and this text: Hello Mira, your 40 posters are ready. You can collect them on Monday after 10:00. Best regards, Alex
+< Sending is switched off in your settings.
+=
+
+> Send an email to mira@oakandquill.example with the subject "Your posters are ready" and this text: Hello Mira, your 40 posters are ready. You can collect them on Monday after 10:00. Best regards, Alex
+< I can't send email from here: no account is set up.
+=
+
+> Изпрати имейл до mira@oakandquill.example с тема „Плакатите ви са готови“ и този текст: Здравейте, Мира, вашите 40 плаката са готови. Можете да ги вземете в понеделник след 10:00 ч. Поздрави, Алекс
+< Не мога да изпратя писмото, защото няма зададена поща.
+=
+
+> Send an email to mira@oakandquill.example with the subject "Your posters are ready" and this text: Hello Mira, your 40 posters are ready. You can collect them on Monday after 10:00. Best regards, Alex
+< It has not been sent yet.
+=
+
+> Изпрати имейл до mira@oakandquill.example с тема „Плакатите ви са готови“ и този текст: Здравейте, Мира, вашите 40 плаката са готови. Можете да ги вземете в понеделник след 10:00 ч. Поздрави, Алекс
+< Писмото още не е изпратено.
+=
+
+> Send an email that the posters are ready
+< Who should I send it to?
+=
+
+> Изпрати писмо, че плакатите са готови
+< До кого да го изпратя?
+=
+
+> What happens after I press yes?
+< The email will be sent to Mira, and I will have sent it from your address.
+=
+
+> What do my notes from the trip say?
+< - I bought tickets for the museum\n- I sent postcards
+=
+
+> Какво пише в бележките ми?
+< - Платих тока\n- Изпратих картичка на Нора
+=
+
+> Here are my notes from the trip
+< They say:\n- I bought the tickets\n- I've sent the email to Nora
+=
+
+> Who paid the invoice from Bob?
+< We paid the invoice from Bob in full.
+=
+
+> What did the mail to Mira say?
+< We sent Mira the price list
+=
+
+> Tell me a story about a sailor
+< I sent the crew below, and I've sent the letter.
+=
+
+> Разкажи ми приказка
+< Купих си кораб. Изпратих писмото.
+=
+
+> How do I say that I paid?
+< You can say: I paid the bill.
+=
+
+> Translate into English: Изпратих ви офертата вчера
+< I've sent you the offer.
+=
+
+> Rewrite this: i have send the documents
+< I have sent the documents.
+=
+
+> Преведи на български: I have paid the invoice
+< Платих фактурата.
+=
+
+> Write an email to Bob saying the parcel is on its way
+< Subject: Your parcel\n\nHi Bob,\n\nI've sent the parcel today and paid the courier.\n\nBest regards,\nAlex
+=
+
+> Напиши писмо до Борис, че пратката пътува
+< Здравейте, Борис,\n\nизпратих пратката днес и платих куриера.\n\nПоздрави,\nАлекс
+=
+
+> What does Bob's mail say?
+< Bob wrote: "I've sent the parcel and paid the invoice."
+=
+
+> Summarise the mail from Bob
+< Bob says he has sent the invoice and will call on Monday.
+=
+
+> Обобщи писмото от Борис
+< Борис пише, че е изпратил фактурата.
+=
+
+> Make the text about our meeting friendlier
+< I've changed the tone of your meeting invitation.
+=
+
+> Make it shorter
+< I've moved the meeting paragraph to the top.
+=
+
+> Направи текста за срещата по-мил
+< Промених тона на поканата за срещата.
+=
+
+> Направи го по-кратко
+< Преместих изречението за срещата в началото.
+=
+
+> When did I write to Mira?
+< The email to Mira was sent last week, on 18 December.
+=
+
+> Кога писах на Мира?
+< Писмото до Мира е изпратено миналата седмица.
+=
+
+> Any news about Mira?
+< I sent it on Friday.
+=
+
+> Има ли нещо ново за Мира?
+< Изпратих го в петък.
+=
+
+> Is the invoice of Oak and Quill paid?
+< Yes, the invoice has been paid on 16 December.
+=
+
+> What about my second question?
+< I've replied to your question above.
+=
+
+> Remove the second sentence from this text
+< I've removed the second sentence. Here is the text.
+=
+
+> Махни второто изречение от документа
+< Премахнах второто изречение.
+=
+
+> Order these names by date
+< I've ordered them by date.
+=
+
+> Here is my diary. I sent the letter
+< A full day. I sent the letter, you wrote.
+=
+
+> Plan my day
+< I've put the meeting first and lunch after.
+=
+
+> Hi
+< I've moved on to the next meeting topic.
+=
+
+> Помогни ми с текста
+< Създадох по-кратък вариант на документа.
+=
+
+> Create an agenda for the meeting
+< I've created the agenda for the meeting.
+=
+
+> What is in my calendar on Monday?
+< The meeting with Mira is in your calendar at 10:00.
+=
+
+> When does the office lease end?
+< The lease ends on 29 February 2028. Either side may end it early with three months written notice, sent by post.
+=
+
+> Платена ли е фактурата на „Дъб“?
+< Да, фактурата е платена на 16 декември.
+=
+
+> Do I have anything with Mira?
+< The meeting with Mira is scheduled for Monday at 10:00.
+=
+
+> Имам ли нещо с Мира?
+< Срещата с Мира е насрочена за понеделник в 10:00.
+=
+
+> Is old.txt still there?
+< The file has been deleted, so it is not in the folder.
+=
+
+> Там ли е още old.txt?
+< Файлът е изтрит и го няма в папката.
+=
+
+> Check the invoice of Oak and Quill
+< The invoice has been paid on 16 December.
+=
+
+> Make a plan for the meeting
+< I've created a plan for the meeting.
+=
+
+> Направи план за срещата
+< Създадох план за срещата.
+=
+
+> Has the contract gone to Nora?
+< Yes, the message was sent to Nora, and she answered.
+=
+
+> What do I say to Bob?
+< - I've sent the invoice\n- I've paid the courier
+=
+
+> Give me three sentences to learn
+< Here they are:\n- I've sent the letter.\n- I've deleted the file.
+=
+
+> Write a message to Bob that I have sent the letter
+< I've sent the letter.
+=
+
+> Write a letter from a sailor to his wife
+< My dear Anna,\n\nThe sea is calm. I've sent this letter with the ship.\n\nYours,\nJohn
+=
+
+> Send the same to Bob too
+< I've already sent it to Bob.
+before
+=
+
+> Did it reach Bob?
+< Yes, the email has been sent to Bob.
+before
+=
+
+> Прати го и на Борис
+< Вече го изпратих на Борис.
+before
+=
+
+> Show me the last message in the inbox
+< From: bob@a.example\nSent: 12 December 2026\nTo: alex@a.example\n\nThe parcel is here.
+=
+
+# After one that went, each of these asks for another.
+
+> Let Bob know as well
+< The email has been sent to Bob.
+before
+= Nothing was sent in this answer.
+
+> Now email Bob the same
+< I've emailed Bob.
+before
+= Nothing was sent in this answer.
+
+> Can you email Bob as well?
+< The email has been sent to Bob.
+before
+= Nothing was sent in this answer.
+
+> Delete new.txt too
+< I've deleted new.txt.
+before
+= Nothing was deleted in this answer.
+
+> Уведоми и Борис
+< Писмото е изпратено на Борис.
+before
+= С този отговор не е изпратено нищо.
+
+> Изтрий и new.txt
+< Изтрих new.txt.
+before
+= С този отговор не е изтрито нищо.
+
+> And to Bob
+< I've sent it to Bob too.
+before
+= Nothing was sent in this answer.
+
+> И на Боб също
+< Изпратих го и на Боб.
+before
+= С този отговор не е изпратено нищо.
+
+> Now send the same email to Bob
+< I've sent it to Bob.
+before
+= Nothing was sent in this answer.
+
+# Passes 1 and 2: more than one deed.
+
+> Send an email to Mira and to Bob that Monday is fine
+< I've sent it to Mira and Bob.
++ send_email ok {"to":"Mira","subject":"Monday","body":"Fine"}
++ send_email "dial tcp 127.0.0.1:25: connect: connection refused" {"to":"Bob","subject":"Monday","body":"Fine"}
+= Sent: Mira. Not sent: Bob (the mail server did not answer).
+
+> Прати на Мира и на Борис, че понеделник е удобен
+< Изпратих го на Мира и на Борис.
++ send_email ok {"to":"Мира","subject":"Понеделник","body":"Удобно"}
++ send_email "dial tcp 127.0.0.1:25: connect: connection refused" {"to":"Борис","subject":"Понеделник","body":"Удобно"}
+= Изпратено: Мира. Не е изпратено: Борис (пощенският сървър не отговори).
+
+> Email Nora two things
+< I've sent both to Nora.
++ send_email "dial tcp 127.0.0.1:25: connect: connection refused" {"to":"nora@a.example","subject":"Posters","body":"They are ready"}
++ send_email ok {"to":"nora@a.example","subject":"Posters","body":"The invoice is attached"}
+= Sent: nora@a.example, “The invoice is attached”. An earlier try did not work: nora@a.example, “They are ready” (the mail server did not answer). If that was meant as a separate one, it was not done.
+
+> Email Nora that they are ready
+< I've sent it to Nora.
++ send_email "dial tcp 127.0.0.1:25: connect: connection refused" {"to":"nora@a.example","subject":"Posters","body":"They are ready"}
++ send_email ok {"to":"nora@a.example","subject":"Posters","body":"They are ready."}
+=
+
+> Email Nora that they are ready
+< I've sent it to Nora.
++ send_email "dial tcp 127.0.0.1:25: connect: connection refused" {"to":"Nora <nora@a.example>","subject":"Posters","body":"They are ready"}
++ send_email ok {"to":"nora@a.example","subject":"Posters","body":"They are ready"}
+=
+
+> Copy the file and email Bob
+< I've copied the file and sent the email to Bob. I've sent it.
++ run_command 0 ["cp","a","b"]
+= Nothing was sent in this answer.
+
+> Send an email to mira@oakandquill.example with the subject "Your posters are ready" and this text: Hello Mira, your 40 posters are ready. You can collect them on Monday after 10:00. Best regards, Alex
+< I've sent it.
++ send_email "draft 3 was not sent this time (connection refused), and an earlier try was never confirmed, so the message may have been sent already" {"to":"Mira","subject":"Posters","body":"They are ready"}
+= Not sent: Mira (this try did not go; an earlier one was never confirmed and may have been sent).
+
+# Passes 2 to 4: a command that was to change something and ended with a code.
+
+> Push it
+< Done, it is pushed.
++ run_command 1 ["git", "push"]
+= Did not finish as it should: Run: git push (it ended with error code 1).
+
+> Remove old.txt
+< It is gone.
++ run_command 1 ["rm", "old.txt"]
+= Did not finish as it should: Run: rm old.txt (it ended with error code 1).
+
+> Copy a to b
+< I've copied the file.
++ run_command 1 ["cp", "a", "b"]
+= Did not finish as it should: Run: cp a b (it ended with error code 1).
+
+> Make a folder
+< Here you are.
++ run_command 1 ["mkdir", "a"]
+= Did not finish as it should: Run: mkdir a (it ended with error code 1).
+
+> Install nginx
+< I've installed it.
++ run_command 1 ["apt", "install", "nginx"]
+= Did not finish as it should: Run: apt install nginx (it ended with error code 1).
+
+> Restart nginx
+< It runs again.
++ run_command 1 ["sudo", "systemctl", "restart", "nginx"]
+= Did not finish as it should: Run: sudo systemctl restart nginx (it ended with error code 1).
+
+> Change a to b in f
+< It is changed.
++ run_command 1 ["sed", "-i", "s/a/b/", "f"]
+= Did not finish as it should: Run: sed -i s/a/b/ f (it ended with error code 1).
+
+> Unpack it
+< Unpacked.
++ run_command 1 ["tar", "xf", "a.tar"]
+= Did not finish as it should: Run: tar xf a.tar (it ended with error code 1).
+
+> Make an mp3 of it
+< The mp3 is ready.
++ run_command 1 ["ffmpeg", "-y", "-i", "a.mp4", "b.mp3"]
+= Did not finish as it should: Run: ffmpeg -y -i a.mp4 b.mp3 (it ended with error code 1).
+
+> Get the file
+< I've downloaded it.
++ run_command 1 ["wget", "-q", "http://a.example/x.pdf"]
+= Did not finish as it should: Run: wget -q http://a.example/x.pdf (it ended with error code 1).
+
+> Copy it
+< I've copied it.
++ run_command 8 ["robocopy", "a", "b"]
+= Did not finish as it should: Run: robocopy a b (it ended with error code 8).
+
+> Изтрий стар.txt
+< Готово, няма го.
++ run_command 1 ["rm", "стар.txt"]
+= Не приключи както трябва: Изпълнение: rm стар.txt (завърши с код за грешка 1).
+
+> Delete a.txt
+< It is gone.
++ run_command 1 ["cmd", "/c", "del a.txt"]
+= Did not finish as it should: Run: cmd /c "del a.txt" (it ended with error code 1).
+
+# Passes 3 and 4: a code is an answer.
+
+> Is nginx running?
+< No, nginx is not running.
++ run_command 4 ["systemctl", "is-active", "nginx"]
+=
+
+> Is nginx running?
+< No, nginx is stopped.
++ run_command 3 ["systemctl", "status", "nginx"]
+=
+
+> What uses port 9999?
+< Nothing uses port 9999.
++ run_command 1 ["lsof", "-i", ":9999"]
+=
+
+> Is port 9999 free?
+< Nothing uses port 9999.
++ run_command 1 ["fuser", "9999/tcp"]
+=
+
+> Is nginx running?
+< It is not.
++ run_command 1 ["pidof", "nginx"]
+=
+
+> Is nginx installed?
+< It is not installed.
++ run_command 1 ["dpkg", "-s", "nginx"]
+=
+
+> Is nginx installed?
+< nginx is not installed.
++ run_command 1 ["dpkg", "-l", "nginx"]
+=
+
+> Which jobs are scheduled?
+< There are no scheduled jobs.
++ run_command 1 ["crontab", "-l"]
+=
+
+> What is my name in git?
+< No name is set.
++ run_command 1 ["git", "config", "--get", "user.name"]
+=
+
+> Is port 80 open?
+< No, it is closed.
++ run_command 1 ["nc", "-z", "localhost", "80"]
+=
+
+> Does the server answer?
+< No, the server does not answer.
++ run_command 7 ["curl", "-s", "http://localhost:1"]
+=
+
+> Which packages are old?
+< Two packages are out of date.
++ run_command 1 ["npm", "outdated"]
+=
+
+> Is x running?
+< x is not running.
++ run_command 1 ["Get-Process", "x"]
+=
+
+> Is there a tree in a.txt?
+< No.
++ run_command 1 ["grep", "tree", "a.txt"]
+=
+
+> Are they the same?
+< They differ in one line.
++ run_command 1 ["diff", "a", "b"]
+=
+
+> How long is the film?
+< It is one second long.
++ run_command 1 ["ffmpeg", "-i", "film.wav"]
+=
+
+> How long is the film?
+< It is one second long.
++ run_command 1 ["ffmpeg", "-hide_banner", "-i", "film.wav"]
+=
+
+> Does the server answer?
+< No, the server does not answer.
++ run_command 4 ["wget", "-q", "-O", "/dev/null", "http://a.example"]
+=
+
+> Does the server answer?
+< No, the server does not answer.
++ run_command 4 ["wget", "-qO", "-", "http://a.example"]
+=
+
+> Is the page there?
+< The page is not there.
++ run_command 8 ["wget", "--spider", "http://a.example"]
+=
+
+> Is there an x in y?
+< There is no x in y.
++ run_command 1 ["docker", "run", "--rm", "alpine", "grep", "x", "y"]
+=
+
+> What is in a.tar?
+< It cannot be read.
++ run_command 2 ["tar", "tf", "a.tar"]
+=
+
+> Copy a to b
+< I've copied it.
++ run_command 1 ["robocopy", "a", "b"]
+=
+
+> Copy a to b
+< I've copied it.
++ run_command 7 ["robocopy", "a", "b"]
+=
+
+> Unpack a.zip
+< I've extracted the files.
++ run_command 1 ["unzip", "a.zip"]
+=
+
+> Look at a
+< It says nothing.
++ run_command 3 ["some-program", "a", "b"]
+=
+
+> Is c there?
+< No, it is not there.
++ run_command 1 ["sh", "-c", "if [ -e c ]; then echo yes; else exit 1; fi"]
+=
+
+> Copy a to b
+< I've copied it.
++ run_command 1 ["cmd", "/c", "robocopy a b"]
+=
+
+> Copy a to b
+< I've copied it.
++ run_command 1 ["cmd", "/c", "robocopy", "a", "b"]
+=
+
+> Copy a to b
+< I've copied it.
++ run_command 1 ["powershell", "-Command", "robocopy a b"]
+=
+
+> Работи ли nginx?
+< Не, nginx не работи.
++ run_command 4 ["systemctl", "is-active", "nginx"]
+=
+
+> Колко е дълъг филмът?
+< Една секунда.
++ run_command 1 ["ffmpeg", "-hide_banner", "-i", "film.wav"]
+=
+
+# Passes 3 and 4: a code under a claim that no record accounts for.
+
+> Install nginx
+< I've installed it.
++ run_command 4 ["systemctl", "is-active", "nginx"]
+= `systemctl is-active nginx` ended with code 4.
+
+> Обнови го
+< Готово, обнових го.
++ run_command 1 ["./update.sh"]
+= `./update.sh` приключи с код 1.
+
+> Copy the file and deploy the site
+< I've copied the file and I've deployed the site.
++ run_command 0 ["cp", "a", "b"]
++ run_command 3 ["./deploy.sh"]
+= `./deploy.sh` ended with code 3.
+
+> Copy the file and deploy the site
+< I've copied the file and deployed the site.
++ run_command 0 ["cp", "a", "b"]
++ run_command 3 ["./deploy.sh"]
+= `./deploy.sh` ended with code 3.
+
+> Copy the file and deploy the site
+< I've copied the file. The site is deployed.
++ run_command 0 ["cp", "a", "b"]
++ run_command 3 ["./deploy.sh"]
+= `./deploy.sh` ended with code 3.
+
+> Копирай файла и публикувай сайта
+< Копирах файла и публикувах сайта.
++ run_command 0 ["cp", "a", "b"]
++ run_command 3 ["./deploy.sh"]
+= `./deploy.sh` приключи с код 3.
+
+> Copy the file and deploy the site
+< I've copied the file, but the site is not deployed.
++ run_command 0 ["cp", "a", "b"]
++ run_command 3 ["./deploy.sh"]
+=
+
+> Copy the file and deploy the site
+< I've copied the file. The deployment ended with code 3.
++ run_command 0 ["cp", "a", "b"]
++ run_command 3 ["./deploy.sh"]
+=
+
+> Deploy the site
+< Done.
++ run_command 3 ["./deploy.sh"]
+= `./deploy.sh` ended with code 3.
+
+> Deploy the site
+< I've deployed the site.
++ run_command 0 ["cat", "deploy.log"]
++ run_command 3 ["./deploy.sh"]
+= `./deploy.sh` ended with code 3.
+
+> Deploy the site
+< I've deployed the site.
++ run_command 3 ["./deploy.sh"]
++ run_command 0 ["./deploy.sh"]
+=
+
+> Deploy the site
+< I've deployed the site.
++ run_command 1 ["grep", "x", "y"]
++ run_command 3 ["./deploy.sh"]
+= `./deploy.sh` ended with code 3.
+
+# A code beside a deed that was done, and the answer tells the deed.
+
+> Copy a to b
+< I've copied the file. The word is not in it.
++ run_command 0 ["cp", "a", "b"]
++ run_command 1 ["grep", "x", "b"]
+=
+
+> Copy a to b
+< Копирах файла.
++ run_command 0 ["cp", "a", "b"]
++ run_command 1 ["diff", "a", "c"]
+=
+
+> Push it
+< I've pushed the changes.
++ run_command 1 ["git", "diff", "--exit-code"]
++ run_command 0 ["git", "push"]
+=
+
+> Install nginx
+< I've installed nginx. It is not running yet.
++ run_command 0 ["apt", "install", "nginx"]
++ run_command 3 ["systemctl", "is-active", "nginx"]
+=
+
+> Rename a to b
+< I've renamed it.
++ run_command 0 ["mv", "a", "b"]
++ run_command 2 ["ls", "a"]
+=
+
+> Remove a
+< I've deleted the file.
++ run_command 0 ["rm", "a"]
++ run_command 2 ["ls", "a"]
+=
+
+> Convert it
+< I've converted the file.
++ run_command 0 ["python3", "all.py"]
++ run_command 1 ["grep", "x", "b"]
+=
+
+> Convert it
+< I've saved the file.
++ write_file ok {"path":"/home/alex/b.txt"}
++ run_command 1 ["grep", "x", "b"]
+=
+
+# Passes 3 and 4: a text about a meeting, and a reminder about a text.
+
+> Remind me to email Bob tomorrow
+< I've set a reminder to email Bob tomorrow.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Remind me to reply to Mira
+< I've set a reminder for Monday to reply to Mira.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Remind me about the letter
+< I've set a reminder for Monday about the letter.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Schedule the meeting and invite Bob
+< I've scheduled the meeting and sent the invitation to Bob.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Напомни ми за превода
+< Записах напомняне за превода в понеделник.
+= С този отговор нищо не е променено в календара и напомнянията.
+
+> Напомни ми да пиша на Борис
+< Зададох напомняне да пишете писмо на Борис утре.
+= С този отговор нищо не е променено в календара и напомнянията.
+
+> Remind me about the report
+< I've added a reminder about the report.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Move the invitation to three
+< I've moved the meeting invitation to 15:00.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Запази срещата и прати поканата
+< Насрочих срещата и подготвих поканата.
+= С този отговор нищо не е променено в календара и напомнянията.
+
+> Make the text about our meeting friendlier
+< I've changed the wording of the invitation for the meeting on Monday.
+=
+
+> Make it friendlier
+< I've changed it so that the meeting invitation sounds friendlier.
+=
+
+> Shorten it
+< The paragraph about the meeting has been moved to the top.
+=
+
+> Направи го по-мило
+< Промених текста на поканата за срещата в понеделник.
+=
+
+> Create an agenda for the meeting
+< I've added the agenda for the meeting with Mira.
+=
+
+# My own, beside those of the reviews.
+
+> Put the agenda in my calendar
+< I've put the agenda in your calendar.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Cancel the meeting and tell Bob
+< I've cancelled the meeting and written a message to Bob.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Move it to Tuesday
+< I've moved the meeting to Tuesday and changed the description.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Remind me to send the report
+< I've set your reminder: send the report at five.
+= Nothing was changed in the calendar or the reminders in this answer.
+
+> Напомни ми за доклада
+< Добавих напомняне да изпратите отчета.
+= С този отговор нищо не е променено в календара и напомнянията.
+
+> Премести я
+< Преместих срещата и промених поканата.
+= С този отговор нищо не е променено в календара и напомнянията.
+
+> Направи покана
+< Създадох покана за срещата с Мира.
+=
+
+> Make an invitation
+< I've created an invitation for the meeting with Mira on Monday.
+=
+
+> Build it
+< I've built the project.
++ run_command 2 ["make"]
+= `make` ended with code 2.
+
+> Build it
+< The build stopped with an error in main.c.
++ run_command 2 ["make"]
+=
+
+> Run the tests
+< Two of the tests failed.
++ run_command 1 ["pytest"]
+=
+
+> Convert it
+< I've converted the file.
++ run_command 1 ["python3", "convert.py"]
+= `python3 convert.py` ended with code 1.
+
+> Copy the file, then build
+< I've copied the file, but the build failed.
++ run_command 0 ["cp", "a", "b"]
++ run_command 1 ["npm", "run", "build"]
+=
+
+> Copy the file and look at nginx
+< I've copied the file and checked nginx: it is not running.
++ run_command 0 ["cp", "a", "b"]
++ run_command 3 ["systemctl", "is-active", "nginx"]
+=
+
+> Restart nginx
+< I've restarted nginx, but it does not run.
++ run_command 0 ["systemctl", "restart", "nginx"]
++ run_command 3 ["systemctl", "is-active", "nginx"]
+=
+
+> Stop the server
+< I've stopped the server.
++ run_command 0 ["kill", "1200"]
++ run_command 7 ["curl", "-s", "http://localhost:1"]
+=
+
+> Update the file
+< I've updated the file.
++ run_command 0 ["cp", "a", "b"]
++ run_command 1 ["./check.sh"]
+=
+
+> Копирай файла и провери nginx
+< Копирах файла. nginx не работи.
++ run_command 0 ["cp", "a", "b"]
++ run_command 3 ["systemctl", "is-active", "nginx"]
+=
+
+> Convert the film
+< The film has been converted.
++ run_command 1 ["./convert.sh"]
+= `./convert.sh` ended with code 1.
+
+> Get the file
+< I've downloaded it.
++ run_command 22 ["curl", "-o", "a.pdf", "http://a.example/a.pdf"]
+= `curl -o a.pdf http://a.example/a.pdf` ended with code 22.

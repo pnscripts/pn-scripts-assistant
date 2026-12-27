@@ -512,11 +512,13 @@ against the code on 9 November 2026.
 - **Of a command, a program or a connected service it knows only how it
   ended**: by its exit code, or by the error it reports itself. A code is told
   as a failure only when the command was plainly meant to change something
-  (`git push`, `rm`, an installation). For any other the code may be the answer
-  itself ("no, it is not running"), so *What I did* keeps "ended with code 4",
-  and you read it above the answer only when the answer says something was
-  done. A command that ends well and did the wrong thing looks like one that
-  worked. What was clicked or typed in another window is not checked at all.
+  (`git push`, `rm`, an installation). For any other the code may be the
+  answer itself ("no, it is not running"), so *What I did* keeps "ended with
+  code 4", and you read it above the answer only when the answer says
+  something was done that no record of the turn accounts for ("I've copied the
+  file" after a copy that worked says nothing of a failed check beside it). A
+  command that ends well and did the wrong thing looks like one that worked.
+  What was clicked or typed in another window is not checked at all.
 - **The line "Nothing was sent in this answer" goes by the words of the
   answer.** It is written when nothing of the kind was tried and the answer
   still says it was done, in English and Bulgarian. A rarer wording passes it
@@ -530,7 +532,7 @@ against the code on 9 November 2026.
   the message once more.
 - **Very long and damaged documents are read in part, and that is said.** From
   one document up to 32 MB of text are read when you ask about it, and up to 4
-  MB are kept for searching; of a sheet, up to 250,000 rows and 8 million
+  MB are kept for searching; of a sheet, up to 250,000 rows and 20 million
   cells of the same total size. A total over a sheet that is longer is
   refused, not guessed. A damaged text document is read up to the damage; a
   damaged table is refused whole, because a part of it would give wrong

@@ -29,7 +29,8 @@ computer.
   may answer with a code: that is its answer, and no failure is shown.
 - **An email the mail server never confirmed is marked "not confirmed".** The
   Mail page says to look in your Sent folder first, and *Send* asks once more
-  before the same message goes a second time.
+  before the same message goes a second time. It stays so until it is sent, or
+  until you press *It did not arrive*.
 - **If the model stops halfway, you still see what was already done.** Before,
   you got only the error.
 - **A new email no longer depends on your incoming mail.** The model could
@@ -74,7 +75,7 @@ computer.
 - **Писмо, което пощенският сървър не е потвърдил, е отбелязано „без
   потвърждение“.** Страницата „Поща“ ви казва първо да погледнете в папката с
   изпратени, а „Изпрати“ пита още веднъж, преди същото писмо да тръгне втори
-  път.
+  път. Така остава, докато бъде изпратено или натиснете „Не е пристигнало“.
 - **Ако моделът спре по средата, пак виждате какво вече е направено.** Досега
   получавахте само грешката.
 - **Новият имейл вече не зависи от входящата ви поща.** Моделът можеше да

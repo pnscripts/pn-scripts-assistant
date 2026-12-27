@@ -427,12 +427,16 @@ const (
 
 // LoggedAction is one line of "What I did".
 type LoggedAction struct {
-	ID        int64     `json:"id"`
-	Tool      string    `json:"tool"`
-	Summary   string    `json:"summary"`
-	SummaryBG string    `json:"summary_bg,omitempty"`
-	Outcome   string    `json:"outcome"`
-	At        time.Time `json:"at"`
+	ID        int64  `json:"id"`
+	Tool      string `json:"tool"`
+	Summary   string `json:"summary"`
+	SummaryBG string `json:"summary_bg,omitempty"`
+	Outcome   string `json:"outcome"`
+
+	// Result is how a command ended when that is only a code.
+	Result string `json:"result,omitempty"`
+
+	At time.Time `json:"at"`
 
 	// TakenBack is tools.Undone, tools.NotUndone or "" (nothing claimed).
 	TakenBack string `json:"taken_back,omitempty"`
@@ -516,6 +520,10 @@ func (b *Brain) logged(d store.Deed, changes []undo.Change) LoggedAction {
 	}
 
 	a.Draft = done && d.Tool == "draft_reply"
+
+	if first, _, _ := strings.Cut(d.Result, "\n"); d.Outcome == agent.DeedUnknown && strings.HasPrefix(first, "Exited with code ") {
+		a.Result = first
+	}
 
 	return a
 }

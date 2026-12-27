@@ -85,8 +85,11 @@ func (s *Server) handleDrafts(w http.ResponseWriter, r *http.Request) {
 	waiting, done := []store.Draft{}, []store.Draft{}
 
 	for _, d := range all {
-		switch d.Status {
-		case store.DraftWaiting, store.DraftFailed, store.DraftUnconfirmed, "sending":
+		switch {
+		case d.Sending():
+			d.Status = "sending"
+			waiting = append(waiting, d)
+		case d.Status == store.DraftWaiting, d.Status == store.DraftFailed, d.Status == store.DraftUnconfirmed:
 			waiting = append(waiting, d)
 		default:
 			done = append(done, d)
@@ -211,6 +214,23 @@ func (s *Server) handleDraftDiscard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ok(w, map[string]any{"discarded": id})
+}
+
+// handleDraftNotArrived is its owner saying that a message nobody confirmed
+// did not go: Send then asks no more than for any other.
+func (s *Server) handleDraftNotArrived(w http.ResponseWriter, r *http.Request) {
+	id, good := idOf(w, r)
+	if !good {
+		return
+	}
+
+	if err := s.brain.DB.NotArrived(id); err != nil {
+		fail(w, http.StatusNotFound, "That draft is no longer waiting.")
+
+		return
+	}
+
+	ok(w, map[string]any{"waiting": id})
 }
 
 // handleDraftSend is its owner pressing Send on one draft: that press is the

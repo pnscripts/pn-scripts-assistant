@@ -14,6 +14,7 @@ import (
 	"pn-scripts-assistant/internal/brain/care"
 	"pn-scripts-assistant/internal/brain/mail"
 	"pn-scripts-assistant/internal/brain/maildesk"
+	"pn-scripts-assistant/internal/brain/notdone"
 	"pn-scripts-assistant/internal/brain/polish"
 	"pn-scripts-assistant/internal/brain/scam"
 	"pn-scripts-assistant/internal/brain/store"
@@ -835,6 +836,10 @@ func sendDraft(desk MailDesk, id int64, seen, polished string) (string, error) {
 		}
 
 		_ = desk.Drafts.FailedDraft(id, err.Error())
+
+		if after, is := desk.Drafts.Draft(id); is == nil && after.Status == store.DraftUnconfirmed {
+			return "", fmt.Errorf("draft %d was not sent this time (%w), and %s", id, err, notdone.EarlierUnsure)
+		}
 
 		return "", fmt.Errorf("draft %d was not sent: %w", id, err)
 	}

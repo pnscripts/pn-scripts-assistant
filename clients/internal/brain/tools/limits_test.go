@@ -164,63 +164,118 @@ func TestASheetOfRepeatedCellsDoesNotFillTheMemory(t *testing.T) {
 		w.WriteString(`<table:table-row table:number-rows-repeated="1000000"><table:table-cell table:number-columns-repeated="1000"><text:p>1</text:p></table:table-cell></table:table-row>`)
 	})
 
-	// One wide row makes every row as wide.
-	wide := anOds(t, func(w *bufio.Writer) {
-		w.WriteString(`<table:table-row><table:table-cell table:number-columns-repeated="1000"><text:p>1</text:p></table:table-cell></table:table-row>` +
-			`<table:table-row table:number-rows-repeated="240000"><table:table-cell><text:p>1</text:p></table:table-cell></table:table-row>`)
-	})
-
-	// The same with a workbook: a cell far to the right in every row.
+	// The same with a workbook: a cell in the last column of every row.
 	far := zipped(t, "far.xlsx", map[string]func(*bufio.Writer){"xl/worksheets/sheet1.xml": func(w *bufio.Writer) {
-		w.WriteString(`<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c><c r="XFD1"><v>1</v></c></row>`)
+		w.WriteString(`<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1" t="str"><v>Amount</v></c></row>`)
 
-		for i := 2; i <= 100000; i++ {
-			fmt.Fprintf(w, `<row r="%d"><c r="A%d"><v>1</v></c></row>`, i, i)
+		for i := 2; i <= 1900; i++ {
+			fmt.Fprintf(w, `<row r="%d"><c r="XFD%d"><v>1</v></c></row>`, i, i)
 		}
 
 		w.WriteString(`</sheetData></worksheet>`)
 	}})
 
-	for name, path := range map[string]string{"bomb": bomb, "wide": wide, "far": far} {
-		most, stop := uint64(0), make(chan bool)
+	commas := filepath.Join(t.TempDir(), "commas.csv")
+	_ = os.WriteFile(commas, []byte("Client,Amount\n"+strings.Repeat(strings.Repeat(",", 1000)+"1\n", 40000)), 0o600)
 
-		go func() {
-			for {
-				select {
-				case <-stop:
-					return
-				case <-time.After(5 * time.Millisecond):
-					var m runtime.MemStats
-
-					runtime.ReadMemStats(&m)
-					most = max(most, m.HeapAlloc)
-				}
-			}
-		}()
-
-		before := heap()
-		_, err := summed(t, path)
-		stop <- true
-
-		if !errors.Is(err, ErrNotWhole) {
+	for name, path := range map[string]string{"bomb": bomb, "far": far, "commas": commas} {
+		if _, err := peak(t, name, 500, func() (Calculated, error) { return summed(t, path) }); !errors.Is(err, ErrNotWhole) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
 
-		if most > before && most-before > 700<<20 {
-			t.Errorf("%s: %d MB", name, (most-before)>>20)
+// peak is a calculation with the most memory it took, held to a limit in MB.
+func peak(t *testing.T, name string, limit uint64, run func() (Calculated, error)) (Calculated, error) {
+	t.Helper()
+
+	most, stop, before := uint64(0), make(chan bool), heap()
+
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(5 * time.Millisecond):
+				var m runtime.MemStats
+
+				runtime.ReadMemStats(&m)
+				most = max(most, m.HeapAlloc)
+			}
 		}
+	}()
 
-		t.Logf("%s: %d MB", name, (max(most, before)-before)>>20)
+	began := time.Now()
+	got, err := run()
+	stop <- true
+
+	took := (max(most, before) - before) >> 20
+	if took > limit {
+		t.Errorf("%s: %d MB", name, took)
 	}
 
-	honest := anOds(t, func(w *bufio.Writer) {
-		for i := 0; i < 240000; i++ {
+	t.Logf("%s: %d MB, %s", name, took, time.Since(began).Round(time.Millisecond))
+
+	return got, err
+}
+
+/*
+ * Honest wide sheets are added up (review pass 4): a cell counts as it
+ * stands, so one stray cell far to the right costs one row, and what 2.0.8
+ * read is read.
+ */
+func TestAHonestWideSheetIsAddedUp(t *testing.T) {
+	stray := func(rows int) string {
+		return zipped(t, "stray.xlsx", map[string]func(*bufio.Writer){"xl/worksheets/sheet1.xml": func(w *bufio.Writer) {
+			w.WriteString(`<worksheet><sheetData><row r="1"><c r="A1" t="str"><v>Client</v></c><c r="B1" t="str"><v>Amount</v></c></row>`)
+
+			for i := 2; i <= rows+1; i++ {
+				fmt.Fprintf(w, `<row r="%d"><c r="A%d" t="str"><v>C%d</v></c><c r="B%d"><v>1</v></c>`, i, i, i, i)
+
+				if i == rows/2 {
+					fmt.Fprintf(w, `<c r="XFD%d"><v>7</v></c>`, i)
+				}
+
+				w.WriteString(`</row>`)
+			}
+
+			w.WriteString(`</sheetData></worksheet>`)
+		}})
+	}
+
+	wide := filepath.Join(t.TempDir(), "wide.csv")
+	header := "Client,Amount"
+
+	for i := 3; i <= 100; i++ {
+		header += fmt.Sprintf(",C%d", i)
+	}
+
+	_ = os.WriteFile(wide, []byte(header+"\n"+strings.Repeat("Mira,1"+strings.Repeat(",22", 98)+"\n", 90000)), 0o600)
+
+	long := anOds(t, func(w *bufio.Writer) {
+		w.WriteString(`<table:table-row><table:table-cell table:number-columns-repeated="1000"><text:p>1</text:p></table:table-cell></table:table-row>`)
+
+		for i := 1; i < 240000; i++ {
 			fmt.Fprintf(w, `<table:table-row><table:table-cell><text:p>Client %d</text:p></table:table-cell><table:table-cell table:value="1"><text:p>1.00</text:p></table:table-cell></table:table-row>`, i)
 		}
 	})
 
-	got, err := summed(t, honest)
-	if err != nil || len(got.Rows) != 1 || !strings.HasPrefix(got.Rows[0][0], "240000") {
-		t.Errorf("240 000 honest rows: %v %v", got.Rows, err)
+	for _, c := range []struct {
+		name, path, total string
+	}{
+		{"600 rows and a stray cell", stray(600), "600"}, {"100 000 rows and a stray cell", stray(100000), "100000"},
+		{"90 000 rows of 100 columns", wide, "90000"}, {"240 000 rows, one of them wide", long, "240000"},
+	} {
+		got, err := peak(t, c.name, 700, func() (Calculated, error) { return summed(t, c.path) })
+		if err != nil || len(got.Rows) != 1 || strings.TrimSuffix(got.Rows[0][0], ".00") != c.total {
+			t.Errorf("%s: %v %v", c.name, got.Rows, err)
+		}
+	}
+
+	// Looked over, and asked for its rows: as wide as its header.
+	looked, err := Tables{}.Look(context.Background(), stray(600), "")
+	if err != nil || len(looked.Header) != 16384 || len(looked.First[0]) != len(looked.Header) || looked.Summary.Columns[1].Sum != "600" ||
+		looked.Summary.Columns[16383].Filled != 1 || looked.Summary.Columns[5].Kind != "empty" || looked.Summary.Columns[5].Blank != 600 {
+		t.Errorf("%v", err)
 	}
 }

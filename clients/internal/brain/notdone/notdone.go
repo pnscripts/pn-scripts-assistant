@@ -75,8 +75,9 @@ type Deed struct {
 	Outcome Outcome
 	Why     string // what it answered when it did not succeed
 
-	// Quiet is a call whose failure is nothing by itself (a command that
-	// only looks): said when it waits or was refused, not when it failed.
+	// Quiet is a call whose bad end is nothing by itself, because it may
+	// only have asked: told when it waits or was refused, and when it ended
+	// badly only under a claim (see Contradicted).
 	Quiet bool
 
 	// May is what else the call may have done, by what it was given: a
@@ -91,6 +92,9 @@ type Deed struct {
 	// Code is the code a command ended with, when that says neither that it
 	// was done nor that it was not. The outcome is then Unknown.
 	Code string
+
+	// Line is a command as it was given.
+	Line string
 
 	// Opaque is a call that may have done more than can be seen from here:
 	// a script, a click. A claim after one is told that, and no more.
@@ -237,59 +241,6 @@ func Everything(deeds []Deed, bg bool) string {
 	all, earlier := settled(deeds)
 
 	return strings.TrimSpace(told(all, earlier, bg) + " " + ended(deeds, bg))
-}
-
-// ended names the commands that ended with a code, and says no more of it.
-func ended(deeds []Deed, bg bool) string {
-	var out []string
-
-	for _, d := range deeds {
-		if d.Code != "" {
-			out = append(out, pick([2]string{"Ended with code ", "Приключи с код "}, bg)+d.Code+": "+short(d.What)+".")
-		}
-	}
-
-	return strings.Join(out[:min(len(out), 3)], " ")
-}
-
-/*
- * Contradicted is a command that ended badly and was not known to change
- * anything, under an answer that says something was done: a code is then no
- * longer only an answer. Not when something else of the turn was done, which
- * the answer may speak of.
- */
-func Contradicted(t Turn) string {
-	var bad []Deed
-
-	for _, d := range t.Deeds {
-		switch {
-		case d.Code != "" || d.Kind == Ran && d.Quiet && d.Outcome == Failed:
-			bad = append(bad, d)
-		case d.Outcome == Done && (d.Kind != Ran || d.Changes):
-			return ""
-		}
-	}
-
-	if len(bad) == 0 || wantsWords(t.Asked) || !didIt(ownVoice(t.Reply, writing(t.Asked), true), looksUp(t.Asked)) {
-		return ""
-	}
-
-	bg := Bulgarian(t.Asked, t.Reply)
-
-	var failed []string
-
-	for _, d := range bad {
-		if d.Code == "" {
-			failed = append(failed, d.item(bad, bg))
-		}
-	}
-
-	out := ended(bad, bg)
-	if len(failed) > 0 {
-		out += " " + pick(said[Ran][1], bg) + ": " + strings.Join(failed[:min(len(failed), 3)], "; ") + "."
-	}
-
-	return strings.TrimSpace(out)
 }
 
 func told(all, earlier []Deed, bg bool) string {
@@ -508,6 +459,10 @@ func pick(words [2]string, bg bool) string {
 	return words[0]
 }
 
+// EarlierUnsure ends the answer to a sending that did not go, of a message
+// that may have gone before.
+const EarlierUnsure = "an earlier try was never confirmed, so the message may have been sent already"
+
 var exitCode = regexp.MustCompile(`^Exited with code (-?\d+)|(?:^|: )exit status (\d+)`)
 
 /*
@@ -534,6 +489,10 @@ func because(d Deed) [2]string {
 		n := code[1] + code[2]
 
 		return [2]string{"it ended with error code " + n, "завърши с код за грешка " + n}
+	}
+
+	if strings.HasSuffix(d.Why, EarlierUnsure) {
+		return [2]string{"this try did not go; an earlier one was never confirmed and may have been sent", "този опит не тръгна; по-ранен не беше потвърден и може да е изпратен"}
 	}
 
 	switch {

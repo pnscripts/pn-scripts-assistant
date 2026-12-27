@@ -317,7 +317,7 @@ func ranCommand(d notdone.Deed, args json.RawMessage) notdone.Deed {
 		return d
 	}
 
-	d.To = ProgramName(a.Argv[0])
+	d.To, d.Line = ProgramName(a.Argv[0]), quotedArgv(a.Argv)
 
 	left, changing, asking := budgetFor(a.Argv), 0, 0
 
@@ -418,15 +418,18 @@ func meant(program string, args []string) bool {
 	case "tar":
 		return len(args) > 0 && !strings.Contains(strings.TrimLeft(args[0], "-"), "t") && !has(`--test-label --compare --diff`)
 	case "unzip", "zip", "gzip", "gunzip", "xz":
-		return !has(`-l -t -T -Z -v -lv`)
+		return !has(`-l -t -T -Z -v -lv -p -c -dc`)
 	case "7z":
 		return is(`a d e x u rn`)
 	case "rsync", "robocopy":
 		return !has(`-n -nv -avn --list-only /l /L`)
 	case "wget":
-		return !has(`--spider -O- -qO-`) && !(has(`-O`) && has(`-`))
-	case "ffmpeg", "magick", "convert", "chmod", "chown":
-		return len(args) > 2 || program == "chmod" || program == "chown"
+		// Written to nowhere or to the answer, it only asks.
+		return !has(`--spider - /dev/null`) && !slices.ContainsFunc(args, func(a string) bool {
+			return strings.HasPrefix(a, "-") && (strings.HasSuffix(a, "O-") || strings.HasSuffix(a, "=-") || strings.HasSuffix(a, "/dev/null"))
+		})
+	case "ffmpeg", "magick", "convert":
+		return writesLast(program, args)
 	case "gio":
 		return is(`trash remove copy move mkdir rename save set`)
 	case "apt", "apt-get", "dnf", "yum", "zypper", "snap", "flatpak", "brew", "port", "winget", "choco", "scoop", "pip", "pip3", "pipx", "npm", "pnpm",
@@ -443,7 +446,7 @@ func meant(program string, args []string) bool {
 	case "gh":
 		return len(args) > 1 && setOf(`create merge close delete edit comment upload`)[args[1]]
 	case "docker", "podman":
-		return is(`run rm rmi start stop restart build pull push kill`)
+		return is(`rm rmi start stop restart build pull push kill`)
 	}
 
 	return len(does[program]) > 0
@@ -453,11 +456,33 @@ func meant(program string, args []string) bool {
 // code of its own to tell.
 var besides = setOf(`cd echo printf true sleep sudo pkexec doas export set env nohup`)
 
-// fine is the highest code that still means it worked: robocopy counts what
-// it copied in the codes up to 7.
-func fine(program string) int {
-	if program == "robocopy" {
+// writesLast reports a converter that was given something to write: its last
+// word, when that is neither an option, nor what an option takes ("-i film"),
+// nor nowhere; and beside it something to read.
+func writesLast(program string, args []string) bool {
+	if len(args) < 2 || program == "magick" && setOf(`identify compare`)[args[0]] {
+		return false
+	}
+
+	last := args[len(args)-1]
+
+	return !strings.HasPrefix(last, "-") && last != "/dev/null" && !strings.EqualFold(last, "nul") && !(program == "ffmpeg" && strings.HasPrefix(args[len(args)-2], "-"))
+}
+
+// fine is the highest code that still means a command worked: robocopy
+// counts what it copied in the codes up to 7, and unzip warns with 1. It is
+// asked of what a line comes down to, also through cmd and PowerShell.
+func fine(argv []string) int {
+	last, left := "", budgetFor(argv)
+
+	eachCommand(argv, false, 0, left, func(one []string) { last = ProgramName(one[0]) })
+
+	switch {
+	case left.spent():
+	case last == "robocopy":
 		return 7
+	case last == "unzip":
+		return 1
 	}
 
 	return 0
@@ -574,7 +599,8 @@ func canonical(args json.RawMessage) string {
  * other than zero, and a connected service that says it failed, answer
  * without an error; so do the few tools that did only part of what was
  * asked. A code of a command that is not known to change anything is kept as
- * it is (Deed.Code): neither done nor failed. A click is made whatever comes of it, so its end is not known.
+ * it is (Deed.Code): neither done nor failed. A click is made whatever comes
+ * of it, so its end is not known.
  */
 func Ended(d notdone.Deed, name, said string, evidence []store.Evidence, err error) notdone.Deed {
 	d.Outcome = notdone.Done

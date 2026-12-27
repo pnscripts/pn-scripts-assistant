@@ -106,8 +106,7 @@
 
         const outcome = document.createElement('span');
         outcome.className = 'deed-outcome';
-        const code = d.outcome === 'unknown' && /^Exited with code (-?\d+)/.exec(d.result || '');
-        outcome.textContent = code ? T('cc.code', { n: code[1], said: '' }).trim() : T('outcome.' + d.outcome);
+        outcome.textContent = window.pnEnded(d) || T('outcome.' + d.outcome);
 
         head.append(time, what, outcome);
 

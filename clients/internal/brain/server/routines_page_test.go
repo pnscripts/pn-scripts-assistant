@@ -96,6 +96,10 @@ func TestTheRoutinesScreenDrawsAndAnswersEachPress(t *testing.T) {
 	src, _ := assets.ReadFile("assets/js/routines.js")
 	os.WriteFile(filepath.Join(dir, "routines.js"), src, 0o644)
 
+	// Loaded before it, as on the page.
+	before, _ := assets.ReadFile("assets/js/status.js")
+	os.WriteFile(filepath.Join(dir, "status.js"), before, 0o644)
+
 	page, _ := assets.ReadFile("assets/index.html")
 	start := strings.Index(string(page), `<section class="view view-routines"`)
 	end := strings.Index(string(page)[start:], "\n        </section>\n") + start
@@ -112,6 +116,7 @@ func TestTheRoutinesScreenDrawsAndAnswersEachPress(t *testing.T) {
 const fs = require('fs');
 const path = require('path');
 const code = fs.readFileSync(path.join(process.argv[2], 'routines.js'), 'utf8');
+const first = fs.readFileSync(path.join(process.argv[2], 'status.js'), 'utf8');
 const byId = {};
 const rt = h('div', { class: 'rt' });
 const section = h('section', { class: 'view', 'data-view': 'routines' }, rt);
@@ -166,6 +171,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 global.Event = class { constructor(type) { this.type = type; } };
 (async () => {
+    new Function('window', 'document', 'fetch', 'localStorage', 'setInterval', first)(window, document, fetch, localStorage, () => 0);
     new Function('window', 'document', 'fetch', 'localStorage', code)(window, document, fetch, localStorage);
     const out = {};
     await window.pnRoutines.load();

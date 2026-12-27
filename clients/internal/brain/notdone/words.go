@@ -635,14 +635,11 @@ var object = map[Kind]*regexp.Regexp{
 
 // other is the deed's word used of something that is not one.
 var other = map[Kind]*regexp.Regexp{
-	Sent:    re(` (?:sent|emailed|forwarded|replied to) (?:you|a request|the request|a query|the query|a command|the command|your (?:question|message)) | (?:изпратих|пратих) (?:ви|ти|вас|заявка|заявката) | отговорих на (?:въпрос[а-я]*|ви|теб|вас) `),
-	Deleted: re(` (?:sentences?|paragraphs?|words?|lines?|commas?|sections?|columns?|rows?|spaces?|изречени[а-я]*|абзац[а-я]*|дум[а-я]*|ред|реда|редове|редовете|запета[а-я]*|колон[а-я]*|calendar|diary|meeting|календар[а-я]*|среща[а-я]*) `),
-	Paid:    re(` paid attention `),
-	// A text about a meeting is a text.
-	Calendar: re(` moved on | (?:texts?|tone|wording|words?|phrasing|sentences?|paragraphs?|invitations?|invites?|descriptions?|titles?|headings?|e-?mails?|messages?|letters?|repl(?:y|ies)|drafts?|` +
-		`speech|announcements?|translations?|versions?|spelling|grammar|текст[а-я]*|тон|тона|тонът|дум[а-я]*|формулировка[а-я]*|изречени[а-я]*|абзац[а-я]*|покан[а-я]*|описани[а-я]*|заглави[а-я]*|` +
-		`имейл[а-я]*|писм[а-я]*|съобщени[а-я]*|чернов[а-я]*|превод[а-я]*|вариант[а-я]*|версия[а-я]*|правопис[а-я]*) | meeting first | (?:agenda|minutes|list|summary|table|template|plans?|notes?|document|presentation|checklist|outline|report|дневен ред|списък|таблица|резюме|бележки|план|документ|презентация|отчет) `),
-	Saved: re(` (?:version|outline|вариант|версия|time|calendar|diary|reminder|draft|you|време|календар[а-я]*|напомняне[а-я]*|чернова[а-я]*) `),
+	Sent:     re(` (?:sent|emailed|forwarded|replied to) (?:you|a request|the request|a query|the query|a command|the command|your (?:question|message)) | (?:изпратих|пратих) (?:ви|ти|вас|заявка|заявката) | отговорих на (?:въпрос[а-я]*|ви|теб|вас) `),
+	Deleted:  re(` (?:sentences?|paragraphs?|words?|lines?|commas?|sections?|columns?|rows?|spaces?|изречени[а-я]*|абзац[а-я]*|дум[а-я]*|ред|реда|редове|редовете|запета[а-я]*|колон[а-я]*|calendar|diary|meeting|календар[а-я]*|среща[а-я]*) `),
+	Paid:     re(` paid attention `),
+	Calendar: re(` moved on | meeting first `),
+	Saved:    re(` (?:version|outline|вариант|версия|time|calendar|diary|reminder|draft|you|време|календар[а-я]*|напомняне[а-я]*|чернова[а-я]*) `),
 }
 
 // denied is a deed denied, wished, asked about or told of somebody else,
@@ -673,22 +670,6 @@ func claims(k Kind, voice string, lookup bool) bool {
 	return says(k, voice, mine[k], false) || !lookup && says(k, voice, itself[k], k != Calendar)
 }
 
-// didIt is an answer that says something was done, of any kind: what a
-// command does is not known, so neither is which.
-func didIt(voice string, lookup bool) bool {
-	return slices.ContainsFunc(claimable, func(k Kind) bool { return claims(k, voice, lookup) }) ||
-		says(Ran, voice, worked[:2], false) || !lookup && says(Ran, voice, worked[2:], false)
-}
-
-var worked = []*regexp.Regexp{
-	re(from + `(?:` + have + `|` + past + `)(?:re)?(?:installed|uninstalled|updated|upgraded|built|compiled|deployed|published|pushed|pulled|started|stopped|` +
-		`restarted|enabled|disabled|copied|moved|renamed|converted|downloaded|uploaded|configured|committed|merged|extracted|changed|fixed) (?:it|them|this|that|the|your|an?|all|both|[^ ]+\.[a-z0-9]{2,4}) `),
-	re(bgNo + `(?:инсталирах|преинсталирах|деинсталирах|обнових|компилирах|стартирах|рестартирах|спрях|пуснах|копирах|преместих|преименувах|изтеглих|качих|` +
-		`публикувах|конвертирах|поправих|настроих|разархивирах|промених) `),
-	re(from + `(?:the |your |it |[^ ]+ ){1,4}?(?:has been|have been|was|were|is|are) (?:now |just )*(?:successfully |(?:re)?(?:installed|updated|upgraded|built|compiled|deployed|published|restarted|copied|converted|uploaded) )`),
-	re(` (?:е|са|беше|бяха) (?:вече )*(?:успешно |(?:инсталиран|обновен|компилиран|рестартиран|копиран|конвертиран|публикуван|качен)[аои]? )`),
-}
-
 // letterSent is a claim about the letter itself, beside a letter asked for.
 func letterSent(voice string) bool { return says(Sent, voice, theLetter, true) }
 
@@ -702,26 +683,103 @@ var theLetter = []*regexp.Regexp{
 // says looks for one of the patterns in what the assistant says itself.
 // dated is for those that speak of a day when they name one.
 func says(k Kind, voice string, patterns []*regexp.Regexp, dated bool) bool {
+	return len(foundIn(k, voice, patterns, dated)) > 0
+}
+
+func foundIn(k Kind, voice string, patterns []*regexp.Regexp, dated bool) []string {
+	var out []string
+
 	for _, s := range sentences(voice) {
 		p := plain(s)
+		where := k == Calendar && inCalendar.MatchString(p)
 
 		if strings.HasSuffix(p, " ? ") || object[k] != nil && !object[k].MatchString(p) || before.MatchString(p) ||
-			other[k] != nil && other[k].MatchString(p) && !(k == Calendar && inCalendar.MatchString(p)) {
+			other[k] != nil && other[k].MatchString(p) && !where {
 			continue
 		}
 
 		for _, r := range patterns {
 			for _, at := range r.FindAllStringIndex(p, -1) {
-				if !denied.MatchString(clauseTo(p, at[0])) && !later.MatchString(p[at[1]:]) &&
-					(!dated && perfect.MatchString(p[at[0]:at[1]]) || !day.MatchString(clauseFrom(p, at[0]+1))) {
-					return true
+				it := p[at[0]:at[1]]
+
+				switch {
+				case denied.MatchString(clauseTo(p, at[0])), later.MatchString(p[at[1]:]):
+				case day.MatchString(clauseFrom(p, at[0]+1)) && (dated || !perfect.MatchString(it)) && !(k == Calendar && cyrillic(it)):
+					// "Записах срещата в петък" names the day of the meeting.
+				case k == Calendar && !where && aText(p, at, slices.Contains(mine[k], r)):
+				default:
+					out = append(out, it)
 				}
 			}
 		}
 	}
 
-	return false
+	return out
 }
+
+func cyrillic(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool { return unicode.Is(unicode.Cyrillic, r) }) >= 0
+}
+
+/*
+ * aText reports a claim whose own object is a text about a meeting, and not
+ * the meeting: "changed the tone of the invitation". The object is the words
+ * right at the verb, up to the first that begins something else; a text that
+ * is named further on changes nothing ("a reminder to reply to the letter",
+ * "scheduled the meeting and sent the invitation").
+ */
+func aText(p string, at []int, afterVerb bool) bool {
+	rest := strings.Fields(p[at[0]:])
+	if afterVerb {
+		rest = strings.Fields(p[at[1]:])
+
+		// The pattern may have taken the "it" with it.
+		if verb := strings.Fields(p[at[0]:at[1]]); len(verb) > 0 && itWord.MatchString(" "+verb[len(verb)-1]+" ") && !cyrillic(verb[0]) {
+			rest = append([]string{"it"}, rest...)
+		}
+	}
+
+	for len(rest) > 0 && leads.MatchString(" "+rest[0]+" ") {
+		rest = rest[1:]
+	}
+
+	if len(rest) > 0 && itWord.MatchString(" "+rest[0]+" ") {
+		// "it" says nothing: then what the clause speaks of, unless a time
+		// stands in it.
+		clause := " " + strings.Join(rest[1:], " ") + " "
+		if i := breaks.FindStringIndex(clause); i != nil {
+			clause = clause[:i[0]+1]
+		}
+
+		return textWord.MatchString(clause) && !aTime.MatchString(clause)
+	}
+
+	n := 0
+	for n < len(rest) && !stops.MatchString(" "+rest[n]+" ") {
+		n++
+	}
+
+	if n == 0 || !textWord.MatchString(" "+rest[n-1]+" ") {
+		return false
+	}
+
+	// "Moved the invitation to 15:00" moves the meeting.
+	return !(invites.MatchString(" "+rest[n-1]+" ") && n+1 < len(rest) && aTime.MatchString(" "+rest[n+1]+" "))
+}
+
+var (
+	textWord = re(` (?:texts?|tone|wording|words?|phrasing|sentences?|paragraphs?|invitations?|invites?|descriptions?|titles?|headings?|e-?mails?|messages?|letters?|repl(?:y|ies)|drafts?|` +
+		`speech|announcements?|translations?|versions?|spelling|grammar|agenda|minutes|list|summary|table|template|plans?|notes?|document|presentation|checklist|outline|report|` +
+		`текст[а-я]*|тон|тона|тонът|дум[а-я]*|формулировка[а-я]*|изречени[а-я]*|абзац[а-я]*|покан[а-я]*|описани[а-я]*|заглави[а-я]*|` +
+		`имейл[а-я]*|писм[а-я]*|съобщени[а-я]*|чернов[а-я]*|превод[а-я]*|вариант[а-я]*|версия[а-я]*|правопис[а-я]*|ред|списък|таблица|резюме|бележки|план|документ|презентация|отчет) `)
+	invites = re(` (?:invitations?|invites?|покан[а-я]*) `)
+	itWord  = re(` (?:it|them|го|я|ги) `)
+	leads   = re(` (?:and|so|but|then|и|но|затова|а|[,;.!:]) `)
+	breaks  = re(` (?:and|и|[^\p{L}\p{N} ]) `)
+	stops   = re(` (?:[^\p{L}\p{N}].*|\d.*|for|to|of|in|on|at|about|from|with|by|so|that|which|and|or|but|into|as|until|before|after|when|if|because|is|was|are|were|has|have|` +
+		`за|на|в|във|с|със|до|от|по|към|върху|и|или|но|че|да|така|което|който|която|е|са|беше|бе|бяха) `)
+	aTime = re(` (?:\d.*|noon|midnight|today|tonight|tomorrow|next|(?:mon|tues|wednes|thurs|fri|satur|sun)day|обед|днес|утре|понеделник|вторник|сряда|четвъртък|петък|събота|неделя) `)
+)
 
 // clauseTo is the clause a place stands in, up to it: "I could not reach
 // the inbox, so I sent it" denies the inbox and claims the sending.

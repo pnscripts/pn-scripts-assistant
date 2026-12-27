@@ -96,8 +96,14 @@ func TestAnAnswerFromACodeStandsAlone(t *testing.T) {
 		t.Errorf("%+v", deeds)
 	}
 
+	// The log under Memory says the same as "What I did".
+	logged, err := b.ActionsLog("", 0, 5)
+	if err != nil || len(logged) != 1 || logged[0].Outcome != agent.DeedUnknown || logged[0].Result != "Exited with code 4." {
+		t.Errorf("%+v %v", logged, err)
+	}
+
 	reply, _ = turn(t, b, 0, "Install nginx", asks, says("I've installed it."))
-	if !strings.HasPrefix(reply.Reply, "Ended with code 4: Run: ") || !strings.HasSuffix(reply.Reply, "\n\nI've installed it.") {
+	if !strings.Contains(reply.Reply, "` ended with code 4.") || !strings.HasSuffix(reply.Reply, "\n\nI've installed it.") {
 		t.Errorf("%q", reply.Reply)
 	}
 

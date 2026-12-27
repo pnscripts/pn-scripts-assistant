@@ -427,6 +427,13 @@ window.pnOffice = (function () {
         return code ? T('cc.ran', { what }) : '';
     };
 
+    // A command that ended with a code, for a deed as it was kept.
+    window.pnEnded = (deed) => {
+        const code = deed.outcome === 'unknown' && /^Exited with code (-?\d+)/.exec(deed.result || '');
+
+        return code ? T('cc.code', { n: code[1], said: '' }).trim() : '';
+    };
+
     return {
         who,
         waiting,

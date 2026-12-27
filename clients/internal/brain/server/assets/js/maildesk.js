@@ -650,8 +650,17 @@
         if (unsure || d.status === 'failed' && d.note) {
             const failed = document.createElement('p');
             failed.className = 'mail-warn';
-            failed.textContent = unsure ? T('mail.unsure') : T('mail.failedNote', { why: d.note });
+            // The second line is a later try that surely did not go.
+            const last = unsure ? (d.note || '').split('\n')[1] : d.note;
+            failed.textContent = (unsure ? T('mail.unsure') + ' ' : '') + (last ? T('mail.failedNote', { why: last }) : '');
             box.append(failed);
+
+            if (unsure) {
+                box.append(button(T('mail.notArrived'), 'mail-btn-link', async () => {
+                    await post(`/api/mail/drafts/${d.id}/notarrived`).catch(() => {});
+                    await load();
+                }));
+            }
         }
 
         const bodyLabel = document.createElement('label');

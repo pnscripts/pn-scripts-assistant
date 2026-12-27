@@ -55,7 +55,17 @@ func ReadTables(ctx context.Context, path string) ([]sheet.Table, error) {
 			return nil, err
 		}
 
-		t, err := tableWithin(name, tableOf(strings.TrimPrefix(string(data), "\ufeff")), false)
+		text := strings.TrimPrefix(string(data), "\ufeff")
+
+		// Counted before it is built: it cannot hold more than its separators.
+		var rows [][]string
+
+		cut := max(strings.Count(text, ","), strings.Count(text, ";"), strings.Count(text, "\t"), strings.Count(text, "|")) > mostCells
+		if !cut {
+			rows = tableOf(text)
+		}
+
+		t, err := tableWithin(name, rows, cut)
 		if err != nil {
 			return nil, err
 		}
@@ -79,25 +89,15 @@ func capRows(t sheet.Table) sheet.Table {
 }
 
 /*
- * mostCells is how many cells of one file are built. A sheet is as wide as
- * its widest row, so its cells are its rows times that; and a file of a few
- * bytes can say that a cell and a row stand a million times. 240 000 rows of
- * 20 columns are 4.8 million cells.
+ * mostCells is how many cells of one file are built, each counted as it
+ * stands: a row is as long as its last cell, whatever the others are. A file
+ * of a few bytes can say that a cell and a row stand a million times.
  */
-const mostCells = 8_000_000
+const mostCells = 20_000_000
 
-// tableWithin builds a table, or an empty one marked as cut when it would
-// hold more cells than are built.
+// tableWithin builds a table, or an empty one marked as cut when it holds
+// more than is built.
 func tableWithin(name string, rows [][]string, cut bool) (sheet.Table, error) {
-	width := 0
-	for _, r := range rows {
-		width = max(width, len(r))
-	}
-
-	if width*len(rows) > mostCells {
-		rows, cut = nil, true
-	}
-
 	t, err := sheet.FromRows(name, rows)
 	if err != nil && !cut {
 		return t, err
@@ -134,7 +134,7 @@ func workbookTables(name, path string) ([]sheet.Table, error) {
 		cut, cells := s.cut, 0
 
 		for _, line := range strings.Split(s.text, "\n") {
-			if strings.TrimSpace(line) == "" {
+			if line = strings.TrimRight(line, "\t \r"); line == "" {
 				continue
 			}
 
@@ -294,7 +294,7 @@ func odsTables(path string) ([]sheet.Table, error) {
 							break
 						}
 
-						rows = append(rows, append([]string(nil), row...))
+						rows = append(rows, row)
 					}
 				}
 			case "table":
@@ -378,7 +378,7 @@ func (t Tables) Look(ctx context.Context, path, name string) (Looked, error) {
 		out.Sheets = append(out.Sheets, x.Name)
 	}
 
-	out.First = tab.Rows[:min(len(tab.Rows), 8)]
+	out.First = sheet.Full(tab.Rows[:min(len(tab.Rows), 8)], len(tab.Header))
 
 	return out, nil
 }

@@ -26,9 +26,13 @@ import (
 
 // Table is one sheet: a header and its rows.
 type Table struct {
-	Name   string     `json:"name"`
-	Header []string   `json:"header"`
-	Rows   [][]string `json:"rows"`
+	Name   string   `json:"name"`
+	Header []string `json:"header"`
+
+	// Rows are each as long as its last cell that holds something: one
+	// stray cell far to the right does not make every row as wide. A cell
+	// is read with Cell.
+	Rows [][]string `json:"rows"`
 
 	// Cut is a sheet with more rows than were read. Nothing is worked out
 	// over one.
@@ -36,23 +40,19 @@ type Table struct {
 }
 
 // FromRows makes a table of rows whose first non-empty row is the header.
-// Short rows are padded; a header cell left empty gets its column letter.
+// A header cell left empty gets its column letter. The rows are kept, not
+// copied: a big sheet is in memory once.
 func FromRows(name string, rows [][]string) (Table, error) {
 	var kept [][]string
 
 	for _, r := range rows {
-		empty := true
-
-		for _, c := range r {
-			if strings.TrimSpace(c) != "" {
-				empty = false
-
-				break
-			}
+		n := len(r)
+		for n > 0 && strings.TrimSpace(r[n-1]) == "" {
+			n--
 		}
 
-		if !empty {
-			kept = append(kept, r)
+		if n > 0 {
+			kept = append(kept, r[:n:n])
 		}
 	}
 
@@ -90,17 +90,36 @@ func FromRows(name string, rows [][]string) (Table, error) {
 	t := Table{Name: name, Header: header}
 
 	for _, r := range kept[1:] {
-		row := make([]string, width)
-		for i := range row {
-			if i < len(r) {
-				row[i] = strings.TrimSpace(r[i])
-			}
+		for i, c := range r {
+			r[i] = strings.TrimSpace(c)
 		}
 
-		t.Rows = append(t.Rows, row)
+		t.Rows = append(t.Rows, r)
 	}
 
 	return t, nil
+}
+
+// Cell is a cell of a row, empty past the last one that holds something.
+func Cell(row []string, c int) string {
+	if c < len(row) {
+		return row[c]
+	}
+
+	return ""
+}
+
+// Full is rows as wide as their header, for what is shown or written.
+func Full(rows [][]string, width int) [][]string {
+	out := make([][]string, len(rows))
+
+	for i, r := range rows {
+		if out[i] = r; len(r) < width {
+			out[i] = append(make([]string, 0, width), r...)[:width]
+		}
+	}
+
+	return out
 }
 
 func columnLetter(i int) string {
@@ -271,7 +290,7 @@ func ColumnStyle(t Table, col int) Style {
 	point, comma := 0, 0
 
 	for _, r := range t.Rows {
-		switch StyleOf(r[col]) {
+		switch StyleOf(Cell(r, col)) {
 		case Point:
 			point++
 		case Comma:
@@ -406,8 +425,25 @@ func Summarise(t Table) Summary {
 		}
 	}
 
+	// The columns that hold anything, from the cells there are.
+	holds := make([]bool, len(t.Header))
+
+	for _, r := range t.Rows {
+		for c, cell := range r {
+			holds[c] = holds[c] || cell != ""
+		}
+	}
+
 	for c, name := range t.Header {
 		p := Profile{Name: name}
+
+		if !holds[c] {
+			p.Kind, p.Blank = "empty", len(t.Rows)-len(totals)
+			s.Columns = append(s.Columns, p)
+
+			continue
+		}
+
 		style := ColumnStyle(t, c)
 
 		var (
@@ -421,7 +457,7 @@ func Summarise(t Table) Summary {
 				continue
 			}
 
-			cell := r[c]
+			cell := Cell(r, c)
 			if cell == "" {
 				p.Blank++
 
@@ -570,10 +606,14 @@ func CheckTotalRows(t Table) []Finding {
 			continue
 		}
 
-		for c := range t.Header {
+		for c, cell := range r {
+			if cell == "" {
+				continue
+			}
+
 			style := ColumnStyle(t, c)
 
-			stated, ok := Number(r[c], style)
+			stated, ok := Number(cell, style)
 			if !ok {
 				continue
 			}
@@ -582,7 +622,7 @@ func CheckTotalRows(t Table) []Finding {
 			n := 0
 
 			for j := start; j < i; j++ {
-				if v, ok := Number(t.Rows[j][c], style); ok {
+				if v, ok := Number(Cell(t.Rows[j], c), style); ok {
 					sum.Add(sum, v)
 					n++
 				}
@@ -644,8 +684,8 @@ func Format(r *big.Rat) string {
 // sortRows orders rows by a column: numbers as numbers, the rest as text.
 func sortRows(rows [][]string, col int, desc bool, style Style) {
 	sort.SliceStable(rows, func(i, j int) bool {
-		a, aok := Number(rows[i][col], style)
-		b, bok := Number(rows[j][col], style)
+		a, aok := Number(Cell(rows[i], col), style)
+		b, bok := Number(Cell(rows[j], col), style)
 
 		var less bool
 
@@ -655,7 +695,7 @@ func sortRows(rows [][]string, col int, desc bool, style Style) {
 		case aok != bok:
 			less = aok // numbers before text
 		default:
-			less = strings.ToLower(rows[i][col]) < strings.ToLower(rows[j][col])
+			less = strings.ToLower(Cell(rows[i], col)) < strings.ToLower(Cell(rows[j], col))
 		}
 
 		if desc {

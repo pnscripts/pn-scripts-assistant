@@ -32,7 +32,7 @@ func TestTheMailIsTheWindowsOwn(t *testing.T) {
 	phone := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
 
 	routes := []struct{ method, path string }{
-		{"POST", "/api/mail/send/1"}, {"POST", "/api/mail/drafts/1"}, {"POST", "/api/mail/drafts/1/discard"},
+		{"POST", "/api/mail/send/1"}, {"POST", "/api/mail/drafts/1"}, {"POST", "/api/mail/drafts/1/discard"}, {"POST", "/api/mail/drafts/1/notarrived"},
 		{"POST", "/api/mail/drafts/1/files"}, {"POST", "/api/mail/drafts/1/files/2/remove"},
 		{"POST", "/api/mail/junk"}, {"POST", "/api/mail/check"},
 		{"GET", "/api/mail/digest"}, {"GET", "/api/mail/drafts"}, {"GET", "/api/mail/headers"},
