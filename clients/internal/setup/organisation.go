@@ -65,7 +65,7 @@ func (s shippedJobs) Occupation(id string) (*store.Occupation, error) {
 // organisationTicks are the two questions about the organisation: does it
 // hold together, and can the people on it work on this machine.
 func (s *Server) organisationTicks(cfg config.Config) []tick {
-	root := s.chosenRoot()
+	root := s.brainFolder()
 	chart := org.Chart(root)
 	roster := team.Roster(root)
 	jobs := jobsThatShip()

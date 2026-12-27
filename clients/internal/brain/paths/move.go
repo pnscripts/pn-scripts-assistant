@@ -1,13 +1,34 @@
 package paths
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/finder"
 	"pn-scripts-assistant/internal/brain/storage"
 	"pn-scripts-assistant/internal/brain/store"
 )
+
+// ErrNotKept is a folder no brain is opened from by itself: the system
+// empties a temporary folder and the trash, so the note of a brain there is
+// never believed (see believed), and the next start would make a new one.
+var ErrNotKept = errors.New("that folder is temporary or in the trash, and is emptied by the system")
+
+// NotFor is why a brain cannot be put in a folder, or nil.
+func NotFor(dir string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+
+	if finder.Temporary(abs) || finder.InTrash(abs) {
+		return ErrNotKept
+	}
+
+	return nil
+}
 
 /*
  * Move moves the brain at r to the folder to (storage.Move: every file
@@ -40,6 +61,10 @@ func Move(r Root, to string, keepSource bool, progress func(path string, done, t
 
 	if account.GoesWithThePackage(to) {
 		return storage.MoveReport{From: r.Path, To: to}, account.ErrGoesWithThePackage
+	}
+
+	if err := NotFor(to); err != nil {
+		return storage.MoveReport{From: r.Path, To: to}, err
 	}
 
 	/*

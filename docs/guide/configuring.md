@@ -26,7 +26,13 @@ Behind *Details* are the choices for whoever wants them:
 
 1. **Where the brain lives.** Any folder, on any drive. A memory on an external
    disk can be unplugged, carried to another machine and opened there: the
-   program finds it by a marker file rather than by a remembered path.
+   program finds it by a marker file rather than by a remembered path. When
+   setup is finished, what it has made so far moves to the folder you chose. A
+   folder that already has a brain is opened as it is, with its own settings.
+   A temporary folder, one inside the brain and one with other files under the
+   same names are not used, and the assistant says why. With setup opened
+   again beside a running assistant the folder does not change there; close the
+   assistant and run `pn-scripts-assistant move` with the new folder.
 2. **Which model does the thinking.** It looks for Ollama, says what is
    installed, and offers to install one that suits this machine. What it
    recommends depends on what it measured: cores, memory, and whether there is

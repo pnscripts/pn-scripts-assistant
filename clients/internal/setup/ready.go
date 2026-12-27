@@ -129,7 +129,7 @@ func (s *Server) quickTicks(cfg config.Config) []tick {
 
 	home := tick{ID: "home", What: "It has somewhere to keep what it learns"}
 
-	if canWriteInto(root) {
+	if canCreate(root) {
 		home.State, home.Note = "yes", root
 	} else {
 		home.State, home.Note = "no", "that folder cannot be written to"
