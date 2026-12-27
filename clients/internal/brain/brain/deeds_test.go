@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/otherprograms"
 	"pn-scripts-assistant/internal/brain/permits"
 	"pn-scripts-assistant/internal/brain/risk"
 	"pn-scripts-assistant/internal/brain/store"
@@ -136,6 +137,25 @@ func TestAClaimAfterOnlyLookingIsNotLeft(t *testing.T) {
 		if !strings.HasPrefix(reply.Reply, c.want) {
 			t.Errorf("%q: %q", c.asked, reply.Reply)
 		}
+	}
+}
+
+// 7. An answer to another program, which is written with no tool at all.
+func TestAnAnswerToAnotherProgramClaimsNothingUndone(t *testing.T) {
+	b := testBrain(t)
+	b.Router = llm.NewRouter(llm.ModeOpen, llm.Local, &local{said: "I've sent the email to Mira."})
+
+	if err := b.AllowOutside(otherprograms.Ask, true); err != nil {
+		t.Fatal(err)
+	}
+
+	ticket, err := b.AskForOutside("cursor", "Send Mira the price list")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if answer, err := answered(t, b, ticket); err != nil || !strings.HasPrefix(answer, "Nothing was sent in this answer.") {
+		t.Errorf("%q %v", answer, err)
 	}
 }
 

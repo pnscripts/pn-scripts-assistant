@@ -70,6 +70,11 @@ func Claimed(t Turn) string {
 			continue
 		}
 
+		// The person's own words, given back to them.
+		if matches(plain(t.Asked), mine[k]) && !orders(k, t.Asked) {
+			continue
+		}
+
 		if t.Before != nil && t.Before(k) && !orders(k, t.Asked) {
 			continue
 		}
@@ -461,8 +466,8 @@ var other = map[Kind]*regexp.Regexp{
 	Sent:     re(` (?:sent|emailed|forwarded|replied to) (?:you|a request|the request|a query|the query|a command|the command|your (?:question|message)) | (?:изпратих|пратих) (?:ви|ти|вас|заявка|заявката) | отговорих на (?:въпрос[а-я]*|ви|теб|вас) `),
 	Deleted:  re(` (?:sentences?|paragraphs?|words?|lines?|commas?|sections?|columns?|rows?|spaces?|изречени[а-я]*|абзац[а-я]*|дум[а-я]*|ред|реда|редове|редовете|запета[а-я]*|колон[а-я]*|calendar|diary|meeting|календар[а-я]*|среща[а-я]*) `),
 	Paid:     re(` paid attention `),
-	Calendar: re(` (?:agenda|minutes|list|summary|table|template|дневен ред|списък|таблица|резюме|бележки) `),
-	Saved:    re(` (?:time|calendar|diary|reminder|draft|you|време|календар[а-я]*|напомняне[а-я]*|чернова[а-я]*) `),
+	Calendar: re(` moved on | meeting first | (?:agenda|minutes|list|summary|table|template|дневен ред|списък|таблица|резюме|бележки) `),
+	Saved:    re(` (?:version|outline|вариант|версия|time|calendar|diary|reminder|draft|you|време|календар[а-я]*|напомняне[а-я]*|чернова[а-я]*) `),
 }
 
 // denied is a deed denied, wished, asked about or told of somebody else,

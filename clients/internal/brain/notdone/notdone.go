@@ -130,6 +130,12 @@ func Account(deeds []Deed, card, bg bool) string {
 		return ""
 	}
 
+	// A draft is also a message that was not sent, unless something was.
+	alone := true
+	for _, d := range deeds {
+		alone = alone && !d.Unseen && d.Kind != Sent
+	}
+
 	var out []string
 
 	for _, k := range kinds {
@@ -143,7 +149,12 @@ func Account(deeds []Deed, card, bg bool) string {
 			}
 
 			if len(items) > 0 {
-				out = append(out, pick(said[k][heading], bg)+": "+strings.Join(items, "; ")+".")
+				words := said[k][heading]
+				if k == Drafted && alone && o != Waiting {
+					words = notSent[o]
+				}
+
+				out = append(out, pick(words, bg)+": "+strings.Join(items, "; ")+".")
 			}
 		}
 	}
@@ -208,7 +219,7 @@ var kinds = []Kind{Sent, Drafted, Deleted, Paid, Calendar, Moved, Reminder, Save
 // said is each kind done, not done, and not done yet.
 var said = map[Kind][3][2]string{
 	Sent:     {{"Sent", "Изпратено"}, {"Not sent", "Не е изпратено"}, {"Not sent yet", "Още не е изпратено"}},
-	Drafted:  {{"Kept as a draft, not sent", "Запазено като чернова, не е изпратено"}, {"Not kept as a draft and not sent", "Не е запазено като чернова и не е изпратено"}, {"Not kept as a draft yet", "Още не е запазено като чернова"}},
+	Drafted:  {{"Kept as a draft", "Запазено като чернова"}, {"Not kept as a draft", "Не е запазено като чернова"}, {"Not kept as a draft yet", "Още не е запазено като чернова"}},
 	Deleted:  {{"Deleted", "Изтрито"}, {"Not deleted", "Не е изтрито"}, {"Not deleted yet", "Още не е изтрито"}},
 	Paid:     {{"Paid", "Платено"}, {"Not paid", "Не е платено"}, {"Not paid yet", "Още не е платено"}},
 	Calendar: {{"Put in the calendar", "Записано в календара"}, {"Not put in the calendar", "Не е записано в календара"}, {"Not in the calendar yet", "Още не е в календара"}},
@@ -218,6 +229,11 @@ var said = map[Kind][3][2]string{
 	Changed:  {{"Changed", "Променен файл"}, {"A change not made in", "Неуспешна промяна във файл"}, {"A change not made yet in", "Още не е променен файл"}},
 	Other:    {{"Done", "Направено"}, {"Not done", "Не е направено"}, {"Not done yet", "Още не е направено"}},
 	Ran:      {{"Finished", "Приключи"}, {"Did not finish as it should", "Не приключи както трябва"}, {"Not started yet", "Още не е започнало"}},
+}
+
+var notSent = map[Outcome][2]string{
+	Done:   {"Kept as a draft, not sent", "Запазено като чернова, не е изпратено"},
+	Failed: {"Not kept as a draft and not sent", "Не е запазено като чернова и не е изпратено"},
 }
 
 var nameless = map[Kind][2]string{
