@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	netmail "net/mail"
 	"regexp"
-	"strconv"
 	"strings"
+
+	"pn-scripts-assistant/internal/brain/mail"
+	"pn-scripts-assistant/internal/brain/maildesk"
 )
 
 /*
@@ -16,88 +19,96 @@ import (
  * in whether or not there was a message: asked for a NEW mail, it gave the
  * example out of the tool's own description, the program went to the
  * incoming mailbox for it, and the draft was lost with the connection. So a
- * reference is believed only when this conversation has shown it. One it has
- * not shown never stops a draft that says who it is for; and where the
+ * reference is believed only when the program itself fetched or listed that
+ * message in this conversation (SeenMail). One it has not
+ * seen never stops a draft that says who it is for; and where the
  * person asked for a reply, the draft says that it is tied to no message.
  */
 
-// Shown is what the model has been shown in this conversation: the texts the
-// tools gave back and what the person wrote, and the numbers of the messages
-// it opened.
+/*
+ * SeenMail is one message the program itself fetched or listed in a
+ * conversation: where it is (its reference: server or this computer, folder,
+ * number), in which account, and which message it was. A number moves when a
+ * message before it goes, and another mailbox has the same numbers, so none
+ * of the three is enough alone.
+ */
+type SeenMail struct {
+	Ref     string
+	Account string
+	Key     string // maildesk.Key
+}
+
+// Shown is the mail a conversation has seen. Saw keeps what a mail tool just
+// fetched or listed; Seen finds it again. Either may be nil.
 type Shown struct {
-	Texts  []string
-	Opened []int
+	Saw  func(SeenMail)
+	Seen func(ref, account string) (SeenMail, bool)
 }
 
 type shownKey struct{}
 
-// WithShown hands a call what the conversation has shown, gathered only when
-// a tool asks.
-func WithShown(ctx context.Context, s func() Shown) context.Context {
+// WithShown hands a call the mail its conversation has seen.
+func WithShown(ctx context.Context, s Shown) context.Context {
 	return context.WithValue(ctx, shownKey{}, s)
 }
 
-// draftLine is this program's own line about a draft, which in 2.0.8 and
-// before repeated the reference it was given, read or not.
-var draftLine = regexp.MustCompile(`^\[(?:Keep a draft|Запазване на чернова|draft_reply\]|customer_reply\])`)
+func shownIn(ctx context.Context) (Shown, bool) {
+	s, ok := ctx.Value(shownKey{}).(Shown)
 
-// mailList is a text that is a list of mail: other lists are numbered too.
-// It begins with the step's own line, or with the tool's name in the turn
-// that is still going on.
-var mailList = regexp.MustCompile(`^\[(?:read_email\]|read_mailbox\]|List your recent email|Списък на последните ви имейли|List mail in|Списък на писмата)`)
-
-// wasRead reports a reference this conversation has shown. A call that comes
-// with no word of what was shown (the Mail page, a test of the tool alone)
-// is believed.
-func wasRead(ctx context.Context, ref string) bool {
-	gather, told := ctx.Value(shownKey{}).(func() Shown)
-	if !told {
-		return true
-	}
-
-	_, _, number, err := splitRef(ref)
-	if err != nil {
-		return false
-	}
-
-	shown := gather()
-
-	for _, n := range shown.Opened {
-		if n == number {
-			return true
-		}
-	}
-
-	// The list of the newest mail gives the number alone.
-	listed := regexp.MustCompile(`(?m)^` + strconv.Itoa(number) + `\. .*[:(]`)
-	opened := regexp.MustCompile(`^\[(?:Read email|Read message|Прочитане на имейл|Прочитане на писмо) ` + strconv.Itoa(number) + `[\] ]`)
-
-	for _, text := range shown.Texts {
-		if draftLine.MatchString(text) {
-			continue
-		}
-
-		if holdsRef(text, ref) || mailList.MatchString(text) && listed.MatchString(text) || opened.MatchString(text) {
-			return true
-		}
-	}
-
-	return false
+	return s, ok
 }
 
-// holdsRef finds a whole reference: imap:INBOX:1 is not in imap:INBOX:12.
-func holdsRef(text, ref string) bool {
-	for {
-		i := strings.Index(text, ref)
-		if i < 0 {
-			return false
-		}
-
-		text = text[i+len(ref):]
-		if text == "" || text[0] < '0' || text[0] > '9' {
-			return true
-		}
+// saw keeps a message that was really fetched or listed.
+func saw(ctx context.Context, ref, account, key string) {
+	if s, ok := shownIn(ctx); ok && s.Saw != nil {
+		s.Saw(SeenMail{Ref: tidyRef(ref), Account: account, Key: key})
 	}
+}
+
+// accountName tells one mailbox from another without saying which it is.
+func accountName(a mail.Account) string {
+	return maildesk.Key(strings.ToLower(a.User), strings.ToLower(a.Host), "", "")
+}
+
+// onThisComputer is the account of mail read from Thunderbird's folders.
+const onThisComputer = "local"
+
+func (m MailDesk) accountOf(ref string) string {
+	if strings.HasPrefix(ref, "imap:") && m.Account != nil {
+		return accountName(m.Account())
+	}
+
+	return onThisComputer
+}
+
+// tidyRef is a reference as it is compared: INBOX is one folder however it
+// is written, and any other name is taken as it stands.
+func tidyRef(ref string) string {
+	ref = strings.Trim(strings.TrimSpace(ref), "[]`\"' ")
+
+	if kind, box, number, err := splitRef(ref); err == nil && kind == "imap" && strings.EqualFold(box, "INBOX") {
+		return imapRef("INBOX", number)
+	}
+
+	return ref
+}
+
+/*
+ * seen is the message a reference named when this conversation saw it. A
+ * call that comes with no word of what was seen (the Mail page, a test of
+ * the tool alone) is believed, with nothing to check it by.
+ */
+func (m MailDesk) seen(ctx context.Context, ref string) (SeenMail, bool) {
+	s, told := shownIn(ctx)
+	if !told {
+		return SeenMail{Ref: ref}, true
+	}
+
+	if s.Seen == nil {
+		return SeenMail{}, false
+	}
+
+	return s.Seen(ref, m.accountOf(ref))
 }
 
 var replyWords = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:reply|replying|respond|response|answer|write back|отговор|отговори|отговорете|отговориш|отвърни|отвърнете|върни отговор)(?:[^\p{L}]|$)`)
@@ -109,14 +120,21 @@ func asksForReply(words string) bool { return replyWords.MatchString(words) }
 var ErrNotRead = errors.New("the message it answers was not read in this conversation: read the mail first and give the reference " +
 	"shown with that message; for a new message leave answers out and say in to who it is for")
 
+// ErrMovedOn is a reference that now names another message.
+var ErrMovedOn = errors.New("another message has that number now: read the mail again and give the reference shown with the message")
+
 /*
- * meant is the message a draft answers, or none, and what must be said with
+ * meantReply is the message a draft answers, or none, and what must be said with
  * the draft when the person asked for a reply and there is none.
  */
-func meantReply(ctx context.Context, answers, to string) (ref, warning string, err error) {
-	ref = strings.Trim(strings.TrimSpace(answers), "[]`\"' ")
+func (m MailDesk) meantReply(ctx context.Context, answers, to string) (ref, warning string, err error) {
+	ref = tidyRef(answers)
 
-	if ref == "" || wasRead(ctx, ref) {
+	if ref == "" {
+		return "", "", nil
+	}
+
+	if _, ok := m.seen(ctx, ref); ok {
 		return ref, "", nil
 	}
 
@@ -138,7 +156,7 @@ func meantReply(ctx context.Context, answers, to string) (ref, warning string, e
 
 // Tidy leaves out a reference nobody has read when the message is a new one,
 // so the step a person sees names no message that is not there.
-func (DraftReply) Tidy(ctx context.Context, raw json.RawMessage) json.RawMessage {
+func (t DraftReply) Tidy(ctx context.Context, raw json.RawMessage) json.RawMessage {
 	all := map[string]json.RawMessage{}
 
 	var a draftArgs
@@ -147,7 +165,7 @@ func (DraftReply) Tidy(ctx context.Context, raw json.RawMessage) json.RawMessage
 		return raw
 	}
 
-	ref, warning, err := meantReply(ctx, a.Answers, a.To)
+	ref, warning, err := t.Desk.meantReply(ctx, a.Answers, a.To)
 	if err != nil || warning != "" || ref == a.Answers {
 		return raw
 	}
@@ -164,4 +182,9 @@ func (DraftReply) Tidy(ctx context.Context, raw json.RawMessage) json.RawMessage
 	}
 
 	return out
+}
+
+// localKey is maildesk.Key for a message in a folder on this computer.
+func localKey(h netmail.Header) string {
+	return maildesk.Key(decodeHeader(h.Get("From")), decodeHeader(h.Get("Subject")), h.Get("Date"), h.Get("Message-Id"))
 }

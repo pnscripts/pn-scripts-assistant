@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/agent"
+	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/progress"
 	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/rules"
@@ -300,6 +301,11 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	// Said where it was asked, by a tool whose answer comes later.
 	ctx = tools.InConversation(ctx, invocation.ConversationID)
 
+	// And what that conversation had seen and was asked for: a yes does not
+	// make a reference true that nobody read.
+	ctx = tools.WithShown(ctx, agent.MailSeenIn(b.DB, invocation.ConversationID))
+	ctx = tools.WithWords(ctx, b.wordsBefore(*invocation))
+
 	// What it says while it runs belongs on the question's own row
 	// ("Approved: ..."), not on the step running when the yes came.
 	ctx = progress.OnStep(ctx, progress.StepOf(id))
@@ -358,6 +364,28 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	b.carryOn(ctx, *invocation)
 
 	return *invocation, execErr
+}
+
+// wordsBefore is what the person had written when a question was put to them.
+func (b *Brain) wordsBefore(invocation store.Invocation) string {
+	history, err := b.DB.History(invocation.ConversationID)
+	if err != nil {
+		return ""
+	}
+
+	words := ""
+
+	for _, m := range history {
+		if m.CreatedAt.After(invocation.CreatedAt) && words != "" {
+			break
+		}
+
+		if m.Role == llm.RoleUser {
+			words = m.Content
+		}
+	}
+
+	return words
 }
 
 /*

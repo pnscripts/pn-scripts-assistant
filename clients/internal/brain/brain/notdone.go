@@ -7,122 +7,24 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/cite"
 	"pn-scripts-assistant/internal/brain/docindex"
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/notdone"
-	"pn-scripts-assistant/internal/brain/rules"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
 )
 
 /*
- * notDone is the sentence of the program's own that goes above an answer
- * when something was asked for, or is said to be done, and was not
- * (package notdone). What happened is read here, from the steps of the turn
- * and from the record; the words are read there.
+ * doneBefore reports a deed of a kind done earlier in a conversation, by a
+ * tool or after a yes, or a draft its person sent from the Mail page while
+ * it was open: "Yes, it has been sent" is then about that one.
  */
-func (b *Brain) notDone(conversationID int64, asked string, history []store.Message, result agent.Result) string {
-	if result.WaitingForApproval() || result.Asked {
-		return ""
-	}
-
-	turn := notdone.Turn{Asked: asked, Reply: result.Reply}
-
-	for _, s := range append(append([]agent.Step{}, result.Steps...), result.Stopped...) {
-		turn.Steps = append(turn.Steps, b.stepDid(s.Tool, s.Args, s.Failed, s.Result))
-	}
-
-	// The exchange before this one: the history ends with what was asked now.
-	for i := len(history) - 2; i >= 0 && turn.Before == ""; i-- {
-		switch {
-		case history[i].Role == llm.RoleAssistant && turn.Offered == "":
-			turn.Offered = history[i].Content
-		case history[i].Role == llm.RoleUser:
-			turn.Before = history[i].Content
-		}
-	}
-
-	if notdone.Say(turn) == "" {
-		return ""
-	}
-
-	// Only now, when there is something to say, is the record asked.
-	turn.Done, turn.Ever = b.doneBefore(conversationID, history)
-	turn.Waits = b.waitsIn(conversationID)
-
-	return notdone.Say(turn)
-}
-
-// unseenTools do something the program cannot see the end of.
-var unseenTools = map[string]bool{
-	"run_command": true, "run_as_admin": true, "drive_browser": true, "click": true, "type_text": true,
-	"use_program": true, "ask_claude": true, "ask_coding_agent": true, "do_in_background": true,
-	"open_app": true, "set_device": true, "decide_waiting": true, "start_project": true,
-}
-
-// lookingTools change nothing at all, and draft_reply only its own list.
-var lookingTools = map[string]bool{
-	"read_document": true, "read_file": true, "list_directory": true, "search_files": true, "read_email": true,
-	"read_mailbox": true, "mail_digest": true, "what_is_on": true, "read_calendar": true, "list_reminders": true,
-	"list_todos": true, "what_is_next": true, "web_search": true, "fetch_url": true, "read_a_page": true,
-	"research": true, "what_you_know": true, "vat_summary": true, "business_answers": true, "list_programs": true,
-	"what_can_you_do": true, "polish_text": true, "proofread": true, "list_waiting": true, "my_rules": true,
-	"table_summary": true, "draft_reply": true, "customer_reply": true, "send_email": true, "send_draft": true, "ask_first": true,
-}
-
-// stepDid is one call as package notdone weighs it.
-func (b *Brain) stepDid(name string, args json.RawMessage, failed bool, said string) notdone.Step {
-	step := notdone.Step{Failed: failed, Drafts: name == "draft_reply" ||
-		name == "customer_reply" && strings.Contains(said, "Kept as draft")}
-	if failed {
-		step.Why = said
-	}
-
-	switch name {
-	case "put_in_the_diary", "change_the_diary", "write_calendar", "remind_me":
-		step.Does = append(step.Does, notdone.Calendar)
-	}
-
-	tool, known := b.Agent.Registry.Get(name)
-	if !known {
-		step.Unseen = true
-
-		return step
-	}
-
-	for _, a := range tools.ActionsOf(tool, args) {
-		switch a {
-		case rules.Send, rules.Post:
-			step.Does = append(step.Does, notdone.Sent)
-		case rules.Delete:
-			step.Does = append(step.Does, notdone.Deleted)
-		case rules.Purchase:
-			step.Does = append(step.Does, notdone.Paid)
-		}
-	}
-
-	_, added := tool.(tools.Replaceable)
-	_, skill := tool.(interface{ ASkill() bool })
-
-	step.Unseen = unseenTools[name] || added && !skill
-	step.Changes = !lookingTools[name] && !skill
-
-	return step
-}
-
-// doneBefore is what this conversation has done, and what the record holds
-// at all. A draft sent from the Mail page counts for both: its person
-// pressed Send while this conversation was open, or at another time.
-func (b *Brain) doneBefore(conversationID int64, history []store.Message) (here, ever map[notdone.Kind]bool) {
-	here, ever = map[notdone.Kind]bool{}, map[notdone.Kind]bool{}
-
-	deeds, err := b.DB.Deeds(store.DeedFilter{Limit: 1000})
-	if err != nil {
-		b.Log.Debug("the record could not be read", "error", err)
+func (b *Brain) doneBefore(conversationID int64, kind notdone.Kind) bool {
+	if conversationID == 0 {
+		return false
 	}
 
 	mine, err := b.DB.Deeds(store.DeedFilter{Conversation: conversationID, Limit: 1000})
@@ -130,66 +32,45 @@ func (b *Brain) doneBefore(conversationID int64, history []store.Message) (here,
 		b.Log.Debug("the record could not be read", "error", err)
 	}
 
-	for _, d := range append(deeds, mine...) {
+	for _, d := range mine {
 		if d.Outcome != agent.DeedDone {
 			continue
 		}
 
 		// Its arguments are not kept whole, so what a command did is not
-		// told apart: it is unseen, whatever it was.
-		step := b.stepDid(d.Tool, nil, false, "")
+		// told apart: it may have been this.
+		tool, _ := b.Agent.Registry.Get(d.Tool)
 
-		for _, k := range notdone.Kinds {
-			if !step.May(k) {
-				continue
-			}
-
-			ever[k] = true
-
-			if d.ConversationID == conversationID {
-				here[k] = true
-			}
-		}
-	}
-
-	var began time.Time
-	if len(history) > 0 {
-		began = history[0].CreatedAt
-	}
-
-	if sent, err := b.DB.Drafts(store.DraftSent, 50); err == nil {
-		for _, d := range sent {
-			ever[notdone.Sent] = true
-
-			if !began.IsZero() && d.SentAt != nil && d.SentAt.After(began) {
-				here[notdone.Sent] = true
-			}
-		}
-	}
-
-	return here, ever
-}
-
-// waitsIn is what waits for a yes on a card of this conversation.
-func (b *Brain) waitsIn(conversationID int64) map[notdone.Kind]bool {
-	out := map[notdone.Kind]bool{}
-
-	list, err := b.DB.PendingInvocations()
-	if err != nil {
-		return out
-	}
-
-	for _, i := range list {
-		if i.ConversationID != conversationID {
+		deed, lasting := tools.DeedOf(d.Tool, tool, nil, "en")
+		if !lasting {
 			continue
 		}
 
-		for _, k := range b.stepDid(i.Tool, json.RawMessage(i.Arguments), false, "").Does {
-			out[k] = true
+		if deed.Unseen || deed.Kind == kind ||
+			kind == notdone.Calendar && (deed.Kind == notdone.Moved || deed.Kind == notdone.Reminder) ||
+			kind == notdone.Saved && deed.Kind == notdone.Changed {
+			return true
 		}
 	}
 
-	return out
+	if kind != notdone.Sent {
+		return false
+	}
+
+	history, err := b.DB.History(conversationID)
+	if err != nil || len(history) == 0 {
+		return false
+	}
+
+	sent, err := b.DB.Drafts(store.DraftSent, 50)
+
+	for _, d := range sent {
+		if err == nil && d.SentAt != nil && d.SentAt.After(history[0].CreatedAt) {
+			return true
+		}
+	}
+
+	return false
 }
 
 /* ---------- the sources a conversation has shown ---------- */
@@ -247,7 +128,8 @@ func (b *Brain) sourceBefore(conversationID int64, is func(cite.Source) bool) (c
 	for i := len(history) - 1; i >= 0; i-- {
 		var list []cite.Source
 
-		if len(history[i].Sources) == 0 || json.Unmarshal(history[i].Sources, &list) != nil {
+		// What a tool step keeps beside it is not what an answer cited.
+		if history[i].Role != llm.RoleAssistant || len(history[i].Sources) == 0 || json.Unmarshal(history[i].Sources, &list) != nil {
 			continue
 		}
 

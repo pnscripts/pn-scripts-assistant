@@ -306,6 +306,8 @@ func (t MailDigest) Execute(ctx context.Context, raw json.RawMessage) (string, e
 		fmt.Fprintf(&b, "\n%s (%d):\n", title, len(list))
 
 		for _, it := range list {
+			saw(ctx, it.Ref, t.Desk.accountOf(it.Ref), maildesk.Key(it.From, it.Subject, it.Date, it.MessageID))
+
 			fmt.Fprintf(&b, "- [%s] %s: %s", it.Ref, maildesk.Name(it.From), it.Subject)
 
 			if scams {
@@ -451,7 +453,7 @@ func (t DraftReply) Execute(ctx context.Context, raw json.RawMessage) (string, e
 // keepAsked is Keep for a call the model made: the message it says it answers
 // is believed only when it was read in this conversation (mailref.go).
 func (m MailDesk) keepAsked(ctx context.Context, answers, to, subject, body string) (store.Draft, string, error) {
-	ref, warning, err := meantReply(ctx, answers, to)
+	ref, warning, err := m.meantReply(ctx, answers, to)
 	if err != nil {
 		return store.Draft{}, "", err
 	}
@@ -484,6 +486,12 @@ func (m MailDesk) keep(ctx context.Context, answers, to, subject, body, warning 
 		orig, err := m.original(ctx, answers)
 		if err != nil {
 			return store.Draft{}, "", err
+		}
+
+		// Still the message that was seen: a yes may come much later.
+		if was, ok := m.seen(ctx, answers); ok && was.Key != "" &&
+			was.Key != maildesk.Key(orig.From, orig.Subject, orig.Date, orig.MessageID) {
+			return store.Draft{}, "", ErrMovedOn
 		}
 
 		verdict := scam.Check(scam.Message{From: orig.From, ReplyTo: orig.ReplyTo, Subject: orig.Subject}, m.look())

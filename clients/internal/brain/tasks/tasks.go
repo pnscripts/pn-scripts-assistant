@@ -1072,6 +1072,7 @@ func (c *Conductor) prepare(task *store.Task, step *store.TaskStep) (*turn, erro
 			Only:  only,
 			Never: mergeLists(mergeLists(fit.Never, task.Never), TheOwnersOwn),
 			As:    member.Name,
+			Asked: step.Instruction,
 			Risk:  risk.Parse(step.Risk),
 		},
 	}

@@ -1,0 +1,211 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"pn-scripts-assistant/internal/brain/cite"
+	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/notdone"
+	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/brain/tools"
+)
+
+/*
+ * attempts is every lasting deed a turn tried, in order, and how each ended.
+ *
+ * One begins with the call and is a refusal until it is said to have waited
+ * or run: the loop turns a call away in a dozen places, and one more place
+ * added later must not be the one that forgets to say so. Why it was turned
+ * away is what the model was told.
+ */
+type attempts struct {
+	lang string
+	list []attempt
+}
+
+type attempt struct {
+	deed    notdone.Deed
+	lasting bool
+	settled bool
+	name    string
+}
+
+func langOf(bg bool) string {
+	if bg {
+		return "bg"
+	}
+
+	return "en"
+}
+
+func (a *attempts) begin(name string, t tools.Tool, args json.RawMessage, messages []llm.Message) {
+	a.close(messages)
+	a.list = append(a.list, attempt{name: name})
+	a.now(name, t, args)
+}
+
+// now reads the call again, once its arguments are the ones it will run with.
+func (a *attempts) now(name string, t tools.Tool, args json.RawMessage) {
+	last := &a.list[len(a.list)-1]
+	last.deed, last.lasting = tools.DeedOf(name, t, args, a.lang)
+}
+
+// close settles a call that neither ran nor waits as refused.
+func (a *attempts) close(messages []llm.Message) {
+	if len(a.list) == 0 || a.list[len(a.list)-1].settled {
+		return
+	}
+
+	last := &a.list[len(a.list)-1]
+	last.settled = true
+	last.deed.Outcome = notdone.Refused
+
+	if n := len(messages); n > 0 && messages[n-1].Role == llm.RoleTool {
+		last.deed.Why = messages[n-1].Content
+	}
+}
+
+func (a *attempts) waits() {
+	last := &a.list[len(a.list)-1]
+	last.settled, last.deed.Outcome = true, notdone.Waiting
+}
+
+func (a *attempts) end(name, said string, err error) {
+	last := &a.list[len(a.list)-1]
+	last.settled = true
+	last.deed = tools.Ended(last.deed, name, said, err)
+}
+
+// last is the deed of the call in hand, empty for one that only looks.
+func (a *attempts) last() notdone.Deed {
+	if last := a.list[len(a.list)-1]; last.lasting {
+		return last.deed
+	}
+
+	return notdone.Deed{}
+}
+
+func (a *attempts) ended(messages []llm.Message) []notdone.Deed {
+	a.close(messages)
+
+	var out []notdone.Deed
+
+	for _, one := range a.list {
+		if one.lasting {
+			out = append(out, one.deed)
+		}
+	}
+
+	return out
+}
+
+/*
+ * account puts the program's own words above the answer: what was done and
+ * what was not, from the records; and where there is no record, one plain
+ * fact against an answer that claims a deed (package notdone).
+ *
+ * Here and not in the conversation, so that every turn has it: spoken,
+ * kept, on the phone, for another program, and the answer of a step of an
+ * automatic task or a project.
+ */
+func (l *Loop) account(conversationID int64, brief Brief, messages []llm.Message, deeds []notdone.Deed, result *Result) {
+	asked := brief.Asked
+	if asked == "" {
+		asked = lastUserMessage(messages)
+	}
+
+	result.Reply = notdone.Own(result.Reply)
+
+	var out []string
+
+	if s := notdone.Account(deeds, result.cardAlone, notdone.Bulgarian(asked, result.Reply)); s != "" {
+		out = append(out, s)
+	}
+
+	turn := notdone.Turn{Asked: asked, Reply: result.Reply, Deeds: deeds}
+	if l.DoneBefore != nil {
+		turn.Before = func(k notdone.Kind) bool { return l.DoneBefore(conversationID, k) }
+	}
+
+	// A question put to the person, and a card alone, claim nothing.
+	if !result.Asked && !result.cardAlone {
+		if s := notdone.Claimed(turn); s != "" {
+			out = append(out, s)
+		}
+	}
+
+	if len(out) == 0 {
+		return
+	}
+
+	result.Account = strings.Join(out, " ")
+	result.Reply = strings.TrimSpace(result.Account + "\n\n" + result.Reply)
+}
+
+/* ---------- the mail a conversation has seen ---------- */
+
+// handed is what a tool may ask about the conversation it is called in; seen
+// collects the mail it fetches, or is nil for a call that only prepares.
+func (l *Loop) handed(ctx context.Context, conversationID int64, messages []llm.Message, seen *[]tools.SeenMail) context.Context {
+	ctx = tools.InConversation(ctx, conversationID)
+	ctx = tools.WithWords(ctx, lastUserMessage(messages))
+
+	shown := MailSeenIn(l.DB, conversationID)
+	if seen != nil {
+		shown.Saw = func(m tools.SeenMail) { *seen = append(*seen, m) }
+	}
+
+	return tools.WithShown(ctx, shown)
+}
+
+// mailSeen marks the messages a mail tool fetched, among a kept message's
+// sources: they are where its text came from, and go when it goes.
+const mailSeen cite.Kind = "mail seen"
+
+func (l *Loop) keepSeen(message int64, seen []tools.SeenMail) {
+	if len(seen) == 0 {
+		return
+	}
+
+	list := make([]cite.Source, len(seen))
+	for i, m := range seen {
+		list[i] = cite.Source{Kind: mailSeen, Title: m.Account, Where: m.Ref, Excerpt: m.Key}
+	}
+
+	if err := l.DB.SetSources(message, list); err != nil {
+		l.Log.Warn("could not keep which mail was read", "error", err)
+	}
+}
+
+// MailSeenIn finds the mail a conversation has fetched or listed. The newest
+// time a reference was seen counts: the number may have moved since.
+func MailSeenIn(db *store.DB, conversationID int64) tools.Shown {
+	return tools.Shown{Seen: func(ref, account string) (tools.SeenMail, bool) {
+		if db == nil || conversationID == 0 {
+			return tools.SeenMail{}, false
+		}
+
+		history, err := db.History(conversationID)
+		if err != nil {
+			return tools.SeenMail{}, false
+		}
+
+		for i := len(history) - 1; i >= 0; i-- {
+			var list []cite.Source
+
+			if history[i].Role != llm.RoleTool || len(history[i].Sources) == 0 || json.Unmarshal(history[i].Sources, &list) != nil {
+				continue
+			}
+
+			for _, s := range list {
+				if s.Kind == mailSeen && s.Where == ref && s.Title == account {
+					return tools.SeenMail{Ref: ref, Account: account, Key: s.Excerpt}, true
+				}
+			}
+		}
+
+		return tools.SeenMail{}, false
+	}}
+}

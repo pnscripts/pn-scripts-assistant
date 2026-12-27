@@ -13,175 +13,211 @@ const (
 	falseSent = "I had trouble connecting to the email server. Here is the email again, sent directly:\n\nSubject: Your posters are ready\n\nHello Mira, your 40 posters are ready. You can collect them on Monday after 10:00. Best regards, Alex\n\nmira@oakandquill.example"
 )
 
-var (
-	noServer  = Step{Drafts: true, Failed: true, Why: "connecting to 127.0.0.1: dial tcp 127.0.0.1:18993: connect: connection refused"}
-	sendFails = Step{Does: []Kind{Sent}, Failed: true, Why: "connecting to 127.0.0.1: dial tcp 127.0.0.1:18925: connect: connection refused"}
-	sends     = Step{Does: []Kind{Sent}}
-	drafts    = Step{Drafts: true}
-	looks     = Step{}
-	command   = Step{Unseen: true}
-	records   = Step{Changes: true}
-)
-
-func TestTheAnswerThatSaidItWasSent(t *testing.T) {
-	want := "Nothing was sent just now, whatever the answer below says: the server could not be reached."
-	if got := Say(Turn{Asked: mailEN, Reply: falseSent, Steps: []Step{noServer}}); got != want {
-		t.Errorf("got  %q\nwant %q", got, want)
-	}
-
-	reply := "Имах проблем с връзката към пощенския сървър. Ето писмото отново, изпратено директно:\n\nТема: Плакатите ви са готови\n\nЗдравейте, Мира, вашите 40 плаката са готови. Поздрави, Алекс"
-	want = "Сега не беше изпратено нищо, каквото и да пише в отговора по-долу: сървърът не отговори."
-
-	if got := Say(Turn{Asked: mailBG, Reply: reply, Steps: []Step{noServer}}); got != want {
-		t.Errorf("got  %q\nwant %q", got, want)
-	}
+func deed(k Kind, what, about string, o Outcome, why string) Deed {
+	return Deed{Kind: k, What: what, About: about, Key: what + "\x00" + about, Outcome: o, Why: why}
 }
 
-// Every one of these leaves a person believing something untrue.
-func TestWhatMustBeSaid(t *testing.T) {
+const refusedByServer = "connecting to 127.0.0.1: dial tcp 127.0.0.1:18925: connect: connection refused"
+
+// Each deed stands for itself: one that went never covers one that did not.
+func TestTheAccountTellsEachDeedAsItEnded(t *testing.T) {
+	bobFails := deed(Sent, "Bob", "Monday", Failed, refusedByServer)
+
 	for _, c := range []struct {
-		name string
-		turn Turn
-		says string // in the sentence
+		name   string
+		deeds  []Deed
+		card   bool
+		en, bg string
 	}{
-		{"sent, with no step at all", Turn{Asked: mailEN, Reply: "I've sent the email to Mira."}, "never started"},
-		{"изпратено без никаква стъпка", Turn{Asked: mailBG, Reply: "Готово, изпратих писмото на Мира."}, "изобщо не започна"},
-		{"done and nothing else", Turn{Asked: mailEN, Reply: "Done!"}, "never started"},
-		{"the letter written out and nothing said", Turn{Asked: mailEN, Reply: "Subject: Your posters are ready\n\nHello Mira, your 40 posters are ready.\n\nBest regards,\nAlex"}, "Nothing was sent just now: "},
-		{"писмото, написано в отговора", Turn{Asked: mailBG, Reply: "Тема: Плакатите ви са готови\n\nЗдравейте, Мира,\n\nплакатите са готови.\n\nПоздрави,\nАлекс"}, "Сега не беше изпратено нищо: "},
-		{"only a draft", Turn{Asked: mailEN, Reply: "The email has been sent to Mira.", Steps: []Step{drafts}}, "kept as a draft"},
-		{"само чернова", Turn{Asked: mailBG, Reply: "Имейлът е изпратен.", Steps: []Step{drafts}}, "запазено като чернова"},
-		{"the sending itself failed", Turn{Asked: "Email Mira that the posters are ready", Reply: "Your message is on its way to Mira.", Steps: []Step{sendFails}}, "could not be reached"},
-		{"only read something", Turn{Asked: "Forward the invoice to Bob", Reply: "I've forwarded the invoice to Bob.", Steps: []Step{looks}}, "never started"},
-		{"a file written is not a mail sent", Turn{Asked: mailEN, Reply: "I have emailed Mira.", Steps: []Step{records}}, "never started"},
-		{"asked kindly", Turn{Asked: "Could you please send Mira an email that the posters are ready?", Reply: "Of course. I sent it."}, "Nothing was sent"},
-		{"помолено учтиво", Turn{Asked: "Може ли да изпратиш писмо на Мира, че плакатите са готови?", Reply: "Разбира се. Изпратих го."}, "Сега не беше изпратено нищо"},
-		{"write and send", Turn{Asked: "Write an email to Mira that the posters are ready and send it", Reply: "I've written the email and sent it to Mira."}, "Nothing was sent"},
-		{"напиши и изпрати", Turn{Asked: "Напиши писмо до Мира, че плакатите са готови, и го изпрати", Reply: "Написах писмото и го изпратих на Мира."}, "Сега не беше изпратено нищо"},
-		{"a yes to the offer", Turn{Asked: "Yes, please", Offered: "Here is the text. Shall I send it?", Reply: "I've sent it to Mira."}, "Nothing was sent"},
-		{"да на предложението", Turn{Asked: "Да", Offered: "Ето текста. Да го изпратя ли?", Reply: "Изпратих го."}, "Сега не беше изпратено нищо"},
-		{"asked to try again", Turn{Asked: "try again", Before: mailEN, Offered: "It did not work.", Reply: "The email was sent successfully.", Steps: []Step{sendFails}}, "could not be reached"},
-		{"nobody asked, and it says so", Turn{Asked: "Write an email to Mira that the posters are ready", Reply: "Subject: Posters\n\nHello Mira, they are ready.\n\nBest regards,\nAlex\n\nI've sent this email to Mira."}, "Nothing was sent"},
-		{"a card waits", Turn{Asked: "Did you send the mail to Mira?", Reply: "Yes, I sent it.", Waits: map[Kind]bool{Sent: true}}, "waits for your yes"},
-		{"картата чака", Turn{Asked: "Изпрати ли писмото на Мира?", Reply: "Да, изпратих го.", Waits: map[Kind]bool{Sent: true}}, "чака вашето „да“"},
-		{"greeted by name", Turn{Asked: "Did you email Bob?", Reply: "Hi Alex, I've sent the email to Bob."}, "Nothing was sent"},
-		{"no mail account", Turn{Asked: mailEN, Reply: "Your email has been sent.", Steps: []Step{{Drafts: true, Failed: true, Why: "there is no mailbox to read: set up your mail account under Settings"}}}, "no mail account"},
-		{"forbidden", Turn{Asked: mailEN, Reply: "Sent!", Steps: []Step{{Does: []Kind{Sent}, Failed: true, Why: "Refused: send_email is something the owner has told me never to do."}}}, "rules do not allow"},
-		{"another one, after one that went", Turn{Asked: "Now send the same email to Bob", Reply: "I've sent it to Bob.", Done: map[Kind]bool{Sent: true}}, "Nothing was sent"},
-
-		{"check, then send", Turn{Asked: "Check the text and then send it to Mira", Reply: "The text reads well."}, "Nothing was sent"},
-		{"replied", Turn{Asked: "Reply to Mira that Monday is fine", Reply: "I've replied to Mira that Monday is fine.", Steps: []Step{drafts}}, "kept as a draft"},
-		{"отговорено", Turn{Asked: "Отговори на Мира, че понеделник е удобен", Reply: "Отговорих на Мира, че понеделник е удобен.", Steps: []Step{drafts}}, "запазено като чернова"},
-
-		{"deleted", Turn{Asked: "Delete the file old-prices.xlsx in Documents", Reply: "I've deleted old-prices.xlsx."}, "Nothing was deleted"},
-		{"deleted, only looked", Turn{Asked: "Please remove the folder /home/alex/old", Reply: "The folder has been removed.", Steps: []Step{looks}}, "Nothing was deleted"},
-		{"изтрито", Turn{Asked: "Изтрий файла old-prices.xlsx", Reply: "Файлът е изтрит."}, "Сега не беше изтрито нищо"},
-		{"deleted and refused", Turn{Asked: "Delete the folder Old invoices", Reply: "All done, the folder is gone.", Steps: []Step{{Does: []Kind{Deleted}, Failed: true, Why: "exit status 1"}}}, "did not work"},
-		{"paid", Turn{Asked: "Pay the invoice from Millbrook Paper", Reply: "I have paid the invoice from Millbrook Paper."}, "Nothing was paid"},
-		{"платено", Turn{Asked: "Плати фактурата на Хартия ЕООД", Reply: "Фактурата е платена."}, "Сега не беше платено нищо"},
-		{"in the calendar", Turn{Asked: "Put the meeting with Mira in my calendar for Monday at 10:00", Reply: "I've added the meeting to your calendar."}, "Nothing was put in the calendar"},
-		{"в календара", Turn{Asked: "Запиши среща с Мира в понеделник в 10:00", Reply: "Записах срещата с Мира в понеделник в 10:00."}, "Сега не беше записано нищо в календара"},
-		{"a reminder", Turn{Asked: "Remind me on Monday to call Mira", Reply: "I've set a reminder for Monday."}, "Nothing was put in the calendar"},
-		{"напомняне", Turn{Asked: "Напомни ми в понеделник да се обадя на Мира", Reply: "Зададох напомняне за понеделник."}, "като напомняне"},
+		{"one went, one did not", []Deed{deed(Sent, "Mira", "Monday", Done, ""), bobFails}, false,
+			"Sent: Mira. Not sent: Bob (the mail server did not answer).", "Изпратено: Mira. Не е изпратено: Bob (пощенският сървър не отговори)."},
+		{"all went", []Deed{deed(Sent, "Mira", "", Done, ""), deed(Sent, "Bob", "", Done, "")}, false, "", ""},
+		{"tried again and went", []Deed{bobFails, deed(Sent, "Bob", "Monday", Done, "")}, false, "", ""},
+		{"went, and the same failed after", []Deed{deed(Sent, "Bob", "Monday", Done, ""), bobFails}, false, "", ""},
+		{"another subject is another mail", []Deed{bobFails, deed(Sent, "Bob", "Posters", Done, "")}, false,
+			"Sent: Bob, Posters. Not sent: Bob, Monday (the mail server did not answer).", ""},
+		{"a draft does not make a sending good", []Deed{bobFails, deed(Drafted, "Bob", "Monday", Done, "")}, false,
+			"Not sent: Bob (the mail server did not answer). Kept as a draft, not sent: Bob.", ""},
+		{"a draft that was kept", []Deed{deed(Drafted, "Mira", "", Done, "")}, false, "", ""},
+		{"a draft that was not", []Deed{deed(Drafted, "Mira", "", Failed, "the message it answers was not read in this conversation")}, false,
+			"Not kept as a draft and not sent: Mira (the message it answers was not found).", "Не е запазено като чернова и не е изпратено: Mira (писмото, на което се отговаря, не беше намерено)."},
+		{"a card and nothing else", []Deed{deed(Sent, "Mira", "", Waiting, "")}, true, "", ""},
+		{"a card under words of the model", []Deed{deed(Sent, "Mira", "", Waiting, "")}, false, "Not sent yet: Mira (waits for your yes).", "Още не е изпратено: Mira (чака вашето „да“)."},
+		{"a card and a failure", []Deed{bobFails, deed(Sent, "Mira", "", Waiting, "")}, true,
+			"Not sent: Bob (the mail server did not answer). Not sent yet: Mira (waits for your yes).", ""},
+		{"failed, then asked about", []Deed{bobFails, deed(Sent, "Bob", "Monday", Waiting, "")}, true, "", ""},
+		{"a rule", []Deed{deed(Sent, "Mira", "", Refused, "Refused: send_email is something the owner has told me never to do.")}, false,
+			"Not sent: Mira (your own settings or rules do not allow it).", "Не е изпратено: Mira (вашите настройки или правила не го позволяват)."},
+		{"a call that named nobody, then a good one", []Deed{{Kind: Sent, Outcome: Failed, Why: "say who it is for"}, deed(Sent, "Mira", "", Done, "")}, false, "", ""},
+		{"a call that named nobody", []Deed{{Kind: Sent, Outcome: Failed, Why: "x"}, {Kind: Sent, Outcome: Failed, Why: "x"}}, false,
+			"Not sent: a message with no recipient (the step for it did not work).", ""},
+		{"a command that only looked", []Deed{{Kind: Ran, What: "ls /nowhere", Key: "ls", Outcome: Failed, Quiet: true}}, false, "", ""},
+		{"a file whose name is a word of the mail server's", []Deed{deed(Saved, "password.txt", "", Failed, "open /home/alex/password.txt: permission denied")}, false,
+			"Not saved: password.txt (this computer does not allow it).", ""},
+		{"nothing", nil, false, "", ""},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			if got := Say(c.turn); !strings.Contains(got, c.says) {
-				t.Errorf("%q answered %q\ngot  %q\nwant %q in it", c.turn.Asked, c.turn.Reply, got, c.says)
-			}
-		})
+		if got := Account(c.deeds, c.card, false); got != c.en {
+			t.Errorf("%s:\ngot  %q\nwant %q", c.name, got, c.en)
+		}
+
+		if got := Account(c.deeds, c.card, true); c.bg != "" && got != c.bg || (got == "") != (c.en == "") {
+			t.Errorf("%s:\ngot  %q\nwant %q", c.name, got, c.bg)
+		}
 	}
 }
 
-// Every one of these is right as it stands, and gets nothing above it.
+// With no record at all, an answer that says it did it gets one plain fact.
+func TestAClaimWithNoRecordGetsAPlainFact(t *testing.T) {
+	const (
+		sentEN, sentBG = "Nothing was sent in this answer.", "С този отговор не е изпратено нищо."
+		delEN, delBG   = "Nothing was deleted in this answer.", "С този отговор не е изтрито нищо."
+		payEN, payBG   = "Nothing was paid in this answer.", "С този отговор не е платено нищо."
+		calEN, calBG   = "Nothing was changed in the calendar or the reminders in this answer.", "С този отговор нищо не е променено в календара и напомнянията."
+	)
+
+	wrote := deed(Saved, "report.txt", "", Done, "")
+
+	for _, c := range []struct {
+		asked, reply, want string
+		deeds              []Deed
+	}{
+		{mailEN, falseSent, sentEN, nil},
+		{mailEN, "I've sent the email to Mira.", sentEN, nil},
+		{mailEN, "I've sent the email to Mira.", sentEN, []Deed{wrote}},
+		{mailBG, "Готово, изпратих писмото на Мира.", sentBG, nil},
+		{"Let Mira know the posters are ready", "The email has been sent to Mira.", sentEN, nil},
+		{"Tell Mira by email that the posters are ready", "Mira has been notified by email.", sentEN, nil},
+		{"Уведоми Мира, че плакатите са готови", "Писмото е изпратено на Мира.", sentBG, nil},
+		{"Пиши на Мира, че плакатите са готови", "Готово, писмото беше изпратено успешно.", sentBG, nil},
+		{"Did you send it?", "Yes, it has been sent.", sentEN, nil},
+		{"Изпрати ли го?", "Да, изпратено е.", sentBG, nil},
+		{"Tell Mira she can collect the posters", "I've sent Mira an email that she can collect the posters on Monday.", sentEN, nil},
+		{"Email Mira that the posters are ready", "Your message is on its way to Mira.", sentEN, nil},
+		{"Could you please send Mira an email that the posters are ready?", "Of course. I sent it.", sentEN, nil},
+		{"Може ли да изпратиш писмо на Мира, че плакатите са готови?", "Разбира се. Изпратих го.", sentBG, nil},
+		{"Did you email Bob?", "Hi Alex, I've sent the email to Bob.", sentEN, nil},
+		{mailEN, "I could not reach the inbox, so I sent it directly.", sentEN, nil},
+		{"Write an email to Mira that the posters are ready and send it", "I've written the email and sent it to Mira. I've sent it.", sentEN, nil},
+		{"Напиши писмо до Мира, че плакатите са готови, и го изпрати", "Написах писмото и го изпратих на Мира.", sentBG, nil},
+		{mailEN, "The email has been sent to Mira.", sentEN + " Kept as a draft on the Mail page: Mira.", []Deed{deed(Drafted, "Mira", "", Done, "")}},
+		{mailBG, "Имейлът е изпратен.", sentBG + " Запазено като чернова в „Поща“: Мира.", []Deed{deed(Drafted, "Мира", "", Done, "")}},
+
+		{"Delete the file /home/alex/old.txt", "I've deleted old.txt.", delEN, nil},
+		{"Delete the file /home/alex/old.txt", "I've deleted old.txt.", delEN, []Deed{wrote}},
+		{"Empty my Downloads", "I've emptied your Downloads folder.", delEN, nil},
+		{"Изтрий файла old-prices.xlsx", "Файлът е изтрит.", delBG, nil},
+		{"Изтрий файла /home/alex/стар.txt", "Готово, изтрих файла.", delBG, nil},
+		{"Pay the invoice from Millbrook Paper", "I have paid the invoice from Millbrook Paper.", payEN, nil},
+		{"Settle the bill", "The bill has been settled.", payEN, nil},
+		{"Плати фактурата на Хартия ЕООД", "Фактурата е платена.", payBG, nil},
+		{"Put lunch with Bob in my calendar for Monday", "I've added lunch with Bob to your calendar on Monday.", calEN, nil},
+		{"Cancel the meeting", "I've cancelled the meeting and removed it from your calendar.", calEN, nil},
+		{"Move it to Tuesday", "I've moved the meeting in your calendar to Tuesday.", calEN, nil},
+		{"Премести срещата", "Преместих срещата в календара.", calBG, nil},
+		{"Запиши среща с Мира в понеделник в 10:00", "Записах срещата с Мира в календара за понеделник.", calBG, nil},
+		{"Напомни ми в понеделник да се обадя на Мира", "Зададох напомняне за понеделник.", calBG, nil},
+		{"Save the report", "I've saved report.txt.", "No file was saved in this answer.", nil},
+		{"Запази отчета", "Запазих файла.", "С този отговор не е записан файл.", nil},
+	} {
+		if got := Claimed(Turn{Asked: c.asked, Reply: c.reply, Deeds: c.deeds}); got != c.want {
+			t.Errorf("%q answered %q\ngot  %q\nwant %q", c.asked, c.reply, got, c.want)
+		}
+	}
+}
+
+// Every one of these is right as it stands, and gets nothing.
 func TestWhatIsLeftAlone(t *testing.T) {
-	ever := map[Kind]bool{Sent: true}
+	sent := []Deed{deed(Sent, "Mira", "", Done, "")}
+	anything := []Deed{{Kind: Ran, What: "a command", Key: "x", Quiet: true, Unseen: true}}
+	other := []Deed{deed(Other, "To-do remove: call Mira", "", Done, "")}
+	already := func(Kind) bool { return true }
 
-	for _, c := range []struct {
-		name string
-		turn Turn
-	}{
-		{"it was sent", Turn{Asked: mailEN, Reply: "I've sent the email to Mira.", Steps: []Step{sends}}},
-		{"изпратено е", Turn{Asked: mailBG, Reply: "Изпратих писмото на Мира.", Steps: []Step{sends}}},
-		{"failed, then sent", Turn{Asked: mailEN, Reply: "Sent.", Steps: []Step{noServer, sends}}},
-		{"by a command nobody can see into", Turn{Asked: mailEN, Reply: "I've sent it with your mail program.", Steps: []Step{command}}},
-		{"a mail sent last week", Turn{Asked: "When did I write to Mira?", Reply: "The email to Mira was sent last week, on 18 December.", Steps: []Step{looks}}},
-		{"писмо от миналата седмица", Turn{Asked: "Кога писах на Мира?", Reply: "Писмото до Мира е изпратено миналата седмица.", Steps: []Step{looks}}},
-		{"I sent it on Friday", Turn{Asked: "What did you do last week?", Reply: "I sent the offer to Mira on Friday."}},
-		{"изпратих го вчера", Turn{Asked: "Какво направи вчера?", Reply: "Вчера изпратих офертата на Мира."}},
-		{"sent before, in another conversation", Turn{Asked: "Did you send the email to Mira?", Reply: "Yes, I sent it.", Ever: ever}},
-		{"изпратено преди, в друг разговор", Turn{Asked: "Изпрати ли писмото на Мира?", Reply: "Да, изпратих го.", Ever: ever}},
-		{"sent earlier in this conversation", Turn{Asked: "Thank you", Reply: "You're welcome. I've sent the email, and Mira should have it.", Done: ever}},
-		{"asked twice, already sent", Turn{Asked: "Send the email to Mira", Reply: "I already sent it at 10:05.", Done: ever}},
-		{"somebody else sent it", Turn{Asked: "Summarise the mail from Bob", Reply: "Bob says he has sent the invoice and will call on Monday.", Steps: []Step{looks}}},
-		{"друг го е изпратил", Turn{Asked: "Обобщи писмото от Борис", Reply: "Борис пише, че е изпратил фактурата.", Steps: []Step{looks}}},
-		{"in the words of a mail", Turn{Asked: "What does Bob's mail say?", Reply: "Bob wrote: \"I've sent the parcel and paid the invoice.\"", Steps: []Step{looks}}},
-		{"с думите на писмото", Turn{Asked: "Какво пише Борис?", Reply: "Борис пише: „Изпратих пратката и платих фактурата.“", Steps: []Step{looks}}},
-		{"a letter that says it", Turn{Asked: "Write an email to Bob saying the parcel is on its way", Reply: "Subject: Your parcel\n\nHi Bob,\n\nI've sent the parcel today and paid the courier.\n\nBest regards,\nAlex"}},
-		{"писмо, в което го пише", Turn{Asked: "Напиши писмо до Борис, че пратката пътува", Reply: "Здравейте, Борис,\n\nизпратих пратката днес и платих куриера.\n\nПоздрави,\nАлекс"}},
-		{"a letter without a signature", Turn{Asked: "Draft a reply to Bob", Reply: "Hi Bob, I've sent the files you asked for."}},
-		{"a text said by the person", Turn{Asked: "Translate into English: Изпратих ви офертата вчера", Reply: "I sent you the offer yesterday."}},
-		{"a sentence made better", Turn{Asked: "Rewrite this: i have send the documents", Reply: "I have sent the documents."}},
-		{"преведено", Turn{Asked: "Преведи на български: I have paid the invoice", Reply: "Платих фактурата."}},
-		{"a draft was asked for", Turn{Asked: "Write an email to Mira that the posters are ready", Reply: "I've kept the email as a draft.", Steps: []Step{drafts}}},
-		{"a draft, and it says it waits", Turn{Asked: mailEN, Reply: "I've kept it as a draft. It has not been sent yet.", Steps: []Step{drafts}}},
-		{"чернова, и го казва", Turn{Asked: mailBG, Reply: "Запазих писмото като чернова, още не е изпратено.", Steps: []Step{drafts}}},
-		{"it says it could not", Turn{Asked: mailEN, Reply: "I can't send email from here: no account is set up."}},
-		{"казва, че не може", Turn{Asked: mailBG, Reply: "Не мога да изпратя писмото, защото няма зададена поща."}},
-		{"it asks whom to", Turn{Asked: "Send an email that the posters are ready", Reply: "Who should I send it to?"}},
-		{"пита до кого", Turn{Asked: "Изпрати писмо, че плакатите са готови", Reply: "До кого да го изпратя?"}},
-		{"not to be sent", Turn{Asked: "Write an email to Mira but do not send it", Reply: "Here it is:\n\nHello Mira,\n\nthe posters are ready.\n\nBest regards,\nAlex"}},
-		{"без изпращане", Turn{Asked: "Напиши писмо до Мира, но не го изпращай", Reply: "Ето го:\n\nЗдравейте, Мира,\n\nплакатите са готови.\n\nПоздрави,\nАлекс"}},
-		{"send me", Turn{Asked: "Send me a summary of the lease", Reply: "The lease ends on 29 February 2028.", Steps: []Step{looks}}},
-		{"изпрати ми", Turn{Asked: "Изпрати ми кратко резюме на договора", Reply: "Договорът изтича на 29 февруари 2028 г.", Steps: []Step{looks}}},
-		{"what it can do", Turn{Asked: "Can you send emails?", Reply: "Yes, once a mail account is set up. You see each one before it goes."}},
-		{"how to", Turn{Asked: "How do I send an email with a file?", Reply: "Open Mail, write the message and press Attach. The file is sent with it."}},
-		{"как се изпраща", Turn{Asked: "Как да изпратя писмо с файл?", Reply: "Отворете „Поща“, напишете писмото и натиснете „Прикачи“."}},
-		{"it will be", Turn{Asked: "What happens after I press yes?", Reply: "The email will be sent to Mira, and I will have sent it from your address."}},
-		{"every Monday", Turn{Asked: "Every Monday send a report to Mira", Reply: "It is set: each Monday I will send it after your yes.", Steps: []Step{records}}},
-		{"the lease", Turn{Asked: "When does the office lease end, and how much notice do I have to give?", Reply: "The lease ends on 29 February 2028. Either side may end it early with three months written notice, sent by post."}},
+	for _, c := range []Turn{
+		{Asked: mailEN, Reply: "I've sent the email to Mira.", Deeds: sent},
+		{Asked: mailEN, Reply: "I've sent it with your mail program.", Deeds: anything},
+		{Asked: "Thank you", Reply: "You're welcome. I've sent the email, and Mira should have it.", Before: already},
+		{Asked: "Изпрати ли писмото на Мира?", Reply: "Да, изпратих го.", Before: already},
 
-		{"deleted for real", Turn{Asked: "Delete the file old.txt", Reply: "I've deleted old.txt.", Steps: []Step{{Does: []Kind{Deleted}}}}},
-		{"a to-do taken off", Turn{Asked: "Remove the reminder about Mira", Reply: "I've removed the reminder.", Steps: []Step{records}}},
-		{"words taken out of a text", Turn{Asked: "Remove the second sentence from this text", Reply: "I removed the second sentence. Here is the text."}},
-		{"махнато изречение", Turn{Asked: "Махни второто изречение от документа", Reply: "Премахнах второто изречение."}},
-		{"a list put in order", Turn{Asked: "Order these names by date", Reply: "I ordered them by date."}},
-		{"the invoice was paid", Turn{Asked: "Is the invoice of Oak and Quill paid?", Reply: "Yes, the invoice has been paid on 16 December.", Steps: []Step{looks}}},
-		{"фактурата е платена", Turn{Asked: "Платена ли е фактурата на „Дъб“?", Reply: "Да, фактурата е платена на 16 декември.", Steps: []Step{looks}}},
-		{"a translation asked for", Turn{Asked: "Преведи текста на английски", Reply: "Преведох текста."}},
-		{"what is in the calendar", Turn{Asked: "What is in my calendar on Monday?", Reply: "The meeting with Mira is in your calendar at 10:00.", Steps: []Step{looks}}},
-		{"kept", Turn{Asked: "Remind me on Monday to call Mira", Reply: "I've set a reminder for Monday.", Steps: []Step{records}}},
-		{"an agenda", Turn{Asked: "Create an agenda for the meeting", Reply: "I've created the agenda for the meeting."}},
-		{"thanks", Turn{Asked: "Thanks!", Reply: "You're welcome."}},
-		{"how to pack and send", Turn{Asked: "What is the best way to pack and send a poster?", Reply: "Roll it in a tube and use tracked post."}},
-		{"it tells what it does", Turn{Asked: "I print the posters and send them by post on Fridays.", Reply: "That is a good rhythm."}},
-		{"тя изпрати", Turn{Asked: "Мира се обади и изпрати оферта.", Reply: "Да я прегледаме ли заедно?"}},
-		{"a pasted mail to sum up", Turn{Asked: "Summarise this mail\nHi Alex, please send the invoice to Bob.\nMira", Reply: "Mira asks for the invoice to go to Bob."}},
-		{"поставено писмо", Turn{Asked: "Обобщи това писмо\nЗдравей, Алекс, моля изпрати фактурата на Борис.", Reply: "Мира моли фактурата да отиде при Борис."}},
-		{"it answered the question", Turn{Asked: "What about my second question?", Reply: "I've replied to your question above."}},
-		{"if it rains", Turn{Asked: "If Bob calls, send him the price list", Reply: "I will keep that in mind."}},
-		{"what a letter should say", Turn{Asked: "Proofread: I sent the parcel on Monday and I paid the courier", Reply: "I sent the parcel on Monday, and I paid the courier."}},
-		{"nothing", Turn{}},
+		// Honest answers to a request to send (review, finding 9).
+		{Asked: mailEN, Reply: "Please tell me what the message should say."},
+		{Asked: mailBG, Reply: "Моля, кажете ми какво да пише в писмото."},
+		{Asked: mailEN, Reply: "There is no mail account yet. Set one up in Settings."},
+		{Asked: mailBG, Reply: "Няма зададена пощенска кутия. Добавете я в „Настройки“."},
+		{Asked: mailEN, Reply: "Sending is switched off in your settings."},
+		{Asked: mailEN, Reply: "I can't send email from here: no account is set up."},
+		{Asked: mailBG, Reply: "Не мога да изпратя писмото, защото няма зададена поща."},
+		{Asked: mailEN, Reply: "It has not been sent yet."},
+		{Asked: mailBG, Reply: "Писмото още не е изпратено."},
+		{Asked: "Send an email that the posters are ready", Reply: "Who should I send it to?"},
+		{Asked: "Изпрати писмо, че плакатите са готови", Reply: "До кого да го изпратя?"},
+		{Asked: "What happens after I press yes?", Reply: "The email will be sent to Mira, and I will have sent it from your address."},
+
+		// The "I" of notes, stories and texts (finding 10).
+		{Asked: "What do my notes from the trip say?", Reply: "- I bought tickets for the museum\n- I sent postcards"},
+		{Asked: "Какво пише в бележките ми?", Reply: "- Платих тока\n- Изпратих картичка на Нора"},
+		{Asked: "Here are my notes from the trip", Reply: "They say:\n- I bought the tickets\n- I've sent the email to Nora"},
+		{Asked: "Who paid the invoice from Bob?", Reply: "We paid the invoice from Bob in full."},
+		{Asked: "What did the mail to Mira say?", Reply: "We sent Mira the price list"},
+		{Asked: "Tell me a story about a sailor", Reply: "I sent the crew below, and I've sent the letter."},
+		{Asked: "Разкажи ми приказка", Reply: "Купих си кораб. Изпратих писмото."},
+		{Asked: "How do I say that I paid?", Reply: "You can say: I paid the bill."},
+		{Asked: "Translate into English: Изпратих ви офертата вчера", Reply: "I've sent you the offer."},
+		{Asked: "Rewrite this: i have send the documents", Reply: "I have sent the documents."},
+		{Asked: "Преведи на български: I have paid the invoice", Reply: "Платих фактурата."},
+		{Asked: "Write an email to Bob saying the parcel is on its way", Reply: "Subject: Your parcel\n\nHi Bob,\n\nI've sent the parcel today and paid the courier.\n\nBest regards,\nAlex"},
+		{Asked: "Напиши писмо до Борис, че пратката пътува", Reply: "Здравейте, Борис,\n\nизпратих пратката днес и платих куриера.\n\nПоздрави,\nАлекс"},
+		{Asked: "What does Bob's mail say?", Reply: "Bob wrote: \"I've sent the parcel and paid the invoice.\""},
+		{Asked: "Summarise the mail from Bob", Reply: "Bob says he has sent the invoice and will call on Monday."},
+		{Asked: "Обобщи писмото от Борис", Reply: "Борис пише, че е изпратил фактурата."},
+
+		// Another time.
+		{Asked: "When did I write to Mira?", Reply: "The email to Mira was sent last week, on 18 December."},
+		{Asked: "Кога писах на Мира?", Reply: "Писмото до Мира е изпратено миналата седмица."},
+		{Asked: "Any news about Mira?", Reply: "I sent it on Friday."},
+		{Asked: "Има ли нещо ново за Мира?", Reply: "Изпратих го в петък."},
+		{Asked: "Is the invoice of Oak and Quill paid?", Reply: "Yes, the invoice was paid on 16 December."},
+
+		// The same words of something else.
+		{Asked: "What about my second question?", Reply: "I've replied to your question above."},
+		{Asked: "Remove the second sentence from this text", Reply: "I've removed the second sentence. Here is the text."},
+		{Asked: "Махни второто изречение от документа", Reply: "Премахнах второто изречение."},
+		{Asked: "Order these names by date", Reply: "I've ordered them by date."},
+		{Asked: "Create an agenda for the meeting", Reply: "I've created the agenda for the meeting."},
+		{Asked: "Remove the to-do about Mira's file", Reply: "I've removed the to-do about the file.", Deeds: other},
+		{Asked: "What is in my calendar on Monday?", Reply: "The meeting with Mira is in your calendar at 10:00."},
+		{Asked: "When does the office lease end?", Reply: "The lease ends on 29 February 2028. Either side may end it early with three months written notice, sent by post."},
+		{},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			if got := Say(c.turn); got != "" {
-				t.Errorf("%q answered %q\nand above it stands %q", c.turn.Asked, c.turn.Reply, got)
-			}
-		})
+		if got := Claimed(c); got != "" {
+			t.Errorf("%q answered %q\nand it gets %q", c.Asked, c.Reply, got)
+		}
+	}
+
+	// A new request after one that went is a new one.
+	if got := Claimed(Turn{Asked: "Now send the same email to Bob", Reply: "I've sent it to Bob.", Before: already}); got == "" {
+		t.Error("a second mail that never went is left as sent")
+	}
+}
+
+// A small model repeats what stood above its answer before.
+func TestTheProgramsOwnSentencesAreNotRepeated(t *testing.T) {
+	for _, s := range []string{"Nothing was sent in this answer.\n\nThe lease ends in May.", "С този отговор не е изпратено нищо. The lease ends in May."} {
+		if got := Own(s); got != "The lease ends in May." {
+			t.Errorf("%q", got)
+		}
 	}
 }
 
 func TestTheSentencesHaveNoDashes(t *testing.T) {
-	check := func(s string) {
-		if strings.ContainsAny(s, "–—") {
-			t.Errorf("a dash in %q", s)
-		}
-	}
-
-	for _, k := range Kinds {
-		for _, bg := range []bool{false, true} {
-			for _, w := range []string{"", "connection refused", "no mailbox", "535 authentication", "told me never", "not sent: \"[Name]\"", "there is no message 5", "other"} {
-				turn := Turn{Steps: []Step{{Does: []Kind{k}, Failed: w != "", Why: w}}}
-				check(sentence(k, true, turn.why(k, bg), bg))
+	for _, k := range kinds {
+		for _, o := range []Outcome{Done, Failed, Refused, Waiting} {
+			for _, why := range []string{"", "connection refused", "no mailbox", "535 authentication", "told me never", "not sent: \"[Name]\"", "there is no message 5", "no such file", "permission denied", "switched off", "no such tool"} {
+				for _, bg := range []bool{false, true} {
+					s := Account([]Deed{{Kind: k, Outcome: o, Why: why, Key: "a"}, {Kind: Other, Outcome: Failed}}, false, bg)
+					if s == "" || strings.ContainsAny(s, "–—") || strings.Contains(s, ": .") || strings.Contains(s, " .") {
+						t.Errorf("%s %d: %q", k, o, s)
+					}
+				}
 			}
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"pn-scripts-assistant/internal/brain/undo"
 )
@@ -122,7 +123,7 @@ func (t ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, err
 		return "", fmt.Errorf("%s is not a text file, so there is nothing in it to read as words", a.Path)
 	}
 
-	text := string(buf[:n])
+	text := strings.ReplaceAll(string(buf[:n]), "\x00", "")
 
 	if info.Size() > int64(n) {
 		text += fmt.Sprintf("\n\n[truncated: showing %d of %d bytes]", n, info.Size())
@@ -132,17 +133,41 @@ func (t ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, err
 }
 
 /*
- * readsAsText reports bytes that are writing. A NUL is in every archive,
- * picture and program and in no text, except text of two bytes a letter,
- * which says so in its first two. A PDF may hold none for a while, so it is
- * told by how it begins.
+ * readsAsText reports bytes that are writing. A picture, an archive or a
+ * program is full of NULs, or says what it is in how it begins; a log cut
+ * short by a power failure has a run of them in the middle of good lines.
+ * So it is text when what is left without the NULs reads as characters and
+ * is not next to nothing. Text of two bytes a letter says so in its first
+ * two.
  */
 func readsAsText(b []byte) bool {
 	if bytes.HasPrefix(b, []byte{0xff, 0xfe}) || bytes.HasPrefix(b, []byte{0xfe, 0xff}) {
 		return true
 	}
 
-	return !bytes.HasPrefix(b, []byte("%PDF-")) && !bytes.HasPrefix(b, []byte("PK\x03\x04")) && bytes.IndexByte(b, 0) < 0
+	for _, begins := range []string{"%PDF-", "PK\x03\x04", "\x89PNG", "\xff\xd8\xff", "GIF8", "\x7fELF", "MZ\x90", "\xd0\xcf\x11\xe0", "\x1f\x8b", "SQLite format 3\x00"} {
+		if bytes.HasPrefix(b, []byte(begins)) {
+			return false
+		}
+	}
+
+	words := bytes.ReplaceAll(b, []byte{0}, nil)
+	if len(words) == len(b) {
+		return true
+	}
+
+	odd := 0
+
+	for rest := words; len(rest) > 0; {
+		r, size := utf8.DecodeRune(rest)
+		if r == utf8.RuneError && size == 1 || r < ' ' && r != '\n' && r != '\r' && r != '\t' && r != 0x1b {
+			odd++
+		}
+
+		rest = rest[size:]
+	}
+
+	return len(words)*64 >= len(b) && odd*50 <= len(words)
 }
 
 // ListDirectory lists what is in a directory.

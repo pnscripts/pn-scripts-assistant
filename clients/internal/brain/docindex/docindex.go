@@ -161,6 +161,7 @@ var EachBite = Budget{Documents: 10, Passages: 24}
 type Bite struct {
 	Read, Forgotten, Embedded int
 	LeftToRead, LeftToEmbed   int
+	RanOut                    int // took too long, and is tried again next round
 
 	// Unreadable is documents that would not read: kept as read and empty
 	// until they change, so they are not opened on every round.
@@ -274,6 +275,8 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 			// file: it is tried again next round, up to MostTimeouts rounds.
 			if errors.Is(err, context.DeadlineExceeded) || time.Since(began) >= learning.ReadingTimeout {
 				if !budget.Tries.ranOut(path, info.Size(), info.ModTime()) {
+					bite.RanOut++
+
 					continue
 				}
 			}

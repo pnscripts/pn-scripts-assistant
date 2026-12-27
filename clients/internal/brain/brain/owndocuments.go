@@ -114,7 +114,7 @@ func (b *Brain) readOwnDocuments(ctx context.Context) bool {
 		}
 
 		b.passageIdx.mu.Lock()
-		b.passageIdx.ownLeft, b.passageIdx.ownCounted = bite.LeftToRead, time.Now()
+		b.passageIdx.ownLeft, b.passageIdx.ownCounted = bite.LeftToRead+bite.RanOut, time.Now()
 		b.passageIdx.mu.Unlock()
 
 		// Done, or nothing would read: what ran out of time is for the next

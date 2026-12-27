@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -389,7 +390,11 @@ func officeText(path, want string) (string, error) {
 
 	defer archive.Close()
 
-	var b strings.Builder
+	var (
+		b     strings.Builder
+		left  = &unpacking{left: mostUnpacked}
+		whole = true
+	)
 
 	for _, f := range archive.File {
 		if !strings.HasPrefix(f.Name, want) {
@@ -401,16 +406,25 @@ func officeText(path, want string) (string, error) {
 			continue
 		}
 
-		text, err := charData(body)
+		left.from = body
+		err = charData(left, &b)
 
 		body.Close()
-
-		if err != nil {
-			continue
-		}
-
-		b.WriteString(text)
 		b.WriteString("\n")
+
+		if errors.Is(err, errTooLarge) {
+			whole = false
+
+			break
+		}
+	}
+
+	if !whole && strings.TrimSpace(b.String()) == "" {
+		return "", fmt.Errorf("%s cannot be read here: %w", path, errTooLarge)
+	}
+
+	if !whole {
+		return b.String() + tooLargeToRead, nil
 	}
 
 	// A spreadsheet with no shared strings is one whose cells are all numbers
@@ -422,25 +436,62 @@ func officeText(path, want string) (string, error) {
 	return b.String(), nil
 }
 
-// charData pulls the text out of an XML document, ignoring every tag.
-func charData(r io.Reader) (string, error) {
-	decoder := xml.NewDecoder(r)
+/*
+ * A file of 300 KB can unpack to gigabytes, by accident or on purpose, so
+ * what is unpacked of one document and the text kept of it are both bounded.
+ * What was read up to there is kept, and it is said that there is more.
+ */
+const (
+	mostUnpacked = 64 << 20
+	mostText     = 8 << 20
 
-	var b strings.Builder
+	tooLargeToRead = "\n[The rest of the document is too large to read here.]\n"
+)
+
+var errTooLarge = errors.New("it unpacks to more than this program reads of one document")
+
+// unpacking reads the parts of one document up to a limit for all of them.
+type unpacking struct {
+	from io.Reader
+	left int64
+}
+
+func (u *unpacking) Read(p []byte) (int, error) {
+	if u.left <= 0 {
+		return 0, errTooLarge
+	}
+
+	if int64(len(p)) > u.left {
+		p = p[:u.left]
+	}
+
+	n, err := u.from.Read(p)
+	u.left -= int64(n)
+
+	return n, err
+}
+
+// charData adds the text of an XML document to b, ignoring every tag.
+func charData(r io.Reader, b *strings.Builder) error {
+	decoder := xml.NewDecoder(r)
 
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF {
-			return b.String(), nil
+			return nil
 		}
 
 		if err != nil {
-			return b.String(), err
+			return err
+		}
+
+		if b.Len() > mostText {
+			return errTooLarge
 		}
 
 		switch t := token.(type) {
 		case xml.CharData:
-			b.Write(t)
+			b.Write(t[:min(len(t), mostText)])
 		case xml.StartElement:
 			// A paragraph or row break is the only structure worth keeping;
 			// without it every sentence in the file runs into the next.

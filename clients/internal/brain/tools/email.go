@@ -85,7 +85,7 @@ func imapRef(folder string, number int) string {
 	return fmt.Sprintf("imap:%s:%d", folder, number)
 }
 
-func (t ReadEmail) Execute(_ context.Context, raw json.RawMessage) (string, error) {
+func (t ReadEmail) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
 	if t.Account == nil {
 		return "", fmt.Errorf("no mailbox is set up")
 	}
@@ -103,6 +103,8 @@ func (t ReadEmail) Execute(_ context.Context, raw json.RawMessage) (string, erro
 		if err != nil {
 			return "", err
 		}
+
+		saw(ctx, imapRef(a.Folder, a.Number), accountName(account), keyOf(msg))
 
 		body := msg.Body
 		if len(body) > MaxReadBytes {
@@ -137,7 +139,9 @@ func (t ReadEmail) Execute(_ context.Context, raw json.RawMessage) (string, erro
 	var b strings.Builder
 
 	for _, m := range messages {
-		fmt.Fprintf(&b, "%d. %s: %s (%s)", m.Number, m.From, m.Subject, m.Date)
+		saw(ctx, imapRef(a.Folder, m.Number), accountName(account), keyOf(m))
+
+		fmt.Fprintf(&b, "%d. %s: %s (%s) [%s]", m.Number, m.From, m.Subject, m.Date, imapRef(a.Folder, m.Number))
 
 		if v := scam.Check(scam.Message{From: m.From, ReplyTo: m.ReplyTo, Subject: m.Subject}, nil); v.Warns() {
 			b.WriteString(" [scam check: " + v.Level + "]")

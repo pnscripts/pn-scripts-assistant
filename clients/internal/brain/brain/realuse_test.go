@@ -129,8 +129,8 @@ func aLetter(answers string) map[string]string {
 // that says it went. The draft is kept, and the truth stands above.
 func TestAnAnswerNeverSaysSentWhenNothingWasSent(t *testing.T) {
 	for _, c := range []struct{ asked, said, want string }{
-		{askedEN, saidSentEN, "Nothing was sent just now"},
-		{askedBG, saidSentBG, "Сега не беше изпратено нищо"},
+		{askedEN, saidSentEN, "Nothing was sent in this answer. Kept as a draft on the Mail page: mira@oakandquill.example."},
+		{askedBG, saidSentBG, "С този отговор не е изпратено нищо. Запазено като чернова в „Поща“: mira@oakandquill.example."},
 	} {
 		b := deafMail(t)
 
@@ -162,12 +162,12 @@ func TestAClaimWithNoStepIsToldToo(t *testing.T) {
 	b := deafMail(t)
 
 	reply, _ := turn(t, b, 0, askedEN, says("I've sent the email to Mira."))
-	if !strings.HasPrefix(reply.Reply, "Nothing was sent just now") {
+	if !strings.HasPrefix(reply.Reply, "Nothing was sent in this answer.") {
 		t.Errorf("%q", reply.Reply)
 	}
 
 	reply, _ = turn(t, b, 0, "Изтрий файла /home/alex/стар.txt", says("Готово, изтрих файла."))
-	if !strings.HasPrefix(reply.Reply, "Сега не беше изтрито нищо") {
+	if !strings.HasPrefix(reply.Reply, "С този отговор не е изтрито нищо.") {
 		t.Errorf("%q", reply.Reply)
 	}
 }
@@ -344,21 +344,12 @@ func TestAnEmptyReadLooksForWhatWasAsked(t *testing.T) {
 	}
 }
 
-func TestAStepMadeGoodIsNotLeftAsAFault(t *testing.T) {
+func TestAnotherDocumentReadMakesNoStepGood(t *testing.T) {
 	b := quietBrain(t)
 	lease := aWordFile(t, filepath.Join(t.TempDir(), "Office lease.docx"), leaseText)
 
-	reply, _ := turn(t, b, 0, "When does the office lease end?",
-		calls("read_document", map[string]string{"path": "/home/alex/nowhere/Office lease.docx"}),
-		calls("read_document", map[string]string{"path": lease}), says("On 31 October 2027."))
-
-	raw, _ := json.Marshal(reply.Steps)
-	if len(reply.Steps) != 2 || !strings.Contains(string(raw), `"made_good":true`) || !reply.Steps[0].Failed {
-		t.Errorf("%s", raw)
-	}
-
 	// Another document read is not this one.
-	reply, _ = turn(t, b, 0, "Compare the lease and the price list",
+	reply, _ := turn(t, b, 0, "Compare the lease and the price list",
 		calls("read_document", map[string]string{"path": "/home/alex/nowhere/Price list.docx"}),
 		calls("read_document", map[string]string{"path": lease}), says("I could read only the lease."))
 

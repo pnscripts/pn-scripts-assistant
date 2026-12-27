@@ -6,11 +6,13 @@
 // persona asks for honesty, and a model of three billion parameters forgets
 // it; what was done is known to the program, so the program says it.
 //
-// The rules here read words only to find what was ASKED for and what the
-// answer CLAIMS. Whether it happened is never read from words: it is what the
-// steps of the turn did. The answer itself is never changed or hidden; one
-// sentence of the program's goes above it, and it says no more than is
-// known: nothing was sent NOW.
+// Every call that does something lasting leaves a Deed: what kind, to whom or
+// to what, and how it ended. When one of them did not simply succeed, Account
+// tells them all, each for itself, from the records and from nothing else.
+//
+// Words are read only where there is no record at all: an answer that says
+// "I've sent it" in a turn that tried nothing (Claimed, in words.go). What is
+// added then is a plain fact that is true whatever the words meant.
 package notdone
 
 import (
@@ -19,73 +21,178 @@ import (
 	"pn-scripts-assistant/internal/brain/llm"
 )
 
-// Kind is a deed that cannot be taken back, or that a person relies on.
+// Kind is a deed that lasts: it cannot be taken back, or a person relies on it.
 type Kind string
 
 const (
 	Sent     Kind = "sent"
+	Drafted  Kind = "drafted"
 	Deleted  Kind = "deleted"
 	Paid     Kind = "paid"
-	Calendar Kind = "calendar" // an entry in the calendar, or a reminder
+	Calendar Kind = "calendar" // a new entry
+	Moved    Kind = "moved"    // an entry changed or cancelled
+	Reminder Kind = "reminder"
+	Saved    Kind = "saved"   // a file written
+	Changed  Kind = "changed" // one change inside a file
+	Other    Kind = "other"   // anything else that changes something
+	Ran      Kind = "ran"     // a command, a page, another program: its end is all that is known
 )
 
-// Kinds is every kind, in the order they are said.
-var Kinds = []Kind{Sent, Deleted, Paid, Calendar}
+// Outcome is how a deed ended.
+type Outcome int
 
-// Step is one call of a tool in the turn, as far as the program knows it.
-type Step struct {
-	// Does is what the call does when it works.
-	Does []Kind
+const (
+	Done Outcome = iota
+	Failed
+	Refused // stopped before it began: a rule, a permission, a switch
+	Waiting // a card asks for a yes
+)
 
-	// Unseen is a call whose effect the program cannot see (a command, a
-	// page in a browser, another program, an integration): when it worked,
-	// anything may have been done, and nothing is said against the answer.
+// Deed is one call that does something lasting.
+type Deed struct {
+	Kind Kind
+
+	What  string // to whom, or what: as the person reads it
+	About string // what tells it from another to the same: the subject, the hour
+
+	// Key names the deed itself: the same kind with the same key is the same
+	// deed tried again. Empty when the call did not say what it was for.
+	Key string
+
+	Outcome Outcome
+	Why     string // what it answered when it did not succeed
+
+	// Quiet is a call whose failure is nothing by itself (a command that
+	// only looks): said when it waits or was refused, not when it failed.
+	Quiet bool
+
+	// Unseen is a call that may have done anything: no answer is
+	// contradicted by words after one of them ran.
 	Unseen bool
-
-	// Changes is a call that changed something of its own (a to-do, a
-	// file). It may be what the person calls "deleted" or "in my
-	// calendar", so it is not contradicted there; it sends and pays
-	// nothing.
-	Changes bool
-
-	// Drafts is a message kept as a draft.
-	Drafts bool
-
-	Failed bool
-	Why    string // what it answered when it failed
 }
 
-// Turn is what the rules are given.
-type Turn struct {
-	Asked   string // what the person wrote
-	Before  string // what they wrote the time before
-	Offered string // what the assistant answered then
-	Reply   string // the answer now
-	Steps   []Step
+func (d Deed) same(other Deed) bool { return d.Kind == other.Kind && d.Key == other.Key }
 
-	Done  map[Kind]bool // done earlier in this conversation
-	Ever  map[Kind]bool // done at any time the record still holds
-	Waits map[Kind]bool // a card of this conversation waits for a yes
+/*
+ * Settled is each deed once, as it ended: a later try of the same deed
+ * stands for the earlier one, and a deed that was done stays done. A call
+ * that named nothing is dropped when a later one of its kind went on.
+ */
+func Settled(deeds []Deed) []Deed {
+	var out []Deed
+
+next:
+	for i, d := range deeds {
+		if d.Kind == "" || d.Quiet && d.Outcome == Failed {
+			continue
+		}
+
+		if d.Key == "" && d.Outcome != Done {
+			for _, later := range deeds[i+1:] {
+				if later.Kind == d.Kind && (later.Outcome == Done || later.Outcome == Waiting || later.Key == "") {
+					continue next
+				}
+			}
+		}
+
+		for j := range out {
+			if d.Key == "" || !out[j].same(d) {
+				continue
+			}
+
+			if out[j].Outcome != Done {
+				out[j] = d
+			}
+
+			continue next
+		}
+
+		out = append(out, d)
+	}
+
+	return out
 }
 
-// Say is the sentence that goes above the answer, or nothing when the answer
-// leaves nobody believing something untrue.
-func Say(t Turn) string {
-	bg := t.bulgarian()
+/*
+ * Account is what happened, from the records: nothing when every deed was
+ * done. card is a turn that ends in a card with nothing of the model's above
+ * it: the card says itself what waits, so only a failure is reason to tell.
+ */
+func Account(deeds []Deed, card, bg bool) string {
+	deeds = Settled(deeds)
+
+	amiss := false
+	for _, d := range deeds {
+		amiss = amiss || d.Outcome == Failed || d.Outcome == Refused || d.Outcome == Waiting && !card
+	}
+
+	if !amiss {
+		return ""
+	}
 
 	var out []string
 
-	for _, k := range Kinds {
-		if s := t.about(k, bg); s != "" {
-			out = append(out, s)
+	for _, k := range kinds {
+		for heading, o := range []Outcome{Done, Failed, Waiting} {
+			var items []string
+
+			for _, d := range deeds {
+				if d.Kind == k && (d.Outcome == o || o == Failed && d.Outcome == Refused) {
+					items = append(items, d.item(deeds, bg))
+				}
+			}
+
+			if len(items) > 0 {
+				out = append(out, pick(said[k][heading], bg)+": "+strings.Join(items, "; ")+".")
+			}
 		}
 	}
 
-	return strings.Join(out, "\n")
+	return strings.Join(out, " ")
 }
 
-func (t Turn) bulgarian() bool {
-	for _, s := range []string{t.Asked, t.Reply} {
+func (d Deed) item(all []Deed, bg bool) string {
+	what := short(d.What)
+	if what == "" {
+		what = pick(nameless[d.Kind], bg)
+	}
+
+	// Two to the same: what each was about tells them apart.
+	if d.About != "" {
+		for _, x := range all {
+			if x.Kind == d.Kind && x.What == d.What && x.Key != d.Key {
+				what += ", " + short(d.About)
+
+				break
+			}
+		}
+	}
+
+	switch d.Outcome {
+	case Failed, Refused:
+		return what + " (" + pick(because(d), bg) + ")"
+	case Waiting:
+		return what + " (" + pick([2]string{"waits for your yes", "чака вашето „да“"}, bg) + ")"
+	}
+
+	return what
+}
+
+// short is one line of a name.
+func short(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+
+	if r := []rune(s); len(r) > 80 {
+		return strings.TrimSpace(string(r[:77])) + "..."
+	}
+
+	return strings.TrimRight(s, ".")
+}
+
+// Bulgarian is the language what is added is written in: that of what was
+// asked, else that of the answer.
+func Bulgarian(asked, reply string) bool {
+	for _, s := range []string{asked, reply} {
 		if hasLetters(s) {
 			return llm.SaysBulgarian(s)
 		}
@@ -94,95 +201,37 @@ func (t Turn) bulgarian() bool {
 	return false
 }
 
-func (t Turn) about(k Kind, bg bool) string {
-	if t.happened(k) {
-		return ""
-	}
-
-	var (
-		asked  = t.askedFor(k)
-		words  = writing(t.Asked)
-		said   = spoken(t.Reply, words && !asked)
-		claims = claimed(k, said, asked, words)
-		failed = t.failed(k)
-	)
-
-	switch {
-	case asked && claims:
-		// Said to be done and not done. An answer that reminds of the
-		// message sent before is about that one.
-		if t.Done[k] && speaksOfBefore(said) {
-			return ""
-		}
-	case asked && k == Sent:
-		// Asked for and not done, and the answer says neither: a letter
-		// written out below a request to send it reads as sent.
-		if !failed && (owns(k, said) || asksBack(k, said) || t.Done[k] && speaksOfBefore(said)) {
-			return ""
-		}
-	case asked:
-		if !failed || owns(k, said) {
-			return ""
-		}
-	case claims:
-		if t.Done[k] || speaksOfBefore(said) || quotes(k, t.Asked) || t.Ever[k] && asksWhether(t.Asked) {
-			return ""
-		}
-	default:
-		return ""
-	}
-
-	return sentence(k, claims, t.why(k, bg), bg)
-}
-
-// happened reports a deed the steps show, or one they may have done unseen.
-func (t Turn) happened(k Kind) bool {
-	for _, s := range t.Steps {
-		if !s.Failed && s.May(k) {
-			return true
-		}
-	}
-
-	return false
-}
-
-func (t Turn) failed(k Kind) bool {
-	for _, s := range t.Steps {
-		if s.Failed && (has(s.Does, k) || k == Sent && s.Drafts) {
-			return true
-		}
-	}
-
-	return false
-}
-
-func has(list []Kind, k Kind) bool {
-	for _, x := range list {
-		if x == k {
-			return true
-		}
-	}
-
-	return false
-}
-
 /* ---------- what the person reads ---------- */
 
-var nothing = map[Kind][2]string{
-	Sent:     {"Nothing was sent just now", "Сега не беше изпратено нищо"},
-	Deleted:  {"Nothing was deleted just now", "Сега не беше изтрито нищо"},
-	Paid:     {"Nothing was paid just now", "Сега не беше платено нищо"},
-	Calendar: {"Nothing was put in the calendar or kept as a reminder just now", "Сега не беше записано нищо в календара или като напомняне"},
+var kinds = []Kind{Sent, Drafted, Deleted, Paid, Calendar, Moved, Reminder, Saved, Changed, Other, Ran}
+
+// said is each kind done, not done, and not done yet.
+var said = map[Kind][3][2]string{
+	Sent:     {{"Sent", "Изпратено"}, {"Not sent", "Не е изпратено"}, {"Not sent yet", "Още не е изпратено"}},
+	Drafted:  {{"Kept as a draft, not sent", "Запазено като чернова, не е изпратено"}, {"Not kept as a draft and not sent", "Не е запазено като чернова и не е изпратено"}, {"Not kept as a draft yet", "Още не е запазено като чернова"}},
+	Deleted:  {{"Deleted", "Изтрито"}, {"Not deleted", "Не е изтрито"}, {"Not deleted yet", "Още не е изтрито"}},
+	Paid:     {{"Paid", "Платено"}, {"Not paid", "Не е платено"}, {"Not paid yet", "Още не е платено"}},
+	Calendar: {{"Put in the calendar", "Записано в календара"}, {"Not put in the calendar", "Не е записано в календара"}, {"Not in the calendar yet", "Още не е в календара"}},
+	Moved:    {{"Changed in the calendar", "Променено в календара"}, {"Not changed in the calendar", "Не е променено в календара"}, {"Not changed in the calendar yet", "Още не е променено в календара"}},
+	Reminder: {{"Kept as a reminder", "Записано като напомняне"}, {"Not kept as a reminder", "Не е записано като напомняне"}, {"Not kept as a reminder yet", "Още не е записано като напомняне"}},
+	Saved:    {{"Saved", "Записан файл"}, {"Not saved", "Не е записан файл"}, {"Not saved yet", "Още не е записан файл"}},
+	Changed:  {{"Changed", "Променен файл"}, {"A change not made in", "Неуспешна промяна във файл"}, {"A change not made yet in", "Още не е променен файл"}},
+	Other:    {{"Done", "Направено"}, {"Not done", "Не е направено"}, {"Not done yet", "Още не е направено"}},
+	Ran:      {{"Finished", "Приключи"}, {"Did not finish as it should", "Не приключи както трябва"}, {"Not started yet", "Още не е започнало"}},
 }
 
-func sentence(k Kind, claims bool, why string, bg bool) string {
-	s := pick(nothing[k], bg)
-
-	if claims {
-		s += pick([2]string{", whatever the answer below says", ", каквото и да пише в отговора по-долу"}, bg)
-	}
-
-	return s + ": " + why
+var nameless = map[Kind][2]string{
+	Sent:     {"a message with no recipient", "писмо без получател"},
+	Drafted:  {"a message with no recipient", "писмо без получател"},
+	Deleted:  {"it was not said what", "не беше казано какво"},
+	Paid:     {"it was not said what", "не беше казано какво"},
+	Calendar: {"an entry with no name", "запис без име"},
+	Moved:    {"an entry with no name", "запис без име"},
+	Reminder: {"a reminder with no text", "напомняне без текст"},
+	Saved:    {"a file with no name", "без име"},
+	Changed:  {"a file with no name", "без име"},
+	Other:    {"it was not said what", "не беше казано какво"},
+	Ran:      {"it was not said what", "не беше казано какво"},
 }
 
 func pick(words [2]string, bg bool) string {
@@ -193,52 +242,13 @@ func pick(words [2]string, bg bool) string {
 	return words[0]
 }
 
-// notBegun is the reason when no step for it ran at all.
-var notBegun = map[Kind][2]string{
-	Sent:     {"the sending was never started. Ask once more.", "изпращането изобщо не започна. Помолете още веднъж."},
-	Deleted:  {"the deleting was never started. Ask once more.", "изтриването изобщо не започна. Помолете още веднъж."},
-	Paid:     {"no payment was started.", "никакво плащане не е започвало."},
-	Calendar: {"it was never started. Ask once more.", "записването изобщо не започна. Помолете още веднъж."},
-}
-
-func (t Turn) why(k Kind, bg bool) string {
-	if t.Waits[k] {
-		return pick([2]string{"it waits for your yes on the card.", "чака вашето „да“ на картата."}, bg)
-	}
-
-	drafted, last := false, ""
-
-	for _, s := range t.Steps {
-		switch {
-		case !s.Failed && s.Drafts:
-			drafted = true
-		case s.Failed && (has(s.Does, k) || k == Sent && s.Drafts):
-			last = s.Why
-		}
-	}
-
-	kept := pick([2]string{"the message is kept as a draft on the Mail page and waits for you.",
-		"писмото е запазено като чернова в „Поща“ и чака вас."}, bg)
-
-	switch {
-	case last != "" && drafted && k == Sent:
-		return pick(because(last), bg) + " " + upper(kept)
-	case last != "":
-		return pick(because(last), bg)
-	case drafted && k == Sent:
-		return kept
-	}
-
-	return pick(notBegun[k], bg)
-}
-
 /*
- * because is a failed step's answer in the person's words. What a tool
+ * because is a failed call's answer in the person's words. What a tool
  * answers is English and written for the model; the common reasons are said
- * plainly, and the rest is left where it is, in the step under the answer.
+ * plainly, and for the rest it is only said that it did not work.
  */
-func because(said string) [2]string {
-	s := strings.ToLower(said)
+func because(d Deed) [2]string {
+	s := strings.ToLower(d.Why)
 
 	any := func(parts ...string) bool {
 		for _, p := range parts {
@@ -250,36 +260,36 @@ func because(said string) [2]string {
 		return false
 	}
 
+	mail := d.Kind == Sent || d.Kind == Drafted
+
 	switch {
-	case any("told me never", "stopped by your rule", "refused by", "not allowed", "switched off", "\" is off", "are stopped"):
-		return [2]string{"your own settings or rules do not allow it.", "вашите настройки или правила не го позволяват."}
-	case any("no mailbox", "mail account set up", "mail account is set up"):
-		return [2]string{"no mail account is set up in Settings.", "в „Настройки“ няма зададена пощенска кутия."}
-	case any("authentication", "authenticate", "auth ", "login", "password", "credentials", " 535", "535 "):
-		return [2]string{"the mail server did not accept the name or the password.", "пощенският сървър не прие името или паролата."}
-	case any("connection refused", "no such host", "timeout", "timed out", "unreachable", "connection reset", "dial tcp", "actively refused"):
-		return [2]string{"the server could not be reached.", "сървърът не отговори."}
-	case any("[[", "not sent: \"", "placeholder", "still has a question"):
-		return [2]string{"the text still has a place that nobody filled in.", "в текста още има място, което никой не е попълнил."}
-	case any("which message it answers", "was not read in this conversation", "no message with that reference", "there is no message"):
-		return [2]string{"the message it answers was not found.", "писмото, на което се отговаря, не беше намерено."}
+	case any("told me never", "stopped by your rule", "not allowed", "refused by", "are stopped", "privacy setting"):
+		return [2]string{"your own settings or rules do not allow it", "вашите настройки или правила не го позволяват"}
+	case d.Outcome == Refused && any("switched off"):
+		return [2]string{"it is switched off in the settings", "изключено е в настройките"}
+	case d.Outcome == Refused && any("expert"):
+		return [2]string{"it is another specialist's work", "това е работа на друг специалист"}
+	case d.Outcome == Refused && any("no such tool"):
+		return [2]string{"the program has no such tool", "програмата няма такъв инструмент"}
+	case mail && any("no mailbox", "mail account set up", "mail account is set up", "no outgoing server"):
+		return [2]string{"no mail account is set up in Settings", "в „Настройки“ няма зададена пощенска кутия"}
+	case mail && any("authentication", "authenticate", "auth ", "login", "password", "credentials", "535 "):
+		return [2]string{"the mail server did not accept the name or the password", "пощенският сървър не прие името или паролата"}
+	case mail && any("connection refused", "no such host", "timeout", "timed out", "unreachable", "connection reset", "dial tcp", "actively refused"):
+		return [2]string{"the mail server did not answer", "пощенският сървър не отговори"}
+	case mail && any("not an email address"):
+		return [2]string{"that is not an email address", "това не е имейл адрес"}
+	case mail && any("[[", "not sent: \"", "placeholder", "still has a question"):
+		return [2]string{"the text still has a place that nobody filled in", "в текста още има място, което никой не е попълнил"}
+	case mail && any("which message it answers", "was not read in this conversation", "no message with that reference", "there is no message"):
+		return [2]string{"the message it answers was not found", "писмото, на което се отговаря, не беше намерено"}
+	case !mail && any("no such file", "cannot find the file", "was not found", "does not exist", "not found"):
+		return [2]string{"it was not found", "не беше намерено"}
+	case !mail && any("permission denied", "access is denied"):
+		return [2]string{"this computer does not allow it", "компютърът не го позволява"}
+	case d.Outcome == Refused:
+		return [2]string{"it could not be done as asked", "не можеше да стане така, както беше поискано"}
 	}
 
-	return [2]string{"the step for it did not work. What it said is in the steps under the answer.",
-		"стъпката за това не успя. Какво отговори тя, пише в стъпките под отговора."}
-}
-
-func upper(s string) string {
-	r := []rune(s)
-	if len(r) == 0 {
-		return s
-	}
-
-	return strings.ToUpper(string(r[:1])) + string(r[1:])
-}
-
-// May reports whether this step, had it worked, is one that did k or could
-// have done it unseen.
-func (s Step) May(k Kind) bool {
-	return s.Unseen || s.Changes && (k == Deleted || k == Calendar) || has(s.Does, k)
+	return [2]string{"the step for it did not work", "стъпката за това не успя"}
 }

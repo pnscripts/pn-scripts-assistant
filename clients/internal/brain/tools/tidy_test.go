@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"pn-scripts-assistant/internal/brain/mail"
 )
 
 func TestAPathIsReadWithoutWhatIsAroundIt(t *testing.T) {
@@ -83,14 +85,15 @@ func TestWhatMakesAFailedStepGood(t *testing.T) {
 		failed, failedArgs, worked, workedArgs string
 		want                                   bool
 	}{
-		{"read_document", `{"path":"[2]"}`, "read_document", `{"path":"/a/Lease.docx"}`, true},
-		{"read_document", `{}`, "read_document", `{"question":"when does it end"}`, true},
-		{"read_file", `{"path":"/x/Lease.docx"}`, "read_document", `{"path":"/a/lease.docx"}`, true},
-		{"read_file", `{"path":"[3] “Lease.docx”"}`, "read_document", `{"path":"/a/Lease.docx"}`, true},
+		{"read_document", `{"path":"[2]"}`, "read_document", `{"path":"/a/Lease.docx"}`, false},
+		{"read_document", `{}`, "read_document", `{"question":"when does it end"}`, false},
+		{"read_file", `{"path":"/x/Lease.docx"}`, "read_document", `{"path":"/a/lease.docx"}`, false},
+		{"read_file", `{"path":"[/a/Lease.docx]"}`, "read_document", `{"path":"/a/./Lease.docx"}`, true},
+		{"read_file", `{"path":"[3] “Lease.docx”"}`, "read_document", `{"path":"/a/Lease.docx"}`, false},
 		{"read_document", `{"path":"/x/Prices.docx"}`, "read_document", `{"path":"/a/Lease.docx"}`, false},
 		{"read_document", `{"path":"/x/Prices.docx"}`, "read_document", `{"question":"prices"}`, false},
 		{"read_document", `{"path":"[2]"}`, "what_is_on", `{}`, false},
-		{"draft_reply", `{"to":"mira@a.example","answers":"x"}`, "draft_reply", `{"to":"Mira@a.example"}`, true},
+		{"draft_reply", `{"to":"mira@a.example"}`, "send_email", `{"to":"mira@a.example"}`, false},
 		{"draft_reply", `{"to":"mira@a.example"}`, "draft_reply", `{"to":"bob@a.example"}`, false},
 		{"send_email", `{"body":"x"}`, "send_email", `{"body":"x","to":""}`, false},
 		{"fetch_url", `{"url":"a","n":1}`, "fetch_url", `{"n":1, "url":"a"}`, true},
@@ -102,40 +105,40 @@ func TestWhatMakesAFailedStepGood(t *testing.T) {
 	}
 }
 
-func TestOnlyAReferenceShownHereIsBelieved(t *testing.T) {
-	seen := func(texts ...string) context.Context {
-		return WithShown(context.Background(), func() Shown { return Shown{Texts: texts} })
-	}
-	digest := "[Read mail]\n1. [imap:INBOX:12] Mira: Posters"
+func TestOnlyMailThatWasFetchedHereIsBelieved(t *testing.T) {
+	one := mail.Account{Host: "imap.a.example", User: "alex@a.example"}
+	desk := MailDesk{Account: func() mail.Account { return one }}
 
-	for _, c := range []struct {
-		name string
-		ctx  context.Context
-		ref  string
-		want bool
-	}{
-		{"nobody says what was shown", context.Background(), "imap:INBOX:12", true},
-		{"nothing shown", seen(), "imap:INBOX:12", false},
-		{"in the digest", seen(digest), "imap:INBOX:12", true},
-		{"a shorter number", seen(digest), "imap:INBOX:1", false},
-		{"a longer one", seen(digest), "imap:INBOX:123", false},
-		{"by its number in the list", seen("[List your recent email]\n7. Mira <mira@a.example>: Posters (Mon)"), "imap:INBOX:7", true},
-		{"in the list of this turn", seen("[read_email]\n7. Mira <mira@a.example>: Posters (Mon)"), "imap:INBOX:7", true},
-		{"a number in another list", seen("[Your reminders]\n7. Mon 28 Dec 10:00: call Mira"), "imap:INBOX:7", false},
-		{"written by the person", seen("Reply to imap:INBOX:7 please"), "imap:INBOX:7", true},
-		{"only in an earlier draft's own line", seen("[Keep a draft to mira@a.example imap:INBOX:123 (not sent)]\nError: x"), "imap:INBOX:123", false},
-		{"само в реда на чернова", seen("[Запазване на чернова до mira@a.example imap:INBOX:123 (не се изпраща)]"), "imap:INBOX:123", false},
-		{"opened by number", WithShown(context.Background(), func() Shown { return Shown{Opened: []int{5}} }), "imap:INBOX:5", true},
-		{"not a reference", seen(digest), "the first one", false},
-	} {
-		if got := wasRead(c.ctx, c.ref); got != c.want {
-			t.Errorf("%s: %v", c.name, got)
+	fetched := []SeenMail{{Ref: "imap:INBOX:12", Account: accountName(one), Key: "k"},
+		{Ref: "imap:Archive:7", Account: accountName(mail.Account{Host: "imap.b.example", User: "alex@b.example"})},
+		{Ref: "local:Inbox:3", Account: onThisComputer}}
+
+	ctx := WithShown(context.Background(), Shown{Seen: func(ref, account string) (SeenMail, bool) {
+		for _, m := range fetched {
+			if m.Ref == ref && m.Account == account {
+				return m, true
+			}
 		}
+
+		return SeenMail{}, false
+	}})
+
+	for ref, want := range map[string]bool{
+		"imap:INBOX:12": true, "[imap:inbox:12]": true, "imap:INBOX:1": false, "imap:INBOX:123": false, "imap:Archive:12": false,
+		"imap:Archive:7": false, "imap:INBOX:3": false, "local:Inbox:3": true, "local:Inbox:12": false, "the first one": false,
+	} {
+		if _, got := desk.seen(ctx, tidyRef(ref)); got != want {
+			t.Errorf("%s: %v", ref, got)
+		}
+	}
+
+	if _, ok := desk.seen(context.Background(), "imap:INBOX:5"); !ok {
+		t.Error("the Mail page's own call is not believed")
 	}
 }
 
 func TestANewMessageNeedsNoOtherAndAReplyIsNotLost(t *testing.T) {
-	ctx := WithShown(context.Background(), func() Shown { return Shown{} })
+	ctx := WithShown(context.Background(), Shown{})
 
 	for _, c := range []struct {
 		words, answers, to string
@@ -149,7 +152,7 @@ func TestANewMessageNeedsNoOtherAndAReplyIsNotLost(t *testing.T) {
 		{"Reply to Mira", "imap:INBOX:123", "", "", "", ErrNotRead},
 		{"Send an email to Mira", "", "mira@a.example", "", "", nil},
 	} {
-		ref, warning, err := meantReply(WithWords(ctx, c.words), c.answers, c.to)
+		ref, warning, err := MailDesk{}.meantReply(WithWords(ctx, c.words), c.answers, c.to)
 		if ref != c.ref || !strings.Contains(warning, c.warning) || c.warning == "" && warning != "" || !errors.Is(err, c.err) {
 			t.Errorf("%s (%s, %s): %q %q %v", c.words, c.answers, c.to, ref, warning, err)
 		}

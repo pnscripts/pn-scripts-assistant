@@ -610,7 +610,10 @@ func TestADocumentThatAlwaysRunsOutOfTimeIsSetAside(t *testing.T) {
 	budget.Tries = &Tries{}
 
 	for round := 1; round < MostTimeouts; round++ {
-		_, _ = Take(context.Background(), db, []Root{rootOf(t, dir)}, nil, Model, budget)
+		// Still waiting, and said so (review 022334da, finding 17).
+		if bite, _ := Take(context.Background(), db, []Root{rootOf(t, dir)}, nil, Model, budget); bite.RanOut != 1 {
+			t.Errorf("round %d: %+v", round, bite)
+		}
 
 		if docs, _ := db.IndexedDocuments(Model); len(docs) != 0 {
 			t.Fatalf("set aside after %d rounds", round)

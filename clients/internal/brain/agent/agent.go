@@ -27,6 +27,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/cite"
 	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/notdone"
 	"pn-scripts-assistant/internal/brain/pace"
 	"pn-scripts-assistant/internal/brain/permits"
 	"pn-scripts-assistant/internal/brain/polish"
@@ -65,6 +66,10 @@ type Loop struct {
 	 * there is nothing to gain and a voice nobody asked for.
 	 */
 	Aloud func(ctx context.Context) TalkAloud
+
+	// DoneBefore reports a deed of a kind already done in a conversation, for
+	// an answer that speaks of that one (package notdone). Nil is unknown.
+	DoneBefore func(conversationID int64, k notdone.Kind) bool
 
 	// Interrupted reports that its owner cut in, so the rest of an answer can
 	// be abandoned rather than written out to nobody.
@@ -460,8 +465,11 @@ type Step struct {
 	MadeGood bool `json:"made_good,omitempty"`
 
 	// Args is what the call was handed, for whoever judges the turn after
-	// it (tools.MadeGood, Brain.notDone). Never sent to a page.
+	// it (tools.MadeGood). Never sent to a page.
 	Args json.RawMessage `json:"-"`
+
+	// deed is what the call was for, when it was something lasting.
+	deed notdone.Deed
 }
 
 /*
@@ -474,7 +482,8 @@ func madeGood(steps []Step) {
 		}
 
 		for _, later := range steps[i+1:] {
-			if !later.Failed && tools.MadeGood(steps[i].Tool, steps[i].Args, later.Tool, later.Args) {
+			if !later.Failed && (sameDeed(steps[i].deed, later.deed) ||
+				tools.MadeGood(steps[i].Tool, steps[i].Args, later.Tool, later.Args)) {
 				steps[i].MadeGood = true
 
 				break
@@ -483,43 +492,8 @@ func madeGood(steps []Step) {
 	}
 }
 
-/*
- * shownSoFar is what the model has been shown by the tools and told by the
- * person, for a tool that must know whether a thing it was handed comes from
- * this conversation (tools.WithShown).
- */
-func shownSoFar(messages []llm.Message) tools.Shown {
-	var out tools.Shown
-
-	for _, m := range messages {
-		switch m.Role {
-		case llm.RoleTool:
-			text := m.Content
-			if m.Name != "" {
-				text = "[" + m.Name + "]\n" + text
-			}
-
-			out.Texts = append(out.Texts, text)
-		case llm.RoleUser:
-			out.Texts = append(out.Texts, m.Content)
-		}
-
-		for _, call := range m.ToolCalls {
-			if call.Name != "read_email" && call.Name != "read_mailbox" {
-				continue
-			}
-
-			var a struct {
-				Number int `json:"number"`
-			}
-
-			if json.Unmarshal(call.Arguments, &a) == nil && a.Number > 0 {
-				out.Opened = append(out.Opened, a.Number)
-			}
-		}
-	}
-
-	return out
+func sameDeed(a, b notdone.Deed) bool {
+	return a.Kind != "" && a.Key != "" && a.Kind == b.Kind && a.Key == b.Key
 }
 
 // OutsideTools is every tool this turn reached for that was not its own.
@@ -549,9 +523,9 @@ type Result struct {
 	// somebody open one up.
 	Steps []Step
 
-	// Stopped is the calls that were refused before they ran (a rule, a
-	// permission, a program's card): on the record, not among the steps.
-	Stopped []Step
+	// Account is what the program put above the answer (package notdone),
+	// or nothing. It is in Reply already.
+	Account string
 
 	Pending      []Pending
 	HitStepLimit bool
@@ -575,6 +549,13 @@ type Result struct {
 	 * the one case where the brain has deliberately not finished.
 	 */
 	Asked bool
+
+	// keep is a turn that ends without its caller keeping the answer (a card,
+	// a question): RunBrief keeps it, with the account above it.
+	keep bool
+
+	// cardAlone is a card with no words of the model's above it.
+	cardAlone bool
 }
 
 // WaitingForApproval reports whether the turn stopped for a person.
@@ -699,6 +680,10 @@ type Brief struct {
 	 * is set, both are from then on.
 	 */
 	AskedBy string
+
+	// Asked is what the turn is for, in the words of whoever asked, when the
+	// last message says much more than that (a step of a task).
+	Asked string
 
 	/*
 	 * As is who is acting, by the name the roster knows them by.
@@ -970,13 +955,27 @@ func (l *Loop) RunBrief(
 	 */
 	rounds := 0
 
-	// The calls refused before they ran.
-	var turnedAway []Step
+	/*
+	 * What lasting deeds were tried and how each ended, and the program's
+	 * own account of them above the answer when one did not succeed
+	 * (deeds.go). In the same defer as the rounds, so that no way out can
+	 * leave it off, and before the ways that keep their own message.
+	 */
+	tried := attempts{lang: langOf(askedInBulgarian(messages))}
 
 	defer func() {
 		result.Rounds = rounds
-		result.Stopped = turnedAway
 		madeGood(result.Steps)
+
+		if err != nil {
+			return
+		}
+
+		l.account(conversationID, brief, messages, tried.ended(messages), &result)
+
+		if result.keep {
+			l.DB.AddMessage(conversationID, llm.RoleAssistant, result.Provider, result.Model, result.Reply)
+		}
 	}()
 
 	for step := 0; step < MaxSteps; step++ {
@@ -1211,6 +1210,8 @@ func (l *Loop) RunBrief(
 
 		for _, call := range resp.ToolCalls {
 			tool, ok := l.Registry.Get(call.Name)
+			tried.begin(call.Name, tool, call.Arguments, messages)
+
 			if !ok {
 				// Hallucinated tool names are common with small models. Telling
 				// the model rather than failing the turn lets it correct itself.
@@ -1223,7 +1224,8 @@ func (l *Loop) RunBrief(
 			// the card, the step and the source are about what will really
 			// be opened. See tools.Tidying.
 			if t, ok := tool.(tools.Tidying); ok {
-				call.Arguments = t.Tidy(l.handed(ctx, conversationID, messages), call.Arguments)
+				call.Arguments = t.Tidy(l.handed(ctx, conversationID, messages, nil), call.Arguments)
+				tried.now(call.Name, tool, call.Arguments)
 			}
 
 			/*
@@ -1478,9 +1480,8 @@ func (l *Loop) RunBrief(
 
 					text := q.Text()
 
-					l.DB.AddMessage(conversationID, llm.RoleAssistant, "", "", text)
-
 					return Result{
+						keep:         true,
 						Reply:        text,
 						ActionsTaken: actions,
 						Steps:        steps,
@@ -1558,7 +1559,6 @@ func (l *Loop) RunBrief(
 
 				refusal := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
 					Asked: askedFor(call.Arguments), Level: level, Result: refused, Failed: true, Args: call.Arguments}
-				turnedAway = append(turnedAway, refusal)
 
 				l.did(conversationID, brief, refusal, call.Arguments, messages, model, choice.Why, DeedRefused)
 
@@ -1590,7 +1590,6 @@ func (l *Loop) RunBrief(
 
 					refusal := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
 						Asked: askedFor(call.Arguments), Level: level, Result: said, Failed: true, Args: call.Arguments}
-					turnedAway = append(turnedAway, refusal)
 
 					l.did(conversationID, brief, refusal, call.Arguments, messages, model, choice.Why, DeedRefused)
 
@@ -1614,7 +1613,6 @@ func (l *Loop) RunBrief(
 
 					refusal := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
 						Asked: askedFor(call.Arguments), Level: level, Result: said, Failed: true, Args: call.Arguments}
-					turnedAway = append(turnedAway, refusal)
 
 					l.did(conversationID, brief, refusal, call.Arguments, messages, model, choice.Why, DeedRefused)
 
@@ -1647,7 +1645,6 @@ func (l *Loop) RunBrief(
 
 				refusal := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
 					Asked: askedFor(call.Arguments), Level: level, Result: ruling.Said, Failed: true, Args: call.Arguments}
-				turnedAway = append(turnedAway, refusal)
 
 				l.did(conversationID, brief, refusal, call.Arguments, messages, model, choice.Why, DeedRefused)
 
@@ -1887,6 +1884,8 @@ func (l *Loop) RunBrief(
 					}
 				}
 
+				tried.waits()
+
 				pending = append(pending, Pending{ID: id, Tool: tool.Name(), Summary: summary,
 					SummaryBG: summaryBG, AnswersItself: answersItself, WaitsFor: officeWho})
 
@@ -1927,10 +1926,13 @@ func (l *Loop) RunBrief(
 				acting = tools.WithEverythingAllowed(ctx)
 			}
 
-			acting = l.handed(acting, conversationID, messages)
+			var seen []tools.SeenMail
+
+			acting = l.handed(acting, conversationID, messages, &seen)
 			acting = progress.OnStep(acting, toolStep)
 
 			output, evidence, err := tools.Perform(acting, tool, call.Arguments)
+			tried.end(tool.Name(), output, err)
 
 			step := Step{
 				Tool:      tool.Name(),
@@ -1941,6 +1943,7 @@ func (l *Loop) RunBrief(
 				Level:     level,
 				Evidence:  evidence,
 				Args:      call.Arguments,
+				deed:      tried.last(),
 			}
 
 			if err != nil {
@@ -1994,12 +1997,15 @@ func (l *Loop) RunBrief(
 			// Persisted so a later turn still knows what was looked up —
 			// without this turn's source numbers, which mean nothing to the
 			// next one and would let it cite the wrong place.
-			l.DB.AddMessage(conversationID, llm.RoleTool, "", "",
+			kept, keptErr := l.DB.AddMessage(conversationID, llm.RoleTool, "", "",
 				"["+summary+"]\n"+truncate(output, ToolOutputLimit))
+			if err == nil && keptErr == nil {
+				l.keepSeen(kept, seen)
+			}
 		}
 
 		if len(pending) > 0 {
-			return l.awaitApproval(conversationID, resp, pending, actions, steps, askedInBulgarian(messages)), nil
+			return l.awaitApproval(resp, pending, actions, steps, askedInBulgarian(messages)), nil
 		}
 	}
 
@@ -2010,29 +2016,6 @@ func (l *Loop) RunBrief(
 		Steps:        steps,
 		HitStepLimit: true,
 	}, nil
-}
-
-// handed is what a tool may ask about the conversation it is called in.
-func (l *Loop) handed(ctx context.Context, conversationID int64, messages []llm.Message) context.Context {
-	ctx = tools.InConversation(ctx, conversationID)
-	ctx = tools.WithWords(ctx, lastUserMessage(messages))
-
-	return tools.WithShown(ctx, func() tools.Shown {
-		shown := shownSoFar(messages)
-
-		// The turns before the few the model is given count too.
-		if l.DB != nil && conversationID != 0 {
-			if history, err := l.DB.History(conversationID); err == nil {
-				for _, m := range history {
-					if m.Role == llm.RoleTool || m.Role == llm.RoleUser {
-						shown.Texts = append(shown.Texts, m.Content)
-					}
-				}
-			}
-		}
-
-		return shown
-	})
 }
 
 // EverythingAllowed reports whether its owner has lifted every limit. See
@@ -2047,7 +2030,7 @@ const askFirst = "ask_first"
 //
 // Said in Bulgarian, with the Bulgarian cards, when the person asked in
 // Bulgarian: the note stays in the conversation they are reading.
-func (l *Loop) awaitApproval(conversationID int64, resp llm.Response, pending []Pending, actions []string, steps []Step, bg bool) Result {
+func (l *Loop) awaitApproval(resp llm.Response, pending []Pending, actions []string, steps []Step, bg bool) Result {
 	var b strings.Builder
 
 	if text := presentable(resp.Content); text != "" {
@@ -2077,9 +2060,9 @@ func (l *Loop) awaitApproval(conversationID int64, resp llm.Response, pending []
 
 	reply := strings.TrimSpace(b.String())
 
-	l.DB.AddMessage(conversationID, llm.RoleAssistant, resp.Provider, resp.Model, reply)
-
 	return Result{
+		keep:         true,
+		cardAlone:    presentable(resp.Content) == "",
 		Reply:        reply,
 		Provider:     resp.Provider,
 		Model:        resp.Model,
@@ -3081,7 +3064,8 @@ func repeatOf(reply string, messages []llm.Message) bool {
 			continue
 		}
 
-		return plainly(messages[i].Content) == want
+		// What the program put above that answer is not part of it.
+		return strings.HasSuffix(plainly(messages[i].Content), want)
 	}
 
 	return false

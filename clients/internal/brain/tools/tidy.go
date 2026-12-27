@@ -266,36 +266,24 @@ const nextReading = "To find what the person's documents say, call read_document
 	"If the answer is already in the passages you were given, answer from them without a tool."
 
 /*
- * MadeGood reports whether a call that worked did what an earlier one, that
- * failed, was for: the same document read after the path was wrong, the same
- * message kept or sent after the first try. Anything less sure is not: a
- * step that failed and was left is said as failed.
+ * MadeGood reports whether a call that worked did the very thing an earlier
+ * one, that failed, was for: the same document read, the same message sent,
+ * the same file written. Another document, another subject, or a draft of a
+ * message that was to be sent is not it, and the step that failed is then
+ * said as failed.
  */
 func MadeGood(failed string, failedArgs json.RawMessage, worked string, workedArgs json.RawMessage) bool {
 	reading := func(name string) bool { return name == "read_document" || name == "read_file" }
-	message := func(name string) bool { return name == "draft_reply" || name == "send_email" }
 
-	switch {
-	case reading(failed) && reading(worked):
+	if reading(failed) && reading(worked) {
 		var a, b readingArgs
 
 		_ = json.Unmarshal(failedArgs, &a)
 		_ = json.Unmarshal(workedArgs, &b)
 
-		if _, number := sourceOf(a.Path); number || bare(a.Path) == "" {
-			// It named no document, so any that answered is what it was for.
-			return true
-		}
+		one, two := bare(unnumbered(a.Path)), bare(unnumbered(b.Path))
 
-		return b.Path != "" && strings.EqualFold(filepath.Base(bare(unnumbered(a.Path))), filepath.Base(b.Path))
-
-	case message(failed) && message(worked):
-		var a, b draftArgs
-
-		_ = json.Unmarshal(failedArgs, &a)
-		_ = json.Unmarshal(workedArgs, &b)
-
-		return strings.TrimSpace(a.To) != "" && strings.EqualFold(strings.TrimSpace(a.To), strings.TrimSpace(b.To))
+		return filepath.IsAbs(one) && filepath.IsAbs(two) && filepath.Clean(one) == filepath.Clean(two)
 	}
 
 	return failed == worked && sameJSON(failedArgs, workedArgs)

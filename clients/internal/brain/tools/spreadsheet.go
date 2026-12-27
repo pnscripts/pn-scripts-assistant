@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -407,7 +408,11 @@ func spreadsheetText(path string) (string, error) {
 			fmt.Fprintf(&b, "## %s\n", title)
 		}
 
-		if err := sheetRows(files[name], shared, &b); err != nil {
+		if err := sheetRows(files[name], shared, &b); errors.Is(err, errTooLarge) {
+			b.WriteString(tooLargeToRead)
+
+			break
+		} else if err != nil {
 			return "", err
 		}
 
@@ -429,7 +434,7 @@ func openPart(f *zip.File) (*xml.Decoder, func(), error) {
 		return nil, nil, err
 	}
 
-	return xml.NewDecoder(io.LimitReader(r, 64<<20)), func() { r.Close() }, nil
+	return xml.NewDecoder(io.LimitReader(r, mostUnpacked)), func() { r.Close() }, nil
 }
 
 func sharedStrings(f *zip.File) ([]string, error) {
@@ -524,6 +529,7 @@ func sheetRows(f *zip.File, shared []string, b *strings.Builder) error {
 
 	var (
 		row      []string
+		held     int // the text in this row: a short cell can stand for a long shared one
 		kind     string
 		col      int
 		value    strings.Builder
@@ -545,7 +551,7 @@ func sheetRows(f *zip.File, shared []string, b *strings.Builder) error {
 		case xml.StartElement:
 			switch t.Name.Local {
 			case "row":
-				row = row[:0]
+				row, held = row[:0], 0
 			case "c":
 				kind, col = "", len(row)
 
@@ -554,7 +560,8 @@ func sheetRows(f *zip.File, shared []string, b *strings.Builder) error {
 					case "t":
 						kind = a.Value
 					case "r":
-						col = cellColumn(a.Value)
+						// XFD is the last column a sheet can have.
+						col = min(cellColumn(a.Value), 16383)
 					}
 				}
 
@@ -577,6 +584,10 @@ func sheetRows(f *zip.File, shared []string, b *strings.Builder) error {
 					if n, err := strconv.Atoi(text); err == nil && n >= 0 && n < len(shared) {
 						text = shared[n]
 					}
+				}
+
+				if held += len(text); b.Len()+held > mostText {
+					return errTooLarge
 				}
 
 				for len(row) < col {

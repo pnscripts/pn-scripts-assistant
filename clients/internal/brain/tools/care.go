@@ -325,7 +325,7 @@ func (t CustomerReply) Execute(ctx context.Context, raw json.RawMessage) (string
 
 	// A mail nobody read here, and nobody to send to: the reply is written
 	// all the same, and it is said that it was not kept.
-	answers, unread, notRead := meantReply(ctx, a.Answers, a.To)
+	answers, unread, notRead := t.With.Desk.meantReply(ctx, a.Answers, a.To)
 	if notRead != nil {
 		b.WriteString("\nNot kept as a draft: " + notRead.Error() + ".")
 	}

@@ -1119,6 +1119,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 
 	// Every call the conversation makes is recorded with its reason too.
 	b.Agent.Did = b.recordDeed
+	b.Agent.DoneBefore = b.doneBefore
 
 	/*
 	 * And whatever its owner has taught it, before anything can be asked.
@@ -3088,17 +3089,12 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 
 	result.Reply, sources = sourcesFor(result.Reply, ledger)
 
-	// And to what was done: an answer that lets its person believe a mail
-	// went, when none did, has the truth above it (notdone.go).
-	if note := b.notDone(conversationID, req.Message, history, result); note != "" {
-		result.Reply = strings.TrimSpace(note + "\n\n" + result.Reply)
-
-		// Heard as well, when the answer was said as it was written.
-		if req.Spoken && result.AlreadySpoken && b.Agent.Aloud != nil {
-			voice := b.Agent.Aloud(ctx)
-			voice.Write(note)
-			voice.Close()
-		}
+	// What the program put above the answer (package notdone) is heard as
+	// well, when the answer was said as it was written.
+	if result.Account != "" && req.Spoken && result.AlreadySpoken && b.Agent.Aloud != nil {
+		voice := b.Agent.Aloud(ctx)
+		voice.Write(result.Account)
+		voice.Close()
 	}
 
 	// When the loop stopped for approval it has already written its own
