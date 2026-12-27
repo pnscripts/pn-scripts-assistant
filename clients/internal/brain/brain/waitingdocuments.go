@@ -378,6 +378,16 @@ func (m message) noun(at, before int) bool {
 
 	switch said {
 	case "document", "file":
+		switch was {
+		case "does":
+			// "What does document Prices 2027 say?", and not "Why does
+			// document version control matter?".
+			return slices.ContainsFunc(m.words, func(w word) bool { return sayWords[w.said] })
+		case "s":
+			// "Anna's document", and not "let's file", "what's file sharing".
+			return before > 0 && !shortened[m.words[before-1].said]
+		}
+
 		return certainOne[was]
 	case "документа", "документът", "файла", "файлът":
 		return true
@@ -391,7 +401,10 @@ func (m message) noun(at, before int) bool {
 // The words before "document" or "file" that make it one certain document.
 var (
 	certainOne   = wordSet(`the this that our my your his her their its in from of per new latest last`)
-	certainOneBG = wordSet(`по от в във из според този тоя`)
+	certainOneBG = wordSet(`по от в във из според този тоя моя моят твоя твоят своя казва гласи посочва`)
+
+	// shortened are the words after which "'s" is "is" or "us".
+	shortened = wordSet(`let what that it who how where when why here there he she`)
 )
 
 // besideWord is whether the words of a name, small words left out, are
@@ -473,11 +486,27 @@ func wordSet(words string) map[string]bool {
 	return set
 }
 
-// asksSomething is whether a message wants to know something: a question
-// mark, a question word, or "tell me", "summarise", "I need".
+// asksSomething is whether a message wants to know something that may be in
+// a document: a question mark, a question word, or an order to tell. Not a
+// task, a reminder or a statement, and not a question about the file itself.
 func asksSomething(text string) bool {
 	words := bareWords(text)
-	if len(words) == 0 || orders(words) {
+	if len(words) == 0 || orders(text) || aboutTheFile(text) {
+		return false
+	}
+
+	at := afterPoliteness(words)
+	first := words[min(at, len(words)-1)]
+
+	// "Remind me what fitting costs" asks; "remind me to give Ivan the
+	// document" and "remind me when it arrives" do not.
+	if remindWords[first] {
+		for _, w := range words[at+1:] {
+			if !toMe[w] && !politeWords[w] {
+				return askWords[w] && w != "when"
+			}
+		}
+
 		return false
 	}
 
@@ -485,25 +514,53 @@ func asksSomething(text string) bool {
 		return true
 	}
 
-	if noteWords[words[0]] {
+	if noteWords[first] {
 		return false
 	}
 
-	return askFirst[words[0]] || slices.ContainsFunc(words, func(w string) bool { return askWords[w] || tellWords[w] })
+	return askFirst[words[0]] || slices.ContainsFunc(words, func(w string) bool { return askWords[w] }) || tells(text)
 }
 
 func bareWords(text string) []string {
 	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
+// afterPoliteness is where the first word is that is not politeness.
+func afterPoliteness(words []string) int {
+	for i, w := range words {
+		if !politeWords[w] {
+			return i
+		}
+	}
+
+	return len(words)
+}
+
 var (
 	// tellWords ask with an order: what they want is in the document.
-	tellWords = wordSet(`tell give show summarise summarize read quote explain need want
+	tellWords = wordSet(`tell give show summarise summarize read quote explain
 		кажи кажете казвай дай дайте покажи покажете обобщи обобщете резюмирай резюмирайте прочети прочетете
-		цитирай цитирайте обясни обяснете искам трябва`)
+		цитирай цитирайте обясни обяснете
+		кажеш дадеш дадете покажеш обобщиш резюмираш прочетеш цитираш обясниш`)
 
-	// noteWords begin what is only told.
-	noteWords = wordSet(`remember note запомни запомнете отбележи отбележете`)
+	// giveWords of them hand over a thing as well as an answer.
+	giveWords = wordSet(`give show read дай дайте покажи покажете прочети прочетете дадеш дадете покажеш прочетеш`)
+
+	// lookWords ask when what is looked for is in a document ("find the
+	// price in the document ..."), and are a task when it is the document.
+	lookWords = wordSet(`find check look list search намери намерете провери проверете виж вижте изброй избройте потърси потърсете`)
+
+	// wantWords ask for a thing ("I need the price"), and knowWords what one
+	// wants to do with an answer ("I want to know").
+	wantWords = wordSet(`need want искам трябва`)
+	knowWords = wordSet(`know see learn знам зная видя разбера науча`)
+
+	toMe   = wordSet(`me us ми ни`)
+	theirs = wordSet(`му ѝ й им ги ти ви`)
+
+	// noteWords begin what is only told, and remindWords a reminder.
+	noteWords   = wordSet(`remember note запомни запомнете отбележи отбележете`)
+	remindWords = wordSet(`remind напомни напомнете напомниш напомняй`)
 
 	// orderWords begin an order about a file itself, for which it need not
 	// have been read.
@@ -521,7 +578,12 @@ var (
 		запиши запишете запишеш сложи сложете`)
 
 	// politeWords may stand before any of these.
-	politeWords = wordSet(`please can could would you i want need to me моля можеш може можете ли да би бихте искам трябва ми`)
+	politeWords = wordSet(`please can could would you i want need to me hi hello hey ok okay thanks
+		моля можеш може можете ли да би бихте искам трябва ми здравей здравейте здрасти привет благодаря`)
+
+	// articles may stand between a word and "document".
+	articles = wordSet(`the a an this that our my your his her their its new latest last
+		този тоя нашия вашия моя твоя своя новия последния`)
 )
 
 /*
@@ -531,21 +593,208 @@ var (
  * about a file that also wants to know something ("open it and tell me the
  * price") is a question.
  */
-func orders(words []string) bool {
-	for i, w := range words {
-		if politeWords[w] {
-			continue
+func orders(text string) bool {
+	words := bareWords(text)
+
+	at := afterPoliteness(words)
+	if at == len(words) {
+		return false
+	}
+
+	return orderWords[words[at]] && !tells(text) || writeWords[words[at]]
+}
+
+/*
+ * tells is whether a message orders an answer: one of its parts, politeness
+ * left out, begins with a word like "tell" or "summarise", with "find" and
+ * where to look, or with what its person needs. The word anywhere else says
+ * nothing: "Ivan needs the document", "I will show them the document".
+ */
+func tells(text string) bool {
+	first := true
+
+	for _, words := range parts(text) {
+		if afterPoliteness(words) == len(words) {
+			continue // "Hello,"
 		}
 
-		if orderWords[w] {
-			return !slices.ContainsFunc(words[i+1:], func(w string) bool { return tellWords[w] })
+		if partTells(words, first) {
+			return true
 		}
 
-		return writeWords[w]
+		first = false
+	}
+
+	// In Bulgarian this can be nothing but an order, wherever it stands.
+	words := bareWords(text)
+	for i := range len(words) - 1 {
+		if imperative[words[i]] && (words[i+1] == "ми" || words[i+1] == "ни") {
+			return true
+		}
 	}
 
 	return false
 }
+
+var imperative = wordSet(`кажи кажете дай дайте покажи покажете обясни обяснете прочети прочетете`)
+
+// parts is the words of a message between its marks and "and".
+func parts(text string) [][]string {
+	var out [][]string
+
+	for _, piece := range strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune(".,;:!?\n", r) }) {
+		var part []string
+
+		for _, w := range bareWords(piece) {
+			if w == "and" || w == "then" || w == "и" {
+				out, part = append(out, part), nil
+
+				continue
+			}
+
+			part = append(part, w)
+		}
+
+		out = append(out, part)
+	}
+
+	return slices.DeleteFunc(out, func(p []string) bool { return len(p) == 0 })
+}
+
+// partTells is tells for one part; first is whether it is the first one that
+// says something.
+func partTells(words []string, first bool) bool {
+	at := afterPoliteness(words)
+	word, rest := words[at], words[at+1:]
+
+	// What its person wants, does ("I want to ..."), or asks the assistant
+	// to do ("... you to ...").
+	var wants, does, own bool
+
+	for _, w := range words[:at] {
+		switch {
+		case wantWords[w]:
+			wants = true
+		case w == "to" || w == "да":
+			does = true
+		case w == "i":
+			own = true
+		case w == "you":
+			own = false
+		}
+	}
+
+	switch {
+	case wants && !does:
+		// A thing: the price, and not the document, or that somebody does
+		// something, or what somebody else needs ("трябва му").
+		return !theirs[word] && !startsWithDocument(words[at:]) && !slices.Contains(rest, "to") && !slices.Contains(rest, "да")
+	case wants && knowWords[word]:
+		return !startsWithDocument(rest)
+	case own:
+		return false // "I read the document", "I need to give it to Ivan"
+	case tellWords[word]:
+		return first || !giveWords[word] || len(rest) > 0 && toMe[rest[0]]
+	case lookWords[word]:
+		return first && !startsWithDocument(rest) && !startsClause(rest) && inADocument(rest)
+	}
+
+	return false
+}
+
+func startsWithDocument(words []string) bool {
+	for _, w := range words {
+		if !articles[w] {
+			return documentWord[w]
+		}
+	}
+
+	return false
+}
+
+func startsClause(words []string) bool { return len(words) > 0 && clauseWords[words[0]] }
+
+// inADocument is whether "in the document" or the like is among the words.
+func inADocument(words []string) bool {
+	for i, w := range words {
+		if fromWords[w] && startsWithDocument(words[i+1:]) {
+			return true
+		}
+	}
+
+	return false
+}
+
+var (
+	clauseWords = wordSet(`that if whether че дали`)
+	fromWords   = wordSet(`in from of per в във от из по според`)
+)
+
+/*
+ * aboutTheFile is whether a question is about a file itself and not about
+ * what is in it: where it is, when it was added, whether it was read. The
+ * answer to that does not wait for the reading.
+ */
+func aboutTheFile(text string) bool {
+	all := bareWords(text)
+
+	asking := 0
+
+	for _, w := range all {
+		if sayWords[w] {
+			return false
+		}
+
+		if askWords[w] && w != "ли" {
+			asking++
+		}
+	}
+
+	if asking > 1 || tells(text) {
+		return false
+	}
+
+	// What is left without the small words between.
+	words := slices.DeleteFunc(slices.Clone(all), func(w string) bool { return fileGlue[w] || articles[w] })
+	if len(words) < 2 {
+		return false
+	}
+
+	begins := all[0]
+
+	switch {
+	case words[0] == "where" || words[0] == "къде":
+		return documentWord[words[1]] || len(words) > 2 && fileDone[words[1]] && documentWord[words[2]]
+	case words[0] == "when" || words[0] == "who" || words[0] == "кога" || words[0] == "кой":
+		return documentWord[words[1]] && slices.ContainsFunc(words[2:], func(w string) bool { return fileDone[w] }) ||
+			len(words) > 2 && fileDone[words[1]] && documentWord[words[2]]
+	case asking > 0:
+		return false
+	}
+
+	return fileDone[words[0]] && documentWord[words[1]] && (fileAsk[begins] || fileDoneBG[words[0]])
+}
+
+var (
+	// fileDone is what is done with a file, not with what it says.
+	fileDone = wordSet(`read open opened receive received get got see seen find found add added upload uploaded put
+		save saved store stored delete deleted move moved change changed copy copied print printed
+		прочете прочетохте прочел прочела прочели чел чела чели отворихте отворил получи получихте получил получен
+		добави добавихте добавил добавен качи качихте качил качен промени променил променен записа записан изтри изтрит
+		премести преместен намери сложи сложен`)
+
+	fileDoneBG = wordSet(`прочете прочетохте прочел прочела прочели чел чела чели отворихте отворил
+		получихте получил добавихте добавил качихте качил`)
+
+	fileAsk = wordSet(`did have has had was were is are`)
+
+	fileGlue = wordSet(`is are was were did do have has had been you we i already yet just still ever hi hello hey please
+		е са беше бе бяха се си ли ти вие вече още съм сте`)
+
+	// sayWords are about what a document says.
+	sayWords = wordSet(`say says said state states mention mentions show shows tell tells contain contains
+		казва пише споменава гласи съдържа посочва`)
+)
 
 // asked is whether the question is about what is in a document that waits and
 // will be read, so there is nothing to answer it from yet.
