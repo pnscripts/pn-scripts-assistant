@@ -49,7 +49,7 @@ func (WhatIsOn) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"from": {"type": "string", "description": "When to look from: today, tomorrow, a date like 2026-09-14, or a time. Empty means today."},
+			"from": {"type": "string", "description": "When to look from: today, tomorrow, a date (YYYY-MM-DD), or a time. Empty means today."},
 			"days": {"type": "integer", "description": "How many days to look at from there. Empty means one."}
 		},
 		"required": []
@@ -214,7 +214,7 @@ func (PutInTheDiary) Parameters() json.RawMessage {
 		"type": "object",
 		"properties": {
 			"title": {"type": "string", "description": "What it is, in a few words."},
-			"starts": {"type": "string", "description": "When it starts: \"tomorrow at 14:00\", \"2026-09-14 09:30\"."},
+			"starts": {"type": "string", "description": "When it starts: the day the person said, or YYYY-MM-DD, then the time (HH:MM)."},
 			"minutes": {"type": "integer", "description": "How long, in minutes. Empty means an hour."},
 			"all_day": {"type": "boolean", "description": "True for a whole day rather than a time."},
 			"place": {"type": "string", "description": "Where, if it was said."},

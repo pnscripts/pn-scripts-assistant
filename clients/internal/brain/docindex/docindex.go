@@ -91,6 +91,14 @@ type Budget struct {
 	// can say on the screen that it is working; nil is fine.
 	Working func()
 
+	// Skip is documents this bite leaves for another: not read, and not
+	// counted as left. Nil is none.
+	Skip func(path string) bool
+
+	// Later is documents whose passages are embedded after all others; nil
+	// is none.
+	Later func(path string) bool
+
 	// Tries remembers, from round to round, documents whose reading ran out
 	// of time; nil forgets them (each is then tried again for ever).
 	Tries *Tries
@@ -167,7 +175,7 @@ type Store interface {
 	IndexedDocuments(model string) ([]store.IndexedDocument, error)
 	IndexDocumentWhy(id int64, path string, size int64, modified time.Time, ps []store.DocPassage, reason string) (int64, error)
 	ForgetIndexedDocument(id int64) error
-	PassagesToEmbed(model string, most int) ([]store.DocPassage, error)
+	PassagesToEmbed(model string, most int, later ...int64) ([]store.DocPassage, error)
 	CountPassagesToEmbed(model string) (int, error)
 	SetPassageVector(id int64, model string, vector []float32) error
 	SetPassageRefused(id int64, model string) error
@@ -202,19 +210,7 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 		return bite, err
 	}
 
-	wanted := map[string]learning.Document{}
-
-	for _, r := range roots {
-		if !r.Reachable {
-			continue
-		}
-
-		for _, d := range r.Documents {
-			if learning.CanRead(d.Path) && (r.Hidden == nil || !r.Hidden(d.Path)) {
-				wanted[filepath.Clean(d.Path)] = d
-			}
-		}
-	}
+	wanted := documentsOf(roots)
 
 	have := map[string]store.IndexedDocument{}
 
@@ -234,22 +230,15 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 		have[path] = k
 	}
 
-	var changed []string
-
-	for path, d := range wanted {
-		k, ok := have[path]
-		if !ok || changedSince(k, d) {
-			changed = append(changed, path)
-		}
-	}
-
-	// The same order every time, so a long list is worked through rather
-	// than started again at random.
-	sort.Strings(changed)
+	changed := toRead(wanted, have)
 
 	tried := 0
 
 	for _, path := range changed {
+		if budget.Skip != nil && budget.Skip(path) {
+			continue
+		}
+
 		// Every attempt counts, a document that would not read as well.
 		if tried >= budget.Documents {
 			bite.LeftToRead++
@@ -314,7 +303,17 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 	}
 
 	if embedder != nil && budget.Passages > 0 {
-		todo, err := db.PassagesToEmbed(model, budget.Passages)
+		var later []int64
+
+		if budget.Later != nil {
+			for path, k := range have {
+				if budget.Later(path) {
+					later = append(later, k.ID)
+				}
+			}
+		}
+
+		todo, err := db.PassagesToEmbed(model, budget.Passages, later...)
 		if err != nil {
 			return bite, err
 		}
@@ -382,6 +381,58 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 	}
 
 	return bite, nil
+}
+
+// documentsOf is every document the index should hold, by its path.
+func documentsOf(roots []Root) map[string]learning.Document {
+	wanted := map[string]learning.Document{}
+
+	for _, r := range roots {
+		if !r.Reachable {
+			continue
+		}
+
+		for _, d := range r.Documents {
+			if learning.CanRead(d.Path) && (r.Hidden == nil || !r.Hidden(d.Path)) {
+				wanted[filepath.Clean(d.Path)] = d
+			}
+		}
+	}
+
+	return wanted
+}
+
+// toRead is what is new or changed, in the same order every time, so a long
+// list is worked through rather than started again at random.
+func toRead(wanted map[string]learning.Document, have map[string]store.IndexedDocument) []string {
+	var changed []string
+
+	for path, d := range wanted {
+		k, ok := have[path]
+		if !ok || changedSince(k, d) {
+			changed = append(changed, path)
+		}
+	}
+
+	sort.Strings(changed)
+
+	return changed
+}
+
+// Waiting is the documents a bite would read, without reading any.
+func Waiting(db Store, roots []Root, model string) ([]string, error) {
+	known, err := db.IndexedDocuments(model)
+	if err != nil {
+		return nil, err
+	}
+
+	have := map[string]store.IndexedDocument{}
+
+	for _, k := range known {
+		have[filepath.Clean(k.Path)] = k
+	}
+
+	return toRead(documentsOf(roots), have), nil
 }
 
 // keep stores what a document said; nothing readable in it is kept as

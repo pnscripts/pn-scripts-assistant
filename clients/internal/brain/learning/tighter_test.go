@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/store"
 )
 
 /*
@@ -573,5 +576,46 @@ func TestAStrayLockFileInAHomeFolderDisownsNothing(t *testing.T) {
 
 	if theirs != 0 {
 		t.Errorf("read %d documents out of a vendored library", theirs)
+	}
+}
+
+/*
+ * A step that failed teaches nothing about anybody. On 27.12.2026 the error
+ * of a mail draft became the proposed memory "Alex uses imap to keep a draft
+ * of an email".
+ */
+func TestAFailedStepIsNotLearnedFrom(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer db.Close()
+
+	id, err := db.NewConversation("a mail")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, m := range [][2]string{
+		{llm.RoleUser, "Send an email to Mira"},
+		{llm.RoleTool, "[Keep a draft to Mira imap:INBOX:123 (not sent)]\nError: connecting to 127.0.0.1: connection refused"},
+		{llm.RoleTool, "[Read notes.txt]\nMilk is bought on Mondays."},
+		{llm.RoleAssistant, "I could not."},
+	} {
+		if _, err := db.AddMessage(id, m[0], "", "", m[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	w := &Worker{DB: db}
+
+	got, err := w.transcript(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(got, "imap") || !strings.Contains(got, "Mondays") || !strings.Contains(got, "Send an email") {
+		t.Errorf("%s", got)
 	}
 }

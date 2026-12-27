@@ -76,6 +76,15 @@ type emailArgs struct {
 	Folder string `json:"folder"`
 }
 
+// imapRef is a message's reference, as the digest writes it.
+func imapRef(folder string, number int) string {
+	if folder == "" {
+		folder = "INBOX"
+	}
+
+	return fmt.Sprintf("imap:%s:%d", folder, number)
+}
+
 func (t ReadEmail) Execute(_ context.Context, raw json.RawMessage) (string, error) {
 	if t.Account == nil {
 		return "", fmt.Errorf("no mailbox is set up")
@@ -107,8 +116,8 @@ func (t ReadEmail) Execute(_ context.Context, raw json.RawMessage) (string, erro
 
 		verdict := scam.Check(scam.Message{From: msg.From, ReplyTo: msg.ReplyTo, Subject: msg.Subject, Body: msg.Body}, look)
 
-		return fmt.Sprintf("From: %s\nDate: %s\nSubject: %s\n\n%s\n\n%s",
-			msg.From, msg.Date, msg.Subject, body, verdict), nil
+		return fmt.Sprintf("From: %s\nDate: %s\nSubject: %s\nReference: %s\n\n%s\n\n%s",
+			msg.From, msg.Date, msg.Subject, imapRef(a.Folder, a.Number), body, verdict), nil
 	}
 
 	count := a.Count

@@ -616,7 +616,7 @@ func (VATSummary) Description() string {
 }
 
 func (VATSummary) Parameters() json.RawMessage {
-	return json.RawMessage(`{"type": "object", "properties": {"period": {"type": "string", "description": "2026-09, 2026-Q3 or 2026"}}, "required": ["period"]}`)
+	return json.RawMessage(`{"type": "object", "properties": {"period": {"type": "string", "description": "A month (YYYY-MM), a quarter (YYYY-Q and its number) or a year (YYYY)"}}, "required": ["period"]}`)
 }
 
 func (x VATSummary) Summarize(raw json.RawMessage) string { return x.SummarizeIn(raw, "en") }

@@ -28,7 +28,7 @@ import (
 var ErrMailMoved = errors.New("that message is no longer where it was; read the mail again")
 
 // ErrNotARef is a message reference that is none.
-var ErrNotARef = errors.New("that is not a message reference like imap:INBOX:12")
+var ErrNotARef = errors.New("that is not the reference of a message; the mail tools show each message's own")
 
 // ErrLocalReadOnly is Thunderbird's own folders: read here, changed only in
 // Thunderbird.

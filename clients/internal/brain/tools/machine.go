@@ -146,8 +146,7 @@ func (InstallPart) Name() string { return "install_a_part" }
 
 func (InstallPart) Description() string {
 	return "Install one of the pieces this assistant runs on, by its exact name from " +
-		"machine_needs, for example \"Voice (listening)\" or \"Godot (making " +
-		"games)\". It downloads in the background and appears under Activity. Check " +
+		"machine_needs. It downloads in the background and appears under Activity. Check " +
 		"machine_needs first, so you install the right name and can say what " +
 		"it costs."
 }
@@ -250,8 +249,8 @@ type InstallModel struct {
 func (InstallModel) Name() string { return "install_a_model" }
 
 func (InstallModel) Description() string {
-	return "Download a language model onto this machine by its exact Ollama name, for " +
-		"example \"qwen2.5-coder:7b\" or \"llama3.2:3b\". Use machine_needs with the action models first to see " +
+	return "Download a language model onto this machine by its exact Ollama name. " +
+		"Use machine_needs with the action models first to see " +
 		"what is already here. Large: say the size before installing one."
 }
 
@@ -322,8 +321,7 @@ func (RemovePart) Name() string { return "remove_a_part" }
 
 func (RemovePart) Description() string {
 	return "Take one of the pieces this assistant installed back off the machine, by " +
-		"its exact name from machine_needs, for example \"Godot (making " +
-		"games)\". Only works for pieces this program installed; the ones that came " +
+		"its exact name from machine_needs. Only works for pieces this program installed; the ones that came " +
 		"with the system are not ours to remove. Say what will stop working first."
 }
 

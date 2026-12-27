@@ -75,7 +75,7 @@ type DocumentsView struct {
 	Total     int           `json:"total"`
 	Reading   int           `json:"reading"`
 
-	// Waiting is how many documents the last round left to read.
+	// Waiting is how many of its person's documents are not read yet.
 	Waiting int  `json:"waiting"`
 	Paused  bool `json:"paused"`
 
@@ -107,7 +107,8 @@ func (b *Brain) wakeReading() {
 }
 
 /*
- * readingRound is one round of reading the places: the learning first, the
+ * readingRound is one round of reading the places: the text of its person's
+ * own documents (owndocuments.go), then the learning, the
  * passage index when the learning had nothing to do, and nothing at all
  * while its person has paused the reading.
  */
@@ -119,13 +120,15 @@ func (b *Brain) readingRound(ctx context.Context) bool {
 		return false
 	}
 
+	did := b.readOwnDocuments(ctx)
+
 	if b.lookAtOnePlace(ctx) {
 		return true
 	}
 
 	// The passage index takes its bite only when the learning had nothing
 	// to do, so the two never run at once (passageindex.go).
-	return b.indexPassages(ctx)
+	return b.indexPassages(ctx) || did
 }
 
 // PauseDocuments holds the reading of documents, or lifts the hold. Kept in
@@ -526,8 +529,9 @@ func (b *Brain) DocumentsOverview() (DocumentsView, error) {
 		said[k] = v
 	}
 
-	view.Waiting = b.passageIdx.left
 	b.passageIdx.mu.Unlock()
+
+	view.Waiting = b.ownWaiting()
 
 	view.Meaning = meaning
 

@@ -9,6 +9,61 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## Unreleased
+
+Faults we found while filming the program with a small model on an ordinary
+computer.
+
+- **You are told when nothing was sent.** Asked to send an email, a small
+  model could answer that it was "sent" although the step had failed. The
+  program knows what was really done, so now it says so itself, above the
+  answer: "Nothing was sent just now", and why. The same holds for things
+  said to be deleted, paid or put in your calendar. A mail that waits for
+  your yes, a message sent last week and a real success are left as they are.
+- **A new email no longer depends on your incoming mail.** The model could
+  name a message that nobody had read, and the draft was lost when the mail
+  server did not answer. Now the draft is kept. If you asked for a reply and
+  the message was not found, the draft says that it is not tied to any
+  message.
+- **Documents open however the model writes their name**: in brackets or
+  quotes, by the number of a source in the conversation, or by file name
+  alone. If the model names nothing, your documents are searched with your
+  own question. A Word file or a PDF is always read as text.
+- **A step that failed and was then done is not shown in red** under a right
+  answer. The line stays, and says that a later step did it.
+- **Your own documents come first.** After *Add a folder* the page could say
+  "No documents yet" for many minutes while the program read its own guides.
+  Now your documents are read at once, and until then the page says how many
+  are waiting.
+- **A step that failed is no longer something to remember.** An error could
+  come back as a proposed memory about you.
+
+### На български
+
+- **Казва ви се, когато нищо не е изпратено.** Помолен да изпрати имейл,
+  малък модел можеше да отговори, че е „изпратен“, макар стъпката да не беше
+  успяла. Програмата знае какво наистина е направено и сега сама го казва над
+  отговора: „Сега не беше изпратено нищо“, и защо. Същото важи за неща, за
+  които се твърди, че са изтрити, платени или записани в календара. Имейл,
+  който чака вашето „да“, писмо от миналата седмица и истински успех остават
+  без забележка.
+- **Новият имейл вече не зависи от входящата ви поща.** Моделът можеше да
+  посочи писмо, което никой не е чел, и черновата се губеше, ако пощенският
+  сървър не отговори. Сега черновата се запазва. Ако сте поискали отговор, а
+  писмото не е намерено, в черновата пише, че не е свързана с никое писмо.
+- **Документите се отварят, както и да е написал името им моделът**: в скоби
+  или кавички, по номера на източник от разговора или само по името на файла.
+  Ако моделът не посочи нищо, документите ви се претърсват с вашия въпрос.
+  Файл на Word или PDF винаги се чете като текст.
+- **Стъпка, която не е успяла, но после е свършена, не стои в червено** под
+  верен отговор. Редът остава и казва, че я е направила по-късна стъпка.
+- **Вашите документи са първи.** След „Добави папка“ страницата можеше
+  дълго да показва „Още няма документи“, докато програмата четеше собствените
+  си ръководства. Сега вашите документи се четат веднага, а дотогава
+  страницата казва колко чакат.
+- **Неуспешната стъпка вече не е нещо за помнене.** Грешка можеше да се върне
+  като предложен спомен за вас.
+
 ## 2.0.8 (2026-12-27)
 
 Faults we found ourselves, most of them while taking the pictures for the

@@ -37,11 +37,8 @@
     /*
      * steps draws what the assistant did, one openable line each.
      *
-     * The chips it replaces said "Search the web" and stopped there, which
-     * is a category of action rather than an action: a tool called with the
-     * wrong argument and a tool that is merely slow produced the same chip.
-     * Each line here opens onto what was actually asked for and what came
-     * back, so watching it work does not mean trusting a summary.
+     * Each line opens onto what was actually asked for and what came back,
+     * so watching it work does not mean trusting a summary.
      *
      * Closed by default. Somebody reading an answer has not asked for four
      * screens of tool output, and the whole point of the summary is that it
@@ -53,7 +50,7 @@
 
         list.forEach((s) => {
             const row = document.createElement('details');
-            row.className = 'step' + (s.failed ? ' failed' : '');
+            row.className = 'step' + (s.failed && !s.made_good ? ' failed' : '');
 
             const head = document.createElement('summary');
 
@@ -62,6 +59,14 @@
             name.textContent = (window.pnDidLine ? window.pnDidLine(s) : s.summary || s.tool)
                 || words('cc.didSomething');
             head.appendChild(name);
+
+            // Said, and not in red under a right answer.
+            if (s.failed && s.made_good) {
+                const again = document.createElement('span');
+                again.className = 'step-time';
+                again.textContent = words('cc.triedAgain');
+                head.appendChild(again);
+            }
 
             // How long it took, beside what it was. The number is the
             // difference between "it is thinking" and "it is stuck", and it

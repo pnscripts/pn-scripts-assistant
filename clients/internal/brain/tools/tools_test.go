@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -159,7 +160,7 @@ func TestReadFileRefusesSensitiveAndDirectories(t *testing.T) {
 
 func TestReadFileReportsTruncation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "big.txt")
-	os.WriteFile(path, make([]byte, MaxReadBytes+5000), 0o644)
+	os.WriteFile(path, bytes.Repeat([]byte("a line\n"), (MaxReadBytes+5000)/7), 0o644)
 
 	out, err := ReadFile{}.Execute(context.Background(),
 		json.RawMessage(`{"path":`+quote(path)+`}`))

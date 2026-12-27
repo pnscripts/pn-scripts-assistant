@@ -195,6 +195,12 @@ func (w *Worker) transcript(conversationID int64) (string, error) {
 			continue
 		}
 
+		// A step that failed taught nothing about anybody: from one the
+		// extractor proposed "uses imap to keep a draft of an email".
+		if m.Role == llm.RoleTool && strings.Contains(m.Content, "]\nError: ") {
+			continue
+		}
+
 		turns = append(turns, m)
 	}
 

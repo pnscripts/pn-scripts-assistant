@@ -121,7 +121,7 @@ func (ClosestTitles) Parameters() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{
 		"name":{"type":"string","description":"The game's name"},
 		"sentence":{"type":"string","description":"One sentence: what only this game does"},
-		"genre":{"type":"string","description":"Its genre, e.g. puzzle, tower defence"}},
+		"genre":{"type":"string","description":"Its genre, in a word or two"}},
 		"required":["name","sentence"]}`)
 }
 

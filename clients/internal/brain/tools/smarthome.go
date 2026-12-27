@@ -77,7 +77,7 @@ func (SetDevice) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"id": {"type": "string", "description": "Entity id, e.g. light.kitchen"},
+			"id": {"type": "string", "description": "Its id, exactly as list_devices shows it"},
 			"state": {"type": "string", "description": "on, off or toggle"}
 		},
 		"required": ["id", "state"]

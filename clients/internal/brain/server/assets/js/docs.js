@@ -1,15 +1,8 @@
 /*
- * Documents (interface 2.0, step 2; server/documents.go): the documents it
- * learns from, each with its state in plain words; files dropped or chosen
- * are kept in its knowledge folder and read at once; a folder is added by
- * its path; Pause holds all the reading and Read again tries again what
- * would not open. A document opens beside the list with the places an
- * answer cited lit, and a question about it goes into the conversation
- * (console.js pnAsk), where it is kept with its steps and sources.
- *
- * Every route is the window's: reads go through pnDesk.read, posts carry
- * the key through desk.js. Drawn with textContent only: names and words
- * are a person's files and a model's answer.
+ * Documents (server/documents.go): the documents it learns from, each with
+ * its state in plain words; one opens beside the list with the places an
+ * answer cited lit. Every route is the window's. Drawn with textContent
+ * only: names and words are a person's files and a model's answer.
  */
 (function () {
     const el = (id) => document.getElementById(id);
@@ -232,15 +225,20 @@
         more.hidden = left <= 0;
         more.textContent = left > 0 ? T('docs.more', { n: Math.min(left, PAGE) }) : '';
 
-        el('docs-count').textContent = view ? documents(view.total) : '';
+        const first = !!view && !view.total && view.waiting > 0;
+
+        el('docs-count').textContent = view && !first ? documents(view.total) : '';
 
         const empty = el('docs-empty');
         const searching = (el('docs-search').value || '').trim() !== '';
 
         // Nothing to pause or read again before there is a document.
-        el('docs-bar-btns').hidden = !!view && !view.total;
+        el('docs-bar-btns').hidden = !!view && !view.total && !first;
 
-        if (view && !view.total) {
+        if (first) {
+            empty.textContent = T(view.waiting === 1 ? 'docs.waitsOne' : 'docs.wait', { n: view.waiting });
+            empty.hidden = false;
+        } else if (view && !view.total) {
             empty.textContent = T(narrow.matches ? 'docs.emptyNarrow' : 'docs.empty');
             empty.hidden = false;
         } else if (view && searching && !rows.length && !found) {
@@ -275,7 +273,7 @@
         else if (view.reading) words.push(T(view.reading === 1 ? 'docs.st.readingOne' : 'docs.st.reading', { n: view.reading }));
         else if (view.quiet && view.waiting) words.push(T('docs.st.quiet'));
 
-        if (!view.paused && view.waiting) words.push(T('docs.st.waiting', { n: view.waiting }));
+        if (!view.paused && view.waiting && view.total) words.push(T('docs.st.waiting', { n: view.waiting }));
         if (view.meaning === 'no' && view.total) words.push(T('docs.st.words'));
 
         el('docs-state').textContent = words.join(' ');
@@ -748,8 +746,8 @@
         try {
             const done = await post('/api/places', { path, kind: 'documents' });
 
-            say('docs-folder-said', done.counted && done.waiting
-                ? T('docs.folderCounted', { name: done.name, n: done.waiting })
+            say('docs-folder-said', done.documents
+                ? T('docs.folderCounted', { name: done.name, what: documents(done.documents) })
                 : T('docs.folderAdded', { name: done.name }), 'ok');
 
             el('docs-folder-path').value = '';

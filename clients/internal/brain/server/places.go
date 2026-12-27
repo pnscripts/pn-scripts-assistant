@@ -181,11 +181,18 @@ func (s *Server) handleWatchPlace(w http.ResponseWriter, r *http.Request) {
 	place.Waiting = waiting
 	places.Note(s.brain.Root, place)
 
+	documents := s.brain.DocumentsWaitingIn(place.Path)
+
+	// Read now, and not after the program's own guides.
+	s.brain.PlaceAdded()
+
 	ok(w, map[string]any{
 		"watching": place.Path,
 		"name":     place.Name,
 		"counted":  true,
 		"waiting":  waiting,
+		// The documents among them, which is what a person counts.
+		"documents": documents,
 		// Said in minutes because that is the unit of the wait, and it is a
 		// long one on this hardware.
 		"minutes": waiting * places.SecondsEach / 60,

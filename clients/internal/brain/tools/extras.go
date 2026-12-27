@@ -324,7 +324,7 @@ func Merges() []Merged {
 				{Tool: "install_a_part", Actions: []string{"part"}, Default: true,
 					Says: "one of the pieces by its exact name from machine_needs"},
 				{Tool: "install_a_model", Actions: []string{"model"},
-					Says: "a language model by its exact Ollama name, for example llama3.2:3b"},
+					Says: "a language model by its exact Ollama name"},
 				{Tool: "install_requirement", Actions: []string{"requirement"}, With: []string{"recipe"},
 					Says: "one thing a piece of work needs, from the recipes this program ships (node, git, pandoc…)"},
 			},

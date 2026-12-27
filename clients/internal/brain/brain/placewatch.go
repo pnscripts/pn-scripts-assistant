@@ -1,6 +1,9 @@
 package brain
 
 import (
+	"path/filepath"
+	"sort"
+
 	"context"
 	"fmt"
 	"time"
@@ -157,6 +160,14 @@ func (b *Brain) lookAtOnePlace(ctx context.Context) bool {
 	if err != nil || len(list) == 0 {
 		return false
 	}
+
+	// The brain's own folder, with the guides it carries, after the places
+	// its person pointed at.
+	knowledge := filepath.Clean(places.Knowledge(b.Root))
+
+	sort.SliceStable(list, func(i, j int) bool {
+		return filepath.Clean(list[i].Path) != knowledge && filepath.Clean(list[j].Path) == knowledge
+	})
 
 	for _, p := range list {
 		if !p.Reachable {

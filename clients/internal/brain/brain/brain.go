@@ -371,19 +371,22 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 
 	b.SetMode(mode)
 
+	// Scans and photos are read by Tesseract, or by a local model that can
+	// see when Tesseract is missing. See tools/ocr.go.
+	// With a question and no path it searches every learned document
+	// (the passage index, see passageindex.go).
+	documents := tools.ReadDocument{OllamaURL: cfg.OllamaURL, Learned: b.SearchLearnedDocuments,
+		Source: b.sourceNumbered, Named: b.documentNamed}
+
 	available := []tools.Tool{
 		tools.SetAppearance{Look: look},
-		tools.ReadFile{},
+		tools.ReadFile{Documents: &documents},
 		tools.ListDirectory{},
 		tools.WriteFile{},
 		tools.RunCommand{},
 		tools.EditFile{},
 		tools.SearchFiles{},
-		// Scans and photos are read by Tesseract, or by a local model that
-		// can see when Tesseract is missing. See tools/ocr.go.
-		// With a question and no path it searches every learned document
-		// (the passage index, see passageindex.go).
-		tools.ReadDocument{OllamaURL: cfg.OllamaURL, Learned: b.SearchLearnedDocuments},
+		documents,
 		// PDF forms: read their fields, fill them into a new file, read every
 		// value back. See tools/pdfforms.go.
 		tools.PDFFormFields{},
@@ -1862,6 +1865,7 @@ func (b *Brain) start(ctx context.Context) {
 	// And the drives and folders it looks after, read a bite at a time
 	// whenever one of them is attached and holds something it has not seen.
 	go b.keepPlaces(ctx)
+	go b.keepOwnDocuments(ctx)
 
 	// And what goal mode downloaded and nobody has used for thirty days is
 	// taken away again — only its own, never while work is under way.
@@ -3083,6 +3087,19 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	var sources []cite.Source
 
 	result.Reply, sources = sourcesFor(result.Reply, ledger)
+
+	// And to what was done: an answer that lets its person believe a mail
+	// went, when none did, has the truth above it (notdone.go).
+	if note := b.notDone(conversationID, req.Message, history, result); note != "" {
+		result.Reply = strings.TrimSpace(note + "\n\n" + result.Reply)
+
+		// Heard as well, when the answer was said as it was written.
+		if req.Spoken && result.AlreadySpoken && b.Agent.Aloud != nil {
+			voice := b.Agent.Aloud(ctx)
+			voice.Write(note)
+			voice.Close()
+		}
+	}
 
 	// When the loop stopped for approval it has already written its own
 	// message; writing again would duplicate it in the transcript.

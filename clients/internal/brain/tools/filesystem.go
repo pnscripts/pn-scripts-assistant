@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -24,7 +25,20 @@ const MaxReadBytes = 200 << 10 // 200KB
 // Safe: reading changes nothing. The exfiltration risk that pairs reading with
 // fetching is handled by GuardSensitive, not by making this need approval —
 // asking permission for every read would train the user to click yes.
-type ReadFile struct{}
+type ReadFile struct {
+	// Documents reads a file whose text is not its bytes (a Word file, a
+	// PDF): this tool used to hand over the bytes, and the first of a .docx
+	// are "PK" and a compressed table of its parts.
+	Documents *ReadDocument
+}
+
+func (t ReadFile) documents() ReadDocument {
+	if t.Documents == nil {
+		return ReadDocument{}
+	}
+
+	return *t.Documents
+}
 
 func (ReadFile) Name() string { return "read_file" }
 
@@ -55,7 +69,7 @@ func (ReadFile) SummarizeIn(raw json.RawMessage, lang string) string {
 	return Say(lang, "Read ", "Прочитане на ") + a.Path
 }
 
-func (ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
+func (t ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
 	var a struct {
 		Path string `json:"path"`
 	}
@@ -64,7 +78,17 @@ func (ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, error
 		return "", err
 	}
 
+	if strings.TrimSpace(a.Path) == "" {
+		return "", fmt.Errorf("give the path of a file. %s", nextReading)
+	}
+
+	a.Path = t.documents().tidied(ctx, readingArgs{Path: a.Path}).Path
+
 	if err := GuardSensitive(ctx, a.Path); err != nil {
+		return "", err
+	}
+
+	if err := t.documents().notAPath(ctx, a.Path); err != nil {
 		return "", err
 	}
 
@@ -85,6 +109,19 @@ func (ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, error
 
 	buf := make([]byte, MaxReadBytes)
 	n, _ := f.Read(buf)
+
+	// Plain text under a document's ending is still plain text.
+	if notText := !readsAsText(buf[:n]); readsAsDocument(a.Path) && (notText || strings.EqualFold(filepath.Ext(a.Path), ".rtf")) {
+		doc, err := t.documents().textOf(ctx, a.Path)
+		if err != nil {
+			return "", err
+		}
+
+		return cut(doc.whole()), nil
+	} else if notText {
+		return "", fmt.Errorf("%s is not a text file, so there is nothing in it to read as words", a.Path)
+	}
+
 	text := string(buf[:n])
 
 	if info.Size() > int64(n) {
@@ -92,6 +129,20 @@ func (ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, error
 	}
 
 	return text, nil
+}
+
+/*
+ * readsAsText reports bytes that are writing. A NUL is in every archive,
+ * picture and program and in no text, except text of two bytes a letter,
+ * which says so in its first two. A PDF may hold none for a while, so it is
+ * told by how it begins.
+ */
+func readsAsText(b []byte) bool {
+	if bytes.HasPrefix(b, []byte{0xff, 0xfe}) || bytes.HasPrefix(b, []byte{0xfe, 0xff}) {
+		return true
+	}
+
+	return !bytes.HasPrefix(b, []byte("%PDF-")) && !bytes.HasPrefix(b, []byte("PK\x03\x04")) && bytes.IndexByte(b, 0) < 0
 }
 
 // ListDirectory lists what is in a directory.
@@ -138,6 +189,8 @@ func (ListDirectory) Execute(ctx context.Context, raw json.RawMessage) (string, 
 	if err := argsOf(raw, &a); err != nil {
 		return "", err
 	}
+
+	a.Path = meantPath(a.Path)
 
 	entries, err := os.ReadDir(a.Path)
 	if err != nil {

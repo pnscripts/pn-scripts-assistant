@@ -40,15 +40,15 @@ func (CheckRequirements) Name() string { return "check_requirements" }
 func (CheckRequirements) Description() string {
 	return "Say what a capability package needs on this machine (engines, runtimes, tools) " +
 		"and whether each is here in a version that will do. Give a package id " +
-		"(software.game.godot) or one recipe (godot, node)."
+		"or one recipe."
 }
 
 func (CheckRequirements) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"package": {"type": "string", "description": "A capability package id, like software.game.threejs."},
-			"recipe": {"type": "string", "description": "One recipe, like godot or node."}
+			"package": {"type": "string", "description": "A capability package id, as the list of packages shows it."},
+			"recipe": {"type": "string", "description": "One recipe, by the name it is listed under."}
 		},
 		"additionalProperties": false
 	}`)
@@ -180,7 +180,7 @@ func (InstallRequirement) Parameters() json.RawMessage {
 		"type": "object",
 		"properties": {
 			"recipe": {"type": "string", "description": "The recipe's id, from machine_needs."},
-			"versions": {"type": "string", "description": "Optional version rule the result must meet, like >=4.2 <5."}
+			"versions": {"type": "string", "description": "Optional version rule the result must meet: comparisons with version numbers."}
 		},
 		"required": ["recipe"],
 		"additionalProperties": false

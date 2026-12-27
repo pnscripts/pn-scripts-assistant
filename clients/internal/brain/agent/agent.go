@@ -453,6 +453,73 @@ type Step struct {
 
 	// Outside is a call refused because the tool is not this expert's.
 	Outside bool `json:"outside,omitempty"`
+
+	// MadeGood is a call that failed and that a later one in the same turn
+	// did after all (tools.MadeGood). It is still listed, with what it
+	// answered, but not as something that went wrong under the answer.
+	MadeGood bool `json:"made_good,omitempty"`
+
+	// Args is what the call was handed, for whoever judges the turn after
+	// it (tools.MadeGood, Brain.notDone). Never sent to a page.
+	Args json.RawMessage `json:"-"`
+}
+
+/*
+ * madeGood marks the failed steps that a later step made good.
+ */
+func madeGood(steps []Step) {
+	for i := range steps {
+		if !steps[i].Failed || steps[i].Outside {
+			continue
+		}
+
+		for _, later := range steps[i+1:] {
+			if !later.Failed && tools.MadeGood(steps[i].Tool, steps[i].Args, later.Tool, later.Args) {
+				steps[i].MadeGood = true
+
+				break
+			}
+		}
+	}
+}
+
+/*
+ * shownSoFar is what the model has been shown by the tools and told by the
+ * person, for a tool that must know whether a thing it was handed comes from
+ * this conversation (tools.WithShown).
+ */
+func shownSoFar(messages []llm.Message) tools.Shown {
+	var out tools.Shown
+
+	for _, m := range messages {
+		switch m.Role {
+		case llm.RoleTool:
+			text := m.Content
+			if m.Name != "" {
+				text = "[" + m.Name + "]\n" + text
+			}
+
+			out.Texts = append(out.Texts, text)
+		case llm.RoleUser:
+			out.Texts = append(out.Texts, m.Content)
+		}
+
+		for _, call := range m.ToolCalls {
+			if call.Name != "read_email" && call.Name != "read_mailbox" {
+				continue
+			}
+
+			var a struct {
+				Number int `json:"number"`
+			}
+
+			if json.Unmarshal(call.Arguments, &a) == nil && a.Number > 0 {
+				out.Opened = append(out.Opened, a.Number)
+			}
+		}
+	}
+
+	return out
 }
 
 // OutsideTools is every tool this turn reached for that was not its own.
@@ -481,6 +548,10 @@ type Result struct {
 	// Steps is the same work with the detail kept, for an interface that lets
 	// somebody open one up.
 	Steps []Step
+
+	// Stopped is the calls that were refused before they ran (a rule, a
+	// permission, a program's card): on the record, not among the steps.
+	Stopped []Step
 
 	Pending      []Pending
 	HitStepLimit bool
@@ -899,7 +970,14 @@ func (l *Loop) RunBrief(
 	 */
 	rounds := 0
 
-	defer func() { result.Rounds = rounds }()
+	// The calls refused before they ran.
+	var turnedAway []Step
+
+	defer func() {
+		result.Rounds = rounds
+		result.Stopped = turnedAway
+		madeGood(result.Steps)
+	}()
 
 	for step := 0; step < MaxSteps; step++ {
 		rounds++
@@ -1141,6 +1219,13 @@ func (l *Loop) RunBrief(
 				continue
 			}
 
+			// Read the way it was meant before anything judges it: the guard,
+			// the card, the step and the source are about what will really
+			// be opened. See tools.Tidying.
+			if t, ok := tool.(tools.Tidying); ok {
+				call.Arguments = t.Tidy(l.handed(ctx, conversationID, messages), call.Arguments)
+			}
+
 			/*
 			 * Switched off, so not run: a group its owner has not switched
 			 * on in Settings (see tools.Extras). Refused as well as hidden,
@@ -1222,7 +1307,7 @@ func (l *Loop) RunBrief(
 				messages = append(messages, toolResult(call, refused))
 
 				steps = append(steps, Step{Tool: call.Name, Summary: "not this expert's tool: " + call.Name,
-					Failed: true, Result: refused, Outside: true})
+					Failed: true, Result: refused, Outside: true, Args: call.Arguments})
 
 				continue
 			}
@@ -1281,7 +1366,7 @@ func (l *Loop) RunBrief(
 				l.DB.AddMessage(conversationID, llm.RoleTool, "", "", "["+tool.Summarize(call.Arguments)+"]\n"+refused)
 
 				steps = append(steps, Step{Tool: tool.Name(), Summary: tool.Summarize(call.Arguments),
-					Asked: askedFor(call.Arguments), Failed: true, Result: refused})
+					Asked: askedFor(call.Arguments), Failed: true, Result: refused, Args: call.Arguments})
 
 				continue
 			}
@@ -1367,7 +1452,7 @@ func (l *Loop) RunBrief(
 				l.DB.AddMessage(conversationID, llm.RoleTool, "", "", "["+summary+"]\n"+refused)
 
 				step := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
-					Asked: askedFor(call.Arguments), Result: refused, Failed: true}
+					Asked: askedFor(call.Arguments), Result: refused, Failed: true, Args: call.Arguments}
 				steps = append(steps, step)
 
 				l.did(conversationID, brief, step, call.Arguments, messages, model, choice.Why, DeedRefused)
@@ -1471,9 +1556,11 @@ func (l *Loop) RunBrief(
 				l.DB.AddMessage(conversationID, llm.RoleTool, "", "",
 					"["+summary+"]\n"+refused)
 
-				l.did(conversationID, brief, Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
-					Asked: askedFor(call.Arguments), Level: level, Result: refused, Failed: true},
-					call.Arguments, messages, model, choice.Why, DeedRefused)
+				refusal := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
+					Asked: askedFor(call.Arguments), Level: level, Result: refused, Failed: true, Args: call.Arguments}
+				turnedAway = append(turnedAway, refusal)
+
+				l.did(conversationID, brief, refusal, call.Arguments, messages, model, choice.Why, DeedRefused)
 
 				continue
 			}
@@ -1501,9 +1588,11 @@ func (l *Loop) RunBrief(
 
 					l.DB.AddMessage(conversationID, llm.RoleTool, "", "", "["+summary+"]\n"+said)
 
-					l.did(conversationID, brief, Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
-						Asked: askedFor(call.Arguments), Level: level, Result: said, Failed: true},
-						call.Arguments, messages, model, choice.Why, DeedRefused)
+					refusal := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
+						Asked: askedFor(call.Arguments), Level: level, Result: said, Failed: true, Args: call.Arguments}
+					turnedAway = append(turnedAway, refusal)
+
+					l.did(conversationID, brief, refusal, call.Arguments, messages, model, choice.Why, DeedRefused)
 
 					continue
 				}
@@ -1523,9 +1612,11 @@ func (l *Loop) RunBrief(
 
 					l.DB.AddMessage(conversationID, llm.RoleTool, "", "", "["+summary+"]\n"+said)
 
-					l.did(conversationID, brief, Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
-						Asked: askedFor(call.Arguments), Level: level, Result: said, Failed: true},
-						call.Arguments, messages, model, choice.Why, DeedRefused)
+					refusal := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
+						Asked: askedFor(call.Arguments), Level: level, Result: said, Failed: true, Args: call.Arguments}
+					turnedAway = append(turnedAway, refusal)
+
+					l.did(conversationID, brief, refusal, call.Arguments, messages, model, choice.Why, DeedRefused)
 
 					continue
 				}
@@ -1554,9 +1645,11 @@ func (l *Loop) RunBrief(
 
 				l.DB.AddMessage(conversationID, llm.RoleTool, "", "", "["+summary+"]\n"+ruling.Said)
 
-				l.did(conversationID, brief, Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
-					Asked: askedFor(call.Arguments), Level: level, Result: ruling.Said, Failed: true},
-					call.Arguments, messages, model, choice.Why, DeedRefused)
+				refusal := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
+					Asked: askedFor(call.Arguments), Level: level, Result: ruling.Said, Failed: true, Args: call.Arguments}
+				turnedAway = append(turnedAway, refusal)
+
+				l.did(conversationID, brief, refusal, call.Arguments, messages, model, choice.Why, DeedRefused)
 
 				continue
 			}
@@ -1834,7 +1927,7 @@ func (l *Loop) RunBrief(
 				acting = tools.WithEverythingAllowed(ctx)
 			}
 
-			acting = tools.InConversation(acting, conversationID)
+			acting = l.handed(acting, conversationID, messages)
 			acting = progress.OnStep(acting, toolStep)
 
 			output, evidence, err := tools.Perform(acting, tool, call.Arguments)
@@ -1847,6 +1940,7 @@ func (l *Loop) RunBrief(
 				Millis:    time.Since(started).Milliseconds(),
 				Level:     level,
 				Evidence:  evidence,
+				Args:      call.Arguments,
 			}
 
 			if err != nil {
@@ -1916,6 +2010,29 @@ func (l *Loop) RunBrief(
 		Steps:        steps,
 		HitStepLimit: true,
 	}, nil
+}
+
+// handed is what a tool may ask about the conversation it is called in.
+func (l *Loop) handed(ctx context.Context, conversationID int64, messages []llm.Message) context.Context {
+	ctx = tools.InConversation(ctx, conversationID)
+	ctx = tools.WithWords(ctx, lastUserMessage(messages))
+
+	return tools.WithShown(ctx, func() tools.Shown {
+		shown := shownSoFar(messages)
+
+		// The turns before the few the model is given count too.
+		if l.DB != nil && conversationID != 0 {
+			if history, err := l.DB.History(conversationID); err == nil {
+				for _, m := range history {
+					if m.Role == llm.RoleTool || m.Role == llm.RoleUser {
+						shown.Texts = append(shown.Texts, m.Content)
+					}
+				}
+			}
+		}
+
+		return shown
+	})
 }
 
 // EverythingAllowed reports whether its owner has lifted every limit. See

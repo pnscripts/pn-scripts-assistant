@@ -195,7 +195,13 @@ func (m ReadMailbox) Execute(ctx context.Context, raw json.RawMessage) (string, 
 			look = m.Lookup()
 		}
 
-		return readMessageAt(file, starts, a.Number-1, look)
+		said, err := readMessageAt(file, starts, a.Number-1, look)
+		if err != nil {
+			return "", err
+		}
+
+		// What a reply to it names; see mailref.go.
+		return said + fmt.Sprintf("\n\nReference: local:%s:%d", a.Folder, a.Number), nil
 	}
 
 	return "", fmt.Errorf("there is no action %q", a.Action)

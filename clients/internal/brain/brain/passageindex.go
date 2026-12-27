@@ -81,6 +81,13 @@ type passageIndex struct {
 	// wake is a nudge to read now (readingWake).
 	wakeOnce sync.Once
 	wake     chan struct{}
+
+	// The person's own documents (owndocuments.go): how many wait to be
+	// read and when that was counted, under mu, and a nudge to read them.
+	ownLeft    int
+	ownCounted time.Time
+	ownOnce    sync.Once
+	own        chan struct{}
 }
 
 func (b *Brain) passages() *docindex.Index {
@@ -218,6 +225,9 @@ func (b *Brain) indexPassages(ctx context.Context) bool {
 
 	budget := docindex.EachBite
 	budget.Tries = &b.passageIdx.tries
+
+	shipped := b.shippedGuides()
+	budget.Later = func(path string) bool { return shipped[path] }
 	budget.Working = func() {
 		worked = true
 

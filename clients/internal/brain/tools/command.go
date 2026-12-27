@@ -52,7 +52,7 @@ func (RunCommand) Parameters() json.RawMessage {
 			"argv": {
 				"type": "array",
 				"items": {"type": "string"},
-				"description": "Program then arguments, e.g. [\"git\",\"status\"]"
+				"description": "The program, then each argument as its own item"
 			},
 			"dir": {"type": "string", "description": "Optional working directory"}
 		},

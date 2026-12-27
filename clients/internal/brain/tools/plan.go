@@ -108,7 +108,7 @@ func (TodoTool) Parameters() json.RawMessage {
 			"action": {"type": "string", "enum": ["add", "done", "undo", "remove"]},
 			"text": {"type": "string", "description": "The item, for add; or words of it, to find one"},
 			"list": {"type": "string", "description": "Which list: shopping, home, work… Empty is the general list."},
-			"due": {"type": "string", "description": "When it is due, for add: today, tomorrow, friday, 2026-11-03"},
+			"due": {"type": "string", "description": "When it is due, for add: today, tomorrow, a weekday, or a date (YYYY-MM-DD)"},
 			"id": {"type": "integer", "description": "The item's number, as the list shows it"}
 		},
 		"required": ["action"]
@@ -656,7 +656,7 @@ func (ReadCalendar) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"from": {"type": "string", "description": "From when: today, tomorrow, 2026-11-03. Empty is today."},
+			"from": {"type": "string", "description": "From when: today, tomorrow, or a date (YYYY-MM-DD). Empty is today."},
 			"days": {"type": "integer", "description": "How many days; default 7"}
 		}
 	}`)

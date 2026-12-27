@@ -46,7 +46,7 @@ func (RunAsAdmin) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"argv": {"type": "array", "items": {"type": "string"}, "description": "Program then arguments, e.g. [\"apt-get\",\"install\",\"-y\",\"ffmpeg\"]"},
+			"argv": {"type": "array", "items": {"type": "string"}, "description": "The program, then each argument as its own item"},
 			"why": {"type": "string", "description": "One line the owner can read in the log: why root is needed"}
 		},
 		"required": ["argv"]

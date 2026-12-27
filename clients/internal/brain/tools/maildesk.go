@@ -206,7 +206,7 @@ func (m MailDesk) original(_ context.Context, ref string) (maildesk.Item, error)
 
 	n, err := strconv.Atoi(number)
 	if err != nil || n < 1 {
-		return maildesk.Item{}, fmt.Errorf("%q is not a message reference like imap:INBOX:12", ref)
+		return maildesk.Item{}, fmt.Errorf("%q: %w", ref, ErrNotARef)
 	}
 
 	switch kind {
@@ -244,7 +244,7 @@ func (m MailDesk) original(_ context.Context, ref string) (maildesk.Item, error)
 			Subject: decodeHeader(h.Get("Subject")), Date: h.Get("Date"), MessageID: h.Get("Message-Id")}, nil
 	}
 
-	return maildesk.Item{}, fmt.Errorf("%q is not a message reference like imap:INBOX:12", ref)
+	return maildesk.Item{}, fmt.Errorf("%q: %w", ref, ErrNotARef)
 }
 
 // MailDigest sums up new mail.
@@ -260,8 +260,7 @@ func (MailDigest) Cues() []string {
 func (MailDigest) Description() string {
 	return "Sum up new mail since a number of hours ago (default 24): what looks suspicious (scam check), " +
 		"what needs a reply, what is from people, and newsletters and notifications by sender, from the " +
-		"headers, without opening anything. Each line has a reference (imap:INBOX:12, or local:<folder>:45 for " +
-		"Thunderbird) to " +
+		"headers, without opening anything. Each line begins with its reference in square brackets, to " +
 		"read it or draft a reply. Also says how many drafted replies wait to be sent."
 }
 
@@ -372,8 +371,9 @@ func (DraftReply) Cues() []string {
 }
 
 func (DraftReply) Description() string {
-	return "Write a reply (or a new message) and keep it as a draft waiting for the owner's yes; nothing is " +
-		"sent. Give answers (the reference from read_mail, like imap:INBOX:12) to reply to a message: the " +
+	return "Write a message or a reply and keep it as a draft waiting for the owner's yes; nothing is " +
+		"sent. For a new message give to, subject and body, and leave answers out. For a reply to a message " +
+		"read in this conversation give answers, the reference read_mail showed with it: the " +
 		"address and the subject are taken from it and the scam check's verdict is kept with the draft. " +
 		"Write in the language and tone of the message, as the owner would. Send it only with send_mail, " +
 		"after the owner agrees to that exact text."
@@ -383,7 +383,7 @@ func (DraftReply) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"answers": {"type": "string", "description": "Reference of the message replied to, from read_mail"},
+			"answers": {"type": "string", "description": "Only for a reply: the reference read_mail showed with that message. Leave out for a new message"},
 			"to": {"type": "string", "description": "Who it is for; taken from the message when answers is given"},
 			"subject": {"type": "string", "description": "Subject; Re: and the original subject by default"},
 			"body": {"type": "string", "description": "What the message says"}
@@ -415,7 +415,14 @@ func (DraftReply) SummarizeIn(raw json.RawMessage, lang string) string {
 
 	_ = json.Unmarshal(raw, &a)
 
-	return fmt.Sprintf(Say(lang, "Keep a draft to %s (not sent)\n\n%s", "Запазване на чернова до %s (не се изпраща)\n\n%s"), strings.TrimSpace(a.To+" "+a.Answers), first(a.Body, 400))
+	// To whom, as a person reads it; the reference of the message it answers
+	// says nothing to them, and only stands where there is no address yet.
+	to := strings.TrimSpace(a.To)
+	if to == "" {
+		to = Say(lang, "the sender of the message it answers", "подателя на писмото, на което отговаря")
+	}
+
+	return fmt.Sprintf(Say(lang, "Keep a draft to %s (not sent)\n\n%s", "Запазване на чернова до %s (не се изпраща)\n\n%s"), to, first(a.Body, 400))
 }
 
 func (t DraftReply) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -425,7 +432,7 @@ func (t DraftReply) Execute(ctx context.Context, raw json.RawMessage) (string, e
 		return "", err
 	}
 
-	dr, warning, err := t.Desk.Keep(ctx, a.Answers, a.To, a.Subject, a.Body)
+	dr, warning, err := t.Desk.keepAsked(ctx, a.Answers, a.To, a.Subject, a.Body)
 	if err != nil {
 		return "", err
 	}
@@ -440,13 +447,28 @@ func (t DraftReply) Execute(ctx context.Context, raw json.RawMessage) (string, e
 	return out, nil
 }
 
+// keepAsked is Keep for a call the model made: the message it says it answers
+// is believed only when it was read in this conversation (mailref.go).
+func (m MailDesk) keepAsked(ctx context.Context, answers, to, subject, body string) (store.Draft, string, error) {
+	ref, warning, err := meantReply(ctx, answers, to)
+	if err != nil {
+		return store.Draft{}, "", err
+	}
+
+	return m.keep(ctx, ref, to, subject, body, warning)
+}
+
 /*
  * Keep files a draft: to the sender of the message it answers (answers is
- * its reference, like imap:INBOX:12) unless to is given, with Re: and its
+ * its reference, as the digest shows it) unless to is given, with Re: and its
  * subject, and with the scam check's verdict on that message kept beside
  * it. Nothing is sent. Shared by draft_reply and customer replies.
  */
 func (m MailDesk) Keep(ctx context.Context, answers, to, subject, body string) (store.Draft, string, error) {
+	return m.keep(ctx, answers, to, subject, body, "")
+}
+
+func (m MailDesk) keep(ctx context.Context, answers, to, subject, body, warning string) (store.Draft, string, error) {
 	if strings.TrimSpace(body) == "" {
 		return store.Draft{}, "", fmt.Errorf("a draft needs something to say")
 	}
@@ -455,7 +477,7 @@ func (m MailDesk) Keep(ctx context.Context, answers, to, subject, body string) (
 		return store.Draft{}, "", fmt.Errorf("drafts cannot be kept here")
 	}
 
-	var about, warning, key string
+	var about, key string
 
 	if answers != "" {
 		orig, err := m.original(ctx, answers)

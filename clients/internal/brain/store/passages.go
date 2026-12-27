@@ -2,6 +2,8 @@ package store
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -213,12 +215,23 @@ func (d *DB) ForgetIndexedDocument(id int64) error {
 }
 
 // PassagesToEmbed is at most most passages with no vector made by model,
-// in the order they were stored.
-func (d *DB) PassagesToEmbed(model string, most int) ([]DocPassage, error) {
+// in the order they were stored, those of the documents in later last.
+func (d *DB) PassagesToEmbed(model string, most int, later ...int64) ([]DocPassage, error) {
+	last := "NULL"
+
+	if len(later) > 0 {
+		ids := make([]string, len(later))
+		for i, id := range later {
+			ids[i] = strconv.FormatInt(id, 10)
+		}
+
+		last = "doc_id IN (" + strings.Join(ids, ",") + ")"
+	}
+
 	rows, err := d.sql().Query(`
 		SELECT id, n, page, first_line, last_line, text FROM doc_passages
 		WHERE (embedding IS NULL OR model <> ?) AND model <> ?
-		ORDER BY id LIMIT ?`, model, refusedPrefix+model, most)
+		ORDER BY `+last+`, id LIMIT ?`, model, refusedPrefix+model, most)
 	if err != nil {
 		return nil, err
 	}

@@ -502,6 +502,14 @@ against the code on 9 November 2026.
   the document: read it before you rely on a date or a sum. Long contracts, scans
   and tables were not measured. Method and numbers:
   `docs/decisions/0014-the-clause-and-not-its-heading.md`.
+- **"Nothing was sent just now" covers only what the program can see.** It
+  knows what its own mail, calendar and file tools did, and says so when an
+  answer claims more. It cannot see what became of a command it ran for you, a
+  program it opened or a service you connected, so after one of those it says
+  nothing rather than something it does not know. It goes by the words of the
+  request and of the answer, in English and Bulgarian, and an unusual wording
+  can pass it by. A wrong detail in an answer (a longer notice than the lease
+  asks for) is not caught by it.
 - **A computer sold as 8 GB gets the smallest model, one sold as 16 GB the
   second.** Setup counts the memory the system reports in whole gigabytes,
   rounded down, and a computer reports a little less than it was sold with:

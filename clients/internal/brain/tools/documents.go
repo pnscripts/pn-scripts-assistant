@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"pn-scripts-assistant/internal/brain/cite"
 	"pn-scripts-assistant/internal/brain/exe"
 	"pn-scripts-assistant/internal/brain/passages"
 )
@@ -44,6 +45,12 @@ type ReadDocument struct {
 	// passage index, package docindex) for a question, when no path is
 	// given. Nil: there is no index to search.
 	Learned func(ctx context.Context, question string) (string, error)
+
+	// Source is a numbered source of the conversation a call is made in,
+	// and Named the full path of a document it was shown by name alone.
+	// Nil: neither is known here.
+	Source func(ctx context.Context, n int) (cite.Source, bool)
+	Named  func(ctx context.Context, name string) string
 }
 
 func (ReadDocument) Name() string { return "read_document" }
@@ -94,21 +101,21 @@ func (ReadDocument) SummarizeIn(raw json.RawMessage, lang string) string {
 }
 
 func (t ReadDocument) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
-	var a struct {
-		Path     string `json:"path"`
-		Question string `json:"question"`
-	}
+	var a readingArgs
 
-	if err := argsOf(raw, &a); err != nil {
+	if err := someArgsOf(raw, &a); err != nil {
 		return "", err
 	}
 
-	if strings.TrimSpace(a.Path) == "" {
-		question := strings.TrimSpace(a.Question)
+	// Tidied by the loop already; again here for whoever calls without it.
+	a = t.tidied(ctx, a)
+
+	if a.Path == "" {
+		question := a.Question
 
 		switch {
 		case question == "":
-			return "", fmt.Errorf("give the path of a document, or a question to search the learned documents")
+			return "", fmt.Errorf("give the path of a document, or a question to search the learned documents. %s", nextReading)
 		case t.Learned == nil:
 			return "", fmt.Errorf("there are no learned documents to search; give the path of a document")
 		}
@@ -120,8 +127,12 @@ func (t ReadDocument) Execute(ctx context.Context, raw json.RawMessage) (string,
 		return "", err
 	}
 
+	if err := t.notAPath(ctx, a.Path); err != nil {
+		return "", err
+	}
+
 	if !filepath.IsAbs(a.Path) {
-		return "", fmt.Errorf("give an absolute path, not %q", a.Path)
+		return "", fmt.Errorf("give an absolute path, not %q. %s", a.Path, nextReading)
 	}
 
 	doc, err := t.textOf(ctx, a.Path)
@@ -259,7 +270,7 @@ func (t ReadDocument) textOf(ctx context.Context, path string) (document, error)
 		text, err = officeText(path, "content.xml")
 	case ".doc", ".xls", ".ppt", ".rtf":
 		text, err = convertedText(ctx, path)
-	default:
+	default: // readsAsDocument lists these for read_file.
 		return document{}, fmt.Errorf(
 			"%s is not a document format this reads; for plain text use read_file",
 			filepath.Ext(path))
@@ -275,6 +286,19 @@ func (t ReadDocument) textOf(ctx context.Context, path string) (document, error)
 	}
 
 	return document{text: text}, nil
+}
+
+// readsAsDocument reports a file whose text is not its bytes, and which
+// textOf reads.
+func readsAsDocument(path string) bool {
+	ext := strings.ToLower(filepath.Ext(path))
+
+	switch ext {
+	case ".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".doc", ".xls", ".ppt", ".rtf":
+		return true
+	}
+
+	return pictureKinds[ext]
 }
 
 // cut keeps a document's text to what the model is given, at a character
