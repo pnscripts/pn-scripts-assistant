@@ -78,3 +78,40 @@ func TestAroundShowsWhatStandsBesideTheMatch(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// "How long is the guarantee?" and "is guaranteed for 36 months" share the
+// word, and the clause was left out of what the model was shown (qwen3:8b,
+// 27.12.2026, the one answer of 28 it got wrong).
+func TestAWordAndItsLongerFormAreOneHere(t *testing.T) {
+	text := "The risk passes to the Customer with the record.\n\nThe furniture is guaranteed for 36 months from the day it is accepted."
+
+	if got := Focus(text, "How long is the guarantee?"); !strings.Contains(got, "36 months") {
+		t.Errorf("%q", got)
+	}
+
+	// Short words are not, or "car" would be "card".
+	if got := Focus("A card is lost. The car is red.", "car"); got != "The car is red." {
+		t.Errorf("%q", got)
+	}
+}
+
+// A line of a form says something by itself, though it does not end like a
+// sentence (second review of 2.0.8).
+func TestALineOfAFormIsNotAHeading(t *testing.T) {
+	text := "Monthly rent: 480 EUR\n\nThe tenant keeps the flat clean and pays for the water."
+
+	if got := Focus(text, "What is the monthly rent?"); got != "Monthly rent: 480 EUR" {
+		t.Errorf("%q", got)
+	}
+
+	if got := Focus("Наемодател: Иван Петров\n\nНаемът се плаща до пето число.", "Кой е наемодателят?"); got != "Наемодател: Иван Петров" {
+		t.Errorf("%q", got)
+	}
+
+	// The name of a part still speaks through what is under it.
+	for _, name := range []string{"Article 4: Warranty", "Annex B: Warranty", "Раздел IV: Гаранция"} {
+		if got := Focus(name+"\n\nIt lasts 36 months.", "How long is the warranty, каква е гаранцията?"); got != "It lasts 36 months." {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

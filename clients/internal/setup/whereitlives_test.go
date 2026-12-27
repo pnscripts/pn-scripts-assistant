@@ -1,13 +1,15 @@
 package setup
 
 import (
-	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/protect"
+	"pn-scripts-assistant/internal/brain/storage"
 )
 
 // A folder that would not be used is refused as it is chosen, with the way
@@ -18,7 +20,7 @@ func TestAFolderThatWouldNotBeUsedIsRefused(t *testing.T) {
 		in  string
 		why error
 	}{
-		"beside a running assistant": {(*Server).Beside, t.TempDir(), errOpenNow},
+		"beside a running assistant": {(*Server).Beside, t.TempDir(), ErrOpenNow},
 		"a copy with its own folder": {(*Server).StaysHere, t.TempDir(), errStaysHere},
 		"a temporary folder":         {func(*Server) {}, temporary, errTemporary},
 	} {
@@ -76,19 +78,53 @@ func TestWhatItAsksAboutIsKeptWithTheOtherAnswers(t *testing.T) {
 }
 
 func TestWhyTheFolderWasNotChangedIsSaidInTheSystemsLanguage(t *testing.T) {
-	for lang, words := range map[string]string{"bg_BG.UTF-8": "вече има файл brain.conf", "en_GB.UTF-8": "already has a file called brain.conf"} {
+	why := map[error]error{
+		paths.ErrNotKept: errTemporary, storage.ErrIntoItself: errInside, storage.ErrInTheWay: errInTheWay,
+		storage.ErrNoRoom: errNoRoom, storage.ErrLeadsOut: errLeadsOut,
+		ErrRunsThere: ErrRunsThere, ErrOpenNow: ErrOpenNow,
+	}
+
+	for _, lang := range []string{"bg_BG.UTF-8", "en_GB.UTF-8"} {
 		t.Setenv("LC_ALL", lang)
 
 		if systemLanguage() != lang[:2] {
 			t.Skip("this system says its language another way")
 		}
 
-		_, text := NotKept("/a/new", "/a/old", errors.Join(InTheWay{"brain.conf"}))
+		for one, english := range why {
+			_, text := NotKept("/a/new", "/a/old", fmt.Errorf("/a/new: %w", one))
 
-		for _, want := range []string{words, "/a/new", "/a/old"} {
-			if !strings.Contains(text, want) {
-				t.Errorf("%s: %q is not in\n%s", lang, want, text)
+			for _, want := range []string{"/a/new", "/a/old"} {
+				if !strings.Contains(text, want) {
+					t.Errorf("%s: %q is not in\n%s", lang, want, text)
+				}
 			}
+
+			if said := strings.Contains(text, english.Error()); said != (lang[:2] == "en") {
+				t.Errorf("%s: the reason %q in\n%s", lang, english, text)
+			}
+		}
+	}
+}
+
+// What only the one who moves the brain knows is said as the folder is
+// chosen, not when setup is over (second review of 2.0.8).
+func TestAFolderTheMoveWouldRefuseIsRefusedAsItIsChosen(t *testing.T) {
+	server, _ := startServer(t)
+	chosen := filepath.Join(t.TempDir(), "Brain")
+
+	server.AskOf(func(folder string) error {
+		if folder != chosen {
+			t.Errorf("asked of %s", folder)
+		}
+
+		return fmt.Errorf("%s: %w", folder, storage.ErrNoRoom)
+	})
+
+	for _, route := range []string{"choose-folder", "choose-drive"} {
+		said := postJSON(t, server.URL()+"/"+route, `{"path":"`+filepath.ToSlash(chosen)+`"}`)
+		if said["ok"] != false || said["error"] != errNoRoom.Error() {
+			t.Errorf("%s: %v", route, said)
 		}
 	}
 }

@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -50,38 +49,26 @@ func sameFolder(a, b string) bool {
  * brain and has closed its database; letGo gives up what it holds.
  *
  * A folder that holds a brain already is opened as it is: two are never
- * mixed. That it opens is for the caller to see, and to go back if not. Anything else is a move like the move command's, with every file
- * read back before the original goes. On an error with false, the brain is
- * where it was, whole.
+ * mixed. That it opens is for the caller to see, and to go back if not.
+ * Anything else is a move like the move command's, with every file read back
+ * before the original goes. On an error with false, the brain is where it
+ * was, whole.
  */
 func keepWhereChosen(root paths.Root, chosen string, letGo func() error) (bool, error) {
 	if chosen == "" || sameFolder(root.Path, chosen) {
 		return false, nil
 	}
 
-	if err := paths.NotFor(chosen); err != nil {
+	if err := canKeepIn(root, chosen); err != nil {
 		return false, err
 	}
 
-	marker := filepath.Join(chosen, paths.Marker)
-
-	if _, err := os.Stat(marker); err == nil {
-		if assistantRuns(chosen) {
-			return false, setup.ErrRunsThere
-		}
-
+	if _, err := os.Stat(filepath.Join(chosen, paths.Marker)); err == nil {
 		if _, err := paths.Choose(chosen); err != nil {
 			return false, err
 		}
 
 		return true, letGo()
-	}
-
-	// A folder of somebody's own files: nothing of theirs is written over.
-	if name, err := inTheWay(root.Path, chosen); err != nil {
-		return false, err
-	} else if name != "" {
-		return false, setup.InTheWay{Name: name}
 	}
 
 	rep, err := paths.Move(root, chosen, false, nil, letGo)
@@ -100,46 +87,26 @@ func keepWhereChosen(root paths.Root, chosen string, letGo func() error) (bool, 
 	return false, err
 }
 
-// eachOf walks the brain, behind a link too, all but its lock.
-func eachOf(root string, visit func(rel string, d fs.DirEntry) error) error {
-	root, err := filepath.EvalSymlinks(root)
-	if err != nil {
+// canKeepIn is whether keepWhereChosen would put the brain in a folder, asked
+// as it is chosen, before anything is written.
+func canKeepIn(root paths.Root, chosen string) error {
+	if sameFolder(root.Path, chosen) {
+		return nil
+	}
+
+	if err := paths.NotFor(chosen); err != nil {
 		return err
 	}
 
-	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.Name() == storage.RunningLock {
-			return err
-		}
-
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-
-		return visit(rel, d)
-	})
-}
-
-// inTheWay is the first file of the brain that the folder already has.
-func inTheWay(root, chosen string) (string, error) {
-	found := ""
-
-	err := eachOf(root, func(rel string, d fs.DirEntry) error {
-		if d.IsDir() {
-			return nil
-		}
-
-		if _, err := os.Lstat(filepath.Join(chosen, rel)); err == nil {
-			found = rel
-
-			return fs.SkipAll
+	if _, err := os.Stat(filepath.Join(chosen, paths.Marker)); err == nil {
+		if assistantRuns(chosen) {
+			return setup.ErrRunsThere
 		}
 
 		return nil
-	})
+	}
 
-	return found, err
+	return storage.CanMove(root.Path, chosen)
 }
 
 // sayNotKept says that the chosen folder is not used, where it can be seen:
@@ -230,6 +197,10 @@ func moveWhereChosen(root paths.Root, chosen string) {
 	}
 
 	lock, err := server.Claim(root.Path)
+	if errors.Is(err, server.ErrAlreadyRunning) {
+		err = setup.ErrOpenNow
+	}
+
 	if err != nil {
 		sayNotKept(chosen, root.Path, err)
 

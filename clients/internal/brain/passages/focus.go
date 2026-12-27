@@ -2,6 +2,7 @@ package passages
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -119,7 +120,12 @@ func focus(text, question string) ([]said, int) {
 			continue
 		}
 
-		for _, sentence := range Sentences(joined) {
+		sentences := Sentences(joined)
+		if utf8.RuneCountInString(joined) <= LongestHeading && isFormLine(joined) {
+			sentences = []string{joined}
+		}
+
+		for _, sentence := range sentences {
 			all = append(all, said{text: sentence, under: under})
 		}
 	}
@@ -142,28 +148,58 @@ func focus(text, question string) ([]said, int) {
 	return all, best
 }
 
-// shares is how many of the words asked a text has.
+// shares is how many of the words asked a text has. A word and a longer one
+// that begins with it are one here ("guarantee", "guaranteed"): within a
+// passage that was found already, the nearest sentence is what is looked for.
 func shares(text string, asked map[string]bool) int {
-	shared := map[string]bool{}
+	terms := Terms(text)
+	n := 0
 
-	for _, t := range Terms(text) {
-		if asked[t] {
-			shared[t] = true
+	for want := range asked {
+		if slices.ContainsFunc(terms, func(t string) bool { return sameWord(want, t) }) {
+			n++
 		}
 	}
 
-	return len(shared)
+	return n
+}
+
+// leastShared is how many letters two words must begin with alike.
+const leastShared = 5
+
+func sameWord(a, b string) bool {
+	if a == b {
+		return true
+	}
+
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+
+	return utf8.RuneCountInString(a) >= leastShared && strings.HasPrefix(b, a)
 }
 
 // LongestHeading is how many characters a heading has at most.
 const LongestHeading = 80
 
-// isHeading is whether a paragraph is a heading: short, and not ended like a
-// sentence or a line of a list.
+// isHeading is whether a paragraph is a heading: short, not ended like a
+// sentence or a line of a list, and not a line of a form.
 func isHeading(paragraph string) bool {
 	last, _ := utf8.DecodeLastRuneInString(paragraph)
 
-	return utf8.RuneCountInString(paragraph) <= LongestHeading && (unicode.IsLetter(last) || unicode.IsDigit(last))
+	return utf8.RuneCountInString(paragraph) <= LongestHeading &&
+		(unicode.IsLetter(last) || unicode.IsDigit(last)) && !isFormLine(paragraph)
+}
+
+// numbered is the name of a part of a document: "Article 4", "Annex B", "IV".
+var numbered = regexp.MustCompile(`(?:^|\s)(?:\d[\d.]*|[IVXLC]+|\p{Lu})$`)
+
+// isFormLine is whether a line says what something is ("Monthly rent: 480
+// EUR"), and not what the part under it is called ("Article 4: Warranty").
+func isFormLine(line string) bool {
+	name, value, ok := strings.Cut(line, ": ")
+
+	return ok && value != "" && !numbered.MatchString(strings.TrimSpace(name))
 }
 
 // numbering is what a full stop follows without ending a sentence: the

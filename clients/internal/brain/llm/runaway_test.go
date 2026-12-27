@@ -49,3 +49,35 @@ func TestAnAnswerEndsAtTheLatestWithItsWindow(t *testing.T) {
 		}
 	}
 }
+
+// And the one who asked is told that it was cut there, when the limit was not
+// theirs.
+func TestAnAnswerCutAtItsWindowSaysSo(t *testing.T) {
+	why := "length"
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"message":{"role":"assistant","content":"ok"},"done":true,"done_reason":"`+why+`"}`+"\n")
+	}))
+	defer server.Close()
+
+	o := NewOllama(server.URL, "llama3.2:3b", "bge-m3")
+
+	for _, c := range []struct {
+		why   string
+		most  int
+		ended bool
+	}{{"length", 0, true}, {"length", 90, false}, {"stop", 0, false}} {
+		why = c.why
+		req := Request{MaxTokens: c.most, Messages: []Message{{Role: RoleUser, Content: "How much?"}}}
+
+		whole, err := o.Chat(context.Background(), req)
+		if err != nil || whole.OutOfRoom != c.ended {
+			t.Errorf("%+v at once: %v (%v)", c, whole.OutOfRoom, err)
+		}
+
+		streamed, err := o.ChatStream(context.Background(), req, func(string) {})
+		if err != nil || streamed.OutOfRoom != c.ended {
+			t.Errorf("%+v streamed: %v (%v)", c, streamed.OutOfRoom, err)
+		}
+	}
+}

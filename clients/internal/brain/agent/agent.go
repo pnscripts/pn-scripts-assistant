@@ -1045,6 +1045,10 @@ func (l *Loop) RunBrief(
 			// all — and silence reads as a crash. Say what happened instead,
 			// because a person who sees "no reply" has no idea whether to wait,
 			// retry, or check a log.
+			if resp.OutOfRoom {
+				reply = strings.TrimSpace(reply + "\n\n" + cutShort(askedInBulgarian(messages)))
+			}
+
 			if reply == "" {
 				reply = "The model returned a tool call as text rather than making one, " +
 					"so there is no answer to show. Asking again usually works; a larger " +
@@ -3388,6 +3392,17 @@ func riskTitleBG(level risk.Level) string {
 	}
 
 	return "Нисък риск: "
+}
+
+// cutShort is said under an answer that a local model's window ended: it
+// looks finished otherwise, and a small model that repeats itself is stopped
+// only there.
+func cutShort(bg bool) string {
+	if bg {
+		return "Отговорът е прекъснат тук, защото стана твърде дълъг. Попитайте за една част от него."
+	}
+
+	return "The answer was cut off here, because it had become too long. Ask for one part of it."
 }
 
 // askedInBulgarian is whether the person's last message is in Bulgarian.

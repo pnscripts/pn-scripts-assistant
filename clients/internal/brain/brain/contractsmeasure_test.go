@@ -42,7 +42,7 @@ import (
  *
  * PN_CONTRACTS_GIVEN=1 measures only what is given: it needs the model for
  * meaning (bge-m3) and no other. PN_CONTRACTS_RUNS is how many times each
- * question is asked. The contracts are invented, and were written before the
+ * question is asked, and PN_CONTRACTS_ASK asks only those with these words. The contracts are invented, and were written before the
  * first measurement and not changed after it.
  */
 
@@ -294,7 +294,7 @@ func TestMeasureContracts(t *testing.T) {
 		b := contractsBrain(t, at, model, lang)
 
 		for _, q := range contractQuestions {
-			if q.lang != lang {
+			if q.lang != lang || !strings.Contains(q.ask, os.Getenv("PN_CONTRACTS_ASK")) {
 				continue
 			}
 

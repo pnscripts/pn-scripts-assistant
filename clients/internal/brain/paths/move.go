@@ -68,24 +68,19 @@ func Move(r Root, to string, keepSource bool, progress func(path string, done, t
 	}
 
 	/*
-	 * Noted before the original is let go (review 18.1): a program that
-	 * starts then is sent to the new place.
+	 * Noted before anything of the original goes (reviews 18.1 and of 2.0.8):
+	 * a program that starts then, after a power cut too, is sent to the new
+	 * place.
 	 */
-	note := func() error {
+	note := func() {
 		if dest, err := filepath.Abs(to); err == nil {
 			if moved, err := read(dest); err == nil && moved.ID == r.ID {
 				Remember(moved)
 			}
 		}
-
-		if beforeRemove != nil {
-			return beforeRemove()
-		}
-
-		return nil
 	}
 
-	rep, err := storage.MoveHeld(r.Path, to, keepSource, progress, note)
+	rep, err := storage.MoveNoted(r.Path, to, keepSource, progress, note, beforeRemove)
 	if rep.Files == 0 || rep.Verified != rep.Files {
 		return rep, err
 	}

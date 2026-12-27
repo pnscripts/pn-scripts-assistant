@@ -130,6 +130,9 @@ type Server struct {
 	// staysHere: the brain cannot be kept anywhere else (press.go).
 	staysHere bool
 
+	// canMoveTo is AskOf's; nil when nobody can say.
+	canMoveTo func(folder string) error
+
 	// unfinished: files of models half here before the first run
 	// (rollback.go).
 	unfinished map[string]bool

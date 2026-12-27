@@ -3,6 +3,7 @@ package storage
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -50,108 +51,30 @@ func Move(from, to string, keepSource bool, progress func(path string, done, tot
  * removed. Kept, beforeRemove is called before it returns.
  */
 func MoveHeld(from, to string, keepSource bool, progress func(path string, done, total int), beforeRemove func() error) (MoveReport, error) {
+	return MoveNoted(from, to, keepSource, progress, nil, beforeRemove)
+}
+
+// MoveNoted is MoveHeld calling noted as soon as the copy is whole and read
+// back, before anything of the original goes: a power cut after that finds
+// the new place written down.
+func MoveNoted(from, to string, keepSource bool, progress func(path string, done, total int), noted func(), beforeRemove func() error) (MoveReport, error) {
 	rep := MoveReport{From: from, To: to, SourceKept: keepSource}
 
-	if from == "" || to == "" {
-		return rep, fmt.Errorf("both a source and a destination are needed")
-	}
+	p, err := plan(from, to, keepSource)
+	rep.Files, rep.Bytes = len(p.files), p.bytes
 
-	absFrom, err := filepath.Abs(from)
 	if err != nil {
 		return rep, err
 	}
 
-	absTo, err := filepath.Abs(to)
-	if err != nil {
+	absFrom, absTo, link := p.from, p.to, p.link
+
+	if err := copyAll(absFrom, absTo, p.files, p.links, &rep, progress); err != nil {
 		return rep, err
 	}
 
-	if absFrom == absTo {
-		return rep, fmt.Errorf("the brain is already at %s", absTo)
-	}
-
-	// Copying a directory into itself would recurse until the disk filled.
-	if strings.HasPrefix(absTo+string(filepath.Separator), absFrom+string(filepath.Separator)) {
-		return rep, fmt.Errorf("cannot move %s into itself (%s)", absFrom, absTo)
-	}
-
-	/*
-	 * The folder itself, when the place named is a link to it (its data on
-	 * another disk). Through the link nothing was found to copy, nothing
-	 * failed the check, and the real folder was then emptied (review of
-	 * 2.0.8). And "into itself" is asked of the folders, not of how they are
-	 * written: through a link, or in other letters on Windows, a folder
-	 * inside the brain was filled and removed with it.
-	 */
-	link := absFrom
-
-	if absFrom, err = filepath.EvalSymlinks(absFrom); err != nil {
-		return rep, err
-	}
-
-	files, total, err := inventory(absFrom)
-	if err != nil {
-		return rep, err
-	}
-
-	// Last, so a copy cut short is never found as a brain.
-	if files = markerLast(files); len(files) == 0 || files[len(files)-1] != marker {
-		return rep, fmt.Errorf("there is no brain in %s", absFrom)
-	}
-
-	rep.Files = len(files)
-	rep.Bytes = total
-
-	if back, err := landsBack(absFrom, absTo, files); err != nil {
-		return rep, err
-	} else if back != "" {
-		return rep, fmt.Errorf("cannot move %s into itself (%s)", absFrom, filepath.Join(absTo, back))
-	}
-
-	links, out, err := linksIn(absFrom)
-	if err != nil {
-		return rep, err
-	}
-
-	// Gone with the original, and what is behind it would belong to nothing:
-	// it could be the database itself.
-	if len(out) > 0 && !keepSource {
-		return rep, fmt.Errorf("%s leads out of the brain, and what is behind it would not be moved; "+
-			"put the file or folder itself there first", filepath.Join(absFrom, out[0]))
-	}
-
-	// Refuse to write into a directory that already holds a brain: merging two
-	// would silently mix two histories.
-	if _, err := os.Stat(filepath.Join(absTo, marker)); err == nil {
-		return rep, fmt.Errorf("%s already holds a brain; choose an empty folder", absTo)
-	}
-
-	// Nothing there is written over: it is somebody's, or a link that leads
-	// back here. It is also what lets a move cut short take its copies back.
-	for _, rel := range slices.Concat(files, slices.Sorted(maps.Keys(links))) {
-		if _, err := os.Lstat(filepath.Join(absTo, rel)); err == nil {
-			return rep, fmt.Errorf("%s already has %s; choose an empty folder", absTo, rel)
-		}
-	}
-
-	// Refuse before starting rather than filling the destination and failing
-	// part-way. The margin covers the filesystem's own overhead.
-	var free uint64
-
-	for _, d := range mustDrives(absTo) {
-		free = d.FreeBytes
-
-		break
-	}
-
-	if free > 0 && uint64(total)+(256<<20) > free {
-		return rep, fmt.Errorf(
-			"not enough room: %s needs %.1fGB and %s has %.1fGB free",
-			absFrom, float64(total)/(1<<30), absTo, float64(free)/(1<<30))
-	}
-
-	if err := copyAll(absFrom, absTo, files, links, &rep, progress); err != nil {
-		return rep, err
+	if noted != nil {
+		noted()
 	}
 
 	/*
@@ -208,6 +131,142 @@ func MoveHeld(from, to string, keepSource bool, progress func(path string, done,
 	}
 
 	return rep, nil
+}
+
+// Why a move is refused before anything is touched.
+var (
+	ErrIntoItself = errors.New("the new folder is inside the brain")
+	ErrInTheWay   = errors.New("the new folder has files of the same names")
+	ErrNoRoom     = errors.New("there is not enough room")
+	ErrLeadsOut   = errors.New("a link in the brain leads out of it")
+)
+
+type refusal struct {
+	kind error
+	said string
+}
+
+func (r refusal) Error() string { return r.said }
+func (r refusal) Unwrap() error { return r.kind }
+
+func refuse(kind error, format string, args ...any) error {
+	return refusal{kind, fmt.Sprintf(format, args...)}
+}
+
+// planned is a move that may be made: the real folders, the name of the old
+// one when that is a link, and what is carried.
+type planned struct {
+	from, to, link string
+	files          []string
+	links          map[string]string
+	bytes          int64
+}
+
+// CanMove is why a brain cannot be moved to a folder, or nil. Nothing is
+// written.
+func CanMove(from, to string) error {
+	_, err := plan(from, to, false)
+
+	return err
+}
+
+func plan(from, to string, keepSource bool) (p planned, err error) {
+	if from == "" || to == "" {
+		return p, fmt.Errorf("both a source and a destination are needed")
+	}
+
+	absFrom, err := filepath.Abs(from)
+	if err != nil {
+		return p, err
+	}
+
+	absTo, err := filepath.Abs(to)
+	if err != nil {
+		return p, err
+	}
+
+	if absFrom == absTo {
+		return p, fmt.Errorf("the brain is already at %s", absTo)
+	}
+
+	// Copying a directory into itself would recurse until the disk filled.
+	if strings.HasPrefix(absTo+string(filepath.Separator), absFrom+string(filepath.Separator)) {
+		return p, refuse(ErrIntoItself, "cannot move %s into itself (%s)", absFrom, absTo)
+	}
+
+	/*
+	 * The folder itself, when the place named is a link to it (its data on
+	 * another disk). Through the link nothing was found to copy, nothing
+	 * failed the check, and the real folder was then emptied (review of
+	 * 2.0.8). And "into itself" is asked of the folders, not of how they are
+	 * written: through a link, or in other letters on Windows, a folder
+	 * inside the brain was filled and removed with it.
+	 */
+	link := absFrom
+
+	if absFrom, err = filepath.EvalSymlinks(absFrom); err != nil {
+		return p, err
+	}
+
+	files, total, err := inventory(absFrom)
+	if err != nil {
+		return p, err
+	}
+
+	// Last, so a copy cut short is never found as a brain.
+	if files = markerLast(files); len(files) == 0 || files[len(files)-1] != marker {
+		return p, fmt.Errorf("there is no brain in %s", absFrom)
+	}
+
+	if back, err := landsBack(absFrom, absTo, files); err != nil {
+		return p, err
+	} else if back != "" {
+		return p, refuse(ErrIntoItself, "cannot move %s into itself (%s)", absFrom, filepath.Join(absTo, back))
+	}
+
+	links, out, err := linksIn(absFrom)
+	if err != nil {
+		return p, err
+	}
+
+	// Gone with the original, and what is behind it would belong to nothing:
+	// it could be the database itself.
+	if len(out) > 0 && !keepSource {
+		return p, refuse(ErrLeadsOut, "%s leads out of the brain, and what is behind it would not be moved; "+
+			"put the file or folder itself there first", filepath.Join(absFrom, out[0]))
+	}
+
+	// Refuse to write into a directory that already holds a brain: merging two
+	// would silently mix two histories.
+	if _, err := os.Stat(filepath.Join(absTo, marker)); err == nil {
+		return p, fmt.Errorf("%s already holds a brain; choose an empty folder", absTo)
+	}
+
+	// Nothing there is written over: it is somebody's, or a link that leads
+	// back here. It is also what lets a move cut short take its copies back.
+	for _, rel := range slices.Concat(files, slices.Sorted(maps.Keys(links))) {
+		if _, err := os.Lstat(filepath.Join(absTo, rel)); err == nil {
+			return p, refuse(ErrInTheWay, "%s already has %s; choose an empty folder", absTo, rel)
+		}
+	}
+
+	// Refuse before starting rather than filling the destination and failing
+	// part-way. The margin covers the filesystem's own overhead.
+	var free uint64
+
+	for _, d := range mustDrives(absTo) {
+		free = d.FreeBytes
+
+		break
+	}
+
+	if free > 0 && uint64(total)+(256<<20) > free {
+		return p, refuse(ErrNoRoom,
+			"not enough room: %s needs %.1fGB and %s has %.1fGB free",
+			absFrom, float64(total)/(1<<30), absTo, float64(free)/(1<<30))
+	}
+
+	return planned{from: absFrom, to: absTo, link: link, files: files, links: links, bytes: total}, nil
 }
 
 // RunningLock is the name of the running program's lock in a brain

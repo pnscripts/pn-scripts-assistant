@@ -162,6 +162,11 @@ func TestAFolderThatCannotBeUsedLeavesTheBrainWhereItWas(t *testing.T) {
 	finder.TemporaryBases = func() []string { return []string{temporary} }
 
 	for _, chosen := range []string{taken, filepath.Join(root.Path, "inside"), filepath.Join(temporary, "Brain")} {
+		// Said as it is chosen, with nothing written (second review of 2.0.8).
+		if canKeepIn(root, chosen) == nil {
+			t.Errorf("%s may be chosen", chosen)
+		}
+
 		var err error
 
 		var now paths.Root

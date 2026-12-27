@@ -1632,8 +1632,12 @@ func runFirstRunSetup(ctx context.Context, settingsPath, name string, beside boo
 
 	// A brain named for this run or kept beside a portable copy is found by
 	// that alone, so it cannot be kept anywhere else.
-	if r, err := paths.Find(); err == nil && r.Borrowed {
-		srv.StaysHere()
+	if r, err := paths.Find(); err == nil {
+		if r.Borrowed {
+			srv.StaysHere()
+		}
+
+		srv.AskOf(func(folder string) error { return canKeepIn(r, folder) })
 	}
 
 	done := make(chan struct{})

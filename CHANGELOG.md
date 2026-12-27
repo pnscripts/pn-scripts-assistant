@@ -34,9 +34,13 @@ Store.
 - **Questions about a contract get the clause and not its heading.** The model
   was shown one sentence of the matching place, often the title over it, or
   "1." where the name of a party stood. Of 28 questions about deadlines, sums
-  and parties, the answer was in front of the model for 15; now for 27.
+  and parties, the answer was in front of the model for 15; now for all 28.
   What a small model then makes of it is another matter, and is written in the
   known limits.
+- **A local model that does not stop is stopped.** A small one can repeat
+  itself without end; one wrote for almost two hours. Its answer now ends at
+  the latest when its memory for the conversation is full, and says that it was
+  cut off there.
 
 ### На български
 
@@ -60,9 +64,13 @@ Store.
 - **При въпрос за договор моделът получава самата клауза, а не заглавието
   ѝ.** Досега виждаше едно изречение от намереното място, често заглавието
   над него или само „1.“ вместо името на страната. От 28 въпроса за срокове,
-  суми и страни отговорът беше пред модела при 15, а сега е при 27.
+  суми и страни отговорът беше пред модела при 15, а сега е при всички 28.
   Какво прави с него един малък модел е друг въпрос и е описано в известните
   ограничения.
+- **Локален модел, който не спира, се спира.** Малък модел може да се повтаря
+  без край; един писа почти два часа. Сега отговорът му свършва най-късно
+  когато се запълни паметта му за разговора, и под него пише, че е прекъснат
+  там.
 
 ## 2.0.7 (2026-12-27)
 

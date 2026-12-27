@@ -215,6 +215,16 @@ type ollamaCost struct {
 	EvalCount          int   `json:"eval_count"`
 	EvalDuration       int64 `json:"eval_duration"`
 	LoadDuration       int64 `json:"load_duration"`
+
+	// DoneReason is "stop" when the model ended its answer, and "length" when
+	// num_predict did.
+	DoneReason string `json:"done_reason"`
+}
+
+// outOfRoom is an answer ended by the ceiling withRoom puts, not by a limit
+// of the caller's.
+func (c ollamaCost) outOfRoom(req Request) bool {
+	return c.DoneReason == "length" && req.MaxTokens == 0
 }
 
 func (c ollamaCost) reading() Reading {
@@ -544,6 +554,7 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 		Provider:  "ollama",
 		Model:     model,
 		Reading:   cost.reading(),
+		OutOfRoom: cost.outOfRoom(req),
 	}, nil
 }
 
@@ -754,6 +765,8 @@ func (o *Ollama) Chat(ctx context.Context, req Request) (Response, error) {
 		Provider: Local,
 		Elapsed:  time.Since(started),
 		Reading:  out.reading(),
+
+		OutOfRoom: out.outOfRoom(req),
 	}
 
 	for i, c := range out.Message.ToolCalls {

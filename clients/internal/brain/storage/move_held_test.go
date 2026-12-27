@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -47,5 +48,55 @@ func TestMoveHeldLetsGoOnlyAfterTheCopyIsChecked(t *testing.T) {
 
 	if _, err := os.Stat(from); err == nil {
 		t.Error("the original is still there")
+	}
+}
+
+// A power cut while the original goes finds the new place written down
+// already (second review of 2.0.8): noted with the copy whole and read back,
+// and with every file of the original still there.
+func TestTheNewPlaceIsNotedBeforeTheOriginalGoes(t *testing.T) {
+	from, to := seed(t), filepath.Join(t.TempDir(), "moved")
+
+	files, _, err := inventory(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	noted := 0
+
+	if _, err := MoveNoted(from, to, false, nil, func() {
+		noted++
+
+		for _, rel := range files {
+			for _, root := range []string{from, to} {
+				if _, err := os.Stat(filepath.Join(root, rel)); err != nil {
+					t.Errorf("noted without %s", filepath.Join(root, rel))
+				}
+			}
+		}
+	}, nil); err != nil || noted != 1 {
+		t.Fatalf("noted %d times: %v", noted, err)
+	}
+}
+
+// Why a move is refused is told apart, and asking changes nothing.
+func TestCanMoveSaysWhy(t *testing.T) {
+	from := seed(t)
+	empty, taken := filepath.Join(t.TempDir(), "new"), t.TempDir()
+
+	os.WriteFile(filepath.Join(taken, "brain.sqlite"), []byte("mine"), 0o600)
+
+	for to, want := range map[string]error{empty: nil, taken: ErrInTheWay, filepath.Join(from, "in"): ErrIntoItself} {
+		if err := CanMove(from, to); !errors.Is(err, want) || (want == nil) != (err == nil) {
+			t.Errorf("%s: %v, want %v", to, err, want)
+		}
+	}
+
+	if _, err := os.Stat(empty); err == nil {
+		t.Error("the new folder was made")
+	}
+
+	if _, err := os.Stat(filepath.Join(from, marker)); err != nil {
+		t.Error(err)
 	}
 }
