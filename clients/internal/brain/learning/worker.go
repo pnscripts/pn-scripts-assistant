@@ -178,6 +178,18 @@ func (w *Worker) process(ctx context.Context, conversationID int64) error {
 	return nil
 }
 
+// NotFromThere is in what the program says above an answer whose document was
+// not read, in the two languages: a price in such an answer may be a guess,
+// and a guess is not learned from.
+const (
+	NotFromThere   = "Nothing below comes from there"
+	NotFromThereBG = "Нищо по-долу не идва оттам"
+)
+
+func marked(answer string) bool {
+	return strings.Contains(answer, NotFromThere) || strings.Contains(answer, NotFromThereBG)
+}
+
 // transcript renders the last few turns for the extractor.
 //
 // Only the recent exchange, and never the system prompt: handing the model its
@@ -191,7 +203,7 @@ func (w *Worker) transcript(conversationID int64) (string, error) {
 	var turns []store.Message
 
 	for _, m := range history {
-		if m.Role == llm.RoleSystem {
+		if m.Role == llm.RoleSystem || m.Role == llm.RoleAssistant && marked(m.Content) {
 			continue
 		}
 

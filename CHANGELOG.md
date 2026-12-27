@@ -18,18 +18,18 @@ whenever something visible changed.
 - **Documents shared by an office are read, shown and found.** They were kept
   out as part of the assistant's own protected folder: the Documents page did
   not list them and no question found them.
-- **A question about a document that has not been read is not answered with a
-  guess when it clearly names it.** A document your question names is read at
-  that moment. If it cannot be read yet and you ask or say "tell me" with its
-  full name of two words or more ("in the document Prices 2027") or with the
-  file name, the assistant says so and gives no figure. In every other case it
-  answers from what it knows, a guess included, with a line on what it has not
-  read: a name of one word, a scan, a reminder, a question about the file
-  itself, a task such as "write an offer from the document Prices 2027".
+- **When your message names a document that has not been read, the assistant
+  says so first.** Such a document is read at that moment. If it cannot be read
+  yet, or holds no text that can be read, a line above the answer says that
+  nothing below comes from it and that a price, a date or a name from it would
+  be a guess. The answer is still the model's and may hold a guess; the known
+  limits say when the line is there.
 - **What an office takes back is forgotten at once**, also while the reading is
   paused: when you leave the office, or when a document leaves its library.
   Lines from it that waited for your yes go too. What you had agreed to comes
-  back by itself if the document does, in the same office, and still says it.
+  back by itself if the document does, in the same office, and still says it;
+  the lines that waited are asked again. Another office with a document of the
+  same name starts with nothing decided.
 - **Links in the assistant's own document folders are read only inside them.** A
   link in the `knowledge` folder or among the office's documents that leads
   somewhere else is no longer read. To learn from a folder elsewhere, add it
@@ -55,19 +55,18 @@ whenever something visible changed.
 - **Документите, споделени от офиса, се четат, показват и намират.** Досега
   оставаха встрани като част от защитената папка на асистента: страницата
   „Документи“ не ги показваше и нито един въпрос не ги намираше.
-- **На въпрос за непрочетен документ, който е ясно назован, не се отговаря с
-  предположение.** Документ, който въпросът ви назовава, се чете в същия
-  момент. Ако още не може да бъде прочетен, а вие питате или казвате „кажи ми“
-  с цялото му име от две или повече думи („в документа Цени 2027“) или с името
-  на файла, асистентът го казва и не дава число. Във всички други случаи
-  отговаря от това, което знае, включително с предположение, и добавя ред за
-  това, което не е прочел: при име от една дума, сканиран документ, напомняне,
-  въпрос за самия файл или задача като „напиши оферта по документа Цени 2027“.
+- **Когато съобщението ви назовава непрочетен документ, асистентът първо казва
+  това.** Такъв документ се чете в същия момент. Ако още не може да бъде
+  прочетен или в него няма текст, който може да се прочете, ред над отговора
+  казва, че нищо по-долу не идва от него и че цена, дата или име от него би
+  било предположение. Отговорът пак е на модела и в него може да има
+  предположение; известните ограничения казват кога този ред се появява.
 - **Това, което офисът си взема обратно, се забравя веднага**, и когато
   четенето е на пауза: когато напуснете офиса или когато документ излезе от
   библиотеката му. Редовете от него, които чакаха вашето „да“, също отпадат.
-  Това, с което сте се съгласили, се връща само, ако документът се върне в
-  същия офис и още го казва.
+  Това, с което сте се съгласили, се връща, само ако документът се върне в
+  същия офис и още го казва; редовете, които чакаха, се питат отново. В друг
+  офис с документ със същото име нищо не е решено предварително.
 - **Връзките в собствените папки за документи на асистента се четат само
   вътре в тях.** Връзка в папката `knowledge` или сред документите на офиса,
   която води другаде, вече не се чете. За да учи от папка на друго място,

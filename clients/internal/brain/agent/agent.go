@@ -1886,7 +1886,7 @@ func (l *Loop) RunBrief(
 		}
 
 		if len(pending) > 0 {
-			return l.awaitApproval(conversationID, resp, pending, actions, steps, askedInBulgarian(messages)), nil
+			return l.awaitApproval(ctx, conversationID, resp, pending, actions, steps, askedInBulgarian(messages)), nil
 		}
 	}
 
@@ -1911,8 +1911,11 @@ const askFirst = "ask_first"
 //
 // Said in Bulgarian, with the Bulgarian cards, when the person asked in
 // Bulgarian: the note stays in the conversation they are reading.
-func (l *Loop) awaitApproval(conversationID int64, resp llm.Response, pending []Pending, actions []string, steps []Step, bg bool) Result {
+func (l *Loop) awaitApproval(ctx context.Context, conversationID int64, resp llm.Response, pending []Pending, actions []string, steps []Step, bg bool) Result {
 	var b strings.Builder
+
+	// Over the card too: what is to be sent may hold what the model guessed.
+	b.WriteString(prefaceIn(ctx).text())
 
 	if text := presentable(resp.Content); text != "" {
 		b.WriteString(text)
@@ -2253,6 +2256,8 @@ func (l *Loop) streamAloud(
 
 	defer voice.Close()
 
+	first := prefaceIn(ctx)
+
 	l.doing("answering", "Answering")
 
 	/*
@@ -2301,10 +2306,11 @@ func (l *Loop) streamAloud(
 			decided, speak = true, verdict
 
 			if speak {
+				voice.Write(first.once())
 				voice.Write(opening.String())
 
 				written.WriteString(opening.String())
-				l.writing(written.String())
+				l.writing(first.text() + written.String())
 			}
 
 			return
@@ -2316,7 +2322,7 @@ func (l *Loop) streamAloud(
 			// Shown as well as said. A tool call is deliberately not shown:
 			// it is machinery, and half of one on screen is punctuation.
 			written.WriteString(text)
-			l.writing(written.String())
+			l.writing(first.text() + written.String())
 		}
 	})
 	if err != nil {
@@ -2327,6 +2333,7 @@ func (l *Loop) streamAloud(
 	// that, and they are still answers.
 	if !decided {
 		if verdict, _ := isProse(opening.String()); verdict {
+			voice.Write(first.once())
 			voice.Write(opening.String())
 		}
 	}

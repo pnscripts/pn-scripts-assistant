@@ -503,23 +503,21 @@ against the code on 9 November 2026.
   of where its own template writes them; so does every model that was not
   measured (`qwen2.5:7b` among them). Small talk and a reminder to keep a
   promise are still sent the old way and are read from the top.
-- **A document that waits is known only by its name.** The words of a new
-  document are read before the program's own guides, and one your question
-  names is read at that moment. If it cannot be read yet (the reading is
-  paused, a long PDF), the assistant says so instead of giving a figure, but
-  only when you ask, say "tell me" or "summarise", or say "find" and what in
-  the document, and clearly name that document: by its file name with the
-  ending ("Prices 2027.txt"), or by its whole name of two words or more, in
-  quotes or right beside the word "document" or "file" ("in the document
-  Prices 2027", "Anna's document Prices 2027"). In every other case the model
-  answers, a guess included, and one line under the answer says what was not
-  read: for a name of one word ("the document Prices"), when words stand
-  between ("the document called Prices 2027"), for a task or a reminder
-  ("write an offer from the document Prices 2027"), for a question about the
-  file itself ("when was the document Prices 2027 added?"), and always for a
-  scan, an empty file or one with a password. That line is left out when the answer names its
-  source and the document was not clearly meant. A question that shares no
-  word with the file's name is answered without it.
+- **A document that waits is known only by its name, and the model may still
+  guess.** The words of a new document are read before the program's own
+  guides, and one your message names is read at that moment. If it cannot be
+  read yet (the reading is paused, a long PDF), or never (a scan, an empty
+  file, one with a password), the assistant says that first, above the answer:
+  nothing below comes from there, and a price, a date or a name from it would
+  be a guess. The answer itself is still the model's, and a small model does
+  guess. So can what it writes in that turn, an offer or a mail: check it once
+  the document has been read. A document counts as named by its file name, by
+  its name in quotes, or by all the words of its name together with the word
+  "document" or "file". That can be one you did not mean: "how do I file tax
+  returns" names "Tax returns.pdf". A name without that word ("the price in
+  Prices 2027"), or only a part of it, gives at most a line under the answer,
+  and only when you ask and the answer names no source. When nothing in your
+  message is like the name, nothing is said.
 - **What you agreed to from an office's document comes back when that document
   opens again in the same office.** A document that is slow to open and gives
   nothing is tried three times; after that its lines wait until it changes,

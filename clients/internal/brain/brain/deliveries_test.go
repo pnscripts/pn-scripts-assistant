@@ -274,37 +274,58 @@ func (c *citing) wasShown(words string) bool {
 	return false
 }
 
-// While it cannot be read (the reading is paused), the answer says so in the
-// language of the question, and no model is asked for a figure.
-func TestAQuestionAboutADocumentThatWaitsIsNotAnsweredWithAGuess(t *testing.T) {
-	for _, c := range []struct{ name, text, question, says string }{
-		{"Цени 2027.txt", pricesText, pricesQuestion, "още не е прочетен"},
-		{"Prices 2027.txt", "Fitting an air conditioner: 180 euro.\n",
-			"What does fitting an air conditioner cost in the document Prices 2027?", "has not been read yet"},
+// While it cannot be read (the reading is paused), the program says first, in
+// the language of the message, that nothing of the answer comes from it. A
+// guess of the model never stands without that (fourth review, 27.12.2026).
+func TestAGuessAboutADocumentThatWaitsIsMarkedFirst(t *testing.T) {
+	b := newlyInstalled(t)
+	delivered(t, b, "Цени 2027.txt", pricesText)
+	delivered(t, b, "Prices 2027.txt", "Fitting an air conditioner: 180 euro.\n")
+
+	if err := b.PauseDocuments(true); err != nil {
+		t.Fatal(err)
+	}
+
+	model := &citing{reply: "10 000 лева."}
+	b.Router = llm.NewRouter(llm.ModeOpen, "ollama", model)
+	b.Agent.Model = nil
+
+	const (
+		en = "Not read yet: “Prices 2027.txt”. The reading of documents is paused; resume it on the Documents page. " +
+			"Nothing below comes from there: a price, a date or a name from that document would be a guess.\n\n10 000 лева."
+		bg = "Още непрочетено: „Цени 2027.txt“. Четенето на документи е на пауза; пуснете го на страницата „Документи“. " +
+			"Нищо по-долу не идва оттам: цена, дата или име от този документ би било предположение.\n\n10 000 лева."
+	)
+
+	for message, want := range map[string]string{
+		pricesQuestion: bg,
+		"What does fitting an air conditioner cost in the document Prices 2027?": en,
+		"Напомни ми цената за монтаж от документа Цени 2027":                     bg,
+		"Open the document Prices 2027. How much is fitting?":                    en,
+
+		// What is no question reaches the model just the same.
+		"Call Ivan when the document Prices 2027 arrives":  en,
+		"Tell Ivan that the document Prices 2027 is ready": en,
+		"Имаш ли документа Цени 2027?":                     bg,
+		"В коя папка е документът Цени 2027?":              bg,
 	} {
-		b := newlyInstalled(t)
-		delivered(t, b, c.name, c.text)
-
-		if err := b.PauseDocuments(true); err != nil {
-			t.Fatal(err)
-		}
-
-		model := &citing{reply: "10 000 лева."}
-		b.Router = llm.NewRouter(llm.ModeOpen, "ollama", model)
-		b.Agent.Model = nil
-
-		reply, err := b.Chat(context.Background(), ChatRequest{Message: c.question, Provider: "ollama"})
+		reply, err := b.Chat(context.Background(), ChatRequest{Message: message, Provider: "ollama"})
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		if !strings.Contains(reply.Reply, c.says) || !strings.Contains(reply.Reply, c.name) || strings.Contains(reply.Reply, "10 000") {
-			t.Errorf("%s: the answer is %q", c.name, reply.Reply)
+		if reply.Reply != want {
+			t.Errorf("%q is answered %q", message, reply.Reply)
 		}
 
-		if strings.ContainsAny(reply.Reply, "–—") {
-			t.Errorf("a dash in %q", reply.Reply)
+		history, err := b.DB.History(reply.ConversationID)
+		if err != nil || history[len(history)-1].Content != want {
+			t.Errorf("%q is kept as %+v (%v)", message, history[len(history)-1], err)
 		}
+	}
+
+	if !model.wasShown("Prices 2027.txt") {
+		t.Error("the model was not told")
 	}
 }
 
@@ -368,7 +389,7 @@ func TestAFreshDocumentIsOfferedBeforeItsMeaningIsTakenIn(t *testing.T) {
 }
 
 // What gave no words (empty, a scan, locked) never stops the model: it
-// answers, is told, and a line under the answer says why nothing is known of
+// answers, is told, and a line above the answer says why nothing is known of
 // the document. Only while no readable document has that name.
 func TestADocumentWithNoWordsIsSaidAndNeverBlocks(t *testing.T) {
 	b := newlyInstalled(t)
@@ -391,7 +412,7 @@ func TestADocumentWithNoWordsIsSaidAndNeverBlocks(t *testing.T) {
 
 	// The first question reads it, the second finds it read and empty.
 	for range 2 {
-		if got := ask(pricesQuestion); !strings.HasPrefix(got, "Не знам.") || !strings.Contains(got, "В документа „Цени 2027.txt“ няма текст") {
+		if got := ask(pricesQuestion); !strings.HasSuffix(got, "\n\nНе знам.") || !strings.HasPrefix(got, "В документа „Цени 2027.txt“ няма текст") {
 			t.Errorf("%q", got)
 		}
 	}
@@ -408,7 +429,7 @@ func TestADocumentWithNoWordsIsSaidAndNeverBlocks(t *testing.T) {
 
 	for _, why := range []string{"no-text", "locked", "unreadable"} {
 		for _, lang := range []string{"bg", "en"} {
-			if line := (waitingDocuments{shut: "a.pdf", why: why, shutNamed: true}).said("", lang, nil); !strings.Contains(line, "a.pdf") || strings.ContainsAny(line, "–—") {
+			if line := (waitingDocuments{shut: "a.pdf", why: why, shutMeant: true}).said("", lang, nil); !strings.Contains(line, "a.pdf") || strings.ContainsAny(line, "–—") {
 				t.Errorf("%q", line)
 			}
 		}
@@ -464,65 +485,18 @@ func TestAFileWithAnOrdinaryNameBlocksNoQuestion(t *testing.T) {
 	}
 }
 
-// A word like "sending" or "opening" in a question about a document is no
-// order: while the document waits, no model is asked for the figure.
-func TestAQuestionWithATaskWordInItIsStillAQuestion(t *testing.T) {
-	b := newlyInstalled(t)
-	delivered(t, b, "Prices 2027.txt", "Sending a parcel: 7 euro.\n")
-	delivered(t, b, "Цени 2027.txt", "Изпращане: 7 евро.\n")
-
-	if err := b.PauseDocuments(true); err != nil {
-		t.Fatal(err)
-	}
-
-	model := &citing{reply: "10 000."}
-	b.Router = llm.NewRouter(llm.ModeOpen, "ollama", model)
-	b.Agent.Model = nil
-
-	for _, c := range []struct{ message, says string }{
-		{"What does sending a parcel cost in the document Prices 2027?", "has not been read yet"},
-		{"What are the opening hours in the document Prices 2027?", "has not been read yet"},
-		{"Колко струва изпращането според документа Цени 2027?", "още не е прочетен"},
-		// An order to tell is a question too.
-		{"Tell me the price of a parcel in the document Prices 2027", "has not been read yet"},
-		{"Кажи ми цената за изпращане от документа Цени 2027", "още не е прочетен"},
-	} {
-		reply, err := b.Chat(context.Background(), ChatRequest{Message: c.message, Provider: "ollama"})
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if !strings.Contains(reply.Reply, c.says) || strings.Contains(reply.Reply, "10 000") {
-			t.Errorf("%q is answered %q", c.message, reply.Reply)
-		}
-	}
-}
-
 /*
- * While a document waits, which sentences the program answers itself (it
- * was not read, no guess) and which go to the model. The first 27 of the
- * second list are the ordinary sentences of the second review (26.12.2026),
- * 16 of which were refused; when in doubt a sentence goes to the model, with
- * a line under the answer.
+ * Every message that names a document that waits has the program's line above
+ * its answer, whatever kind of message it is: these are the sentences of
+ * four reviews, questions, orders, reminders and statements. For three of
+ * them a rule told the ones to refuse from the ones to answer, and each time
+ * the next review found both kinds on the wrong side.
  */
-func TestWhichSentencesTheProgramAnswersWhileADocumentWaits(t *testing.T) {
-	refused := func(sentence, file string) (bool, closeness) {
-		w := waitingDocuments{question: asksSomething(sentence)}
-
-		how := heard(sentence).names(file)
-		if how == named {
-			w.named = []string{file}
-		}
-
-		return w.asked(), how
-	}
-
+func TestEveryMessageThatNamesAWaitingDocumentIsMarked(t *testing.T) {
 	for _, c := range [][2]string{
 		{"What does fitting cost in the document Prices 2027?", "Prices 2027.txt"},
 		{"What does fitting cost according to Prices 2027.txt?", "Prices 2027.txt"},
 		{"What does our Prices 2027 document say about fitting?", "Prices 2027.txt"},
-		{"What does the price list document say?", "Price list.txt"},
-		{"What is in the file List of prices?", "List of prices.txt"},
 		{"What does \"Prices 2027\" say about fitting?", "Prices 2027.txt"},
 		{"What does sending a parcel cost in the document Prices 2027?", "Prices 2027.txt"},
 		{"Tell me the price of fitting in the document Prices 2027", "Prices 2027.txt"},
@@ -536,13 +510,10 @@ func TestWhichSentencesTheProgramAnswersWhileADocumentWaits(t *testing.T) {
 		{"Каква е цената за монтаж в документа „Цени 2027“?", "Цени 2027.txt"},
 		{"Какво пише в новия документ Цени 2027?", "Цени 2027.txt"},
 		{"Какво пише във файла цени_2027?", "Цени_2027.txt"},
-		{"Кой подписа документа Договор Янко?", "Договор Янко.docx"},
 		{"По документа Цени 2027 монтажът колко е?", "Цени 2027.txt"},
 		{"Пише ли нещо за монтаж в документа Цени 2027", "Цени 2027.txt"},
 		{"Има ли монтаж в документа Цени 2027", "Цени 2027.txt"},
 		{"Приложен ли е ДДС в документа Цени 2027", "Цени 2027.txt"},
-		{"Какво има в документа Списък за пазаруване?", "Списък за пазаруване.txt"},
-		// Asked in other words (third review, 26.12.2026).
 		{"What does document Prices 2027 say?", "Prices 2027.txt"},
 		{"What does file Prices 2027 say about fitting?", "Prices 2027.txt"},
 		{"What does Anna's document Prices 2027 say?", "Prices 2027.txt"},
@@ -555,7 +526,6 @@ func TestWhichSentencesTheProgramAnswersWhileADocumentWaits(t *testing.T) {
 		{"Намери цената за монтаж в документа Цени 2027", "Цени 2027.txt"},
 		{"Провери цената за монтаж по документа Цени 2027", "Цени 2027.txt"},
 		{"Изброй цените от документа Цени 2027", "Цени 2027.txt"},
-		// An order to tell that does not stand first.
 		{"In the document Prices 2027, tell me the price of fitting", "Prices 2027.txt"},
 		{"Hello, please tell me the price of fitting in the document Prices 2027", "Prices 2027.txt"},
 		{"По документа Цени 2027 кажи ми цената за монтаж", "Цени 2027.txt"},
@@ -565,56 +535,14 @@ func TestWhichSentencesTheProgramAnswersWhileADocumentWaits(t *testing.T) {
 		{"Remind me what fitting costs in the document Prices 2027", "Prices 2027.txt"},
 		{"Can you remind me how much fitting costs in the document Prices 2027?", "Prices 2027.txt"},
 		{"Напомни ми колко струва монтажът по документа Цени 2027", "Цени 2027.txt"},
-		// About the file, and about what is in it too.
 		{"Where is the document Prices 2027 and what does fitting cost in it?", "Prices 2027.txt"},
 		{"Did you read in the document Prices 2027 that fitting costs 180?", "Prices 2027.txt"},
 		{"Where is fitting mentioned in the document Prices 2027?", "Prices 2027.txt"},
 		{"When was the price of fitting changed in the document Prices 2027?", "Prices 2027.txt"},
 		{"Къде в документа Цени 2027 пише за монтаж?", "Цени 2027.txt"},
-	} {
-		if got, how := refused(c[0], c[1]); !got {
-			t.Errorf("a guess is allowed about %s: %q (%d)", c[1], c[0], how)
-		}
-	}
-
-	for _, c := range [][2]string{
-		{"How do I file taxes in Bulgaria?", "Taxes.pdf"},
-		{"How do I file a complaint?", "Complaint.docx"},
-		{"When should we file the annual report?", "Annual report.pdf"},
-		{"What documents does a contract need?", "Contract.docx"},
-		{"Which documents do I need for a loan?", "Loan.pdf"},
-		{"What documents are needed for a visa?", "Visa.pdf"},
-		{"Can I use a file cabinet for invoices?", "Cabinet.txt"},
-		{"How do I document code well?", "Code.md"},
-		{"How big can a file upload be?", "Upload.txt"},
-		{"What is a document management system?", "Management.docx"},
-		{"What does \"marketing\" mean?", "Marketing.txt"},
-		{"What does the word 'budget' mean?", "Budget.xlsx"},
-		{"Is \"The Contract\" a good film?", "Contract.docx"},
-		{"What is the project plan for next week?", "Project plan.docx"},
-		{"How much rent does our office pay?", "Office rent.txt"},
-		{"What is on my to do list?", "List.txt"},
-		{"Why is my profile picture blurry?", "Picture.txt"},
-		{"Какви документи за кредит са нужни?", "Кредит.pdf"},
-		{"Какви документи трябват за фирма?", "Фирма.docx"},
-		{"Какви документи за фирма се подават?", "Фирма.docx"},
-		{"Кои документи по договор се пазят 5 години?", "Договор.docx"},
-		{"Как да отворя файл с таблица?", "Таблица.xlsx"},
-		{"Какво значи „маркетинг“?", "Маркетинг.txt"},
-		{"Какъв е планът за проекта?", "План проект.docx"},
-		{"Колко е наемът на офиса?", "Наем офис.txt"},
-		{"Кога се подава годишен отчет?", "Годишен отчет.pdf"},
-		{"Как се прави файл с фактури?", "Фактури.xlsx"},
-		{"Should I file tax returns online?", "Tax returns.pdf"},
-		{"What documents Annual report needs?", "Annual report.pdf"},
-		{"Which file? Price list or invoice?", "Price list.txt"},
-		{"Какви документи годишен отчет изисква?", "Годишен отчет.pdf"},
-		{"Как се прави документ годишен отчет?", "Годишен отчет.pdf"},
-		{"What does the Prices document say about fitting?", "Prices.txt"},
 		{"What does the document called Prices 2027 say?", "Prices 2027.txt"},
 		{"Каква е цената за монтаж в документа с цените за 2027?", "Цени 2027.txt"},
 		{"Каква е цената в документа, който се казва Цени 2027?", "Цени 2027.txt"},
-		{"Which price stands in Prices 2027?", "Prices 2027.txt"},
 		{"Print the price of fitting from the document Prices 2027?", "Prices 2027.txt"},
 		{"Can you delete the document Prices 2027?", "Prices 2027.txt"},
 		{"Write an offer from the document Prices 2027", "Prices 2027.txt"},
@@ -625,7 +553,6 @@ func TestWhichSentencesTheProgramAnswersWhileADocumentWaits(t *testing.T) {
 		{"Можеш ли да изтриеш документа Цени 2027?", "Цени 2027.txt"},
 		{"Напиши оферта по документа Цени 2027", "Цени 2027.txt"},
 		{"Запомни, че документът Цени 2027 е стар", "Цени 2027.txt"},
-		// Reminders and statements (third review, 26.12.2026).
 		{"Remind me to give Ivan the document Prices 2027", "Prices 2027.txt"},
 		{"Can you remind me to give Ivan the document Prices 2027?", "Prices 2027.txt"},
 		{"Remind me when the document Prices 2027 arrives", "Prices 2027.txt"},
@@ -641,7 +568,6 @@ func TestWhichSentencesTheProgramAnswersWhileADocumentWaits(t *testing.T) {
 		{"Трябва да разпечатам документа Цени 2027", "Цени 2027.txt"},
 		{"Трябва ми документа Цени 2027 до петък", "Цени 2027.txt"},
 		{"Иван иска документа Цени 2027", "Цени 2027.txt"},
-		// About the file itself.
 		{"Where is the file Prices 2027.txt?", "Prices 2027.txt"},
 		{"Where did you put the document Prices 2027?", "Prices 2027.txt"},
 		{"Did you read the document Prices 2027?", "Prices 2027.txt"},
@@ -656,32 +582,79 @@ func TestWhichSentencesTheProgramAnswersWhileADocumentWaits(t *testing.T) {
 		{"Check that Ivan has the document Prices 2027", "Prices 2027.txt"},
 		{"Провери дали Иван е получил документа Цени 2027", "Цени 2027.txt"},
 		{"Намери документа Цени 2027", "Цени 2027.txt"},
-		// "File" and "document" as verbs, and any document of a kind.
-		{"Let's file tax returns today, shall we?", "Tax returns.pdf"},
-		{"Do we file tax returns in March?", "Tax returns.pdf"},
-		{"How do we document price changes?", "Price changes.docx"},
-		{"Why does document version control matter?", "Version control.docx"},
-		{"What's document version control?", "Version control.docx"},
 		{"Print the document Prices 2027, Ivan needs it", "Prices 2027.txt"},
 		{"Print the document Prices 2027 and give it to Ivan", "Prices 2027.txt"},
 		{"I read the document Prices 2027 yesterday", "Prices 2027.txt"},
 		{"Изпрати документа Цени 2027 на Иван, трябва му", "Цени 2027.txt"},
-		{"Кой прави документ годишен отчет?", "Годишен отчет.pdf"},
-		{"Какво съдържа документ годишен отчет?", "Годишен отчет.pdf"},
+		{"Tell Ivan that the document Prices 2027 is ready", "Prices 2027.txt"},
+		{"Give Ivan the document Prices 2027", "Prices 2027.txt"},
+		{"Call Ivan when the document Prices 2027 arrives", "Prices 2027.txt"},
+		{"I put the document Prices 2027 where Ivan can find it.", "Prices 2027.txt"},
+		{"I don't know who wrote the document Prices 2027.", "Prices 2027.txt"},
+		{"Do you have the document Prices 2027?", "Prices 2027.txt"},
+		{"Why is the document Prices 2027 not read yet?", "Prices 2027.txt"},
+		{"How big is the file Prices 2027.txt?", "Prices 2027.txt"},
+		{"Don't forget to print the document Prices 2027", "Prices 2027.txt"},
+		{"Which folder is the document Prices 2027 in?", "Prices 2027.txt"},
+		{"How do I delete the document Prices 2027?", "Prices 2027.txt"},
+		{"What's the fitting price in the Prices 2027 document?", "Prices 2027.txt"},
+		{"Print the document Prices 2027. What does fitting cost in it?", "Prices 2027.txt"},
+		{"Calculate what 3 fittings cost by the document Prices 2027", "Prices 2027.txt"},
+		{"Remind me of the price of fitting in the document Prices 2027", "Prices 2027.txt"},
+		{"Remind me when the warranty ends in the document Prices 2027", "Prices 2027.txt"},
+		{"Send me the price of fitting from the document Prices 2027", "Prices 2027.txt"},
+		{"When was the price list in the document Prices 2027 changed?", "Prices 2027.txt"},
+		{"Кажи на Иван, че документът Цени 2027 е готов", "Цени 2027.txt"},
+		{"Дай на Иван документа Цени 2027", "Цени 2027.txt"},
+		{"Не знам кога Иван ще получи документа Цени 2027.", "Цени 2027.txt"},
+		{"Имаш ли документа Цени 2027?", "Цени 2027.txt"},
+		{"Защо документът Цени 2027 още не е прочетен?", "Цени 2027.txt"},
+		{"Да изпратя ли на Иван документа Цени 2027?", "Цени 2027.txt"},
+		{"Напомни ми утре за документа Цени 2027", "Цени 2027.txt"},
+		{"В коя папка е документът Цени 2027?", "Цени 2027.txt"},
+		{"Как да изтрия документа Цени 2027?", "Цени 2027.txt"},
+		{"Какви са цените в документ Цени 2027?", "Цени 2027.txt"},
+		{"Отвори документа Цени 2027. Колко струва монтажът?", "Цени 2027.txt"},
+		{"Сметни колко излизат 3 монтажа по документа Цени 2027", "Цени 2027.txt"},
+		{"Припомни ми колко струва монтажът в документа Цени 2027", "Цени 2027.txt"},
+		{"Напомни ми цената за монтаж от документа Цени 2027", "Цени 2027.txt"},
+		{"Прати ми цената за монтаж от документа Цени 2027", "Цени 2027.txt"},
+		{"Запиши си: колко е монтажът в документа Цени 2027?", "Цени 2027.txt"},
+		{"What does the price list document say?", "Price list.txt"},
+		{"What is in the file List of prices?", "List of prices.txt"},
+		{"Кой подписа документа Договор Янко?", "Договор Янко.docx"},
+		{"Какво има в документа Списък за пазаруване?", "Списък за пазаруване.txt"},
+		{"What does the Prices document say about fitting?", "Prices.txt"},
 	} {
-		if got, how := refused(c[0], c[1]); got {
-			t.Errorf("refused because of %s: %q (%d)", c[1], c[0], how)
+		if how := heard(c[0]).names(c[1]); how != meant {
+			t.Errorf("a guess about %s would stand unmarked: %q (%d)", c[1], c[0], how)
 		}
 	}
 
-	// How close the others are decides the line under the answer.
+	// Ordinary sentences that name no document have no line above; one that
+	// is asked and holds a name may have one under the answer.
+	for _, c := range [][2]string{
+		{"What is the project plan for next week?", "Project plan.docx"},
+		{"How much rent does our office pay?", "Office rent.txt"},
+		{"What is on my to do list?", "List.txt"},
+		{"Why is my profile picture blurry?", "Picture.txt"},
+		{"Какъв е планът за проекта?", "План проект.docx"},
+		{"Колко е наемът на офиса?", "Наем офис.txt"},
+		{"Кога се подава годишен отчет?", "Годишен отчет.pdf"},
+		{"Which price stands in Prices 2027?", "Prices 2027.txt"},
+	} {
+		if how := heard(c[0]).names(c[1]); how == meant {
+			t.Errorf("%q is taken to name %s", c[0], c[1])
+		}
+	}
+
 	for _, c := range []struct {
 		message, name string
 		want          closeness
 	}{
-		{"What does the document called Prices 2027 say?", "Prices 2027.txt", whole},
+		{"What does the document called Prices 2027 say?", "Prices 2027.txt", meant},
 		{"What does the Prices document say?", "Prices.txt", meant},
-		{"Напиши оферта по документа Цени", "Цени.txt", meant},
+		{"Which price stands in Prices 2027?", "Prices 2027.txt", whole},
 		{"Are prices rising in Europe?", "Prices 2027.docx", near},
 		{"What is in mydata.txt?", "data.txt", apart},
 		{"Какво се случи през 2027 г.?", "Цени 2027.txt", apart},
@@ -699,9 +672,10 @@ func TestTheWordsAboutWhatWasNotRead(t *testing.T) {
 	for _, paused := range []bool{false, true} {
 		for _, names := range [][]string{{"a.txt"}, {"a.txt", "b.txt"}} {
 			for _, lang := range []string{"bg", "en"} {
-				w := waitingDocuments{named: names, paused: paused, question: true}
+				w := waitingDocuments{meant: names, paused: paused}
+				n := waitingDocuments{near: names, question: true}
 
-				for _, line := range []string{w.answer(lang), w.said("", lang, nil), w.note()} {
+				for _, line := range []string{w.above(lang), w.said("", lang, nil), w.note(), n.said("", lang, nil)} {
 					if line == "" || strings.ContainsAny(line, "–—") || !strings.Contains(line, names[len(names)-1]) {
 						t.Errorf("%q", line)
 					}

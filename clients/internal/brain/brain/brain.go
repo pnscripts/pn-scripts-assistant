@@ -2905,22 +2905,10 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	if llm.AllowsMemoryFor(provider.Name(), b.Router.Mode()) {
 		recalled = b.recall(ctx, req.Message)
 
-		// A document the question is about that nobody has read yet is
-		// read now; one that cannot be is said, never guessed at
-		// (waitingdocuments.go).
+		// A document the message is about that nobody has read yet is
+		// read now; that one was not is said by the program, above the
+		// answer (waitingdocuments.go).
 		waiting = b.waitingFor(ctx, req.Message)
-
-		if waiting.asked() {
-			answer := waiting.answer(proof.Language(req.Message))
-
-			if _, err := b.DB.AddMessage(conversationID, llm.RoleAssistant, "", "", answer); err != nil {
-				return ChatReply{}, err
-			}
-
-			answered = true
-
-			return ChatReply{ConversationID: conversationID, Reply: answer, Provider: provider.Name()}, nil
-		}
 
 		// And the passages of learned documents that come close, with
 		// their place (passageindex.go), under the same rule as memory:
@@ -3097,6 +3085,9 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 			b.Agent.Interrupted = nil
 		}()
 	}
+
+	// Said and shown before the first word of the model's.
+	ctx = agent.WithPreface(ctx, waiting.above(proof.Language(req.Message)))
 
 	result, err := b.Agent.RunShaped(ctx, conversationID, provider, messages, limit, true)
 	if err != nil {
