@@ -284,8 +284,9 @@ func isHeading(paragraph string) bool {
 // numbered is the name of a part of a document: "Article 4", "Annex B", "IV".
 var numbered = regexp.MustCompile(`(?:^|\s)(?:\d[\d.]*|[IVXLC]+|\p{Lu})$`)
 
-// sum is a value that begins with a number: "480 EUR", "EUR 480", "€ 480".
-var sum = regexp.MustCompile(`^(?:\p{Lu}{3}|\p{Sc})?\s*\d`)
+// sum is a value that begins with a number or has an amount of money in it:
+// "36 months", "from 480 EUR", "лв. 480"; not "Payment under Article 7".
+var sum = regexp.MustCompile(`(?i)^\d|(?:\p{Sc}|\b(?:eur|usd|gbp|chf|bgn)|(?:^|\s)(?:лв|евро))\.?\s*\d|\d\s*(?:\p{Sc}|(?:eur|usd|gbp|chf|bgn)\b|(?:лв|лева|евро)(?:\P{L}|$))`)
 
 // isFormLine is whether a line says what something is ("Monthly rent: 480
 // EUR", "Room 12: 480 EUR"), and not what the part under it is called

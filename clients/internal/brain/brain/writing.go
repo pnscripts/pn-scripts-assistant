@@ -120,7 +120,7 @@ func (b *Brain) writeWithModel(ctx context.Context, system, user string, within 
 
 	// The end of it is missing, and nothing in the text would say so.
 	if reply.OutOfRoom {
-		return "", model, llm.ErrCutShort(user)
+		return "", model, llm.ErrCutShort(b.inBulgarian())
 	}
 
 	said := strings.TrimSpace(unwrap(reply.Content))

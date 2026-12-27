@@ -24,9 +24,14 @@ func TestAWritingCutAtItsWindowIsNotGivenAsWhole(t *testing.T) {
 	b := testBrain(t)
 	b.Router = llm.NewRouter(llm.ModeOpen, llm.Local, unfinished{&local{said: "The first half"}})
 
-	for text, want := range map[string]string{"A text.": "did not finish", "Един текст.": "Моделът не завърши"} {
-		if said, err := b.Rewrite(context.Background(), text, "simple", "en", 0); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%+v (%v)", said, err)
+	// Said in the language of the person, whatever the text is in.
+	for lang, want := range map[string]string{"en": "did not finish", "bg": "Моделът не завърши"} {
+		b.Cfg.Language = lang
+
+		for _, text := range []string{"A text.", "Един текст."} {
+			if said, err := b.Rewrite(context.Background(), text, "simple", "", 0); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: %+v (%v)", lang, said, err)
+			}
 		}
 	}
 }

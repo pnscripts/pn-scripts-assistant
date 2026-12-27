@@ -485,7 +485,7 @@ func (s *Session) loop(ctx context.Context) error {
 
 		if len(reply.ToolCalls) == 0 && reply.OutOfRoom {
 			if len(Changes(s.Base, s.touchedList())) == 0 {
-				return llm.ErrCutShort(s.cfg.Task)
+				return llm.ErrCutShort(llm.SaysBulgarian(s.cfg.Task))
 			}
 
 			// What it did is there to be tested and looked at all the same.

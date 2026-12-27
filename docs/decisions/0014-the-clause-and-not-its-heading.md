@@ -59,7 +59,8 @@ the times say how long it can take and are no comparison between models.
 
 ## What was measured
 
-What the model is given, of 28, the same for both models:
+What the model is given, of 28. The first and the last row were measured for both
+models, the middle one for `llama3.2:3b`:
 
 | | Bulgarian | English | All |
 |---|---|---|---|
@@ -91,8 +92,8 @@ program saw both models installed and gave the talking to the smaller one, and
 Ollama's log has only `llama3.2:3b` and `bge-m3` in that hour. It is counted for
 the model that answered, and the measurement now shows the program only the
 model it measures. In that run two of the 17 right answers were tool calls
-shown as text with the right name in them; without those two it is 15. Such a
-call is no longer shown.
+shown as text with the right name in them; without those two it is 15. Calls
+like these two are no longer shown.
 
 The logs of the `qwen3:8b` runs say "given 0": the measurement read only the
 system's messages, and for that model the program puts the passages in the
@@ -101,7 +102,8 @@ measured again without asking it: 15 before and 28 after.
 Asked again about the guarantee after its repair, `qwen3:8b` said 36 months in
 both languages; `llama3.2:3b` asked to read a file instead of answering. The
 other questions were not asked of the models again.
-`qwen3:8b` took a median of 170 seconds a question, 637 at the most.
+In the run after, `qwen3:8b` took a median of 170 seconds a question and 637 at
+the most; in the run before, one question took 731.
 
 ## What is the model's own
 
@@ -112,5 +114,7 @@ questions were changed for that. It is in the known limits.
 
 ## What was not measured
 
-Contracts longer than a page, scans, tables, a computer with a graphics
-card, `llama3.2:1b`, and questions other than these 28.
+What a person hears instead of reads, the other 27 questions on the last code
+(the models were asked before a word and its longer form were one, and before
+a long sentence was cut round its answer), contracts longer than a page, scans,
+tables, a computer with a graphics card, `llama3.2:1b`, and questions other than these 28.

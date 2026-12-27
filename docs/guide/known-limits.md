@@ -856,6 +856,9 @@ against the code on 9 November 2026.
   with that setting off, *Voice (speaking)* shows as out of date and its
   Update button fetches them. The old files stay on the disk until you remove
   the part, and are never spoken with.
+- **A spoken answer is short and can stop before its end.** What you ask by
+  voice is answered in at most about two or three sentences, and nothing says
+  that there was more. Ask in writing when you need all of it.
 - **Bulgarian is spoken by espeak-ng**, the system's own voice, as before.
   Piper's Bulgarian voice is not installed: it too was fine-tuned from the
   research-only recordings. A Piper voice you add yourself is offered as you

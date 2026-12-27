@@ -53,3 +53,21 @@ func TestABrokenCallIsNotShownAsTheAnswer(t *testing.T) {
 		t.Error("a person's own JSON was hidden")
 	}
 }
+
+// Words after a call are an answer, and are not hidden with it (fifth review
+// of 2.0.8): a small model writes a call and then what was asked.
+func TestWordsAfterACallAreShown(t *testing.T) {
+	const call = `{"name":"read_document","parameters":{"path":"/a/Rent.txt"}}`
+
+	for name, written := range map[string]string{
+		"a call, then the answer":        call + "\n\nThe monthly rent is 480 EUR.",
+		"a fenced call, then what it is": "```json\n" + call + "\n```\n\nThis is the call you asked for.",
+		"an entry of a file":             `{"name":"my_app","arguments":["--fast"]} is the entry; put it in launch.json.`,
+		"between two sentences":          "The rent is 480 EUR.\n" + call + "\nIt is paid monthly.",
+		"an example with words around":   "Here is the example you asked for:\n```json\n" + call + "\n```\nIt reads one file.",
+	} {
+		if got := presentable(written); got != written {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

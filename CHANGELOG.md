@@ -37,7 +37,8 @@ Store.
   and parties, the answer was in front of the model for 15; now for all 28.
   What a small model then makes of it is another matter, and is written in the
   known limits.
-- **A tool call that a small model wrote wrongly is not shown as the answer.**
+- **When a small model writes only a broken tool call, it is not shown as the
+  answer.**
   You saw a line of brackets and quotes; now it says that there is no answer
   and that asking again usually helps.
 - **A local model that does not stop is stopped.** A small one can repeat
@@ -69,8 +70,8 @@ Store.
   суми и страни отговорът беше пред модела при 15, а сега е при всички 28.
   Какво прави с него един малък модел е друг въпрос и е описано в известните
   ограничения.
-- **Действие, което малък модел е записал грешно, не се показва като
-  отговор.** Виждаше се ред от скоби и кавички; сега пише, че няма отговор и
+- **Когато малък модел напише само грешно записано действие, то не се показва
+  като отговор.** Виждаше се ред от скоби и кавички; сега пише, че няма отговор и
   че обикновено помага да попитате пак.
 - **Локален модел, който не спира, се спира.** Малък модел може да се повтаря
   без край; един писа почти два часа. Сега отговорът му има граница, а ако

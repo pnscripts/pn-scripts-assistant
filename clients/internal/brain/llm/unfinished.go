@@ -9,7 +9,7 @@ import (
 // who wrote asked: it looks finished otherwise, and a small model that
 // repeats itself is stopped only there.
 func CutShort(asked string) string {
-	if saysBulgarian(asked) {
+	if SaysBulgarian(asked) {
 		return "Отговорът е прекъснат тук, защото стана твърде дълъг. Попитайте за една част от него."
 	}
 
@@ -17,8 +17,8 @@ func CutShort(asked string) string {
 }
 
 // ErrCutShort is the same where an answer without its end is of no use.
-func ErrCutShort(asked string) error {
-	if saysBulgarian(asked) {
+func ErrCutShort(bg bool) error {
+	if bg {
 		return errors.New("Моделът не завърши, защото отговорът му стана твърде дълъг. Опитайте пак или изберете друг модел.")
 	}
 
@@ -27,15 +27,15 @@ func ErrCutShort(asked string) error {
 
 // WorkCutShort is the same under the words after work that was done.
 func WorkCutShort(asked string) string {
-	if saysBulgarian(asked) {
+	if SaysBulgarian(asked) {
 		return "Тези думи са прекъснати тук и работата може да не е довършена. Прегледайте промените, преди да ги приемете."
 	}
 
 	return "These words were cut off here, and the work may be unfinished. Look at the changes before you accept them."
 }
 
-// saysBulgarian is tools.SaysBulgarian, which this package cannot ask.
-func saysBulgarian(s string) bool {
+// SaysBulgarian is tools.SaysBulgarian, for the packages that tools are above.
+func SaysBulgarian(s string) bool {
 	for _, r := range s {
 		if unicode.Is(unicode.Cyrillic, r) {
 			return true

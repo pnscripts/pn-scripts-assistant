@@ -2719,11 +2719,6 @@ func looksLikeACall(text string) bool {
 		text = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body), "```"))
 	}
 
-	// One that is not even JSON, which a small model gets wrong at the end.
-	if brokenCall.MatchString(text) {
-		return true
-	}
-
 	if !strings.HasPrefix(text, "{") || !strings.HasSuffix(text, "}") {
 		return false
 	}
@@ -2731,7 +2726,9 @@ func looksLikeACall(text string) bool {
 	var probe map[string]any
 
 	if err := json.Unmarshal([]byte(text), &probe); err != nil {
-		return false
+		// Not even JSON, which a small model gets wrong at the end. Words
+		// after a call do not end with its brace: they are an answer.
+		return brokenCall.MatchString(text)
 	}
 
 	_, hasName := probe["name"]
