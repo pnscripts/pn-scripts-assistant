@@ -170,7 +170,7 @@ func (m ReadMailbox) Execute(ctx context.Context, raw json.RawMessage) (string, 
 			ref := fmt.Sprintf("local:%s:%d", a.Folder, i+1)
 			saw(ctx, ref, onThisComputer, localKey(h))
 
-			line := fmt.Sprintf("%d. %s, %s: %s [%s]", i+1, h.Get("Date"), from, subject, ref)
+			line := fmt.Sprintf("%d. %s, %s: %s", i+1, h.Get("Date"), from, subject)
 
 			// A first look from the headers alone; reading the message
 			// checks it properly.
@@ -178,7 +178,7 @@ func (m ReadMailbox) Execute(ctx context.Context, raw json.RawMessage) (string, 
 				line += " [scam check: " + v.Level + "]"
 			}
 
-			lines = append(lines, line)
+			lines = append(lines, line+" ["+ref+"]")
 		}
 
 		if len(lines) == 0 {

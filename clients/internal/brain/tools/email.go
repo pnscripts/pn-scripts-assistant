@@ -141,13 +141,13 @@ func (t ReadEmail) Execute(ctx context.Context, raw json.RawMessage) (string, er
 	for _, m := range messages {
 		saw(ctx, imapRef(a.Folder, m.Number), accountName(account), keyOf(m))
 
-		fmt.Fprintf(&b, "%d. %s: %s (%s) [%s]", m.Number, m.From, m.Subject, m.Date, imapRef(a.Folder, m.Number))
+		fmt.Fprintf(&b, "%d. %s: %s (%s)", m.Number, m.From, m.Subject, m.Date)
 
 		if v := scam.Check(scam.Message{From: m.From, ReplyTo: m.ReplyTo, Subject: m.Subject}, nil); v.Warns() {
 			b.WriteString(" [scam check: " + v.Level + "]")
 		}
 
-		b.WriteString("\n")
+		b.WriteString(" [" + imapRef(a.Folder, m.Number) + "]\n")
 	}
 
 	return strings.TrimRight(b.String(), "\n"), nil
