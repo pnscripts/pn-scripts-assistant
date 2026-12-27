@@ -141,6 +141,14 @@ func (b *Brain) BringBackFact(id int64) error {
 		return errors.New("only something forgotten here can be brought back")
 	}
 
+	// Its document may have gone with the office since: it comes back with
+	// the document then, and is not believed before.
+	b.forgetOfficeStrays()
+
+	if believed, err := b.DB.Believed(id); err != nil || !believed {
+		return errors.Join(ErrNoSuchFact, err)
+	}
+
 	return nil
 }
 

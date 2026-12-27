@@ -106,8 +106,8 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 
 		// What the place said before, for a document outside the
 		// knowledge folder: read once per reading, not per line.
-		before, waiting, declined []string
-		known                     bool
+		before, waiting, declined, refused []string
+		known                              bool
 	)
 
 	for _, o := range observations {
@@ -142,8 +142,9 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 		 * about what changed. A line its person already said yes to from
 		 * this same file goes in: the file saying it is what was agreed
 		 * to. A line still on a card from an earlier reading, or one its
-		 * person said no to from this file, is recorded as said by this
-		 * reading and not asked again.
+		 * person said no to from this file, or corrected or forgot since,
+		 * is recorded as said by this reading and not asked again: a yes to
+		 * one of the last two would keep nothing (Curator).
 		 */
 		asked := false
 
@@ -152,13 +153,16 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 				before, _ = w.DB.ReadBefore(o.Source)
 				waiting, _ = w.DB.WaitingFrom(o.Source)
 				declined, _ = w.DB.Declined(o.Source)
+				refused, _ = w.DB.CorrectedWordings(o.Source)
+				forgotten, _ := w.DB.ForgottenWordings(o.Source)
+				refused = append(refused, forgotten...)
 				known = true
 			}
 
 			switch {
 			case saidIn(before, o.Content):
 				status = StatusValidated
-			case saidIn(waiting, o.Content), saidIn(declined, o.Content):
+			case saidIn(waiting, o.Content), saidIn(declined, o.Content), saidIn(refused, o.Content):
 				status, asked = StatusRejected, true
 			}
 		}

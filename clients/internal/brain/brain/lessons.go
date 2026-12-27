@@ -82,6 +82,16 @@ func (b *Brain) decideLesson(ctx context.Context, id int64, accept, inTheWindow 
 		return LessonDecision{}, fmt.Errorf("could not store that: %w", err)
 	}
 
+	// The office may have been left, or its document taken back, while the
+	// yes was being stored.
+	if kept.ID != 0 && b.ofTheOffice(lesson.Source) {
+		b.forgetOfficeStrays()
+
+		if believed, err := b.DB.Believed(kept.ID); err == nil && !believed {
+			kept = learning.Promotion{NotKept: learning.NotKeptNoLongerSaid}
+		}
+	}
+
 	switch kept.NotKept {
 	case "":
 	case learning.NotKeptNoLongerSaid:

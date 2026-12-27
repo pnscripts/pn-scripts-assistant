@@ -124,8 +124,10 @@ func (b *Brain) readingRound(ctx context.Context) bool {
 	b.readingMu.Lock()
 	defer b.readingMu.Unlock()
 
-	// A card a bite of learning made after its document was gone.
-	b.dropOfficeCards()
+	// What a bite of learning, a yes or a document that was opening made
+	// after the office's document was gone: before the round and after it.
+	b.forgetOfficeStrays()
+	defer b.forgetOfficeStrays()
 
 	if b.Settings().PauseReading {
 		return false

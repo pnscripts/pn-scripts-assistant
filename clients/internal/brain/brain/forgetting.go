@@ -88,19 +88,15 @@ func (b *Brain) forgetGoneUnder(attached []string) {
 			continue
 		}
 
-		// Nothing left there to read again either (store.ReadAgainDone).
-		if err := b.DB.ReadAgainDone(source); err != nil {
-			b.Log.Warn("could not take a gone document off the list to read again", "error", err)
-		}
-
-		// What went with the office can come back with it (giveBackOffice).
 		why := "it came from " + path + ", which is no longer there"
-		if under(path, []string{places.Office(b.Root)}) {
-			if why, err = b.DB.WhyOfficeTookBack(); err != nil {
-				b.Log.Warn("could not read which office a document was of", "error", err)
 
-				continue
-			}
+		if under(path, []string{places.Office(b.Root)}) {
+			// What went with the office can come back with it
+			// (giveBackOffice), and is then read again (readAgainWhenBack).
+			why = store.OfficeTookBack
+		} else if err := b.DB.ReadAgainDone(source); err != nil {
+			// Nothing left there to read again either.
+			b.Log.Warn("could not take a gone document off the list to read again", "error", err)
 		}
 
 		for _, fact := range facts {
@@ -134,6 +130,13 @@ func pathOf(source string) (string, bool) {
 	}
 
 	return "", false
+}
+
+// ofTheOffice is whether a source is a document the office shares.
+func (b *Brain) ofTheOffice(source string) bool {
+	path, ok := pathOf(source)
+
+	return ok && under(path, []string{places.Office(b.Root)})
 }
 
 // under reports whether a path lies inside one of the attached places, so a

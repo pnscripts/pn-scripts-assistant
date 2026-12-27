@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -944,8 +945,8 @@ func (b *Brain) mirrorOffice() bool {
 /*
  * libraryIsOf writes down whose documents the brain's copy of the library
  * holds, before the first of them comes over. What another office left there
- * (it was left while files were coming over) goes first, and what was agreed
- * from it is kept as that office's. False when that could not be done:
+ * (it was left while files were coming over) goes first, and what is known
+ * from its documents is put away with it (store.SwitchLibraryOffice). False when that could not be done:
  * nothing comes over then, and the next round tries again.
  */
 func (b *Brain) libraryIsOf(id, into string) bool {
@@ -960,14 +961,11 @@ func (b *Brain) libraryIsOf(id, into string) bool {
 
 		if err = os.RemoveAll(into); err == nil {
 			b.forgetOfficeGone()
-
-			// A document by a name this office uses too was not read yet.
-			err = b.DB.ReadAgainUnder(learning.Portable(into) + "/")
 		}
 	}
 
 	if err == nil && was != id {
-		err = b.DB.SetLibraryOffice(id)
+		err = b.DB.SwitchLibraryOffice(id, learning.Portable(into)+"/")
 	}
 
 	if err != nil {
@@ -990,8 +988,9 @@ func (b *Brain) officeLibraryChanged() {
 /*
  * tidyOfficeLeftovers removes a copy of a shared library left in a brain
  * that is in no office (the program stopped between leaving and removing
- * it): nothing an office shared is read after the office is left. One
- * look at one name when the program starts.
+ * it), and what is still believed from it, also when the copy is gone
+ * already: nothing an office shared is read or believed after the office is
+ * left. Once, when the program starts.
  */
 func (b *Brain) tidyOfficeLeftovers() {
 	if b.Root == "" || b.Office == nil || b.Office.Has() {
@@ -1000,17 +999,69 @@ func (b *Brain) tidyOfficeLeftovers() {
 
 	into := OfficeMirror(b.Root)
 
-	if _, err := os.Lstat(into); err != nil {
+	if _, err := os.Lstat(into); err == nil {
+		account.Guard(into)
+
+		if err := os.RemoveAll(into); err != nil {
+			b.Log.Warn("what an office shared could not be removed", "error", err)
+		}
+
+		b.forgetOfficeGone()
+	} else {
+		b.forgetOfficeStrays()
+	}
+
+	// Left before the brain wrote down whose library it had: what it knows
+	// from there is not the next office's.
+	if b.DB == nil {
 		return
 	}
 
-	account.Guard(into)
-
-	if err := os.RemoveAll(into); err != nil {
-		b.Log.Warn("what an office shared could not be removed", "error", err)
+	was, err := b.DB.LibraryOffice()
+	if err != nil || was != "" {
+		return
 	}
 
-	b.forgetOfficeGone()
+	under := learning.Portable(into) + "/"
+
+	if known, err := b.DB.KnownSources(under); err != nil || len(known) == 0 {
+		return
+	}
+
+	if err := b.DB.SwitchLibraryOffice(unknownOffice, under); err != nil {
+		b.Log.Warn("what an office shared could not be put away", "error", err)
+	}
+}
+
+// unknownOffice stands for an office left before that was written down.
+const unknownOffice = "unknown"
+
+/*
+ * forgetOfficeStrays takes back what became believed, or came to wait on a
+ * card, of a document of the office that is not here: a yes, a reading or a
+ * document that was opening ended after the office was left. Whatever makes
+ * a fact believed asks this after it, never only before: the office may go
+ * at any moment. And every round of reading asks it, also while paused.
+ */
+func (b *Brain) forgetOfficeStrays() {
+	if b.DB == nil || !b.rootIsHere() {
+		return
+	}
+
+	b.forgetGoneUnder([]string{places.Office(b.Root)})
+	b.dropOfficeCards()
+
+	if err := b.DB.RetirePutAway(); err != nil {
+		b.Log.Warn("what is known from another office could not be put away", "error", err)
+	}
+
+	// One that was being read into the index when the office was left. While
+	// there is an office the index sees to that itself.
+	if _, err := os.Lstat(places.Office(b.Root)); errors.Is(err, os.ErrNotExist) {
+		if was, err := b.DB.LibraryOffice(); err == nil && was != "" && was != unknownOffice {
+			b.forgetOfficeIndex()
+		}
+	}
 }
 
 /*
@@ -1028,6 +1079,18 @@ func (b *Brain) forgetOfficeGone() {
 		return
 	}
 
+	b.forgetOfficeIndex()
+
+	// A document that comes back is read again, whatever its date: it may
+	// say something else, and what waited on a card is asked again.
+	b.readAgainWhenBack()
+
+	b.forgetOfficeStrays()
+}
+
+// forgetOfficeIndex takes the documents of the office that are here no more
+// out of the index.
+func (b *Brain) forgetOfficeIndex() {
 	folder := places.Office(b.Root)
 
 	docs, err := b.DB.IndexedDocuments(docindex.Model)
@@ -1048,9 +1111,30 @@ func (b *Brain) forgetOfficeGone() {
 			b.Log.Warn("a document of the office could not be taken out of the index", "error", err)
 		}
 	}
+}
 
-	b.forgetGoneUnder([]string{folder})
-	b.dropOfficeCards()
+func (b *Brain) readAgainWhenBack() {
+	known, err := b.DB.KnownSources(learning.Portable(places.Office(b.Root)) + "/")
+	if err != nil {
+		b.Log.Warn("what was read of the office's documents could not be listed", "error", err)
+
+		return
+	}
+
+	for source := range known {
+		path, ok := pathOf(source)
+		if !ok {
+			continue
+		}
+
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+
+		if err := b.DB.ReadAgain(source); err != nil {
+			b.Log.Warn("a document of the office could not be put on the list to read again", "error", err)
+		}
+	}
 }
 
 // rootIsHere is whether the brain's own folder is really here. While it is
@@ -1087,7 +1171,13 @@ func (b *Brain) dropOfficeCards() {
 			continue
 		}
 
-		if err := b.DB.DropWaiting(source); err != nil {
+		err := b.DB.DropWaiting(source)
+		if err == nil {
+			// Asked again when the document is back.
+			err = b.DB.ReadAgain(source)
+		}
+
+		if err != nil {
 			b.Log.Warn("what waits from a document of the office could not be taken away", "error", err)
 		}
 	}
@@ -1106,6 +1196,29 @@ var (
 type openTries struct {
 	mu    sync.Mutex
 	times map[string]int
+
+	// last is the document tried last.
+	last string
+}
+
+// inTurn is the documents in the order of a round: those behind the one
+// tried last, then the rest.
+func (o *openTries) inTurn(sorted []string) []string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	at, found := slices.BinarySearch(sorted, o.last)
+	if found {
+		at++
+	}
+
+	return slices.Concat(sorted[at:], sorted[:at])
+}
+
+func (o *openTries) at(path string) {
+	o.mu.Lock()
+	o.last = path
+	o.mu.Unlock()
 }
 
 func (o *openTries) over(key string) bool {
@@ -1134,7 +1247,8 @@ func (o *openTries) forget() {
 
 /*
  * openReturned is what a document that is back says now, or nothing when it
- * did not open: this time, or too often before.
+ * did not open (this time, or too often before) or is not the same one any
+ * more once it has been read.
  */
 func (b *Brain) openReturned(ctx context.Context, path string) learning.Observations {
 	info, err := os.Lstat(path)
@@ -1160,6 +1274,12 @@ func (b *Brain) openReturned(ctx context.Context, path string) learning.Observat
 		b.office.opened.add(key)
 	}
 
+	// Opening may take half a minute: the office may have been left in it.
+	now, err := os.Lstat(path)
+	if err != nil || now.Size() != info.Size() || !now.ModTime().Equal(info.ModTime()) {
+		return nil
+	}
+
 	return said
 }
 
@@ -1171,7 +1291,9 @@ func (b *Brain) openReturned(ctx context.Context, path string) learning.Observat
  * of nobody twice, and no model is needed for it.
  *
  * Each document is opened once a round, whatever became of it, and the whole
- * has a limit of its own: what is left is for the next round.
+ * has a limit of its own. What is left is for the next round, which begins
+ * behind the last one opened: documents that do not open never keep the
+ * others waiting.
  */
 func (b *Brain) giveBackOffice(ctx context.Context) {
 	if b.DB == nil {
@@ -1185,34 +1307,52 @@ func (b *Brain) giveBackOffice(ctx context.Context) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, giveBackFor)
-	defer cancel()
-
-	lines := map[string]learning.Observations{}
-	back := 0
+	facts := map[string][]store.ReadingFact{}
 
 	for _, f := range taken {
 		path, _ := pathOf(f.Source)
-		place := "reading:" + learning.Portable(path)
+		facts[path] = append(facts[path], f)
+	}
 
-		if _, tried := lines[path]; !tried {
-			if ctx.Err() != nil || b.readingHeld() {
-				continue
-			}
+	ctx, cancel := context.WithTimeout(ctx, giveBackFor)
+	defer cancel()
 
-			lines[path] = b.openReturned(ctx, path)
+	back := 0
+
+	for _, path := range b.office.opened.inTurn(slices.Sorted(maps.Keys(facts))) {
+		if ctx.Err() != nil || b.readingHeld() {
+			break
 		}
 
-		// Nothing for one that would not open now: the next round.
-		if len(lines[path]) == 0 {
-			continue
+		said := b.openReturned(ctx, path)
+
+		// One cut short by the end of the step is the first of the next.
+		if len(said) > 0 || ctx.Err() == nil {
+			b.office.opened.at(path)
 		}
 
-		still := slices.ContainsFunc(lines[path], func(o learning.Observation) bool { return store.SameWording(o.Content, f.Said) })
+		if len(said) > 0 {
+			back += b.giveBack(path, said, facts[path])
+		}
+	}
+
+	if back > 0 {
+		b.forgetOfficeStrays()
+		b.Log.Info("the office's documents are back, and what was agreed from them", "memories", back)
+	}
+}
+
+// giveBack believes again those of the facts that the document at path says,
+// and reports how many.
+func (b *Brain) giveBack(path string, said learning.Observations, facts []store.ReadingFact) int {
+	back := 0
+
+	for _, f := range facts {
+		still := slices.ContainsFunc(said, func(o learning.Observation) bool { return store.SameWording(o.Content, f.Said) })
 
 		// Learned again meanwhile: once is enough.
 		if still {
-			believed, err := b.DB.FactsFromSource(place)
+			believed, err := b.DB.FactsFromSource("reading:" + learning.Portable(path))
 			if err != nil {
 				continue
 			}
@@ -1233,9 +1373,12 @@ func (b *Brain) giveBackOffice(ctx context.Context) {
 		}
 	}
 
-	if back > 0 {
-		b.Log.Info("the office's documents are back, and what was agreed from them", "memories", back)
+	// It went while they were given back: they go again, at once.
+	if _, err := os.Lstat(path); err != nil {
+		b.forgetOfficeStrays()
 	}
+
+	return back
 }
 
 /*
