@@ -451,7 +451,8 @@ func OfferedPreamble(offered []Offered, numbers []int, question string, most int
 		}
 	}
 
-	b.WriteString("\nUse one if it answers the question and say where it is from. For more from these documents, " +
+	b.WriteString("\nWhen what is asked is written here, answer from it at once, without calling a tool, " +
+		"and say where it is from. For more from these documents, " +
 		"read_document with the question alone. Do not mention this list itself.")
 
 	return b.String()
