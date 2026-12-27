@@ -22,6 +22,25 @@ import (
  * Each is pressed by its person in the window: posts are the window's only
  * and reads of a message are too (desk.go), a paired device reads but does
  * not change (guard.go, /api/mail). Moving to spam is written in What I did.
+ *
+ * What the page shows (assets/js/maildesk.js):
+ *
+ * New mail sorted by the program from its headers, under four filters with
+ * their counts: waiting for a reply, from people, newsletters, suspicious.
+ * Beside each message whether a reply is drafted. A suspicious message is a
+ * card with Move to spam (mail read from the server only: Thunderbird's own
+ * folders are only read here) and Show the headers. Nothing is opened to
+ * sort it; "Draft a reply" hands the request to the conversation.
+ *
+ * The draft waits in the side column with the last look before Send (the
+ * server's check, again as the words change): when the text speaks of an
+ * attachment and none is there, "Attach a file" is the main button and
+ * "Send without a file" the second. Send is the yes for that one message
+ * (ADR 0009) and asks a second press; nothing is sent without it. Drawn
+ * with textContent only. Nothing polls: it reads when shown, on Refresh and
+ * after each press.
+ * Where the office wants sending approved by somebody else, the press asks
+ * for that and the message waits (brain/officemail.go).
  */
 
 func fileNames(files []store.DraftFile) []string {

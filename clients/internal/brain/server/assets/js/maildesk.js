@@ -1,20 +1,6 @@
 /*
- * Mail (interface 2.0, step 5; server/maildesk.go, server/mailscreen.go).
- *
- * New mail sorted by the program from its headers, under four filters with
- * their counts: waiting for a reply, from people, newsletters, suspicious.
- * Beside each message whether a reply is drafted. A suspicious message is a
- * card with Move to spam (mail read from the server only: Thunderbird's own
- * folders are only read here) and Show the headers. Nothing is opened to
- * sort it; "Draft a reply" hands the request to the conversation.
- *
- * The draft waits in the side column with the last look before Send (the
- * server's check, again as the words change): when the text speaks of an
- * attachment and none is there, "Attach a file" is the main button and
- * "Send without a file" the second. Send is the yes for that one message
- * (ADR 0009) and asks a second press; nothing is sent without it. Drawn
- * with textContent only. Nothing polls: it reads when shown, on Refresh and
- * after each press.
+ * Mail (interface 2.0, step 5). What the screen does and why is written in
+ * server/mailscreen.go: this file is sent to every phone, that one is not.
  */
 (function () {
     const el = (id) => document.getElementById(id);
