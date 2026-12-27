@@ -697,6 +697,12 @@ func (o *Ollama) withRoom(body *ollamaChatRequest) {
 	}
 
 	body.Options["num_ctx"] = want
+
+	// Without a limit a small model that lost its way writes until somebody
+	// stops it: Ollama drops the beginning of a full window and goes on.
+	if _, limited := body.Options["num_predict"]; !limited {
+		body.Options["num_predict"] = want
+	}
 }
 
 func (o *Ollama) Chat(ctx context.Context, req Request) (Response, error) {

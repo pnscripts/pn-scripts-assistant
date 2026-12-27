@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -147,6 +148,11 @@ type asIsAsked struct {
 	mu   sync.Mutex
 	sent []llm.Message
 	only bool // answers itself: nothing is asked of a model that writes
+
+	// model is the one measured, and the only one the program is told of
+	// besides the one for meaning: with a smaller one installed too it gives
+	// that one the talking. another is one that was asked all the same.
+	model, another string
 }
 
 func (a *asIsAsked) in(t *testing.T, ollama string) string {
@@ -167,6 +173,23 @@ func (a *asIsAsked) in(t *testing.T, ollama string) string {
 			return
 		}
 
+		if r.URL.Path == "/api/tags" {
+			listed := httptest.NewRecorder()
+			proxy.ServeHTTP(listed, r)
+
+			var all struct {
+				Models []map[string]any `json:"models"`
+			}
+
+			_ = json.Unmarshal(listed.Body.Bytes(), &all)
+			all.Models = slices.DeleteFunc(all.Models, func(m map[string]any) bool {
+				return m["name"] != a.model && m["name"] != "bge-m3:latest"
+			})
+			_ = json.NewEncoder(w).Encode(all)
+
+			return
+		}
+
 		if r.URL.Path != "/api/chat" {
 			proxy.ServeHTTP(w, r)
 
@@ -176,6 +199,7 @@ func (a *asIsAsked) in(t *testing.T, ollama string) string {
 		raw, _ := io.ReadAll(r.Body)
 
 		var body struct {
+			Model    string        `json:"model"`
 			Messages []llm.Message `json:"messages"`
 		}
 
@@ -184,6 +208,10 @@ func (a *asIsAsked) in(t *testing.T, ollama string) string {
 		a.mu.Lock()
 		if a.sent == nil {
 			a.sent = body.Messages
+		}
+
+		if body.Model != a.model {
+			a.another = body.Model
 		}
 		a.mu.Unlock()
 
@@ -254,7 +282,7 @@ func TestMeasureContracts(t *testing.T) {
 	}
 
 	model := os.Getenv("PN_CONTRACTS_MODEL")
-	between := &asIsAsked{only: os.Getenv("PN_CONTRACTS_GIVEN") != ""}
+	between := &asIsAsked{model: model, only: os.Getenv("PN_CONTRACTS_GIVEN") != ""}
 	at := between.in(t, ollama)
 
 	runs := 1
@@ -277,11 +305,16 @@ func TestMeasureContracts(t *testing.T) {
 
 				began := time.Now()
 
-				reply, err := b.Chat(context.Background(), ChatRequest{Message: q.ask})
-				if err != nil {
-					t.Errorf("%s: %v", q.ask, err)
+				// Nobody waits longer: no answer by then is a wrong one.
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+				reply, err := b.Chat(ctx, ChatRequest{Message: q.ask})
 
-					continue
+				cancel()
+
+				if err != nil {
+					t.Logf("NO ANSWER to %s: %v", q.ask, err)
+
+					reply = ChatReply{}
 				}
 
 				s := score[lang+" "+q.about]
@@ -311,6 +344,10 @@ func TestMeasureContracts(t *testing.T) {
 				}
 			}
 		}
+	}
+
+	if between.another != "" {
+		t.Errorf("%s was asked, and not only %s", between.another, model)
 	}
 
 	var all [3]int
