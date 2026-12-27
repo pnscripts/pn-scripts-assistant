@@ -295,6 +295,10 @@ func because(d Deed) [2]string {
 		return [2]string{"the mail server did not answer", "пощенският сървър не отговори"}
 	case mail && any("not an email address"):
 		return [2]string{"that is not an email address", "това не е имейл адрес"}
+	case mail && any("needs something to say"):
+		return [2]string{"no text was given for it", "не беше даден текст за него"}
+	case mail && any("say who the message is for"):
+		return [2]string{"it was not said to whom", "не беше казано до кого"}
 	case mail && any("[[", "not sent: \"", "placeholder", "still has a question"):
 		return [2]string{"the text still has a place that nobody filled in", "в текста още има място, което никой не е попълнил"}
 	case mail && any("which message it answers", "was not read in this conversation", "no message with that reference", "there is no message"):
