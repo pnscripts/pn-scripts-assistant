@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"pn-scripts-assistant/internal/brain/server"
 	"pn-scripts-assistant/internal/brain/storage"
 	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/brain/vault"
 	"pn-scripts-assistant/internal/brain/window"
 	"pn-scripts-assistant/internal/setup"
 )
@@ -296,14 +298,23 @@ func moveWhereChosen(root paths.Root, chosen string) {
 	}
 
 	// The assistant that starts next could only say that it does not open.
+	// Held while it is tried; the lock of a moved brain went with it.
 	_ = letGo()
 
-	db, _, err := openDB()
+	there, err := server.Claim(chosen)
 	if err != nil {
-		goBack(root, chosen, err)
-
 		return
 	}
+	defer there.Release()
 
-	db.Close()
+	db, _, err := openDB()
+
+	switch {
+	case errors.Is(err, vault.ErrNeedsRecovery):
+		// The assistant asks for the key when it starts; here nothing can.
+	case err != nil:
+		goBack(root, chosen, err)
+	default:
+		db.Close()
+	}
 }

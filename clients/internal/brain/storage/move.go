@@ -88,12 +88,6 @@ func MoveHeld(from, to string, keepSource bool, progress func(path string, done,
 		return rep, err
 	}
 
-	if into, err := within(absFrom, absTo); err != nil {
-		return rep, err
-	} else if into {
-		return rep, fmt.Errorf("cannot move %s into itself (%s)", absFrom, absTo)
-	}
-
 	files, total, err := inventory(absFrom)
 	if err != nil {
 		return rep, err
@@ -106,6 +100,24 @@ func MoveHeld(from, to string, keepSource bool, progress func(path string, done,
 
 	rep.Files = len(files)
 	rep.Bytes = total
+
+	if back, err := landsBack(absFrom, absTo, files); err != nil {
+		return rep, err
+	} else if back != "" {
+		return rep, fmt.Errorf("cannot move %s into itself (%s)", absFrom, filepath.Join(absTo, back))
+	}
+
+	links, out, err := linksIn(absFrom)
+	if err != nil {
+		return rep, err
+	}
+
+	// Gone with the original, and what is behind it would belong to nothing:
+	// it could be the database itself.
+	if len(out) > 0 && !keepSource {
+		return rep, fmt.Errorf("%s leads out of the brain, and what is behind it would not be moved; "+
+			"put the file or folder itself there first", filepath.Join(absFrom, out[0]))
+	}
 
 	// Refuse before starting rather than filling the destination and failing
 	// part-way. The margin covers the filesystem's own overhead.
@@ -143,6 +155,18 @@ func MoveHeld(from, to string, keepSource bool, progress func(path string, done,
 
 		if progress != nil {
 			progress(rel, i+1, len(files))
+		}
+	}
+
+	for rel, target := range links {
+		dst := filepath.Join(absTo, rel)
+
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return rep, err
+		}
+
+		if err := os.Symlink(target, dst); err != nil {
+			return rep, fmt.Errorf("making the link %s: %w", rel, err)
 		}
 	}
 
@@ -236,37 +260,94 @@ func markerLast(files []string) []string {
 	return files
 }
 
-// within is whether copying the folder from to the folder to would write
-// into from: to is it or inside it, or one of from's own folders, put in to,
-// is from again. to need not exist yet.
-func within(from, to string) (bool, error) {
+// landsBack is the first part of the brain in from that, copied to the folder
+// to, would be written into from itself or over the very file it is copied
+// from; "" for none. Every folder on the way is asked, not how it is written,
+// and only what exists can be from.
+func landsBack(from, to string, files []string) (string, error) {
 	source, err := os.Stat(from)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 
-	for at := to; ; at = filepath.Dir(at) {
-		if info, err := os.Stat(at); err == nil && os.SameFile(source, info) {
-			return true, nil
+	asked := map[string]bool{}
+
+	var into func(dir string) bool
+
+	into = func(dir string) bool {
+		if is, done := asked[dir]; done {
+			return is
 		}
 
-		if at == filepath.Dir(at) {
-			break
+		info, err := os.Stat(dir)
+		is := err == nil && os.SameFile(source, info) || filepath.Dir(dir) != dir && into(filepath.Dir(dir))
+		asked[dir] = is
+
+		if err == nil && !is {
+			// Through a link: where it leads, and what that is in.
+			if real, rerr := filepath.EvalSymlinks(dir); rerr == nil && real != dir {
+				is = into(real)
+				asked[dir] = is
+			}
+		}
+
+		return is
+	}
+
+	if into(to) {
+		return ".", nil
+	}
+
+	for _, rel := range files {
+		dst := filepath.Join(to, rel)
+		if into(filepath.Dir(dst)) {
+			return rel, nil
+		}
+
+		there, err := os.Stat(dst)
+		if err != nil {
+			continue
+		}
+
+		if src, err := os.Stat(filepath.Join(from, rel)); err == nil && os.SameFile(src, there) {
+			return rel, nil
 		}
 	}
 
-	entries, err := os.ReadDir(from)
-	if err != nil {
-		return false, err
-	}
+	return "", nil
+}
 
-	for _, e := range entries {
-		if info, err := os.Stat(filepath.Join(to, e.Name())); err == nil && os.SameFile(source, info) {
-			return true, nil
+// linksIn is the links inside the brain, as they are written: the ones that
+// lead to another place in it, which are made again where it goes, and the
+// ones that lead out of it. What is behind those is not carried.
+func linksIn(root string) (inside map[string]string, out []string, err error) {
+	inside = map[string]string{}
+
+	err = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.Type()&os.ModeSymlink == 0 {
+			return err
 		}
-	}
 
-	return false, nil
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+
+		target, err := os.Readlink(path)
+		if err != nil {
+			return err
+		}
+
+		if !filepath.IsAbs(target) && filepath.IsLocal(filepath.Join(filepath.Dir(rel), target)) {
+			inside[rel] = target
+		} else {
+			out = append(out, rel)
+		}
+
+		return nil
+	})
+
+	return inside, out, err
 }
 
 // inventory lists every regular file under root, relative to it.
@@ -290,7 +371,8 @@ func inventory(root string) ([]string, int64, error) {
 		}
 
 		// Symlinks are not followed: a link pointing outside the brain would
-		// drag unrelated data along, and one pointing inside would duplicate it.
+		// drag unrelated data along, and one pointing inside would duplicate
+		// it (see linksIn).
 		if d.Type()&os.ModeSymlink != 0 {
 			return nil
 		}

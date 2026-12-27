@@ -23,7 +23,7 @@ Store.
   to another disk, or the new folder was inside the brain under another name,
   `pn-scripts-assistant move` could remove the only copy. Such a move now
   carries the real folder, or is refused before anything is touched. A move
-  cut short takes its copies back.
+  begun by setup and cut short takes its copies back.
 - **An approved action is not also "waiting for you" in _What I did_.** One
   thing you were asked about was written there twice: as waiting and as done.
   Now it is one line, which says what became of it.
@@ -48,7 +48,8 @@ Store.
   беше връзка към друг диск или новата папка беше вътре в него под друго име,
   `pn-scripts-assistant move` можеше да изтрие единственото копие. Сега се
   премества истинската папка или преместването се отказва, преди да е пипнато
-  нещо. Прекъснато преместване прибира копията си.
+  нещо. Преместване, започнато от настройката и
+  прекъснато, прибира копията си.
 - **Одобрено действие вече не стои в „Какво направих“ и като чакащо.** Едно и
   също нещо беше записано два пъти: като чакащо и като направено. Сега е един
   ред, който казва какво е станало.

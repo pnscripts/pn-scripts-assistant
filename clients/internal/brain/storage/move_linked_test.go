@@ -3,6 +3,7 @@ package storage
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -53,7 +54,32 @@ func TestAMoveIntoItselfIsSeenThroughLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A folder of the brain that has the brain's own path in it, and one whose
+	// place in the new folder is a link back.
+	deep := filepath.Join(t.TempDir(), "a", "b")
+	os.MkdirAll(filepath.Dir(deep), 0o755)
+
+	if err := os.Rename(seed(t), deep); err != nil {
+		t.Fatal(err)
+	}
+
+	os.MkdirAll(filepath.Join(deep, "a", "b"), 0o755)
+	os.WriteFile(filepath.Join(deep, "a", "b", "memory"), []byte("m"), 0o600)
+
+	back, linkedBack := seed(t), t.TempDir()
+	os.MkdirAll(filepath.Join(back, "y"), 0o755)
+	link(t, filepath.Join(back, "y"), filepath.Join(linkedBack, "backups"))
+
+	// The same file under two names: writing the copy would empty it.
+	twice, other := seed(t), t.TempDir()
+	if err := os.Link(filepath.Join(twice, "brain.sqlite"), filepath.Join(other, "brain.sqlite")); err != nil {
+		t.Skip("no second names here: ", err)
+	}
+
 	for name, c := range map[string][2]string{
+		"deep inside":       {deep, filepath.Dir(filepath.Dir(deep))},
+		"linked back":       {back, linkedBack},
+		"one file, twice":   {twice, other},
 		"itself":            {from, at},
 		"inside":            {from, filepath.Join(at, "new", "Brain")},
 		"inside, linked":    {at, filepath.Join(from, "Brain")},
@@ -80,5 +106,47 @@ func TestAFolderWithoutABrainIsNotMoved(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(from, "photo.jpg")); err != nil {
 		t.Error(err)
+	}
+}
+
+// A link inside the brain is not carried, so the brain is not moved away
+// from it: its database could be what is behind it.
+func TestABrainWithALinkInsideIsNotEmptied(t *testing.T) {
+	from, disk := seed(t), t.TempDir()
+
+	if err := os.Rename(filepath.Join(from, "brain.sqlite"), filepath.Join(disk, "brain.sqlite")); err != nil {
+		t.Fatal(err)
+	}
+
+	link(t, filepath.Join(disk, "brain.sqlite"), filepath.Join(from, "brain.sqlite"))
+
+	to := filepath.Join(t.TempDir(), "moved")
+
+	if _, err := MoveHeld(from, to, false, nil, func() error { return nil }); err == nil || !strings.Contains(err.Error(), "brain.sqlite") {
+		t.Errorf("%v", err)
+	}
+
+	if _, err := os.Stat(filepath.Join(from, "brain.sqlite")); err != nil {
+		t.Error(err)
+	}
+
+	if _, err := os.Stat(to); err == nil {
+		t.Error("something was copied")
+	}
+}
+
+// One that leads to another place in the brain is made again there.
+func TestALinkWithinTheBrainGoesWithIt(t *testing.T) {
+	from := seed(t)
+	link(t, filepath.Join("backups", "dump.json"), filepath.Join(from, "last"))
+
+	to := filepath.Join(t.TempDir(), "moved")
+
+	if _, err := Move(from, to, false, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if raw, err := os.ReadFile(filepath.Join(to, "last")); err != nil || len(raw) != 3000 {
+		t.Errorf("%d bytes, %v", len(raw), err)
 	}
 }

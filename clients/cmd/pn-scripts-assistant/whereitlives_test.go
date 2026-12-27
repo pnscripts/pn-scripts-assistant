@@ -287,6 +287,43 @@ func TestAChosenBrainThatDoesNotOpenIsNotKept(t *testing.T) {
 	}
 }
 
+// anotherComputer is a keyring this computer does not have.
+type anotherComputer map[string][]byte
+
+func (anotherComputer) Warning() string                   { return "" }
+func (anotherComputer) Name() string                      { return "another computer" }
+func (k anotherComputer) Set(id string, key []byte) error { k[id] = key; return nil }
+func (k anotherComputer) Get(id string) ([]byte, error)   { return k[id], nil }
+func (k anotherComputer) Delete(id string) error          { delete(k, id); return nil }
+
+// A brain from another computer needs its recovery key, which the assistant
+// asks for when it starts: the setup command, which cannot ask, does not turn
+// it away.
+func TestAChosenBrainFromAnotherComputerIsLeftToAsk(t *testing.T) {
+	home, db, root, lock := aNewBrain(t)
+	db.Close()
+	lock.Release()
+
+	chosen := filepath.Join(home, "Carried")
+	if _, err := paths.Create(chosen); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := vault.Unlock(chosen, anotherComputer{}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	moveWhereChosen(root, chosen)
+
+	if next, _ := theNextStart(t); next.Path != chosen {
+		t.Errorf("the next start opens %s", next.Path)
+	}
+
+	if assistantRuns(chosen) {
+		t.Error("it is still held")
+	}
+}
+
 // Cut short, it leaves nothing of ours in the folder: what is there is a
 // copy of somebody's memory, and it would stand in the way of trying again.
 func TestAMoveCutShortTakesItsCopiesBack(t *testing.T) {
