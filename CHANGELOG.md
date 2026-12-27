@@ -9,7 +9,7 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
-## 2.0.8 (not released yet)
+## 2.0.8 (2026-12-27)
 
 Faults we found ourselves, most of them while taking the pictures for the
 Store.
