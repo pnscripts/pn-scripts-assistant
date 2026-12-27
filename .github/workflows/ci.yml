@@ -669,6 +669,15 @@ jobs:
         working-directory: clients
         run: go test -count=1 -v ./internal/account/ ./internal/staysaway/ ./internal/brain/paths/ ./internal/brain/storage/
 
+      # The brain goes to the folder chosen in setup (2.0.8): here a file that
+      # is still open cannot be removed.
+      - name: The folder chosen in setup is used on Windows
+        working-directory: clients
+        run: |
+          go test -count=1 -v -run 'TestTheFolderChosenInSetupIsTheOneUsed|TestABrainThatStaysIsNotTouched|TestAFolderThatCannotBeUsedLeavesTheBrainWhereItWas|TestAChosenFolderWithABrainIsOpenedAsItIs|TestABrainBehindALinkIsMovedOrLeftWhole|TestAChosenBrainThatDoesNotOpenIsNotKept|TestAChosenBrainFromAnotherComputerIsLeftToAsk|TestAMoveCutShortTakesItsCopiesBack|TestAChosenFolderInUseIsLeftAlone|TestTheSetupCommandMovesItToo' ./cmd/pn-scripts-assistant/ | Tee-Object -FilePath chosen.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Select-String -Path chosen.txt -Pattern '--- PASS: TestTheFolderChosenInSetupIsTheOneUsed' -SimpleMatch)) { Write-Error 'the test did not run'; exit 1 }
+
       # The Microsoft Store copy and the ordinary one open the same brain
       # (2.0.7), with Windows' own protection of the key.
       - name: A key of the other Windows copy opens the brain

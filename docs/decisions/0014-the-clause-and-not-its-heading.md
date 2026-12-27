@@ -88,5 +88,5 @@ questions were changed for that. It is in the known limits.
 
 ## What was not measured
 
-Contracts longer than two pages, scans, tables, a computer with a graphics
+Contracts longer than a page, scans, tables, a computer with a graphics
 card, `llama3.2:1b`, and questions other than these 28.
