@@ -50,7 +50,7 @@
                 throw new Error(window.pnDesk.refusedSaying(res.status, body) || T('desk.notHere'));
             }
 
-            throw new Error(body.error || String(res.status));
+            throw new Error((window.pnDesk && window.pnDesk.refusedSaying(res.status, body)) || body.error || String(res.status));
         }
 
         return body.data !== undefined ? body.data : body;

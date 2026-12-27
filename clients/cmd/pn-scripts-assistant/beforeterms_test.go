@@ -331,7 +331,7 @@ func TestTheStartLeavesItsWorkToTheTerms(t *testing.T) {
 		}
 
 		for _, early := range []string{"ImportDownloaded(", "WarmWorld(", "WarmGreeting(", "WarmIntroduction(",
-			"PromoteValidated(", "EnsureAllowed("} {
+			"PromoteValidated(", "EnsureAllowed(", "GoOnDownloading("} {
 			if strings.Contains(body, early) {
 				t.Errorf("%s calls %s itself, before the terms are asked about", name, early)
 			}
@@ -364,6 +364,11 @@ func TestAKeyTypedInSetupIsSealedAtOnce(t *testing.T) {
 
 		srv, err := setup.New(config.Path(root.Path))
 		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Setup asks for the terms first, and takes nothing before them.
+		if _, err := terms.Accept(root.Path, terms.Version, "en", time.Now()); err != nil {
 			t.Fatal(err)
 		}
 
@@ -445,5 +450,11 @@ func TestSetupTakesTheBrainsKeyBeforeItOpens(t *testing.T) {
 
 	if key < 0 || opens < 0 || key > opens {
 		t.Error("runSetup opens setup before the brain's key is in force")
+	}
+
+	// With no assistant running nothing else starts its Ollama, and setup
+	// would ask the person to start one they have never seen.
+	if own := strings.Index(body, "KeepOllamaRunning("); own < 0 || own > opens {
+		t.Error("runSetup opens setup before the assistant's own Ollama runs")
 	}
 }

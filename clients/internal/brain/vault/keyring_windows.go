@@ -16,9 +16,17 @@ import (
  * the result kept in a file. Another user, another machine, or the file on
  * its own cannot open it.
  */
-type dpapi struct{ dir string }
+type dpapi struct {
+	dir string
 
-func platformKeyring() (Keyring, bool) { return dpapi{dir: keyFolder()}, true }
+	// other is where the other kind of copy (Microsoft Store, ordinary)
+	// keeps its keys for the same account: read when dir has none.
+	other string
+}
+
+func platformKeyring() (Keyring, bool) {
+	return dpapi{dir: keyFolder(), other: otherKeyFolder()}, true
+}
 
 func (dpapi) Name() string    { return "Windows (DPAPI, for your account on this computer)" }
 func (dpapi) Warning() string { return "" }
@@ -35,6 +43,17 @@ func blob(b []byte) *windows.DataBlob {
 
 func (d dpapi) Get(id string) ([]byte, error) {
 	sealed, err := os.ReadFile(d.path(id))
+
+	// A key is named after itself, so one of that name is the right one,
+	// and Unlock checks it once more.
+	if errors.Is(err, os.ErrNotExist) && d.other != "" {
+		if sealed, err = os.ReadFile(filepath.Join(d.other, id+".dpapi")); err == nil {
+			if os.MkdirAll(d.dir, 0o700) == nil {
+				_ = WriteAtomic(d.path(id), sealed, 0o600)
+			}
+		}
+	}
+
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNotFound
 	}

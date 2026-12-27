@@ -186,7 +186,8 @@ English: [known-limits.md](known-limits.md)
   ключ във файл, който може да чете само вашият потребителски профил
   (`answers.key` в папката с настройките му:
   `~/.config/pn-scripts-assistant` под Linux,
-  `%AppData%\pn-scripts-assistant` под Windows,
+  `%AppData%\pn-scripts-assistant` под Windows (в копието от Microsoft
+  Store `%USERPROFILE%\.config\pn-scripts-assistant`),
   `~/Library/Application Support/pn-scripts-assistant` под macOS), и
   подпечатва с него всеки
   отговор заедно с въпроса, на който отговаря; затова на програма, която

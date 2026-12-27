@@ -3,7 +3,9 @@ package setup
 import (
 	"fmt"
 	"io"
-	"os/exec"
+	"maps"
+	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,7 +45,17 @@ type added struct {
  */
 func (s *Server) note(a added) {
 	s.mu.Lock()
-	s.added = append(s.added, a)
+	defer s.mu.Unlock()
+
+	if !slices.Contains(s.added, a) {
+		s.added = append(s.added, a)
+	}
+}
+
+// unnote is for one of which nothing came.
+func (s *Server) unnote(a added) {
+	s.mu.Lock()
+	s.added = slices.DeleteFunc(s.added, func(b added) bool { return a == b })
 	s.mu.Unlock()
 }
 
@@ -58,6 +70,22 @@ func (s *Server) note(a added) {
  * gives up half way is the state it exists to prevent.
  */
 func (s *Server) RollBack(w io.Writer) {
+	// Closed half way is a change of mind: nothing goes on by itself. Before
+	// the wait below, or a computer switched off during it would go on.
+	s.mu.Lock()
+	s.closing, s.paused = true, true
+
+	// What is queued after the step under way is not started.
+	if s.stop != nil {
+		s.stop()
+	}
+	s.mu.Unlock()
+
+	s.forgetPressed()
+
+	// The download under way ends too, and does not only start nothing after.
+	defer preflight.StopDownloads()()
+
 	/*
 	 * Nothing is removed while something is still being installed.
 	 *
@@ -90,6 +118,9 @@ func (s *Server) RollBack(w io.Writer) {
 	s.added = nil
 	s.mu.Unlock()
 
+	// Last, when an Ollama of this run is gone and writes nothing more.
+	defer s.dropUnfinished(w)
+
 	if len(items) == 0 {
 		return
 	}
@@ -114,10 +145,8 @@ func (s *Server) RollBack(w io.Writer) {
 		case "model":
 			// ollama's own command, because the model store is its business
 			// and the files inside it are content-addressed and shared.
-			out, err := exec.Command("ollama", "rm", item.name).CombinedOutput()
-			if err != nil {
-				fmt.Fprintf(w, "  could not remove %s: %v %s\n",
-					item.name, err, strings.TrimSpace(string(out)))
+			if err := preflight.RemoveModel(item.name); err != nil {
+				fmt.Fprintf(w, "  could not remove %s: %v\n", item.name, err)
 
 				continue
 			}
@@ -150,7 +179,64 @@ func (s *Server) RollBack(w io.Writer) {
 		}
 	}
 
-	fmt.Fprint(w, "\n  The machine is as it was. Start the program again to set it up.\n\n")
+	fmt.Fprint(w, "\n  What setup put into your own folders since it was opened is gone. Start the program again to set it up.\n\n")
+}
+
+// EndNow ends what is being installed because the program ends, and waits for
+// it that long: a clone or a compile would go on without it. Nobody changed
+// their mind, so nothing is removed and the press is kept.
+func (s *Server) EndNow(within time.Duration) {
+	s.mu.Lock()
+	s.ending = true
+
+	// A model's download listens to this one.
+	if s.stop != nil {
+		s.stop()
+	}
+	s.mu.Unlock()
+
+	for until := time.Now().Add(within); time.Now().Before(until); time.Sleep(50 * time.Millisecond) {
+		s.mu.Lock()
+		busy := s.busy
+		s.mu.Unlock()
+
+		if !busy {
+			return
+		}
+	}
+}
+
+// dropUnfinished deletes what came of a model this run began and did not
+// finish: gigabytes that nothing would name or remove afterwards. What was
+// there before the run is not its to delete.
+func (s *Server) dropUnfinished(w io.Writer) {
+	s.mu.Lock()
+	before, ran, beside := s.unfinished, s.stop != nil, s.beside
+	s.mu.Unlock()
+
+	// Nor what the assistant beside this setup may be downloading itself.
+	if !ran || beside {
+		return
+	}
+
+	// Ollama itself may take a moment to let go of a download that was cut.
+	for tries := 0; tries < 4; tries++ {
+		if tries > 0 {
+			time.Sleep(300 * time.Millisecond)
+		}
+
+		for at := range preflight.UnfinishedFiles() {
+			if before[at] || slices.ContainsFunc(slices.Collect(maps.Keys(before)), func(was string) bool {
+				return strings.HasPrefix(was, at+"-partial")
+			}) {
+				continue
+			}
+
+			if err := os.Remove(at); err != nil && !os.IsNotExist(err) {
+				fmt.Fprintf(w, "  could not remove the unfinished %s: %v\n", at, err)
+			}
+		}
+	}
 }
 
 // count says "one thing" or "three things".
@@ -165,20 +251,6 @@ func count(n int, one, many string) string {
 // modelPresent reports whether ollama already holds a model, so pulling one
 // somebody already had is not recorded as this run's to delete.
 func modelPresent(name string) bool {
-	out, err := exec.Command("ollama", "list").Output()
-	if err != nil {
-		return false
-	}
-
-	for _, line := range strings.Split(string(out), "\n") {
-		field, _, _ := strings.Cut(strings.TrimSpace(line), " ")
-
-		// ollama list prints "name:tag"; a bare name means the latest tag.
-		if field == name || field == name+":latest" ||
-			strings.TrimSuffix(field, ":latest") == name {
-			return true
-		}
-	}
-
-	return false
+	// A bare name means the latest tag.
+	return modelsHere()[strings.TrimSuffix(name, ":latest")]
 }

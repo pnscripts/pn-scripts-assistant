@@ -2,19 +2,14 @@
  * What is out of date, and doing something about it.
  *
  * One check covering the program, the engine, and everything the requirements
- * know about — because "is anything out of date" was a question with four
- * answers in four places and no way to ask it once.
+ * know about.
  *
- * Checked when the page is opened and once an hour, never faster; the server
+ * Checked when the page is opened and once an hour; the server
  * keeps the answer about the program's own releases for a day, so GitHub is
- * asked at most once a day unless somebody presses "Check again". A program
- * that polls a release API every minute is a program that gets rate-limited
- * and then reports "up to date" because it was refused.
+ * asked at most once a day unless somebody presses "Check again".
  *
  * The program's own row, and the banner across the top, offer the update the
- * way this copy was installed: the Windows installer downloads, checks and
- * runs the new setup; a copy from apt opens Software Updater; a copy nothing
- * installed opens the release page. Nothing fights the package manager.
+ * way this copy was installed (latest/channel.go).
  */
 (function () {
     const el = (id) => document.getElementById(id);
@@ -83,12 +78,12 @@
         if (note) {
             if (data.why) {
                 note.textContent = data.why_key ? T(data.why_key) : data.why;
-            } else if (waiting === 0 && (data.items || []).some((i) => i.why)) {
+            } else if (waiting === 0 && (data.items || []).some((i) => i.why && i.channel !== 'store')) {
                 // "Everything is current" would be a claim about what was not
                 // looked at — offline, say, or checks switched off.
                 note.textContent = T('upd.partly');
             } else if (waiting === 0) {
-                note.textContent = T('upd.allCurrent');
+                note.textContent = (program(data.items) || {}).channel === 'store' ? '' : T('upd.allCurrent');
             } else {
                 note.textContent = waiting === 1 ? T('upd.oneWaiting') : T('upd.manyWaiting', { n: waiting });
             }
@@ -98,6 +93,13 @@
 
         if (notice && typeof data.notice === 'boolean' && document.activeElement !== notice) {
             notice.checked = data.notice;
+        }
+
+        // From the Store: GitHub is not asked.
+        const store = (program(data.items) || {}).channel === 'store';
+
+        for (const id of ['upkeep-notice-row', 'upkeep-privacy']) {
+            if (el(id)) el(id).hidden = store;
         }
 
         list(data.items || []);
@@ -147,15 +149,11 @@
         const what = document.createElement('span');
         what.className = 'permit-what';
 
-        /*
-         * Both versions, always.
-         *
-         * "Out of date" without the two numbers is an assertion; with them it
-         * is a fact somebody can check, and they can see how far behind they
-         * actually are before deciding to spend ten minutes on it.
-         */
+        // Both versions, always: a fact somebody can check.
         if (item.why) {
             what.textContent = item.why_key ? T(item.why_key) : item.why;
+
+            if (item.kept) what.textContent += ' ' + T(item.leaves ? 'upd.leaves' : 'upd.kept', { where: item.kept });
         } else if (item.newer) {
             what.textContent = T('upd.rowNewer', { have: item.have || '?', latest: item.latest || '?' });
         } else {
@@ -168,7 +166,8 @@
         if (!item.newer) {
             const fine = document.createElement('span');
             fine.className = 'permit-reading';
-            fine.textContent = item.why ? T('upd.cannotTellShort') : T('upd.isCurrent');
+            fine.textContent = item.channel === 'store' ? T('upd.byStore')
+                : item.why ? T('upd.cannotTellShort') : T('upd.isCurrent');
             row.appendChild(fine);
 
             return row;
@@ -243,11 +242,8 @@
         if (nav) nav.click();
     }
 
-    /*
-     * The banner: only for the program itself, only when it is newer, and
-     * not again for a version somebody said "Later" to. Remembered in this
-     * browser only, and the page works the same when it cannot remember.
-     */
+    // The banner: only for the program itself, only when it is newer, and not
+    // again for a version somebody said "Later" to in this browser.
     function dismissed(version) {
         try {
             return window.localStorage.getItem('pn-update-later') === version;

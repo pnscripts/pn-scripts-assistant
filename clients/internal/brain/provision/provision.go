@@ -336,7 +336,13 @@ func (r Recipe) versionOf(path string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), HowLongAVersionTakes)
 	defer cancel()
 
-	out, _ := exec.CommandContext(ctx, path, r.VersionArgs...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, path, r.VersionArgs...)
+
+	// Asked its version in a folder whose go.mod names a newer Go, "go"
+	// downloads that one first (some 200 MB), and nobody pressed for it.
+	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local")
+
+	out, _ := cmd.CombinedOutput()
 
 	text := strings.TrimSpace(string(out))
 

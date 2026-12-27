@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/preflight"
 )
 
 /*
@@ -177,7 +178,7 @@ func (s *Server) handleConnectProvider(w http.ResponseWriter, r *http.Request) {
 
 	// Changed under the brain's lock (brain.ChangeConfig), so a choice of
 	// profiles made at the same moment is not written back over.
-	_, err := s.brain.ChangeConfig(func(cfg *config.Config) {
+	saved, err := s.brain.ChangeConfig(func(cfg *config.Config) {
 		if provider == "ollama" {
 			set(&cfg.OllamaURL, body.URL)
 			set(&cfg.OllamaModel, body.Model)
@@ -202,6 +203,9 @@ func (s *Server) handleConnectProvider(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
+
+	// Models are downloaded into, and removed from, the Ollama now named.
+	preflight.AskOllamaAt(saved.OllamaURL)
 
 	/*
 	 * Rebuilt, not merely recorded.

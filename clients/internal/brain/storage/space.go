@@ -20,22 +20,40 @@ import (
 // path, walking up to the nearest directory that exists — the answer wanted is
 // usually about a folder that has not been created yet.
 func SpaceOn(path string) (total, free uint64, err error) {
+	at, err := existing(path)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	return spaceOn(at)
+}
+
+// DiskOf names the filesystem that holds path, or will: two paths with the
+// same name share their free space. Empty when it cannot be told.
+func DiskOf(path string) string {
+	at, err := existing(path)
+	if err != nil {
+		return ""
+	}
+
+	return deviceOf(at)
+}
+
+func existing(path string) (string, error) {
 	at := path
 
 	for {
 		if _, err := os.Stat(at); err == nil {
-			break
+			return at, nil
 		}
 
 		parent := filepath.Dir(at)
 		if parent == at {
-			return 0, 0, fmt.Errorf("no part of %s exists", path)
+			return "", fmt.Errorf("no part of %s exists", path)
 		}
 
 		at = parent
 	}
-
-	return spaceOn(at)
 }
 
 /*

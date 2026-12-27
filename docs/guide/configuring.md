@@ -8,7 +8,21 @@ nothing here is a step you are required to take at a prompt.
 ## The first run
 
 Press the Ubuntu key, type the first letters of the name, press Return. Setup
-opens by itself and asks three things:
+opens by itself. It shows the [terms of use](terms.md) before anything else:
+that it is an AI system whose answers can be wrong, what stays on this
+computer, that it acts for you and that what it sends is marked. One button
+accepts them, and until then it does nothing and downloads nothing. After an
+update that changes them the assistant asks again. They stay readable on the
+*What it runs on* page.
+
+Then one screen asks what the assistant is for and names what this computer
+still has to download, with the size of each part, all of it together and the
+free space it needs. ***Download and continue*** is the only press needed;
+nothing is downloaded before it. ***Continue without downloading*** opens the
+assistant without a model: it says so over the conversation, and the same
+button stays there and in *Settings*.
+
+Behind *Details* are the choices for whoever wants them:
 
 1. **Where the brain lives.** Any folder, on any drive. A memory on an external
    disk can be unplugged, carried to another machine and opened there: the
@@ -20,16 +34,7 @@ opens by itself and asks three things:
 3. **Keys, if you want them.** None is required. Without any key it works
    entirely on this machine, which is the default and the point.
 
-Nothing changes until the last screen.
-
-When the window opens for the first time it shows the [terms of
-use](terms.md) before anything else: that it is an AI system whose answers can
-be wrong, what stays on this computer, that it acts for you and that what it
-sends is marked. One button accepts them, and until then it does nothing.
-After an update that changes them it asks again. They stay readable on the
-*What it runs on* page.
-
-After the terms, once, the window asks three short things. Each can be
+Once, the window asks three short things. Each can be
 skipped, and it does not ask again once you finished or skipped it:
 
 1. **What it should help with.** Eight large cards with one line each, a

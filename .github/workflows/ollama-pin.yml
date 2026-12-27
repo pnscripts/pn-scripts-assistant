@@ -19,6 +19,7 @@ on:
       - 'clients/internal/preflight/pinned_ollama_test.go'
       - 'clients/internal/preflight/pinned_ollama_live_test.go'
       - 'clients/internal/preflight/fetch.go'
+      - 'clients/internal/modeldefaults/**'
       - 'clients/internal/preflight/install_parts.go'
       - 'clients/internal/preflight/ollama.go'
       - 'clients/internal/preflight/ollama_keep.go'
@@ -72,6 +73,14 @@ jobs:
           PN_SCRIPTS_ASSISTANT_LIVE_INSTALL: '1'
           PN_SCRIPTS_ASSISTANT_LIVE_OLLAMA_MODEL: 'qwen3:0.6b'
         run: go test ./internal/preflight -run '^TestFetchingTheOllamaReleaseForReal$' -count=1 -v -timeout 35m
+
+      # The sizes setup names before the one press, against what the library
+      # really serves: only the manifests are read, a few kilobytes.
+      - name: The sizes said before the press are the library's own
+        working-directory: clients
+        env:
+          PN_SCRIPTS_ASSISTANT_LIVE_INSTALL: '1'
+        run: go test ./internal/modeldefaults -count=1 -v -timeout 5m
 
   windows:
     name: The pinned Ollama runs on Windows

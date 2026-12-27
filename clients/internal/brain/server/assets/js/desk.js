@@ -102,11 +102,22 @@
          * this computer, that this page is not the assistant's own window.
          */
         refusedSaying: (status, body) => {
+            if (status === 403 && body && body.desk === 'for every right' && window.pnT) return window.pnT('rt.atTheComputer');
+
             if (!(status === 403 && Boolean(body) && body.desk === 'not the window')) return '';
 
             const key = body.from === 'elsewhere' ? 'desk.fromAway' : 'desk.notHere';
 
             return window.pnT ? window.pnT(key) : (body.error || key);
+        },
+        // That sentence under the button it was the answer to, for a while.
+        sayUnder: (button, why) => {
+            const line = document.createElement('p');
+
+            line.setAttribute('role', 'alert');
+            line.textContent = why;
+            button.after(line);
+            setTimeout(() => line.remove(), 9000);
         },
         // Whether an answer is the server saying a card another program
         // asked for is answered at the computer, not on this device.

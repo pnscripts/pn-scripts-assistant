@@ -3,6 +3,7 @@ package preflight
 import (
 	"runtime"
 	"strings"
+	"sync"
 
 	"pn-scripts-assistant/internal/modeldefaults"
 	"pn-scripts-assistant/internal/sysmem"
@@ -33,7 +34,7 @@ func DetectHardware() Hardware {
 	} else {
 		hw.RAMUnread = true
 	}
-	hw.HasGPU, hw.GPUName = detectGPU()
+	hw.HasGPU, hw.GPUName = theGPU()
 
 	return hw
 }
@@ -51,6 +52,10 @@ var readMemory = func() (uint64, error) {
 func wholeGB(bytes uint64) int {
 	return int(bytes >> 30)
 }
+
+// theGPU is detectGPU asked once: it starts a program, which wakes a laptop's
+// second graphics card, and the card does not change while this one runs.
+var theGPU = sync.OnceValues(detectGPU)
 
 // detectGPU looks for a discrete GPU with usable acceleration. Integrated
 // graphics are deliberately not counted: they share system memory and give

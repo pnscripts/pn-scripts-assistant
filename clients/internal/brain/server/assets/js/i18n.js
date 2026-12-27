@@ -43,9 +43,7 @@
         ],
         'nav.console': ['Command centre', 'Команден център'],
         'nav.memory': ['Memory map', 'Карта на паметта'],
-        'nav.models': ['Models', 'Модели'],
         'nav.system': ['System', 'Система'],
-        'nav.profiles': ['Profiles', 'Профили'],
         'nav.operations': ['Operations', 'Операции'],
         'nav.room': ['The room', 'Стаята'],
         'nav.teaching': ['Teaching', 'Обучение'],
@@ -139,6 +137,15 @@
         'ans.copy': ['Copy', 'Копирай'],
         'ans.repeat': ['Repeat', 'Повтори'],
         'ans.read': ['Read aloud', 'Прочети на глас'],
+        'ans.report': ['Report', 'Подай сигнал'],
+        'ans.reportOpen': [
+            'A message to office@pnscripts.com opens in your mail program, with the beginning of a long answer. Nothing is sent until you send it.',
+            'Във вашата програма за поща се отваря писмо до office@pnscripts.com, при дълъг отговор с началото му. Нищо не се изпраща, преди да го изпратите вие.',
+        ],
+        'ans.reportWrite': [
+            'Write to office@pnscripts.com and paste the answer.',
+            'Пишете на office@pnscripts.com и поставете отговора в писмото.',
+        ],
         'ans.stop': ['Stop reading', 'Спри четенето'],
         'ans.copied': ['Copied.', 'Копирано.'],
         'ans.copyFailed': [
@@ -246,7 +253,6 @@
         'nav2.detailsSteps': ['Show technical details in the steps', 'Показвай техническите подробности в стъпките'],
         'nav2.search': ['Search the conversations…', 'Търси в разговорите…'],
         'nav2.searchLabel': ['Search the conversations', 'Търси в разговорите'],
-        'nav2.systemLabel': ['System', 'Система'],
         'nav2.mode.private': ['Private mode', 'Частен режим'],
         'nav2.mode.research': ['Research mode', 'Режим за проучване'],
         'nav2.mode.open': ['Open mode', 'Отворен режим'],
@@ -1397,6 +1403,14 @@
             'An entry with my name is there and says something else, for example an older place of this program.',
             'Има запис с моето име, който казва нещо друго, например по-старо място на тази програма.',
         ],
+        'con.state.byHand': [
+            'Put this in yourself: what a program from the Microsoft Store writes there may stay hidden from others.',
+            'Добавете това сами: записаното там от програма от Microsoft Store може да остане скрито за другите.',
+        ],
+        'con.state.noName': [
+            'Windows does not start me for other programs. In the Windows Settings, under App execution aliases, switch pn-scripts-assistant.exe on.',
+            'Windows не ме стартира за други програми. В настройките на Windows, при псевдонимите за изпълнение на приложения (App execution aliases), включете pn-scripts-assistant.exe.',
+        ],
         'con.state.unread': [
             'Its settings file is not something I can change (not plain JSON, not an ordinary file, or too large). Nothing will be written.',
             'Файлът ѝ с настройки не е нещо, което мога да променя (не е обикновен JSON, не е обикновен файл или е твърде голям). Нищо няма да бъде записано.',
@@ -1807,11 +1821,6 @@
         'sys2.connectUnread': ['Whether Claude Code is connected could not be read.', 'Не можа да се прочете дали Claude Code е свързан.'],
         'sys2.claudeAll': ['Everything other programs may ask', 'Всичко, което другите програми могат да питат'],
 
-        'extras.title': ['More tools', 'Още инструменти'],
-        'extras.note': [
-            'Switched on here or by a profile. Nothing said in a conversation can switch one on.',
-            'Включват се тук или с профил. Нищо казано в разговор не може да ги включи.',
-        ],
         'extras.count': ['{n} tools', 'Инструменти: {n}'],
         'extras.countFrom': ['{n} tools · profiles {names}', 'Инструменти: {n} · профили {names}'],
         'extras.quoted': ['“{name}”', '„{name}“'],
@@ -1839,7 +1848,6 @@
         'prof.none': ['No profile matches.', 'Няма такъв профил.'],
         'prof.givesNow': ['This choice switches on: {names}.', 'Този избор включва: {names}.'],
         'prof.givesNothing': ['This choice switches on no hidden group of tools.', 'Този избор не включва скрити групи инструменти.'],
-        'prof.or': ['Or', 'Или'],
         'prof.all': ['Everything', 'Всичко'],
         'prof.several': ['You can choose several.', 'Може да изберете няколко.'],
         'prof.seeAll': ['All {n} profiles', 'Всички {n} профила'],
@@ -2039,6 +2047,35 @@
             'The computer does not answer the phone yet. Allow it on the computer and press again.',
             'Компютърът още не отговаря на телефона. Разрешете го на компютъра и натиснете отново.',
         ],
+
+        // localmodel.js
+        'lm.none': ['There is no model on this computer yet', 'На този компютър още няма модел'],
+        'lm.noneWhat': [
+            'Without it the assistant cannot answer, write or read documents.',
+            'Без него асистентът не може да отговаря, да пише и да чете документи.',
+        ],
+        'lm.silent': ['Ollama does not answer. Start it.', 'Ollama не отговаря. Стартирайте я.'],
+        'lm.memory': ['The memory\'s model is missing', 'Липсва моделът за паметта'],
+        'lm.memoryWhat': [
+            'The assistant answers, but does not remember new things.',
+            'Асистентът отговаря, но не запомня нови неща.',
+        ],
+        'lm.runs': ['{name}, the program that runs the models: {size}', '{name}, програмата, която пуска моделите: {size}'],
+        'lm.remembers': ['{name}, the model for memory and documents: {size}', '{name}, моделът за паметта и документите: {size}'],
+        'lm.answers': ['{name}, the model that answers: {size}', '{name}, моделът, който отговаря: {size}'],
+        'lm.sizeUnknown': ['size not known', 'размерът не е известен'],
+        'lm.room': [
+            'It needs {room} of free space; {free} is free.',
+            'Нужни са {room} свободно място, а свободни са {free}.',
+        ],
+        'lm.short': ['Not enough free space: it needs {room} and {free} is free.', 'Няма достатъчно свободно място: нужни са {room}, а свободни са {free}.'],
+        'lm.get': ['Download {size}', 'Изтегли {size}'],
+        'lm.getAtLeast': ['Download at least {size}', 'Изтегли поне {size}'],
+        'lm.coming': ['Downloading {name}', 'Изтеглям {name}'],
+        'lm.waiting': ['Waiting for Ollama', 'Изчаквам Ollama'],
+        'lm.stop': ['Stop', 'Спри'],
+        'lm.failedShort': ['The download stopped. Press again to go on.', 'Изтеглянето спря. Натиснете отново, за да продължи.'],
+        'lm.notStarted': ['That did not work. Try again in a moment.', 'Не се получи. Опитайте отново след малко.'],
 
         // A model being downloaded (downloads.js).
         'dl.label': ['Download of the model {name}', 'Изтегляне на модела {name}'],
@@ -2268,6 +2305,19 @@
         'upd.snap': [
             'The Snap Store updates it by itself. To update now, run:',
             'Snap Store го обновява сам. За да обновите веднага, изпълнете:',
+        ],
+        'upd.byStore': ['by the Store', 'от Store'],
+        'upd.store': [
+            'The Microsoft Store updates it by itself. To check now, open Library or Downloads there.',
+            'Microsoft Store го обновява сам. За да проверите сега, отворете там „Библиотека“ или „Изтегляния“.',
+        ],
+        'upd.kept': [
+            'If you remove it in Windows, what it knows about you stays in {where}.',
+            'Ако го премахнете от Windows, това, което знае за вас, остава в {where}.',
+        ],
+        'upd.leaves': [
+            'What it knows about you is in {where}. Move it: Settings, Details: more settings, Storage. Windows may delete new files with the program.',
+            'Това, което знае за вас, е в {where}. Преместете го: „Настройки“, „Подробности: още настройки“, „Съхранение“. Windows може да изтрие новите файлове заедно с програмата.',
         ],
         'upd.download': [
             'Nothing installed this copy, so nothing replaces it by itself: download the new version from the release page.',
@@ -2599,7 +2649,6 @@
         'study.progress': ['Question {i} of {n}', 'Въпрос {i} от {n}'],
         'study.yourAnswer': ['Your answer', 'Вашият отговор'],
         'study.check': ['Check', 'Провери'],
-        'study.checking': ['Checking…', 'Проверявам…'],
         'study.right': ['Right.', 'Вярно.'],
         'study.wrong': ['Not quite. The answer is: {answer}', 'Не съвсем. Отговорът е: {answer}'],
         'study.unsure': ['I cannot tell for certain. The expected answer is: {answer}. Was yours the same?',
@@ -3315,15 +3364,6 @@
         'gl.problems': ['Not added: {list}', 'Не са добавени: {list}'],
         // The mail desk.
         'nav.mail': ['Mail', 'Поща'],
-        'mail.title': ['New mail', 'Нова поща'],
-        'mail.intro': [
-            'Sorted from the headers alone, without opening anything: what looks suspicious, what needs a reply, '
-                + 'what is from people, and newsletters and notifications by sender. Read from your mail server, '
-                + 'or from Thunderbird on this computer.',
-            'Подредена само по заглавната информация, без да се отваря нищо: какво изглежда подозрително, какво '
-                + 'чака отговор, кое е от хора, а бюлетините и известията се групират по подател. Чете се от пощенския ви '
-                + 'сървър или от Thunderbird на този компютър.',
-        ],
         'mail.period': ['Since', 'От'],
         'mail.day': ['The last 24 hours', 'Последните 24 часа'],
         'mail.three': ['The last 3 days', 'Последните 3 дни'],
@@ -3342,7 +3382,6 @@
         'mail.none': ['There is no mailbox to read. Set up your mail account under Settings, or use Thunderbird on this computer.',
             'Няма пощенска кутия за четене. Настройте пощенския си акаунт в „Настройки“ или използвайте Thunderbird на този компютър.'],
         'mail.setUp': ['Set up mail in Settings', 'Настройте пощата в „Настройки“'],
-        'mail.suspicious': ['Suspicious: do not act on these without checking', 'Подозрителни: не действайте по тях без проверка'],
         'mail.reply': ['Needs a reply', 'Чака отговор'],
         'mail.people': ['From people', 'От хора'],
         'mail.bulk': ['Newsletters and notifications', 'Бюлетини и известия'],
@@ -3351,25 +3390,14 @@
         'mail.draftIt': ['Draft a reply', 'Подготви отговор'],
         'mail.draftAsk': ['Read the message {ref} from {who} and draft a reply to it.',
             'Прочети писмото {ref} от {who} и подготви чернова на отговор.'],
-        'mail.draftsTitle': ['Waiting for your yes', 'Чакат вашето „да“'],
-        'mail.draftsIntro': [
-            'Replies I have drafted. Nothing is sent until you press Send on that message, and then only once, as it stands '
-                + 'here. Change the text first if you like; it is saved when you send.',
-            'Отговори, които съм подготвил. Нищо не се изпраща, докато не натиснете „Изпрати“ за съответното '
-                + 'писмо, и то веднъж и точно както е тук. Можете първо да промените текста; той се запазва при изпращане.',
-        ],
         'mail.noSend': ['Sending needs your mail account under Settings. Until then, copy the text into your mail program.',
             'За изпращане е нужен пощенският ви акаунт в „Настройки“. Дотогава копирайте текста в пощенската си програма.'],
         'mail.noDrafts': ['No drafts are waiting.', 'Няма чакащи чернови.'],
-        'mail.draftHead': ['Draft {id} · {at}', 'Чернова {id} · {at}'],
-        'mail.answers': ['answers {what}', 'отговор на {what}'],
         'mail.warning': ['Careful. The message this answers: {what}', 'Внимание. Писмото, на което отговаря: {what}'],
         'mail.failedNote': ['The last try did not send: {why}', 'Последният опит не беше изпратен: {why}'],
         'mail.to': ['To', 'До'],
         'mail.subject': ['Subject', 'Тема'],
         'mail.body': ['Message', 'Съобщение'],
-        'mail.save': ['Save changes', 'Запази промените'],
-        'mail.saved': ['Saved.', 'Запазено.'],
         'mail.send': ['Send', 'Изпрати'],
         'mail.sendSure': ['Press again to send', 'Натиснете пак, за да изпратите'],
         'mail.discardSure': ['Press again to discard', 'Натиснете пак, за да откажете'],
@@ -3669,7 +3697,6 @@
         // The ten pages that were partly English until 1.0.1, a block each.
         // [cc] Command centre, the conversation, the recovery key and the update notice.
         'cc.assistant': ['Assistant', 'Асистент'],
-        'cc.doingNow': ['Doing now', 'Какво прави сега'],
         'cc.idle': ['Waiting.', 'В очакване.'],
         'cc.core': ['Core', 'Ядро'],
         'cc.activity': ['Activity', 'Дейност'],
@@ -4059,7 +4086,6 @@
                 + 'ключове, което програмата да използва. Той пак пази мозъка, ако дискът или копие бъдат взети, но всеки, '
                 + 'който може да чете домашната ви папка, може да прочете и ключа.',
         ],
-        'cc.brandSub': ['command centre', 'команден център'],
         'cc.owner': ['owner', 'собственик'],
         // [/cc]
         // [mdl] Models, and the parts on What it runs on.

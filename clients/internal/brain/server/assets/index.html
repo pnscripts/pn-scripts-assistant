@@ -900,6 +900,7 @@
 
                 <div class="card card-chat" data-area="chat">
                     <h2 data-i18n="cc.conversation">Conversation</h2>
+                    <div class="cc-local" id="cc-local" hidden></div>
                     <div class="transcript" id="transcript">
                         <!-- The empty conversation (states.js): a heading, a line
                              and examples that go into the box. -->
@@ -974,6 +975,7 @@
                         <span class="prefs-machine" id="prefs-machine"></span>
                         <button type="button" class="day-btn" id="prefs-model-toggle" aria-expanded="false" aria-controls="prefs-model-more" data-i18n="prefs.details">Details</button>
                     </div>
+                    <div class="prefs-downloads" id="prefs-local" hidden></div>
                     <!-- A model being downloaded: how far, pause, continue (downloads.js). -->
                     <div class="prefs-downloads" id="prefs-downloads" hidden></div>
                     <p class="sys-note" id="prefs-model-note" hidden></p>
@@ -2507,12 +2509,12 @@
                     <code class="upkeep-command" id="upkeep-command" hidden></code>
                     <div class="provider-actions">
                         <button type="button" class="model-action quiet" id="upkeep-again" data-i18n="upd.again">Check again</button>
-                        <label class="switch">
+                        <label class="switch" id="upkeep-notice-row">
                             <input type="checkbox" id="upkeep-notice" checked>
                             <span data-i18n="upd.notice">Look for a new version once a day</span>
                         </label>
                     </div>
-                    <p class="note tiny" data-i18n="upd.privacy">One request a day to the public releases page on GitHub, carrying nothing about you. Downloads are checked against the release's SHA-256 sums before anything is installed.</p>
+                    <p class="note tiny" id="upkeep-privacy" data-i18n="upd.privacy">One request a day to the public releases page on GitHub, carrying nothing about you. Downloads are checked against the release's SHA-256 sums before anything is installed.</p>
                 </div>
 
                 <!--
@@ -5083,6 +5085,7 @@
 <script src="/js/upkeep.js"></script>
 <script src="/js/extras.js"></script>
 <script src="/js/downloads.js"></script>
+<script src="/js/localmodel.js"></script>
 <script src="/js/firstrun.js"></script>
 <script src="/js/profiles.js"></script>
 <script src="/js/shell.js"></script>

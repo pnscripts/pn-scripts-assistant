@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"testing"
 )
@@ -304,6 +305,28 @@ func TestTheInstallerIsStartedOnlyAfterItsCheck(t *testing.T) {
 
 	if err == nil || ran != nil {
 		t.Fatalf("a file that failed its check was started: %v %v", err, ran)
+	}
+}
+
+func TestACopyFromTheMicrosoftStoreIsTheStores(t *testing.T) {
+	t.Cleanup(account.PretendPackaged(true))
+
+	if got := How("1.0.0"); got != Store {
+		t.Errorf("in a package it is %s", got)
+	}
+
+	wasStart := start
+	t.Cleanup(func() { start = wasStart })
+
+	start = func(name string, args ...string) error { t.Errorf("%s was started", name); return nil }
+
+	out, err := Apply(context.Background(), Store, Release{Version: "9.9.9", Page: Page}, t.TempDir())
+	if err != nil || out.Started || out.Open != "" || out.Key != "upd.store" {
+		t.Errorf("%+v %v", out, err)
+	}
+
+	if name := AssetFor(Store, "windows", "9.9.9"); name != "" {
+		t.Errorf("it would download %s", name)
 	}
 }
 

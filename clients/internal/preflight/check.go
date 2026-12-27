@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"pn-scripts-assistant/internal/brain/storage"
+	"slices"
 	"strings"
 )
 
@@ -135,6 +137,20 @@ func InstallContext(ctx context.Context, r Requirement, w io.Writer) error {
 	fmt.Fprintf(w, "$ %v\n", argv)
 
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+
+	if argv[0] == "ollama" {
+		if len(argv) == 3 && argv[1] == "pull" && !commandExists("ollama") && ollamaAnswering() {
+			err := pullOverHTTP(ctx, argv[2], w)
+			if err != nil && ctx.Err() != nil {
+				return ErrPaused
+			}
+
+			return err
+		}
+
+		cmd = OllamaCommand(ctx, argv[1:]...)
+	}
+
 	cmd.Stdout = w
 	cmd.Stderr = w
 
@@ -272,8 +288,16 @@ func RemoveAndVerify(r Requirement) (string, error) {
 
 	var said strings.Builder
 
+	here := r.placed()
+
 	if err := r.RemoveFunc(&said); err != nil {
 		return "", fmt.Errorf("%s: %w\n%s", r.Name, err, LastFew(said.String()))
+	}
+
+	// What this program put there is gone. That something else does the same
+	// (a voice of the system's) is no failure.
+	if here && !r.placed() {
+		return r.Name + " has been removed.", nil
 	}
 
 	if state, _ := r.Check(); state == OK {
@@ -281,6 +305,32 @@ func RemoveAndVerify(r Requirement) (string, error) {
 	}
 
 	return r.Name + " has been removed.", nil
+}
+
+// placed is whether anything of this program's own is there.
+func (r Requirement) placed() bool {
+	r.Places = nil
+
+	return r.Here()
+}
+
+// Here is whether anything is where this piece is put, whole or not and
+// whoever put it there. False for a piece that is not this program's to place.
+func (r Requirement) Here() bool {
+	if r.Occupies == nil {
+		return false
+	}
+
+	paths := r.Occupies()
+	if r.Places != nil {
+		paths = append(paths, r.Places()...)
+	}
+
+	return slices.ContainsFunc(paths, func(path string) bool {
+		_, err := os.Lstat(path)
+
+		return err == nil
+	})
 }
 
 // SizeOnDisk is how much a piece actually takes up, or zero when it is not

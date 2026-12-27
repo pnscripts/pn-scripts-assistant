@@ -3,8 +3,10 @@ package copies
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"pn-scripts-assistant/internal/account"
 	"strings"
 	"testing"
 
@@ -302,5 +304,27 @@ func TestACopyTakesTheWordOfWhenTheBrainIsFrom(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(olderDir, "brain.born")); err == nil {
 		t.Error("a copy of a brain with no word has one")
+	}
+}
+
+// A copy where Windows deletes it together with the program is none.
+func TestACopyIsNotKeptWhereItGoesWithTheProgram(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Cleanup(account.PretendPackaged(true))
+
+	private := filepath.Join(home, "AppData", "Local", "Copy")
+
+	if err := Keep(t.TempDir(), private); !errors.Is(err, account.ErrGoesWithThePackage) {
+		t.Errorf("a copy under AppData: %v", err)
+	}
+
+	if _, err := os.Stat(private); err == nil {
+		t.Error("the folder was made")
+	}
+
+	if err := Keep(t.TempDir(), filepath.Join(home, "Copies")); err != nil {
+		t.Errorf("a copy outside it: %v", err)
 	}
 }

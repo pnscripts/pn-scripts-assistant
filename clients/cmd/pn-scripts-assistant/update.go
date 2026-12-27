@@ -38,6 +38,12 @@ func runUpdate(args []string) error {
 		return errors.New("this copy was built by hand: update it from its checkout (git pull, then build)")
 	}
 
+	if channel == latest.Store {
+		fmt.Println(latest.StoreSays)
+
+		return nil
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 

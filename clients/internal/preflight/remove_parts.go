@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
 	"runtime"
+	"slices"
 	"strings"
 
 	"pn-scripts-assistant/internal/ollamachild"
@@ -87,11 +87,9 @@ func voicePaths() []string {
 		return nil
 	}
 
-	return []string{
-		filepath.Join(home, ".local", "share", "piper"),
-		filepath.Join(home, ".local", "src", "piper"),
-		filepath.Join(home, ".local", "bin", "piper"),
-	}
+	into := filepath.Join(home, ".local", "share", "piper")
+
+	return append([]string{into}, linksInto(into, "piper")...)
 }
 
 func listeningPaths() []string {
@@ -100,24 +98,90 @@ func listeningPaths() []string {
 		return nil
 	}
 
-	return []string{
-		filepath.Join(home, ".local", "src", "whisper.cpp"),
-		filepath.Join(home, ".local", "bin", "whisper-cli"),
-		filepath.Join(home, ".local", "bin", "whisper-server"),
+	into := filepath.Join(home, ".local", "src", "whisper.cpp")
+	if !whisperIsOurs(into) {
+		return nil
 	}
+
+	return append(linksInto(into, "whisper-cli", "whisper-server"), into)
 }
 
+// whisperIsOurs is whether a copy of whisper.cpp is one fetchWhisperSource
+// made: cut to one commit, which is checked out by itself and on no branch.
+func whisperIsOurs(src string) bool {
+	head, err := os.ReadFile(filepath.Join(src, ".git", "HEAD"))
+
+	return err == nil && isShallow(src) && !strings.HasPrefix(string(head), "ref:")
+}
+
+// isShallow is whether a checkout was cut short, as every one this program
+// made was, from its first release on. A whole one is somebody's own.
+func isShallow(src string) bool {
+	_, err := os.Stat(filepath.Join(src, ".git", "shallow"))
+
+	return err == nil
+}
+
+// linksInto is those of the names in ~/.local/bin that lead into a folder of
+// this program's. A program of somebody's own by the same name is not one.
+func linksInto(folder string, names ...string) []string {
+	var links []string
+
+	for _, name := range names {
+		link := filepath.Join(localBin(), name)
+
+		if to, err := os.Readlink(link); err == nil && strings.HasPrefix(to, folder+string(filepath.Separator)) {
+			links = append(links, link)
+		}
+	}
+
+	return links
+}
+
+// The places the installers write to, whoever has something there: a part is
+// only taken back by setup when all of these were empty (Requirement.Here).
+func voicePlaces() []string { return []string{localShare("piper"), filepath.Join(localBin(), "piper")} }
+
+func listeningPlaces() []string {
+	home, err := account.Home()
+	if err != nil {
+		return nil
+	}
+
+	return []string{filepath.Join(home, ".local", "src", "whisper.cpp"), filepath.Join(localBin(), "whisper-cli")}
+}
+
+func godotPlaces() []string { return []string{filepath.Join(localBin(), "godot4")} }
+
+/*
+ * godotPaths is the engines this program put there, the link to one of them,
+ * and the export templates of their releases. A godot4 of somebody's own is
+ * left alone by the installer and is here too; templates of other releases
+ * came from Godot itself; and app_userdata beside them holds the saved games
+ * of every project.
+ */
 func godotPaths() []string {
 	home, err := account.Home()
 	if err != nil {
 		return nil
 	}
 
-	return []string{
-		filepath.Join(home, ".local", "bin", "godot4"),
-		filepath.Join(home, ".local", "share", "godot"),
-		filepath.Join(home, ".local", "src", "godot"),
+	paths := append([]string{GodotFolders()}, linksInto(GodotFolders(), "godot4")...)
+
+	releases := []string{strings.TrimSuffix(GodotVersion, "-stable")}
+
+	engines, _ := os.ReadDir(GodotFolders())
+	for _, engine := range engines {
+		if version, ok := strings.CutPrefix(engine.Name(), "godot-"); ok && !slices.Contains(releases, version) {
+			releases = append(releases, version)
+		}
 	}
+
+	for _, version := range releases {
+		paths = append(paths, filepath.Join(home, ".local", "share", "godot", "export_templates", version+".stable"))
+	}
+
+	return paths
 }
 
 func removeOllama(w io.Writer) error {
@@ -189,6 +253,24 @@ func removeListening(w io.Writer) error {
 	// The speech model lives inside the source tree, so this takes it too —
 	// which is what somebody removing "the recogniser" means.
 	for _, path := range listeningPaths() {
+		// What says whose it is goes last: cut short, the rest can still be
+		// removed.
+		// Not through a link: what it leads to is elsewhere.
+		var inside []os.DirEntry
+		if info, err := os.Lstat(path); err == nil && info.IsDir() {
+			inside, _ = os.ReadDir(path)
+		}
+
+		for _, entry := range inside {
+			if entry.Name() == ".git" {
+				continue
+			}
+
+			if err := os.RemoveAll(filepath.Join(path, entry.Name())); err != nil {
+				return fmt.Errorf("could not remove %s: %w", path, err)
+			}
+		}
+
 		if err := removeAll(w, path); err != nil {
 			return err
 		}
@@ -203,9 +285,9 @@ func removeGodot(w io.Writer) error {
 	/*
 	 * The program, not the projects.
 	 *
-	 * ~/.local/share/godot holds Godot's own export templates, which this
-	 * installed and which are useless without it. Anybody's actual games live
-	 * wherever they made them and are not touched.
+	 * The engine and its export templates, which this installed. Anybody's
+	 * games live wherever they made them, and what was saved while playing
+	 * them in ~/.local/share/godot/app_userdata; neither is touched.
 	 */
 	for _, path := range godotPaths() {
 		if err := removeAll(w, path); err != nil {
@@ -233,7 +315,7 @@ func removeGodot(w io.Writer) error {
  */
 func removeOllamaModel(name string) func(io.Writer) error {
 	return func(w io.Writer) error {
-		if _, err := exec.LookPath("ollama"); err != nil {
+		if !ollamaHere() {
 			// Nothing to do, and not a failure: with ollama gone the store is
 			// unreadable anyway, and removing Ollama says where it is.
 			fmt.Fprintf(w, "Ollama is not here, so %s cannot be removed through it.\n", name)
@@ -241,15 +323,8 @@ func removeOllamaModel(name string) func(io.Writer) error {
 			return nil
 		}
 
-		out, err := exec.Command("ollama", "rm", name).CombinedOutput()
-		if err != nil {
-			// Already gone is success: the point is that it is not there.
-			if strings.Contains(strings.ToLower(string(out)), "not found") {
-				return nil
-			}
-
-			return fmt.Errorf("removing %s: %w %s", name, err,
-				strings.TrimSpace(string(out)))
+		if err := RemoveModel(name); err != nil {
+			return fmt.Errorf("removing %s: %w", name, err)
 		}
 
 		fmt.Fprintf(w, "Removed the model %s\n", name)

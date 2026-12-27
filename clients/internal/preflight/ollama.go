@@ -9,8 +9,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/ollamachild"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"pn-scripts-assistant/internal/brain/paths"
@@ -36,13 +38,38 @@ import (
 // HowLongToAsk bounds the question. Local and already running, or not.
 const HowLongToAsk = 2 * time.Second
 
+// ollamaAsked is the address the assistant's settings name.
+var ollamaAsked atomic.Pointer[string]
+
+// AskOllamaAt tells what is looked up here which Ollama the assistant itself
+// asks: its settings may name one that the environment does not, on another
+// computer for one, and setup would then offer to install what is there.
+func AskOllamaAt(address string) {
+	address = strings.TrimSuffix(strings.TrimSpace(address), "/")
+	ollamaAsked.Store(&address)
+}
+
 // OllamaURL is where Ollama should be answering.
 func OllamaURL() string {
+	if set := ollamaAsked.Load(); set != nil && *set != "" {
+		return *set
+	}
+
 	if set := strings.TrimSpace(os.Getenv("OLLAMA_BASE_URL")); set != "" {
 		return strings.TrimSuffix(set, "/")
 	}
 
 	return account.UsualOllama()
+}
+
+// OllamaAnswers is whether the one the assistant asks is there now.
+func OllamaAnswers() bool { return ollamaAnswering() }
+
+// OllamaElsewhere is whether the one the assistant asks is on another computer.
+func OllamaElsewhere() bool {
+	_, here := ollamachild.HostPort(OllamaURL())
+
+	return !here
 }
 
 // ollamaAnswering reports whether something is there to talk to.
@@ -55,10 +82,12 @@ func ollamaAnswering() bool {
 // ollamaModels is what it has, and whether it answered at all. The two are
 // different: no models is a machine that needs one, and no answer is a
 // machine that needs Ollama.
-func ollamaModels() ([]string, bool) {
+func ollamaModels() ([]string, bool) { return ollamaModelsAt(OllamaURL()) }
+
+func ollamaModelsAt(address string) ([]string, bool) {
 	client := &http.Client{Timeout: HowLongToAsk}
 
-	resp, err := client.Get(OllamaURL() + "/api/tags")
+	resp, err := client.Get(address + "/api/tags")
 	if err != nil {
 		return nil, false
 	}
@@ -176,7 +205,7 @@ func ourOllama() string {
  */
 func ownOllamaFolder() string {
 	local := strings.TrimSpace(account.Env("LOCALAPPDATA"))
-	if local == "" {
+	if local == "" || account.Packaged() {
 		cache, err := account.CacheDir()
 		if err != nil {
 			return ""

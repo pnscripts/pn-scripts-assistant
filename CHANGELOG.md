@@ -45,6 +45,179 @@ whenever something visible changed.
   press Send again to ask about the new text.
 - **A request to approve a file is said in Bulgarian on a Bulgarian page**
   ("Create" and "bytes" stood in English).
+
+## 2.0.7 (2026-12-27)
+
+Ready for the Microsoft Store, and a way to report a bad answer.
+
+- **_Report_ under an answer.** Answers are written by a language model, and
+  one can be wrong in a way that matters: offensive, or dangerous to follow.
+  *Report* opens a message to us in your own mail program with the answer in
+  it (only the beginning of a long one). Nothing is sent until you send it, and you can delete from it what you
+  do not want us to read. On a phone it says where to write.
+- **A copy from the Microsoft Store leaves its updates to the Store.** It does
+  not ask GitHub about new versions and offers no download from there. The
+  program is not in the Store yet; this is what it needs to be.
+- **Such a copy keeps what it knows where removal leaves it.** Windows deletes
+  a removed Store program's folder under `AppData`, so the settings and the
+  key of the brain are kept in your user folder there, beside the brain.
+  *What it runs on* names the place, and a brain or a copy of it cannot be put
+  under `AppData`. A brain from the ordinary Windows copy is found and opened.
+- **The Windows program says in its file that it draws for the scale of each
+  screen** and that it needs no administrator. Until now it told Windows the
+  first only when its window opened.
+
+### На български
+
+- **„Подай сигнал“ под отговора.** Отговорите ги пише езиков модел и някой може
+  да е сбъркан по начин, който има значение: обиден или опасен, ако го
+  последвате. „Подай сигнал“ отваря писмо до нас във вашата програма за поща с
+  отговора в него (при дълъг отговор само с началото му). Нищо не се изпраща, преди да го изпратите вие, и можете да
+  изтриете това, което не искате да четем. На телефон пише къде да се обърнете.
+- **Копие от Microsoft Store се обновява от Store.** То не пита GitHub за нови
+  версии и не предлага изтегляне оттам. Програмата още не е в Store; това е
+  нужното, за да бъде.
+- **Такова копие пази каквото знае там, където остава след премахване.**
+  Windows изтрива папката на премахната програма от Store в `AppData`, затова
+  настройките и ключът на мозъка се пазят в потребителската ви папка, до
+  мозъка. Страницата „На какво работи“ назовава мястото, а мозък или негово
+  копие не може да се сложи в `AppData`. Мозък от обикновеното копие за Windows
+  се намира и се отваря.
+- **Програмата за Windows казва още във файла си, че рисува според мащаба на
+  всеки екран** и че не ѝ трябва администратор. Досега съобщаваше първото на
+  Windows чак когато прозорецът ѝ се отвори.
+
+## 2.0.6 (2026-12-26)
+
+Nothing is downloaded before you accept the terms and press the button.
+
+- **Setup no longer begins the download by itself.** From 1.6.0 to 2.0.5 its
+  first screen started downloading Ollama and two models (up to about 7.5 GB)
+  as soon as it opened: before the terms were accepted, without naming the size
+  and without asking. The guide said it only offered to. That was wrong, on
+  every system, and it is put right here.
+- **The terms come first**, in setup itself, and until they are accepted setup
+  does nothing. Their text has not changed.
+- **One button, and its price.** The first screen names each part, its size,
+  all of it together, the free space it needs and the space that is free.
+  *Download and continue* is the one press. With too little space it says so
+  instead of starting.
+- **_Continue without downloading_** opens the assistant without a model. It
+  says over the conversation what does not work until then, and keeps the same
+  button there and in *Settings*. After the download it answers at once,
+  without a restart.
+- **A start of the program downloads no model by itself.** Until 2.0.5 each
+  start downloaded the model that answers and the one for memory when they were
+  missing. Now only a download you started with that button and that was cut
+  short goes on; one you paused, stopped or put away does not.
+- **A project downloads only the model you approved with it.** One found
+  missing later, when a service gave out half way, was downloaded without a
+  word before it. Now the work stops and says what it needs. Goal mode, which
+  you switch on yourself, stays as its notice says.
+- **Closing setup stops its download at once** and removes what it installed,
+  the unfinished part of a model too. Until 2.0.5 it went on for up to a minute
+  behind the closed window and could leave Ollama and its archive behind.
+  (Ollama installed as a service of the system keeps such a part itself, and it
+  stays too when Ollama is on another computer or the assistant is running
+  beside setup. Packages of the system, installed with the administrator's
+  password, stay as well.) A computer that shuts down meanwhile is usually not
+  a closed window: the download goes on at the next start (a model whose part is more
+  than an hour old may begin again: Ollama clears such parts away).
+- **Closing setup takes back only what it put there**: a part cut short half
+  way too, and never a voice, a recogniser or a Godot that was there before it
+  and that it only brought up to date. Until 2.0.5 it could remove those.
+- **Removing Godot leaves your saved games.** Until 2.0.5 *Remove* in
+  *Settings* also deleted the folder in which Godot keeps what was saved while
+  playing the games made with it, although it said that they were untouched. A
+  Godot that you put there yourself, its sources and the export templates of
+  other releases stay too. So do a piper or a whisper.cpp of your own when the
+  voice or the recogniser is removed, and installing those no longer puts a
+  link in place of your own command.
+- **Another program on this computer cannot start a model's download** in the
+  assistant, install a part or software, or start a project: like the other
+  decisions, these are taken in its window or on a device you paired with every
+  right.
+- **Ollama is put in place on Linux only once it is unpacked whole.** Closed in
+  the middle of it, the program could leave an Ollama without its libraries
+  that then counted as installed.
+- **Setup asks the Ollama that your settings file names** (`OLLAMA_BASE_URL`).
+  With one on another computer, setup opened again and offered to download what
+  was there already. When Ollama does not answer, setup says that instead of
+  calling its models missing.
+- **Asking Go its version no longer makes Go download another one**, which it
+  did when the assistant was started in the folder of a project that names a
+  newer Go.
+
+An assistant that is already set up needs nothing: its models stay.
+
+### На български
+
+- **Настройката вече не започва изтеглянето сама.** От 1.6.0 до 2.0.5 първият ѝ
+  екран започваше да изтегля Ollama и два модела (до около 7,5 GB) веднага щом
+  се отвори: преди приемането на условията, без да назове размера и без да
+  попита. В ръководството пишеше, че само предлага. Това беше грешно на всички
+  системи и тук е поправено.
+- **Условията са първи**, в самата настройка, и докато не бъдат приети, тя не
+  прави нищо. Текстът им не е променен.
+- **Един бутон с цената му.** Първият екран назовава всяка част, размера ѝ,
+  всичко заедно, нужното и наличното свободно място. „Изтегли и продължи“ е
+  единственото натискане. При недостатъчно място екранът казва това, вместо да
+  започне.
+- **„Продължи без изтегляне“** отваря асистента без модел. Над разговора пише
+  какво не работи дотогава, а същият бутон остава там и в „Настройки“. След
+  изтеглянето асистентът отговаря веднага, без рестартиране.
+- **Стартирането на програмата не изтегля модел само.** До 2.0.5 всяко
+  стартиране изтегляше модела, който отговаря, и модела за паметта, ако
+  липсват. Вече продължава само изтегляне, което сте започнали с този бутон и е
+  било прекъснато; спряното или скритото от вас не продължава.
+- **Проект изтегля само модела, който сте одобрили с него.** Модел, който се
+  окажеше нужен по-късно, се изтегляше без предупреждение. Вече работата спира
+  и казва какво ѝ трябва. Режимът за цели, който включвате вие, остава така,
+  както пише в съобщението му.
+- **Затварянето на настройката спира изтеглянето ѝ веднага** и премахва
+  инсталираното от нея, както и недовършената част от модел. До 2.0.5 то
+  продължаваше до минута зад затворения прозорец и можеше да остави Ollama и
+  архива ѝ. (Ollama, инсталирана като услуга на системата, пази такава част
+  сама. Тя остава и когато Ollama е на друг компютър или асистентът работи
+  успоредно с настройката. Остават и
+  пакетите на системата, инсталирани с паролата на администратора.)
+  Изключването на компютъра междувременно обикновено не е отказ: изтеглянето продължава
+  при следващото стартиране (модел, чиято част е отпреди повече от час, може да
+  започне отначало: Ollama изчиства такива части).
+- **Затварянето на настройката връща само това, което тя е сложила**: и част,
+  прекъсната по средата, но никога глас, разпознаване на реч или Godot, които са
+  били там преди нея и които тя само е обновила. До 2.0.5 можеше да премахне и
+  тях.
+- **Премахването на Godot оставя запазените ви игри.** До 2.0.5 „Премахни“ в
+  настройките изтриваше и папката, в която Godot пази записаното при играене на
+  направените с него игри, макар да пишеше, че те не са засегнати. Остават и
+  Godot, който сами сте сложили, изходният му код и шаблоните за износ на други
+  издания, а при премахване на гласа или на разпознаването на реч и вашите
+  собствени piper и whisper.cpp. Инсталирането им вече не слага връзка на
+  мястото на ваша команда.
+- **Друга програма на този компютър не може да започне изтегляне на модел** в
+  асистента, да инсталира част или софтуер и да стартира проект: както и другите
+  решения, тези се вземат в прозореца му или от устройство, което сте свързали с
+  всички права.
+- **На Linux Ollama отива на мястото си едва когато е разопакована докрай.**
+  Затворена по средата, програмата можеше да остави Ollama без библиотеките ѝ,
+  която после се броеше за инсталирана.
+- **Настройката пита онази Ollama, която е посочена във файла с настройките**
+  (`OLLAMA_BASE_URL`). Ако тя е на друг компютър, настройката се отваряше
+  отново и предлагаше да изтегли каквото вече го има. Когато Ollama не
+  отговаря, екранът казва това, вместо да обяви моделите ѝ за липсващи.
+- **Въпросът към Go за версията му вече не го кара да изтегля друга**, което
+  ставаше, ако асистентът е стартиран в папката на проект, който посочва
+  по-нова.
+
+Асистент, който вече е настроен, не се нуждае от нищо: моделите му остават.
+
+## 2.0.5 (2026-12-26)
+
+Fewer needless questions while a goal works on Windows, more ways out of its
+folder seen there, links and junctions judged by where they lead, and no file
+lost when the brain links to its own old place.
+
 - **What `fd` and `forfiles` run is recognised**, as what `find -exec` runs
   already was: `fd -x rm`, `fd -X rm`, `forfiles /c "cmd /c del @file"`. In a
   goal such a deletion is asked about when it leads out of the goal's folder.

@@ -1,9 +1,9 @@
 package preflight
 
 import (
+	"context"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
 	"runtime"
@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"pn-scripts-assistant/internal/modeldefaults"
+	"pn-scripts-assistant/internal/ollamachild"
 )
 
 // requirements is the full list of what PN Scripts Assistant needs, in the order a person
@@ -26,7 +27,7 @@ func Requirements() []Requirement {
 			OnlyForLocalBrain: true,
 			Why:               "runs language models locally, for free and privately",
 			Consequence:       "only the paid API provider will work",
-			Size:              "1.5GB",
+			Size:              ollamaSize(),
 			Check: func() (State, string) {
 				if commandExists("ollama") {
 					return OK, withUpdateNote(versionOf("ollama", "--version"),
@@ -292,6 +293,7 @@ func Requirements() []Requirement {
 				InstallFunc: installPiper,
 				RemoveFunc:  removeVoice,
 				Occupies:    voicePaths,
+				Places:      voicePlaces,
 				ManualHint:  "Install piper, or: sudo apt install espeak-ng",
 			},
 			Requirement{
@@ -472,6 +474,7 @@ func Requirements() []Requirement {
 				InstallFunc: installGodot,
 				RemoveFunc:  removeGodot,
 				Occupies:    godotPaths,
+				Places:      godotPlaces,
 				ManualHint: "Download the Linux build from godotengine.org, " +
 					"make it executable, and put it in ~/.local/bin",
 			},
@@ -546,6 +549,7 @@ func Requirements() []Requirement {
 				InstallFunc: installWhisper,
 				RemoveFunc:  removeListening,
 				Occupies:    listeningPaths,
+				Places:      listeningPlaces,
 				NeedsRoot:   true,
 				// small, not base.en: the English-only model cannot understand
 				// anybody who is not speaking English, and does not say so.
@@ -615,8 +619,10 @@ func speechModelHere() string {
  * cannot hold a conversation, and counting one would report a machine as ready
  * to talk when it is not.
  */
-func aChatModelHere() string {
-	for _, name := range installedModels() {
+func aChatModelHere() string { return chatModelAmong(installedModels()) }
+
+func chatModelAmong(names []string) string {
+	for _, name := range names {
 		// An embedding model cannot hold a conversation, and counting one
 		// would report a machine as ready to talk when it is not.
 		if modeldefaults.Embeds(name) {
@@ -638,17 +644,45 @@ func aChatModelHere() string {
  * running describes a machine that cannot think.
  */
 func installedModels() []string {
-	if names, answered := ollamaModels(); answered {
-		return names
+	names, _ := modelsAsked()
+
+	return names
+}
+
+// ModelAbsent is whether Ollama said that it does not have the model. No
+// answer is not a no: what may have been here before is not setup's to remove.
+func ModelAbsent(model string) bool {
+	names, answered := modelsAsked()
+
+	for _, name := range names {
+		if strings.TrimSuffix(name, ":latest") == strings.TrimSuffix(model, ":latest") {
+			return false
+		}
 	}
 
-	out, err := exec.Command("ollama", "list").CombinedOutput()
+	return answered
+}
+
+func modelsAsked() (names []string, answered bool) {
+	if names, answered := ollamaModels(); answered {
+		return names, true
+	}
+
+	// Another computer's was just asked and did not answer; the command would
+	// ask it again, for as long as its own patience lasts.
+	if _, onThisComputer := ollamachild.HostPort(OllamaURL()); !onThisComputer {
+		return nil, false
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*HowLongToAsk)
+	defer cancel()
+
+	out, err := OllamaCommand(ctx, "list").CombinedOutput()
 	if err != nil {
-		return nil
+		return nil, false
 	}
 
 	lines := strings.Split(string(out), "\n")
-	names := make([]string, 0, len(lines))
 
 	for _, line := range lines[1:] {
 		name, _, found := strings.Cut(strings.TrimSpace(line), " ")
@@ -657,7 +691,7 @@ func installedModels() []string {
 		}
 	}
 
-	return names
+	return names, true
 }
 
 // rememberedWith is the model the brain being set up remembers with, as
@@ -700,13 +734,15 @@ func memoryModelWanted() (model, size string) {
 
 // theMemoryModelHere is the model this brain remembers with as Ollama
 // lists it, or "" when it is not installed.
-func theMemoryModelHere() string {
+func theMemoryModelHere() string { return memoryModelAmong(installedModels()) }
+
+func memoryModelAmong(names []string) string {
 	wanted, _ := memoryModelWanted()
 	wanted = strings.TrimSuffix(wanted, ":latest")
 
 	other := ""
 
-	for _, name := range installedModels() {
+	for _, name := range names {
 		if name == wanted || strings.TrimSuffix(name, ":latest") == wanted {
 			return name
 		}

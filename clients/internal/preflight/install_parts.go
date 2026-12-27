@@ -2,6 +2,7 @@ package preflight
 
 import (
 	"archive/zip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,7 +10,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
+	"pn-scripts-assistant/internal/brain/sandbox"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -134,7 +137,7 @@ func installOllama(w io.Writer) error {
 	stopped := letGoOfOllama(w)
 
 	// The archive holds bin/ and lib/ already, so nothing is stripped.
-	if err := unpackTarZst(tmp, into, 0, w); err != nil {
+	if err := unpackAside(tmp, into, w); err != nil {
 		// The service that was stopped for this is not left stopped.
 		if stopped {
 			_, _ = userService("start", "ollama.service")
@@ -215,7 +218,7 @@ func placeOllamaFolder(archive, into, program string, w io.Writer, letGo func())
 	mendOllamaFolder(into)
 	mended()
 
-	fresh, err := os.MkdirTemp(parent, filepath.Base(into)+".new-")
+	fresh, err := os.MkdirTemp(parent, filepath.Base(into)+".new-"+strconv.Itoa(os.Getpid())+"-")
 	if err != nil {
 		return err
 	}
@@ -439,13 +442,17 @@ func keptByUserService(binary string, w io.Writer) bool {
 
 	// It takes a moment to open its port, and whatever asked for this will
 	// check immediately.
-	time.Sleep(serviceSettles)
+	for began := time.Now(); time.Since(began) < serviceSettles; time.Sleep(200 * time.Millisecond) {
+		if _, onThisComputer := ollamachild.HostPort(OllamaURL()); !onThisComputer || ollamachild.Answering(OllamaURL()) {
+			break
+		}
+	}
 
 	return true
 }
 
-// serviceSettles is the moment a service is given to open its port.
-var serviceSettles = 2 * time.Second
+// serviceSettles is how long at most a service is given to open its port.
+var serviceSettles = 30 * time.Second
 
 func firstLineOf(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
@@ -538,7 +545,7 @@ func installPiper(w io.Writer) error {
 		}
 	}
 
-	if err := link(filepath.Join(into, "piper"), filepath.Join(localBin(), "piper")); err != nil {
+	if err := link(filepath.Join(into, "piper"), filepath.Join(localBin(), "piper"), into, w); err != nil {
 		return err
 	}
 
@@ -684,7 +691,7 @@ func installWhisper(w io.Writer) error {
 		return fmt.Errorf("the build finished but whisper-cli is not where it was expected")
 	}
 
-	if err := link(built, filepath.Join(localBin(), "whisper-cli")); err != nil {
+	if err := link(built, filepath.Join(localBin(), "whisper-cli"), src, w); err != nil {
 		return err
 	}
 
@@ -755,7 +762,7 @@ func fetchUnlessHere(p Pinned, to string, w io.Writer) error {
  *
  * A clone left by an older copy of the program (which followed main) is
  * brought to the pinned commit in place, keeping its models folder; one that
- * is not a git checkout is somebody's own and is left alone.
+ * is no git checkout, or a whole one, is somebody's own and is left alone.
  */
 var whisperSource = struct{ repo, tag, commit string }{WhisperRepo, WhisperTag, WhisperCommit}
 
@@ -769,20 +776,40 @@ func fetchWhisperSource(w io.Writer, src string) error {
 			return err
 		}
 
+		// Beside its place until it is whole: a clone that a power cut ended
+		// says nothing of whose it is.
+		clearAside(src + halfName)
+
+		half := src + halfName + strconv.Itoa(os.Getpid())
+		_ = os.RemoveAll(half)
+
 		if err := run(w, []string{
 			"git", "-c", "advice.detachedHead=false", "clone", "--depth", "1",
-			"--branch", whisperSource.tag, whisperSource.repo, src,
+			"--branch", whisperSource.tag, whisperSource.repo, half,
 		}); err != nil {
-			os.RemoveAll(src)
+			os.RemoveAll(half)
 
 			return fmt.Errorf("could not fetch whisper.cpp %s: %w", whisperSource.tag, err)
+		}
+
+		// Setup may have been closed, and have said that all is gone.
+		if askedToEnd(w) {
+			os.RemoveAll(half)
+
+			return ErrPaused
+		}
+
+		if err := os.Rename(half, src); err != nil {
+			os.RemoveAll(half)
+
+			return err
 		}
 
 		fresh = true
 	} else if err != nil {
 		return err
 	} else if at, _ := headOf(src); at != whisperSource.commit {
-		if _, err := os.Stat(filepath.Join(src, ".git")); err != nil {
+		if !isShallow(src) {
 			return fmt.Errorf("%s is not a copy of whisper.cpp this program fetched, so it is left as it is "+
 				"and nothing was built; move it elsewhere and install again", src)
 		}
@@ -820,7 +847,55 @@ func fetchWhisperSource(w io.Writer, src string) error {
 			whisperSource.tag, at, whisperSource.commit)
 	}
 
+	if whisperIsOurs(src) {
+		if err := restoreMissing(src); err != nil {
+			return err
+		}
+	}
+
 	fmt.Fprintf(w, "Checked: whisper.cpp is the pinned commit %s.\n", at[:12])
+
+	return nil
+}
+
+// halfName follows the folder's name while whisper.cpp is being cloned, and
+// the number of the process that clones it follows that.
+const halfName = ".half-"
+
+// restoreMissing brings back the files of a checkout that are not there, as
+// after a removal that was cut short. One that is there is never written.
+func restoreMissing(src string) error {
+	git := func(argv ...string) (string, error) {
+		cmd := exec.Command("git", argv...)
+		cmd.Dir = src
+		cmd.Env = append(os.Environ(), "GIT_CEILING_DIRECTORIES="+filepath.Dir(src))
+
+		out, err := cmd.Output()
+
+		return strings.TrimSpace(string(out)), err
+	}
+
+	// Without its list of files git finds none missing.
+	if _, err := os.Stat(filepath.Join(src, ".git", "index")); os.IsNotExist(err) {
+		_, _ = git("read-tree", "HEAD")
+	}
+
+	listed := filepath.Join(src, "CMakeLists.txt")
+
+	if missing, err := git("ls-files", "--deleted"); err != nil {
+		return err
+	} else if _, err := os.Stat(listed); err == nil && missing == "" {
+		return nil
+	}
+
+	// It ends with an error for the files it left as they are.
+	_, _ = git("checkout-index", "--all", "--quiet")
+
+	missing, err := git("ls-files", "--deleted")
+	if _, gone := os.Stat(listed); err != nil || gone != nil || missing != "" {
+		return fmt.Errorf("files of whisper.cpp are missing in %s and could not be restored; "+
+			"delete that folder and install again", src)
+	}
 
 	return nil
 }
@@ -859,10 +934,20 @@ func tempFile(pattern string) (string, error) {
 	return name, nil
 }
 
-// link points a name in ~/.local/bin at something, replacing what was there.
-func link(from, to string) error {
+// link points a name in ~/.local/bin at something in a folder of this
+// program's, in place of a link that led there before or leads nowhere any
+// more. Anything else by that name is somebody's own and is left alone, as a
+// godot4 is.
+func link(from, to, within string, w io.Writer) error {
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return err
+	}
+
+	// Stat follows a link, so one that leads nowhere is not there.
+	if _, err := os.Stat(to); err == nil && len(linksInto(within, filepath.Base(to))) == 0 {
+		fmt.Fprintf(w, "%s is not from this program, and is left alone; the one installed now is at %s\n", to, from)
+
+		return nil
 	}
 
 	_ = os.Remove(to)
@@ -879,14 +964,38 @@ func runIn(w io.Writer, dir string, argv []string) error {
 		return errors.New("there is no command to run")
 	}
 
+	if askedToEnd(w) {
+		return ErrPaused
+	}
+
 	fmt.Fprintf(w, "$ %s\n", strings.Join(argv, " "))
 
-	cmd := exec.Command(argv[0], argv[1:]...)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir
 	cmd.Stdout = w
 	cmd.Stderr = w
 
-	return cmd.Run()
+	// A clone or a compile takes minutes: setup that is closed meanwhile ends
+	// it, with what it started. Never the system's own installer, which is
+	// not to be cut in the middle.
+	if _, stops := w.(Stopper); stops && (argv[0] == "git" || argv[0] == "cmake") {
+		sandbox.OwnGroup(cmd)
+
+		cmd.Cancel = func() error { return sandbox.StopGroup(cmd.Process.Pid) }
+		cmd.WaitDelay = 5 * time.Second
+
+		go endWhenAsked(ctx, cancel, w)
+	}
+
+	err := cmd.Run()
+	if err != nil && ctx.Err() != nil {
+		return ErrPaused
+	}
+
+	return err
 }
 
 /*

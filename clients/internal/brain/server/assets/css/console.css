@@ -2782,7 +2782,8 @@ select { font-size: 13.5px; }
 #models-warning[hidden],
 #history-empty[hidden],
 #menu-add[hidden],
-#menu-remove[hidden] {
+#menu-remove[hidden],
+#upkeep-notice-row[hidden] {
     display: none;
 }
 
@@ -11214,6 +11215,10 @@ html[data-theme],
 .dl-acts { display: flex; gap: 8px; align-items: center; }
 .dl-details { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--text-dim); overflow-wrap: anywhere; }
 .dl-said { margin: 0; color: var(--danger); }
+
+.cc-local { width: 100%; padding-bottom: 10px; }
+.dl-parts { list-style: none; margin: 0; padding: 0; font-size: 14px; overflow-wrap: anywhere; }
+.dl-note.is-bad { color: var(--danger); }
 
 /*
  * The phone's own pages before it is let in (pairing.js), to the boards

@@ -474,3 +474,43 @@ func TestALineBreakInAValueWritesNoSettingOfItsOwn(t *testing.T) {
 		t.Errorf("the name was not kept on one line: %q", read.Name)
 	}
 }
+
+// What was pressed for, and "Continue without downloading", are kept over a
+// restart; a brain from before has neither.
+func TestThePressForADownloadIsKept(t *testing.T) {
+	root := t.TempDir()
+
+	cfg, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(cfg.DownloadPressed) != 0 || cfg.ModelLater {
+		t.Fatalf("before anything was pressed: %v, %v", cfg.DownloadPressed, cfg.ModelLater)
+	}
+
+	cfg.DownloadPressed, cfg.ModelLater = []string{"Ollama", "bge-m3", "llama3.2:3b"}, true
+
+	if err := cfg.Save(root); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Join(again.DownloadPressed, ",") != "Ollama,bge-m3,llama3.2:3b" || !again.ModelLater {
+		t.Errorf("after a restart: %v, %v", again.DownloadPressed, again.ModelLater)
+	}
+
+	again.DownloadPressed = nil
+
+	if err := again.Save(root); err != nil {
+		t.Fatal(err)
+	}
+
+	if last, _ := Load(root); len(last.DownloadPressed) != 0 {
+		t.Errorf("a finished download is kept: %v", last.DownloadPressed)
+	}
+}

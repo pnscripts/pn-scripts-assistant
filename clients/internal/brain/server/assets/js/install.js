@@ -1,15 +1,9 @@
 /*
  * Installing things from inside the program.
  *
- * Two lists that work the same way: the pieces the brain runs on, and the
- * models it can think with. Both were reachable only from setup — a screen for
- * starting, not for changing your mind six weeks later — so anything not
- * chosen on the first day was effectively unavailable.
- *
- * Neither list is an opinion this file holds. The pieces come from the same
- * list setup reads, and what to say about a model is worked out on the server
- * from what this machine measured, because the same model is a good idea on
- * one computer and an afternoon of waiting on another.
+ * Two lists that work the same way: the pieces the brain runs on, from the
+ * list setup reads, and the models it can think with, with what the server
+ * says of each from what this machine measured.
  */
 (function () {
     const el = (id) => document.getElementById(id);
@@ -75,7 +69,11 @@
 
         const body = await res.json().catch(() => ({}));
 
-        if (!res.ok) throw new Error(body.error || T('mdl.failedStatus', { status: res.status }));
+        if (!res.ok) {
+            const refused = window.pnDesk ? window.pnDesk.refusedSaying(res.status, body) : '';
+
+            throw Object.assign(new Error(refused || body.error || T('mdl.failedStatus', { status: res.status })), { refused });
+        }
 
         return body.data !== undefined ? body.data : body;
     }
@@ -83,10 +81,7 @@
     /*
      * A button that says what became of it.
      *
-     * An install is minutes and happens in the background, so the press has to
-     * leave a mark — otherwise the only evidence is a job appearing in a panel
-     * on another screen, and the honest reading of a button that does nothing
-     * visible is that it did nothing.
+     * An install takes minutes in the background, so the press leaves a mark.
      */
     async function press(button, work, done) {
         const was = button.textContent;
@@ -98,16 +93,22 @@
             await work();
             button.textContent = done || T('parts.started');
         } catch (err) {
-            button.textContent = String(err.message || err).slice(0, 48);
             button.disabled = false;
+
+            if (err.refused) {
+                button.textContent = was;
+                window.pnDesk.sayUnder(button, err.refused);
+
+                return;
+            }
+
+            button.textContent = String(err.message || err).slice(0, 48);
 
             setTimeout(() => { button.textContent = was; }, 4000);
 
             return;
         }
 
-        // Left saying "started", because it has: the job is running and the
-        // row will say so on the next look.
         setTimeout(() => {
             button.textContent = was;
             button.disabled = false;

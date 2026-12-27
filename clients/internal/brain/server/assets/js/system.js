@@ -587,9 +587,9 @@
         } else if (p.state === 'same') {
             connectBtn.hidden = true;
             note.textContent = T('sys2.connected');
-        } else if (p.state === 'unread') {
+        } else if (p.state === 'unread' || p.state === 'noname') {
             connectBtn.hidden = true;
-            note.textContent = T('con.state.unread');
+            note.textContent = T(p.state === 'unread' ? 'con.state.unread' : 'con.state.noName');
         } else {
             connectBtn.hidden = false;
             connectBtn.textContent = T(p.state === 'different' ? 'sys2.connectReplace' : 'sys2.connectCode');

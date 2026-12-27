@@ -99,8 +99,8 @@ The package depends on the GTK and WebKit libraries, so `apt` installs those
 with it. Everything else is optional and checked on the first run:
 
 - **[Ollama](https://ollama.com)** with a model that answers and a model for
-  memory: without it the assistant starts, says it has no model, and offers to
-  install one. Setup picks the model that answers by the memory the computer
+  memory: without it the assistant opens, says it has no model and what does
+  not work without one, and keeps the button that downloads it. Setup picks the model that answers by the memory the computer
   reports (a little less than it was sold with, so a "16 GB" computer is
   under 16 and an "8 GB" one under 8): `llama3.2:3b` (2.0 GB to download)
   from 8 GB to under 16 GB,
@@ -118,6 +118,46 @@ with it. Everything else is optional and checked on the first run:
 `apt install` takes them unless you said `--no-install-recommends`.
 whisper.cpp does not come through `apt`: the first run checks for it and the
 assistant offers to fetch and build it, one pinned release.
+
+### Nothing is downloaded before you press
+
+Setup shows the terms first. After you accept them, its first screen lists what
+this computer still has to download: Ollama, the model for memory and
+documents, and the model that answers, each with its size, all of it together,
+and the free space it needs. With nothing installed that is up to
+about 7.5 GB, depending on the computer.
+
+- ***Download and continue*** downloads exactly that. If the program or
+  the computer stops before it is done, it goes on at the next start. (Ollama
+  clears away a model's unfinished part that is more than an hour old when it
+  starts, so that model may begin again from its beginning.) Closing
+  setup's window before it is done is a change of mind: what it installed
+  since it was opened is removed again and nothing goes on. (Packages of
+  the system, installed with the administrator's password, stay. So does what
+  had come before a restart, and the part of a model that is not finished
+  when the assistant is running beside setup, or when Ollama is a service of
+  the system or on another computer. A desktop that closes the windows itself
+  when you log out has closed this one too,
+  and the same happens. Where setup opens in your browser
+  because there is no window of its own, closing the tab stops nothing: press
+  *Pause* first.)
+- ***Pause*** stops it and it does not go on by itself. Ollama itself is
+  finished first, and then it stops.
+- ***Continue without downloading*** opens the assistant without a model. It
+  cannot answer, write or read documents then; it says so over the
+  conversation, and the same button is there and in *Settings*. A download
+  begun there has a *Stop* beside it, for every part, Ollama's too.
+
+No later start and no update of the assistant downloads a model by itself. In goal mode,
+which is off until you switch it on, a model the goal needs may be downloaded,
+as its own notice says. A project downloads a model only when its proposal
+named it and you approved it. Voices, and the part that knows your voice, that
+you installed with an older release are still replaced once by the ones this release
+works with (about 63 MB for a voice), unless looking things up online is off.
+
+**From 1.6.0 to 2.0.5 this was not so.** Setup's first screen began the
+download as soon as it opened, before the terms and without naming the size,
+and each start downloaded a missing model again. 2.0.6 put that right.
 
 ### The first run asks for no password
 
@@ -228,7 +268,7 @@ confinement are Linux-only.
 
 Ollama is installed by setup on Windows too, from 1.6.0, with no installer
 and no administrator: the standalone zip of the release pinned in the program
-(about 1.6 GB), its SHA-256 checked before anything is unpacked, unpacked
+(about 1.6 GB, after the same press as above), its SHA-256 checked before anything is unpacked, unpacked
 into `%LOCALAPPDATA%\pn-scripts-assistant\ollama`. The assistant starts it
 when it opens and stops it when it closes; it answers on this computer only,
 so Windows Firewall has nothing to ask. If you already have Ollama (the
@@ -250,6 +290,38 @@ under your user folder), for the same reason it does on Linux.
 `pn-scripts-assistant status` names the folder. Delete it when you actually
 mean it.
 
+### From the Microsoft Store
+
+The program is also packed for the Microsoft Store. Until it is listed there,
+use the two downloads above. The copy from the Store is the same program, and
+these are the differences:
+
+- **Updates come from the Store**, by themselves. The assistant does not ask
+  GitHub about new versions there and offers none; *What it runs on* says so.
+- **What it knows about you stays when you remove it.** Windows deletes a
+  removed Store program's own folder under `AppData`, so the assistant keeps
+  nothing there that you would miss: its brain is in
+  `%USERPROFILE%\.local\share\pn-scripts-assistant`, and its settings with
+  the key of the brain are in `%USERPROFILE%\.config\pn-scripts-assistant`.
+  Installed again, it opens the same brain. *What it runs on* names the
+  folder (and says to move the brain if the ordinary copy had it under
+  `AppData`), and a brain or a copy of it cannot be put under `AppData`.
+- **Claude Desktop is connected by hand.** Windows may keep what a Store program
+  newly writes under `AppData` to that program alone, so the Programs page
+  shows the entry and the file, and you put it in yourself. The same goes for
+  a file you ask the assistant to make under `AppData`: other programs may not
+  see it.
+- **Ollama goes with it** when setup downloaded it. The models stay in
+  `%USERPROFILE%\.ollama` (several GB): delete that folder when you
+  do not use Ollama for anything else.
+- **A brain from the ordinary copy is found and used**, and the other way
+  round. Keep only one of the two installed.
+
+To delete everything it learned, remove the program and then delete the
+`pn-scripts-assistant` folders named above, and `%APPDATA%\pn-scripts-assistant`
+too if you had the ordinary copy before. The key and the brain belong together: without the
+key, only your recovery key opens the brain.
+
 ## Building the packages yourself
 
 ```bash
@@ -261,3 +333,5 @@ That builds the `.deb` and the Windows folder into `build/packages`.
 who wants to try one; it is not published, supported or tested.) The Windows *installer* is the one thing
 it cannot produce here: Inno Setup only runs on Windows, so the script says so
 and builds the rest. The release workflow builds each one on its own system.
+The Microsoft Store package is made from the Windows zip by
+`packaging/windows/store/build.sh`.

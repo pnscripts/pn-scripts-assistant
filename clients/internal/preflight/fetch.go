@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"context"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"pn-scripts-assistant/internal/account"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
@@ -154,7 +156,22 @@ func downloadVia(client *http.Client, from, to string, want expect, w io.Writer)
 		return err
 	}
 
-	res, err := client.Get(from)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Also while nothing arrives: a connection that hangs is ended as well.
+	go endWhenAsked(ctx, cancel, w)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, from, nil)
+	if err != nil {
+		return err
+	}
+
+	res, err := client.Do(req)
+	if ctx.Err() != nil {
+		return ErrPaused
+	}
+
 	if err != nil {
 		return fmt.Errorf("fetching %s: %w", from, err)
 	}
@@ -226,7 +243,9 @@ func downloadVia(client *http.Client, from, to string, want expect, w io.Writer)
 		into = io.MultiWriter(file, counted, sum)
 	}
 
-	if _, err := io.Copy(into, io.LimitReader(res.Body, most+1)); err != nil {
+	if _, err := io.Copy(into, io.LimitReader(res.Body, most+1)); ctx.Err() != nil {
+		return ErrPaused
+	} else if err != nil {
 		return fmt.Errorf("downloading %s: %w", from, err)
 	}
 
@@ -305,6 +324,68 @@ func allowed(raw string) error {
 	}
 
 	return fmt.Errorf("refusing to fetch from %s: not a project this installs from", host)
+}
+
+// leaving counts who asked for the downloads under way to end.
+var leaving atomic.Int32
+
+/*
+ * StopDownloads ends the downloads this program makes itself, now and until
+ * the returned function is called, with ErrPaused.
+ *
+ * For setup being closed, which then takes away what it installed. Waited
+ * for instead, Ollama's archive outlived that wait on a slower line, and was
+ * unpacked behind a setup that had already said nothing was changed.
+ */
+func StopDownloads() (again func()) {
+	leaving.Add(1)
+
+	return func() { leaving.Add(-1) }
+}
+
+// Stopper is a writer whose owner may end the download it is told about.
+type Stopper interface{ Stopped() bool }
+
+// endWhenAsked cancels a download once everything is told to end
+// (StopDownloads) or the one it is told to says so.
+func endWhenAsked(ctx context.Context, cancel func(), w io.Writer) {
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if askedToEnd(w) {
+				cancel()
+
+				return
+			}
+		}
+	}
+}
+
+// askedToEnd is whether an install that says what it does to w is to end.
+func askedToEnd(w io.Writer) bool {
+	stopper, ok := w.(Stopper)
+
+	return leaving.Load() > 0 || ok && stopper.Stopped()
+}
+
+// untilAsked reads for an install that may be asked to end meanwhile: an
+// archive takes minutes to unpack on a slow disk.
+type untilAsked struct {
+	from io.Reader
+	w    io.Writer
+}
+
+func (r untilAsked) Read(p []byte) (int, error) {
+	if askedToEnd(r.w) {
+		return 0, ErrPaused
+	}
+
+	return r.from.Read(p)
 }
 
 // progress reports how far a download has got.
@@ -401,7 +482,7 @@ func unpackTarZst(archive, into string, strip int, w io.Writer) error {
 
 	defer z.Close()
 
-	if err := extractTar(z, into, strip, w); err != nil {
+	if err := extractTar(untilAsked{z, w}, into, strip, w); err != nil {
 		return fmt.Errorf("unpacking %s: %w", filepath.Base(archive), err)
 	}
 
@@ -522,7 +603,7 @@ func unpackZip(archive, into string, strip int, w io.Writer) error {
 			return err
 		}
 
-		err = writeEntry(target, body, entry.Mode())
+		err = writeEntry(target, untilAsked{body, w}, entry.Mode())
 
 		body.Close()
 
@@ -690,6 +771,18 @@ func ClearHalfFinished() (removed int, freed int64) {
 	home, err := account.Home()
 	if err != nil {
 		return removed, freed
+	}
+
+	folders, size := clearAside(filepath.Join(home, ".local", asideName))
+	removed, freed = removed+folders, freed+size
+
+	folders, size = clearAside(filepath.Join(home, ".local", "src", "whisper.cpp"+halfName))
+	removed, freed = removed+folders, freed+size
+
+	// Windows unpacks beside the folder Ollama lives in (placeOllamaFolder).
+	if into := ownOllamaFolder(); into != "" {
+		folders, size = clearAside(into + ".new-")
+		removed, freed = removed+folders, freed+size
 	}
 
 	// Where this program puts things it downloads, and nowhere else. A sweep

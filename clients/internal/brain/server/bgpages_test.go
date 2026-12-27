@@ -328,7 +328,7 @@ var bilingualScripts = []string{
 	"protection.js", "voiceprint.js",
 	"programs.js", "transcript.js",
 	"pro.js",
-	"firstrun.js", "pairbox.js", "downloads.js",
+	"firstrun.js", "pairbox.js", "downloads.js", "localmodel.js",
 	"business.js",
 }
 

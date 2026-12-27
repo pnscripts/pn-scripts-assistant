@@ -78,8 +78,8 @@
             // The resources policy is the window's own (ADR 0009): said in
             // the page's language when this page is not that window.
             // On a device elsewhere, that it is given at the computer.
-            const refused = window.pnDesk && window.pnDesk.refused(res.status, answer);
-            const err = new Error(refused ? (window.pnDesk.refusedSaying(res.status, answer) || T('desk.notHere')) : (answer.error || T('org.failed')));
+            const refused = window.pnDesk && window.pnDesk.refusedSaying(res.status, answer);
+            const err = new Error(refused || answer.error || T('org.failed'));
 
             err.status = res.status;
 

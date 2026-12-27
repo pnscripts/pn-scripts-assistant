@@ -9,7 +9,6 @@ import (
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/models"
 	"pn-scripts-assistant/internal/brain/paths"
-	"pn-scripts-assistant/internal/brain/progress"
 	"pn-scripts-assistant/internal/brain/terms"
 )
 
@@ -71,31 +70,22 @@ func finishPromoting(b *brain.Brain, logger *slog.Logger) func(context.Context) 
 }
 
 /*
- * makeSureOfTheModels makes sure there is something to run on, at every start
- * rather than only the first. On a machine that has never had this before
- * there is nothing installed at all; on one that has, a model may have been
- * deleted since, and a brain whose embedding model has gone remembers nothing
- * while carrying on as though it does.
+ * makeSureOfTheModels settles which model answers at every start, and
+ * downloads none: a model that is installed is used in place of a configured
+ * one that has gone.
  *
- * In the background, so the window opens straight away and the download
- * reports itself on the progress line rather than behind a blank screen.
+ * Until 2.0.5 it fetched the memory's model and the one that answers
+ * whenever they were missing, gigabytes over somebody's connection with no
+ * question. Now a missing one is said in the window, with its size and a
+ * button, and only what was pressed for and cut short goes on
+ * (server.GoOnDownloading).
  */
 func makeSureOfTheModels(b *brain.Brain, cfg config.Config, logger *slog.Logger) func(context.Context) {
 	return func(ctx context.Context) {
 		go func() {
-			client := models.New(cfg.OllamaURL)
-
-			// Fetched only within its owner's policy for installing models: see
-			// orchestrator.Policy and ADR 0005.
-			// The memory's model as the brain settled it: the one that made the
-			// memory, which is not always the one the settings file names.
-			chosen, err := models.EnsureAllowed(ctx, client, cfg.OllamaModel, b.Settings().EmbedModel,
-				b.MayInstallModel(ctx), func(note string) { progress.Set("model", note) })
-
-			progress.Done()
-
+			chosen, err := models.Here(ctx, models.New(cfg.OllamaURL), cfg.OllamaModel)
 			if err != nil {
-				logger.Warn("could not make sure of the models", "error", err)
+				logger.Info("could not see which models are here", "why", err)
 
 				return
 			}

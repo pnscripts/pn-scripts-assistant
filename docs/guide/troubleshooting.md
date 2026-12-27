@@ -48,7 +48,11 @@ and the Ollama the assistant starts itself is given room for three.
 
 ## It says it has no model
 
-Ollama is not running, or is answering somewhere else. From 1.6.0 the
+If the card over the conversation says *There is no model on this computer
+yet*, press its button: it names what is downloaded and how large it is.
+Nothing is downloaded without it.
+
+Otherwise Ollama is not running, or is answering somewhere else. From 1.6.0 the
 assistant starts the Ollama that setup installed by itself when it opens
 (the log says "the assistant started its own"); one you installed yourself it
 leaves to you. The message names the address it tried:

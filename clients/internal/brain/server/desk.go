@@ -151,6 +151,19 @@ var fromTheWindowOnly = []string{
 	// it out to a file, and putting a file back (memoryscreen.go).
 	"/api/memory/",
 
+	// The button that downloads what this computer lacks, and any other
+	// model: gigabytes nobody pressed for, if a program here could post it.
+	"/api/models/local",
+	"/api/models/pull",
+
+	// And the parts of this computer, Ollama and those models among them.
+	"/api/parts/",
+
+	// The same parts as recipes, and a project's start, whose proposal may
+	// name a model.
+	"/api/provision/",
+	"/api/projects/",
+
 	// The Day screen: a reminder set, done or snoozed (day.go).
 	"/api/day/",
 
@@ -305,6 +318,10 @@ var fromTheWindowOnly = []string{
 	// PN Scripts Assistant Pro: a licence key activated, checked or removed,
 	// and the checkout opened in this computer's browser (pro.go).
 	"/api/pro/",
+
+	// A message to the maker about an answer, opened in this computer's mail
+	// program (reportanswer.go).
+	"/api/answers/report",
 
 	// PN Scripts Assistant Business (2.0.0, business.go): starting,
 	// joining and leaving an office, who is in it, its rules and approval

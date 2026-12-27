@@ -120,6 +120,31 @@ type Server struct {
 	paused bool
 	plan   []string
 
+	// later: finished with "Continue without downloading" (press.go).
+	later bool
+
+	// beside: opened next to the running assistant (press.go); pressedHere:
+	// what is written down as pressed for was pressed in this setup.
+	beside, pressedHere bool
+
+	// unfinished: files of models half here before the first run
+	// (rollback.go).
+	unfinished map[string]bool
+
+	// ending: the program itself ends (EndNow).
+	ending bool
+
+	// lastPressed is what the last press was for; saving is its lock.
+	lastPressed []string
+
+	// closing: closed before it was finished (rollback.go). Like finished,
+	// nothing is started after it.
+	closing bool
+
+	// saving is held while the settings file is read and written, and while
+	// setup ends: nothing of it writes there once the program goes on.
+	saving sync.Mutex
+
 	// resume: „go on“ was pressed while a paused run was still finishing;
 	// prepareAgain stands in for starting the preparing in tests.
 	resume       bool
@@ -285,6 +310,12 @@ func (s *Server) Serve(onReady func()) {
 		}
 
 		path = filepath.Clean(path)
+
+		if account.GoesWithThePackage(path) {
+			s.writeJSON(w, map[string]any{"ok": false, "error": account.ErrGoesWithThePackage.Error()})
+
+			return
+		}
 
 		if !canCreate(path) {
 			s.writeJSON(w, map[string]any{
@@ -514,22 +545,40 @@ func (s *Server) Serve(onReady func()) {
 	mux.HandleFunc("/pause", s.handlePause)
 	mux.HandleFunc("/profiles", s.handleProfiles)
 
+	// The terms of use, before anything else (press.go).
+	mux.HandleFunc("/terms", s.handleTerms)
+
 	// The program's icon, for the window's tab.
 	mux.HandleFunc("/favicon.svg", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/svg+xml")
 		w.Write(desktop.Favicon())
 	})
 
+	var ended sync.Once
+
 	mux.HandleFunc("/done", func(w http.ResponseWriter, r *http.Request) {
-		s.mu.Lock()
-		s.finished = true
-		s.mu.Unlock()
+		// later: "Continue without downloading". No body is the ordinary end.
+		var body struct {
+			Later bool `json:"later"`
+		}
+
+		json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&body)
+
+		// Kept where the program reads it, before it goes on: it opens with
+		// no model and does not open setup again for that.
+		if err := s.end(body.Later); err != nil {
+			s.writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+
+			return
+		}
 
 		s.writeJSON(w, map[string]any{"ok": true})
-		go onReady()
+
+		// Once, however often it is pressed: it closes a channel.
+		go ended.Do(onReady)
 	})
 
-	_ = http.Serve(s.listener, guard(mux))
+	_ = http.Serve(s.listener, guard(s.untilAgreed(mux, stage.Prefix, fonts.Prefix)))
 }
 
 /*
@@ -697,7 +746,7 @@ func (s *Server) state() map[string]any {
 		"blocking": preflight.BlockingCountFor(results, paidBrain),
 
 		// The first run's preparing card. See prepare.go.
-		"prepare": s.prepareState(results, paidBrain),
+		"prepare": s.prepareState(results, paidBrain && !paidHeld),
 		"busy":    busy,
 
 		// Which piece, of how many, and how far into it. See the fields.
@@ -771,7 +820,7 @@ func (s *Server) state() map[string]any {
 
 func (s *Server) install(name string) {
 	s.mu.Lock()
-	if s.busy {
+	if s.busy || s.finished || s.closing {
 		s.mu.Unlock()
 
 		return
@@ -838,7 +887,16 @@ func (s *Server) install(name string) {
 	_, isModel := strings.CutPrefix(name, modelPrefix)
 	_, haveOllama := exec.LookPath("ollama")
 
-	if isModel && haveOllama != nil {
+	// None is put here for a model that is asked of another computer's.
+	if isModel && preflight.OllamaElsewhere() && !preflight.OllamaAnswers() {
+		fmt.Fprintf(w, "Ollama at %s does not answer, so nothing was downloaded. Is that computer on?\n", preflight.OllamaURL())
+
+		return
+	}
+
+	// Not where one answers without the command: a service, or another
+	// computer's.
+	if isModel && haveOllama != nil && !preflight.OllamaAnswers() {
 		fmt.Fprintln(w, "This needs Ollama to run models. Fetching that first.")
 
 		s.mu.Lock()
@@ -1063,6 +1121,14 @@ func namesSetting(settings [][2]string, key string) bool {
 // one write, so the file is never read with one of them changed and not the
 // other.
 func (s *Server) writeSettings(mode os.FileMode, settings ...[2]string) error {
+	s.saving.Lock()
+	defer s.saving.Unlock()
+
+	return s.writeSettingsHeld(mode, settings...)
+}
+
+// writeSettingsHeld is writeSettings for a caller that holds s.saving.
+func (s *Server) writeSettingsHeld(mode os.FileMode, settings ...[2]string) error {
 	/*
 	 * An older file is opened up first (ADR 0007), and every file setup
 	 * writes says it already was — otherwise a choice made here, "ask" for
@@ -1189,6 +1255,16 @@ func (w *syncWriter) Write(p []byte) (int, error) {
 	defer w.s.mu.Unlock()
 
 	return w.s.log.Write(p)
+}
+
+// Stopped is whether what is being installed is to end: setup was closed or
+// left without it, or the program ends (preflight.Stopper). Not at a pause,
+// which lets an archive finish.
+func (w *syncWriter) Stopped() bool {
+	w.s.mu.Lock()
+	defer w.s.mu.Unlock()
+
+	return w.s.ending || w.s.closing || w.s.finished && w.s.later
 }
 
 // modelOptions renders the models worth offering this machine.
@@ -1414,6 +1490,10 @@ func (s *Server) chooseRoot(path string) error {
 		return fmt.Errorf("no folder was given")
 	}
 
+	if account.GoesWithThePackage(path) {
+		return account.ErrGoesWithThePackage
+	}
+
 	if err := os.MkdirAll(path, 0o755); err != nil {
 		return fmt.Errorf("could not create %s: %w", path, err)
 	}
@@ -1464,7 +1544,7 @@ func (s *Server) applyAll(steps []string) {
 func (s *Server) runSteps(steps []string, pressed bool) {
 	s.mu.Lock()
 
-	if s.busy {
+	if s.busy || s.finished || s.closing {
 		s.mu.Unlock()
 
 		return
@@ -1590,7 +1670,7 @@ func (s *Server) runOne(ctx context.Context, name string, w io.Writer) bool {
 		// Asked before, because "was it here already" cannot be answered
 		// afterwards — and pulling a model somebody already had must not
 		// record it as this run's to delete.
-		wasHere := modelPresent(model)
+		wasAbsent := preflight.ModelAbsent(model)
 
 		if err := preflight.InstallContext(ctx, req, w); err != nil {
 			say(w, err)
@@ -1598,7 +1678,7 @@ func (s *Server) runOne(ctx context.Context, name string, w io.Writer) bool {
 			return false
 		}
 
-		if !wasHere {
+		if wasAbsent {
 			s.note(added{kind: "model", name: model})
 		}
 
@@ -1618,16 +1698,19 @@ func (s *Server) runOne(ctx context.Context, name string, w io.Writer) bool {
 		// at the top of the loop. An update to something already installed
 		// records nothing — undoing an update by deleting the thing would
 		// leave somebody worse off than never having run setup.
-		wasMissing := r.State != preflight.OK
+		wasMissing := r.State == preflight.Missing || r.State == preflight.Unknown
 
-		if err := preflight.InstallContext(ctx, r.Requirement, w); err != nil {
+		// A model reads as missing also when Ollama only did not answer.
+		if model := pulledBy(r.Requirement); model != "" {
+			wasMissing = preflight.ModelAbsent(model)
+		}
+
+		if err := s.place(r.Requirement, wasMissing, func() error {
+			return preflight.InstallContext(ctx, r.Requirement, w)
+		}); err != nil {
 			say(w, err)
 
 			return false
-		}
-
-		if wasMissing {
-			s.note(added{kind: "part", name: r.Requirement.Name})
 		}
 
 		return true
@@ -1641,33 +1724,53 @@ func (s *Server) runOne(ctx context.Context, name string, w io.Writer) bool {
 /*
  * modelsHere is what ollama already holds, as a set.
  *
- * Read once per state rather than once per row: ollama list runs a process,
- * and the page polls every two seconds.
+ * Read once per state rather than once per row: it asks Ollama, and the page
+ * polls every two seconds.
  */
 func modelsHere() map[string]bool {
 	out := map[string]bool{}
 
-	listed, err := exec.Command("ollama", "list").Output()
-	if err != nil {
-		return out
-	}
-
-	for i, line := range strings.Split(string(listed), "\n") {
-		// The first line is the header.
-		if i == 0 {
-			continue
-		}
-
-		name, _, _ := strings.Cut(strings.TrimSpace(line), " ")
-		if name == "" {
-			continue
-		}
-
+	for _, name := range preflight.InstalledModels() {
 		out[name] = true
 		out[strings.TrimSuffix(name, ":latest")] = true
 	}
 
 	return out
+}
+
+// place installs a part and records it as this run's to take back. One that
+// goes into folders of its own is that only when nothing was in any of them,
+// and from before it starts: closed half way, a piece of it is there too.
+func (s *Server) place(r preflight.Requirement, wasMissing bool, install func() error) error {
+	part, folders := added{kind: "part", name: r.Name}, r.Occupies != nil
+
+	if folders && !r.Here() {
+		s.note(part)
+	}
+
+	err := install()
+
+	switch {
+	case folders && !r.Here():
+		s.unnote(part)
+	case err == nil && wasMissing && !folders:
+		s.note(part)
+	}
+
+	return err
+}
+
+// pulledBy is the model a part is, or nothing.
+func pulledBy(r preflight.Requirement) string {
+	if r.InstallCmd == nil {
+		return ""
+	}
+
+	if argv := r.InstallCmd(); len(argv) == 3 && argv[0] == "ollama" && argv[1] == "pull" {
+		return argv[2]
+	}
+
+	return ""
 }
 
 // say ends a step that did not finish: paused, or what went wrong.
@@ -1682,11 +1785,12 @@ func say(w io.Writer, err error) {
 }
 
 // paidBrain is whether something is set up that answers without a model
-// here, as the state reads it.
+// here. A key that privacy keeps from answering does not: without a model
+// nothing would answer at all.
 func (s *Server) paidBrain() bool {
 	cfg, err := config.LoadFrom(s.envPath)
 
-	return err == nil && cfg.HasPaidProvider()
+	return err == nil && cfg.PaidProviderUsable()
 }
 
 // hardwareState is what the page is told about the computer. Memory the

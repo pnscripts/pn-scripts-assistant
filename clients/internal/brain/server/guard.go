@@ -280,6 +280,9 @@ var madeAtThisComputerOnly = []string{
 	// elsewhere reads the card and opens the links in its own browser.
 	"/api/pro/",
 
+	// The mail program that opens is this computer's (reportanswer.go).
+	"/api/answers/report",
+
 	// An office is started, joined, changed and read at the computer that
 	// is its seat (business.go): nothing away from it reaches anything
 	// under the prefix, reading included (hereOnly asks no method). A
@@ -473,8 +476,12 @@ func (s *Server) Guard(next http.Handler) http.Handler {
 			}
 
 			if who.Device.Can != pair.Full && decision(r) {
-				fail(w, http.StatusForbidden,
-					"this device can talk to it and watch it, but decisions are made at the computer")
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				json.NewEncoder(w).Encode(map[string]string{
+					"error": "this device can talk to it and watch it, but decisions are made at the computer",
+					"desk":  "for every right", // said in the page's language (desk.js)
+				})
 
 				return
 			}

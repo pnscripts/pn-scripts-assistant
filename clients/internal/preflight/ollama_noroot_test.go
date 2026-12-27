@@ -3,12 +3,15 @@ package preflight
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/klauspost/compress/zstd"
 )
@@ -331,5 +334,217 @@ func TestWhatTheFirstAnswerNeedsIsInstalledForOnePerson(t *testing.T) {
 
 	if needed != 3 {
 		t.Errorf("%d requirements are needed to start, want Ollama, a chat model and the embedding model", needed)
+	}
+}
+
+// Ollama counts as installed once its command is there, so the command comes
+// last: an unpacking that breaks off leaves none, and nothing else either.
+func TestAnUnpackingCutShortLeavesNoOllama(t *testing.T) {
+	m := newMachine(t)
+
+	// It breaks off at its third entry, with the command unpacked already.
+	release := aTarZst(t, []entry{
+		{name: "bin/ollama", mode: 0o755, body: "#!/bin/sh\n"},
+		{name: "lib/ollama/one.so", mode: 0o644, body: "library"},
+		{name: "../outside", mode: 0o644, body: "refused"},
+	})
+
+	ollamaFetch = func(_ Pinned, to string, _ io.Writer) error { return os.WriteFile(to, release, 0o600) }
+
+	if err := installOllama(io.Discard); err == nil {
+		t.Fatal("an archive that breaks off was installed")
+	}
+
+	local := filepath.Join(m.home, ".local")
+
+	for _, at := range []string{"bin/ollama", "lib/ollama"} {
+		if _, err := os.Lstat(filepath.Join(local, at)); err == nil {
+			t.Errorf("%s was left", at)
+		}
+	}
+
+	if left, _ := filepath.Glob(filepath.Join(local, asideName+"*")); len(left) > 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+// The command is put in place last, and nothing is when one place is refused.
+func TestTheCommandIsPutInPlaceLast(t *testing.T) {
+	for name, spoil := range map[string]func(local, outside string) error{
+		"a library cannot be placed": func(local, _ string) error {
+			return os.MkdirAll(filepath.Join(local, "lib", "ollama", "libggml-base.so.0.0.0", "in-the-way"), 0o755)
+		},
+		"the command's folder leads elsewhere": func(local, outside string) error {
+			if err := os.RemoveAll(filepath.Join(local, "bin")); err != nil {
+				return err
+			}
+
+			return os.Symlink(outside, filepath.Join(local, "bin"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			local, outside := filepath.Join(t.TempDir(), ".local"), t.TempDir()
+			archive := filepath.Join(t.TempDir(), "release.tar.zst")
+
+			if err := os.WriteFile(archive, theRelease(t), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := os.MkdirAll(local, 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := spoil(local, outside); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := unpackAside(archive, local, io.Discard); err == nil {
+				t.Fatal("it was put in place")
+			}
+
+			if _, err := os.Stat(filepath.Join(local, "bin", "ollama")); err == nil {
+				t.Error("the command is there without its libraries")
+			}
+
+			// Refused before the first move, nothing at all is left.
+			if _, err := os.Lstat(filepath.Join(local, "lib")); err == nil && strings.HasPrefix(name, "the command's") {
+				t.Error("the libraries were left")
+			}
+		})
+	}
+}
+
+// What a killed unpacking left goes at the next start; one that another
+// process is at stays.
+func TestAKilledUnpackingIsClearedAtTheNextStart(t *testing.T) {
+	m := newMachine(t)
+
+	local := filepath.Join(m.home, ".local")
+	gone := filepath.Join(local, asideName+"999999999-1", "lib")
+	busy := filepath.Join(local, asideName+strconv.Itoa(os.Getpid())+"-1")
+
+	// And the same of a clone of whisper.cpp.
+	clone := filepath.Join(local, "src", "whisper.cpp"+halfName)
+
+	defer func() {
+		if _, err := os.Stat(clone + "999999999"); err == nil {
+			t.Error("the clone of a process that ended is still there")
+		}
+
+		if _, err := os.Stat(clone + strconv.Itoa(os.Getpid())); err != nil {
+			t.Error("a clone under way was removed")
+		}
+	}()
+
+	for _, dir := range []string{gone, busy, clone + "999999999", clone + strconv.Itoa(os.Getpid())} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := os.WriteFile(filepath.Join(gone, "x"), []byte("12345"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if removed, freed := ClearHalfFinished(); removed < 1 || freed < 5 {
+		t.Errorf("cleared %d, %d bytes", removed, freed)
+	}
+
+	if _, err := os.Stat(filepath.Dir(gone)); err == nil {
+		t.Error("what the killed one left is still there")
+	}
+
+	if _, err := os.Stat(busy); err != nil {
+		t.Error("another process's was taken away")
+	}
+}
+
+// Setup that is closed while Ollama is being unpacked ends the unpacking and
+// leaves nothing of it.
+func TestAnUnpackingEndsWhenItIsAskedTo(t *testing.T) {
+	local := filepath.Join(t.TempDir(), ".local")
+	archive := filepath.Join(t.TempDir(), "release.tar.zst")
+
+	if err := os.WriteFile(archive, theRelease(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	reader := &endsLater{}
+	reader.stop.Store(true)
+
+	if err := unpackAside(archive, local, reader); !errors.Is(err, ErrPaused) {
+		t.Errorf("it ended with %v", err)
+	}
+
+	if left, _ := os.ReadDir(local); len(left) > 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+// Nor is the next command of an install started once it is to end.
+func TestNoCommandStartsOnceAnInstallIsToEnd(t *testing.T) {
+	reader := &endsLater{}
+	reader.stop.Store(true)
+
+	if err := run(reader, []string{"no-such-command-here"}); !errors.Is(err, ErrPaused) {
+		t.Errorf("it ended with %v", err)
+	}
+}
+
+// A clone or a compile under way ends when setup is closed, with what it
+// started, and not after its minutes are over.
+func TestACloneUnderWayEndsWhenAsked(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the recogniser is not built there")
+	}
+
+	bin := t.TempDir()
+	child := filepath.Join(bin, "child")
+
+	// A git that starts another program and waits for it, as git does.
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\nsleep 60 &\necho $! > "+child+"\nwait\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	w, began := &endsLater{}, time.Now()
+
+	go func() {
+		for range 100 {
+			if raw, err := os.ReadFile(child); err == nil && len(raw) > 0 {
+				break
+			}
+
+			time.Sleep(50 * time.Millisecond)
+		}
+
+		w.stop.Store(true)
+	}()
+
+	if err := run(w, []string{"git", "clone"}); !errors.Is(err, ErrPaused) {
+		t.Errorf("it ended with %v", err)
+	}
+
+	if took := time.Since(began); took > 15*time.Second {
+		t.Errorf("it took %s", took)
+	}
+
+	raw, err := os.ReadFile(child)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for tries := 0; processAlive(pid); tries++ {
+		if tries == 40 {
+			t.Fatal("what it started goes on")
+		}
+
+		time.Sleep(50 * time.Millisecond)
 	}
 }

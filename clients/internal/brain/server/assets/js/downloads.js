@@ -206,9 +206,8 @@
             const out = await res.json().catch(() => null);
 
             if (!res.ok) {
-                said = window.pnDesk && window.pnDesk.refused(res.status, out)
-                    ? T('desk.notHere')
-                    : T('dl.notChanged', { why: (out && out.error) || String(res.status) });
+                said = (window.pnDesk && window.pnDesk.refusedSaying(res.status, out))
+                    || T('dl.notChanged', { why: (out && out.error) || String(res.status) });
             }
         } catch (err) {
             said = T('dl.notChanged', { why: err.message });

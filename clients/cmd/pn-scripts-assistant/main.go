@@ -6,6 +6,8 @@
 // stack of services up first is not one anybody keeps.
 package main
 
+//go:generate go run manifest_gen.go
+
 import (
 	"encoding/json"
 	"errors"
@@ -48,6 +50,7 @@ import (
 	"pn-scripts-assistant/internal/brain/speech"
 	"pn-scripts-assistant/internal/brain/storage"
 	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/brain/terms"
 	"pn-scripts-assistant/internal/brain/vault"
 	"pn-scripts-assistant/internal/brain/vouch"
 	"pn-scripts-assistant/internal/brain/window"
@@ -63,6 +66,15 @@ func main() {
 	}
 
 	sandbox.Enable()
+
+	// The copy from the Microsoft Store and the ordinary one keep their
+	// settings apart; the second of them begins with those of the first. A
+	// portable copy has a brain of its own and nothing to begin with.
+	if _, portable := paths.PortableRoot(); !portable {
+		if err := account.BringSettings(paths.Name); err != nil {
+			fmt.Fprintf(os.Stderr, "the settings of the other copy could not be brought over: %v\n", err)
+		}
+	}
 
 	// What setup installed for this person (Ollama) is found by this
 	// program even where their desktop's PATH does not have its folder.
@@ -628,6 +640,7 @@ func runServe(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	preflight.AskOllamaAt(cfg.OllamaURL)
 	keepOllama(ctx, cfg.OllamaURL, logger)
 
 	/*
@@ -703,6 +716,9 @@ func runServe(args []string) error {
 	b.WhenAgreed(readyBeforeAsked(b))
 	srv := server.New(b, logger)
 	sealAnswers(srv, logger)
+
+	// The rest of a download that was pressed for and cut short.
+	b.WhenAgreed(srv.GoOnDownloading)
 
 	// Served without a window, an update still has to get this copy out of
 	// the installer's way: it stops serving, as on Ctrl+C.
@@ -1094,11 +1110,18 @@ func runApp(args []string) error {
 	// Setup asks for the model this brain remembers with, by name: the
 	// one its settings name (for a brain from before 1.6, the model of then).
 	preflight.RememberWith(cfg.EmbedModel)
+	preflight.AskOllamaAt(cfg.OllamaURL)
+	preflight.HoldLooksWhile(func() bool { return !terms.Accepted(root.Path) })
 
-	if !*skipSetup && (missingEssentials(cfg) || !cfg.SetupDone) {
-		finished, err := runFirstRunSetup(config.Path(root.Path), cfg.Name)
+	if !*skipSetup && opensSetup(cfg) {
+		finished, later, err := runFirstRunSetup(ctx, config.Path(root.Path), cfg.Name, false)
 		if err != nil {
 			return err
+		}
+
+		// "If you do not accept, close the window": closed, so it ends.
+		if notAccepted(finished, root.Path) {
+			return nil
 		}
 
 		// Settings may have changed during setup — an API key, a model.
@@ -1124,7 +1147,7 @@ func runApp(args []string) error {
 		if finished && !cfg.SetupDone {
 			cfg.SetupDone = true
 
-			if err := cfg.Save(root.Path); err != nil {
+			if err := setupIsDone(root.Path); err != nil {
 				logger.Warn("could not record that setup is finished", "error", err)
 			}
 		}
@@ -1141,6 +1164,10 @@ func runApp(args []string) error {
 		 *
 		 * Named rather than counted, and with the way back in the same breath.
 		 * "Requirements not met" is a sentence that helps nobody.
+		 *
+		 * Unless the person chose exactly that: "Continue without downloading"
+		 * opens the program, whose window says there is no model and keeps the
+		 * same button (localmodel.js).
 		 */
 		/*
 		 * Judged against how it was told to think.
@@ -1153,7 +1180,7 @@ func runApp(args []string) error {
 		afterSetup, _ := config.Load(root.Path)
 
 		if still := preflight.BlockingFor(preflight.Check(),
-			afterSetup.HasPaidProvider()); len(still) > 0 {
+			afterSetup.HasPaidProvider()); len(still) > 0 && !later {
 			names := make([]string, 0, len(still))
 
 			for _, req := range still {
@@ -1273,8 +1300,10 @@ func runApp(args []string) error {
 		stop()
 	})
 
-	// Make sure there is something to run on, once the terms are accepted.
+	// Which model answers, and the rest of a download that was pressed for
+	// and cut short, once the terms are accepted.
 	b.WhenAgreed(makeSureOfTheModels(b, cfg, logger))
+	b.WhenAgreed(srv.GoOnDownloading)
 
 	serveErr := make(chan error, 1)
 
@@ -1535,6 +1564,12 @@ func runTidy(args []string) error {
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+// opensSetup is whether a start opens setup by itself: on a new brain, and
+// when something essential is missing that its person did not leave for later.
+func opensSetup(cfg config.Config) bool {
+	return !cfg.SetupDone || (!cfg.ModelLater && missingEssentials(cfg))
+}
+
 // missingEssentials reports whether anything the brain cannot work without is
 // absent.
 //
@@ -1554,12 +1589,18 @@ func missingEssentials(cfg config.Config) bool {
 // It carries its own tiny web server because of an ordering problem: the brain
 // cannot serve a page explaining that Ollama is missing while Ollama being
 // missing is what stops the brain from starting.
-func runFirstRunSetup(settingsPath, name string) (bool, error) {
+//
+// beside: the assistant runs on this brain at the same time.
+func runFirstRunSetup(ctx context.Context, settingsPath, name string, beside bool) (finished, later bool, err error) {
 	setupRemembersWith(settingsPath)
 
 	srv, err := setup.New(settingsPath)
 	if err != nil {
-		return false, fmt.Errorf("could not start setup: %w", err)
+		return false, false, fmt.Errorf("could not start setup: %w", err)
+	}
+
+	if beside {
+		srv.Beside()
 	}
 
 	done := make(chan struct{})
@@ -1630,9 +1671,18 @@ func runFirstRunSetup(settingsPath, name string) (bool, error) {
 			window.Alert(setup.NoBrowser(srv.URL()))
 		}
 
-		<-done
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
 
-		return srv.Finished(), stillMissing(srv)
+		if !srv.Finished() && ctx.Err() != nil {
+			srv.EndNow(2 * time.Second)
+
+			return false, false, errNothingMore
+		}
+
+		return srv.Finished(), srv.Later(), stillMissing(srv)
 	}
 
 	/*
@@ -1650,7 +1700,7 @@ func runFirstRunSetup(settingsPath, name string) (bool, error) {
 	}()
 
 	if err := window.Open(srv.URL(), setup.WindowTitle(name), 900, 700); err != nil {
-		return false, err
+		return false, false, err
 	}
 
 	/*
@@ -1665,11 +1715,30 @@ func runFirstRunSetup(settingsPath, name string) (bool, error) {
 	 * Only what this run installed, and only what was not there before it
 	 * started. See RollBack.
 	 */
-	if !srv.Finished() {
-		srv.RollBack(os.Stderr)
+	if !srv.Finished() && !putBack(ctx, srv, os.Stderr) {
+		return false, false, errNothingMore
 	}
 
-	return srv.Finished(), stillMissing(srv)
+	return srv.Finished(), srv.Later(), stillMissing(srv)
+}
+
+/*
+ * putBack is what a closed setup window means: its person changed their mind,
+ * and what this run installed is taken away. Not when the program was told to
+ * end by a signal, as a computer that is shutting down does: nobody decided
+ * anything, so what arrived stays and what was pressed for goes on at the
+ * next start.
+ */
+func putBack(ctx context.Context, srv *setup.Server, w io.Writer) bool {
+	if ctx.Err() != nil {
+		srv.EndNow(2 * time.Second)
+
+		return false
+	}
+
+	srv.RollBack(w)
+
+	return true
 }
 
 /*
@@ -1678,7 +1747,7 @@ func runFirstRunSetup(settingsPath, name string) (bool, error) {
  * Closing the setup window is not the same as finishing setup, and treating it
  * as the same started a brain with nothing to think with — which presents as a
  * window that opens, accepts what you say, and answers nothing. The missing
- * piece is named here instead, along with the fact that nothing was changed,
+ * piece is named here instead,
  * because "it does not work" is the least useful thing a program can tell you
  * about itself when it knows exactly what is wrong.
  *
@@ -1700,7 +1769,7 @@ func stillMissing(srv *setup.Server) error {
 		names = append(names, req.Requirement.Name)
 	}
 
-	return fmt.Errorf("setup was closed before it finished, so nothing was changed.\n"+
+	return fmt.Errorf("setup was closed before it finished.\n"+
 		"  Still needed: %s\n"+
 		"  Run it again with: pn-scripts-assistant setup",
 		strings.Join(names, ", "))
@@ -1731,7 +1800,25 @@ func runSetup(args []string) error {
 		return err
 	}
 
-	finished, err := runFirstRunSetup(config.Path(root.Path), cfg.Name)
+	beside := assistantRuns(root.Path)
+
+	preflight.HoldLooksWhile(func() bool { return !terms.Accepted(root.Path) })
+
+	// The assistant's own Ollama runs only while the assistant does.
+	if !beside {
+		preflight.KeepOllamaRunning(cfg.OllamaURL, io.Discard)
+	}
+
+	// Ctrl+C in the terminal ends it as it ends the assistant's own setup.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		<-ctx.Done()
+		window.Close()
+	}()
+
+	finished, _, err := runFirstRunSetup(ctx, config.Path(root.Path), cfg.Name, beside)
 	if err != nil {
 		return err
 	}
@@ -1753,6 +1840,18 @@ func runSetup(args []string) error {
 		return nil
 	}
 
+	// Seen through is seen through, whichever way setup was opened: the
+	// program that starts now would open it again. Beside a running assistant
+	// the settings are that one's to write.
+	if !beside {
+		if err := setupIsDone(root.Path); err != nil {
+			fmt.Fprintf(os.Stderr, "  could not record that setup is finished: %v\n", err)
+		}
+	}
+
+	// The assistant that starts now starts its own.
+	preflight.StopOllama()
+
 	self, err := os.Executable()
 	if err != nil {
 		return err
@@ -1769,6 +1868,36 @@ func runSetup(args []string) error {
 	go func() { _ = brain.Wait() }()
 
 	return nil
+}
+
+// notAccepted is whether setup was closed with the terms not accepted: the
+// assistant would only ask for the same once more.
+func notAccepted(finished bool, root string) bool { return !finished && !terms.Accepted(root) }
+
+// setupIsDone records in the settings that setup was seen through, before the
+// brain is built or, for the setup command, while no assistant runs.
+func setupIsDone(root string) error {
+	cfg, err := config.Load(root)
+	if err != nil || cfg.SetupDone {
+		return err
+	}
+
+	cfg.SetupDone = true
+
+	return cfg.Save(root)
+}
+
+// assistantRuns is whether a copy holds this brain now. Asked by taking its
+// lock for a moment.
+func assistantRuns(root string) bool {
+	lock, err := server.Claim(root)
+	if err != nil {
+		return errors.Is(err, server.ErrAlreadyRunning)
+	}
+
+	lock.Release()
+
+	return false
 }
 
 /*
@@ -2960,4 +3089,5 @@ func setupRemembersWith(settingsPath string) {
 	}
 
 	preflight.RememberWith(cfg.EmbedModel)
+	preflight.AskOllamaAt(cfg.OllamaURL)
 }

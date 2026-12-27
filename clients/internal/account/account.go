@@ -30,6 +30,7 @@ package account
 
 import (
 	"os"
+	"path/filepath"
 )
 
 // Home is the account's home folder (os.UserHomeDir).
@@ -46,8 +47,19 @@ func Home() (string, error) {
 	return home, nil
 }
 
-// ConfigDir is where the account keeps settings (os.UserConfigDir).
+// ConfigDir is where this program keeps its settings for the account:
+// os.UserConfigDir, or .config in the home folder for the copy from the
+// Microsoft Store (packaged.go).
 func ConfigDir() (string, error) {
+	if Packaged() {
+		return packagedConfig()
+	}
+
+	return plainConfig()
+}
+
+// plainConfig is where the account keeps settings (os.UserConfigDir).
+func plainConfig() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
@@ -61,7 +73,8 @@ func ConfigDir() (string, error) {
 }
 
 // CacheDir is where the account keeps what can be made again
-// (os.UserCacheDir).
+// (os.UserCacheDir); for the copy from the Microsoft Store, the package's own
+// folder there, which goes with it (packaged.go).
 func CacheDir() (string, error) {
 	dir, err := os.UserCacheDir()
 	if err != nil {
@@ -69,7 +82,11 @@ func CacheDir() (string, error) {
 	}
 
 	if away.yes && away.isTheAccounts(dir) {
-		return away.cache(), nil
+		dir = away.cache()
+	}
+
+	if family := inPackage(); family != "" {
+		return filepath.Join(dir, "Packages", family, "LocalCache", "Local"), nil
 	}
 
 	return dir, nil

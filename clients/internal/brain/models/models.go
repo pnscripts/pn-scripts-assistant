@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"net/http"
 	"pn-scripts-assistant/internal/account"
+	"slices"
 	"strings"
 	"time"
 
@@ -383,11 +384,45 @@ func RecommendedHere() string {
 	return modeldefaults.Unknown().Chat
 }
 
-// Ensure makes sure the brain has models to run on.
-//
-// Called at every start, not only the first. A model can be deleted between
-// runs, and a brain whose embedding model has gone cannot remember anything —
-// it would keep working, answer worse, and never say why.
+// Here is the model to answer with among those installed: the configured one,
+// or any other that can hold a conversation when it has gone. Nothing is
+// downloaded; with none installed it is the configured one still.
+func Here(ctx context.Context, c *Client, chat string) (string, error) {
+	installed, err := c.List(ctx)
+	if err != nil {
+		return chat, fmt.Errorf("ollama is not answering: %w", err)
+	}
+
+	if chat != "" && has(installed, chat) {
+		return chat, nil
+	}
+
+	for _, m := range installed {
+		if !isEmbedding(m.Name) {
+			return m.Name, nil
+		}
+	}
+
+	return chat, nil
+}
+
+// CanAnswer is whether any model here can hold a conversation. An Ollama that
+// does not say is taken to have one, so nothing is changed on a guess.
+func (c *Client) CanAnswer(ctx context.Context) bool {
+	installed, err := c.List(ctx)
+	if err != nil {
+		return true
+	}
+
+	return slices.ContainsFunc(installed, func(m Model) bool { return !isEmbedding(m.Name) })
+}
+
+// Embeds is whether a model only turns text into vectors.
+func Embeds(name string) bool { return isEmbedding(name) }
+
+// Ensure makes sure the brain has models to run on, downloading what is
+// missing. No start of the program calls it (until 2.0.5 every one did): it
+// is for a caller that was asked to download.
 //
 // Returns the model to use for replies, which is the configured one unless
 // nothing at all is installed.

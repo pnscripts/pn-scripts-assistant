@@ -57,6 +57,9 @@ type Server struct {
 	// (settingsscreen.go).
 	pulls pulls
 
+	// local is the download of what this computer still needs (localmodel.go).
+	local localFetch
+
 	// outsidePace counts the questions other programs asked this minute
 	// (outside.go).
 	outsidePace otherprograms.Pace
@@ -188,6 +191,7 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/settings/cite-sources", s.handleCiteSources)
 	s.mux.HandleFunc("GET /api/ui-language", s.handleUILanguage)
 	s.mux.HandleFunc("POST /api/open-source", s.handleOpenSource)
+	s.mux.HandleFunc("POST /api/answers/report", s.handleReportAnswer)
 
 	// Writing: proofread, compare and rewrite. See writing.go.
 	s.mux.HandleFunc("GET /api/writing/tones", s.handleWritingTones)
@@ -626,6 +630,11 @@ func New(b *brain.Brain, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("POST /api/models/pull/pause", s.handleModelPullPause)
 	s.mux.HandleFunc("POST /api/models/pull/forget", s.handleModelPullForget)
 	s.mux.HandleFunc("GET /api/pulls", s.handlePulls)
+
+	// The models this computer still needs, and the one button (localmodel.go).
+	s.mux.HandleFunc("GET /api/models/local", s.handleLocalModel)
+	s.mux.HandleFunc("POST /api/models/local", s.handleGetLocalModel)
+	s.mux.HandleFunc("POST /api/models/local/stop", s.handleStopLocalModel)
 	s.mux.HandleFunc("POST /api/models/remove", s.handleRemoveModel)
 	s.mux.HandleFunc("POST /api/models/embedding", s.handleEmbeddingUse)
 	s.mux.HandleFunc("POST /api/turn", s.handleTurn)

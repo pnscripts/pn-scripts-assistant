@@ -43,6 +43,10 @@ type Pinned struct {
 	// Size is the download in bytes, from the release itself.
 	Size int64 `json:"size"`
 
+	// Unpacked is what the archive takes once unpacked, in bytes, where that
+	// is known: the sum of the files its own list names.
+	Unpacked int64 `json:"unpacked,omitempty"`
+
 	// Licence is what the project releases it under, said plainly.
 	Licence string `json:"licence"`
 }
@@ -161,6 +165,9 @@ func Node() (Pinned, error) {
  * the release's sha256sum.txt and from GitHub's asset list, which agreed;
  * the archive's own list of files was read as well (ollama.exe at the top,
  * everything else under lib/ollama, no path outside the folder).
+ *
+ * The room each takes unpacked is the sum of the sizes in its own list of
+ * files, read on 2026-12-26 from the archives with these digests.
  */
 
 // OllamaVersion is the Ollama release this program installs.
@@ -170,11 +177,12 @@ var ollamaBuilds = map[string]struct {
 	asset string
 	sum   string
 	size  int64
+	room  int64 // unpacked
 }{
 	"amd64": {"ollama-linux-amd64.tar.zst",
-		"1df9d6228bac5a22e420b242708c0d10e5b886db97bab99d446a41760f4e79af", 1545470208},
+		"1df9d6228bac5a22e420b242708c0d10e5b886db97bab99d446a41760f4e79af", 1545470208, 2535046770},
 	"arm64": {"ollama-linux-arm64.tar.zst",
-		"0ec632480057cef6300459d1fa7dbbb3fc188b9a7d56cd0b0a72d05927d90ecc", 1601174092},
+		"0ec632480057cef6300459d1fa7dbbb3fc188b9a7d56cd0b0a72d05927d90ecc", 1601174092, 2316762052},
 }
 
 // ollamaWindowsBuilds are the standalone zips of the same release.
@@ -182,11 +190,12 @@ var ollamaWindowsBuilds = map[string]struct {
 	asset string
 	sum   string
 	size  int64
+	room  int64 // unpacked
 }{
 	"amd64": {"ollama-windows-amd64.zip",
-		"3dd80f6e3a9699f2eadf4ac418f00529cee594df9557541806eda1f1f3f5588a", 1618522644},
+		"3dd80f6e3a9699f2eadf4ac418f00529cee594df9557541806eda1f1f3f5588a", 1618522644, 2267742223},
 	"arm64": {"ollama-windows-arm64.zip",
-		"f5eab93c7e6dca27f47d556489fa89f760979c6f6f83e0bf1cb26d38630ce83a", 387167070},
+		"f5eab93c7e6dca27f47d556489fa89f760979c6f6f83e0bf1cb26d38630ce83a", 387167070, 539248303},
 }
 
 // OllamaProgram is the pinned Ollama archive for this machine.
@@ -198,6 +207,7 @@ func ollamaProgramFor(system, processor string) (Pinned, error) {
 		asset string
 		sum   string
 		size  int64
+		room  int64 // unpacked
 	}{"linux": ollamaBuilds, "windows": ollamaWindowsBuilds}[system]
 
 	build, ok := builds[processor]
@@ -208,7 +218,7 @@ func ollamaProgramFor(system, processor string) (Pinned, error) {
 	return Pinned{
 		Name: "Ollama " + strings.TrimPrefix(OllamaVersion, "v"), Version: OllamaVersion,
 		URL: "https://github.com/ollama/ollama/releases/download/" + OllamaVersion + "/" + build.asset,
-		Sum: build.sum, Algorithm: "sha256", Size: build.size,
+		Sum: build.sum, Algorithm: "sha256", Size: build.size, Unpacked: build.room,
 		Licence: "MIT, free, no account, no fee",
 	}, nil
 }
