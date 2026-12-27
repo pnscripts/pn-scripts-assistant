@@ -469,33 +469,48 @@ func writesLast(program string, args []string) bool {
 	return !strings.HasPrefix(last, "-") && last != "/dev/null" && !strings.EqualFold(last, "nul") && !(program == "ffmpeg" && strings.HasPrefix(args[len(args)-2], "-"))
 }
 
-// fine is the highest code that still means a command worked: robocopy
-// counts what it copied in the codes up to 7, and unzip warns with 1. It is
-// asked of what a line comes down to, also through cmd and PowerShell.
+/*
+ * fine is the highest code that still means a command worked: robocopy
+ * counts what it copied in the codes up to 7, and unzip warns with 1. Only
+ * when that one command is all there is, whatever starts it: in a chain, a
+ * pipe or a loop another may have given the code.
+ */
 func fine(argv []string) int {
-	last, left := "", budgetFor(argv)
+	var only []string
 
-	eachCommand(argv, false, 0, left, func(one []string) { last = ProgramName(one[0]) })
+	commands, left := 0, budgetFor(argv)
 
-	switch {
-	case left.spent():
-	case last == "robocopy":
+	eachCommand(argv, false, 0, left, func(one []string) {
+		if program := ProgramName(one[0]); program != "sudo" && program != "doas" && program != "pkexec" {
+			only = one
+			commands++
+		}
+	})
+
+	if commands != 1 || left.spent() || !slices.Equal(only, argv) && moreThanOne.MatchString(strings.Join(argv, " ")) {
+		return 0
+	}
+
+	switch ProgramName(only[0]) {
+	case "robocopy":
 		return 7
-	case last == "unzip":
+	case "unzip":
 		return 1
 	}
 
 	return 0
 }
 
+// moreThanOne is a line of a shell that is not one plain command.
+var moreThanOne = regexp.MustCompile("[;|&\n`]|\\$\\(|(?:^|\\s)(?:!|if|for|foreach|while|until|do|then)\\s")
+
 // words that tell what a page, a script or somebody else's tool is for.
 var wordsOfKinds = map[notdone.Kind]map[string]bool{
 	notdone.Sent: setOf(`send sends sent mail mails email emails gmail outlook thunderbird sendmail mutt smtp message messages reply forward
 		compose notify sms telegram whatsapp slack viber post dispatch изпрати изпращане писмо имейл поща съобщение отговори отговор`),
-	notdone.Deleted:  setOf(`delete deletes remove trash erase purge unlink rm empty изтрий изтриване премахни кошче`),
-	notdone.Paid:     setOf(`pay payment buy checkout purchase order subscribe invoice transfer bank плати плащане купи поръчай превод банка`),
-	notdone.Calendar: setOf(`calendar event events schedule reminder remind meeting appointment diary календар събитие среща напомняне`),
-	notdone.Saved:    setOf(`save write export download create upload запази запиши създай изтегли`),
+	notdone.Deleted: setOf(`delete deletes remove trash erase purge unlink rm empty изтрий изтриване премахни кошче`),
+	notdone.Paid:    setOf(`pay payment buy checkout purchase order subscribe invoice transfer bank плати плащане купи поръчай превод банка`),
+	notdone.Saved:   setOf(`save write export download create upload запази запиши създай изтегли`),
 }
 
 func theWords(s string) []string {

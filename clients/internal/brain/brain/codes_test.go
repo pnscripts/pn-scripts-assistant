@@ -66,6 +66,29 @@ func TestACodeIsAFailureOnlyOfWhatWasToChangeSomething(t *testing.T) {
 		}
 	}
 
+	// Beside anything else, whose code it was is not known (review pass 5).
+	for _, line := range []string{"mkdir x && unzip a.zip -d x", "cd x && unzip a.zip", "test -f a.zip && unzip a.zip", "unzip a.zip; exit 1", "unzip a.zip | tee log",
+		"for f in *.zip; do unzip $f; done", "mkdir d && robocopy a d", "del old.txt & robocopy a d"} {
+		for _, shell := range []string{"sh -c", "bash -c", "cmd /c", "powershell -Command"} {
+			if got := agent.OutcomeOf(ended("1", shell, line), false); got == agent.DeedDone {
+				t.Errorf("%s %q is kept as done", shell, line)
+			}
+		}
+	}
+
+	for _, one := range []string{"unzip a.zip", "robocopy a b"} {
+		for _, shell := range []string{"sh -c", "cmd /c", "powershell -Command", "sudo"} {
+			argv := []string{one}
+			if shell == "sudo" {
+				argv = strings.Fields(one)
+			}
+
+			if got := agent.OutcomeOf(ended("1", shell, argv...), false); got != agent.DeedDone {
+				t.Errorf("%s %q: %s", shell, one, got)
+			}
+		}
+	}
+
 	// robocopy counts in its codes what it copied.
 	for code, want := range map[string]string{"1": agent.DeedDone, "3": agent.DeedDone, "7": agent.DeedDone, "8": agent.DeedFailed, "16": agent.DeedFailed} {
 		if got := agent.OutcomeOf(ended(code, "robocopy a b"), false); got != want {

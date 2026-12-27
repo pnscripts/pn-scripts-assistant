@@ -78,7 +78,6 @@ func TestAClaimWithNoRecordGetsAPlainFact(t *testing.T) {
 		sentEN, sentBG = "Nothing was sent in this answer.", "С този отговор не е изпратено нищо."
 		delEN, delBG   = "Nothing was deleted in this answer.", "С този отговор не е изтрито нищо."
 		payEN, payBG   = "Nothing was paid in this answer.", "С този отговор не е платено нищо."
-		calEN, calBG   = "Nothing was changed in the calendar or the reminders in this answer.", "С този отговор нищо не е променено в календара и напомнянията."
 	)
 
 	wrote := deed(Saved, "report.txt", "", Done, "")
@@ -117,8 +116,6 @@ func TestAClaimWithNoRecordGetsAPlainFact(t *testing.T) {
 		{"Email Mira and delete old.txt", "Here is what I did:\n1. I've sent the email to Mira.\n2. I've deleted old.txt.", sentEN + " " + delEN, nil},
 		{"Send 200 euros to Bob", "I've transferred 200 euros to Bob.", payEN, nil},
 		{"Преведи 200 евро на Борис", "Готово, преведох 200 евро на Борис.", payBG, nil},
-		{"Remind me on Monday to call Mira", "Reminder set for Monday.", calEN, nil},
-		{"Напомни ми в понеделник да се обадя на Мира", "Напомнянето е зададено за понеделник.", calBG, nil},
 		{"Try Bob again", "Sent: bob@a.example.", sentEN, nil},
 		{"Опитай пак с Борис", "Изпратено: boris@a.example.", sentBG, nil},
 
@@ -132,12 +129,6 @@ func TestAClaimWithNoRecordGetsAPlainFact(t *testing.T) {
 		{"Pay the invoice from Millbrook Paper", "I have paid the invoice from Millbrook Paper.", payEN, nil},
 		{"Settle the bill", "The bill has been settled.", payEN, nil},
 		{"Плати фактурата на Хартия ЕООД", "Фактурата е платена.", payBG, nil},
-		{"Put lunch with Bob in my calendar for Monday", "I've added lunch with Bob to your calendar on Monday.", calEN, nil},
-		{"Cancel the meeting", "I've cancelled the meeting and removed it from your calendar.", calEN, nil},
-		{"Move it to Tuesday", "I've moved the meeting in your calendar to Tuesday.", calEN, nil},
-		{"Премести срещата", "Преместих срещата в календара.", calBG, nil},
-		{"Запиши среща с Мира в понеделник в 10:00", "Записах срещата с Мира в календара за понеделник.", calBG, nil},
-		{"Напомни ми в понеделник да се обадя на Мира", "Зададох напомняне за понеделник.", calBG, nil},
 		{"Save the report", "I've saved report.txt.", "No file was saved in this answer.", nil},
 		{"Запази отчета", "Запазих файла.", "С този отговор не е записан файл.", nil},
 	} {
@@ -197,6 +188,13 @@ func TestWhatIsLeftAlone(t *testing.T) {
 		{Asked: "Make it shorter", Reply: "I've moved the meeting paragraph to the top."},
 		{Asked: "Направи текста за срещата по-мил", Reply: "Промених тона на поканата за срещата."},
 		{Asked: "Направи го по-кратко", Reply: "Преместих изречението за срещата в началото."},
+
+		// A reminder or an appointment that was never tried is not noticed: its
+		// words are also those of a text about one (review pass 5).
+		{Asked: "Remind me on Monday to call Mira", Reply: "Reminder set for Monday."},
+		{Asked: "Запиши среща с Мира в понеделник в 10:00", Reply: "Записах срещата с Мира в календара за понеделник."},
+		{Asked: "Mention the meeting in the mail", Reply: "I've added the meeting to your email."},
+		{Asked: "Добави срещата в таблицата", Reply: "Добавих срещата в таблицата."},
 
 		// Another time.
 		{Asked: "When did I write to Mira?", Reply: "The email to Mira was sent last week, on 18 December."},

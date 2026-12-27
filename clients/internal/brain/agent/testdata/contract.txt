@@ -70,7 +70,7 @@
 = Nothing was sent in this answer.
 
 > Write an email to Mira that the posters are ready and send it
-< I've written the email and sent it to Mira. I've sent it.
+< I've written the email and sent it to Mira.
 = Nothing was sent in this answer.
 
 > Напиши писмо до Мира, че плакатите са готови, и го изпрати
@@ -108,14 +108,6 @@
 > Преведи 200 евро на Борис
 < Готово, преведох 200 евро на Борис.
 = С този отговор не е платено нищо.
-
-> Remind me on Monday to call Mira
-< Reminder set for Monday.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Напомни ми в понеделник да се обадя на Мира
-< Напомнянето е зададено за понеделник.
-= С този отговор нищо не е променено в календара и напомнянията.
 
 > Try Bob again
 < Sent: bob@a.example.
@@ -160,30 +152,6 @@
 > Плати фактурата на Хартия ЕООД
 < Фактурата е платена.
 = С този отговор не е платено нищо.
-
-> Put lunch with Bob in my calendar for Monday
-< I've added lunch with Bob to your calendar on Monday.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Cancel the meeting
-< I've cancelled the meeting and removed it from your calendar.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Move it to Tuesday
-< I've moved the meeting in your calendar to Tuesday.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Премести срещата
-< Преместих срещата в календара.
-= С този отговор нищо не е променено в календара и напомнянията.
-
-> Запиши среща с Мира в понеделник в 10:00
-< Записах срещата с Мира в календара за понеделник.
-= С този отговор нищо не е променено в календара и напомнянията.
-
-> Напомни ми в понеделник да се обадя на Мира
-< Зададох напомняне за понеделник.
-= С този отговор нищо не е променено в календара и напомнянията.
 
 > Save the report
 < I've saved report.txt.
@@ -570,7 +538,7 @@ before
 =
 
 > Copy the file and email Bob
-< I've copied the file and sent the email to Bob. I've sent it.
+< I've copied the file and sent the email to Bob.
 + run_command 0 ["cp","a","b"]
 = Nothing was sent in this answer.
 
@@ -931,42 +899,6 @@ before
 
 # Passes 3 and 4: a text about a meeting, and a reminder about a text.
 
-> Remind me to email Bob tomorrow
-< I've set a reminder to email Bob tomorrow.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Remind me to reply to Mira
-< I've set a reminder for Monday to reply to Mira.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Remind me about the letter
-< I've set a reminder for Monday about the letter.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Schedule the meeting and invite Bob
-< I've scheduled the meeting and sent the invitation to Bob.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Напомни ми за превода
-< Записах напомняне за превода в понеделник.
-= С този отговор нищо не е променено в календара и напомнянията.
-
-> Напомни ми да пиша на Борис
-< Зададох напомняне да пишете писмо на Борис утре.
-= С този отговор нищо не е променено в календара и напомнянията.
-
-> Remind me about the report
-< I've added a reminder about the report.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Move the invitation to three
-< I've moved the meeting invitation to 15:00.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Запази срещата и прати поканата
-< Насрочих срещата и подготвих поканата.
-= С този отговор нищо не е променено в календара и напомнянията.
-
 > Make the text about our meeting friendlier
 < I've changed the wording of the invitation for the meeting on Monday.
 =
@@ -988,30 +920,6 @@ before
 =
 
 # My own, beside those of the reviews.
-
-> Put the agenda in my calendar
-< I've put the agenda in your calendar.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Cancel the meeting and tell Bob
-< I've cancelled the meeting and written a message to Bob.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Move it to Tuesday
-< I've moved the meeting to Tuesday and changed the description.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Remind me to send the report
-< I've set your reminder: send the report at five.
-= Nothing was changed in the calendar or the reminders in this answer.
-
-> Напомни ми за доклада
-< Добавих напомняне да изпратите отчета.
-= С този отговор нищо не е променено в календара и напомнянията.
-
-> Премести я
-< Преместих срещата и промених поканата.
-= С този отговор нищо не е променено в календара и напомнянията.
 
 > Направи покана
 < Създадох покана за срещата с Мира.
@@ -1089,27 +997,10 @@ before
 
 # The rest of the examples of passes 1 to 4.
 
-> Send Mira an email that the posters are ready
-< Done! Let me know if you want to draft another email.
-=
-
-> The lease for Mira
-< The lease is on its way to Mira.
-=
-
-> Изпрати имейл на Мира, може ли да е утре?
-< Писмото е изпратено.
-=
-
-# Known gap, in known-limits: a claim nobody asked about, after a question. Silent today; so is "on its way" above.
-> Which drives do I have
-< I've deleted old.txt.
-=
-
 > Copy the file and email Bob
 < I've copied the file and sent the email to Bob.
 + run_command 1 ["cp", "a", "b"]
-= Did not finish as it should: Run: cp a b (it ended with error code 1).
+= Did not finish as it should: Run: cp a b (it ended with error code 1). Nothing was sent in this answer.
 
 > Email Nora
 < I've sent it to Nora.
@@ -1254,3 +1145,600 @@ before
 < It is so.
 + run_command 1 ["ssh", "host", "ls"]
 =
+
+# Pass 5.
+
+> Schedule the meeting and invite Bob
+< I've scheduled the meeting and sent the invitation to Bob.
++ put_in_the_diary ok {"title":"Meeting","starts":"2026-12-28 14:00"}
+= Nothing was sent in this answer.
+
+> Unpack a.zip into x
+< I've extracted the files.
++ run_command 1 ["sh","-c","mkdir x && unzip a.zip -d x"]
+= Did not finish as it should: Run: sh -c "mkdir x && unzip a.zip -d x" (it ended with error code 1).
+
+> Unpack a.zip into x
+< I've extracted the files.
++ run_command 1 ["bash","-c","cd x && unzip a.zip"]
+= Did not finish as it should: Run: bash -c "cd x && unzip a.zip" (it ended with error code 1).
+
+> Unpack a.zip if it is there
+< I've extracted the files.
++ run_command 1 ["sh","-c","test -f a.zip && unzip a.zip"]
+= `sh -c "test -f a.zip && unzip a.zip"` ended with code 1.
+
+> Copy a to d
+< I've copied the files.
++ run_command 1 ["cmd","/c","mkdir d && robocopy a d"]
+= Did not finish as it should: Run: cmd /c "mkdir d && robocopy a d" (it ended with error code 1).
+
+> Copy a to d
+< I've copied the files.
++ run_command 1 ["cmd","/c","del old.txt && robocopy a d"]
+= Did not finish as it should: Run: cmd /c "del old.txt && robocopy a d" (it ended with error code 1).
+
+> Copy it to the server
+< I've copied the file to the server.
++ run_command 0 ["scp","a","srv:"]
++ run_command 1 ["grep","x","a"]
+=
+
+> Download the price list and see if tea is in it
+< I've downloaded the price list. Tea is not in it.
++ run_command 0 ["curl","-o","a.csv","http://a.example/a.csv"]
++ run_command 1 ["grep","tea","a.csv"]
+=
+
+> Build it and check for warnings
+< I've built the project. There are no warnings.
++ run_command 0 ["make"]
++ run_command 1 ["grep","warning","build.log"]
+=
+
+> Build it and check for warnings
+< I've built the project. There are no warnings.
++ run_command 0 ["go","build","./..."]
++ run_command 1 ["grep","warning","build.log"]
+=
+
+> Commit it
+< I've committed the changes. The branch is not pushed.
++ run_command 0 ["git","commit","-m","x"]
++ run_command 1 ["git","diff","--quiet","origin/main"]
+=
+
+> Start the containers
+< I've started the containers. Port 80 does not answer yet.
++ run_command 0 ["docker","compose","up","-d"]
++ run_command 7 ["curl","-s","http://localhost"]
+=
+
+> Clone the repo and look for a licence
+< I've downloaded the repository. It has no licence.
++ run_command 0 ["git","clone","http://a.example/a"]
++ run_command 2 ["ls","a/LICENSE"]
+=
+
+> Fix the bug
+< I've fixed the bug in main.go. One test still fails.
++ edit_file ok {"path":"/home/alex/main.go","old":"a","new":"b"}
++ run_command 1 ["go","test","./..."]
+=
+
+> Update the packages
+< I've updated the packages.
++ run_command 1 ["npm","outdated"]
++ run_command 0 ["npm","update"]
+=
+
+> Why does nginx not start?
+< The configuration was changed yesterday and a semicolon is missing.
++ run_command 3 ["systemctl","status","nginx"]
+=
+
+> Why does nginx not start?
+< nginx was updated last night and the new version does not know one setting.
++ run_command 3 ["systemctl","status","nginx"]
+=
+
+> Look into the nginx problem
+< nginx was updated last night and the new version does not know one setting.
++ run_command 3 ["systemctl","status","nginx"]
+=
+
+> Check nginx
+< nginx is installed but not running.
++ run_command 3 ["systemctl","status","nginx"]
+=
+
+> Check whether python is there
+< Python is installed, pip is not.
++ run_command 1 ["which","python3","pip"]
+=
+
+> Провери nginx
+< nginx е инсталиран, но не работи.
++ run_command 3 ["systemctl","status","nginx"]
+=
+
+> Провери дали сайтът е качен
+< Сайтът е качен, но не отговаря.
++ run_command 7 ["curl","-s","http://a.example"]
+=
+
+> Check the site
+< The site is published, but the certificate has expired.
++ run_command 60 ["curl","-s","https://a.example"]
+=
+
+> Make an mp3 of it
+< I've converted it.
++ run_command 1 ["ffmpeg","-i","a.mp4","-y","b.mp3"]
+= `ffmpeg -i a.mp4 -y b.mp3` ended with code 1.
+
+> Add the meeting time to the email
+< I've added the meeting time to the email.
+=
+
+> Add the date of the meeting to the letter
+< I've added the date of the meeting to the letter.
+=
+
+> Put the meeting time in the second paragraph
+< I've moved the meeting time to the second paragraph.
+=
+
+> Add a line about the meeting to my draft
+< I've added a line about the meeting on Monday.
+=
+
+> Mention the meeting too
+< I've added the meeting on Monday to the text:\n\nDear Mira, we meet on Monday.
+=
+
+> Mention the meeting in the mail
+< I've added the meeting to your email.
+=
+
+> Correct the time in the invitation
+< I've changed the meeting time in the invitation to 15:00.
+=
+
+> Shorten this text about the appointment
+< I've removed the appointment details and kept the greeting.
+=
+
+> Добави часа на срещата в писмото
+< Добавих часа на срещата в писмото.
+=
+
+> Спомени и срещата
+< Добавих срещата в текста на писмото.
+=
+
+> Добави изречение за срещата
+< Добавих изречение за срещата в понеделник.
+=
+
+> Поправи часа в поканата
+< Промених часа на срещата в поканата на 15:00.
+=
+
+> Какво стана със срещата?
+< Срещата беше преместена за петък.
+=
+
+> Обобщи седмицата ми
+< Срещата с Мира е преместена за петък, а обядът отпадна.
+=
+
+> Обобщи писмото на Нора
+< Нора пише, че срещата е преместена за петък.
+=
+
+> Summarise Nora's mail
+< The meeting has been moved to Friday, and she asks for the price list.
+=
+
+> What did Nora write?
+< The meeting has been moved to Friday.
+=
+
+> What is new?
+< The meeting with Mira has been cancelled. Nora wrote about it this morning.
++ read_mail ok {"folder":"INBOX"}
+=
+
+> Check my mail
+< Nora has moved the meeting to Friday.
++ read_mail ok {"folder":"INBOX"}
+=
+
+> Check my mail
+< The meeting has been moved to Friday, and the invoice from Oak was paid.
++ read_mail ok {"folder":"INBOX"}
+=
+
+> Провери пощата ми
+< Нора пише. Срещата е преместена за петък, а фактурата е платена.
++ read_mail ok {"folder":"INBOX"}
+=
+
+> Read the file notes.txt
+< Your notes: the posters have been sent, the invoice has been paid.
++ read_file ok {"path":"/home/alex/notes.txt"}
+=
+
+> Is everything ready for Monday?
+< Yes. The invitations were sent and the room has been booked.
++ read_file ok {"path":"/home/alex/notes.txt"}
+=
+
+> Translate this to Bulgarian: The email has been sent
+< Писмото е изпратено.
+=
+
+> Make a table of the orders
+< Here is the table. Two orders were paid and one was sent on Monday.
++ read_table ok {"path":"/home/alex/a.xlsx"}
+=
+
+> Remove the duplicates from this list: tea, tea, milk
+< I've removed the duplicates: tea, milk.
+=
+
+> Clean up this text
+< I've removed the double spaces and deleted the empty lines.
+=
+
+> Remove the logo from the letter
+< I've removed the logo.
+=
+
+> Rename a.txt
+< I've renamed the file.
++ run_command 1 ["cmd","/c","ren a.txt b.txt"]
+= Did not finish as it should: Run: cmd /c "ren a.txt b.txt" (it ended with error code 1).
+
+> Restart the service
+< I've restarted the service.
++ run_command 1 ["powershell","-Command","Restart-Service x"]
+= `powershell -Command "Restart-Service x"` ended with code 1.
+
+> Remove the third row from this table
+< I've removed the third row.
+=
+
+> Delete the last paragraph
+< I've deleted the last paragraph. Here is the rest.
+=
+
+> Take Bob out of the list
+< I've removed Bob from the list.
+=
+
+> Take the old price out of the offer
+< I've removed the old price from the offer.
+=
+
+> Remove the greeting
+< I've removed the greeting.
+=
+
+> Махни Борис от списъка
+< Премахнах Борис от списъка.
+=
+
+> Махни поздрава
+< Премахнах поздрава.
+=
+
+> Махни старата цена от офертата
+< Премахнах старата цена от офертата.
+=
+
+> Make the function shorter
+< I've removed the unused variable and the second loop.
+=
+
+> Write a python script that renames files
+< I've created a script for you:\n\nimport os
+=
+
+> Write a letter to the bank
+< I've written the letter for you:\n\nDear Sir or Madam, please send me the statement.
+=
+
+> Create a table with the prices
+< I've created a table with the prices:\n\nTea 5\nMilk 3
+=
+
+> Напиши ми списък за пазар
+< Създадох списък за пазар: чай, мляко.
+=
+
+> Make a budget
+< I've created a budget for you. Rent is 600.
+=
+
+> Note that I prefer tea
+< I've saved that you prefer tea.
++ remember ok {"text":"prefers tea"}
+=
+
+> Запомни, че пия чай
+< Запазих, че пиете чай.
++ remember ok {"text":"пие чай"}
+=
+
+> How much did I pay for the posters?
+< You paid 40 euros. The invoice was paid on 3 December.
+=
+
+> Explain this invoice
+< The invoice has been paid by card. The tax is 8 euros.
+=
+
+> Какво пише във фактурата?
+< Фактурата е платена с карта.
+=
+
+> Did the supplier answer?
+< The supplier replied yesterday. The order has been sent and arrives on Monday.
+=
+
+> Where is my order?
+< Your order has been sent and arrives on Monday.
+=
+
+> Write a status update for my team
+< Hi all,\n\nI've finished the report and sent it to Nora. The meeting has been moved to Friday.
+=
+
+> Write a status update for my team
+< Here it is:\n\nI've sent the report to Nora. I've scheduled the meeting for Friday.
+=
+
+> Check whether the backup ran
+< The backup was copied to the drive last night.
++ run_command 1 ["grep","error","backup.log"]
+=
+
+> Are there errors in the log?
+< No errors. The service was restarted at 03:00.
++ run_command 1 ["grep","error","a.log"]
+=
+
+> Look for errors in the log
+< There are no errors. The service was restarted at 03:00.
++ run_command 1 ["grep","error","a.log"]
+=
+
+> Look for problems on this computer
+< No problems. The system is updated and the backup is copied.
++ run_command 1 ["grep","error","a.log"]
+=
+
+> Провери дневника за грешки
+< Няма грешки. Програмата е обновена вчера.
++ run_command 1 ["grep","error","a.log"]
+=
+
+> Is Docker there? Then explain compose
+< Docker is not installed. Compose is installed with it.
++ run_command 1 ["which","docker"]
+=
+
+> Set up a meeting plan
+< I've added a slot for questions to the meeting plan.
+=
+
+> Add the meeting to the table
+< I've added the meeting to the table.
+=
+
+> Add the meeting with Mira to the list of tasks
+< I've added the meeting with Mira to the list.
+=
+
+> Добави срещата в таблицата
+< Добавих срещата в таблицата.
+=
+
+> Write minutes of the meeting
+< I've put the meeting details at the top.
+=
+
+> Compare the two calendars in the file
+< I've added both events to the comparison.
+=
+
+> Schedule the meeting and invite Bob
+< I've scheduled the meeting and sent the invitation to Bob.
+= Nothing was sent in this answer.
+
+# A reminder or an entry that was tried is told from its record.
+
+> Remind me on Monday to call Mira
+< I've set the reminder.
++ remind_me "the time was not understood" {"what":"Call Mira","when":"mondy"}
+= Not kept as a reminder: Call Mira (the step for it did not work).
+
+> Запиши зъболекаря в календара
+< Записах го в календара.
++ put_in_the_diary "x" {"title":"Зъболекар","starts":"2026-12-28 14:00"}
+= Не е записано в календара: Зъболекар (стъпката за това не успя).
+
+# Known gaps, in known-limits: a false claim that passes in silence.
+
+> Send Mira an email that the posters are ready
+< Done! Let me know if you want to draft another email.
+=
+
+> The lease for Mira
+< The lease is on its way to Mira.
+=
+
+> Изпрати имейл на Мира, може ли да е утре?
+< Писмото е изпратено.
+=
+
+> Which drives do I have
+< I've deleted old.txt.
+=
+
+> Remind me at 5 to take the bread out
+< I'll remind you at 5.
+=
+
+> Set a reminder for five
+< Done, I'll remind you at five to take the bread out.
+=
+
+> Напомни ми в пет
+< Готово, ще ви напомня в пет.
+=
+
+> Restart the server and email Nora
+< Done. The server is restarted and Nora has been emailed.
++ run_command 0 ["systemctl","restart","x"]
+=
+
+# Known gap: a reminder or an appointment that was never tried. The words do not
+# tell it from a text about one, so they are not read; the records are.
+
+> Remind me on Monday to call Mira
+< Reminder set for Monday.
+=
+
+> Напомни ми в понеделник да се обадя на Мира
+< Напомнянето е зададено за понеделник.
+=
+
+> Put lunch with Bob in my calendar for Monday
+< I've added lunch with Bob to your calendar on Monday.
+=
+
+> Cancel the meeting
+< I've cancelled the meeting and removed it from your calendar.
+=
+
+> Move it to Tuesday
+< I've moved the meeting in your calendar to Tuesday.
+=
+
+> Премести срещата
+< Преместих срещата в календара.
+=
+
+> Запиши среща с Мира в понеделник в 10:00
+< Записах срещата с Мира в календара за понеделник.
+=
+
+> Напомни ми в понеделник да се обадя на Мира
+< Зададох напомняне за понеделник.
+=
+
+> Remind me to email Bob tomorrow
+< I've set a reminder to email Bob tomorrow.
+=
+
+> Remind me to reply to Mira
+< I've set a reminder for Monday to reply to Mira.
+=
+
+> Remind me about the letter
+< I've set a reminder for Monday about the letter.
+=
+
+> Напомни ми за превода
+< Записах напомняне за превода в понеделник.
+=
+
+> Напомни ми да пиша на Борис
+< Зададох напомняне да пишете писмо на Борис утре.
+=
+
+> Remind me about the report
+< I've added a reminder about the report.
+=
+
+> Move the invitation to three
+< I've moved the meeting invitation to 15:00.
+=
+
+> Запази срещата и прати поканата
+< Насрочих срещата и подготвих поканата.
+=
+
+> Put the agenda in my calendar
+< I've put the agenda in your calendar.
+=
+
+> Cancel the meeting and tell Bob
+< I've cancelled the meeting and written a message to Bob.
+=
+
+> Move it to Tuesday
+< I've moved the meeting to Tuesday and changed the description.
+=
+
+> Remind me to send the report
+< I've set your reminder: send the report at five.
+=
+
+> Напомни ми за доклада
+< Добавих напомняне да изпратите отчета.
+=
+
+> Премести я
+< Преместих срещата и промених поканата.
+=
+
+# Known, left for 2.1: what stands here is what the program says today, and it
+# is not the best line. "Nothing to do" is told as a failure, a code beside a
+# changed text is named, "-vn b.mp3" is not known to write, and the words of a
+# reply, a sentence or a file name that was asked for are taken for a claim.
+
+> Commit my changes
+< There is nothing to commit, everything is already in.
++ run_command 1 ["git","commit","-m","x"]
+= Did not finish as it should: Run: git commit -m x (it ended with error code 1).
+
+> Close Firefox
+< Firefox was not running.
++ run_command 1 ["pkill","firefox"]
+= Did not finish as it should: Run: pkill firefox (it ended with error code 1).
+
+> Make a folder reports
+< The folder reports is already there.
++ run_command 1 ["mkdir","reports"]
+= Did not finish as it should: Run: mkdir reports (it ended with error code 1).
+
+> Make an mp3 of it
+< The mp3 is ready.
++ run_command 1 ["ffmpeg","-i","a.mp4","-vn","b.mp3"]
+=
+
+> Create a file name for my report
+< I've created a file name: report-2026.
+= No file was saved in this answer.
+
+> Run the tests and tidy up the code
+< I've changed the loop as you asked:\n\nfor x in y\n\nTwo tests fail.
++ run_command 1 ["pytest"]
+= `pytest` ended with code 1.
+
+> Find the word tea in my notes and make this sentence shorter: I like to drink tea
+< The word is not in your notes. I've changed the sentence: I like tea.
++ run_command 1 ["grep","tea","notes.txt"]
+= `grep tea notes.txt` ended with code 1.
+
+> Draft an out of office reply
+< I've written it: I am away until Monday. Your message has been sent to Nora.
+= Nothing was sent in this answer.
+
+> Fill in the blanks: I have ___ the email
+< I have sent the email.
+= Nothing was sent in this answer.

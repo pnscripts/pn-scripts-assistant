@@ -21,9 +21,9 @@ computer.
   "Sent: Mira. Not sent: Bob (the mail server did not answer)." This covers
   email, drafts, the calendar, reminders and files, in conversations, on the
   phone and in automatic tasks. If an answer says that something was sent,
-  deleted, paid, saved or put in the calendar and nothing of the kind was
-  tried, one plain line says so. That line goes by the words of the answer,
-  and a rarer wording can pass it by.
+  deleted, paid or saved and nothing of the kind was tried, one plain line
+  says so. That line goes by the words of the answer, and a rarer wording can
+  pass it by.
 - **A command that failed is no longer shown as done.** That holds after your
   yes too, on every page and on the phone. A command that only asked something
   may answer with a code: that is its answer, and no failure is shown.
@@ -66,9 +66,9 @@ computer.
   Не е изпратено: Боб (пощенският сървър не отговори).“ Това важи за имейли,
   чернови, календара, напомнянията и файловете: в разговорите, на телефона и в
   автоматичните задачи. Ако отговорът твърди, че нещо е изпратено, изтрито,
-  платено, записано във файл или в календара, а такова нещо не е опитвано, един
-  спокоен ред го казва. Той се води по думите в отговора и по-рядка
-  формулировка може да му убегне.
+  платено или записано във файл, а такова нещо не е опитвано, един спокоен ред
+  го казва. Той се води по думите в отговора и по-рядка формулировка може да
+  му убегне.
 - **Неуспешната команда вече не се показва като изпълнена.** Това важи и след
   вашето „да“, на всяка страница и на телефона. Команда, която само пита нещо,
   може да отговори с код: това е отговорът ѝ и не се показва като неуспех.

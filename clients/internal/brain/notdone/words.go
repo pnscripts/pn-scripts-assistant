@@ -29,33 +29,34 @@ type Turn struct {
 
 // fact is what is added, for each kind an answer can claim.
 var fact = map[Kind][2]string{
-	Sent:     {"Nothing was sent in this answer.", "С този отговор не е изпратено нищо."},
-	Deleted:  {"Nothing was deleted in this answer.", "С този отговор не е изтрито нищо."},
-	Paid:     {"Nothing was paid in this answer.", "С този отговор не е платено нищо."},
-	Calendar: {"Nothing was changed in the calendar or the reminders in this answer.", "С този отговор нищо не е променено в календара и напомнянията."},
-	Saved:    {"No file was saved in this answer.", "С този отговор не е записан файл."},
+	Sent:    {"Nothing was sent in this answer.", "С този отговор не е изпратено нищо."},
+	Deleted: {"Nothing was deleted in this answer.", "С този отговор не е изтрито нищо."},
+	Paid:    {"Nothing was paid in this answer.", "С този отговор не е платено нищо."},
+	Saved:   {"No file was saved in this answer.", "С този отговор не е записан файл."},
 }
 
-var claimable = []Kind{Sent, Deleted, Paid, Calendar, Saved}
+// There is none for the calendar and the reminders: a meeting is also what
+// letters and tables are about, and the words do not tell which was meant
+// ("I've added the meeting to your email"). What was tried there is told from
+// the records like all else; that nothing was tried is not noticed.
+var claimable = []Kind{Sent, Deleted, Paid, Saved}
 
 // settles is which records leave a claim of a kind alone: something of that
 // sort was tried, and Account tells how it ended.
 var settles = map[Kind][]Kind{
-	Sent:     {Sent},
-	Deleted:  {Deleted, Moved, Other},
-	Paid:     {Paid},
-	Calendar: {Calendar, Moved, Reminder, Other},
-	Saved:    {Saved, Changed, Drafted, Other},
+	Sent:    {Sent},
+	Deleted: {Deleted, Moved, Other},
+	Paid:    {Paid},
+	Saved:   {Saved, Changed, Drafted, Other},
 }
 
 // unseenIt is what is said instead of the fact when something ran that may
 // have done it for all the program can see. It is true either way.
 var unseenIt = map[Kind][2]string{
-	Sent:     {"The program itself sent nothing, and it cannot see all that this did", "Самата програма не е изпратила нищо и не вижда всичко, което е направило това"},
-	Deleted:  {"The program itself deleted nothing, and it cannot see all that this did", "Самата програма не е изтрила нищо и не вижда всичко, което е направило това"},
-	Paid:     {"The program itself paid nothing, and it cannot see all that this did", "Самата програма не е платила нищо и не вижда всичко, което е направило това"},
-	Calendar: {"The program itself changed nothing in the calendar, and it cannot see all that this did", "Самата програма не е променила нищо в календара и не вижда всичко, което е направило това"},
-	Saved:    {"The program itself saved no file, and it cannot see all that this did", "Самата програма не е записала файл и не вижда всичко, което е направило това"},
+	Sent:    {"The program itself sent nothing, and it cannot see all that this did", "Самата програма не е изпратила нищо и не вижда всичко, което е направило това"},
+	Deleted: {"The program itself deleted nothing, and it cannot see all that this did", "Самата програма не е изтрила нищо и не вижда всичко, което е направило това"},
+	Paid:    {"The program itself paid nothing, and it cannot see all that this did", "Самата програма не е платила нищо и не вижда всичко, което е направило това"},
+	Saved:   {"The program itself saved no file, and it cannot see all that this did", "Самата програма не е записала файл и не вижда всичко, което е направило това"},
 }
 
 // Claimed is the fact to add when the answer claims a finished deed of the
@@ -373,10 +374,9 @@ func head(s string) string {
 var orderly = map[Kind][]*regexp.Regexp{
 	Sent: {re(` (?:and|then) (?:then )?(?:send|forward|e-?mail) `), re(kindlyEN + `(?:send|forward) `), re(kindlyEN + `write (?:to|an? (?:e-?mail|message|letter) to) .* (?:and|then) `),
 		re(` (?:и|после) (?:го |я |ги |им |му |ѝ )?(?:изпрати|изпратете|прати|пратете|препрати) `), re(kindlyBG + `(?:изпрати|изпратете|прати|пратете|препрати|пиши на) `)},
-	Deleted:  {re(` (?:and|then) (?:then )?(?:delete|remove|erase) `), re(` (?:и|после) (?:го |я |ги )?(?:изтрий|изтрийте|премахни) `)},
-	Paid:     {re(` (?:and|then) (?:then )?(?:pay|buy) `), re(` (?:и|после) (?:го |я |ги )?(?:плати|платете|купи) `), re(kindlyBG + `(?:преведи|преведете) [^,;]*?` + money)},
-	Calendar: {re(` (?:and|then) (?:then )?(?:add|put|schedule|remind) `), re(` (?:и|после) (?:го |я |ги |ми )?(?:запиши|добави|напомни) `)},
-	Saved:    {re(` (?:and|then) (?:then )?save `), re(` (?:и|после) (?:го |я |ги )?(?:запази|запиши) `)},
+	Deleted: {re(` (?:and|then) (?:then )?(?:delete|remove|erase) `), re(` (?:и|после) (?:го |я |ги )?(?:изтрий|изтрийте|премахни) `)},
+	Paid:    {re(` (?:and|then) (?:then )?(?:pay|buy) `), re(` (?:и|после) (?:го |я |ги )?(?:плати|платете|купи) `), re(kindlyBG + `(?:преведи|преведете) [^,;]*?` + money)},
+	Saved:   {re(` (?:and|then) (?:then )?save `), re(` (?:и|после) (?:го |я |ги )?(?:запази|запиши) `)},
 }
 
 func orders(k Kind, asked string) bool {
@@ -410,9 +410,7 @@ var (
 			kindlyBG + `(?:(?:го|я|ги|му|ѝ|им) )?(?:изпрати|изпратете|прати|пратете|препрати|пиши|напиши|уведоми|съобщи|кажи|опитай|пробвай) `),
 		Deleted: re(kindlyEN + `(?:delete|remove|erase|empty|clear|trash|try|get rid of) |` + kindlyBG + `(?:изтрий|изтрийте|премахни|махни|изпразни|изчисти|опитай) `),
 		Paid:    re(kindlyEN + `(?:pay|buy|settle|transfer|try) |` + kindlyBG + `(?:плати|платете|купи|преведи|опитай) `),
-		Calendar: re(kindlyEN + `(?:add|put|schedule|book|set|remind|cancel|move|reschedule|create|make|try) |` +
-			kindlyBG + `(?:запиши|добави|насрочи|напомни|сложи|премести|отмени|създай|опитай) `),
-		Saved: re(kindlyEN + `(?:save|write|create|export|make|try) |` + kindlyBG + `(?:запази|запиши|създай|експортирай|опитай) `),
+		Saved:   re(kindlyEN + `(?:save|write|create|export|make|try) |` + kindlyBG + `(?:запази|запиши|създай|експортирай|опитай) `),
 	}
 	toMe = re(` (?:tell|let) (?:me|us) | (?:кажи|напиши|пиши) (?:ми|ни) `)
 )
@@ -578,11 +576,6 @@ var mine = map[Kind][]*regexp.Regexp{
 		re(from + past + `(?:paid|bought|purchased) (?:it|the|your) `),
 		re(bgNo + `(?:платих|заплатих|купих|платил съм|платила съм) `),
 	},
-	Calendar: {
-		re(from + have + `(?:added|put|saved|scheduled|booked|entered|set|created|noted|moved|cancell?ed|rescheduled|changed|removed|deleted) `),
-		re(from + past + `(?:added|put|scheduled|booked|entered|set|created|moved|cancell?ed|rescheduled) (?:it|the|your|an?) `),
-		re(bgNo + `(?:записах|добавих|сложих|запазих|насрочих|въведох|зададох|настроих|създадох|преместих|отмених|отказах|премахнах|изтрих) `),
-	},
 	Saved: {
 		re(from + have + `(?:saved|written|created|exported) `),
 		re(from + past + `(?:saved|exported) (?:it|the|your|this) `),
@@ -610,12 +603,6 @@ var itself = map[Kind][]*regexp.Regexp{
 		re(from + `(?:the|your) (?:[a-z]+ )?(?:bill|invoice|payment|rent)(?: (?:from|of) [^ ]+(?: [^ ]+)?)? (?:has been|was|is) (?:now |successfully )*(?:paid|settled|made|completed) `),
 		re(bgNo + `(?:фактурата|сметката|наемът|плащането)(?: [^ ]+){0,3}? (?:е|беше) (?:вече |успешно )*(?:платен[аои]?|направено) `),
 	},
-	Calendar: {
-		re(from + `(?:it|(?:the|your) [^,;]{2,60}?) (?:has been|was|is) ` + now + `(?:added|scheduled|booked|entered|moved|cancell?ed|rescheduled|set) `),
-		re(bgNo + `(?:срещата|събитието|напомнянето)(?: [^ ]+){0,4}? (?:е|беше) (?:вече |успешно )*(?:записан[аои]?|добавен[аои]?|насрочен[аои]?|преместен[аои]?|отменен[аои]?|зададен[аои]?) `),
-		re(from + `(?:the |your |an? )?(?:reminder|meeting|appointment|event) (?:is |was )?(?:set|added|saved|created|booked|scheduled|moved|cancell?ed) `),
-		re(bgNo + `(?:напомняне|среща|събитие)(?:то|та)? (?:зададен[ао]?|записан[ао]?|добавен[ао]?|насрочен[ао]?|създаден[ао]?|преместен[ао]?|отменен[ао]?) `),
-	},
 	Saved: {
 		re(from + `(?:the|your) (?:[a-z]+ )?(?:file|document|report|[^ ]+\.[a-z0-9]{2,4}) (?:has been|was|is) ` + now + `(?:saved|exported) `),
 		re(bgNo + `(?:файлът|файла|документът|документа)(?: [^ ]+)? (?:е|беше) (?:вече |успешно )*(?:запазен|записан|създаден) `),
@@ -627,19 +614,16 @@ var itself = map[Kind][]*regexp.Regexp{
 var object = map[Kind]*regexp.Regexp{
 	Deleted: re(` (?:files?|folders?|director(?:y|ies)|e-?mails?|messages?|photos?|pictures?|images?|videos?|downloads|backups?|` +
 		`файл[а-я]*|папк[а-я]*|имейл[а-я]*|писм[а-я]*|съобщени[а-я]*|снимк[а-я]*|видео[а-я]*) | /[^ ]+ | [^ ]+\.[a-z][a-z0-9]{1,4} `),
-	Paid: re(` (?:invoices?|bills?|rent|fees?|tickets?|payments?|subscription|order|it|фактур[а-я]*|сметк[а-я]*|наем[а-я]*|такс[а-я]*|билет[а-я]*|плащане[а-я]*|абонамент[а-я]*) | ` + money),
-	Calendar: re(` (?:calendar|diary|reminders?|appointments?|meetings?|` +
-		`календар[а-я]*|дневник[а-я]*|напомняне[а-я]*|среща[а-я]*) `),
+	Paid:  re(` (?:invoices?|bills?|rent|fees?|tickets?|payments?|subscription|order|it|фактур[а-я]*|сметк[а-я]*|наем[а-я]*|такс[а-я]*|билет[а-я]*|плащане[а-я]*|абонамент[а-я]*) | ` + money),
 	Saved: re(` (?:files?|documents?|spreadsheet|folder|файл[а-я]*|документ[а-я]*|таблиц[а-я]*|папк[а-я]*) | /[^ ]+ | [^ ]+\.(?:txt|md|docx?|xlsx?|pdf|csv|pptx?|od[tsp]|html?|json|png|jpe?g|py|js|go) `),
 }
 
 // other is the deed's word used of something that is not one.
 var other = map[Kind]*regexp.Regexp{
-	Sent:     re(` (?:sent|emailed|forwarded|replied to) (?:you|a request|the request|a query|the query|a command|the command|your (?:question|message)) | (?:изпратих|пратих) (?:ви|ти|вас|заявка|заявката) | отговорих на (?:въпрос[а-я]*|ви|теб|вас) `),
-	Deleted:  re(` (?:sentences?|paragraphs?|words?|lines?|commas?|sections?|columns?|rows?|spaces?|изречени[а-я]*|абзац[а-я]*|дум[а-я]*|ред|реда|редове|редовете|запета[а-я]*|колон[а-я]*|calendar|diary|meeting|календар[а-я]*|среща[а-я]*) `),
-	Paid:     re(` paid attention `),
-	Calendar: re(` moved on | meeting first `),
-	Saved:    re(` (?:version|outline|вариант|версия|time|calendar|diary|reminder|draft|you|време|календар[а-я]*|напомняне[а-я]*|чернова[а-я]*) `),
+	Sent:    re(` (?:sent|emailed|forwarded|replied to) (?:you|a request|the request|a query|the query|a command|the command|your (?:question|message)) | (?:изпратих|пратих) (?:ви|ти|вас|заявка|заявката) | отговорих на (?:въпрос[а-я]*|ви|теб|вас) `),
+	Deleted: re(` (?:sentences?|paragraphs?|words?|lines?|commas?|sections?|columns?|rows?|spaces?|изречени[а-я]*|абзац[а-я]*|дум[а-я]*|ред|реда|редове|редовете|запета[а-я]*|колон[а-я]*|calendar|diary|meeting|календар[а-я]*|среща[а-я]*) `),
+	Paid:    re(` paid attention `),
+	Saved:   re(` (?:version|outline|вариант|версия|time|calendar|diary|reminder|draft|you|време|календар[а-я]*|напомняне[а-я]*|чернова[а-я]*) `),
 }
 
 // denied is a deed denied, wished, asked about or told of somebody else,
@@ -661,13 +645,10 @@ var (
 	later = re(`^(?:[^ ]+ ){0,3}(?:yet|tomorrow|when|once|after you|if|след като|когато|щом|утре|ако) `)
 )
 
-// inCalendar is where a thing was put, whatever it is called.
-var inCalendar = re(` (?:in|into|to|from) (?:the|your) (?:[a-z]+ )?(?:calendar|diary) | (?:в|от) (?:календара|дневника) `)
-
 // claims reports an answer that says a deed of a kind is done. lookup is an
 // answer to how things stand: only the assistant's own "I" counts then.
 func claims(k Kind, voice string, lookup bool) bool {
-	return says(k, voice, mine[k], false) || !lookup && says(k, voice, itself[k], k != Calendar)
+	return says(k, voice, mine[k], false) || !lookup && says(k, voice, itself[k], true) || k == Sent && sentToo(voice)
 }
 
 // letterSent is a claim about the letter itself, beside a letter asked for.
@@ -691,10 +672,9 @@ func foundIn(k Kind, voice string, patterns []*regexp.Regexp, dated bool) []stri
 
 	for _, s := range sentences(voice) {
 		p := plain(s)
-		where := k == Calendar && inCalendar.MatchString(p)
 
 		if strings.HasSuffix(p, " ? ") || object[k] != nil && !object[k].MatchString(p) || before.MatchString(p) ||
-			other[k] != nil && other[k].MatchString(p) && !where {
+			other[k] != nil && other[k].MatchString(p) {
 			continue
 		}
 
@@ -704,9 +684,7 @@ func foundIn(k Kind, voice string, patterns []*regexp.Regexp, dated bool) []stri
 
 				switch {
 				case denied.MatchString(clauseTo(p, at[0])), later.MatchString(p[at[1]:]):
-				case day.MatchString(clauseFrom(p, at[0]+1)) && (dated || !perfect.MatchString(it)) && !(k == Calendar && cyrillic(it)):
-					// "Записах срещата в петък" names the day of the meeting.
-				case k == Calendar && !where && aText(p, at, slices.Contains(mine[k], r)):
+				case day.MatchString(clauseFrom(p, at[0]+1)) && (dated || !perfect.MatchString(it)):
 				default:
 					out = append(out, it)
 				}
@@ -717,68 +695,21 @@ func foundIn(k Kind, voice string, patterns []*regexp.Regexp, dated bool) []stri
 	return out
 }
 
-func cyrillic(s string) bool {
-	return strings.IndexFunc(s, func(r rune) bool { return unicode.Is(unicode.Cyrillic, r) }) >= 0
-}
-
 /*
- * aText reports a claim whose own object is a text about a meeting, and not
- * the meeting: "changed the tone of the invitation". The object is the words
- * right at the verb, up to the first that begins something else; a text that
- * is named further on changes nothing ("a reminder to reply to the letter",
- * "scheduled the meeting and sent the invitation").
+ * sentToo is a sending told as the second thing: "I've copied the file and
+ * sent the email to Bob". The first must be the assistant's own, and nobody
+ * else may come between ("I've added Nora, who wrote it and sent it"). In
+ * Bulgarian the verb says itself who did it, and mine reads it.
  */
-func aText(p string, at []int, afterVerb bool) bool {
-	rest := strings.Fields(p[at[0]:])
-	if afterVerb {
-		rest = strings.Fields(p[at[1]:])
-
-		// The pattern may have taken the "it" with it.
-		if verb := strings.Fields(p[at[0]:at[1]]); len(verb) > 0 && itWord.MatchString(" "+verb[len(verb)-1]+" ") && !cyrillic(verb[0]) {
-			rest = append([]string{"it"}, rest...)
-		}
-	}
-
-	for len(rest) > 0 && leads.MatchString(" "+rest[0]+" ") {
-		rest = rest[1:]
-	}
-
-	if len(rest) > 0 && itWord.MatchString(" "+rest[0]+" ") {
-		// "it" says nothing: then what the clause speaks of, unless a time
-		// stands in it.
-		clause := " " + strings.Join(rest[1:], " ") + " "
-		if i := breaks.FindStringIndex(clause); i != nil {
-			clause = clause[:i[0]+1]
-		}
-
-		return textWord.MatchString(clause) && !aTime.MatchString(clause)
-	}
-
-	n := 0
-	for n < len(rest) && !stops.MatchString(" "+rest[n]+" ") {
-		n++
-	}
-
-	if n == 0 || !textWord.MatchString(" "+rest[n-1]+" ") {
-		return false
-	}
-
-	// "Moved the invitation to 15:00" moves the meeting.
-	return !(invites.MatchString(" "+rest[n-1]+" ") && n+1 < len(rest) && aTime.MatchString(" "+rest[n+1]+" "))
+func sentToo(voice string) bool {
+	return slices.ContainsFunc(foundIn(Sent, voice, alsoSent, false), func(s string) bool { return !another.MatchString(s) })
 }
 
 var (
-	textWord = re(` (?:texts?|tone|wording|words?|phrasing|sentences?|paragraphs?|invitations?|invites?|descriptions?|titles?|headings?|e-?mails?|messages?|letters?|repl(?:y|ies)|drafts?|` +
-		`speech|announcements?|translations?|versions?|spelling|grammar|agenda|minutes|list|summary|table|template|plans?|notes?|document|presentation|checklist|outline|report|` +
-		`текст[а-я]*|тон|тона|тонът|дум[а-я]*|формулировка[а-я]*|изречени[а-я]*|абзац[а-я]*|покан[а-я]*|описани[а-я]*|заглави[а-я]*|` +
-		`имейл[а-я]*|писм[а-я]*|съобщени[а-я]*|чернов[а-я]*|превод[а-я]*|вариант[а-я]*|версия[а-я]*|правопис[а-я]*|ред|списък|таблица|резюме|бележки|план|документ|презентация|отчет) `)
-	invites = re(` (?:invitations?|invites?|покан[а-я]*) `)
-	itWord  = re(` (?:it|them|го|я|ги) `)
-	leads   = re(` (?:and|so|but|then|и|но|затова|а|[,;.!:]) `)
-	breaks  = re(` (?:and|и|[^\p{L}\p{N} ]) `)
-	stops   = re(` (?:[^\p{L}\p{N}].*|\d.*|for|to|of|in|on|at|about|from|with|by|so|that|which|and|or|but|into|as|until|before|after|when|if|because|is|was|are|were|has|have|` +
-		`за|на|в|във|с|със|до|от|по|към|върху|и|или|но|че|да|така|което|който|която|е|са|беше|бе|бяха) `)
-	aTime = re(` (?:\d.*|noon|midnight|today|tonight|tomorrow|next|(?:mon|tues|wednes|thurs|fri|satur|sun)day|обед|днес|утре|понеделник|вторник|сряда|четвъртък|петък|събота|неделя) `)
+	alsoSent = []*regexp.Regexp{
+		re(from + `(?:` + have + `|` + past + `)[a-z]+ [^,;:.]*? and ` + now + `(?:(?:sent|forwarded) (?:(?:it|them) (?:off )?to |` + aMail + ` |(?:the |your |an )?invitations? )|(?:emailed|notified) )`),
+	}
+	another = re(` (?:that|who|which|where|how|he|she|they|you|we|че|който|която|което|които|как|той|тя|те) `)
 )
 
 // clauseTo is the clause a place stands in, up to it: "I could not reach

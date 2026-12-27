@@ -523,9 +523,12 @@ against the code on 9 November 2026.
   answer.** It is written when nothing of the kind was tried and the answer
   still says it was done, in English and Bulgarian. A rarer wording passes it
   by ("I let Bob know"), and so does an answer to a question about a story, a
-  note or a translation. In Bulgarian "Изпратих го в понеделник" is taken for
-  something done in the past, though it can also be a claim about now. A wrong
-  detail in an answer (a longer notice than the lease asks for) is not caught.
+  note or a translation. A claim about a reminder or an appointment that was
+  never tried is not noticed at all: "I've set a reminder" stands as it is, so
+  look at the calendar when it matters. One that was tried and failed is told.
+  In Bulgarian "Изпратих го в понеделник" is taken for something done in the
+  past, though it can also be a claim about now. A wrong detail in an answer
+  (a longer notice than the lease asks for) is not caught.
 - **An email fetched only after your yes has to be read again before a reply.**
   The program replies to a message it opened or listed in this conversation,
   and what a card brought afterwards does not count as opened. Ask it to read

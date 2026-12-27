@@ -47,7 +47,6 @@ func (b *Brain) doneBefore(conversationID int64, kind notdone.Kind) bool {
 		}
 
 		if deed.Unseen || deed.Kind == kind || slices.Contains(deed.May, kind) ||
-			kind == notdone.Calendar && (deed.Kind == notdone.Moved || deed.Kind == notdone.Reminder) ||
 			kind == notdone.Saved && deed.Kind == notdone.Changed {
 			return true
 		}
