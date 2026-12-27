@@ -23,7 +23,12 @@ computer.
   phone and in automatic tasks. If an answer says that something was sent,
   deleted, paid, saved or put in the calendar and nothing of the kind was
   tried, one plain line says so. That line goes by the words of the answer,
-  and an unusual wording can pass it by.
+  and a rarer wording can pass it by.
+- **A command that ended with an error is no longer shown as done.** And when
+  the mail server never confirmed an email, you read exactly that, so you do
+  not send it twice.
+- **If the model stops halfway, you still see what was already done.** Before,
+  you got only the error.
 - **A new email no longer depends on your incoming mail.** The model could
   name a message that nobody had read, and the draft was lost when the mail
   server did not answer. Now the draft is kept. If you asked for a reply and
@@ -35,6 +40,10 @@ computer.
   alone. If the model names nothing, your documents are searched with your
   own question. A Word file or a PDF is read as text, and a small file that
   unpacks to an enormous one no longer fills the memory.
+- **A document read only in part says so.** That holds for very long and
+  damaged files: in the answer, in the search and in the list of documents.
+  Tables of up to 250,000 rows can now be added up; a longer one is refused,
+  so you never get a total that leaves rows out.
 - **A step that failed is not shown in red when a later step did the same
   thing.** The line stays, and says so.
 - **Your own documents come first.** After *Add a folder* the page could say
@@ -54,8 +63,13 @@ computer.
   чернови, календара, напомнянията и файловете: в разговорите, на телефона и в
   автоматичните задачи. Ако отговорът твърди, че нещо е изпратено, изтрито,
   платено, записано във файл или в календара, а такова нещо не е опитвано, един
-  спокоен ред го казва. Той се води по думите в отговора и необичайна
+  спокоен ред го казва. Той се води по думите в отговора и по-рядка
   формулировка може да му убегне.
+- **Команда, завършила с грешка, вече не се показва като изпълнена.** А когато
+  пощенският сървър не е потвърдил едно писмо, четете точно това, за да не го
+  изпратите два пъти.
+- **Ако моделът спре по средата, пак виждате какво вече е направено.** Досега
+  получавахте само грешката.
 - **Новият имейл вече не зависи от входящата ви поща.** Моделът можеше да
   посочи писмо, което никой не е чел, и черновата се губеше, ако пощенският
   сървър не отговори. Сега черновата се запазва. Ако сте поискали отговор, а
@@ -67,6 +81,10 @@ computer.
   Ако моделът не посочи нищо, документите ви се претърсват с вашия въпрос.
   Файл на Word или PDF се чете като текст, а малък файл, който се разопакова
   до огромен, вече не запълва паметта.
+- **Документ, прочетен само отчасти, си го казва.** Това важи за много дълги и
+  за повредени файлове: в отговора, в търсенето и в списъка с документи.
+  Вече може да се сумират таблици до 250 000 реда; по-дълга се отказва, за да
+  не получите сбор, в който липсват редове.
 - **Неуспешната стъпка не стои в червено, когато по-късна стъпка е свършила
   същото.** Редът остава и го казва.
 - **Вашите документи са първи.** След „Добави папка“ страницата можеше

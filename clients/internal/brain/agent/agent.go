@@ -303,7 +303,7 @@ func OutcomeOf(d notdone.Deed, failed bool) string {
 	switch {
 	case d.Kind != "" && d.Kind != notdone.Ran && d.Outcome == notdone.Unknown:
 		return DeedUnknown
-	case failed || d.Kind != "" && d.Outcome == notdone.Failed:
+	case failed || d.Kind != "" && !d.Quiet && d.Outcome == notdone.Failed:
 		return DeedFailed
 	}
 
@@ -985,6 +985,7 @@ func (l *Loop) RunBrief(
 			if said := notdone.Everything(deeds, tried.lang == "bg"); said != "" {
 				madeGood(steps)
 
+				result.Steps = steps
 				err = &Unfinished{Err: err, Account: said, Steps: steps}
 			}
 

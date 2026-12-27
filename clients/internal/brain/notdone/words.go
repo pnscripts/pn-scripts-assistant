@@ -602,7 +602,8 @@ var itself = map[Kind][]*regexp.Regexp{
 	},
 	Deleted: {
 		re(from + `(?:the|your) (?:[a-z]+ )?(?:files?|folders?|[^ ]+\.[a-z0-9]{2,4})(?: [^ ]+)? (?:has been|have been|was|were|is|are) ` + now + `(?:deleted|removed|erased|emptied|gone) `),
-		re(bgNo + `(?:файлът|файла|папката|файловете|папките)(?: [^ ]+)? (?:е|са|беше|бяха) (?:вече |успешно )*(?:изтрит[аои]?|премахнат[аои]?) `),
+		re(from + `[^ ]+\.[a-z0-9]{2,4} (?:has been|was|is) ` + now + `(?:deleted|removed|erased) `),
+		re(bgNo + `(?:(?:файлът|файла|папката|файловете|папките)(?: [^ ]+)?|[^ ]+\.[a-z0-9]{2,4}) (?:е|са|беше|бяха) (?:вече |успешно )*(?:изтрит[аои]?|премахнат[аои]?) `),
 	},
 	Paid: {
 		re(from + `(?:the|your) (?:[a-z]+ )?(?:bill|invoice|payment|rent)(?: (?:from|of) [^ ]+(?: [^ ]+)?)? (?:has been|was|is) (?:now |successfully )*(?:paid|settled|made|completed) `),

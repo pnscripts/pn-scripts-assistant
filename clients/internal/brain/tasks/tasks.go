@@ -1773,7 +1773,8 @@ func (c *Conductor) report(task *store.Task, steps []store.TaskStep, state, beca
 			continue
 		}
 
-		if s.State == store.StepDone && s.Answer != "" {
+		// One that ended in an error has as its answer only what it had done.
+		if s.Answer != "" && (s.State == store.StepDone || s.State == store.StepFailed && s.Verdict == "") {
 			bullets = append(bullets, "• "+trimTo(s.Answer, 400))
 		}
 	}

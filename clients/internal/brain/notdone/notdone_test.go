@@ -122,6 +122,8 @@ func TestAClaimWithNoRecordGetsAPlainFact(t *testing.T) {
 		{"Try Bob again", "Sent: bob@a.example.", sentEN, nil},
 		{"Опитай пак с Борис", "Изпратено: boris@a.example.", sentBG, nil},
 
+		{"Delete old.txt", "old.txt has been deleted.", delEN, nil},
+		{"Изтрий old.txt", "old.txt е изтрит.", delBG, nil},
 		{"Delete the file /home/alex/old.txt", "I've deleted old.txt.", delEN, nil},
 		{"Delete the file /home/alex/old.txt", "I've deleted old.txt.", delEN, []Deed{wrote}},
 		{"Empty my Downloads", "I've emptied your Downloads folder.", delEN, nil},

@@ -504,14 +504,33 @@ against the code on 9 November 2026.
   `docs/decisions/0014-the-clause-and-not-its-heading.md`.
 - **What was not done is told from what the program can see.** It keeps a
   record of what its own mail, calendar, reminder and file tools did, and tells
-  you when one of them failed, was refused or waits for your yes. It cannot see
-  what became of a command it ran for you, a program it opened or a service you
-  connected: of those it knows only that they ended with an error. When nothing
-  was tried at all and the answer still says that something was sent or
-  deleted, the line "Nothing was sent in this answer" goes by the words of the
-  answer, in English and Bulgarian. An unusual wording can pass it by, and so
-  can an answer to a question about a story, a note or a translation. A wrong
+  you when one of them failed, was refused or waits for your yes. When a mail
+  server took a message and never answered, it says that this was not
+  confirmed, not that it failed: check before you send it again. When a first
+  try failed and a different one followed, both are named, because the program
+  cannot tell a corrected try from a second email you wanted.
+- **Of a command, a program or a connected service it knows only how it
+  ended**: by its exit code, or by the error it reports itself. A command that
+  ends well and did the wrong thing looks like one that worked. What was
+  clicked or typed in another window is not checked at all.
+- **The line "Nothing was sent in this answer" goes by the words of the
+  answer.** It is written when nothing of the kind was tried and the answer
+  still says it was done, in English and Bulgarian. A rarer wording passes it
+  by ("I let Bob know"), and so does an answer to a question about a story, a
+  note or a translation. In Bulgarian "Изпратих го в понеделник" is taken for
+  something done in the past, though it can also be a claim about now. A wrong
   detail in an answer (a longer notice than the lease asks for) is not caught.
+- **An email fetched only after your yes has to be read again before a reply.**
+  The program replies to a message it opened or listed in this conversation,
+  and what a card brought afterwards does not count as opened. Ask it to read
+  the message once more.
+- **Very long and damaged documents are read in part, and that is said.** From
+  one document up to 32 MB of text are read when you ask about it, and up to
+  4 MB are kept for searching; of a sheet, up to 250,000 rows of the same total size. A total over a
+  sheet that is longer is refused, not guessed. A damaged file is read up to
+  the damage. The answer, the row of the document and the search say so. A
+  document that was read before version 2.0.9 gets this mark only when it
+  changes.
 - **A computer sold as 8 GB gets the smallest model, one sold as 16 GB the
   second.** Setup counts the memory the system reports in whole gigabytes,
   rounded down, and a computer reports a little less than it was sold with:
