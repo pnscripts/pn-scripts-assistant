@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -253,13 +254,51 @@ func (fixedEmbedder) EmbedModel() string { return "fixed" }
 func (fixedEmbedder) Embed(_ context.Context, text string) ([]float32, error) {
 	sum := sha256.Sum256([]byte(text))
 
-	vec := make([]float32, 8)
+	// All of the hash: of eight numbers, one pair of texts in ten thousand
+	// came out alike, and a line was now and then "already known".
+	vec := make([]float32, len(sum))
 
 	for i := range vec {
 		vec[i] = float32(sum[i]) - 128
 	}
 
 	return vec, nil
+}
+
+// Two different texts are never alike to it: a test that promotes a line
+// into a memory of hundreds must not depend on where its folder is.
+func TestTheFixedEmbedderTellsTextsApart(t *testing.T) {
+	var vecs [][]float32
+
+	for i := range 1500 {
+		vec, err := fixedEmbedder{}.Embed(context.Background(), fmt.Sprintf("text %d", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		vecs = append(vecs, vec)
+	}
+
+	alike := 0
+
+	for i, a := range vecs {
+		for _, b := range vecs[:i] {
+			var ab, aa, bb float64
+			for k := range a {
+				ab += float64(a[k]) * float64(b[k])
+				aa += float64(a[k]) * float64(a[k])
+				bb += float64(b[k]) * float64(b[k])
+			}
+
+			if ab/math.Sqrt(aa*bb) > learning.DuplicateThreshold {
+				alike++
+			}
+		}
+	}
+
+	if alike > 0 {
+		t.Errorf("%d pairs of different texts are taken for the same", alike)
+	}
 }
 
 /*
