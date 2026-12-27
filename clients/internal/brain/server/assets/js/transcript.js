@@ -40,9 +40,7 @@
      * Each line opens onto what was actually asked for and what came back,
      * so watching it work does not mean trusting a summary.
      *
-     * Closed by default. Somebody reading an answer has not asked for four
-     * screens of tool output, and the whole point of the summary is that it
-     * is usually enough.
+     * Closed by default: the summary is usually enough.
      */
     function steps(list) {
         const box = document.createElement('div');
@@ -70,9 +68,7 @@
                 head.appendChild(again);
             }
 
-            // How long it took, beside what it was. The number is the
-            // difference between "it is thinking" and "it is stuck", and it
-            // is never visible anywhere else once the answer has arrived.
+            // How long it took: "it is thinking" or "it is stuck".
             const time = document.createElement('span');
             time.className = 'step-time';
             time.textContent = took(s.millis);
