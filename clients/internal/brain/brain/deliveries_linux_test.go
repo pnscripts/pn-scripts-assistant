@@ -38,7 +38,17 @@ func TestAPipeAmongTheDocumentsHoldsUpNothing(t *testing.T) {
 
 	path := delivered(t, b, "Цени 2027.txt", pricesText)
 
-	go b.readingRound(context.Background())
+	// Ended and waited for: a round that goes on writes into the folder
+	// while it is removed.
+	round, stop := context.WithCancel(context.Background())
+	over := make(chan struct{})
+
+	go func() {
+		defer close(over)
+		b.readingRound(round)
+	}()
+
+	t.Cleanup(func() { stop(); <-over })
 
 	soon(t, 8*time.Second, "the reading waits for a pipe", func() bool { return inTheIndex(t, b, path) })
 
