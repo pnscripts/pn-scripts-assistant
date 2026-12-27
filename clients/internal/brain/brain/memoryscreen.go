@@ -50,6 +50,10 @@ const fromYou = store.CorrectedFrom
 type MemoryRow struct {
 	store.MemoryFact
 
+	// ContentBG is a fact it wrote itself, of a file or the browser, as it
+	// reads in Bulgarian; empty for somebody's own words.
+	ContentBG string `json:"content_bg,omitempty"`
+
 	// From is FromYou, FromConversation, FromDocument, FromProject or FromSite.
 	From string `json:"from"`
 
@@ -107,7 +111,7 @@ func (b *Brain) MemoryFacts(ids ...int64) ([]MemoryRow, error) {
 
 	for _, f := range facts {
 		from, name, where := SourceOf(f)
-		out = append(out, MemoryRow{MemoryFact: f, From: from, Name: name, Where: where})
+		out = append(out, MemoryRow{MemoryFact: f, ContentBG: learning.InBulgarian(f.Content), From: from, Name: name, Where: where})
 	}
 
 	return out, nil
@@ -293,7 +297,12 @@ func MemoryMarkdown(rows []MemoryRow, lang string, now time.Time) string {
 		now.Format("02.01.2006, 15:04"), len(rows))
 
 	for _, r := range rows {
-		content := strings.ReplaceAll(strings.TrimSpace(r.Content), "\n", "\n  ")
+		said := r.Content
+		if lang == "bg" && r.ContentBG != "" {
+			said = r.ContentBG
+		}
+
+		content := strings.ReplaceAll(strings.TrimSpace(said), "\n", "\n  ")
 
 		fmt.Fprintf(&b, "- %s\n  %s\n", content, factLine(r, lang))
 	}

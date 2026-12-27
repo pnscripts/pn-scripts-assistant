@@ -40,6 +40,14 @@ const (
 	OfferedPassagesSpoken = 1
 )
 
+// OfferedLength is how many characters of the offered passages are shown
+// with a typed question, together, and with a spoken one, whose wait is the reading of the prompt.
+// Measured: docs/decisions/0014.
+const (
+	OfferedLength       = 1200
+	OfferedLengthSpoken = 300
+)
+
 // MeaningWait bounds embedding a question somebody asked to search for: the
 // first after a while also loads the model (2.5 s here, more under load).
 const MeaningWait = 8 * time.Second

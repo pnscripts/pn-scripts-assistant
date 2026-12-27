@@ -40,6 +40,7 @@ func (b *Brain) recordDeed(d agent.Deed) {
 		Level:          string(d.Step.Level),
 		Millis:         d.Step.Millis,
 		AskedBy:        d.AskedBy,
+		InvocationID:   d.InvocationID,
 	}
 
 	if b.Agent != nil && b.Agent.Registry != nil {
@@ -140,6 +141,7 @@ func (b *Brain) recordInvocation(inv store.Invocation, outcome, leaves string, c
 		AskedBy:        inv.AskedBy,
 		DecidedOn:      on,
 		Touched:        touched,
+		InvocationID:   inv.ID,
 	})
 	if err != nil {
 		b.Log.Warn("could not record a decided action", "tool", inv.Tool, "error", err)

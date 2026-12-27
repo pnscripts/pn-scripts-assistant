@@ -1,0 +1,202 @@
+package passages
+
+import (
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+/*
+ * Focus is the sentence of a passage that shares the most words with a
+ * question, as one line: what the list of sources shows for the passage, so
+ * it says why the passage was chosen rather than how it happens to begin.
+ * Empty when no sentence shares a word.
+ *
+ * A heading answers nothing by itself: its words count for each sentence
+ * under it. "Term and notice" is what a question about the notice shares
+ * the most words with, and the sixty days are in the sentence below it.
+ */
+func Focus(text, question string) string {
+	said, best := focus(text, question)
+	if best < 0 {
+		return ""
+	}
+
+	return said[best].text
+}
+
+/*
+ * Around is the part of a passage a model is shown for a question, as one
+ * line of at most most characters: all of it when it fits, else the sentence
+ * Focus names with as many whole sentences after it and before it as fit.
+ * The sentence with the most words of the question is often the one beside
+ * the answer ("The price is paid in two parts. The first, of 40 per cent…").
+ */
+func Around(text, question string, most int) string {
+	whole := strings.Join(strings.Fields(text), " ")
+	if utf8.RuneCountInString(whole) <= most {
+		return whole
+	}
+
+	said, best := focus(text, question)
+	if len(said) == 0 {
+		return ""
+	}
+
+	best = max(best, 0)
+
+	if r := []rune(said[best].text); len(r) > most {
+		return string(r[:most]) + "…"
+	}
+
+	from, to := best, best+1
+	size := utf8.RuneCountInString(said[best].text)
+
+	fits := func(at int) bool {
+		if at < 0 || at >= len(said) {
+			return false
+		}
+
+		n := utf8.RuneCountInString(said[at].text) + 1
+		if size+n > most {
+			return false
+		}
+
+		size += n
+
+		return true
+	}
+
+	for after, before := true, true; after || before; {
+		if after = after && fits(to); after {
+			to++
+		}
+
+		if before = before && fits(from-1); before {
+			from--
+		}
+	}
+
+	shown := make([]string, 0, to-from)
+	for _, s := range said[from:to] {
+		shown = append(shown, s.text)
+	}
+
+	return strings.Join(shown, " ")
+}
+
+// said is one sentence of a passage, or a heading, with the heading it is
+// under.
+type said struct {
+	text, under string
+	heading     bool
+}
+
+// focus is the sentences of a passage, and which of them shares the most
+// words with the question; -1 when none shares any.
+func focus(text, question string) ([]said, int) {
+	asked := map[string]bool{}
+
+	for _, t := range Terms(question) {
+		asked[t] = true
+	}
+
+	var all []said
+
+	under := ""
+
+	for _, paragraph := range strings.Split(text, "\n\n") {
+		joined := strings.Join(strings.Fields(paragraph), " ")
+		if joined == "" {
+			continue
+		}
+
+		if isHeading(joined) {
+			under = joined
+			all = append(all, said{text: joined, heading: true})
+
+			continue
+		}
+
+		for _, sentence := range Sentences(joined) {
+			all = append(all, said{text: sentence, under: under})
+		}
+	}
+
+	best, most := -1, 0
+
+	for i, s := range all {
+		// A heading with something under it speaks through that.
+		if s.heading && i+1 < len(all) && !all[i+1].heading {
+			continue
+		}
+
+		// With the heading first; of two that share as many, the one that
+		// says more of them itself.
+		if n := 100*shares(s.under+" "+s.text, asked) + shares(s.text, asked); n > most {
+			best, most = i, n
+		}
+	}
+
+	return all, best
+}
+
+// shares is how many of the words asked a text has.
+func shares(text string, asked map[string]bool) int {
+	shared := map[string]bool{}
+
+	for _, t := range Terms(text) {
+		if asked[t] {
+			shared[t] = true
+		}
+	}
+
+	return len(shared)
+}
+
+// LongestHeading is how many characters a heading has at most.
+const LongestHeading = 80
+
+// isHeading is whether a paragraph is a heading: short, and not ended like a
+// sentence or a line of a list.
+func isHeading(paragraph string) bool {
+	last, _ := utf8.DecodeLastRuneInString(paragraph)
+
+	return utf8.RuneCountInString(paragraph) <= LongestHeading && (unicode.IsLetter(last) || unicode.IsDigit(last))
+}
+
+// numbering is what a full stop follows without ending a sentence: the
+// number of a clause ("1.", "IV.", "а."), and the words a contract shortens.
+var numbering = regexp.MustCompile(`(?i)(?:^|[\s(„"“«])(?:\d{1,3}(?:\.\d{1,3})*|[ivx]{1,5}|\p{L}|гр|ул|бул|чл|ал|бр|лв|тел|стр|вкл|инж|art|no|nos|mr|mrs|ms|dr|ltd|inc|co|st)\.$`)
+
+// EndsSentence is whether a sentence ends where text does; it is given with
+// its full stop. "1." and "чл." do not end one.
+func EndsSentence(text string) bool {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return false
+	}
+
+	last, _ := utf8.DecodeLastRuneInString(text)
+
+	return !unicode.IsLetter(last) && !unicode.IsDigit(last) && !numbering.MatchString(text)
+}
+
+// Sentences cuts one line of text at the ends of its sentences, and keeps
+// the number of a clause with the clause.
+func Sentences(line string) []string {
+	var out []string
+
+	for _, piece := range sentences(line) {
+		if n := len(out); n > 0 && !EndsSentence(out[n-1]) {
+			out[n-1] += " " + piece
+
+			continue
+		}
+
+		out = append(out, piece)
+	}
+
+	return out
+}

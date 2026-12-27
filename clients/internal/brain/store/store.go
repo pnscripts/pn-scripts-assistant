@@ -1695,6 +1695,17 @@ var migrations = []string{
 		marker TEXT NOT NULL
 	);
 	`,
+
+	/*
+	 * 51: which question a deed is of (tool_invocations.id; 0 for a call
+	 * nobody was asked about, and for everything from before). A question is
+	 * written down when it is asked and once more when it is decided, and the
+	 * first went on saying it waits. See Deeds.
+	 */
+	`
+	ALTER TABLE deeds ADD COLUMN invocation_id INTEGER NOT NULL DEFAULT 0;
+	CREATE INDEX IF NOT EXISTS idx_deeds_invocation ON deeds(invocation_id) WHERE invocation_id > 0;
+	`,
 }
 
 /*

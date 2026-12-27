@@ -30,6 +30,7 @@ import (
 	"pn-scripts-assistant/internal/brain/cite"
 	"pn-scripts-assistant/internal/brain/config"
 	"pn-scripts-assistant/internal/brain/desktop"
+	"pn-scripts-assistant/internal/brain/learning"
 	"pn-scripts-assistant/internal/brain/llm"
 	"pn-scripts-assistant/internal/brain/machine"
 	"pn-scripts-assistant/internal/brain/models"
@@ -1239,7 +1240,17 @@ func (s *Server) handleLessons(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ok(w, lessons)
+	type shown struct {
+		store.Lesson
+		ContentBG string `json:"content_bg,omitempty"`
+	}
+
+	out := make([]shown, 0, len(lessons))
+	for _, l := range lessons {
+		out = append(out, shown{l, learning.InBulgarian(l.Content)})
+	}
+
+	ok(w, out)
 }
 
 // handleLessonDecision accepts or rejects a proposed lesson.
@@ -1300,6 +1311,10 @@ func (s *Server) handleMemoryMap(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err.Error())
 
 		return
+	}
+
+	for i := range m.Nodes {
+		m.Nodes[i].LabelBG = store.Labelled(learning.InBulgarian(m.Nodes[i].Said))
 	}
 
 	ok(w, m)
@@ -1428,6 +1443,10 @@ func (s *Server) handleLatestConversation(w http.ResponseWriter, r *http.Request
 		fail(w, http.StatusInternalServerError, err.Error())
 
 		return
+	}
+
+	for i := range history {
+		history[i].Sources = cite.InBulgarian(history[i].Sources)
 	}
 
 	// The system prompt is machinery, not conversation; showing it would put
@@ -2090,6 +2109,10 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err.Error())
 
 		return
+	}
+
+	for i := range messages {
+		messages[i].Sources = cite.InBulgarian(messages[i].Sources)
 	}
 
 	ok(w, map[string]any{"id": id, "messages": messages, "kept_in": s.brain.BrainMark()})
@@ -2916,10 +2939,11 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 
 	for _, f := range found {
 		results = append(results, map[string]any{
-			"id":       f.ID,
-			"category": f.Category,
-			"content":  f.Content,
-			"score":    f.Score,
+			"id":         f.ID,
+			"category":   f.Category,
+			"content":    f.Content,
+			"content_bg": learning.InBulgarian(f.Content),
+			"score":      f.Score,
 		})
 	}
 

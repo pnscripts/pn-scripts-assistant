@@ -9,6 +9,48 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
+## 2.0.8 (not released yet)
+
+Four faults we found ourselves while taking the pictures for the Store.
+
+- **The folder chosen in setup is the one that is used.** *Details* accepted a
+  folder for the brain and everything stayed where it was. Now what setup has
+  made moves there when it ends, a folder that already has a brain is opened
+  with its own settings, and a folder that cannot be used is refused as you
+  choose it, with the reason.
+- **An approved action is not also "waiting for you" in _What I did_.** One
+  thing you were asked about was written there twice: as waiting and as done.
+  Now it is one line, which says what became of it.
+- **With the interface in Bulgarian, what it learned from files and sites is
+  said in Bulgarian**: in *Memory*, under an answer and on the map. Your own
+  words and the words of your documents stay as they were written.
+- **Questions about a contract get the clause and not its heading.** The model
+  was shown one sentence of the matching place, often the title over it, or
+  "1." where the name of a party stood. Of 28 questions about deadlines, sums
+  and parties, the answer was in front of the model for 15; now for all 28.
+  What a small model then makes of it is another matter, and is written in the
+  known limits.
+
+### На български
+
+- **Папката, избрана при първото пускане, се ползва.** „Подробности“ приемаше
+  папка за мозъка, а всичко оставаше на старото място. Сега направеното от
+  настройката се премества там, щом тя приключи; папка, в която вече има
+  мозък, се отваря със собствените си настройки, а папка, която не може да се
+  ползва, се отказва още при избора, с причината.
+- **Одобрено действие вече не стои в „Какво направих“ и като чакащо.** Едно и
+  също нещо беше записано два пъти: като чакащо и като направено. Сега е един
+  ред, който казва какво е станало.
+- **При интерфейс на български наученото от файлове и сайтове е на
+  български**: в „Памет“, под отговора и на картата. Вашите думи и думите от
+  документите ви остават така, както са написани.
+- **При въпрос за договор моделът получава самата клауза, а не заглавието
+  ѝ.** Досега виждаше едно изречение от намереното място, често заглавието
+  над него или само „1.“ вместо името на страната. От 28 въпроса за срокове,
+  суми и страни отговорът беше пред модела при 15, а сега е при всичките 28.
+  Какво прави с него един малък модел е друг въпрос и е описано в известните
+  ограничения.
+
 ## 2.0.7 (2026-12-27)
 
 Ready for the Microsoft Store, and a way to report a bad answer.

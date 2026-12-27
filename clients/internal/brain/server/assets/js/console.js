@@ -220,7 +220,7 @@ function renderSources(sources) {
         if (s.excerpt && s.excerpt !== s.title) {
             const ex = document.createElement('span');
             ex.className = 'source-excerpt';
-            ex.textContent = s.excerpt;
+            ex.textContent = inBulgarian() && s.excerpt_bg ? s.excerpt_bg : s.excerpt;
             text.appendChild(ex);
         }
 
@@ -1562,7 +1562,7 @@ async function refreshLessons() {
         const content = document.createElement('p');
         // textContent, never innerHTML: a language model wrote this string and
         // it may contain anything at all.
-        content.textContent = lesson.content;
+        content.textContent = inBulgarian() && lesson.content_bg ? lesson.content_bg : lesson.content;
 
         if (lesson.confidence) {
             const badge = document.createElement('span');

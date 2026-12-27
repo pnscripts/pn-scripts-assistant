@@ -2412,6 +2412,7 @@
         'outcome.done': ['Done', 'Изпълнено'],
         'outcome.failed': ['Failed', 'Неуспешно'],
         'outcome.waiting': ['Waiting for you', 'Чака вашето решение'],
+        'outcome.approved': ['Approved, not finished', 'Одобрено, още не е приключило'],
         'outcome.refused': ['Refused', 'Отказано'],
         'deeds.why': ['Asked for', 'Поискано'],
         'deeds.who': ['Who', 'Кой'],

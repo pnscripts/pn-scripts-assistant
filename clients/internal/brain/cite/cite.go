@@ -76,6 +76,10 @@ type Source struct {
 	// Excerpt is a few words of what was taken from it.
 	Excerpt string `json:"excerpt,omitempty"`
 
+	// ExcerptBG is the excerpt in Bulgarian, for one that is a sentence the
+	// program itself wrote about a file or a site.
+	ExcerptBG string `json:"excerpt_bg,omitempty"`
+
 	// Cited is whether the answer names it. A source that is not cited was
 	// still read, and is listed as such.
 	Cited bool `json:"cited"`
@@ -185,13 +189,13 @@ func fromFact(f store.Scored) Source {
 		path := learning.Resolve(rest)
 
 		return Source{Kind: Document, Title: filepath.Base(path), Where: path,
-			Excerpt: excerpt(f.Content), FactID: f.ID, key: "file:" + path}
+			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Content)), FactID: f.ID, key: "file:" + path}
 
 	case "project":
 		path := learning.Resolve(rest)
 
 		return Source{Kind: Project, Title: filepath.Base(path), Where: path,
-			Excerpt: excerpt(f.Content), FactID: f.ID, key: "file:" + path}
+			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Content)), FactID: f.ID, key: "file:" + path}
 
 	case "browser":
 		title := rest
@@ -200,15 +204,48 @@ func fromFact(f store.Scored) Source {
 		}
 
 		return Source{Kind: Site, Title: title, Where: title,
-			Excerpt: excerpt(f.Content), FactID: f.ID, key: "site:" + rest}
+			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Content)), FactID: f.ID, key: "site:" + rest}
 
 	case "conversation":
 		return Source{Kind: Conversation, Title: rest, Where: source,
-			Excerpt: excerpt(f.Content), FactID: f.ID, key: source}
+			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Content)), FactID: f.ID, key: source}
 	}
 
 	return Source{Kind: Memory, Title: excerpt(f.Content), Excerpt: excerpt(f.Content),
 		FactID: f.ID, key: fmt.Sprintf("fact:%d", f.ID)}
+}
+
+/*
+ * InBulgarian fills in the Bulgarian excerpts of the sources kept with an
+ * answer from before they were kept with them (2.0.8). Anything that cannot
+ * be read comes back as it is.
+ */
+func InBulgarian(kept json.RawMessage) json.RawMessage {
+	var list []Source
+
+	if len(kept) == 0 || json.Unmarshal(kept, &list) != nil {
+		return kept
+	}
+
+	filled := false
+
+	for i := range list {
+		if list[i].FactID != 0 && list[i].ExcerptBG == "" {
+			list[i].ExcerptBG = learning.InBulgarian(list[i].Excerpt)
+			filled = filled || list[i].ExcerptBG != ""
+		}
+	}
+
+	if !filled {
+		return kept
+	}
+
+	out, err := json.Marshal(list)
+	if err != nil {
+		return kept
+	}
+
+	return out
 }
 
 /*
@@ -376,10 +413,14 @@ func offeredSource(o Offered, question string) Source {
 /*
  * OfferedPreamble is the passages offered with a question as the model reads
  * them: one line each, the document's name quoted, its page, and the
- * sentence that matched (whole lines of a document never stand on their
- * own). Numbered for citing, or not when numbers is nil.
+ * sentence that matched with those around it, at most most characters of
+ * all of them together, so one passage alone is shown whole (whole lines of a document never stand on their own). Numbered for
+ * citing, or not when numbers is nil.
+ *
+ * Until 2.0.7 it was the one sentence that matched, which was often a
+ * heading, or the sentence beside the answer (docs/decisions/0014).
  */
-func OfferedPreamble(offered []Offered, numbers []int, question string) string {
+func OfferedPreamble(offered []Offered, numbers []int, question string, most int) string {
 	if len(offered) == 0 {
 		return ""
 	}
@@ -394,15 +435,7 @@ func OfferedPreamble(offered []Offered, numbers []int, question string) string {
 	b.WriteString(":\n")
 
 	for i, o := range offered {
-		shown := passages.Focus(o.Passage.Text, question)
-		if shown == "" {
-			shown = o.Passage.Text
-		}
-
-		shown = strings.Join(strings.Fields(shown), " ")
-		if r := []rune(shown); len(r) > 300 {
-			shown = string(r[:300]) + "…"
-		}
+		shown := passages.Around(o.Passage.Text, question, most/len(offered))
 
 		place := fmt.Sprintf("%q", filepath.Base(o.Path))
 		if o.Passage.Page > 0 {
@@ -418,8 +451,8 @@ func OfferedPreamble(offered []Offered, numbers []int, question string) string {
 		}
 	}
 
-	b.WriteString("\nUse one if it answers the question and say where it is from. For more of a document, " +
-		"read_document with its path and the question. Do not mention this list itself.")
+	b.WriteString("\nUse one if it answers the question and say where it is from. For more from these documents, " +
+		"read_document with the question alone. Do not mention this list itself.")
 
 	return b.String()
 }
@@ -764,7 +797,7 @@ func Preamble(facts []store.Scored, numbers []int, limit int, trim func(string, 
 			n = numbers[i]
 		}
 
-		line := trim(f.Content, limit)
+		line := trim(learning.ForAModel(f.Content), limit)
 
 		if n == 0 {
 			b.WriteString("- " + line + "\n")
@@ -777,7 +810,7 @@ func Preamble(facts []store.Scored, numbers []int, limit int, trim func(string, 
 		}
 
 		from := ""
-		if s := sources[n]; s.Kind != Memory && s.Title != "" {
+		if s := sources[n]; s.Kind != Memory && s.Title != "" && !strings.HasPrefix(line, fmt.Sprintf("%q", s.Title)) {
 			from = " (from: " + s.Title + ")"
 		}
 

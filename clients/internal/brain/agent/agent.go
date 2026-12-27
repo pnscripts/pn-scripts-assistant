@@ -341,9 +341,17 @@ type Deed struct {
 	// AskedBy is the program that asked for the turn, when another
 	// program did (Brief.AskedBy).
 	AskedBy string
+
+	// InvocationID is the question it is, for one that waits for a yes.
+	InvocationID int64
 }
 
 func (l *Loop) did(conversationID int64, brief Brief, step Step, args json.RawMessage, messages []llm.Message, model, why, outcome string) {
+	l.asked(conversationID, brief, step, args, messages, model, why, outcome, 0)
+}
+
+// asked is did for a question, with its number.
+func (l *Loop) asked(conversationID int64, brief Brief, step Step, args json.RawMessage, messages []llm.Message, model, why, outcome string, invocation int64) {
 	if l.Did == nil {
 		return
 	}
@@ -358,6 +366,7 @@ func (l *Loop) did(conversationID int64, brief Brief, step Step, args json.RawMe
 		ModelWhy:       why,
 		Outcome:        outcome,
 		AskedBy:        brief.AskedBy,
+		InvocationID:   invocation,
 	})
 }
 
@@ -1778,8 +1787,8 @@ func (l *Loop) RunBrief(
 				pending = append(pending, Pending{ID: id, Tool: tool.Name(), Summary: summary,
 					SummaryBG: summaryBG, AnswersItself: answersItself, WaitsFor: officeWho})
 
-				l.did(conversationID, brief, Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
-					Asked: askedFor(call.Arguments), Level: level}, call.Arguments, messages, model, choice.Why, DeedWaiting)
+				l.asked(conversationID, brief, Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
+					Asked: askedFor(call.Arguments), Level: level}, call.Arguments, messages, model, choice.Why, DeedWaiting, id)
 
 				// On the record as waiting first, then asked of the office.
 				if officeWho != "" && yesHere && l.OfficeHold != nil {

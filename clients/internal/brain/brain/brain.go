@@ -41,6 +41,7 @@ import (
 	"pn-scripts-assistant/internal/brain/models"
 	"pn-scripts-assistant/internal/brain/occupations"
 	"pn-scripts-assistant/internal/brain/org"
+	"pn-scripts-assistant/internal/brain/passages"
 	"pn-scripts-assistant/internal/brain/permits"
 	"pn-scripts-assistant/internal/brain/places"
 	"pn-scripts-assistant/internal/brain/pro"
@@ -2935,9 +2936,10 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 		}
 	}
 
-	factLimit := RecalledFactLimit
+	factLimit, offeredLength := RecalledFactLimit, OfferedLength
 	if req.Spoken {
 		factLimit = SpokenFactLimit
+		offeredLength = OfferedLengthSpoken
 	}
 
 	/*
@@ -2995,7 +2997,7 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 			preamble += "\n\n"
 		}
 
-		preamble += cite.OfferedPreamble(offered, offeredNumbers, req.Message)
+		preamble += cite.OfferedPreamble(offered, offeredNumbers, req.Message, offeredLength)
 	}
 
 	ctx = cite.With(ctx, ledger)
@@ -3249,7 +3251,7 @@ func formatRecallLimited(facts []store.Scored, limit int) string {
 	b.WriteString("Relevant things you already know, recalled from your own memory:\n")
 
 	for _, f := range facts {
-		b.WriteString("- " + trimForPrompt(f.Content, limit) + "\n")
+		b.WriteString("- " + trimForPrompt(learning.ForAModel(f.Content), limit) + "\n")
 	}
 
 	b.WriteString("\nUse these if they help. Do not mention this list itself.")
@@ -3271,8 +3273,10 @@ func trimForPrompt(s string, limit int) string {
 
 	// Prefer to end where a sentence does, if one ends reasonably close to the
 	// limit rather than right at the start.
-	if i := strings.LastIndex(cut, ". "); i > limit/2 {
-		return cut[:i+1]
+	for i := strings.LastIndex(cut, ". "); i > limit/2; i = strings.LastIndex(cut[:i], ". ") {
+		if passages.EndsSentence(cut[:i+1]) {
+			return cut[:i+1]
+		}
 	}
 
 	return cut + "…"
