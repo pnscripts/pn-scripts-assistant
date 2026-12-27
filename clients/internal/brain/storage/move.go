@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -73,9 +74,34 @@ func MoveHeld(from, to string, keepSource bool, progress func(path string, done,
 		return rep, fmt.Errorf("cannot move %s into itself (%s)", absFrom, absTo)
 	}
 
+	/*
+	 * The folder itself, when the place named is a link to it (its data on
+	 * another disk). Through the link nothing was found to copy, nothing
+	 * failed the check, and the real folder was then emptied (review of
+	 * 2.0.8). And "into itself" is asked of the folders, not of how they are
+	 * written: through a link, or in other letters on Windows, a folder
+	 * inside the brain was filled and removed with it.
+	 */
+	link := absFrom
+
+	if absFrom, err = filepath.EvalSymlinks(absFrom); err != nil {
+		return rep, err
+	}
+
+	if into, err := within(absFrom, absTo); err != nil {
+		return rep, err
+	} else if into {
+		return rep, fmt.Errorf("cannot move %s into itself (%s)", absFrom, absTo)
+	}
+
 	files, total, err := inventory(absFrom)
 	if err != nil {
 		return rep, err
+	}
+
+	// Last, so a copy cut short is never found as a brain.
+	if files = markerLast(files); len(files) == 0 || files[len(files)-1] != marker {
+		return rep, fmt.Errorf("there is no brain in %s", absFrom)
 	}
 
 	rep.Files = len(files)
@@ -103,7 +129,7 @@ func MoveHeld(from, to string, keepSource bool, progress func(path string, done,
 
 	// Refuse to write into a directory that already holds a brain: merging two
 	// would silently mix two histories.
-	if _, err := os.Stat(filepath.Join(absTo, ".brain-root.json")); err == nil {
+	if _, err := os.Stat(filepath.Join(absTo, marker)); err == nil {
 		return rep, fmt.Errorf("%s already holds a brain; choose an empty folder", absTo)
 	}
 
@@ -175,7 +201,15 @@ func MoveHeld(from, to string, keepSource bool, progress func(path string, done,
 		return rep, nil
 	}
 
-	if err := os.RemoveAll(absFrom); err != nil {
+	err = os.RemoveAll(absFrom)
+	if err == nil && link != absFrom {
+		// The link that named it, when it was itself one.
+		if info, lerr := os.Lstat(link); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+			err = os.Remove(link)
+		}
+	}
+
+	if err != nil {
 		// The move succeeded; only the cleanup failed. Say exactly that, so
 		// nobody concludes their brain is gone.
 		return rep, fmt.Errorf(
@@ -188,6 +222,52 @@ func MoveHeld(from, to string, keepSource bool, progress func(path string, done,
 // RunningLock is the name of the running program's lock in a brain
 // (server.LockName, which this package cannot import).
 const RunningLock = ".brain-running"
+
+// marker is the file that makes a folder a brain (paths.Marker, which this
+// package cannot import).
+const marker = ".brain-root.json"
+
+// markerLast is the same files with the marker at the end.
+func markerLast(files []string) []string {
+	if i := slices.Index(files, marker); i >= 0 {
+		return append(slices.Delete(files, i, i+1), marker)
+	}
+
+	return files
+}
+
+// within is whether copying the folder from to the folder to would write
+// into from: to is it or inside it, or one of from's own folders, put in to,
+// is from again. to need not exist yet.
+func within(from, to string) (bool, error) {
+	source, err := os.Stat(from)
+	if err != nil {
+		return false, err
+	}
+
+	for at := to; ; at = filepath.Dir(at) {
+		if info, err := os.Stat(at); err == nil && os.SameFile(source, info) {
+			return true, nil
+		}
+
+		if at == filepath.Dir(at) {
+			break
+		}
+	}
+
+	entries, err := os.ReadDir(from)
+	if err != nil {
+		return false, err
+	}
+
+	for _, e := range entries {
+		if info, err := os.Stat(filepath.Join(to, e.Name())); err == nil && os.SameFile(source, info) {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
 
 // inventory lists every regular file under root, relative to it.
 func inventory(root string) ([]string, int64, error) {

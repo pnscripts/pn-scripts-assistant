@@ -57,7 +57,7 @@ func TestEverySentenceItWritesHasABulgarianForm(t *testing.T) {
 	want[NothingInside("/a/b.pdf", "", NoText).Content] = "Собственикът има PDF документ в /a/b.pdf; там няма какво да се запомни: " + whyNothingBG[NoText] + "."
 
 	for said, bg := range want {
-		if got := InBulgarian(said); got != bg {
+		if got := InBulgarian("", said); got != bg {
 			t.Errorf("%s\n reads  %s\n wanted %s", said, got, bg)
 		}
 	}
@@ -72,13 +72,13 @@ func TestEveryKindAndEveryReasonIsSaidInBulgarian(t *testing.T) {
 	for kind := range kinds {
 		doc := Document{Name: "x", Path: "/a/x", Kind: kind, ModifiedAt: "2026-12-05"}
 
-		if got := InBulgarian(doc.Sentence("")); got == "" || ours.MatchString(got) {
+		if got := InBulgarian("", doc.Sentence("")); got == "" || ours.MatchString(got) {
 			t.Errorf("%s reads %q", kind, got)
 		}
 	}
 
 	for _, why := range []string{NoText, NoProse, ATemplate, ASubtitle} {
-		if got := InBulgarian(NothingInside("/a/"+filepath.Base("x.odt"), "Ана", why).Content); got == "" || ours.MatchString(got) {
+		if got := InBulgarian("", NothingInside("/a/"+filepath.Base("x.odt"), "Ана", why).Content); got == "" || ours.MatchString(got) {
 			t.Errorf("%s reads %q", why, got)
 		}
 	}
@@ -93,7 +93,7 @@ func TestAPersonsWordsAreLeftAlone(t *testing.T) {
 		"report, a Word document at work, says: hello",
 		"Ana has a Klingon document called \"x\" at /a/x.",
 	} {
-		if got := InBulgarian(said); got != "" {
+		if got := InBulgarian("", said); got != "" {
 			t.Errorf("%q became %q", said, got)
 		}
 	}
@@ -107,8 +107,23 @@ func TestACutSentenceIsReadAsFarAsItGoes(t *testing.T) {
 		`a.txt, a text document at /home/ana/a.txt, says:…`:                                   "a.txt, текстов документ в /home/ana/a.txt…",
 		`a.txt, a text document at /home/ana/a.txt, says: The rent…`:                          "a.txt, текстов документ в /home/ana/a.txt, пише: The rent…",
 	} {
-		if got := InBulgarian(said); got != bg {
+		if got := InBulgarian("", said); got != bg {
 			t.Errorf("%s\n reads  %s\n wanted %s", said, got, bg)
+		}
+	}
+}
+
+// What a person wrote over one of these sentences is theirs and stays as they
+// wrote it, though it begins the same (review of 2.0.8).
+func TestAPersonsCorrectionIsNotSaidOtherwise(t *testing.T) {
+	said := "rent.txt, a text document at /a/rent.txt, says: The rent is 950."
+
+	for source, translated := range map[string]bool{
+		"document:/a/rent.txt": true, "": true,
+		"you:document:/a/rent.txt": false, "conversation:7": false,
+	} {
+		if got := InBulgarian(source, said); (got != "") != translated {
+			t.Errorf("from %q it reads %q", source, got)
 		}
 	}
 }

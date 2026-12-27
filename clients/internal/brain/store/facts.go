@@ -223,9 +223,11 @@ type MapNode struct {
 	Label    string `json:"label"`
 
 	// LabelBG is the label in Bulgarian, for a fact that is one of the
-	// program's own sentences; Said is the whole fact it is made from.
+	// program's own sentences; Said is the whole fact it is made from, and From
+	// that fact's source.
 	LabelBG string `json:"label_bg,omitempty"`
 	Said    string `json:"-"`
+	From    string `json:"-"`
 }
 
 // Labelled is a fact as short as the map names it.
@@ -284,6 +286,7 @@ func (d *DB) BuildMap() (MemoryMap, error) {
 			Category: f.Category,
 			Label:    Labelled(f.Content),
 			Said:     f.Content,
+			From:     f.Source,
 		})
 	}
 

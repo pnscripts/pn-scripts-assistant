@@ -189,13 +189,13 @@ func fromFact(f store.Scored) Source {
 		path := learning.Resolve(rest)
 
 		return Source{Kind: Document, Title: filepath.Base(path), Where: path,
-			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Content)), FactID: f.ID, key: "file:" + path}
+			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Source, f.Content)), FactID: f.ID, key: "file:" + path}
 
 	case "project":
 		path := learning.Resolve(rest)
 
 		return Source{Kind: Project, Title: filepath.Base(path), Where: path,
-			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Content)), FactID: f.ID, key: "file:" + path}
+			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Source, f.Content)), FactID: f.ID, key: "file:" + path}
 
 	case "browser":
 		title := rest
@@ -204,11 +204,11 @@ func fromFact(f store.Scored) Source {
 		}
 
 		return Source{Kind: Site, Title: title, Where: title,
-			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Content)), FactID: f.ID, key: "site:" + rest}
+			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Source, f.Content)), FactID: f.ID, key: "site:" + rest}
 
 	case "conversation":
 		return Source{Kind: Conversation, Title: rest, Where: source,
-			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Content)), FactID: f.ID, key: source}
+			Excerpt: excerpt(f.Content), FactID: f.ID, key: source}
 	}
 
 	return Source{Kind: Memory, Title: excerpt(f.Content), Excerpt: excerpt(f.Content),
@@ -230,8 +230,8 @@ func InBulgarian(kept json.RawMessage) json.RawMessage {
 	filled := false
 
 	for i := range list {
-		if list[i].FactID != 0 && list[i].ExcerptBG == "" {
-			list[i].ExcerptBG = learning.InBulgarian(list[i].Excerpt)
+		if s := list[i]; s.FactID != 0 && s.ExcerptBG == "" && (s.Kind == Document || s.Kind == Project || s.Kind == Site) {
+			list[i].ExcerptBG = learning.InBulgarian("", s.Excerpt)
 			filled = filled || list[i].ExcerptBG != ""
 		}
 	}

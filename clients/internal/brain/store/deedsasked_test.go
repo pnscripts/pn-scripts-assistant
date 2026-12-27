@@ -134,6 +134,10 @@ func TestADecidedQuestionFromBeforeNoLongerWaits(t *testing.T) {
 	// And one that is not a question: a command begun for another program.
 	db.AddDeed(Deed{Tool: "run_action", Result: "Started.", Outcome: "waiting", AskedBy: "p"})
 
+	// Decided, and its end never written down (cut short): its only line.
+	lost := ask(one, "move_file")
+	db.DecideInvocation(lost, InvocationApproved)
+
 	deeds, err := db.Deeds(DeedFilter{})
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +148,7 @@ func TestADecidedQuestionFromBeforeNoLongerWaits(t *testing.T) {
 		got[d.Tool+" "+d.Outcome]++
 	}
 
-	if len(deeds) != 5 || got["write_file done"] != 1 || got["send_draft refused"] != 1 || got["send_draft waiting"] != 0 ||
+	if len(deeds) != 6 || got["move_file waiting"] != 1 || got["write_file done"] != 1 || got["send_draft refused"] != 1 || got["send_draft waiting"] != 0 ||
 		got["write_file waiting"] != 2 || got["run_action waiting"] != 1 {
 		t.Errorf("%v", got)
 	}

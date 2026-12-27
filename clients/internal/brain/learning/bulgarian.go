@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"pn-scripts-assistant/internal/brain/store"
 )
 
 /*
@@ -57,7 +59,15 @@ var (
 // InBulgarian is a fact this package wrote, as it reads in Bulgarian; empty
 // for every other text, which is somebody's own words. One that was cut
 // ("…" at its end) is read as far as it goes.
-func InBulgarian(fact string) string {
+//
+// source is the fact's own: what a person wrote over one of these sentences
+// (store.CorrectedFrom) or said in a conversation is theirs, however it
+// begins.
+func InBulgarian(source, fact string) string {
+	if strings.HasPrefix(source, store.CorrectedFrom) || strings.HasPrefix(source, "conversation") {
+		return ""
+	}
+
 	fact = cutShort.ReplaceAllString(strings.TrimSpace(fact), "…")
 
 	if m := nothing.FindStringSubmatch(fact); m != nil {

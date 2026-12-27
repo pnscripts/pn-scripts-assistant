@@ -1247,7 +1247,7 @@ func (s *Server) handleLessons(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]shown, 0, len(lessons))
 	for _, l := range lessons {
-		out = append(out, shown{l, learning.InBulgarian(l.Content)})
+		out = append(out, shown{l, learning.InBulgarian(l.Source, l.Content)})
 	}
 
 	ok(w, out)
@@ -1314,7 +1314,7 @@ func (s *Server) handleMemoryMap(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for i := range m.Nodes {
-		m.Nodes[i].LabelBG = store.Labelled(learning.InBulgarian(m.Nodes[i].Said))
+		m.Nodes[i].LabelBG = store.Labelled(learning.InBulgarian(m.Nodes[i].From, m.Nodes[i].Said))
 	}
 
 	ok(w, m)
@@ -2942,7 +2942,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 			"id":         f.ID,
 			"category":   f.Category,
 			"content":    f.Content,
-			"content_bg": learning.InBulgarian(f.Content),
+			"content_bg": learning.InBulgarian(f.Source, f.Content),
 			"score":      f.Score,
 		})
 	}

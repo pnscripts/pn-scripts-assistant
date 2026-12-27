@@ -111,7 +111,7 @@ func (b *Brain) MemoryFacts(ids ...int64) ([]MemoryRow, error) {
 
 	for _, f := range facts {
 		from, name, where := SourceOf(f)
-		out = append(out, MemoryRow{MemoryFact: f, ContentBG: learning.InBulgarian(f.Content), From: from, Name: name, Where: where})
+		out = append(out, MemoryRow{MemoryFact: f, ContentBG: learning.InBulgarian(f.Source, f.Content), From: from, Name: name, Where: where})
 	}
 
 	return out, nil

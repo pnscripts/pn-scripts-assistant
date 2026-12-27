@@ -175,7 +175,8 @@ func nullID(id int64) any {
  * By its number where it has one. A brain from before 2.0.8 has none on its
  * deeds: there the question is the one of the same tool and conversation
  * asked within the five seconds before the deed was written, and the deed is
- * left out once such a question is decided and none like it still waits. A
+ * left out once such a question is decided, none like it still waits and a
+ * later deed says how one ended. A
  * waiting deed with no question at all (a command that was started for
  * another program, say) is left as it is.
  */
@@ -185,6 +186,8 @@ const stillAsked = `NOT (d.outcome = 'waiting' AND CASE WHEN d.invocation_id > 0
 		WHERE i.tool = d.tool
 		  AND (d.conversation_id IS NULL OR COALESCE(i.conversation_id, 0) = d.conversation_id)
 		  AND (julianday(d.created_at) - julianday(i.created_at)) * 86400 BETWEEN -1 AND 5)
+		AND EXISTS (SELECT 1 FROM deeds later WHERE later.conversation_id IS d.conversation_id
+			AND later.id > d.id AND later.tool = d.tool AND later.outcome <> 'waiting')
 	END)`
 
 // DeedApproved is how a question reads that was said yes to and has no end

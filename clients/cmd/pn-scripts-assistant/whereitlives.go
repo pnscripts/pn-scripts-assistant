@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"pn-scripts-assistant/internal/brain/paths"
@@ -48,7 +49,7 @@ func sameFolder(a, b string) bool {
  * brain and has closed its database; letGo gives up what it holds.
  *
  * A folder that holds a brain already is opened as it is: two are never
- * mixed. Anything else is a move like the move command's, with every file
+ * mixed. That it opens is for the caller to see, and to go back if not. Anything else is a move like the move command's, with every file
  * read back before the original goes. On an error with false, the brain is
  * where it was, whole.
  */
@@ -82,6 +83,8 @@ func keepWhereChosen(root paths.Root, chosen string, letGo func() error) (bool, 
 		return false, setup.InTheWay{Name: name}
 	}
 
+	had := foldersOf(root.Path, chosen)
+
 	rep, err := paths.Move(root, chosen, false, nil, letGo)
 	if err == nil {
 		return true, nil
@@ -95,24 +98,86 @@ func keepWhereChosen(root paths.Root, chosen string, letGo func() error) (bool, 
 		return true, nil
 	}
 
-	// Cut short: what arrived is not a brain, and must not be found as one.
-	_ = os.Remove(marker)
+	// Cut short: the copies go again. They are somebody's memory, and would
+	// stand in the way of the next try.
+	if rep.Files > 0 {
+		takeBack(root.Path, chosen, had)
+	}
 
 	return false, err
 }
 
-// inTheWay is the first file of the brain that the folder already has.
-func inTheWay(root, chosen string) (string, error) {
-	found := ""
+// foldersOf is the brain's folders that a folder has already, by their
+// place in it; "." is the folder itself.
+func foldersOf(root, chosen string) map[string]bool {
+	had := map[string]bool{}
 
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || d.Name() == storage.RunningLock {
+	_ = eachOf(root, func(rel string, d fs.DirEntry) error {
+		if d.IsDir() {
+			_, err := os.Lstat(filepath.Join(chosen, rel))
+			had[rel] = err == nil
+		}
+
+		return nil
+	})
+
+	return had
+}
+
+// takeBack removes from the chosen folder what a move cut short copied into
+// it: none of the brain's files was there before (inTheWay), and the folders
+// that were are left.
+func takeBack(root, chosen string, had map[string]bool) {
+	var folders []string
+
+	_ = eachOf(root, func(rel string, d fs.DirEntry) error {
+		if d.IsDir() {
+			if !had[rel] {
+				folders = append(folders, rel)
+			}
+
+			return nil
+		}
+
+		_ = os.Remove(filepath.Join(chosen, rel))
+
+		return nil
+	})
+
+	// The innermost first; one that holds anything else stays.
+	for _, rel := range slices.Backward(folders) {
+		_ = os.Remove(filepath.Join(chosen, rel))
+	}
+}
+
+// eachOf walks the brain, behind a link too, all but its lock.
+func eachOf(root string, visit func(rel string, d fs.DirEntry) error) error {
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return err
+	}
+
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.Name() == storage.RunningLock {
 			return err
 		}
 
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
+		}
+
+		return visit(rel, d)
+	})
+}
+
+// inTheWay is the first file of the brain that the folder already has.
+func inTheWay(root, chosen string) (string, error) {
+	found := ""
+
+	err := eachOf(root, func(rel string, d fs.DirEntry) error {
+		if d.IsDir() {
+			return nil
 		}
 
 		if _, err := os.Lstat(filepath.Join(chosen, rel)); err == nil {
@@ -162,7 +227,13 @@ func openWhereChosen(db *store.DB, root paths.Root, lock *server.Lock, chosen st
 	// Held again below, wherever it is now.
 	_ = letGo()
 
+	first := root
+
 	db, root, err := openDB()
+	if err != nil && goBack(first, chosen, err) {
+		db, root, err = openDB()
+	}
+
 	if err != nil {
 		return nil, root, nil, err
 	}
@@ -175,6 +246,30 @@ func openWhereChosen(db *store.DB, root paths.Root, lock *server.Lock, chosen st
 	}
 
 	return db, root, lock, nil
+}
+
+// goBack notes the first brain again when the one in the chosen folder does
+// not open (its key is not on this computer, its database is damaged), and
+// says so. A brain that was moved has no first one to go back to.
+func goBack(first paths.Root, chosen string, why error) bool {
+	if _, err := os.Stat(filepath.Join(first.Path, paths.Marker)); err != nil || !isNoted(chosen) {
+		return false
+	}
+
+	if _, err := paths.Choose(first.Path); err != nil {
+		return false
+	}
+
+	sayNotKept(chosen, first.Path, why)
+
+	return true
+}
+
+// isNoted is whether the next start opens the brain in this folder.
+func isNoted(dir string) bool {
+	next, err := paths.Find()
+
+	return err == nil && sameFolder(next.Path, dir)
 }
 
 // moveWhereChosen is the same for the setup command, which has no database
@@ -196,5 +291,19 @@ func moveWhereChosen(root paths.Root, chosen string) {
 
 	if _, err := keepWhereChosen(root, chosen, letGo); err != nil {
 		sayNotKept(chosen, root.Path, err)
+
+		return
 	}
+
+	// The assistant that starts next could only say that it does not open.
+	_ = letGo()
+
+	db, _, err := openDB()
+	if err != nil {
+		goBack(root, chosen, err)
+
+		return
+	}
+
+	db.Close()
 }

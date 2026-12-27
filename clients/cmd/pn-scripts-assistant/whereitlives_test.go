@@ -222,6 +222,123 @@ func TestAChosenFolderWithABrainIsOpenedAsItIs(t *testing.T) {
 	}
 }
 
+// Its data on another disk behind a link, and a folder inside it named
+// through that link (review of 2.0.8: both ended with nothing anywhere).
+func TestABrainBehindALinkIsMovedOrLeftWhole(t *testing.T) {
+	home, db, root, lock := aNewBrain(t)
+	db.Close()
+	lock.Release()
+
+	elsewhere := filepath.Join(home, "disk")
+	if err := os.Rename(root.Path, elsewhere); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(elsewhere, root.Path); err != nil {
+		t.Skip("no links here: ", err)
+	}
+
+	moveWhereChosen(root, filepath.Join(elsewhere, "Inside"))
+
+	if next, cfg := theNextStart(t); next.ID != root.ID || cfg.Name != "Vera" {
+		t.Fatalf("the next start opens %s of %q", next.Path, cfg.Name)
+	}
+
+	chosen := filepath.Join(home, "Mine")
+	moveWhereChosen(root, chosen)
+
+	if next, cfg := theNextStart(t); next.Path != chosen || next.ID != root.ID || cfg.Name != "Vera" {
+		t.Errorf("the next start opens %s of %q", next.Path, cfg.Name)
+	}
+}
+
+// A brain that does not open is not what the program goes on with: it stays
+// with the one it has, now and at the next start.
+func TestAChosenBrainThatDoesNotOpenIsNotKept(t *testing.T) {
+	home, db, root, lock := aNewBrain(t)
+	chosen := filepath.Join(home, "Broken")
+
+	there, err := paths.Create(chosen)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(there.DatabasePath(), []byte(strings.Repeat("not a database ", 500)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	db, now, lock, err := openWhereChosen(db, root, lock, chosen)
+	if err != nil || now.Path != root.Path || !assistantRuns(root.Path) {
+		t.Fatalf("it goes on with %s (%v)", now.Path, err)
+	}
+
+	if next, _ := theNextStart(t); next.Path != root.Path {
+		t.Errorf("the next start opens %s", next.Path)
+	}
+
+	db.Close()
+	lock.Release()
+
+	// The setup command too.
+	moveWhereChosen(root, chosen)
+
+	if next, _ := theNextStart(t); next.Path != root.Path {
+		t.Errorf("after the setup command the next start opens %s", next.Path)
+	}
+}
+
+// Cut short, it leaves nothing of ours in the folder: what is there is a
+// copy of somebody's memory, and it would stand in the way of trying again.
+func TestAMoveCutShortTakesItsCopiesBack(t *testing.T) {
+	home, db, root, lock := aNewBrain(t)
+	db.Close()
+	lock.Release()
+
+	locked := filepath.Join(root.Path, "sub", "zz")
+	if err := os.MkdirAll(filepath.Dir(locked), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(locked, []byte("x"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.ReadFile(locked); err == nil {
+		t.Skip("everything can be read here")
+	}
+
+	chosen := filepath.Join(home, "Mine")
+	if err := os.MkdirAll(filepath.Join(chosen, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	mine := filepath.Join(chosen, "my notes.txt")
+	if err := os.WriteFile(mine, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	moveWhereChosen(root, chosen)
+
+	var left []string
+
+	filepath.WalkDir(chosen, func(path string, _ os.DirEntry, _ error) error {
+		left = append(left, filepath.Base(path))
+
+		return nil
+	})
+
+	if got := strings.Join(left, " "); got != "Mine my notes.txt sub" {
+		t.Errorf("in the chosen folder: %s", got)
+	}
+
+	os.Chmod(locked, 0o600)
+	moveWhereChosen(root, chosen)
+
+	if next, _ := theNextStart(t); next.Path != chosen {
+		t.Errorf("tried again, the next start opens %s", next.Path)
+	}
+}
+
 // And while another copy has that brain open, it is left alone.
 func TestAChosenFolderInUseIsLeftAlone(t *testing.T) {
 	home, db, root, lock := aNewBrain(t)

@@ -11,13 +11,19 @@ whenever something visible changed.
 
 ## 2.0.8 (not released yet)
 
-Four faults we found ourselves while taking the pictures for the Store.
+Faults we found ourselves, most of them while taking the pictures for the
+Store.
 
 - **The folder chosen in setup is the one that is used.** *Details* accepted a
   folder for the brain and everything stayed where it was. Now what setup has
   made moves there when it ends, a folder that already has a brain is opened
   with its own settings, and a folder that cannot be used is refused as you
   choose it, with the reason.
+- **Moving the brain is safe through links.** If the brain's folder was a link
+  to another disk, or the new folder was inside the brain under another name,
+  `pn-scripts-assistant move` could remove the only copy. Such a move now
+  carries the real folder, or is refused before anything is touched. A move
+  cut short takes its copies back.
 - **An approved action is not also "waiting for you" in _What I did_.** One
   thing you were asked about was written there twice: as waiting and as done.
   Now it is one line, which says what became of it.
@@ -38,6 +44,11 @@ Four faults we found ourselves while taking the pictures for the Store.
   настройката се премества там, щом тя приключи; папка, в която вече има
   мозък, се отваря със собствените си настройки, а папка, която не може да се
   ползва, се отказва още при избора, с причината.
+- **Преместването на мозъка е безопасно и през връзки.** Ако папката на мозъка
+  беше връзка към друг диск или новата папка беше вътре в него под друго име,
+  `pn-scripts-assistant move` можеше да изтрие единственото копие. Сега се
+  премества истинската папка или преместването се отказва, преди да е пипнато
+  нещо. Прекъснато преместване прибира копията си.
 - **Одобрено действие вече не стои в „Какво направих“ и като чакащо.** Едно и
   също нещо беше записано два пъти: като чакащо и като направено. Сега е един
   ред, който казва какво е станало.
