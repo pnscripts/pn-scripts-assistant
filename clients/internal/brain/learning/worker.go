@@ -201,6 +201,12 @@ func (w *Worker) transcript(conversationID int64) (string, error) {
 			continue
 		}
 
+		// What the program wrote above an answer is about its own work, and
+		// says nothing of anybody.
+		if m.Content = m.Own(); m.Content == "" {
+			continue
+		}
+
 		turns = append(turns, m)
 	}
 

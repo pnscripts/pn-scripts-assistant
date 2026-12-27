@@ -49,7 +49,15 @@ const (
 
 	// ReasonRecognised: a scan whose text was recognised on request.
 	ReasonRecognised = "recognised"
+
+	// ReasonLong and ReasonDamaged: only a part of it was read, because it
+	// holds more than is read of one, or because the file is damaged.
+	ReasonLong    = "part-long"
+	ReasonDamaged = "part-damaged"
 )
+
+// PartRead reports a reason that says only a part was read.
+func PartRead(reason string) bool { return reason == ReasonLong || reason == ReasonDamaged }
 
 // DocPassage is one passage as it is stored.
 type DocPassage struct {

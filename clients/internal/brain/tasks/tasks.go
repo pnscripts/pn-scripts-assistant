@@ -1128,6 +1128,12 @@ func (c *Conductor) settle(ctx context.Context, task *store.Task, t *turn) (bool
 		step.State = store.StepFailed
 		step.Why = plainly(err)
 
+		// What it had done by then is done, whatever became of the step.
+		var unfinished *agent.Unfinished
+		if errors.As(err, &unfinished) {
+			step.Answer = unfinished.Account
+		}
+
 		if saveErr := c.DB.FinishStep(*step); saveErr != nil {
 			return false, saveErr
 		}

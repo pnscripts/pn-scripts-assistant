@@ -294,7 +294,21 @@ const (
 	DeedFailed  = "failed"
 	DeedWaiting = "waiting"
 	DeedRefused = "refused"
+	DeedUnknown = "unknown" // it may have been done: nothing confirmed it
 )
+
+// OutcomeOf is how the record names the end of a call that ran: by its exit
+// code or its own report where there is one, not only by an error.
+func OutcomeOf(d notdone.Deed, failed bool) string {
+	switch {
+	case d.Kind != "" && d.Kind != notdone.Ran && d.Outcome == notdone.Unknown:
+		return DeedUnknown
+	case failed || d.Kind != "" && d.Outcome == notdone.Failed:
+		return DeedFailed
+	}
+
+	return DeedDone
+}
 
 /*
  * NotForAnotherProgram are tools a turn another program asked for may
@@ -464,6 +478,10 @@ type Step struct {
 	// answered, but not as something that went wrong under the answer.
 	MadeGood bool `json:"made_good,omitempty"`
 
+	// BadEnd is a call that ran and says itself that it did not work: a
+	// command's exit code, a connected service's error.
+	BadEnd bool `json:"bad_end,omitempty"`
+
 	// Args is what the call was handed, for whoever judges the turn after
 	// it (tools.MadeGood). Never sent to a page.
 	Args json.RawMessage `json:"-"`
@@ -477,12 +495,12 @@ type Step struct {
  */
 func madeGood(steps []Step) {
 	for i := range steps {
-		if !steps[i].Failed || steps[i].Outside {
+		if !steps[i].Failed && !steps[i].BadEnd || steps[i].Outside {
 			continue
 		}
 
 		for _, later := range steps[i+1:] {
-			if !later.Failed && (sameDeed(steps[i].deed, later.deed) ||
+			if !later.Failed && !later.BadEnd && (notdone.Same(steps[i].deed, later.deed) ||
 				tools.MadeGood(steps[i].Tool, steps[i].Args, later.Tool, later.Args)) {
 				steps[i].MadeGood = true
 
@@ -490,10 +508,6 @@ func madeGood(steps []Step) {
 			}
 		}
 	}
-}
-
-func sameDeed(a, b notdone.Deed) bool {
-	return a.Kind != "" && a.Key != "" && a.Kind == b.Kind && a.Key == b.Key
 }
 
 // OutsideTools is every tool this turn reached for that was not its own.
@@ -965,16 +979,24 @@ func (l *Loop) RunBrief(
 
 	defer func() {
 		result.Rounds = rounds
-		madeGood(result.Steps)
 
 		if err != nil {
+			deeds := tried.ended(messages)
+			if said := notdone.Everything(deeds, tried.lang == "bg"); said != "" {
+				madeGood(steps)
+
+				err = &Unfinished{Err: err, Account: said, Steps: steps}
+			}
+
 			return
 		}
 
-		l.account(conversationID, brief, messages, tried.ended(messages), &result)
+		madeGood(result.Steps)
+
+		l.account(conversationID, brief, messages, &tried, &result)
 
 		if result.keep {
-			l.DB.AddMessage(conversationID, llm.RoleAssistant, result.Provider, result.Model, result.Reply)
+			l.keepAnswer(conversationID, result)
 		}
 	}()
 
@@ -1224,7 +1246,7 @@ func (l *Loop) RunBrief(
 			// the card, the step and the source are about what will really
 			// be opened. See tools.Tidying.
 			if t, ok := tool.(tools.Tidying); ok {
-				call.Arguments = t.Tidy(l.handed(ctx, conversationID, messages, nil), call.Arguments)
+				call.Arguments = t.Tidy(l.handed(ctx, conversationID, messages, nil, nil), call.Arguments)
 				tried.now(call.Name, tool, call.Arguments)
 			}
 
@@ -1928,11 +1950,11 @@ func (l *Loop) RunBrief(
 
 			var seen []tools.SeenMail
 
-			acting = l.handed(acting, conversationID, messages, &seen)
+			acting = l.handed(acting, conversationID, messages, &seen, tried.partly)
 			acting = progress.OnStep(acting, toolStep)
 
 			output, evidence, err := tools.Perform(acting, tool, call.Arguments)
-			tried.end(tool.Name(), output, err)
+			tried.end(tool.Name(), output, evidence, err)
 
 			step := Step{
 				Tool:      tool.Name(),
@@ -1985,10 +2007,10 @@ func (l *Loop) RunBrief(
 				shown = cite.From(ctx).Note(tool.Name(), call.Arguments, output)
 			}
 
-			outcome := DeedDone
-			if step.Failed {
-				outcome = DeedFailed
-			}
+			step.BadEnd = !step.Failed && step.deed.Outcome == notdone.Failed && !step.deed.Quiet
+			steps[len(steps)-1].BadEnd = step.BadEnd
+
+			outcome := OutcomeOf(tried.last(), step.Failed)
 
 			l.did(conversationID, brief, step, call.Arguments, messages, model, choice.Why, outcome)
 

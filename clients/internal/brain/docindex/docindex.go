@@ -265,7 +265,7 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 		tried++
 		began := time.Now()
 
-		text, err := readText(ctx, path)
+		text, part, err := readOrPart(ctx, path)
 		if err != nil {
 			if ctx.Err() != nil {
 				return bite, ctx.Err()
@@ -298,7 +298,7 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 			continue
 		}
 
-		if err := keep(db, have[path].ID, path, info, text); err != nil {
+		if err := keep(db, have[path].ID, path, info, text, part); err != nil {
 			return bite, err
 		}
 
@@ -438,12 +438,34 @@ func Waiting(db Store, roots []Root, model string) ([]string, error) {
 	return toRead(documentsOf(roots), have), nil
 }
 
+// readOrPart reads a document, and says why only a part of it was read.
+func readOrPart(ctx context.Context, path string) (text, part string, err error) {
+	text, err = readText(ctx, path)
+
+	var some learning.PartError
+
+	if !errors.As(err, &some) {
+		return text, "", err
+	}
+
+	// Damaged from the first word on: it did not open.
+	if some.Damaged && strings.TrimSpace(text) == "" {
+		return "", "", err
+	}
+
+	if some.Damaged {
+		return text, store.ReasonDamaged, nil
+	}
+
+	return text, store.ReasonLong, nil
+}
+
 // keep stores what a document said; nothing readable in it is kept as
-// read, with that reason.
-func keep(db Store, id int64, path string, info os.FileInfo, text string) error {
+// read, with that reason, and a part of it with why it is a part.
+func keep(db Store, id int64, path string, info os.FileInfo, text, part string) error {
 	ps := stored(passages.Split(text))
 
-	reason := ""
+	reason := part
 	if len(ps) == 0 {
 		reason = store.ReasonNoText
 	}
@@ -528,7 +550,7 @@ func ReadOne(ctx context.Context, db Store, roots []Root, path string) error {
 		return err
 	}
 
-	text, err := readText(ctx, path)
+	text, part, err := readOrPart(ctx, path)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -539,7 +561,7 @@ func ReadOne(ctx context.Context, db Store, roots []Root, path string) error {
 		return err
 	}
 
-	return keep(db, id, path, info, text)
+	return keep(db, id, path, info, text, part)
 }
 
 /*

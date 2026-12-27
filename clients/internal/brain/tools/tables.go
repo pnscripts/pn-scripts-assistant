@@ -25,7 +25,7 @@ import (
  */
 
 // MaxTableRows is how many rows of one sheet are read.
-const MaxTableRows = 100000
+const MaxTableRows = 250000
 
 // ReadTables reads the sheets of a CSV, TSV, XLSX or ODS file.
 func ReadTables(ctx context.Context, path string) ([]sheet.Table, error) {
@@ -62,12 +62,7 @@ func ReadTables(ctx context.Context, path string) ([]sheet.Table, error) {
 
 		return []sheet.Table{capRows(t)}, nil
 	case ".xlsx":
-		text, err := spreadsheetText(path)
-		if err != nil {
-			return nil, err
-		}
-
-		return tablesOfText(name, text)
+		return workbookTables(name, path)
 	case ".ods":
 		return odsTables(path)
 	}
@@ -77,46 +72,49 @@ func ReadTables(ctx context.Context, path string) ([]sheet.Table, error) {
 
 func capRows(t sheet.Table) sheet.Table {
 	if len(t.Rows) > MaxTableRows {
-		t.Rows = t.Rows[:MaxTableRows]
+		t.Rows, t.Cut = t.Rows[:MaxTableRows], true
 	}
 
 	return t
 }
 
-// tablesOfText splits spreadsheetText's output — "## Sheet" headings over
-// tab-separated rows — into tables.
-func tablesOfText(name, text string) ([]sheet.Table, error) {
-	var (
-		out   []sheet.Table
-		title = name
-		rows  [][]string
-	)
+// ErrNotWhole refuses to work with a part of a sheet: a total over some of
+// the rows looks like a total.
+var ErrNotWhole = fmt.Errorf("this sheet holds more than is read of one sheet here (up to %d rows), and a result over a part of it "+
+	"would be wrong, so none is given; a file with fewer rows, one for each year for example, can be read", MaxTableRows)
 
-	flush := func() {
-		if t, err := sheet.FromRows(title, rows); err == nil {
-			out = append(out, capRows(t))
-		}
-
-		rows = nil
+func workbookTables(name, path string) ([]sheet.Table, error) {
+	sheets, err := workbook(path)
+	if err != nil {
+		return nil, err
 	}
 
-	for _, line := range strings.Split(text, "\n") {
-		if strings.HasPrefix(line, "## ") {
-			flush()
+	var out []sheet.Table
 
-			title = strings.TrimSpace(line[3:])
+	for _, s := range sheets {
+		title := name
+		if len(sheets) > 1 {
+			title = s.title
+		}
 
+		var rows [][]string
+
+		for _, line := range strings.Split(s.text, "\n") {
+			if strings.TrimSpace(line) != "" {
+				rows = append(rows, strings.Split(line, "\t"))
+			}
+		}
+
+		t, err := sheet.FromRows(title, rows)
+		if err != nil && !s.cut {
 			continue
 		}
 
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-
-		rows = append(rows, strings.Split(line, "\t"))
+		t.Name = title
+		t = capRows(t)
+		t.Cut = t.Cut || s.cut
+		out = append(out, t)
 	}
-
-	flush()
 
 	if len(out) == 0 {
 		return nil, errors.New("the workbook has no rows")
@@ -210,7 +208,7 @@ func odsTables(path string) ([]sheet.Table, error) {
 				title, rows = attr(t, "name"), nil
 			case "table-row":
 				row = nil
-				rowTimes = count(attr(t, "number-rows-repeated"), 1000)
+				rowTimes = count(attr(t, "number-rows-repeated"), MaxTableRows+2)
 			case "table-cell", "covered-table-cell":
 				inCell = true
 				cell.Reset()
@@ -245,13 +243,14 @@ func odsTables(path string) ([]sheet.Table, error) {
 				}
 
 				if len(row) > 0 {
-					for i := 0; i < rowTimes && len(rows) < MaxTableRows; i++ {
+					// One more than is read, so that it is known to be more.
+					for i := 0; i < rowTimes && len(rows) <= MaxTableRows+1; i++ {
 						rows = append(rows, append([]string(nil), row...))
 					}
 				}
 			case "table":
 				if t, err := sheet.FromRows(title, rows); err == nil {
-					out = append(out, t)
+					out = append(out, capRows(t))
 				}
 			}
 		}
@@ -268,20 +267,28 @@ func odsTables(path string) ([]sheet.Table, error) {
 func pickTable(tables []sheet.Table, name string) (sheet.Table, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return tables[0], nil
+		return wholeTable(tables[0])
 	}
 
 	var names []string
 
 	for _, t := range tables {
 		if strings.EqualFold(t.Name, name) {
-			return t, nil
+			return wholeTable(t)
 		}
 
 		names = append(names, t.Name)
 	}
 
 	return sheet.Table{}, fmt.Errorf("there is no sheet %q; the sheets are: %s", name, strings.Join(names, ", "))
+}
+
+func wholeTable(t sheet.Table) (sheet.Table, error) {
+	if t.Cut {
+		return sheet.Table{}, ErrNotWhole
+	}
+
+	return t, nil
 }
 
 // Tables is what the table tools and the Tables page share.

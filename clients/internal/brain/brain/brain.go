@@ -2891,10 +2891,19 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 		// An earlier answer's numbers pointed at that turn's sources; read
 		// again now they would point at this one's.
 		if m.Role == llm.RoleAssistant {
-			content = cite.Strip(content)
+			content = cite.Strip(m.Own())
 		}
 
-		messages = append(messages, llm.Message{Role: m.Role, Content: content})
+		if content != "" || m.Account == "" {
+			messages = append(messages, llm.Message{Role: m.Role, Content: content})
+		}
+
+		// What the program wrote above it goes back as the program's: given
+		// as the model's own words it is a style, and a small model repeats
+		// it over the next answer.
+		if m.Account != "" {
+			messages = append(messages, llm.Message{Role: llm.RoleSystem, Content: programsNote + m.Account})
+		}
 	}
 
 	// Memory is only ever given to a local model. What the brain has learned is
@@ -3079,7 +3088,17 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	}
 
 	result, err := b.Agent.RunShaped(ctx, conversationID, provider, messages, limit, true)
-	if err != nil {
+
+	var unfinished *agent.Unfinished
+
+	if errors.As(err, &unfinished) {
+		// Something was done before it failed. The person reads that, and
+		// not only that the answer did not come.
+		result = agent.Result{Account: unfinished.Account, Steps: unfinished.Steps, Provider: provider.Name(),
+			Reply: unfinished.Account + "\n\n" + notFinished(req.Message, err, ctx.Err() != nil)}
+
+		b.Log.Warn("a turn failed after something was done", "error", err)
+	} else if err != nil {
 		return ChatReply{}, err
 	}
 
@@ -3088,6 +3107,8 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	var sources []cite.Source
 
 	result.Reply, sources = sourcesFor(result.Reply, ledger)
+
+	b.sayPartOf(req.Message, sources, &result)
 
 	// What the program put above the answer (package notdone) is heard as
 	// well, when the answer was said as it was written.
@@ -3104,6 +3125,12 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 			result.Provider, result.Model, result.Reply)
 		if err != nil {
 			return ChatReply{}, err
+		}
+
+		if result.Account != "" {
+			if err := b.DB.SetAccount(id, result.Account); err != nil {
+				b.Log.Warn("could not keep what the program said of an answer", "error", err)
+			}
 		}
 
 		if len(sources) > 0 {

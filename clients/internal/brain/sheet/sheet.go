@@ -29,6 +29,10 @@ type Table struct {
 	Name   string     `json:"name"`
 	Header []string   `json:"header"`
 	Rows   [][]string `json:"rows"`
+
+	// Cut is a sheet with more rows than were read. Nothing is worked out
+	// over one.
+	Cut bool `json:"-"`
 }
 
 // FromRows makes a table of rows whose first non-empty row is the header.

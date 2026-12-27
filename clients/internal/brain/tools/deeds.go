@@ -2,10 +2,17 @@ package tools
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/mail"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
 	"strings"
+	"unicode"
 
+	mailer "pn-scripts-assistant/internal/brain/mail"
 	"pn-scripts-assistant/internal/brain/notdone"
 	"pn-scripts-assistant/internal/brain/rules"
 	"pn-scripts-assistant/internal/brain/store"
@@ -50,10 +57,28 @@ func DeedOf(name string, t Tool, args json.RawMessage, lang string) (d notdone.D
 		}
 	}
 
+	// What it is known by: to is what it was for, written one way.
+	known := func(d notdone.Deed, to string) notdone.Deed {
+		if d.What != "" {
+			d.To = to
+			d.Key = to + "\x00" + oneWay(d.About) + "\x00" + oneWay(d.Text)
+		}
+
+		return d
+	}
+
 	named := func(kind notdone.Kind, what, about string) notdone.Deed {
-		d := notdone.Deed{Kind: kind, What: what, About: about}
-		if what != "" {
-			d.Key = strings.ToLower(strings.Join(strings.Fields(what+"\x00"+about), " "))
+		return known(notdone.Deed{Kind: kind, What: what, About: about}, oneWay(what))
+	}
+
+	letter := func(kind notdone.Kind, to string) notdone.Deed {
+		return known(notdone.Deed{Kind: kind, What: to, About: text("subject"), Text: orEither(text("body"), text("message"))}, addresses(to))
+	}
+
+	timed := func(kind notdone.Kind, what, when string) notdone.Deed {
+		d := named(kind, what, when)
+		if d.Key != "" {
+			d.Key = d.To + "\x00" + hourOf(when)
 		}
 
 		return d
@@ -70,16 +95,16 @@ func DeedOf(name string, t Tool, args json.RawMessage, lang string) (d notdone.D
 		}
 
 		d := named(kind, filepath.Base(p), filepath.Dir(p))
-		d.Key = filepath.Clean(p)
+		d.To, d.Key = filepath.Clean(p), filepath.Clean(p)
 
 		return d
 	}
 
 	switch name {
 	case "send_email", "send_mail":
-		return named(notdone.Sent, text("to"), text("subject")), true
+		return letter(notdone.Sent, text("to")), true
 	case "draft_reply":
-		d := named(notdone.Drafted, orEither(text("to"), text("answers")), text("subject"))
+		d := letter(notdone.Drafted, orEither(text("to"), text("answers")))
 		if text("to") == "" && d.What != "" {
 			d.What = Say(lang, "a reply", "отговор")
 		}
@@ -92,24 +117,32 @@ func DeedOf(name string, t Tool, args json.RawMessage, lang string) (d notdone.D
 
 		what := orEither(text("to"), Say(lang, "a reply to a customer", "отговор до клиент"))
 
-		return named(notdone.Drafted, what, shortText(text("message"), 40)), true
+		d := letter(notdone.Drafted, what)
+		d.To = addresses(orEither(text("to"), text("answers")))
+		d.Key = d.To + "\x00" + oneWay(d.Text)
+
+		return d, true
 	case "write_calendar":
 		// Another calendar than the diary here: one does not stand for the other.
-		d := named(notdone.Calendar, text("title"), text("starts"))
+		d := timed(notdone.Calendar, text("title"), text("starts"))
 		if d.What != "" {
 			d.What += Say(lang, " (online)", " (онлайн)")
+			d.To += "\x00online"
 			d.Key += "\x00online"
 		}
 
 		return d, true
 	case "put_in_the_diary", "calendar_write":
-		return named(notdone.Calendar, text("title"), text("starts")), true
+		return timed(notdone.Calendar, text("title"), text("starts")), true
 	case "change_the_diary":
 		what := orEither(text("title"), Say(lang, "entry ", "запис ")+text("id"))
 
-		return named(notdone.Moved, what, text("id")+" "+text("starts")+" "+text("cancel")), true
+		d := named(notdone.Moved, what, text("starts"))
+		d.To, d.Key = text("id"), text("id")+"\x00"+canonical(args)
+
+		return d, true
 	case "remind_me", "remind":
-		return named(notdone.Reminder, text("what"), text("when")), true
+		return timed(notdone.Reminder, text("what"), text("when")), true
 	case "write_file", "write_document":
 		return path(notdone.Saved), true
 	case "edit_file", "edit_document":
@@ -117,6 +150,7 @@ func DeedOf(name string, t Tool, args json.RawMessage, lang string) (d notdone.D
 		// first.
 		d := path(notdone.Changed)
 		if d.Key != "" {
+			d.Text = strings.Trim(orEither(text("old"), text("find"))+" → "+orEither(text("new"), text("replace")), " →")
 			d.Key += "\x00" + canonical(args)
 		}
 
@@ -144,24 +178,13 @@ func DeedOf(name string, t Tool, args json.RawMessage, lang string) (d notdone.D
 		return notdone.Deed{}, false
 	}
 
-	d = notdone.Deed{Kind: notdone.Other, What: firstLine(SummaryIn(t, args, lang)), Key: name + "\x00" + canonical(args)}
-
-	acts := ActionsOf(t, args)
+	d = notdone.Deed{Kind: notdone.Other, What: firstLine(SummaryIn(t, args, lang)), To: name, Key: name + "\x00" + canonical(args)}
 
 	if unseenEnd(name, t) {
-		d.Kind, d.Unseen = notdone.Ran, true
-
-		// A command that only looks may fail and be tried another way: that
-		// is work, not a deed that was not done.
-		d.Quiet = true
-		for _, act := range acts {
-			d.Quiet = d.Quiet && act == rules.Files
-		}
-
-		return d, true
+		return ran(d, name, t, args), true
 	}
 
-	for _, act := range acts {
+	for _, act := range ActionsOf(t, args) {
 		if act == rules.Purchase {
 			d.Kind = notdone.Paid
 		}
@@ -170,12 +193,244 @@ func DeedOf(name string, t Tool, args json.RawMessage, lang string) (d notdone.D
 	return d, true
 }
 
-// unseenTools do something the program cannot see the end of.
+// unseenTools start something else, which does the work.
 var unseenTools = map[string]bool{
 	"run_command": true, "run_as_admin": true, "drive_browser": true, "click": true, "type_text": true,
 	"use_program": true, "ask_claude": true, "ask_coding_agent": true, "do_in_background": true,
 	"open_app": true, "set_device": true, "decide_waiting": true, "start_project": true,
 }
+
+// neverTold are those of them that answer before the end, or cannot see it.
+var neverTold = map[string]bool{
+	"drive_browser": true, "click": true, "type_text": true, "do_in_background": true, "open_app": true, "start_project": true,
+}
+
+/*
+ * ran is a call that started something else: what that may have done, by
+ * what it was given. Only that much leaves an answer's words alone; "cp"
+ * sends no mail, whatever is said after it.
+ */
+func ran(d notdone.Deed, name string, t Tool, args json.RawMessage) notdone.Deed {
+	d.Kind = notdone.Ran
+
+	switch name {
+	case "run_command", "run_as_admin":
+		return ranCommand(d, args)
+	case "decide_waiting":
+		d.Unseen = true
+	case "use_program":
+		d.May = []notdone.Kind{notdone.Saved}
+
+		return d
+	case "open_app", "set_device":
+	case "start_project":
+		d.May = []notdone.Kind{notdone.Saved}
+	case "ask_claude":
+		var a struct {
+			SaveAs string `json:"save_as"`
+		}
+
+		if _ = json.Unmarshal(args, &a); a.SaveAs != "" {
+			d.May = []notdone.Kind{notdone.Saved}
+
+			return d
+		}
+	case "ask_coding_agent", "do_in_background":
+		d.May, d.Opaque = append(kindsIn(string(args)), notdone.Saved, notdone.Deleted), true
+
+		return d
+	case "drive_browser", "click", "type_text":
+		d.May, d.Opaque = kindsIn(string(args)), true
+	default:
+		// Somebody else's tool says by its name what it does, and by its
+		// arguments when it is one that runs anything.
+		words := theWords(name)
+		d.May, d.Opaque = kindsIn(name), slices.ContainsFunc(words, func(w string) bool { return runsAnything[w] })
+
+		if d.Opaque {
+			d.May = append(d.May, kindsIn(string(args))...)
+		}
+
+		if t.Risk() == Mutating {
+			return d
+		}
+	}
+
+	// One that only looks may fail and be tried another way: that is work,
+	// not a deed that was not done.
+	d.Quiet = !slices.ContainsFunc(ActionsOf(t, args), func(act string) bool { return act != rules.Files })
+
+	return d
+}
+
+var runsAnything = map[string]bool{
+	"run": true, "execute": true, "exec": true, "eval": true, "evaluate": true, "script": true, "shell": true, "command": true,
+	"click": true, "press": true, "type": true, "fill": true, "submit": true, "call": true, "workflow": true, "browser": true,
+}
+
+// lookers only look: a code other than zero is their answer ("grep" found
+// nothing, "diff" found a difference).
+var lookers = setOf(`ls dir cat head tail less more grep egrep fgrep zgrep rg find fd locate which whereis type file stat wc sort uniq
+	cut tr diff cmp comm test [ pgrep ps top df du free uptime uname date cal whoami id groups hostname printenv pwd cd echo printf
+	true false sleep tree realpath readlink basename dirname md5sum sha1sum sha256sum jq awk lscpu lsusb lspci lsblk ss ping dig
+	nslookup host history man whatis sensors journalctl seq column strings xxd od set export findstr where tasklist systeminfo`)
+
+// does is what the common commands that change something do, and nothing
+// else.
+var does = func() map[string][]notdone.Kind {
+	out := map[string][]notdone.Kind{}
+
+	for w := range setOf(`cp mkdir touch tee ln tar zip unzip gzip gunzip xz 7z dd install convert magick ffmpeg pandoc pdftotext
+		soffice libreoffice chmod chown truncate wget xcopy robocopy copy md`) {
+		out[w] = []notdone.Kind{notdone.Saved}
+	}
+
+	for w := range setOf(`rm rmdir unlink shred trash trash-put gio del erase rd`) {
+		out[w] = []notdone.Kind{notdone.Deleted}
+	}
+
+	for w := range setOf(`mv move ren rename sed git rsync`) {
+		out[w] = []notdone.Kind{notdone.Saved, notdone.Deleted}
+	}
+
+	return out
+}()
+
+func setOf(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range strings.Fields(s) {
+		out[w] = true
+	}
+
+	return out
+}
+
+func ranCommand(d notdone.Deed, args json.RawMessage) notdone.Deed {
+	var a commandArgs
+
+	_ = json.Unmarshal(args, &a)
+
+	if len(a.Argv) == 0 {
+		// Its words are not known, so neither is what it does.
+		d.Opaque = true
+
+		return d
+	}
+
+	d.To, d.Quiet = ProgramName(a.Argv[0]), true
+
+	left := budgetFor(a.Argv)
+
+	eachCommand(a.Argv, false, 0, left, func(argv []string) {
+		program := ProgramName(argv[0])
+		may, plain := does[program]
+
+		switch {
+		case (lookers[program] || onlyLooks(program, argv[1:])) && Destructive(argv) == "" && !slices.ContainsFunc(argv, func(w string) bool { return strings.HasPrefix(w, "-exec") }):
+		case plain:
+			d.Quiet = false
+			d.May = append(d.May, may...)
+		case program == "sudo" || program == "pkexec" || program == "find" || program == "doas":
+			// What stands behind it is said by itself.
+			d.Quiet = false
+			if Destructive(argv) != "" {
+				d.May = append(d.May, notdone.Deleted)
+			}
+		default:
+			d.Quiet, d.Opaque = false, true
+			d.May = append(d.May, kindsIn(strings.Join(argv, " "))...)
+		}
+
+		// "ls > list.txt" writes a file.
+		if strings.Contains(strings.Join(argv, " "), ">") {
+			d.May = append(d.May, notdone.Saved)
+		}
+	})
+
+	if strings.Contains(strings.Join(a.Argv, " "), ">") {
+		d.May = append(d.May, notdone.Saved)
+	}
+
+	if left.spent() {
+		d.Quiet, d.Opaque = false, true
+	}
+
+	return d
+}
+
+// onlyLooks is a use of a program that changes nothing, of one that can.
+func onlyLooks(program string, args []string) bool {
+	switch program {
+	case "sed":
+		return !slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "-i") || strings.HasPrefix(a, "--in-place") })
+	case "git":
+		for _, a := range args {
+			if !strings.HasPrefix(a, "-") {
+				return slices.Contains([]string{"status", "log", "diff", "show", "grep", "blame", "ls-files", "rev-parse", "describe", "shortlog"}, a)
+			}
+		}
+	}
+
+	return false
+}
+
+// words that tell what a page, a script or somebody else's tool is for.
+var wordsOfKinds = map[notdone.Kind]map[string]bool{
+	notdone.Sent: setOf(`send sends sent mail mails email emails gmail outlook thunderbird sendmail mutt smtp message messages reply forward
+		compose notify sms telegram whatsapp slack viber post dispatch изпрати изпращане писмо имейл поща съобщение отговори отговор`),
+	notdone.Deleted:  setOf(`delete deletes remove trash erase purge unlink rm empty изтрий изтриване премахни кошче`),
+	notdone.Paid:     setOf(`pay payment buy checkout purchase order subscribe invoice transfer bank плати плащане купи поръчай превод банка`),
+	notdone.Calendar: setOf(`calendar event events schedule reminder remind meeting appointment diary календар събитие среща напомняне`),
+	notdone.Saved:    setOf(`save write export download create upload запази запиши създай изтегли`),
+}
+
+func theWords(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) })
+}
+
+func kindsIn(s string) []notdone.Kind {
+	var out []notdone.Kind
+
+	words := theWords(s)
+
+	for k, list := range wordsOfKinds {
+		if slices.ContainsFunc(words, func(w string) bool { return list[w] }) {
+			out = append(out, k)
+		}
+	}
+
+	return out
+}
+
+// oneWay is text written one way: what case and spacing cannot tell apart.
+func oneWay(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+
+// addresses is whom a message is to, whatever names stand beside them.
+func addresses(s string) string {
+	list, err := mail.ParseAddressList(strings.ReplaceAll(s, ";", ","))
+	if err != nil || len(list) == 0 {
+		return oneWay(s)
+	}
+
+	var out []string
+	for _, a := range list {
+		out = append(out, strings.ToLower(a.Address))
+	}
+
+	sort.Strings(out)
+
+	return strings.Join(slices.Compact(out), ",")
+}
+
+// hourOf is a time without the signs between its numbers: 2026-12-28T14:00
+// is 2026-12-28 14:00.
+func hourOf(s string) string {
+	return dateAndHour.ReplaceAllString(strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}), " "), "$1 $2")
+}
+
+var dateAndHour = regexp.MustCompile(`(\d)t(\d)`)
 
 func unseenEnd(name string, t Tool) bool {
 	_, added := t.(Replaceable)
@@ -226,42 +481,72 @@ func canonical(args json.RawMessage) string {
 }
 
 /*
- * Ended is a deed after its call answered. Two tools answer without an error
- * when part of it was not done: a customer's reply is written and not kept
- * as a draft, and a decision could not be carried out.
+ * Ended is a deed after its call answered. A command that ended with a code
+ * other than zero, and a connected service that says it failed, answer
+ * without an error; so do the few tools that did only part of what was
+ * asked. A click is made whatever comes of it, so its end is not known.
  */
-func Ended(d notdone.Deed, name, said string, err error) notdone.Deed {
+func Ended(d notdone.Deed, name, said string, evidence []store.Evidence, err error) notdone.Deed {
 	d.Outcome = notdone.Done
 
 	switch {
+	case errors.Is(err, mailer.ErrUnconfirmed):
+		d.Outcome, d.Why = notdone.Unknown, err.Error()
 	case err != nil:
 		d.Outcome, d.Why = notdone.Failed, err.Error()
 	case name == "customer_reply" && strings.Contains(said, "Not kept as a draft: ") && !strings.Contains(said, "\nKept as draft "):
 		d.Outcome, d.Why = notdone.Failed, ErrNotRead.Error()
 	case name == "decide_waiting" && strings.Contains(said, "could not decide"):
 		d.Outcome, d.Why, d.Quiet = notdone.Failed, said, false
+	case name == "ask_claude" && len(d.May) > 0 && !strings.Contains(lastLine(said), "Saved Claude's answer as a new file: "):
+		d.Outcome, d.Why = notdone.Failed, lastLine(said)
+	case BadEnd(d, name, evidence):
+		d.Outcome, d.Why = notdone.Failed, said
+	case neverTold[name]:
+		d.Outcome = notdone.Unknown
 	}
 
 	return d
 }
 
-// DeedOf names the draft by whom it is for: its number says nothing.
+// BadEnd reports a call that ran and says itself that it did not work: an
+// exit code, or the error flag of a connected service.
+func BadEnd(d notdone.Deed, name string, evidence []store.Evidence) bool {
+	if d.Kind != notdone.Ran && name != "game_build" && name != "godot_build" {
+		return false
+	}
+
+	return slices.ContainsFunc(evidence, func(e store.Evidence) bool { return e.Kind == store.EvidenceCommand && !e.OK })
+}
+
+func lastLine(s string) string {
+	s = strings.TrimSpace(s)
+
+	return s[strings.LastIndexByte(s, '\n')+1:]
+}
+
+// DeedOf names the draft by whom it is for: its number says nothing. It is
+// part of the deed all the same: two drafts with the same words are two mails.
 func (t SendDraft) DeedOf(raw json.RawMessage) notdone.Deed {
 	var a draftArgs
 
 	_ = json.Unmarshal(raw, &a)
 
+	d := notdone.Deed{Kind: notdone.Sent, What: fmt.Sprintf("№ %d", a.ID), Key: fmt.Sprintf("draft %d", a.ID)}
+
 	if t.Desk.Drafts != nil {
 		if dr, err := t.Desk.Drafts.Draft(a.ID); err == nil {
-			return sentTo(dr)
+			d = sentTo(dr)
 		}
 	}
 
-	return notdone.Deed{Kind: notdone.Sent, What: fmt.Sprintf("№ %d", a.ID), Key: fmt.Sprintf("draft %d", a.ID)}
+	d.ID = fmt.Sprint(a.ID)
+
+	return d
 }
 
 func sentTo(dr store.Draft) notdone.Deed {
-	raw, _ := json.Marshal(map[string]string{"to": dr.To, "subject": dr.Subject})
+	raw, _ := json.Marshal(map[string]string{"to": dr.To, "subject": dr.Subject, "body": dr.Body})
 	d, _ := DeedOf("send_email", nil, raw, "en")
 
 	return d

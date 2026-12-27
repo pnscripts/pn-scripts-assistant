@@ -19,6 +19,8 @@ import (
 	"pn-scripts-assistant/internal/brain/progress"
 	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/quiethours"
+	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/brain/tools"
 )
 
 /*
@@ -274,6 +276,12 @@ func (b *Brain) SearchLearnedDocuments(ctx context.Context, question string) (st
 		return "", err
 	}
 
+	for _, h := range hits {
+		if h.Part != "" {
+			tools.SaidPartly(ctx, tools.Partly{Path: h.Path, Damaged: h.Part == store.ReasonDamaged})
+		}
+	}
+
 	return docindex.Format(hits, way), nil
 }
 
@@ -299,7 +307,7 @@ func (b *Brain) offerPassages(ctx context.Context, question string, spoken bool)
 	var out []cite.Offered
 
 	for _, h := range b.passages().OfferWith(ask, question, func() docindex.Embedder { return b.passageEmbedder(ctx) }, most) {
-		out = append(out, cite.Offered{Path: h.Path, Passage: h.Passage})
+		out = append(out, cite.Offered{Path: h.Path, Passage: h.Passage, Part: h.Part != ""})
 	}
 
 	return out

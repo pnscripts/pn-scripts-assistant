@@ -60,6 +60,9 @@ type DocumentRow struct {
 	// Recognised is a scan whose text was recognised on request.
 	Recognised bool `json:"recognised,omitempty"`
 
+	// Part is why only a part of it was read: "long" or "damaged".
+	Part string `json:"part,omitempty"`
+
 	// Now: being read or recognised at this moment, at its person's
 	// request, also while the reading in the background is paused.
 	Now bool `json:"now,omitempty"`
@@ -553,6 +556,13 @@ func (b *Brain) DocumentsOverview() (DocumentsView, error) {
 			Passages:   d.Passages,
 			Recognised: d.Reason == store.ReasonRecognised,
 			Said:       said[path],
+		}
+
+		switch d.Reason {
+		case store.ReasonLong:
+			row.Part = "long"
+		case store.ReasonDamaged:
+			row.Part = "damaged"
 		}
 
 		switch {

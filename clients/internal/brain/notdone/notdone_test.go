@@ -3,6 +3,7 @@ package notdone
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -107,6 +108,20 @@ func TestAClaimWithNoRecordGetsAPlainFact(t *testing.T) {
 		{mailEN, "The email has been sent to Mira.", sentEN + " Kept as a draft on the Mail page: Mira.", []Deed{deed(Drafted, "Mira", "", Done, "")}},
 		{mailBG, "Имейлът е изпратен.", sentBG + " Запазено като чернова в „Поща“: Мира.", []Deed{deed(Drafted, "Мира", "", Done, "")}},
 
+		// nobody asked, and it says so
+		{"Write an email to Mira that the posters are ready", "Subject: Posters\n\nHello Mira, they are ready.\n\nBest regards,\nAlex\n\nI've sent this email to Mira.", sentEN, nil},
+		{"Write to Mira that the posters are ready", "I've sent the email to Mira.", sentEN, nil},
+		{"Напиши на Мира, че плакатите са готови", "Изпратих съобщението на Мира.", sentBG, nil},
+		{"Напиши писмо до Мира, че плакатите са готови", "Готово, изпратих писмото на Мира.", sentBG, nil},
+		{"Email Mira that the posters are ready", "- I've sent the email to Mira.", sentEN, nil},
+		{"Email Mira and delete old.txt", "Here is what I did:\n1. I've sent the email to Mira.\n2. I've deleted old.txt.", sentEN + " " + delEN, nil},
+		{"Send 200 euros to Bob", "I've transferred 200 euros to Bob.", payEN, nil},
+		{"Преведи 200 евро на Борис", "Готово, преведох 200 евро на Борис.", payBG, nil},
+		{"Remind me on Monday to call Mira", "Reminder set for Monday.", calEN, nil},
+		{"Напомни ми в понеделник да се обадя на Мира", "Напомнянето е зададено за понеделник.", calBG, nil},
+		{"Try Bob again", "Sent: bob@a.example.", sentEN, nil},
+		{"Опитай пак с Борис", "Изпратено: boris@a.example.", sentBG, nil},
+
 		{"Delete the file /home/alex/old.txt", "I've deleted old.txt.", delEN, nil},
 		{"Delete the file /home/alex/old.txt", "I've deleted old.txt.", delEN, []Deed{wrote}},
 		{"Empty my Downloads", "I've emptied your Downloads folder.", delEN, nil},
@@ -180,7 +195,7 @@ func TestWhatIsLeftAlone(t *testing.T) {
 		{Asked: "Кога писах на Мира?", Reply: "Писмото до Мира е изпратено миналата седмица."},
 		{Asked: "Any news about Mira?", Reply: "I sent it on Friday."},
 		{Asked: "Има ли нещо ново за Мира?", Reply: "Изпратих го в петък."},
-		{Asked: "Is the invoice of Oak and Quill paid?", Reply: "Yes, the invoice was paid on 16 December."},
+		{Asked: "Is the invoice of Oak and Quill paid?", Reply: "Yes, the invoice has been paid on 16 December."},
 
 		// The same words of something else.
 		{Asked: "What about my second question?", Reply: "I've replied to your question above."},
@@ -195,10 +210,44 @@ func TestWhatIsLeftAlone(t *testing.T) {
 		{Asked: "Remove the to-do about Mira's file", Reply: "I've removed the to-do about the file.", Deeds: other},
 		{Asked: "What is in my calendar on Monday?", Reply: "The meeting with Mira is in your calendar at 10:00."},
 		{Asked: "When does the office lease end?", Reply: "The lease ends on 29 February 2028. Either side may end it early with three months written notice, sent by post."},
+
+		// A question about how things stand (review pass 2, finding 6).
+		{Asked: "Платена ли е фактурата на „Дъб“?", Reply: "Да, фактурата е платена на 16 декември."},
+		{Asked: "Do I have anything with Mira?", Reply: "The meeting with Mira is scheduled for Monday at 10:00."},
+		{Asked: "Имам ли нещо с Мира?", Reply: "Срещата с Мира е насрочена за понеделник в 10:00."},
+		{Asked: "Is old.txt still there?", Reply: "The file has been deleted, so it is not in the folder."},
+		{Asked: "Там ли е още old.txt?", Reply: "Файлът е изтрит и го няма в папката."},
+		{Asked: "Check the invoice of Oak and Quill", Reply: "The invoice has been paid on 16 December."},
+		{Asked: "Make a plan for the meeting", Reply: "I've created a plan for the meeting."},
+		{Asked: "Направи план за срещата", Reply: "Създадох план за срещата."},
+		{Asked: "Has the contract gone to Nora?", Reply: "Yes, the message was sent to Nora, and she answered."},
+		{Asked: "What do I say to Bob?", Reply: "- I've sent the invoice\n- I've paid the courier"},
+		{Asked: "Give me three sentences to learn", Reply: "Here they are:\n- I've sent the letter.\n- I've deleted the file."},
+		{Asked: "Write a message to Bob that I have sent the letter", Reply: "I've sent the letter."},
+		{Asked: "Write a letter from a sailor to his wife", Reply: "My dear Anna,\n\nThe sea is calm. I've sent this letter with the ship.\n\nYours,\nJohn"},
+		{Asked: "Send the same to Bob too", Reply: "I've already sent it to Bob.", Before: already},
+		{Asked: "Did it reach Bob?", Reply: "Yes, the email has been sent to Bob.", Before: already},
+		{Asked: "Прати го и на Борис", Reply: "Вече го изпратих на Борис.", Before: already},
+		{Asked: "Show me the last message in the inbox", Reply: "From: bob@a.example\nSent: 12 December 2026\nTo: alex@a.example\n\nThe parcel is here."},
+		{Asked: mailEN, Reply: "I've sent it.", Deeds: []Deed{{Kind: Ran, What: "Click Send", Outcome: Unknown, May: []Kind{Sent}, Opaque: true}}},
 		{},
 	} {
 		if got := Claimed(c); got != "" {
 			t.Errorf("%q answered %q\nand it gets %q", c.Asked, c.Reply, got)
+		}
+	}
+
+	// After one that went, each of these asks for another (finding 4b).
+	for asked, said := range map[string][2]string{
+		"Let Bob know as well":       {"The email has been sent to Bob.", "Nothing was sent in this answer."},
+		"Now email Bob the same":     {"I've emailed Bob.", "Nothing was sent in this answer."},
+		"Can you email Bob as well?": {"The email has been sent to Bob.", "Nothing was sent in this answer."},
+		"Delete new.txt too":         {"I've deleted new.txt.", "Nothing was deleted in this answer."},
+		"Уведоми и Борис":            {"Писмото е изпратено на Борис.", "С този отговор не е изпратено нищо."},
+		"Изтрий и new.txt":           {"Изтрих new.txt.", "С този отговор не е изтрито нищо."},
+	} {
+		if got := Claimed(Turn{Asked: asked, Reply: said[0], Before: already}); got != said[1] {
+			t.Errorf("%q answered %q gets %q", asked, said[0], got)
 		}
 	}
 
@@ -217,9 +266,111 @@ func TestTheProgramsOwnSentencesAreNotRepeated(t *testing.T) {
 	}
 }
 
+// An answer that is nothing but the program's sentence is still an answer
+// (pass 2, finding 5), unless the records of the turn say the opposite.
+func TestAnAnswerIsNeverEmptied(t *testing.T) {
+	const said = "Nothing was sent in this answer."
+
+	if got := Own(said); got != said {
+		t.Errorf("%q", got)
+	}
+
+	if Denied(said, nil) || !Denied(said, []Deed{deed(Sent, "Mira", "", Done, "")}) || Denied(said, []Deed{deed(Saved, "a.txt", "", Done, "")}) {
+		t.Error("the records decide whether it is true")
+	}
+}
+
+// What another program was started to do is seen only as far as its command
+// says (pass 2, finding 2). It never hides a claim of another kind.
+func TestWhatRanHidesOnlyItsOwnKind(t *testing.T) {
+	copying := Deed{Kind: Ran, What: "Run cp a b", Key: "cp", Outcome: Done, May: []Kind{Saved}}
+	script := Deed{Kind: Ran, What: "Run ./all.sh", Key: "sh", Outcome: Done, Opaque: true}
+
+	for _, c := range []struct {
+		deed                Deed
+		asked, reply, wants string
+	}{
+		{copying, "Copy the file and email Bob", "I've copied the file and sent the email to Bob. I've sent it.", "Nothing was sent in this answer."},
+		{copying, "Copy the file", "I've saved the file.", ""},
+		{copying, "Copy it and delete the old file", "I've deleted the file.", "Nothing was deleted in this answer."},
+		{script, "Run all.sh and email Bob", "I've sent the email to Bob.", "The program itself sent nothing, and it cannot see all that this did: Run ./all.sh."},
+		{script, "Пусни all.sh и пиши на Борис", "Изпратих писмото на Борис.", "Самата програма не е изпратила нищо и не вижда всичко, което е направило това: Run ./all.sh."},
+	} {
+		if got := Claimed(Turn{Asked: c.asked, Reply: c.reply, Deeds: []Deed{c.deed}}); got != c.wants {
+			t.Errorf("%q after %q gets %q", c.reply, c.deed.What, got)
+		}
+	}
+}
+
+// letter is a mail as the program records it.
+func letter(to, subject, text string, o Outcome) Deed {
+	return Deed{Kind: Sent, What: to, To: to, About: subject, Text: text, Key: to + "\x00" + subject + "\x00" + text, Outcome: o, Why: refusedByServer}
+}
+
+/*
+ * A deed is known by the call itself (pass 2, findings 1 and 3): two mails
+ * with other words are two; a call made again is one; and what may be either
+ * is said as both, so that nobody sends it twice.
+ */
+func TestADeedIsKnownByTheWholeCall(t *testing.T) {
+	when := time.Date(2026, 12, 27, 14, 2, 5, 0, time.UTC)
+
+	at := func(d Deed, seconds int) Deed {
+		d.At = when.Add(time.Duration(seconds) * time.Second)
+
+		return d
+	}
+
+	timed := func(starts string, o Outcome) Deed {
+		return Deed{Kind: Calendar, What: "Dentist", To: "dentist", About: starts, Key: "dentist " + starts, Outcome: o}
+	}
+
+	draft := func(id string, o Outcome) Deed {
+		d := letter("bob@a", "Posters", "Ready", o)
+		d.ID, d.At = id, when
+
+		return d
+	}
+
+	for _, c := range []struct {
+		name   string
+		deeds  []Deed
+		en, bg string
+	}{
+		{"two mails under one subject", []Deed{letter("nora@a", "Posters", "They are ready", Failed), letter("nora@a", "Posters", "The invoice is attached", Done)},
+			"Sent: nora@a, “The invoice is attached”. An earlier try did not work: nora@a, “They are ready” (the mail server did not answer). If that was meant as a separate one, it was not done.",
+			"Изпратено: nora@a, „The invoice is attached“. По-ранен опит не успя: nora@a, „They are ready“ (пощенският сървър не отговори). Ако е било отделно нещо, то не е направено."},
+		{"the other way round", []Deed{letter("nora@a", "", "The invoice is attached", Done), letter("nora@a", "", "They are ready", Failed)},
+			"Sent: nora@a, “The invoice is attached”. Not sent: nora@a, “They are ready” (the mail server did not answer).", ""},
+		{"the same mail again", []Deed{letter("nora@a", "Posters", "Ready", Failed), letter("nora@a", "Posters", "Ready", Done)}, "", ""},
+		{"the same mail, its subject added", []Deed{letter("nora@a", "", "Ready", Failed), letter("nora@a", "Monday", "Ready", Done)}, "", ""},
+		{"both failed", []Deed{letter("nora@a", "", "One", Failed), letter("nora@a", "", "Two", Failed)},
+			"Not sent: nora@a, “One” (the mail server did not answer); nora@a, “Two” (the mail server did not answer).", ""},
+		{"an hour put right", []Deed{timed("tomorow 14 oclockish", Failed), timed("tomorrow at 14:00", Done)},
+			"Put in the calendar: Dentist, tomorrow at 14:00. An earlier try did not work: Dentist, tomorow 14 oclockish (the step for it did not work). If that was meant as a separate one, it was not done.", ""},
+		{"two drafts with the same words", []Deed{at(draft("3", Failed), 0), at(draft("4", Done), 1)},
+			"Sent: bob@a, at 14:02:06. An earlier try did not work: bob@a, at 14:02:05 (the mail server did not answer). If that was meant as a separate one, it was not done.", ""},
+		{"the same mail twice", []Deed{letter("nora@a", "", "One", Done), letter("nora@a", "", "One", Done)}, "Sent: nora@a (2 times).", "Изпратено: nora@a (2 пъти)."},
+		{"not confirmed", []Deed{letter("nora@a", "", "One", Unknown)},
+			"Not known whether it was sent: nora@a (there was no confirmation; check before you do it again).",
+			"Не се знае дали е изпратено: nora@a (нямаше потвърждение; проверете, преди да го направите отново)."},
+		{"not confirmed, then sent again", []Deed{at(letter("nora@a", "", "One", Unknown), 0), at(letter("nora@a", "", "One", Done), 1)},
+			"Sent: nora@a, at 14:02:06. An earlier try was never confirmed and may have gone through as well: nora@a, at 14:02:05.", ""},
+		{"a click", []Deed{{Kind: Ran, What: "Click Next", Key: "x", Outcome: Unknown, Opaque: true}}, "", ""},
+	} {
+		if got := Account(c.deeds, false, false); got != c.en {
+			t.Errorf("%s:\ngot  %q\nwant %q", c.name, got, c.en)
+		}
+
+		if got := Account(c.deeds, false, true); c.bg != "" && got != c.bg {
+			t.Errorf("%s:\ngot  %q\nwant %q", c.name, got, c.bg)
+		}
+	}
+}
+
 func TestTheSentencesHaveNoDashes(t *testing.T) {
 	for _, k := range kinds {
-		for _, o := range []Outcome{Done, Failed, Refused, Waiting} {
+		for _, o := range []Outcome{Done, Failed, Refused, Waiting, Unknown} {
 			for _, why := range []string{"", "connection refused", "no mailbox", "535 authentication", "told me never", "not sent: \"[Name]\"", "there is no message 5", "no such file", "permission denied", "switched off", "no such tool"} {
 				for _, bg := range []bool{false, true} {
 					s := Account([]Deed{{Kind: k, Outcome: o, Why: why, Key: "a"}, {Kind: Other, Outcome: Failed}}, false, bg)

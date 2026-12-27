@@ -6,11 +6,13 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"mime"
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strconv"
 	"strings"
 	"time"
@@ -338,9 +340,25 @@ func deliver(host string, port int, user, password, from string, to []string, me
 		return err
 	}
 
+	// The whole message is with the server now. What it answers is its own
+	// refusal; no answer at all leaves open whether it went.
 	if err := w.Close(); err != nil {
-		return err
+		var said *textproto.Error
+
+		if errors.As(err, &said) {
+			return err
+		}
+
+		return fmt.Errorf("%w (%v)", ErrUnconfirmed, err)
 	}
 
-	return client.Quit()
+	// Taken. How the goodbye goes changes nothing about that.
+	_ = client.Quit()
+
+	return nil
 }
+
+// ErrUnconfirmed is a message the server was given whole and never said
+// whether it took: it may have been sent.
+var ErrUnconfirmed = errors.New("the mail server did not confirm the message, so it may have been sent; " +
+	"check before sending it again")

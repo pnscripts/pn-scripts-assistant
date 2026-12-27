@@ -48,7 +48,7 @@ func (b *Brain) recordDeed(d agent.Deed) {
 			deed.Changes = t.Risk() == tools.Mutating
 
 			// Only what actually ran can have sent anything.
-			if d.Outcome == agent.DeedDone || d.Outcome == agent.DeedFailed {
+			if d.Outcome != agent.DeedWaiting && d.Outcome != agent.DeedRefused {
 				deed.Leaves = tools.Reaches(t, d.Args)
 			}
 
@@ -65,14 +65,11 @@ func (b *Brain) recordDeed(d agent.Deed) {
 
 // recordApproved is an action its owner said yes to, carried out after the
 // turn that asked had ended.
-func (b *Brain) recordApproved(inv store.Invocation, tool tools.Tool, done bool, on string) {
-	outcome := agent.DeedDone
+func (b *Brain) recordApproved(inv store.Invocation, tool tools.Tool, outcome, on string) {
 	touched := ""
 
-	if done {
+	if outcome == agent.DeedDone {
 		touched = keptFile(tool, []byte(inv.Arguments))
-	} else {
-		outcome = agent.DeedFailed
 	}
 
 	b.recordInvocation(inv, outcome, tools.Reaches(tool, []byte(inv.Arguments)), tool.Risk() == tools.Mutating, on, touched)

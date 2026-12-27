@@ -102,6 +102,7 @@
         if (row.folder) parts.push(row.folder);
         if (row.pages) parts.push(T('docs.pages', { n: row.pages }));
         if (row.recognised) parts.push(T('docs.recognised'));
+        if (row.part) parts.push(T('docs.part.' + row.part));
 
         return parts.join(' · ');
     }

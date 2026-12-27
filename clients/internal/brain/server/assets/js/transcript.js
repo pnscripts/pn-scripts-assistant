@@ -50,7 +50,9 @@
 
         list.forEach((s) => {
             const row = document.createElement('details');
-            row.className = 'step' + (s.failed && !s.made_good ? ' failed' : '');
+            const amiss = s.failed || s.bad_end;
+
+            row.className = 'step' + (amiss && !s.made_good ? ' failed' : '');
 
             const head = document.createElement('summary');
 
@@ -61,7 +63,7 @@
             head.appendChild(name);
 
             // Said, and not in red under a right answer.
-            if (s.failed && s.made_good) {
+            if (amiss && s.made_good) {
                 const again = document.createElement('span');
                 again.className = 'step-time';
                 again.textContent = words('cc.triedAgain');

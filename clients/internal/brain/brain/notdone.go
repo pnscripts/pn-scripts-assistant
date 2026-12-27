@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -33,20 +34,18 @@ func (b *Brain) doneBefore(conversationID int64, kind notdone.Kind) bool {
 	}
 
 	for _, d := range mine {
-		if d.Outcome != agent.DeedDone {
+		if d.Outcome != agent.DeedDone && d.Outcome != agent.DeedUnknown {
 			continue
 		}
 
-		// Its arguments are not kept whole, so what a command did is not
-		// told apart: it may have been this.
 		tool, _ := b.Agent.Registry.Get(d.Tool)
 
-		deed, lasting := tools.DeedOf(d.Tool, tool, nil, "en")
+		deed, lasting := tools.DeedOf(d.Tool, tool, argsAgain(d), "en")
 		if !lasting {
 			continue
 		}
 
-		if deed.Unseen || deed.Kind == kind ||
+		if deed.Unseen || deed.Kind == kind || slices.Contains(deed.May, kind) ||
 			kind == notdone.Calendar && (deed.Kind == notdone.Moved || deed.Kind == notdone.Reminder) ||
 			kind == notdone.Saved && deed.Kind == notdone.Changed {
 			return true
@@ -71,6 +70,80 @@ func (b *Brain) doneBefore(conversationID int64, kind notdone.Kind) bool {
 	}
 
 	return false
+}
+
+// argsAgain is a call's arguments as far as the record keeps them: the words
+// of a command, and what was pressed or typed.
+func argsAgain(d store.Deed) json.RawMessage {
+	words := strings.Fields(strings.Trim(d.Asked, "[]"))
+
+	if d.Tool == "run_as_admin" || d.Tool == "run_command" {
+		if _, after, found := strings.Cut(d.Asked, "["); found {
+			line, _, _ := strings.Cut(after, "]")
+			words = strings.Fields(line)
+		}
+
+		raw, _ := json.Marshal(map[string]any{"argv": words})
+
+		return raw
+	}
+
+	raw, _ := json.Marshal(map[string]any{"said": d.Asked})
+
+	return raw
+}
+
+// programsNote stands before what the program wrote above an answer, when
+// the model gets the conversation back.
+const programsNote = "A note of the program's on the answer just before it, as things stood then. These are not your words: never write a line like it yourself, " +
+	"and do not repeat it as the state of things now. "
+
+// notFinished says that the answer did not come, in the person's language.
+func notFinished(asked string, err error, stopped bool) string {
+	bg := notdone.Bulgarian(asked, "")
+
+	switch {
+	case stopped && bg:
+		return "Спряхте отговора, преди да е завършен."
+	case stopped:
+		return "You stopped the answer before it was finished."
+	case bg:
+		return "Самият отговор не беше завършен: " + err.Error()
+	}
+
+	return "The answer itself was not finished: " + err.Error()
+}
+
+// sayPartOf says which of the documents an answer cites were read only in
+// part, when the turn has not said it already.
+func (b *Brain) sayPartOf(asked string, sources []cite.Source, result *agent.Result) {
+	if len(sources) == 0 || b.DB == nil {
+		return
+	}
+
+	bg, said := notdone.Bulgarian(asked, result.Reply), map[string]bool{}
+
+	for _, s := range sources {
+		if s.Kind != cite.Document || !s.Cited || said[s.Where] {
+			continue
+		}
+
+		said[s.Where] = true
+
+		why := b.passages().PartOf(s.Where)
+		if why == "" {
+			continue
+		}
+
+		line := agent.PartSaid(tools.Partly{Path: s.Where, Damaged: why == store.ReasonDamaged}, bg)
+		if strings.Contains(result.Account, line) {
+			continue
+		}
+
+		own := strings.TrimSpace(strings.TrimPrefix(result.Reply, result.Account))
+		result.Account = strings.TrimSpace(result.Account + " " + line)
+		result.Reply = result.Account + "\n\n" + own
+	}
 }
 
 /* ---------- the sources a conversation has shown ---------- */

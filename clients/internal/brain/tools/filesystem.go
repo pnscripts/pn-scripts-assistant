@@ -118,7 +118,7 @@ func (t ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, err
 			return "", err
 		}
 
-		return cut(doc.whole()), nil
+		return doc.readOut(), nil
 	} else if notText {
 		return "", fmt.Errorf("%s is not a text file, so there is nothing in it to read as words", a.Path)
 	}

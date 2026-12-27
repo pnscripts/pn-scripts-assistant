@@ -3,7 +3,10 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/cite"
 	"pn-scripts-assistant/internal/brain/llm"
@@ -23,6 +26,42 @@ import (
 type attempts struct {
 	lang string
 	list []attempt
+
+	// part is the files that were read only in part, each once.
+	part []tools.Partly
+}
+
+func (a *attempts) partly(p tools.Partly) {
+	if !slices.Contains(a.part, p) {
+		a.part = append(a.part, p)
+	}
+}
+
+// partSaid tells the person which of what was read was not read whole.
+func (a *attempts) partSaid(bg bool) []string {
+	var out []string
+
+	for _, p := range a.part[:min(len(a.part), 3)] {
+		out = append(out, PartSaid(p, bg))
+	}
+
+	return out
+}
+
+// PartSaid is that sentence for one file.
+func PartSaid(p tools.Partly, bg bool) string {
+	name := filepath.Base(p.Path)
+
+	switch {
+	case bg && p.Damaged:
+		return "„" + name + "“ е прочетен само отчасти, защото файлът е повреден."
+	case bg:
+		return "„" + name + "“ е прочетен само отчасти, защото е много дълъг."
+	case p.Damaged:
+		return "“" + name + "” was read only in part, because the file is damaged."
+	}
+
+	return "“" + name + "” was read only in part, because it is very long."
 }
 
 type attempt struct {
@@ -31,6 +70,17 @@ type attempt struct {
 	settled bool
 	name    string
 }
+
+// Unfinished is a turn that failed after it had tried something lasting:
+// what was done is told all the same.
+type Unfinished struct {
+	Err     error
+	Account string
+	Steps   []Step
+}
+
+func (u *Unfinished) Error() string { return u.Err.Error() }
+func (u *Unfinished) Unwrap() error { return u.Err }
 
 func langOf(bg bool) string {
 	if bg {
@@ -50,6 +100,7 @@ func (a *attempts) begin(name string, t tools.Tool, args json.RawMessage, messag
 func (a *attempts) now(name string, t tools.Tool, args json.RawMessage) {
 	last := &a.list[len(a.list)-1]
 	last.deed, last.lasting = tools.DeedOf(name, t, args, a.lang)
+	last.deed.At = time.Now()
 }
 
 // close settles a call that neither ran nor waits as refused.
@@ -72,10 +123,10 @@ func (a *attempts) waits() {
 	last.settled, last.deed.Outcome = true, notdone.Waiting
 }
 
-func (a *attempts) end(name, said string, err error) {
+func (a *attempts) end(name, said string, evidence []store.Evidence, err error) {
 	last := &a.list[len(a.list)-1]
 	last.settled = true
-	last.deed = tools.Ended(last.deed, name, said, err)
+	last.deed = tools.Ended(last.deed, name, said, evidence, err)
 }
 
 // last is the deed of the call in hand, empty for one that only looks.
@@ -110,18 +161,25 @@ func (a *attempts) ended(messages []llm.Message) []notdone.Deed {
  * kept, on the phone, for another program, and the answer of a step of an
  * automatic task or a project.
  */
-func (l *Loop) account(conversationID int64, brief Brief, messages []llm.Message, deeds []notdone.Deed, result *Result) {
+func (l *Loop) account(conversationID int64, brief Brief, messages []llm.Message, tried *attempts, result *Result) {
 	asked := brief.Asked
 	if asked == "" {
 		asked = lastUserMessage(messages)
 	}
 
-	result.Reply = notdone.Own(result.Reply)
+	deeds := tried.ended(messages)
+	bg := notdone.Bulgarian(asked, result.Reply)
 
 	var out []string
 
-	if s := notdone.Account(deeds, result.cardAlone, notdone.Bulgarian(asked, result.Reply)); s != "" {
-		out = append(out, s)
+	if notdone.Denied(result.Reply, deeds) {
+		out, result.Reply = append(out, notdone.Everything(deeds, bg)), ""
+	} else {
+		result.Reply = notdone.Own(result.Reply)
+
+		if s := notdone.Account(deeds, result.cardAlone, bg); s != "" {
+			out = append(out, s)
+		}
 	}
 
 	turn := notdone.Turn{Asked: asked, Reply: result.Reply, Deeds: deeds}
@@ -136,6 +194,8 @@ func (l *Loop) account(conversationID int64, brief Brief, messages []llm.Message
 		}
 	}
 
+	out = append(out, tried.partSaid(bg)...)
+
 	if len(out) == 0 {
 		return
 	}
@@ -148,7 +208,7 @@ func (l *Loop) account(conversationID int64, brief Brief, messages []llm.Message
 
 // handed is what a tool may ask about the conversation it is called in; seen
 // collects the mail it fetches, or is nil for a call that only prepares.
-func (l *Loop) handed(ctx context.Context, conversationID int64, messages []llm.Message, seen *[]tools.SeenMail) context.Context {
+func (l *Loop) handed(ctx context.Context, conversationID int64, messages []llm.Message, seen *[]tools.SeenMail, partly func(tools.Partly)) context.Context {
 	ctx = tools.InConversation(ctx, conversationID)
 	ctx = tools.WithWords(ctx, lastUserMessage(messages))
 
@@ -157,7 +217,20 @@ func (l *Loop) handed(ctx context.Context, conversationID int64, messages []llm.
 		shown.Saw = func(m tools.SeenMail) { *seen = append(*seen, m) }
 	}
 
-	return tools.WithShown(ctx, shown)
+	return tools.WithPartly(tools.WithShown(ctx, shown), partly)
+}
+
+// keepAnswer keeps an answer, and beside it what the program wrote above it.
+func (l *Loop) keepAnswer(conversationID int64, result Result) {
+	id, err := l.DB.AddMessage(conversationID, llm.RoleAssistant, result.Provider, result.Model, result.Reply)
+
+	if err == nil && result.Account != "" {
+		err = l.DB.SetAccount(id, result.Account)
+	}
+
+	if err != nil {
+		l.Log.Warn("could not keep an answer", "error", err)
+	}
 }
 
 // mailSeen marks the messages a mail tool fetched, among a kept message's

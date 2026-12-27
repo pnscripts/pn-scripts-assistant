@@ -16,7 +16,11 @@
 package notdone
 
 import (
+	"fmt"
+	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/llm"
 )
@@ -46,18 +50,27 @@ const (
 	Failed
 	Refused // stopped before it began: a rule, a permission, a switch
 	Waiting // a card asks for a yes
+	Unknown // it began, and nothing says how it ended
 )
 
-// Deed is one call that does something lasting.
+/*
+ * Deed is one call that does something lasting. It is known by the call
+ * itself: two mails to one person under one subject are two deeds when their
+ * texts differ, and a later call stands for an earlier one only when it is
+ * plainly the same (see same). Where that cannot be told, both are named.
+ */
 type Deed struct {
 	Kind Kind
 
 	What  string // to whom, or what: as the person reads it
 	About string // what tells it from another to the same: the subject, the hour
+	Text  string // the words of it: a mail's text, what an edit changes
 
-	// Key names the deed itself: the same kind with the same key is the same
-	// deed tried again. Empty when the call did not say what it was for.
-	Key string
+	To  string // What, written one way: the bare address, the clean path
+	ID  string // the number of a kept thing it acts on: a draft's
+	Key string // all of the call; empty when it did not say what it was for
+
+	At time.Time
 
 	Outcome Outcome
 	Why     string // what it answered when it did not succeed
@@ -66,28 +79,65 @@ type Deed struct {
 	// only looks): said when it waits or was refused, not when it failed.
 	Quiet bool
 
+	// May is what else the call may have done, by what it was given: a
+	// command that deletes, a page where "Send" was pressed.
+	May []Kind
+
+	// Opaque is a call that may have done more than can be seen from here:
+	// a script, a click. A claim after one is told that, and no more.
+	Opaque bool
+
 	// Unseen is a call that may have done anything: no answer is
 	// contradicted by words after one of them ran.
 	Unseen bool
+
+	times int // done that often, by the very same call
 }
 
-func (d Deed) same(other Deed) bool { return d.Kind == other.Kind && d.Key == other.Key }
+func (d Deed) may(k Kind) bool { return d.Kind == k || slices.Contains(d.May, k) }
+
+// same is a call plainly made again: all of it, or the same words to the
+// same with the subject given only once.
+func (d Deed) same(e Deed) bool {
+	if d.Kind != e.Kind || d.Key == "" || d.ID != "" && e.ID != "" && d.ID != e.ID {
+		return false
+	}
+
+	return d.Key == e.Key || d.To != "" && d.To == e.To && d.Text != "" && alike(d.Text, e.Text) && (d.About == "" || e.About == "")
+}
+
+// alike is the same words, however they are spaced.
+func alike(a, b string) bool { return slices.Equal(strings.Fields(a), strings.Fields(b)) }
+
+// Same reports a call made again; see same.
+func Same(a, b Deed) bool { return a.Kind != "" && a.same(b) }
+
+// perhaps is a call that may be an earlier one put right, or another deed.
+func (d Deed) perhaps(e Deed) bool {
+	if d.Kind != e.Kind || d.To == "" || d.To != e.To {
+		return false
+	}
+
+	mail := d.Kind == Sent || d.Kind == Drafted
+
+	return !mail || d.About == e.About || d.About == "" || e.About == "" || alike(d.Text, e.Text)
+}
 
 /*
- * Settled is each deed once, as it ended: a later try of the same deed
- * stands for the earlier one, and a deed that was done stays done. A call
- * that named nothing is dropped when a later one of its kind went on.
+ * settled is each deed once, as it ended. A deed that was done stays done; a
+ * call that named nothing is dropped when a later one of its kind went on.
+ * earlier are the tries that something like them followed: corrected, or
+ * another deed altogether, which only the person knows.
  */
-func Settled(deeds []Deed) []Deed {
-	var out []Deed
-
+func settled(deeds []Deed) (all, earlier []Deed) {
 next:
 	for i, d := range deeds {
-		if d.Kind == "" || d.Quiet && d.Outcome == Failed {
+		// What only looked did nothing to tell of.
+		if d.Kind == "" || d.Quiet && (d.Outcome == Failed || d.Outcome == Done && !d.Opaque && len(d.May) == 0) {
 			continue
 		}
 
-		if d.Key == "" && d.Outcome != Done {
+		if d.Key == "" && (d.Outcome == Failed || d.Outcome == Refused || d.Outcome == Waiting) {
 			for _, later := range deeds[i+1:] {
 				if later.Kind == d.Kind && (later.Outcome == Done || later.Outcome == Waiting || later.Key == "") {
 					continue next
@@ -95,22 +145,47 @@ next:
 			}
 		}
 
-		for j := range out {
-			if d.Key == "" || !out[j].same(d) {
+		d.times = 1
+
+		for j := range all {
+			if !all[j].same(d) {
 				continue
 			}
 
-			if out[j].Outcome != Done {
-				out[j] = d
+			switch was := all[j]; {
+			case was.Outcome == d.Outcome && (d.Outcome == Done || d.Outcome == Unknown):
+				all[j].times++
+			case was.Outcome == Unknown && d.Outcome == Done:
+				earlier = append(earlier, was)
+				all = append(slices.Delete(all, j, j+1), d)
+			case was.Outcome != Done && was.Outcome != Unknown:
+				// Put last: it is as late as its last try.
+				all = append(slices.Delete(all, j, j+1), d)
 			}
 
 			continue next
 		}
 
-		out = append(out, d)
+		all = append(all, d)
 	}
 
-	return out
+	for i := 0; i < len(all); i++ {
+		if all[i].Outcome != Failed && all[i].Outcome != Refused {
+			continue
+		}
+
+		for _, later := range all[i+1:] {
+			if later.Outcome != Failed && later.Outcome != Refused && all[i].perhaps(later) {
+				earlier = append(earlier, all[i])
+				all = slices.Delete(all, i, i+1)
+				i--
+
+				break
+			}
+		}
+	}
+
+	return all, earlier
 }
 
 /*
@@ -119,82 +194,185 @@ next:
  * it: the card says itself what waits, so only a failure is reason to tell.
  */
 func Account(deeds []Deed, card, bg bool) string {
-	deeds = Settled(deeds)
+	all, earlier := settled(deeds)
 
-	amiss := false
-	for _, d := range deeds {
-		amiss = amiss || d.Outcome == Failed || d.Outcome == Refused || d.Outcome == Waiting && !card
+	amiss := len(earlier) > 0
+
+	for _, d := range all {
+		switch d.Outcome {
+		case Failed, Refused:
+			amiss = true
+		case Waiting:
+			amiss = amiss || !card
+		case Unknown:
+			amiss = amiss || d.Kind != Ran
+		case Done:
+			// The same mail twice is not what anybody asked for.
+			amiss = amiss || d.times > 1 && (d.Kind == Sent || d.Kind == Paid)
+		}
 	}
 
 	if !amiss {
 		return ""
 	}
 
+	return told(all, earlier, bg)
+}
+
+// Everything is the account whatever the outcomes: for a turn that ends with
+// no answer of the model's to say it.
+func Everything(deeds []Deed, bg bool) string {
+	all, earlier := settled(deeds)
+
+	return told(all, earlier, bg)
+}
+
+func told(all, earlier []Deed, bg bool) string {
 	// A draft is also a message that was not sent, unless something was.
 	alone := true
-	for _, d := range deeds {
-		alone = alone && !d.Unseen && d.Kind != Sent
+	for _, d := range all {
+		alone = alone && !d.Unseen && !d.Opaque && !d.may(Sent)
 	}
+
+	every := append(slices.Clone(all), earlier...)
 
 	var out []string
 
 	for _, k := range kinds {
-		for heading, o := range []Outcome{Done, Failed, Waiting} {
+		for _, o := range []Outcome{Done, Unknown, Failed, Waiting} {
 			var items []string
 
-			for _, d := range deeds {
+			for _, d := range all {
 				if d.Kind == k && (d.Outcome == o || o == Failed && d.Outcome == Refused) {
-					items = append(items, d.item(deeds, bg))
+					items = append(items, d.item(every, bg))
 				}
 			}
 
-			if len(items) > 0 {
-				words := said[k][heading]
-				if k == Drafted && alone && o != Waiting {
-					words = notSent[o]
-				}
-
-				out = append(out, pick(words, bg)+": "+strings.Join(items, "; ")+".")
+			if len(items) == 0 {
+				continue
 			}
+
+			words := heading(k, o)
+			if k == Drafted && alone && (o == Done || o == Failed) {
+				words = notSent[o]
+			}
+
+			out = append(out, pick(words, bg)+": "+strings.Join(items, "; ")+".")
 		}
+	}
+
+	var failed, unsure []string
+
+	for _, d := range earlier {
+		if d.Outcome == Unknown {
+			d.Why = ""
+			unsure = append(unsure, d.named(every, bg))
+		} else {
+			failed = append(failed, d.item(every, bg))
+		}
+	}
+
+	if len(failed) > 0 {
+		out = append(out, pick([2]string{"An earlier try did not work", "По-ранен опит не успя"}, bg)+": "+strings.Join(failed, "; ")+". "+
+			pick([2]string{"If that was meant as a separate one, it was not done.", "Ако е било отделно нещо, то не е направено."}, bg))
+	}
+
+	if len(unsure) > 0 {
+		out = append(out, pick([2]string{"An earlier try was never confirmed and may have gone through as well", "По-ранен опит не беше потвърден и може също да е успял"}, bg)+
+			": "+strings.Join(unsure, "; ")+".")
 	}
 
 	return strings.Join(out, " ")
 }
 
-func (d Deed) item(all []Deed, bg bool) string {
-	what := short(d.What)
-	if what == "" {
-		what = pick(nameless[d.Kind], bg)
-	}
-
-	// Two to the same: what each was about tells them apart.
-	if d.About != "" {
-		for _, x := range all {
-			if x.Kind == d.Kind && x.What == d.What && x.Key != d.Key {
-				what += ", " + short(d.About)
-
-				break
-			}
+// heading is the words above the deeds of a kind that ended one way.
+func heading(k Kind, o Outcome) [2]string {
+	switch o {
+	case Done:
+		return said[k][0]
+	case Waiting:
+		return said[k][2]
+	case Unknown:
+		if words, own := unsure[k]; own {
+			return words
 		}
+
+		return [2]string{"Not known whether it was done", "Не се знае дали е направено"}
 	}
+
+	return said[k][1]
+}
+
+func (d Deed) item(all []Deed, bg bool) string {
+	what := d.named(all, bg)
 
 	switch d.Outcome {
 	case Failed, Refused:
 		return what + " (" + pick(because(d), bg) + ")"
 	case Waiting:
 		return what + " (" + pick([2]string{"waits for your yes", "чака вашето „да“"}, bg) + ")"
+	case Unknown:
+		if d.Kind != Ran {
+			return what + " (" + pick([2]string{"there was no confirmation; check before you do it again", "нямаше потвърждение; проверете, преди да го направите отново"}, bg) + ")"
+		}
+	case Done:
+		if d.times > 1 {
+			return what + fmt.Sprintf(pick([2]string{" (%d times)", " (%d пъти)"}, bg), d.times)
+		}
+	}
+
+	return what
+}
+
+// named is what a deed was for, with what tells it from the others to the
+// same: what it was about, else its words, else when it was.
+func (d Deed) named(all []Deed, bg bool) string {
+	what := short(d.What)
+	if what == "" {
+		return pick(nameless[d.Kind], bg)
+	}
+
+	about, text, hour := false, false, false
+
+	for _, x := range all {
+		if x.Kind != d.Kind || x.What != d.What && (d.To == "" || x.To != d.To) || x.Key == d.Key && x.ID == d.ID && x.Outcome == d.Outcome {
+			continue
+		}
+
+		switch {
+		case x.About != d.About && d.About != "":
+			about = true
+		case x.Text != d.Text && d.Text != "":
+			text = true
+		case !d.At.IsZero():
+			hour = true
+		}
+	}
+
+	if about {
+		what += ", " + short(d.About)
+	}
+
+	if text {
+		quote := [2]string{"“" + shorter(d.Text, 40) + "”", "„" + shorter(d.Text, 40) + "“"}
+		what += ", " + pick(quote, bg)
+	}
+
+	if hour {
+		what += pick([2]string{", at ", ", в "}, bg) + d.At.Format("15:04:05")
 	}
 
 	return what
 }
 
 // short is one line of a name.
-func short(s string) string {
+func short(s string) string { return shorter(s, 80) }
+
+func shorter(s string, most int) string {
 	s = strings.Join(strings.Fields(s), " ")
 
-	if r := []rune(s); len(r) > 80 {
-		return strings.TrimSpace(string(r[:77])) + "..."
+	if r := []rune(s); len(r) > most {
+		return strings.TrimSpace(string(r[:most-3])) + "..."
 	}
 
 	return strings.TrimRight(s, ".")
@@ -231,6 +409,13 @@ var said = map[Kind][3][2]string{
 	Ran:      {{"Finished", "Приключи"}, {"Did not finish as it should", "Не приключи както трябва"}, {"Not started yet", "Още не е започнало"}},
 }
 
+// unsure is a deed that began and whose end nothing tells.
+var unsure = map[Kind][2]string{
+	Sent: {"Not known whether it was sent", "Не се знае дали е изпратено"},
+	Paid: {"Not known whether it was paid", "Не се знае дали е платено"},
+	Ran:  {"Done, and what came of it cannot be seen from here", "Направено, а какво е станало от него, не се вижда оттук"},
+}
+
 var notSent = map[Outcome][2]string{
 	Done:   {"Kept as a draft, not sent", "Запазено като чернова, не е изпратено"},
 	Failed: {"Not kept as a draft and not sent", "Не е запазено като чернова и не е изпратено"},
@@ -258,6 +443,8 @@ func pick(words [2]string, bg bool) string {
 	return words[0]
 }
 
+var exitCode = regexp.MustCompile(`^Exited with code (-?\d+)|(?:^|: )exit status (\d+)`)
+
 /*
  * because is a failed call's answer in the person's words. What a tool
  * answers is English and written for the model; the common reasons are said
@@ -277,6 +464,12 @@ func because(d Deed) [2]string {
 	}
 
 	mail := d.Kind == Sent || d.Kind == Drafted
+
+	if code := exitCode.FindStringSubmatch(d.Why); d.Kind == Ran && code != nil {
+		n := code[1] + code[2]
+
+		return [2]string{"it ended with error code " + n, "завърши с код за грешка " + n}
+	}
 
 	switch {
 	case any("told me never", "stopped by your rule", "not allowed", "refused by", "are stopped", "privacy setting"):
@@ -307,6 +500,10 @@ func because(d Deed) [2]string {
 		return [2]string{"it was not found", "не беше намерено"}
 	case !mail && any("permission denied", "access is denied"):
 		return [2]string{"this computer does not allow it", "компютърът не го позволява"}
+	case d.Kind == Ran && any("still running after", "deadline exceeded", "timed out"):
+		return [2]string{"it took too long and was stopped", "отне твърде дълго и беше спряно"}
+	case d.Kind == Ran && any("reported an error"):
+		return [2]string{"it answered with an error", "отговори с грешка"}
 	case d.Outcome == Refused:
 		return [2]string{"it could not be done as asked", "не можеше да стане така, както беше поискано"}
 	}

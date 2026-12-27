@@ -619,3 +619,41 @@ func TestAFailedStepIsNotLearnedFrom(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+// What the program wrote above an answer is about its own work: the answer
+// is learned from, that is not.
+func TestNothingIsLearnedFromTheProgramsAccount(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer db.Close()
+
+	id, err := db.NewConversation("a mail")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const account = "Not sent yet: mira@oakandquill.example (waits for your yes)."
+
+	for _, answer := range []string{account + "\n\nThe posters are 40.", account} {
+		if _, err := db.AddMessage(id, llm.RoleUser, "", "", "Tell Mira about the posters"); err != nil {
+			t.Fatal(err)
+		}
+
+		said, err := db.AddMessage(id, llm.RoleAssistant, "", "", answer)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := db.SetAccount(said, account); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := (&Worker{DB: db}).transcript(id)
+	if err != nil || strings.Contains(got, "Not sent yet") || !strings.Contains(got, "The posters are 40") {
+		t.Errorf("%v %s", err, got)
+	}
+}

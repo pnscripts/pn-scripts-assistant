@@ -2,6 +2,7 @@ package tools
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"encoding/xml"
@@ -145,7 +146,19 @@ func (t ReadDocument) Execute(ctx context.Context, raw json.RawMessage) (string,
 		return passagesFor(filepath.Base(a.Path), doc, question), nil
 	}
 
-	return cut(doc.whole()), nil
+	return doc.readOut(), nil
+}
+
+// readOut is the document as it is given whole: to a length, and with what
+// was not read of it said last, where it is not cut off.
+func (d document) readOut() string {
+	text := cut(d.whole())
+
+	if d.part != "" {
+		text += "\n\n" + d.part
+	}
+
+	return text
 }
 
 // document is what a document says, as it was read.
@@ -163,6 +176,9 @@ type document struct {
 	pages []string
 
 	scan bool
+
+	// part is why only some of it was read, or nothing (tooLong, damaged).
+	part string
 }
 
 // whole is the document as it is read out whole.
@@ -212,6 +228,10 @@ func passagesFor(name string, doc document, question string) string {
 
 	b.WriteString(doc.note)
 
+	if doc.part != "" {
+		b.WriteString(doc.part + "\n\n")
+	}
+
 	if len(passages.Terms(question)) == 0 {
 		fmt.Fprintf(&b, "The question has no words to search for in %q, only words every sentence has. "+
 			"Ask with the words the document would use, or read it without a question.", name)
@@ -243,8 +263,8 @@ func passagesFor(name string, doc document, question string) string {
 // textOf is everything a document says, however long.
 func (t ReadDocument) textOf(ctx context.Context, path string) (document, error) {
 	var (
-		text string
-		err  error
+		text, part string
+		err        error
 	)
 
 	ext := strings.ToLower(filepath.Ext(path))
@@ -262,13 +282,13 @@ func (t ReadDocument) textOf(ctx context.Context, path string) (document, error)
 			return t.scannedPDF(ctx, path)
 		}
 	case ".docx":
-		text, err = officeText(path, "word/document.xml")
+		text, part, err = officeText(path, "word/document.xml")
 	case ".xlsx":
-		text, err = spreadsheetText(path)
+		text, part, err = spreadsheetText(path)
 	case ".pptx":
-		text, err = officeText(path, "ppt/slides/")
+		text, part, err = officeText(path, "ppt/slides/")
 	case ".odt", ".ods", ".odp":
-		text, err = officeText(path, "content.xml")
+		text, part, err = officeText(path, "content.xml")
 	case ".doc", ".xls", ".ppt", ".rtf":
 		text, err = convertedText(ctx, path)
 	default: // readsAsDocument lists these for read_file.
@@ -286,8 +306,37 @@ func (t ReadDocument) textOf(ctx context.Context, path string) (document, error)
 			"scanned pictures rather than text", path)
 	}
 
-	return document{text: text}, nil
+	if part != "" {
+		partlyOf(ctx)(Partly{Path: path, Damaged: part == damaged})
+	}
+
+	return document{text: text, part: part}, nil
 }
+
+// Partly is a file that was read only in part.
+type Partly struct {
+	Path    string
+	Damaged bool // else it holds more than is read of one file
+}
+
+type partlyKey struct{}
+
+// WithPartly has whatever is read only in part told to say: the answer
+// then says so, whatever the model makes of it.
+func WithPartly(ctx context.Context, say func(Partly)) context.Context {
+	return context.WithValue(ctx, partlyKey{}, say)
+}
+
+func partlyOf(ctx context.Context) func(Partly) {
+	if say, ok := ctx.Value(partlyKey{}).(func(Partly)); ok && say != nil {
+		return say
+	}
+
+	return func(Partly) {}
+}
+
+// SaidPartly tells of a document of the index that was read only in part.
+func SaidPartly(ctx context.Context, p Partly) { partlyOf(ctx)(p) }
 
 // readsAsDocument reports a file whose text is not its bytes, and which
 // textOf reads.
@@ -382,18 +431,17 @@ func convertedText(ctx context.Context, path string) (string, error) {
  * Only the character data is kept: the markup around it describes fonts and
  * revision history, which is not what anybody asked to have read to them.
  */
-func officeText(path, want string) (string, error) {
+func officeText(path, want string) (text, part string, err error) {
 	archive, err := zip.OpenReader(path)
 	if err != nil {
-		return "", fmt.Errorf("cannot open %s: %w", path, err)
+		return "", "", fmt.Errorf("cannot open %s: %w", path, err)
 	}
 
 	defer archive.Close()
 
 	var (
-		b     strings.Builder
-		left  = &unpacking{left: mostUnpacked}
-		whole = true
+		b    strings.Builder
+		left = &unpacking{left: mostUnpacked}
 	)
 
 	for _, f := range archive.File {
@@ -403,6 +451,8 @@ func officeText(path, want string) (string, error) {
 
 		body, err := f.Open()
 		if err != nil {
+			part = damaged
+
 			continue
 		}
 
@@ -413,39 +463,51 @@ func officeText(path, want string) (string, error) {
 		b.WriteString("\n")
 
 		if errors.Is(err, errTooLarge) {
-			whole = false
+			part = tooLong
 
 			break
 		}
-	}
 
-	if !whole && strings.TrimSpace(b.String()) == "" {
-		return "", fmt.Errorf("%s cannot be read here: %w", path, errTooLarge)
-	}
-
-	if !whole {
-		return b.String() + tooLargeToRead, nil
+		if err != nil {
+			part = damaged
+		}
 	}
 
 	// A spreadsheet with no shared strings is one whose cells are all numbers
 	// or all inline; the sheets themselves still have them.
-	if strings.TrimSpace(b.String()) == "" && strings.HasPrefix(want, "xl/") {
+	if part == "" && strings.TrimSpace(b.String()) == "" && strings.HasPrefix(want, "xl/") {
 		return officeText(path, "xl/worksheets/")
 	}
 
-	return b.String(), nil
+	if part != "" && strings.TrimSpace(b.String()) == "" {
+		if part == damaged {
+			return "", "", fmt.Errorf("%s is damaged, and none of its text could be read", path)
+		}
+
+		return "", "", fmt.Errorf("%s cannot be read here: %w", path, errTooLarge)
+	}
+
+	return b.String(), part, nil
 }
 
 /*
  * A file of 300 KB can unpack to gigabytes, by accident or on purpose, so
  * what is unpacked of one document and the text kept of it are both bounded.
  * What was read up to there is kept, and it is said that there is more.
+ *
+ * Measured (27.12.2026): 30 MB of text took 5 seconds and at most 133 MB of
+ * memory, a table of 99 000 long rows 117 MB. Of the 8 MB it was before, an
+ * export of 90 000 rows was already too much.
  */
 const (
-	mostUnpacked = 64 << 20
-	mostText     = 8 << 20
+	mostUnpacked = 160 << 20
+	mostText     = 32 << 20
+	mostInOne    = 8 << 20 // between two tags
 
-	tooLargeToRead = "\n[The rest of the document is too large to read here.]\n"
+	tooLong = "[Only the first part of this document was read: it holds more text than this program reads of one file. " +
+		"What is not found here may stand in the rest, so say that the document was not read whole.]"
+	damaged = "[This file is damaged and was read only in part, up to the damage. " +
+		"What is not found here may stand in the part that is lost, so say that the document was not read whole.]"
 )
 
 var errTooLarge = errors.New("it unpacks to more than this program reads of one document")
@@ -454,6 +516,7 @@ var errTooLarge = errors.New("it unpacks to more than this program reads of one 
 type unpacking struct {
 	from io.Reader
 	left int64
+	run  int // since the last tag: one endless word is held whole in memory
 }
 
 func (u *unpacking) Read(p []byte) (int, error) {
@@ -467,6 +530,12 @@ func (u *unpacking) Read(p []byte) (int, error) {
 
 	n, err := u.from.Read(p)
 	u.left -= int64(n)
+
+	if at := bytes.LastIndexByte(p[:max(n, 0)], '<'); at >= 0 {
+		u.run = n - at
+	} else if u.run += n; u.run > mostInOne {
+		return 0, errTooLarge
+	}
 
 	return n, err
 }
@@ -485,13 +554,15 @@ func charData(r io.Reader, b *strings.Builder) error {
 			return err
 		}
 
-		if b.Len() > mostText {
-			return errTooLarge
-		}
-
 		switch t := token.(type) {
 		case xml.CharData:
-			b.Write(t[:min(len(t), mostText)])
+			if room := mostText - b.Len(); len(t) > room {
+				b.Write(t[:max(room, 0)])
+
+				return errTooLarge
+			}
+
+			b.Write(t)
 		case xml.StartElement:
 			// A paragraph or row break is the only structure worth keeping;
 			// without it every sentence in the file runs into the next.

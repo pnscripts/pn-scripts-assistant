@@ -1706,6 +1706,17 @@ var migrations = []string{
 	ALTER TABLE deeds ADD COLUMN invocation_id INTEGER NOT NULL DEFAULT 0;
 	CREATE INDEX IF NOT EXISTS idx_deeds_invocation ON deeds(invocation_id) WHERE invocation_id > 0;
 	`,
+
+	/*
+	 * 52: what the program wrote above an answer, from its records
+	 * (package notdone). Kept beside the answer as well as in it: the model
+	 * gets it back as a note of the program's, not as words of its own, and
+	 * nothing is learned from it.
+	 */
+	`CREATE TABLE IF NOT EXISTS message_accounts (
+		message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+		account    TEXT NOT NULL
+	);`,
 }
 
 /*

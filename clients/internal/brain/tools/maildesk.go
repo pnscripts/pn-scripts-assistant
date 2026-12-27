@@ -824,6 +824,10 @@ func sendDraft(desk MailDesk, id int64, seen, polished string) (string, error) {
 	if err != nil {
 		_ = desk.Drafts.FailedDraft(id, err.Error())
 
+		if errors.Is(err, mail.ErrUnconfirmed) {
+			return "", fmt.Errorf("draft %d: %w", id, err)
+		}
+
 		return "", fmt.Errorf("draft %d was not sent: %w", id, err)
 	}
 

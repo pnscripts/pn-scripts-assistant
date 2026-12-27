@@ -9,6 +9,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/notdone"
 	"pn-scripts-assistant/internal/brain/progress"
 	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/rules"
@@ -336,6 +337,16 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	status := store.InvocationDone
 	result := output
 
+	// A command that ended with an error code ran, and did not work.
+	deed, lasting := tools.DeedOf(tool.Name(), tool, args, b.Cfg.Language)
+	if lasting {
+		deed = tools.Ended(deed, tool.Name(), output, evidence, execErr)
+	}
+
+	if lasting && execErr == nil && deed.Outcome == notdone.Failed && !deed.Quiet {
+		status = store.InvocationFailed
+	}
+
 	if execErr != nil {
 		status = store.InvocationFailed
 		result = execErr.Error()
@@ -351,7 +362,7 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	invocation.Status = status
 	invocation.Result = result
 
-	b.recordApproved(*invocation, tool, status == store.InvocationDone, decidedOnOf(ctx))
+	b.recordApproved(*invocation, tool, agent.OutcomeOf(deed, execErr != nil), decidedOnOf(ctx))
 
 	b.Log.Info("carried out an approved action", "id", id, "tool", invocation.Tool, "status", status)
 

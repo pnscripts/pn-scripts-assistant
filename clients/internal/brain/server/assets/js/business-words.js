@@ -497,6 +497,7 @@
         'biz.ao.done': ['done', 'направено'],
         'biz.ao.waiting': ['waiting', 'чака'],
         'biz.ao.failed': ['failed', 'неуспешно'],
+        'biz.ao.other': ['not known', 'не се знае'],
         'biz.ao.refused': ['refused', 'отказано'],
         'biz.aw.skill': ['a skill', 'умение'],
         'biz.aw.integration': ['a tool of an integration', 'инструмент на интеграция'],

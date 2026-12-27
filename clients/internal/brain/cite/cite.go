@@ -376,6 +376,9 @@ func (l *Ledger) learned(question, output string) string {
 type Offered struct {
 	Path    string
 	Passage passages.Passage
+
+	// Part is a document that was read only in part.
+	Part bool
 }
 
 /*
@@ -442,6 +445,10 @@ func OfferedPreamble(offered []Offered, numbers []int, question string, most int
 			place += fmt.Sprintf(", page %d", o.Passage.Page)
 		} else {
 			place += fmt.Sprintf(", passage %d", o.Passage.N)
+		}
+
+		if o.Part {
+			place += ", read only in part"
 		}
 
 		if numbers != nil && i < len(numbers) {
