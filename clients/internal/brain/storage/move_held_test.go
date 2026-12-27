@@ -167,3 +167,14 @@ func TestAFolderMarkedAsACopyIsRefused(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Some network disks do not say their size, which is not the same as full.
+func TestADiskThatDoesNotSayItsSizeIsNotFull(t *testing.T) {
+	defer func(was func(string) (uint64, uint64, error)) { spaceIn = was }(spaceIn)
+
+	spaceIn = func(string) (uint64, uint64, error) { return 0, 0, nil }
+
+	if err := CanMove(seed(t), filepath.Join(t.TempDir(), "new")); err != nil {
+		t.Error(err)
+	}
+}

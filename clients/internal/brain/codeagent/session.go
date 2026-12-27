@@ -484,7 +484,14 @@ func (s *Session) loop(ctx context.Context) error {
 		s.mu.Unlock()
 
 		if len(reply.ToolCalls) == 0 && reply.OutOfRoom {
-			return errors.New("the model did not finish its answer: it had become too long")
+			if len(Changes(s.Base, s.touchedList())) == 0 {
+				return llm.ErrCutShort(s.cfg.Task)
+			}
+
+			// What it did is there to be tested and looked at all the same.
+			s.said(reply.Content + "\n\n" + llm.WorkCutShort(s.cfg.Task))
+
+			return nil
 		}
 
 		if len(reply.ToolCalls) == 0 {

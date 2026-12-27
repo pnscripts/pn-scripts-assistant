@@ -112,8 +112,13 @@ func TestALineOfAFormIsNotAHeading(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 
+	if got := Focus("Room 12: EUR 480\n\nThe key is given at the desk.", "How much is room 12?"); got != "Room 12: EUR 480" {
+		t.Errorf("%q", got)
+	}
+
 	// The name of a part still speaks through what is under it.
-	for _, name := range []string{"Article 4: Warranty", "Annex B: Warranty", "Раздел IV: Гаранция"} {
+	for _, name := range []string{"Article 4: Warranty", "Annex B: Warranty", "Раздел IV: Гаранция",
+		"Article 4: Warranty under Article 7", "Чл. 5: Гаранция по чл. 12"} {
 		if got := Focus(name+"\n\nIt lasts 36 months.", "How long is the warranty, каква е гаранцията?"); got != "It lasts 36 months." {
 			t.Errorf("%s: %q", name, got)
 		}

@@ -674,9 +674,13 @@ jobs:
       - name: The folder chosen in setup is used on Windows
         working-directory: clients
         run: |
-          go test -count=1 -timeout 5m -v -run 'TestTheFolderChosenInSetupIsTheOneUsed|TestABrainThatStaysIsNotTouched|TestAFolderThatCannotBeUsedLeavesTheBrainWhereItWas|TestAChosenFolderWithABrainIsOpenedAsItIs|TestABrainBehindALinkIsMovedOrLeftWhole|TestAChosenBrainThatDoesNotOpenIsNotKept|TestAChosenBrainFromAnotherComputerIsLeftToAsk|TestAMoveCutShortTakesItsCopiesBack|TestAChosenFolderInUseIsLeftAlone|TestTheSetupCommandMovesItToo' ./cmd/pn-scripts-assistant/ | Tee-Object -FilePath chosen.txt
+          go test -count=1 -timeout 5m -v -run 'TestTheFolderChosenInSetupIsTheOneUsed|TestABrainThatStaysIsNotTouched|TestAFolderThatCannotBeUsedLeavesTheBrainWhereItWas|TestAChosenFolderWithABrainIsOpenedAsItIs|TestABrainBehindALinkIsMovedOrLeftWhole|TestAChosenBrainThatDoesNotOpenIsNotKept|TestAChosenBrainFromAnotherComputerIsLeftToAsk|TestAChosenFolderInUseIsLeftAlone|TestTheSetupCommandMovesItToo' ./cmd/pn-scripts-assistant/ | Tee-Object -FilePath chosen.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          if (-not (Select-String -Path chosen.txt -Pattern '--- PASS: TestTheFolderChosenInSetupIsTheOneUsed' -SimpleMatch)) { Write-Error 'the test did not run'; exit 1 }
+          # Every one of them; TestAMoveCutShortTakesItsCopiesBack is left out,
+          # because a file nobody can read cannot be made here that way.
+          foreach ($name in @('TestTheFolderChosenInSetupIsTheOneUsed', 'TestABrainThatStaysIsNotTouched', 'TestAFolderThatCannotBeUsedLeavesTheBrainWhereItWas', 'TestAChosenFolderWithABrainIsOpenedAsItIs', 'TestABrainBehindALinkIsMovedOrLeftWhole', 'TestAChosenBrainThatDoesNotOpenIsNotKept', 'TestAChosenBrainFromAnotherComputerIsLeftToAsk', 'TestAChosenFolderInUseIsLeftAlone', 'TestTheSetupCommandMovesItToo')) {
+            if (-not (Select-String -Path chosen.txt -Pattern "--- PASS: $name " -SimpleMatch)) { Write-Error "$name did not run"; exit 1 }
+          }
 
       # The Microsoft Store copy and the ordinary one open the same brain
       # (2.0.7), with Windows' own protection of the key.

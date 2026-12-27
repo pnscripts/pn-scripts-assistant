@@ -25,7 +25,9 @@ question goes the whole way of the program: search, instructions, tools, answer.
   put before the model. A matter of our search alone. A bare number ("60") can
   also stand there for another reason, so this is an upper figure.
 - **Right**: whether the answer has the right values and none of the wrong ones
-  named for the question. Scored by rule. No answer in 20 minutes is a wrong one.
+  named for the question. Scored by rule, not by reading, so this is an upper
+  figure too: a tool call written as text that happens to hold the name counts
+  as right. No answer in 20 minutes is a wrong one.
 
 The computer is that of ADR 0012 (Intel Core i5-7500, no graphics card), with a
 separate Ollama and its own models. Other work ran beside every measurement, so
@@ -39,7 +41,10 @@ the times say how long it can take and are no comparison between models.
   a sentence, so the name of a party was cut off its own number. Now a heading
   speaks through what is under it, a clause keeps its number, and as many whole
   sentences round the nearest one are shown as fit in 1,200 characters for all
-  the passages of an answer (300 when it is spoken).
+  the passages of an answer (300 when it is spoken). A sentence longer than that
+  is shown in part: the words of it that hold the most words of the question,
+  with as much before them as after. When the question's words open a very long
+  clause and its sum ends it, the sum can still be left out.
 - The instructions let a small model ask for a tool with the answer in front of
   it. They now say to answer at once from the documents shown.
 - `llama3.2:3b`, asked about a monthly fee, wrote for an hour and fifty-five
@@ -54,7 +59,7 @@ the times say how long it can take and are no comparison between models.
 
 ## What was measured
 
-What the model is given, of 28:
+What the model is given, of 28, the same for both models:
 
 | | Bulgarian | English | All |
 |---|---|---|---|
@@ -72,11 +77,30 @@ Right answers, of 28. The "after" runs are from before the 28th was repaired:
 | llama3.2:3b | before | 5 | 10 | 15 |
 | | after | 7 | 13 | 20 |
 | | after, again | 6 | 11 | 17 |
-| qwen3:8b | after | 14 | 13 | 27 |
+| qwen3:8b | before | 8 | 8 | 16 |
+| | after | 14 | 13 | 27 |
 
 Two runs of the same program with `llama3.2:3b` differ by three, so a
 difference of three is not one this measurement can show: 15 and 17 are the
-same, and that the repair helps this model is likely and not proved.
+same, and that the repair helps this model is possible and not proved.
+With `qwen3:8b` it is plain, 16 and 27: a model that reads what it is given
+answers when the clause is there.
+
+The second "after" run of `llama3.2:3b` was started as a run of `qwen3:8b`: the
+program saw both models installed and gave the talking to the smaller one, and
+Ollama's log has only `llama3.2:3b` and `bge-m3` in that hour. It is counted for
+the model that answered, and the measurement now shows the program only the
+model it measures. In that run two of the 17 right answers were tool calls
+shown as text with the right name in them; without those two it is 15. Such a
+call is no longer shown.
+
+The logs of the `qwen3:8b` runs say "given 0": the measurement read only the
+system's messages, and for that model the program puts the passages in the
+message with the question. That is repaired, and what `qwen3:8b` is given was
+measured again without asking it: 15 before and 28 after.
+Asked again about the guarantee after its repair, `qwen3:8b` said 36 months in
+both languages; `llama3.2:3b` asked to read a file instead of answering. The
+other questions were not asked of the models again.
 `qwen3:8b` took a median of 170 seconds a question, 637 at the most.
 
 ## What is the model's own

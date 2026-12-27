@@ -259,16 +259,17 @@ func embeddedOnce(w http.ResponseWriter, r *http.Request, model http.Handler) {
 }
 
 // given is what the first request of a turn told the model besides the
-// persona and the question.
-func (a *asIsAsked) given() string {
+// persona and the question. For some models (qwen3) the notes go in the
+// message of the question and not in one of the system's.
+func (a *asIsAsked) given(question string) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
 	var out []string
 
 	for i, m := range a.sent {
-		if i > 0 && m.Role == llm.RoleSystem {
-			out = append(out, m.Content)
+		if i > 0 && (m.Role == llm.RoleSystem || i == len(a.sent)-1) {
+			out = append(out, strings.ReplaceAll(m.Content, question, ""))
 		}
 	}
 
@@ -320,7 +321,7 @@ func TestMeasureContracts(t *testing.T) {
 				s := score[lang+" "+q.about]
 				s[2]++
 
-				given, right := q.holds(between.given()), q.right(reply.Reply)
+				given, right := q.holds(between.given(q.ask)), q.right(reply.Reply)
 				if given {
 					s[0]++
 				}
@@ -340,7 +341,7 @@ func TestMeasureContracts(t *testing.T) {
 					strings.ReplaceAll(strings.TrimSpace(reply.Reply), "\n", "\n    "))
 
 				if !given && os.Getenv("PN_CONTRACTS_SHOW") != "" {
-					t.Logf("GIVEN:\n%s", between.given())
+					t.Logf("GIVEN:\n%s", between.given(q.ask))
 				}
 			}
 		}

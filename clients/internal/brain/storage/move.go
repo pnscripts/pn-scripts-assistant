@@ -462,9 +462,10 @@ var spaceIn = spaceOn
 func freeIn(dir string) (free uint64, known bool) {
 	for {
 		if _, err := os.Stat(dir); err == nil {
-			_, free, err := spaceIn(dir)
+			// Some network disks answer nothing at all, which is not full.
+			total, free, err := spaceIn(dir)
 
-			return free, err == nil
+			return free, err == nil && total > 0
 		}
 
 		if filepath.Dir(dir) == dir {
@@ -475,6 +476,18 @@ func freeIn(dir string) (free uint64, known bool) {
 	}
 }
 
+// isLink is whether something in a folder is a link, or a junction, which on
+// Windows is told apart only by leading somewhere.
+func isLink(path string, d os.DirEntry) bool {
+	if d.Type()&os.ModeIrregular != 0 {
+		_, err := os.Readlink(path)
+
+		return err == nil
+	}
+
+	return d.Type()&os.ModeSymlink != 0
+}
+
 // linksIn is the links inside the brain, as they are written: the ones that
 // lead to another place in it, which are made again where it goes, and the
 // ones that lead out of it. What is behind those is not carried.
@@ -482,7 +495,7 @@ func linksIn(root string) (inside map[string]string, out []string, err error) {
 	inside = map[string]string{}
 
 	err = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil || d.Type()&os.ModeSymlink == 0 {
+		if err != nil || !isLink(path, d) {
 			return err
 		}
 
@@ -537,7 +550,7 @@ func inventory(root string) ([]string, int64, error) {
 		// Symlinks are not followed: a link pointing outside the brain would
 		// drag unrelated data along, and one pointing inside would duplicate
 		// it (see linksIn).
-		if d.Type()&os.ModeSymlink != 0 {
+		if isLink(path, d) {
 			return nil
 		}
 

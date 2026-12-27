@@ -492,7 +492,8 @@ against the code on 9 November 2026.
 - **A small model answers questions about your contracts less surely than it
   sounds.** We asked 28 questions about deadlines, sums and parties, in
   Bulgarian and English, about three short invented documents in each
-  language. The program put the answer before the model every time;
+  language. In those runs the program had put the answer before the
+  model for 27 of the 28, and now does for all of them;
   `llama3.2:3b`, the model for a computer sold as 16 GB, answered 20 of them
   right in one run and 17 in another, and in Bulgarian 7 and 6 of 14. It asks
   for a tool it does not need, or says a wrong name or sum in good sentences.

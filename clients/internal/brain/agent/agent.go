@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -1046,13 +1047,18 @@ func (l *Loop) RunBrief(
 			// because a person who sees "no reply" has no idea whether to wait,
 			// retry, or check a log.
 			if resp.OutOfRoom {
-				reply = strings.TrimSpace(reply + "\n\n" + cutShort(askedInBulgarian(messages)))
+				reply = strings.TrimSpace(reply + "\n\n" + llm.CutShort(lastAsked(messages)))
 			}
 
 			if reply == "" {
 				reply = "The model returned a tool call as text rather than making one, " +
 					"so there is no answer to show. Asking again usually works; a larger " +
 					"local model is more reliable at this."
+
+				if askedInBulgarian(messages) {
+					reply = "Моделът написа като текст действие, вместо да го извърши, затова няма отговор за показване. " +
+						"Обикновено помага да попитате пак; по-голям локален модел греши по-рядко в това."
+				}
 			}
 
 			/*
@@ -2694,6 +2700,10 @@ func withoutThinking(text string) string {
 	return strings.TrimSpace(text)
 }
 
+// brokenCall is how a call begins: a tool's name in the form ours have, and
+// what it is given.
+var brokenCall = regexp.MustCompile(`^\{\s*"name"\s*:\s*"[a-z]+(?:_[a-z0-9]+)+"\s*,\s*"(?:parameters|arguments)\b`)
+
 // looksLikeACall reports text that is a written-out tool call and nothing else.
 func looksLikeACall(text string) bool {
 	text = strings.TrimSpace(text)
@@ -2707,6 +2717,11 @@ func looksLikeACall(text string) bool {
 		}
 
 		text = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body), "```"))
+	}
+
+	// One that is not even JSON, which a small model gets wrong at the end.
+	if brokenCall.MatchString(text) {
+		return true
 	}
 
 	if !strings.HasPrefix(text, "{") || !strings.HasSuffix(text, "}") {
@@ -3394,24 +3409,16 @@ func riskTitleBG(level risk.Level) string {
 	return "Нисък риск: "
 }
 
-// cutShort is said under an answer cut at the limit (llm.OutOfRoom): it
-// looks finished otherwise, and a small model that repeats itself is stopped
-// only there.
-func cutShort(bg bool) string {
-	if bg {
-		return "Отговорът е прекъснат тук, защото стана твърде дълъг. Попитайте за една част от него."
-	}
-
-	return "The answer was cut off here, because it had become too long. Ask for one part of it."
-}
-
-// askedInBulgarian is whether the person's last message is in Bulgarian.
-func askedInBulgarian(messages []llm.Message) bool {
+// lastAsked is what the person said last.
+func lastAsked(messages []llm.Message) string {
 	for i := len(messages) - 1; i >= 0; i-- {
 		if messages[i].Role == llm.RoleUser {
-			return tools.SaysBulgarian(messages[i].Content)
+			return messages[i].Content
 		}
 	}
 
-	return false
+	return ""
 }
+
+// askedInBulgarian is whether the person's last message is in Bulgarian.
+func askedInBulgarian(messages []llm.Message) bool { return tools.SaysBulgarian(lastAsked(messages)) }

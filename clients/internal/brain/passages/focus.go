@@ -284,13 +284,16 @@ func isHeading(paragraph string) bool {
 // numbered is the name of a part of a document: "Article 4", "Annex B", "IV".
 var numbered = regexp.MustCompile(`(?:^|\s)(?:\d[\d.]*|[IVXLC]+|\p{Lu})$`)
 
+// sum is a value that begins with a number: "480 EUR", "EUR 480", "€ 480".
+var sum = regexp.MustCompile(`^(?:\p{Lu}{3}|\p{Sc})?\s*\d`)
+
 // isFormLine is whether a line says what something is ("Monthly rent: 480
 // EUR", "Room 12: 480 EUR"), and not what the part under it is called
 // ("Article 4: Warranty").
 func isFormLine(line string) bool {
 	name, value, ok := strings.Cut(line, ": ")
 
-	return ok && value != "" && (strings.ContainsFunc(value, unicode.IsDigit) || !numbered.MatchString(strings.TrimSpace(name)))
+	return ok && value != "" && (sum.MatchString(value) || !numbered.MatchString(strings.TrimSpace(name)))
 }
 
 // numbering is what a full stop follows without ending a sentence: the

@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,5 +71,41 @@ func TestAMoveIntoAFolderOfTheBrainUnderAnotherNameIsRefused(t *testing.T) {
 
 	if raw, err := os.ReadFile(filepath.Join(from, "brain.sqlite")); err != nil || len(raw) != 20000 {
 		t.Errorf("the brain is gone: %v", err)
+	}
+}
+
+// A junction is a link too, though Windows does not call it one: leading out
+// of the brain it is refused before anything is copied, and a coding task's
+// own do not stop a move (fourth review of 2.0.8).
+func TestAJunctionOutOfTheBrainIsRefusedInAdvance(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("junctions are Windows' own")
+	}
+
+	from, elsewhere := seed(t), t.TempDir()
+	os.WriteFile(filepath.Join(elsewhere, "hers.txt"), []byte("hers"), 0o600)
+
+	files := filepath.Join(from, "code", "work", "7", "files")
+	os.MkdirAll(files, 0o755)
+	secondName(t, elsewhere, filepath.Join(files, "node_modules"))
+
+	if err := CanMove(from, filepath.Join(t.TempDir(), "new")); err != nil {
+		t.Errorf("a coding task's junction: %v", err)
+	}
+
+	secondName(t, elsewhere, filepath.Join(from, "more"))
+
+	if err := CanMove(from, filepath.Join(t.TempDir(), "new")); !errors.Is(err, ErrLeadsOut) {
+		t.Errorf("%v", err)
+	}
+
+	os.Remove(filepath.Join(from, "more"))
+
+	if _, err := Move(from, filepath.Join(t.TempDir(), "new"), false, nil); err != nil {
+		t.Error(err)
+	}
+
+	if raw, _ := os.ReadFile(filepath.Join(elsewhere, "hers.txt")); string(raw) != "hers" {
+		t.Error("what the junction leads to was removed")
 	}
 }
