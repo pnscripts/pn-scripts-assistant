@@ -266,27 +266,41 @@ func (d *DB) ForgottenWordings(source string) ([]string, error) {
  * For a document outside the knowledge folder, a line a person already said
  * yes to from that same file is not asked again.
  */
+//
+// Nor one that went with another office: a document of this one by the same
+// name is another document.
 func (d *DB) ReadBefore(source string) ([]string, error) {
+	why, err := d.WhyOfficeTookBack()
+	if err != nil {
+		return nil, err
+	}
+
 	return d.wordings(`
 		SELECT content FROM knowledge_facts
 		WHERE source = ? AND promoted_from_lesson_id IS NOT NULL
 		  AND ((retired_at IS NULL AND superseded_by IS NULL) OR why_retired LIKE ? OR why_retired = ?)`,
-		source, ReadAgainWhy+"%", OfficeTookBack)
+		source, ReadAgainWhy+"%", why)
 }
 
-// OfficeTookBack is why a fact was retired whose document the office took
-// back, or that went with the office: it is believed again when the document
-// comes back and still says it.
+// OfficeTookBack begins why a fact was retired whose document the office took
+// back, or that went with the office (WhyOfficeTookBack): it is believed
+// again when the document comes back and still says it.
 const OfficeTookBack = "its document went with the office"
 
-// TakenBack is what was retired because of that and came from what documents
+// TakenBack is what was retired because of that in the office the library is
+// of now, and came from what documents
 // say, its person's corrections included, each with the words the document
 // said for it.
 func (d *DB) TakenBack() ([]ReadingFact, error) {
+	why, err := d.WhyOfficeTookBack()
+	if err != nil {
+		return nil, err
+	}
+
 	rows, err := d.sql().Query(`
 		SELECT id, COALESCE(source,''), content FROM knowledge_facts
 		WHERE why_retired = ? AND superseded_by IS NULL AND (source LIKE 'reading:%' OR source LIKE ?)
-		ORDER BY id`, OfficeTookBack, CorrectedFrom+"reading:%")
+		ORDER BY id`, why, CorrectedFrom+"reading:%")
 	if err != nil {
 		return nil, err
 	}
@@ -326,17 +340,22 @@ func (d *DB) TakenBack() ([]ReadingFact, error) {
 // GiveBack believes a fact again that TakenBack listed, or with still false
 // says that its document came back without it.
 func (d *DB) GiveBack(id int64, still bool) error {
+	why, err := d.WhyOfficeTookBack()
+	if err != nil {
+		return err
+	}
+
 	now := time.Now().UTC().Format(time.RFC3339)
 
 	if still {
 		_, err := d.sql().Exec(`UPDATE knowledge_facts SET retired_at = NULL, why_retired = NULL, updated_at = ?
-			WHERE id = ? AND why_retired = ?`, now, id, OfficeTookBack)
+			WHERE id = ? AND why_retired = ?`, now, id, why)
 
 		return err
 	}
 
-	_, err := d.sql().Exec(`UPDATE knowledge_facts SET why_retired = ?, updated_at = ? WHERE id = ? AND why_retired = ?`,
-		ReadAgainWhy+"the office", now, id, OfficeTookBack)
+	_, err = d.sql().Exec(`UPDATE knowledge_facts SET why_retired = ?, updated_at = ? WHERE id = ? AND why_retired = ?`,
+		ReadAgainWhy+"the office", now, id, why)
 
 	return err
 }
@@ -404,6 +423,23 @@ func (d *DB) ReadAgain(source string) error {
 	_, err := d.sql().Exec(`INSERT OR IGNORE INTO read_again (source) VALUES (?)`, source)
 
 	return err
+}
+
+// ReadAgainUnder puts every place whose name holds under on that list: what
+// is there now is another's, however old its files are.
+func (d *DB) ReadAgainUnder(under string) error {
+	known, err := d.KnownSources(under)
+	if err != nil {
+		return err
+	}
+
+	for source := range known {
+		if err := d.ReadAgain(source); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // WaitingToBeReadAgain is how many places are still on that list.

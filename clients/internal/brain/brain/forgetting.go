@@ -96,7 +96,11 @@ func (b *Brain) forgetGoneUnder(attached []string) {
 		// What went with the office can come back with it (giveBackOffice).
 		why := "it came from " + path + ", which is no longer there"
 		if under(path, []string{places.Office(b.Root)}) {
-			why = store.OfficeTookBack
+			if why, err = b.DB.WhyOfficeTookBack(); err != nil {
+				b.Log.Warn("could not read which office a document was of", "error", err)
+
+				continue
+			}
 		}
 
 		for _, fact := range facts {

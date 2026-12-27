@@ -24,12 +24,12 @@ whenever something visible changed.
   full name of two words or more ("in the document Prices 2027") or with the
   file name, the assistant says so and gives no figure. In every other case it
   answers from what it knows, a guess included, with a line on what it has not
-  read: a name of one word, a scan, a task such as "write an offer from the
-  document Prices 2027".
+  read: a name of one word, a scan, a reminder, a question about the file
+  itself, a task such as "write an offer from the document Prices 2027".
 - **What an office takes back is forgotten at once**, also while the reading is
   paused: when you leave the office, or when a document leaves its library.
   Lines from it that waited for your yes go too. What you had agreed to comes
-  back by itself if the document does and still says it.
+  back by itself if the document does, in the same office, and still says it.
 - **Links in the assistant's own document folders are read only inside them.** A
   link in the `knowledge` folder or among the office's documents that leads
   somewhere else is no longer read. To learn from a folder elsewhere, add it
@@ -45,6 +45,45 @@ whenever something visible changed.
   press Send again to ask about the new text.
 - **A request to approve a file is said in Bulgarian on a Bulgarian page**
   ("Create" and "bytes" stood in English).
+
+### На български
+
+- **Вашите документи се четат преди собствените ръководства на програмата.**
+  В първия ден ръководствата бяха първи и документ, добавен от вас или от
+  офиса, можеше да чака с часове. Сега думите му се четат, щом пристигне,
+  най-новият е пръв, а ръководствата са последни.
+- **Документите, споделени от офиса, се четат, показват и намират.** Досега
+  оставаха встрани като част от защитената папка на асистента: страницата
+  „Документи“ не ги показваше и нито един въпрос не ги намираше.
+- **На въпрос за непрочетен документ, който е ясно назован, не се отговаря с
+  предположение.** Документ, който въпросът ви назовава, се чете в същия
+  момент. Ако още не може да бъде прочетен, а вие питате или казвате „кажи ми“
+  с цялото му име от две или повече думи („в документа Цени 2027“) или с името
+  на файла, асистентът го казва и не дава число. Във всички други случаи
+  отговаря от това, което знае, включително с предположение, и добавя ред за
+  това, което не е прочел: при име от една дума, сканиран документ, напомняне,
+  въпрос за самия файл или задача като „напиши оферта по документа Цени 2027“.
+- **Това, което офисът си взема обратно, се забравя веднага**, и когато
+  четенето е на пауза: когато напуснете офиса или когато документ излезе от
+  библиотеката му. Редовете от него, които чакаха вашето „да“, също отпадат.
+  Това, с което сте се съгласили, се връща само, ако документът се върне в
+  същия офис и още го казва.
+- **Връзките в собствените папки за документи на асистента се четат само
+  вътре в тях.** Връзка в папката `knowledge` или сред документите на офиса,
+  която води другаде, вече не се чете. За да учи от папка на друго място,
+  добавете я в „Места“.
+- **Паузата спира четенето след текущия документ** и се четат само обикновени
+  файлове: канал (pipe) или споделена папка, която не отговаря, не бави нищо
+  друго.
+- **Моделът вижда частта от документа, за която питате**, а не заглавието,
+  което повтаря името му.
+- **„Изпрати“ на страницата „Поща“ първо пита офиса**, когато той иска
+  изпращането да се одобри от друг. Съобщението чака, изпраща се веднъж след
+  „да“ и не се изпраща след отказ или когато заявката изтече. Ако промените
+  съобщението, докато чака, одобрението на стария текст не изпраща нищо:
+  натиснете „Изпрати“ отново, за да попитате за новия.
+- **Заявката за одобрение на файл е на български на българска страница**
+  („Create“ и „bytes“ бяха на английски).
 
 ## 2.0.7 (2026-12-27)
 

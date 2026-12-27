@@ -124,6 +124,10 @@ type officeSide struct {
 	carrying sync.Map
 	mirror   sync.Mutex
 	flush    sync.Mutex
+
+	// opened counts, across rounds, the documents that are back and were
+	// slow to open for nothing (giveBackOffice).
+	opened openTries
 }
 
 // newOffice is the keeper of this brain's place in an office.
@@ -893,7 +897,9 @@ func (b *Brain) mirrorOffice() bool {
 
 	into := OfficeMirror(b.Root)
 
-	if b.officeApplied() == nil {
+	applied := b.officeApplied()
+
+	if applied == nil {
 		// Only while not waiting to be let in again: a seat whose office
 		// is over keeps nothing of it.
 		if _, err := os.Lstat(into); err != nil {
@@ -914,6 +920,10 @@ func (b *Brain) mirrorOffice() bool {
 		return false
 	}
 
+	if !b.libraryIsOf(applied.OfficeID, into) {
+		return false
+	}
+
 	// What came over before the folder went away, or beside a file that
 	// was not what its entry says, is here all the same: it is read.
 	done, _ := b.Office.Mirror(into)
@@ -929,6 +939,42 @@ func (b *Brain) mirrorOffice() bool {
 	}
 
 	return len(done.Added) > 0
+}
+
+/*
+ * libraryIsOf writes down whose documents the brain's copy of the library
+ * holds, before the first of them comes over. What another office left there
+ * (it was left while files were coming over) goes first, and what was agreed
+ * from it is kept as that office's. False when that could not be done:
+ * nothing comes over then, and the next round tries again.
+ */
+func (b *Brain) libraryIsOf(id, into string) bool {
+	if b.DB == nil || id == "" {
+		return true
+	}
+
+	was, err := b.DB.LibraryOffice()
+
+	if err == nil && was != "" && was != id {
+		account.Guard(into)
+
+		if err = os.RemoveAll(into); err == nil {
+			b.forgetOfficeGone()
+
+			// A document by a name this office uses too was not read yet.
+			err = b.DB.ReadAgainUnder(learning.Portable(into) + "/")
+		}
+	}
+
+	if err == nil && was != id {
+		err = b.DB.SetLibraryOffice(id)
+	}
+
+	if err != nil {
+		b.Log.Warn("the office's shared library could not be made ready", "error", err)
+	}
+
+	return err == nil
 }
 
 func (b *Brain) officeLibraryChanged() {
@@ -1047,12 +1093,85 @@ func (b *Brain) dropOfficeCards() {
 	}
 }
 
+// giveBackEach bounds opening one document that is back, and giveBackFor all
+// of them in one round: the learning waits behind it. A test sets them.
+var (
+	giveBackEach = learning.ReadingTimeout
+	giveBackFor  = learning.ReadingTimeout + learning.ReadingTimeout/2
+)
+
+// openTries counts, per document as it is on the disk, how often it was slow
+// to open and gave nothing. After docindex.MostTimeouts times it is left
+// alone until it changes, "Read again", or the next start.
+type openTries struct {
+	mu    sync.Mutex
+	times map[string]int
+}
+
+func (o *openTries) over(key string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	return o.times[key] >= docindex.MostTimeouts
+}
+
+func (o *openTries) add(key string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	if o.times == nil {
+		o.times = map[string]int{}
+	}
+
+	o.times[key]++
+}
+
+func (o *openTries) forget() {
+	o.mu.Lock()
+	o.times = nil
+	o.mu.Unlock()
+}
+
+/*
+ * openReturned is what a document that is back says now, or nothing when it
+ * did not open: this time, or too often before.
+ */
+func (b *Brain) openReturned(ctx context.Context, path string) learning.Observations {
+	info, err := os.Lstat(path)
+	if err != nil || b.hiddenPassage(path) {
+		return nil
+	}
+
+	key := fmt.Sprintf("%s\x00%d\x00%d", path, info.Size(), info.ModTime().UnixNano())
+	if b.office.opened.over(key) {
+		return nil
+	}
+
+	each, cancel := context.WithTimeout(ctx, giveBackEach)
+	defer cancel()
+
+	began := time.Now()
+
+	said := learning.ReadContents(each, learning.ContentsWanted([]learning.Document{{Path: path}}), b.Settings().Owner)
+
+	// One that says at once that it does not open costs nothing to ask
+	// again; one cut short by the end of the step was not given its time.
+	if len(said) == 0 && ctx.Err() == nil && time.Since(began) >= giveBackEach/10 {
+		b.office.opened.add(key)
+	}
+
+	return said
+}
+
 /*
  * giveBackOffice believes again what went with a document of the office that
  * is back: a licence that was renewed, a document published again. Only what
  * the document still says, word for word as it is read now, and a correction
  * its person made of such a line; what it says no more stays retired. Asked
  * of nobody twice, and no model is needed for it.
+ *
+ * Each document is opened once a round, whatever became of it, and the whole
+ * has a limit of its own: what is left is for the next round.
  */
 func (b *Brain) giveBackOffice(ctx context.Context) {
 	if b.DB == nil {
@@ -1066,6 +1185,9 @@ func (b *Brain) giveBackOffice(ctx context.Context) {
 		return
 	}
 
+	ctx, cancel := context.WithTimeout(ctx, giveBackFor)
+	defer cancel()
+
 	lines := map[string]learning.Observations{}
 	back := 0
 
@@ -1073,18 +1195,17 @@ func (b *Brain) giveBackOffice(ctx context.Context) {
 		path, _ := pathOf(f.Source)
 		place := "reading:" + learning.Portable(path)
 
-		if _, read := lines[path]; !read {
-			if _, err := os.Lstat(path); err != nil || b.hiddenPassage(path) {
+		if _, tried := lines[path]; !tried {
+			if ctx.Err() != nil || b.readingHeld() {
 				continue
 			}
 
-			// Nothing for one that would not open now: the next round.
-			said := learning.ReadContents(ctx, learning.ContentsWanted([]learning.Document{{Path: path}}), b.Settings().Owner)
-			if len(said) == 0 {
-				continue
-			}
+			lines[path] = b.openReturned(ctx, path)
+		}
 
-			lines[path] = said
+		// Nothing for one that would not open now: the next round.
+		if len(lines[path]) == 0 {
+			continue
 		}
 
 		still := slices.ContainsFunc(lines[path], func(o learning.Observation) bool { return store.SameWording(o.Content, f.Said) })

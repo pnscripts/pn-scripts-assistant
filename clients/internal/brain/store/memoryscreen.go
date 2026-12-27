@@ -183,10 +183,16 @@ func (d *DB) CorrectFact(id int64, content, source string, embedding []float32) 
 
 // CorrectedWordings is every wording its person corrected for one place,
 // whether or not the correction is still believed: what a reading of that
-// place must not bring back.
+// place must not bring back. Not one whose correction went with another
+// office: there it was said of another document.
 func (d *DB) CorrectedWordings(source string) ([]string, error) {
+	now, err := d.WhyOfficeTookBack()
+	if err != nil {
+		return nil, err
+	}
+
 	rows, err := d.sql().Query(`
-		SELECT o.content FROM knowledge_facts o
+		SELECT o.content, c.id FROM knowledge_facts o
 		JOIN knowledge_facts c ON o.superseded_by = c.id
 		WHERE o.why_retired = ? AND c.source = ?`,
 		CorrectedOnTheScreen, CorrectedFrom+source)
@@ -195,17 +201,66 @@ func (d *DB) CorrectedWordings(source string) ([]string, error) {
 	}
 	defer rows.Close()
 
-	out := []string{}
+	type corrected struct {
+		content string
+		by      int64
+	}
+
+	var all []corrected
 
 	for rows.Next() {
-		var content string
+		var c corrected
 
-		if err := rows.Scan(&content); err != nil {
+		if err := rows.Scan(&c.content, &c.by); err != nil {
 			return nil, err
 		}
 
-		out = append(out, content)
+		all = append(all, c)
 	}
 
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	rows.Close()
+
+	out := []string{}
+
+	for _, c := range all {
+		why, err := d.whyLastRetired(c.by)
+		if err != nil {
+			return nil, err
+		}
+
+		if !strings.HasPrefix(why, OfficeTookBack) || why == now {
+			out = append(out, c.content)
+		}
+	}
+
+	return out, nil
+}
+
+// whyLastRetired is why the last of a chain of corrections that begins at
+// id is not believed any more; empty when it is.
+func (d *DB) whyLastRetired(id int64) (string, error) {
+	// Bounded as correctedRoot is.
+	for range 64 {
+		var (
+			next sql.NullInt64
+			why  string
+		)
+
+		if err := d.sql().QueryRow(`SELECT superseded_by, COALESCE(why_retired,'') FROM knowledge_facts WHERE id = ?`, id).
+			Scan(&next, &why); err != nil {
+			return "", err
+		}
+
+		if !next.Valid {
+			return why, nil
+		}
+
+		id = next.Int64
+	}
+
+	return "", nil
 }

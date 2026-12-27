@@ -679,6 +679,7 @@ func (k *Keeper) seatKey() ed25519.PrivateKey {
 // Applied is what of the office applies on this computer now.
 type Applied struct {
 	Office    string // the office's name
+	OfficeID  string
 	Seat      office.Seat
 	Rules     office.Rules
 	Approvals []office.Approval
@@ -711,7 +712,7 @@ func (k *Keeper) applied() *Applied {
 			me, _ := f.manifest.SeatByID(f.seat)
 
 			return &Applied{
-				Office: f.manifest.Name, Seat: me, Rules: f.manifest.Rules, NotWhole: true,
+				Office: f.manifest.Name, OfficeID: f.manifest.OfficeID, Seat: me, Rules: f.manifest.Rules, NotWhole: true,
 				Approvals: append([]office.Approval{}, f.manifest.Approvals...), Roster: append([]office.Seat{}, f.manifest.Roster...),
 			}
 		}
@@ -731,7 +732,7 @@ func (k *Keeper) applied() *Applied {
 	m := k.manifest
 
 	return &Applied{
-		Office: m.Name, Seat: me, Rules: m.Rules,
+		Office: m.Name, OfficeID: m.OfficeID, Seat: me, Rules: m.Rules,
 		Approvals: append([]office.Approval{}, m.Approvals...), Roster: append([]office.Seat{}, m.Roster...),
 	}
 }

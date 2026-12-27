@@ -306,6 +306,7 @@ func (b *Brain) ReadDocumentsAgain() (int, error) {
 
 	// Every try again for what ran out of time.
 	b.passageIdx.tries.Forget()
+	b.office.opened.forget()
 
 	if b.Settings().PauseReading {
 		if _, err := b.ChangeConfig(func(cfg *config.Config) { cfg.PauseReading = false }); err != nil {

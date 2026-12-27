@@ -46,3 +46,41 @@ func (d *DB) SetOfficeMarker(marker []byte) error {
 
 	return err
 }
+
+// libraryOffice names the row of brain_identity that says whose documents
+// the brain's copy of a shared library holds.
+const libraryOffice = "library_office"
+
+// LibraryOffice is the ID of the office the documents in the brain's copy
+// of a shared library are (or last were) of; empty before the first.
+func (d *DB) LibraryOffice() (string, error) {
+	var id string
+
+	err := d.sql().QueryRow(`SELECT value FROM brain_identity WHERE name = ?`, libraryOffice).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+
+	return id, err
+}
+
+// SetLibraryOffice writes that down. What went with the documents of the
+// office before must have been retired by then (WhyOfficeTookBack).
+func (d *DB) SetLibraryOffice(id string) error {
+	_, err := d.sql().Exec(`INSERT INTO brain_identity (name, value) VALUES (?, ?)
+		ON CONFLICT(name) DO UPDATE SET value = excluded.value`, libraryOffice, id)
+
+	return err
+}
+
+// WhyOfficeTookBack is why a fact is retired whose document went with the
+// office the library is of: what was agreed in one office comes back in
+// that one only.
+func (d *DB) WhyOfficeTookBack() (string, error) {
+	id, err := d.LibraryOffice()
+	if err != nil || id == "" {
+		return OfficeTookBack, err
+	}
+
+	return OfficeTookBack + ": " + id, nil
+}

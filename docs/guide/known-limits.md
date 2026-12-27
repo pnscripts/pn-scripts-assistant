@@ -507,17 +507,24 @@ against the code on 9 November 2026.
   document are read before the program's own guides, and one your question
   names is read at that moment. If it cannot be read yet (the reading is
   paused, a long PDF), the assistant says so instead of giving a figure, but
-  only when you ask, or say "tell me" or "summarise", and clearly name that
-  document: by its file name with the ending ("Prices 2027.txt"), or by its
-  whole name of two words or more, in quotes or right beside the word
-  "document" or "file" ("in the document Prices 2027"). In every other case
-  the model answers, a guess included, and one line under the answer says what
-  was not read: for a name of one word ("the document Prices"), when words
-  stand between ("the document called Prices 2027"), for a task ("write an
-  offer from the document Prices 2027"), and always for a scan, an empty file
-  or one with a password. That line is left out when the answer names its
+  only when you ask, say "tell me" or "summarise", or say "find" and what in
+  the document, and clearly name that document: by its file name with the
+  ending ("Prices 2027.txt"), or by its whole name of two words or more, in
+  quotes or right beside the word "document" or "file" ("in the document
+  Prices 2027", "Anna's document Prices 2027"). In every other case the model
+  answers, a guess included, and one line under the answer says what was not
+  read: for a name of one word ("the document Prices"), when words stand
+  between ("the document called Prices 2027"), for a task or a reminder
+  ("write an offer from the document Prices 2027"), for a question about the
+  file itself ("when was the document Prices 2027 added?"), and always for a
+  scan, an empty file or one with a password. That line is left out when the answer names its
   source and the document was not clearly meant. A question that shares no
   word with the file's name is answered without it.
+- **What you agreed to from an office's document comes back when that document
+  opens again in the same office.** A document that is slow to open and gives
+  nothing is tried three times; after that its lines wait until it changes,
+  you press *Read again* on the Documents page, or the assistant is started
+  again.
 - **Hosted providers have only been tested against stand-ins.** All twelve
   are tested against fakes that answer like them; none has been watched
   answering with a real key. If one misbehaves, the error it returns is shown
