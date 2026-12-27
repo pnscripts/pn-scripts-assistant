@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -517,5 +518,86 @@ func TestAnOfficeLeftBeforeItsNumberWasKeptIsNotTheNextOne(t *testing.T) {
 
 	if got := x.decide(card, true); got.FactID == 0 {
 		t.Errorf("the yes kept nothing: %+v", got)
+	}
+}
+
+// The office is left while its documents are coming over: the copy that is
+// under way does not leave them here.
+func TestLeavingWhileDocumentsComeOverLeavesNone(t *testing.T) {
+	x := aMember(t)
+
+	x.world.at(x.world.clock().Add(time.Minute))
+
+	if _, err := x.admin.PublishToOffice(library.Document, written(t, filepath.Join(t.TempDir(), "Цени 2027.txt"), agreedText("реле"))); err != nil {
+		t.Fatal(err)
+	}
+
+	left := make(chan error, 1)
+	mkdir := x.b.Office.Mkdir
+
+	var once sync.Once
+
+	x.b.Office.Mkdir = func(dir string) error {
+		once.Do(func() {
+			go func() { left <- x.b.LeaveOffice(false) }()
+
+			for until := time.Now().Add(5 * time.Second); x.b.Office.Has() && time.Now().Before(until); {
+				time.Sleep(5 * time.Millisecond)
+			}
+		})
+
+		return mkdir(dir)
+	}
+
+	x.b.OfficeRound(context.Background())
+
+	if err := <-left; err != nil {
+		t.Fatal(err)
+	}
+
+	x.b.OfficeRound(context.Background())
+
+	if x.b.Office.Has() {
+		t.Fatal("still in the office")
+	}
+
+	if _, err := os.Lstat(OfficeMirror(x.b.Root)); !os.IsNotExist(err) {
+		t.Errorf("the library of the office that was left is still here (%v)", err)
+	}
+}
+
+// The next office's library waits for a bite of learning that may still hold
+// what the office before said, and comes over at the round after it.
+func TestTheNextOfficeWaitsForTheBiteUnderWay(t *testing.T) {
+	x := aMember(t)
+	x.publish(agreedText("щуцер"))
+	x.moveOn()
+
+	x.b.readingMu.Lock()
+	x.world.at(x.world.clock().Add(time.Minute))
+
+	if _, err := x.admin.PublishToOffice(library.Document, written(t, filepath.Join(t.TempDir(), "Цени 2027.txt"), anotherText("щуцер"))); err != nil {
+		x.b.readingMu.Unlock()
+		t.Fatal(err)
+	}
+
+	// As if the first round of the new office came while it is at work.
+	if err := x.b.DB.SwitchLibraryOffice("the one before", learning.Portable(OfficeMirror(x.b.Root))+"/"); err != nil {
+		t.Fatal(err)
+	}
+
+	x.b.OfficeRound(context.Background())
+
+	_, err := os.Lstat(x.path)
+	x.b.readingMu.Unlock()
+
+	if !os.IsNotExist(err) {
+		t.Error("the next office's document came over in the middle of a bite")
+	}
+
+	x.comesOver()
+
+	if len(x.cards()) == 0 {
+		t.Error("the next office's document was not read after it")
 	}
 }

@@ -124,7 +124,11 @@ type officeSide struct {
 	 */
 	carrying sync.Map
 	mirror   sync.Mutex
-	flush    sync.Mutex
+
+	// mirrorAgain is that another look at the library was asked for.
+	mirrorAgain atomic.Bool
+
+	flush sync.Mutex
 
 	// opened counts, across rounds, the documents that are back and were
 	// slow to open for nothing (giveBackOffice).
@@ -883,19 +887,33 @@ func OfficeMirror(root string) string { return filepath.Join(root, places.Office
  * learned or forgotten by the ordinary reading of documents, and the
  * skills are loaded again. With no office applying, the copy is removed.
  * Reports whether something came over.
+ *
+ * One at a time. A second one while files are coming over does not wait for
+ * them; the first looks once more when it is done, because the office may
+ * have been left meanwhile, and nobody looks again after that.
  */
 func (b *Brain) mirrorOffice() bool {
 	if b.Root == "" {
 		return false
 	}
 
-	// One at a time: a second one while files are coming over has
-	// nothing to do that the first is not doing.
-	if !b.office.mirror.TryLock() {
-		return false
-	}
-	defer b.office.mirror.Unlock()
+	came := false
 
+	b.office.mirrorAgain.Store(true)
+
+	for b.office.mirrorAgain.Load() && b.office.mirror.TryLock() {
+		for b.office.mirrorAgain.Swap(false) {
+			came = b.mirrorOfficeOnce() || came
+		}
+
+		b.office.mirror.Unlock()
+	}
+
+	return came
+}
+
+// mirrorOfficeOnce is one look of it; mirrorOffice holds the lock.
+func (b *Brain) mirrorOfficeOnce() bool {
 	into := OfficeMirror(b.Root)
 
 	applied := b.officeApplied()
@@ -946,8 +964,9 @@ func (b *Brain) mirrorOffice() bool {
  * libraryIsOf writes down whose documents the brain's copy of the library
  * holds, before the first of them comes over. What another office left there
  * (it was left while files were coming over) goes first, and what is known
- * from its documents is put away with it (store.SwitchLibraryOffice). False when that could not be done:
- * nothing comes over then, and the next round tries again.
+ * from its documents is put away with it (store.SwitchLibraryOffice). False
+ * when that could not be done: nothing comes over then, and the next round
+ * tries again.
  */
 func (b *Brain) libraryIsOf(id, into string) bool {
 	if b.DB == nil || id == "" {
@@ -957,6 +976,13 @@ func (b *Brain) libraryIsOf(id, into string) bool {
 	was, err := b.DB.LibraryOffice()
 
 	if err == nil && was != "" && was != id {
+		// Not in the middle of a bite of learning: what it read of the
+		// office before would be written down as this one's.
+		if !b.readingMu.TryLock() {
+			return false
+		}
+		defer b.readingMu.Unlock()
+
 		account.Guard(into)
 
 		if err = os.RemoveAll(into); err == nil {
