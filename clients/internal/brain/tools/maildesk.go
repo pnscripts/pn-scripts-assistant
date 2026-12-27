@@ -371,9 +371,10 @@ func (DraftReply) Cues() []string {
 }
 
 func (DraftReply) Description() string {
-	return "Write a message or a reply and keep it as a draft waiting for the owner's yes; nothing is " +
-		"sent. For a new message give to, subject and body, and leave answers out. For a reply to a message " +
-		"read in this conversation give answers, the reference read_mail showed with it: the " +
+	return "Write a reply (or a new message the owner wants only as a draft) and keep it as a draft waiting " +
+		"for the owner's yes; nothing is sent. Asked to send a new message, call send_mail instead: it shows " +
+		"the owner the message and asks. To reply to a message read in this conversation give answers, " +
+		"the reference read_mail showed with it: the " +
 		"address and the subject are taken from it and the scam check's verdict is kept with the draft. " +
 		"Write in the language and tone of the message, as the owner would. Send it only with send_mail, " +
 		"after the owner agrees to that exact text."

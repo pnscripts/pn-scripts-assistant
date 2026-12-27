@@ -103,6 +103,18 @@ func sourceOf(path string) (int, bool) {
 	return n, err == nil && n > 0
 }
 
+// numbered is a source written as an answer lists it: [3] "Lease.docx".
+var numbered = regexp.MustCompile(`^\[\d{1,3}\]\s*(\S.*)$`)
+
+// unnumbered is a path or a name without the number of its source before it.
+func unnumbered(path string) string {
+	if m := numbered.FindStringSubmatch(strings.TrimSpace(path)); m != nil {
+		return bare(m[1])
+	}
+
+	return path
+}
+
 // MostWordsAsQuestion is the longest message that is searched for as it is.
 const MostWordsAsQuestion = 400
 
@@ -139,7 +151,9 @@ func (t ReadDocument) tidied(ctx context.Context, a readingArgs) readingArgs {
 		return a
 	}
 
-	a.Path = meantPath(a.Path)
+	if a.Path = meantPath(a.Path); !filepath.IsAbs(a.Path) {
+		a.Path = unnumbered(a.Path)
+	}
 
 	if name := bare(a.Path); t.Named != nil && !filepath.IsAbs(name) && !strings.ContainsAny(name, `/\`) {
 		if path := t.Named(ctx, name); path != "" {
@@ -273,7 +287,7 @@ func MadeGood(failed string, failedArgs json.RawMessage, worked string, workedAr
 			return true
 		}
 
-		return b.Path != "" && strings.EqualFold(filepath.Base(bare(a.Path)), filepath.Base(b.Path))
+		return b.Path != "" && strings.EqualFold(filepath.Base(bare(unnumbered(a.Path))), filepath.Base(b.Path))
 
 	case message(failed) && message(worked):
 		var a, b draftArgs

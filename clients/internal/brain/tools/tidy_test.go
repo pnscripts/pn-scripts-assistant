@@ -86,6 +86,7 @@ func TestWhatMakesAFailedStepGood(t *testing.T) {
 		{"read_document", `{"path":"[2]"}`, "read_document", `{"path":"/a/Lease.docx"}`, true},
 		{"read_document", `{}`, "read_document", `{"question":"when does it end"}`, true},
 		{"read_file", `{"path":"/x/Lease.docx"}`, "read_document", `{"path":"/a/lease.docx"}`, true},
+		{"read_file", `{"path":"[3] “Lease.docx”"}`, "read_document", `{"path":"/a/Lease.docx"}`, true},
 		{"read_document", `{"path":"/x/Prices.docx"}`, "read_document", `{"path":"/a/Lease.docx"}`, false},
 		{"read_document", `{"path":"/x/Prices.docx"}`, "read_document", `{"question":"prices"}`, false},
 		{"read_document", `{"path":"[2]"}`, "what_is_on", `{}`, false},

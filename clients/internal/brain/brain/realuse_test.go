@@ -309,7 +309,7 @@ func TestANumberOpensThatSourceOfTheConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, path := range []string{"[2]", "2", "Office lease.docx", "[Office lease.docx]"} {
+	for _, path := range []string{"[2]", "2", "Office lease.docx", "[Office lease.docx]", "[2] “Office lease.docx”", "[2] " + lease} {
 		reply, _ := turn(t, b, conversation, "When does it end, by [2]?", calls("read_document", map[string]string{"path": path}), says("On 31 October 2027."))
 
 		if len(reply.Steps) != 1 || reply.Steps[0].Failed || !strings.Contains(reply.Steps[0].Result, "31 October 2027") {
