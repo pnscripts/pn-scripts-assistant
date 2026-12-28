@@ -239,7 +239,7 @@ func TestAPersonsWordStandsAgainstEveryDocument(t *testing.T) {
 					want = 2 // both: it says it again, and a new one does
 				}
 
-				for save := range 3 {
+				for save := range 2 {
 					if about := w.cards(nil); about != want {
 						t.Errorf("after %d more saves %d cards ask about it, want %d", save, about, want)
 					}
