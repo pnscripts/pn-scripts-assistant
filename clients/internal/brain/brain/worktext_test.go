@@ -89,11 +89,11 @@ func TestAPastedTextIsSentWithAShortPersona(t *testing.T) {
 	}
 
 	if one := sent(0); len(one) > 1500 || strings.Contains(one, "ask_first") || strings.Contains(one, ThingsNow) ||
-		!strings.Contains(one, "writing request") || !strings.Contains(one, "Oak and Quill in capitals") {
+		!strings.Contains(one, "holds a text") || !strings.Contains(one, "Oak and Quill in capitals") {
 		t.Errorf("%d characters:\n%s", len(one), one)
 	}
 
-	if two := sent(1); !strings.Contains(two, "ask_first") || !strings.Contains(two, ThingsNow) || strings.Contains(two, "writing request") {
+	if two := sent(1); !strings.Contains(two, "ask_first") || !strings.Contains(two, ThingsNow) || strings.Contains(two, "holds a text") {
 		t.Errorf("the next message was sent with:\n%s", two)
 	}
 }

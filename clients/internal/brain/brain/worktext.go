@@ -29,7 +29,7 @@ func (b *Brain) writerPersonaFor(provider string) string {
 		owner = "your owner"
 	}
 
-	persona := "You are " + name + ", " + owner + "'s personal assistant, and a careful editor and translator."
+	persona := "You are " + name + ", " + owner + "'s personal assistant, and good with words."
 
 	if !b.mayReadProfileTo(provider) {
 		return persona
