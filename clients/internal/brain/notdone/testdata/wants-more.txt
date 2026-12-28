@@ -105,3 +105,103 @@ Write a reply to this and tell them the price of delivery: Hello, do you deliver
 Преведи това на немски и отговори на Пен: приемаме офертата
 Напиши отговор на това с работното ни време: Здравейте, отворени ли сте в събота? Нора
 Напиши отговор на това и кажи колко струва доставката: Здравейте, доставяте ли до Пловдив? Нора
+
+# Forty written after the first fix, by its author; two of them were still
+# taken for words only (the clearer total, the address book).
+Make this friendlier but check the opening hours first: we open at 8 on Saturday
+Shorten this for the newsletter and queue it for Thursday: the winter sale begins on 7 January
+Translate this into Spanish for Carmen's order: the lamp arrives next week
+Rewrite this with the figures from last month: sales went up a lot in the shop
+Make this more formal, it goes to the bank tomorrow with the balance sheet: we will pay the loan early
+Correct the address in this: Come to see us at 12 Mill Lane
+Proofread this and tell me if the dates agree with my diary: we meet on 4 and 11 March
+Summarise this week: everything that came in from the suppliers. It was a busy one for all of us.
+Translate this into French: the parcel left today. Track it too.
+Make this warmer: happy birthday to our best customer. Fill in her name.
+Make this shorter: the shop is closed for repairs. Our suppliers should hear about it as well.
+Make this shorter: the roof is finished. Ivan has not paid yet, look into that.
+Rewrite this in plain English: the lessee shall vacate the premises. How long do I have left on mine?
+Fix the grammar: him and me goes there tomorrow, and set an alarm for seven
+Shorten this to 20 words: our stall is next to the fountain; tweet it afterwards
+Turn this into bullet points: milk, eggs, flour. Order whatever is missing at home.
+Make this more polite: pay us now. Mention how many days late they are.
+Make this clearer: the total is wrong. The right one is in yesterday's spreadsheet.
+Is this sentence correct and does it match what we told Penn: we deliver within five days
+Translate this into Italian using the glossary: the frame is made of oak
+Make this friendlier: your repair is ready. She can be reached at the number I gave you.
+Check the spelling: Mr Andersson and Mrs Olufsen, as they are in my address book
+Our van is in the garage until Friday. Everybody has been told.\n\nMake this shorter and warn Tuesday's customers.
+Make this more professional: the parts are late\nHow late are they, by the way?
+Направи това по-официално и го подготви за нотариуса: продаваме гаража през март
+Преведи това на английски и виж дали сумата е същата като в офертата: ремонтът струва 900 евро
+Направи това по-кратко: Магазинът е в ремонт. Клиентите от вторник не знаят още.
+Съкрати това до 10 думи за табелата и я поръчай: Моля, не паркирайте пред входа
+Направи това по-учтиво: Дължите ни пари. Пресметни и лихвата.
+Преведи това на немски: Пратката тръгна днес. Къде ли е сега?
+Обобщи това: новините от доставчиците за месеца. Имаше доста промени и закъснения при всички.
+Поправи правописа: Тои ще доиде утре, и ми пусни аларма за седем
+Направи това по-топло: Честит рожден ден на Елена! Колко години навършва?
+Перифразирай това както писахме на Иван миналата година: плащането се отлага с месец
+Провери правописа на имената по списъка с гости: Петя Донева, Асен Колев
+Направи това по-ясно: Срещата се мести. Новият час ми е записан някъде.
+Кажи това с други думи и го прати като SMS: Закъснявам с десет минути
+Преведи това на испански за поръчката на Кармен: лампата пристига другата седмица
+Направи това по-професионално: частите закъсняват\nС колко дни, между другото?
+Напиши това на английски и го залепи под снимката от събота: Благодарим на всички гости
+
+# Twenty more, harder, written after that; five were taken for words only, one of
+# them rightly (the tenants who were not informed: it is not here).
+Make this friendlier: the workshop is full. A waiting list exists somewhere.
+Translate this into Greek: see you at the harbour, 7 o'clock. Is there a ferry at that hour?
+Make this more formal: thanks for the flowers. Sofia chose them, by the way, what is her surname again?
+Shorten this to one sentence, then compare with Friday's version: the choir sings on Sunday
+Fix the typos: Ther are fourty chairs. How many did we order?
+Make this politer: no dogs, laminate two copies
+Summarise this in three sentences: the talk with the architect. All that was decided there counts, also the costs we discussed with her.
+Turn this into bullet points: what I still have to do today
+Correct the spelling: the names of all my nephews
+Make this calmer: he broke the window again. The insurance covers up to what amount?
+Polish this: our story begins in 1998. The founding year may be wrong.
+Направи това по-весело: Каним ви на откриването. Датата още я няма тук.
+Преведи това на турски: Добре дошли. Колко гости от Турция имаме в събота?
+Съкрати това до едно изречение и после ми прочети времето: Градината се полива вечер
+Обобщи това с три изречения: разговорът с архитекта. Важно е всичко, което решихме, и колко ще струва накрая.
+Поправи правописа: имената на всичките ми племенници
+Направи това по-спокойно: Той пак счупи прозореца. Застраховката до каква сума покрива?
+Напиши това с други думи: това, което казах на Елена вчера
+Превърни това в списък: какво ми остава за днес
+
+# Forty more, written after the rules were done; thirteen were taken for words
+# only. Nine of them are that, read again (the lift, the usual discount) and
+# stand in the test of texts that are known; four were not.
+Rewrite this in fewer words, the original is on the USB stick: the concert was moved indoors
+Translate this into Polish: the keys are under the mat. Pawel does not read English, reach him however you can.
+Make this friendlier: rent is due on the first. Whoever is late this month gets it.
+Turn this into bullet points: the chores I gave the boys on Sunday
+Make this more formal: the meeting is off, tell nobody but Karl
+Check the grammar: we was there first; also is the tap still dripping
+Translate this from German to English: Der Zug ist weg. Next one when?
+Make this clearer: the invoice has two mistakes, correct them from the order
+Summarise this in 30 words: the phone call I just had. It lasted an hour and covered the lease, the garden and the neighbours.
+Make this nicer: the cake is ready. Eight candles or nine, it depends on his age.
+Shorten this to five words: closed until the plumber has been, whenever that is
+Make this less stiff: we thank you for your letter of the 3rd. It mentioned a complaint we have on file.
+Polish this speech: my sister and I grew up here. Her wedding date goes in the last line.
+Is this sentence correct: water boils at 90 degrees in Sofia, true or false
+Make this shorter: the hall is booked. By whom, I forget.
+Rewrite this so that it sounds warmer: Mila left the company; her last day is on record
+Translate this into Danish: we ship on Wednesdays, double-check with the warehouse
+Make this simpler: the tariff rose by the percentage in the letter from the utility
+Fix the punctuation: hello Bob how are you see you at the usual place and time
+Направи това по-нежно: Котката ви издраска дивана ни. Сметката от вторник беше доста солена.
+Преведи това на полски: Ключовете са под изтривалката. Павел не чете английски, свържи се с него.
+Съкрати това до две изречения: Асансьорът не работи. Фирмата има телефон, който записахме напролет.
+Направи това по-приятелско: Наемът е до първо число. Който закъснява този месец, да го получи.
+Провери граматиката: Скъпи родители, екскурзията струва колкото миналата година.
+Направи това по-официално: Срещата отпада, на никого освен на Карл
+Преведи това от немски на български: Der Zug ist weg. Кога е следващият?
+Направи това по-ясно: Във фактурата има две грешки, виж поръчката
+Обобщи това с 30 думи: телефонният разговор, който току-що водих. Беше за наема, градината и съседите.
+Направи това по-мило: Тортата е готова. Осем или девет свещи, зависи от възрастта му.
+Направи това по-топло: Мила напусна фирмата. Последният ѝ ден е отбелязан.
+Преведи това на датски: Изпращаме в сряда, склада го знае по-точно

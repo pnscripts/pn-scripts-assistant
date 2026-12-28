@@ -10,6 +10,27 @@ import (
 // A text to be worked on, brought in the message: answered by writing.
 func TestATextToBeWorkedOnIsKnown(t *testing.T) {
 	for _, s := range []string{
+		"Make this gentler: your cat scratched our sofa. The vet bill from Tuesday came to a certain sum.",
+		"Shorten this to two sentences: the lift is broken. The repair firm has a phone we wrote down in spring.",
+		"Fix the spelling: Recieved with thanks, the amount we agreed on the phone",
+		"Proofread this: Dear parents, the trip costs as much as last year.",
+		"Rephrase this: the discount is the usual one",
+		"Поправи правописа: Получих с благодарност сумата, за която се разбрахме по телефона",
+		"Перифразирай това: отстъпката е обичайната",
+		"Съкрати това до пет думи: затворено, докато не мине водопроводчикът",
+		"Опрости това: таксата се вдигна с процента от писмото на дружеството",
+		"Make this kinder: We cannot take you on this summer.",
+		"Please translate this into Dutch: Thank you for a lovely evening.",
+		"Shorten this to about 15 words: The museum on the hill will stay open late on the first Friday of every month until the end of summer.",
+		"Fix the punctuation: well I never thought of that did you",
+		"Rewrite this in a more professional tone: Your stuff got here broken and we are fed up.",
+		"Proofread this: The childrens toys was left outside over night.",
+		"Turn this into a bulleted list: a hammer, nails, some rope and a ladder.",
+		"Направи това по-любезно: Не можем да ви приемем това лято.",
+		"Преведи това на френски: Благодаря за чудесната вечер.",
+		"Поправи граматиката: Децата играеше навън до късно.",
+		"Съкрати това до 15 думи: Музеят на хълма ще работи до късно всеки първи петък от месеца чак до края на лятото.",
+		"Кажи това с по-прости думи: Наемателят се задължава да освободи имота.",
 		"Can you please make this a bit shorter and more polite: Our shop is closed on Monday because we move.",
 		"Shorten this to two sentences: Our shop is closed on Monday because we move. We open again on Thursday.",
 		"Rewrite this in simpler words: “We regret to inform you. Post it on the door, please.”",
@@ -35,7 +56,6 @@ func TestATextToBeWorkedOnIsKnown(t *testing.T) {
 		"Поправи правописните грешки: Здравеите, исках да ви попитам кога ще бъде готова поръчката ми.",
 		"Съкрати това до едно изречение: Магазинът ни ще бъде затворен от понеделник до сряда.",
 		"Преведи на английски: добро утро",
-		"Здравей,\n\nнаправи този текст по-учтив: Изтрийте профила ми и ми върнете парите веднага.",
 		"Правилно ли е това изречение: Аз бях ходил на пазар.",
 	} {
 		if !TextToWork(s) {
@@ -53,6 +73,7 @@ func TestATextToBeWorkedOnIsKnown(t *testing.T) {
  */
 func TestWhatIsNotProvedGoesTheOrdinaryWay(t *testing.T) {
 	for _, s := range []string{
+		"Здравей,\n\nнаправи този текст по-учтив: Изтрийте профила ми и ми върнете парите веднага.",
 		"Make this friendlier\n\nI finished the report. I sent it to Bob.",
 		"make it sound more polite: send me the files",
 		"I finished the report and sent it to Bob. Make this friendlier.",
@@ -167,7 +188,7 @@ func TestARequestThatWantsMoreIsNotOnlyWords(t *testing.T) {
 		}
 	}
 
-	if read < 101 {
+	if read < 191 {
 		t.Errorf("only %d examples were read (%d taken)", read, taken)
 	}
 }

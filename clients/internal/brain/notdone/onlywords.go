@@ -186,7 +186,7 @@ func onlyText(text, order string, behind bool) bool {
 		return hasLetters(text) && !blanks.MatchString(text) && !names(text) && !(needsMore.MatchString(plain(order)) && !enough(text))
 	}
 
-	if !hasLetters(text) || blanks.MatchString(text) || hasPlace(text) || names(text) {
+	if !hasLetters(text) || blanks.MatchString(text) || hasPlace(text) || names(text) || keptThings.MatchString(plain(text)) {
 		return false
 	}
 
@@ -196,14 +196,15 @@ func onlyText(text, order string, behind bool) bool {
 
 	first := true
 
-	for _, s := range sentences(text) {
+	// A semicolon ends a sentence here as a full stop does.
+	for _, s := range sentences(strings.ReplaceAll(text, "; ", ".\n")) {
 		if !hasLetters(s) {
 			continue
 		}
 
 		p := plain(s)
 
-		if !(first && behind) && !tells(p) || asksWithin(p, first && behind) {
+		if !(first && behind) && !tells(p) || asksWithin(p, first && behind, asList.MatchString(plain(order))) {
 			return false
 		}
 
@@ -216,17 +217,21 @@ func onlyText(text, order string, behind bool) bool {
 // names is a text that is no text but the name of one: "the letter from
 // Penn", "what we agreed about the roof".
 func names(text string) bool {
-	list := 0
+	var list []string
 
 	for _, s := range sentences(text) {
 		if hasLetters(s) {
-			list++
+			list = append(list, plain(s))
 		}
 	}
 
-	p := plain(text)
+	if len(list) == 0 {
+		return false
+	}
 
-	return list == 1 && (aboutAll.MatchString(p) || len(strings.Fields(p)) <= 14 && aThing.MatchString(p) && !thingSays.MatchString(p))
+	p := list[0]
+
+	return whatWe.MatchString(p) || len(list) == 1 && (aboutAll.MatchString(p) || len(strings.Fields(p)) <= 16 && aThing.MatchString(p) && !finite.MatchString(p))
 }
 
 // enough is a text long enough to be summed up.
@@ -262,8 +267,10 @@ func tells(p string) bool {
  * asksWithin is a request inside a sentence: a clause that begins with a verb
  * that orders ("we are closed, post it"), or an order about "it" anywhere.
  * open is the sentence the order is about: its own first clause is the text.
+ * A clause that begins with a word nobody listed may be an order too ("no dogs,
+ * laminate two copies"), unless a list was asked for: there it is an item.
  */
-func asksWithin(p string, open bool) bool {
+func asksWithin(p string, open, list bool) bool {
 	if whenDone.MatchString(p) || orderIt.MatchString(notOrdered.ReplaceAllString(p, " _ ")) {
 		return true
 	}
@@ -275,7 +282,8 @@ func asksWithin(p string, open bool) bool {
 			continue
 		}
 
-		if anOrder.MatchString(c) || strayIt.MatchString(c) && !telling.MatchString(c) && !isPast.MatchString(c) {
+		known := telling.MatchString(c) || isPast.MatchString(c)
+		if anOrder.MatchString(c) || aQuestion.MatchString(c) || !known && (strayIt.MatchString(c) || !list && hasLetters(c) && !goesOn.MatchString(c)) {
 			return true
 		}
 	}
@@ -291,7 +299,7 @@ const (
 var (
 	clause = re(` (?:[,;:()] (?:and |but |then |и |а |но |после )*|(?:and|but|then|и|а|но|после|след това) )`)
 
-	anOrder = re(`^ (?:(?:please|then|also|now|just|and|моля|после|също|сега|ми|го|я|ги|му|ѝ|им) )*(?:` + verbEN + `|` + verbBG + `) `)
+	anOrder = re(`^ (?:(?:please|after that|afterwards|след това|then|also|now|just|and|моля|после|също|сега|ми|го|я|ги|му|ѝ|им) )*(?:` + verbEN + `|` + verbBG + `) `)
 
 	// "Send it", "му го прати", wherever it stands; not "I will send it".
 	orderIt    = re(` ` + verbEN + ` (?:it|this|that|them) | (?:го|я|ги|това) (?:[а-я]+(?:й|йте|ете)|` + verbBG + `) | ` + verbBG + ` (?:го|я|ги|това) `)
@@ -309,15 +317,34 @@ var (
 
 	// What an order may have meant: the result, the assistant, a wish, what is
 	// kept somewhere.
-	ofTheOrder = re(` (?:it|this|that|these|you|your|yours|please|want|wants|wanted|need|needs|needed|should|must|has to|have to|had to|would like|waiting for|expects?|deadline|text|version|translation|result|answer|reply|list|notes?|documents?|files?|folder|contract|calendar|schedule|contacts?|draft|memory|website|` +
-		`го|я|това|този|ти|ви|вие|ваш[а-я]*|твоя[а-я]*|моля|искам|иска|искат|трябва|нужн[а-я]*|чака|чакат|текст[а-я]*|превод[а-я]*|отговор[а-я]*|списък[а-я]*|бележк[а-я]*|документ[а-я]*|файл[а-я]*|папк[а-я]*|договор[а-я]*|календар[а-я]*|чернов[а-я]*) `)
+	ofTheOrder = re(` (?:it|this|that|these|you|your|yours|please|want|wants|wanted|need|needs|needed|should|must|goes in|goes at|on record|on file|somewhere|may be|might be|wrong|has to|have to|had to|would like|waiting for|expects?|deadline|text|version|translation|result|answer|reply|list|notes?|documents?|files?|folder|contract|calendar|schedule|contacts?|draft|memory|website|one|ones|right|correct|same|above|below|spreadsheet|sheet|table|book|inbox|e-?mails?|mails?|messages?|page|prices?|numbers?|details|` +
+		`го|я|това|този|ти|ви|вие|ваш[а-я]*|твоя[а-я]*|моля|искам|иска|искат|трябва|нужн[а-я]*|чака|чакат|текст[а-я]*|превод[а-я]*|отговор[а-я]*|списък[а-я]*|бележк[а-я]*|документ[а-я]*|файл[а-я]*|папк[а-я]*|договор[а-я]*|календар[а-я]*|чернов[а-я]*|същ[а-я]+|правилн[а-я]+|вярн[а-я]+|таблица[а-я]*|тефтер[а-я]*|имейл[а-я]*|писм[а-я]+|пощ[а-я]+|цен[аи][а-я]*|номер[а-я]*|записан[а-я]*) `)
+
+	// keptThings are where the person keeps what they know, named anywhere in
+	// the text: it may be the order's ("..., as they are in my address book").
+	keptThings = re(` (?:address book|contacts|contact list|price list|guest list|glossary|spreadsheets?|diary|calendar|inbox|my (?:notes|files|documents|records|lists?|folders?|mail|e-?mails?)|our (?:records|lists?|files|documents|prices|price list|notes)|` +
+		`указател[а-я]*|тефтер[а-я]*|ценоразпис[а-я]*|ценова(?:та)? листа|календар[а-я]*|дневник[а-я]*|речник[а-я]*|(?:по|в|от|със?|според) (?:(?:моя|моите|нашия|нашите) )?(?:списък[а-я]*|бележките|документите|файловете|таблицата|пощата|имейлите)) `)
 
 	// blanks are places somebody is to fill in.
 	blanks = regexp.MustCompile(`\[[^\]\n]*\]|_{2,}|\.{4,}|<[^>\n]{1,40}>|\{[^}\n]*\}|\b[Xx]{2,}\b|\?\?`)
 
 	aboutAll = re(`^ (?:(?:what|all|everything|anything|whatever|whichever|how much|how many|who) (?:[^ ]+ ){0,3}?(?:we|i|you|they|he|she|that|the|my|our|is|are|has|have) |(?:всичко|каквото|какво|колко|кой|това ,? ?което) )`)
-	// "The invoice is due on Friday" says something of it.
-	thingSays = re(`^ (?:the|my|our|a|an) (?:[^ ]+ ){1,3}?(?:is|are|was|were|has|had|will|cannot|can't) |^ (?:[а-я]+ ){1,3}?(?:е|са|беше|бяха|ще) `)
-	aThing    = re(`^ (?:(?:the|my|our|your|that|this|last|latest|a|an|all|these|those|this one|that one) (?:[^ ]+ ){0,4}?(?:letters?|e-?mails?|mails?|messages?|notes?|contracts?|documents?|files?|offers?|invoices?|reports?|lists?|texts?|pages?|drafts?|one|ones|prices?|address|numbers?|dates?|appointments?|meetings?|orders?|agreements?|article|post|reply|answer|description|name|title|quote|receipt|lease|minutes|agenda) |` +
-		`(?:(?:този|това|тази|онзи|онова|онази|последн[а-я]+|моя[а-я]*|моето|моите|нашия|нашата|нашето|нашите) (?:[^ ]+ ){0,3}?)?(?:писмо(?:то)?|имейла?|имейлът|съобщение(?:то)?|бележк[а-я]*|договор[а-я]*|документ[а-я]*|файл[а-я]*|оферта(?:та)?|фактура(?:та)?|отчет[а-я]*|списък[а-я]*|текст[а-я]*|чернова(?:та)?|цени(?:те)?|адрес[а-я]*|(?:този|това|тази|онзи|онова|онази) (?:от|до|за)) )`)
+	// A thing named, by an article or a pronoun, and a verb that says something
+	// of it: "the invoice is due" is a text, "the letter from Penn" is not.
+	aThing = re(`^ (?:the|my|our|your|his|her|their|that|this|these|those|last|latest|all|both) |` +
+		`^ (?:този|това|тази|тези|онзи|онова|онази|онези|последн[а-я]+|моя[а-я]*|моето|моите|нашия[а-я]*|нашата|нашето|нашите|всички[а-я]*|писмо|имейл|съобщение|бележка|договор|документ|файл|оферта|фактура|отчет|списък|цени|адрес|[а-я]+(?:та|то|те|ът|ят)) `)
+	finite = re(` (?:is|are|was|were|be|been|has|have|had|will|would|can|cannot|can't|could|may|might|must|should|do|does|don't|doesn't|did|didn't|[a-z]{2,}ed|went|came|left|made|goes|comes|got|gets|took|opens|closes|begins|began|ends|starts|costs|says|said|sent|works) |` +
+		` (?:е|са|беше|бяха|бе|ще|се|има|няма|може|трябва|[а-я]{2,}(?:еше|аше|яше|ха|хме|ва|ват|ваме|ира|ират)) `)
+
+	// "The phone call I just had": what is meant is not here.
+	whatWe = re(`^ (?:the|all|my|our) (?:[^ ,]+ ){1,3}?(?:i|we|you) `)
+
+	// A question in the middle: "we was there first; also is the tap dripping".
+	aQuestion = re(`^ (?:(?:also|and|by the way|а|и|между другото) )*(?:(?:is|are|was|were|do|does|did|can|could|has|have|will) (?:the|my|our|it|i|we|you|he|she|they|there|this|that)|(?:what|how|when|where|who|why) (?:is|are|was|were|do|does|did|many|much|long|can|will)|(?:колко|кога|къде|кой|защо|какво) [^ ]+) `)
+
+	asList = re(` (?:bullets?|bullet points|bulleted|list|json|yaml|csv|alphabetically) `)
+
+	// How a clause goes on that is no order.
+	goesOn = re(`^ (?:after|before|because|since|so|as|if|although|though|while|which|who|whose|where|with|without|for|from|to|at|on|in|by|of|off|until|till|during|between|near|next|not|no|never|only|even|yet|or|nor|than|like|very|too|also|both|either|unfortunately|however|sorry|thanks|something|nothing|anything|everything|someone|one|two|three|four|five|six|seven|eight|nine|ten|\d[^ ]*|this|that|these|those|my|your|you|i|i'm|i'll|i've|we're|we'll|we've|they're|what|how|starting|being|having|cannot|may|might|must|should|would|could|does|do|sunday|monday|tuesday|wednesday|thursday|friday|saturday|` +
+		`защото|понеже|че|който|която|което|които|където|ако|макар|докато|с|със|без|за|от|до|на|в|във|по|при|през|след|преди|между|около|не|ни|нито|или|дори|само|много|също|аз|вие|ти|ни|ми|е|са|съм|сме|ще|се|да|моят?|нашият?|нашата|всичко|нещо|нищо|един|една|едно|две|три|четири|пет|така|но|исках|бих|може|понеделник|вторник|сряда|четвъртък|петък|събота|неделя) `)
 )
