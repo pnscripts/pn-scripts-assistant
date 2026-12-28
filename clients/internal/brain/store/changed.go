@@ -144,9 +144,13 @@ func (d *DB) KeepAnyway(lessonID int64) (int64, bool, error) {
 		keptAnyway, len(CorrectedFrom), CorrectedFrom, CorrectedFrom)
 }
 
-// LetGo is the no: it stays as anything a newer reading no longer says.
+// LetGoByHand is why a memory is retired whose person let it go on such a
+// card: said again by the document, it is asked about and not taken in.
+const LetGoByHand = "let go by its person"
+
+// LetGo is the no.
 func (d *DB) LetGo(lessonID int64) error {
-	_, _, err := d.endAsked(lessonID, "rejected", `why_retired = ?`, ReadAgainWhy+"its document")
+	_, _, err := d.endAsked(lessonID, "rejected", `why_retired = ?`, LetGoByHand)
 
 	return err
 }
@@ -166,6 +170,25 @@ func (d *DB) SaidAgain(factID, reading int64) error {
 	}
 
 	_, _, err = d.endAsked(lesson, "rejected", `retired_at = NULL, why_retired = NULL, reading = ?`, reading)
+
+	return err
+}
+
+// LetGoFor takes away the card about a fact whose document says it again,
+// where it is not to be believed for that alone.
+func (d *DB) LetGoFor(factID int64) error {
+	var lesson int64
+
+	err := d.sql().QueryRow(`SELECT id FROM lessons WHERE about_fact = ? AND status = 'proposed'`, factID).Scan(&lesson)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	_, _, err = d.endAsked(lesson, "rejected", `why_retired = ?`, ReadAgainWhy+"its document")
 
 	return err
 }
@@ -320,4 +343,72 @@ func (d *DB) HandOver(factID int64, to TurnedAway, category string) (bool, error
 	}
 
 	return true, tx.Commit()
+}
+
+/*
+ * What a person decided about a memory, by its words: corrected, forgotten,
+ * said no to, or let go when its document changed. It is theirs, whatever
+ * document says the words next (package learning, theirword.go).
+ */
+const (
+	turnedDownFacts   = `why_retired IN ('` + CorrectedOnTheScreen + `', '` + ForgottenOnTheScreen + `', '` + LetGoByHand + `') AND COALESCE(source, '') NOT LIKE '` + putAway + `%'`
+	turnedDownLessons = `declined = 1 AND COALESCE(source, '') NOT LIKE '` + putAway + `%'`
+)
+
+// TurnedDown is every wording a person turned down, of what is here now: not
+// of an office that was left.
+func (d *DB) TurnedDown() ([]string, error) {
+	return d.wordings(`SELECT content FROM knowledge_facts WHERE ` + turnedDownFacts + `
+		UNION ALL SELECT content FROM lessons WHERE ` + turnedDownLessons)
+}
+
+// TurnedDownAsOf changes whenever TurnedDown does, and opens nothing sealed.
+func (d *DB) TurnedDownAsOf() (string, error) {
+	var asOf string
+
+	err := d.sql().QueryRow(`SELECT
+		(SELECT COUNT(*) || '/' || COALESCE(SUM(id), 0) || '/' || COALESCE(MAX(updated_at), '') FROM knowledge_facts WHERE ` + turnedDownFacts + `) || '|' ||
+		(SELECT COUNT(*) || '/' || COALESCE(SUM(id), 0) || '/' || COALESCE(MAX(updated_at), '') FROM lessons WHERE ` + turnedDownLessons + `)`).Scan(&asOf)
+
+	return asOf, err
+}
+
+/*
+ * HeldElsewhere is the lines of a place that are on record as held by a
+ * memory (TurnAway): with the number of one still believed, and apart from
+ * them those whose memory its person corrected, forgot or let go.
+ */
+func (d *DB) HeldElsewhere(source string) (held map[string]int64, turnedDown []string, err error) {
+	rows, err := d.sql().Query(`
+		SELECT l.content, f.id, f.retired_at IS NULL AND f.superseded_by IS NULL, COALESCE(f.why_retired, '')
+		FROM lessons l JOIN knowledge_facts f ON f.id = l.about_fact
+		WHERE l.source = ? AND l.status = 'rejected' AND l.about_fact > 0 AND COALESCE(l.confidence, '') <> ?
+		ORDER BY l.id`, source, Unsaid)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+
+	held = map[string]int64{}
+
+	for rows.Next() {
+		var (
+			content, why string
+			fact         int64
+			believed     bool
+		)
+
+		if err := rows.Scan(&content, &fact, &believed, &why); err != nil {
+			return nil, nil, err
+		}
+
+		switch {
+		case believed:
+			held[content] = fact
+		case why == CorrectedOnTheScreen, why == ForgottenOnTheScreen, why == LetGoByHand:
+			turnedDown = append(turnedDown, content)
+		}
+	}
+
+	return held, turnedDown, rows.Err()
 }

@@ -1,6 +1,7 @@
 package learning
 
 import (
+	"errors"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/store"
@@ -130,15 +131,14 @@ func (e *Elsewhere) stillSays(l store.TurnedAway, known bool) (bool, error) {
 		}
 	}
 
-	corrected, err := e.w.DB.CorrectedWordings(l.Source)
-	if err != nil {
+	if down, err := e.w.turnedDownFor(l); err != nil || down {
 		return false, err
 	}
 
-	forgotten, err := e.w.DB.ForgottenWordings(l.Source)
-	if err != nil {
-		return false, err
+	// Turned down for some other document: that one asks (theirword.go).
+	if down, err := e.w.turnedDown(l.Content); err != nil || down {
+		return false, errors.Join(err, e.w.DB.ReadAgain(l.Source))
 	}
 
-	return !saidIn(append(corrected, forgotten...), l.Content), nil
+	return true, nil
 }

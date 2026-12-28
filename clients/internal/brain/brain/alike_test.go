@@ -172,7 +172,7 @@ func TestALineStaysWhileAnotherSaysIt(t *testing.T) {
 		{name: "said in a conversation, deleted", said: true, deleted: true, stays: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			b := newlyInstalled(t)
+			b := withNoGuides(t)
 			b.ollama.BaseURL = "http://127.0.0.1:9"
 			b.Learner.Curator.Embedder = alike{}
 
@@ -339,6 +339,17 @@ func TestAnOfficesLineStaysWhileItsOtherDocumentSaysIt(t *testing.T) {
 	}
 }
 
+// withNoGuides is newlyInstalled without the program's own guides, which are
+// read along at every step and say nothing here.
+func withNoGuides(t *testing.T) *Brain {
+	t.Helper()
+
+	b := quietBrain(t)
+	itsOwnFolder(t, b)
+
+	return b
+}
+
 // onlyHereLine is a line with a number no other document of this process has.
 func onlyHereLine(format string) string { return fmt.Sprintf(format, onlyOnce.Add(1)) }
 
@@ -496,4 +507,54 @@ func TestAReadingCutByAPowerCutIsDoneAgain(t *testing.T) {
 	if _, done := seen[d.source]; done {
 		t.Error("after the cut the document counts as read")
 	}
+}
+
+// A line at which the model stops answering, and answers again after the next
+// question: it is let be after a few times, and holds up nothing behind it.
+func TestOneLineDoesNotHoldUpAFolder(t *testing.T) {
+	b := withNoGuides(t)
+	b.ollama.BaseURL = "http://127.0.0.1:9"
+
+	model := &falling{at: "poisoned"}
+	b.Learner.Curator.Embedder = model
+
+	folder := places.Knowledge(b.Root)
+	good := onlyHereLine("The warranty of a lamp of kind %d is thirty months from the day of sale.")
+	beside := onlyHereLine("The delivery of a lamp of kind %d takes three days to any town.")
+
+	written(t, filepath.Join(folder, "a.txt"), text(good))
+	written(t, filepath.Join(folder, "z.txt"), text(onlyHereLine("A poisoned line about the lamps of kind %d that no model can take in."), beside))
+	savedAgain(t, filepath.Join(folder, "z.txt"), text(onlyHereLine("A poisoned line about the lamps of kind %d that no model can take in."), beside)) // the newest
+
+	for range 40 {
+		b.readingRound(context.Background())
+	}
+
+	if believing(t, b, good) != 1 || believing(t, b, beside) != 1 || model.fell > 2*learning.MostMisses {
+		t.Errorf("believed %d and %d, the model fell %d times", believing(t, b, good), believing(t, b, beside), model.fell)
+	}
+}
+
+type falling struct {
+	alike
+	at   string
+	hurt bool
+	fell int
+}
+
+func (e *falling) Embed(ctx context.Context, text string) ([]float32, error) {
+	if strings.Contains(text, e.at) {
+		e.hurt = true
+		e.fell++
+
+		return nil, errors.New("EOF")
+	}
+
+	if e.hurt {
+		e.hurt = false
+
+		return nil, errors.New("EOF")
+	}
+
+	return e.alike.Embed(ctx, text)
 }

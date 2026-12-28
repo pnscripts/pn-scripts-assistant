@@ -236,9 +236,10 @@ func TestAChangedDocumentIsLearnedFromAgain(t *testing.T) {
 			d.decide(unsaid[0], false)
 			d.want("answered", []string{lift410, cleaned}, nil, nil)
 
-			// The old price again: agreed to before.
+			// The old price again: agreed to once and let go since, so it is
+			// asked about (theirword_test.go).
 			d.save(text(lift300, cleaned))
-			d.want("changed back", []string{lift300, cleaned}, nil, []string{lift410})
+			d.want("changed back", []string{cleaned}, []string{lift300}, []string{lift410})
 		})
 
 		t.Run(where+", a card nobody answered", func(t *testing.T) {

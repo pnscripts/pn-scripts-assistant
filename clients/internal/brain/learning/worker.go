@@ -37,6 +37,9 @@ type Worker struct {
 	// putOff is places whose lines could not all be taken in.
 	putOff misses
 
+	// theirWord is what its person turned down, by its words.
+	theirWord theirWord
+
 	queue chan int64
 	wg    sync.WaitGroup
 	once  sync.Once

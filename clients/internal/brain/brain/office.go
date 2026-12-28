@@ -1439,6 +1439,18 @@ func (b *Brain) giveBack(ctx context.Context, path string, said learning.Observa
 		says := f.Said != "" && said.StillSays(ctx, f.Said)
 		still := says || f.Kept()
 
+		// Turned down for another document while this one was away: it is on
+		// the list to be read again, and asks then.
+		if says && !f.Kept() && f.Said == f.Content && b.Learner != nil {
+			if down, err := b.Learner.TurnedDown(f.Said); err != nil || down {
+				if err = errors.Join(err, b.DB.GiveBack(f.ID, false), b.DB.ReadAgain(f.Source)); err != nil {
+					b.Log.Warn("a memory of a document that is back could not be asked about", "fact", f.ID, "error", err)
+				}
+
+				continue
+			}
+		}
+
 		// Out of time while the rest of it was looked through: next round.
 		if ctx.Err() != nil {
 			break

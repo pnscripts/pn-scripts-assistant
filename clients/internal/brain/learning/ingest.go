@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -107,10 +108,11 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 		lines    []store.NewLesson
 		statuses []string
 
-		// What the place said before, for a document outside the
-		// knowledge folder: read once per reading, not per line.
-		before, waiting, declined, refused []string
-		known                              bool
+		// Which memory of another document holds a line, 0 for none.
+		holds []int64
+
+		// What its person decided about its lines: looked up once.
+		known *decided
 	)
 
 	for _, o := range observations {
@@ -141,33 +143,30 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 		}
 
 		/*
-		 * Read again, a document outside the knowledge folder asks only
-		 * about what changed. A line its person already said yes to from
-		 * this same file goes in: the file saying it is what was agreed
-		 * to. A line still on a card from an earlier reading, or one its
-		 * person said no to from this file, or corrected or forgot since,
-		 * is recorded as said by this reading and not asked again: a yes to
-		 * one of the last two would keep nothing (Curator).
+		 * Read again, a document asks only about what changed. A line its
+		 * person already said yes to from this same file goes in: the file
+		 * saying it is what was agreed to. A line still on a card from an
+		 * earlier reading, one on record as held by a memory, or one its
+		 * person turned down for this file, is recorded as said by this
+		 * reading and not asked again. What they turned down for another
+		 * file is asked about, whatever the place (theirword.go).
 		 */
-		asked := false
+		asked, fact := false, int64(0)
 
-		if status == StatusProposed && strings.HasPrefix(o.Source, "reading:") {
-			if !known {
-				before, _ = w.DB.ReadBefore(o.Source)
-				waiting, _ = w.DB.WaitingFrom(o.Source)
-				declined, _ = w.DB.Declined(o.Source)
-				refused, _ = w.DB.CorrectedWordings(o.Source)
-				forgotten, _ := w.DB.ForgottenWordings(o.Source)
-				refused = append(refused, forgotten...)
-				known = true
+		if strings.HasPrefix(o.Source, "reading:") {
+			if known == nil {
+				var err error
+				if known, err = w.decidedOf(o.Source); err != nil {
+					return fmt.Errorf("what was decided about a document: %w", err)
+				}
 			}
 
-			switch {
-			case saidIn(before, o.Content):
-				status = StatusValidated
-			case saidIn(waiting, o.Content), saidIn(declined, o.Content), saidIn(refused, o.Content):
-				status, asked = StatusRejected, true
+			var err error
+			if status, fact, err = known.status(o.Content, status); err != nil {
+				return fmt.Errorf("what was decided about a document: %w", err)
 			}
+
+			asked = status == StatusRejected
 		}
 
 		lines = append(lines, store.NewLesson{Content: o.Content, Status: status, Confidence: "high"})
@@ -177,6 +176,7 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 		}
 
 		statuses = append(statuses, status)
+		holds = append(holds, fact)
 	}
 
 	if len(lines) == 0 {
@@ -202,6 +202,16 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 
 	if err := w.follow(ctx, source, ids[0], observations, rep); err != nil {
 		return fmt.Errorf("what a document no longer says: %w", err)
+	}
+
+	// Held as before, and on record as that: when that memory goes, this
+	// document still says it.
+	for i, fact := range holds {
+		if fact > 0 {
+			if err := w.DB.TurnAway(ids[i], fact); err != nil {
+				return err
+			}
+		}
 	}
 
 	for _, status := range statuses {
@@ -257,6 +267,16 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 			continue
 		}
 
+		// The model fell over at it again and again: let be, or it would
+		// hold up everything behind it.
+		if w.putOff.gaveUp(source, lines[i].Content) {
+			rep.Failed++
+
+			report()
+
+			continue
+		}
+
 		lesson, err := w.DB.Lesson(id)
 		if err != nil || lesson == nil {
 			rep.Failed++
@@ -284,6 +304,7 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 			// Nothing can be taken in now, of this place or the next.
 			if err := w.answers(ctx); err != nil {
 				w.putOff.add(source)
+				w.putOff.fell(source, lines[i].Content)
 
 				return err
 			}
@@ -357,6 +378,29 @@ func (w *Worker) heldFrom(source string) ([]store.Fact, error) {
 type misses struct {
 	mu sync.Mutex
 	of map[string]int
+
+	// at is how often the model stopped answering at one line, by its place
+	// and its words. A model that is simply away is asked before a line is
+	// (answers), so that does not count here again.
+	at map[string]int
+}
+
+func (m *misses) fell(source, line string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.at == nil {
+		m.at = map[string]int{}
+	}
+
+	m.at[source+"\x00"+words(line)]++
+}
+
+func (m *misses) gaveUp(source, line string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.at[source+"\x00"+words(line)] >= MostMisses
 }
 
 func (m *misses) add(source string) int {
@@ -384,6 +428,9 @@ func (m *misses) done(source string) {
 	defer m.mu.Unlock()
 
 	delete(m.of, source)
+
+	// Saved again, it is tried again.
+	maps.DeleteFunc(m.at, func(key string, _ int) bool { return strings.HasPrefix(key, source+"\x00") })
 }
 
 /*
@@ -438,6 +485,21 @@ func (w *Worker) follow(ctx context.Context, source string, reading int64, said 
 		}
 
 		if f.Said != "" && said.StillSays(ctx, f.Said) {
+			// Turned down meanwhile for another document: a card of its own
+			// asks (decided.status).
+			down, err := w.turnedDown(f.Said)
+			if err != nil {
+				return err
+			}
+
+			if down && f.Said == f.Content {
+				if err := w.DB.LetGoFor(f.ID); err != nil {
+					return err
+				}
+
+				continue
+			}
+
 			if err := w.DB.SaidAgain(f.ID, reading); err != nil {
 				return err
 			}

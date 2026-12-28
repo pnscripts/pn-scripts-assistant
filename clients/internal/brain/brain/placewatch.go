@@ -186,8 +186,9 @@ func (b *Brain) lookAtOnePlace(ctx context.Context) bool {
 		// things, and what is left to read is still worth keeping.
 		places.Note(b.Root, pass.Place)
 
-		// Another place may have something that needs no model, a line that
-		// waits for its person. This one is read when the model answers.
+		// Every place is asked: one may have only lines on cards to put up.
+		// Most need the model at once, for the line that a document is
+		// there, and are read when it answers.
 		if errors.Is(err, learning.ErrMemoryAway) {
 			progress.BackgroundDone()
 			b.Log.Info("learning is put off", "place", p.Path, "why", err)

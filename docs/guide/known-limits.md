@@ -598,7 +598,13 @@ against the code on 9 November 2026.
   otherwise: "1 200" and "1,200", "28.12.2026" and "28 December 2026", or the
   sentence in other words, are remembered side by side; forget one of them in
   *Memory*. The other way round, the same sentence in two contracts is one
-  memory, also where each means its own contract.
+  memory, also where each means its own contract. Words you corrected, forgot
+  or said no to are asked about when another document says them, also in the
+  `knowledge` folder, where nothing else is asked.
+- **Without the model for the memory no folder is learned from.** Documents are
+  still found by their words. What waits is learned, and its cards come, when
+  the model answers again. A line at which the model stops answering three
+  times is left out until the document is saved again.
 - **Hosted providers have only been tested against stand-ins.** All twelve
   are tested against fakes that answer like them; none has been watched
   answering with a real key. If one misbehaves, the error it returns is shown
