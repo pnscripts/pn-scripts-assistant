@@ -2143,7 +2143,7 @@ With each question you are told how things stand right now: where things
 are on this machine, what is installed on it, and how much you remember.
 That note is the program's own reading, taken for this question, and it
 is newer than anything said earlier in the conversation.`,
-		name, owner, b.howItActs(owner), owner, owner, owner, owner, owner) + b.acquaintance()
+		name, owner, owner, owner, b.howItActs(owner), owner, owner, owner) + b.acquaintance()
 }
 
 // acquaintance is the first-meeting note while there is somebody to get to
