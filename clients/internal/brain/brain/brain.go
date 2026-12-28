@@ -39,6 +39,7 @@ import (
 	"pn-scripts-assistant/internal/brain/mail"
 	"pn-scripts-assistant/internal/brain/mcp"
 	"pn-scripts-assistant/internal/brain/models"
+	"pn-scripts-assistant/internal/brain/notdone"
 	"pn-scripts-assistant/internal/brain/occupations"
 	"pn-scripts-assistant/internal/brain/org"
 	"pn-scripts-assistant/internal/brain/passages"
@@ -2936,7 +2937,10 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 		waiting  waitingDocuments
 	)
 
-	if llm.AllowsMemoryFor(provider.Name(), b.Router.Mode()) {
+	// A text to be worked on needs nothing but itself (worktext.go).
+	writes := notdone.TextToWork(req.Message)
+
+	if !writes && llm.AllowsMemoryFor(provider.Name(), b.Router.Mode()) {
 		recalled = b.recall(ctx, req.Message)
 
 		// A document the message is about that nobody has read yet is
@@ -2971,6 +2975,9 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	for i := range messages {
 		if messages[i].Role == llm.RoleSystem {
 			messages[i].Content = b.personaFor(provider.Name(), req.Spoken)
+			if writes {
+				messages[i].Content = b.writerPersonaFor(provider.Name())
+			}
 
 			break
 		}
@@ -3059,7 +3066,7 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	 * rules, the profile and the conversation so far (1.6.0,
 	 * docs/decisions/0012).
 	 */
-	if now := b.nowFor(req.Spoken); now != "" {
+	if now := b.nowFor(req.Spoken); now != "" && !writes {
 		if preamble != "" {
 			preamble = now + "\n\n" + preamble
 		} else {
