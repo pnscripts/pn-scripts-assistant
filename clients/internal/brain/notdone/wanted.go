@@ -44,7 +44,7 @@ var asking = map[Kind]*regexp.Regexp{
 var (
 	// reworked is a text to be worked on: how it should read, or whether it
 	// is right.
-	reworked = re(kindlyEN + `(?:improve|enhance|refine|edit|correct|fix|proofread|polish|shorten|expand|lengthen|simplify|tidy|reword|rephrase|rewrite|paraphrase|translate|summari[sz]e|` +
+	reworked = re(`^ (?:are there )?any (?:typos|mistakes|errors) |` + kindlyEN + `(?:improve|enhance|refine|edit|correct|fix|proofread|polish|shorten|expand|lengthen|simplify|tidy|reword|rephrase|rewrite|paraphrase|translate|summari[sz]e|` +
 		`make (?:it|this|that|these|them|my [^ ]+|the (?:text|tone|letter|e-?mail|message|sentence|note)) (?:[^ ]+ ){0,3}?(?:[a-z]+er|better|more|less|sound|look|read|polite|formal|informal|friendly|clear|short|simple|professional|nice|warm)|` +
 		`check (?:(?:my|the|this|that|it|for) )*(?:spelling|grammar|text|typos?|wording|punctuation|sentences?|commas|mistakes|errors|this|it)|` +
 		`(?:change|turn|convert) (?:it|this|that|these|my [^ ]+|the [^ ]+) (?:in)?to|use (?:the )?(?:past|present|future|simpler|shorter|plain|formal|fewer|more|less)|add an? (?:greeting|closing|sign-?off|line|sentence)|` +
@@ -72,6 +72,72 @@ var (
 	// Before "and send it" this tells that the person speaks of themselves.
 	aboutMe = re(` (?:i|i'm|i've|i'll|we|we've|аз|ние) `)
 )
+
+/*
+ * requests are the ways of asking that the lists above missed: politely ("would
+ * you mind sending"), by an idiom ("drop Bob a line"), for one more ("same to
+ * Bob"), and whether it went (review pass 7 of 2.0.9). A false claim after one
+ * of them stood as it was.
+ */
+var requests = map[Kind]*regexp.Regexp{
+	Sent: re(` would you mind (?:sending|e-?mailing|mailing|forwarding|writing to|notifying|informing|inviting|replying|letting [^ ]+(?: [^ ]+)? know|telling [^m ]) |` +
+		kindlyEN + `(?:shoot|drop) (?:[^ ]+ ){1,3}?(?:an? )?(?:quick |short )?(?:e-?mail|mail|line|note|message) |` + kindlyEN + `(?:get|write) back to |` +
+		kindlyEN + `share .*? with [^ ]+(?: [^ ]+)? by (?:e-?mail|mail) |` + kindlyEN + `use (?:my |the )?(?:e-?mail|mail) to |^ (?:an? )?(?:e-?mail|message) (?:to|for) |` +
+		` did (?:it|that|they) (?:go out|get sent|leave) | did (?:the|my) (?:e-?mails?|mails?|messages?|letters?|reply|invitations?|offer|invoice)(?: to [^ ]+(?: [^ ]+)?)? (?:go|go out|get sent|leave|arrive) |` +
+		` (?:би|бихте) ли (?:(?:го|я|ги|му|ѝ|им) )*(?:изпратил|пратил|препратил|писал|отговорил|уведомил|поканил|съобщил|казал)[аи]? |` +
+		`^ (?:(?:здравей|здравейте|моля|сега|и) (?:, )?)*(?:искам|бих искал|бих искала|трябва|нужно е) да (?:(?:се|го|я|ги|му|ѝ|им) )*(?:изпратя|пратя|препратя|пиша|отговоря|уведомя|поканя|изпрати|прати|пише|уведоми) |` +
+		kindlyBG + `нека [^ ]+(?: [^ ]+)? (?:знае|разбере) |^ (?:имейл|писмо|съобщение) (?:до|за) | (?:тръгна|замина|пристигна) ли (?:(?:вече) )?(?:писм|имейл|съобщени|отговор|покан|оферт|фактур)[а-я]* `),
+	Deleted: re(` would you mind (?:deleting|removing|erasing|emptying) |` + kindlyEN + `(?:throw|chuck) (?:[^ ]+ ){1,4}?(?:away|out|in the (?:bin|trash)) | (?:is|are|was|were) (?:[^ ]+\.[a-z0-9]{2,4}|(?:the|my) (?:[^ ]+ )?(?:files?|folders?)) (?:already |really )*(?:deleted|removed|gone) |` +
+		` (?:би|бихте) ли (?:(?:го|я|ги) )?(?:изтрил|премахнал|махнал)[аи]? |` + kindlyBG + `(?:хвърли|хвърлете|премести|преместете) (?:[^ ]+ ){1,4}?в кошчето | трябва да (?:се )?(?:изтрие|изтрият|премахне) `),
+	Paid: re(` would you mind (?:paying|buying|settling|transferring) |` + kindlyEN + `(?:take care of|deal with|handle) (?:[^ ]+ ){0,4}?(?:invoice|bill|payment|rent) |` +
+		` (?:би|бихте) ли (?:(?:го|я|ги) )?(?:платил|купил|превел)[аи]? | трябва да (?:се )?(?:плати|платят|купи) `),
+	Saved: re(` would you mind (?:saving|exporting|storing) |` + kindlyEN + `(?:store|keep|put|write|note|dump|log) (?:[^ ]+ ){1,5}?(?:as|in|into|to) (?:[^ ]*/)?[^ ]+\.[a-z][a-z0-9]{1,4} |` +
+		` (?:би|бихте) ли (?:(?:го|я|ги) )?(?:запазил|записал|съхранил)[аи]? | трябва да (?:се )?(?:запази|запише|съхрани) `),
+}
+
+var (
+	// onceMore is one more of the same to somebody else. A language or a tone
+	// is nobody: that asks for words again (see noPerson).
+	onceMore = re(`^ (?:(?:and|now|then|ok|please|yes|и|а|сега|после|да|добре) (?:, )?)*(?:(?:do )?the same|same|one|one more|another|another one|същото|едно|още едно) (?:thing |again |also )?(?:to|for|на|до|за) |` +
+		`^ (?:and |и )?(?:to |for |на |до |за )?[^ ]+ (?:too|as well|също) (?:[.!] )?$|^ (?:and |и )?също (?:и )?(?:на|до) `)
+	nobody = re(` (?:me|that|this|it|these|those|them|you|мен|това|този|тази|него|english|german|french|spanish|bulgarian|italian|[а-я]ски|title|end|ending|text|children|kids|audience) `)
+
+	// consents is a yes and nothing else: what it is to is said above it.
+	consents = re(`^ (?:(?:[,.!] )?(?:yes|yep|yeah|sure|ok|okay|please|do it|do that|do so|go ahead|go on|go for it|of course|again|once more|one more time|thanks|now|just|да|добре|ок|давай|давайте|моля|разбира се|направи го|направете го|пак|отново|още веднъж|хайде|става|благодаря) )+(?:[,.!] )*$`)
+
+	// proposes is an answer that offers or asks; todo is the deed in it that
+	// is not done yet.
+	proposes = re(` (?:i can|i could|i'll|i will|i'm ready to|ready to|want me|like me|shall i|should i|let me|мога|готов съм|готова съм|искате ли|искаш ли|желаете ли|желаеш ли|да (?:го|я|ги)) `)
+	todo     = map[Kind]*regexp.Regexp{
+		Sent:    re(` (?:send|sending|e-?mail (?:it|him|her|them|this|that|[^ ]+ )|forward|reply to|notify|изпратя|пратя|препратя|изпращам|изпращане|уведомя) `),
+		Deleted: re(` (?:delete|deleting|remove|removing|erase|empty|изтрия|изтривам|изтриване|премахна) `),
+		Paid:    re(` (?:pay|paying|buy|transfer|платя|плащам|плащане|купя|преведа) `),
+		Saved:   re(` (?:save|saving|export|store|запазя|запазвам|запиша|съхраня) `),
+	}
+)
+
+/*
+ * agreed is a message that says only yes, or again, to a deed: the one offered
+ * in the answer above it, or asked for before that. Where nothing is known of
+ * what stood above, it is taken for a yes to the deed.
+ */
+func (t Turn) agreed(k Kind) bool {
+	if !consents.MatchString(plain(t.Asked)) {
+		return false
+	}
+
+	if t.Above == "" && t.AboveAsked == "" {
+		return true
+	}
+
+	for _, s := range sentences(unquoted(t.Above)) {
+		if p := plain(s); todo[k].MatchString(p) && (strings.HasSuffix(p, " ? ") || proposes.MatchString(p)) {
+			return true
+		}
+	}
+
+	return t.AboveAsked != "" && wanted(k, t.AboveAsked)
+}
 
 // wanted is a message that asks for a deed of a kind, or whether it was done.
 func wanted(k Kind, asked string) bool {
@@ -104,7 +170,8 @@ func wanted(k Kind, asked string) bool {
 			continue
 		}
 
-		if anew(k, s) || asking[k].MatchString(p) {
+		if anew(k, s) || asking[k].MatchString(p) || requests[k].MatchString(p) ||
+			k == Sent && onceMore.MatchString(p) && !nobody.MatchString(p) {
 			return true
 		}
 	}

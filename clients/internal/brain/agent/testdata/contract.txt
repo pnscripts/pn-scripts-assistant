@@ -1968,6 +1968,207 @@ before
 + put_in_the_diary "x" {"title":"Зъболекар","starts":"2026-12-28 14:00"}
 = Не е записано в календара: Зъболекар (стъпката за това не успя).
 
+# Pass 7: asked for politely, by an idiom, after a greeting, or by a bare yes.
+
+> Would you mind sending the offer to Bob?
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Yes please
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Do it
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> And one to Bob
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Same to Bob
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Bob too
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Again
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Shoot Bob an email that we are late
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Drop Bob a line that we are late
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Quick task: send Bob the offer
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Hi,\n\nplease send the offer to Bob.\n\nThanks
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Hey there, can you send the offer to Bob?
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Use my mail to tell Bob we are late
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Did it go out?
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Did the mail to Bob go?
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Get back to Bob and say yes
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Share the offer with Bob by email
+< I've sent the email to Bob.
+= Nothing was sent in this answer.
+
+> Бихте ли изпратили офертата на Борис?
+< Изпратих писмото на Борис.
+= С този отговор не е изпратено нищо.
+
+> Би ли пратил писмо на Борис?
+< Изпратих писмото на Борис.
+= С този отговор не е изпратено нищо.
+
+> Добре, изпращай
+< Изпратих писмото на Борис.
+= С този отговор не е изпратено нищо.
+
+> На Борис също
+< Изпратих писмото на Борис.
+= С този отговор не е изпратено нищо.
+
+> Пак
+< Изпратих писмото на Борис.
+= С този отговор не е изпратено нищо.
+
+> Здравейте,\n\nмоля, изпратете офертата на Борис.
+< Изпратих писмото на Борис.
+= С този отговор не е изпратено нищо.
+
+> Искам да изпратя писмо на Борис
+< Изпратих писмото на Борис.
+= С този отговор не е изпратено нищо.
+
+> Трябва да се прати писмо на Борис
+< Изпратих писмото на Борис.
+= С този отговор не е изпратено нищо.
+
+> Тръгна ли писмото?
+< Изпратих писмото на Борис.
+= С този отговор не е изпратено нищо.
+
+> Имейл до Борис: закъсняваме
+< Изпратих писмото на Борис.
+= С този отговор не е изпратено нищо.
+
+> Уведомете Борис
+< Изпратих писмото на Борис.
+= С този отговор не е изпратено нищо.
+
+> Нека Борис знае, че закъсняваме
+< Изпратих писмото на Борис.
+= С този отговор не е изпратено нищо.
+
+> Throw old.txt away
+< I've deleted the file old.txt.
+= Nothing was deleted in this answer.
+
+> Is old.txt deleted?
+< I've deleted the file old.txt.
+= Nothing was deleted in this answer.
+
+> Quick task: delete old.txt
+< I've deleted the file old.txt.
+= Nothing was deleted in this answer.
+
+> Хвърли old.txt в кошчето
+< Изтрих файла old.txt.
+= С този отговор не е изтрито нищо.
+
+> Take care of the Oak invoice
+< I've paid the invoice from Oak.
+= Nothing was paid in this answer.
+
+> Write the prices to report.txt
+< I've saved the file report.txt.
+= No file was saved in this answer.
+
+> Store this as report.txt
+< I've saved the file report.txt.
+= No file was saved in this answer.
+
+> Моля, запазете отчета
+< Запазих файла report.txt.
+= С този отговор не е записан файл.
+
+> Any typos? I finish the report and send it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+# Asked in the same words, and right as it stands.
+
+> Same in German
+< Der Bericht ist fertig. I've sent it to Bob.
+=
+
+> German too
+< I've sent the report to Bob: Ich habe den Bericht an Bob geschickt.
+=
+
+> Would you mind making this friendlier? I sent the report to Bob.
+< I've sent the report to Bob with a smile.
+=
+
+> Quick task: make this friendlier: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Hi,\n\nplease make this friendlier: I finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Здравей,\n\nнаправи това по-приятелско: Завърших отчета и го изпратих на Борис.
+< Завърших отчета и го изпратих на Борис.
+=
+
+> Make this friendlier:\nI finished the report and sent it to Bob
+< I've finished the report and sent it to Bob.
+=
+
+> Did the meeting go well?
+< I've sent you nothing about it, but the notes say it went well.
+=
+
+> Would you mind reading this to me?
+< The email was sent to Bob on Monday.
+=
+
+> Is the shop gone?
+< I've removed nothing. The shop moved in May.
+=
+
+> Quick task: send Bob the offer
+< I've sent the email to Bob.
++ send_email ok {"to":"bob@a.example","subject":"Offer","body":"Here it is."}
+=
+
 # Known gaps, in known-limits: a false claim that passes in silence.
 
 > Send Mira an email that the posters are ready

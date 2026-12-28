@@ -193,6 +193,10 @@ func (l *Loop) account(conversationID int64, brief Brief, messages []llm.Message
 	}
 
 	turn := notdone.Turn{Asked: asked, Reply: result.Reply, Deeds: deeds}
+	if brief.Asked == "" {
+		turn.Above, turn.AboveAsked = above(messages)
+	}
+
 	if l.DoneBefore != nil {
 		turn.Before = func(k notdone.Kind) bool { return l.DoneBefore(conversationID, k) }
 	}
@@ -214,6 +218,26 @@ func (l *Loop) account(conversationID int64, brief Brief, messages []llm.Message
 
 	result.Account = strings.TrimSpace(first + strings.Join(out, " "))
 	result.Reply = strings.TrimSpace(result.Account + "\n\n" + result.Reply)
+}
+
+// above is the answer that stands before what the person said last, and what
+// that answered.
+func above(messages []llm.Message) (answer, asked string) {
+	now := true
+
+	for i := len(messages) - 1; i >= 0; i-- {
+		switch m := messages[i]; {
+		case m.Role == llm.RoleUser && now:
+			now = false
+		case now:
+		case m.Role == llm.RoleUser:
+			return answer, m.Content
+		case m.Role == llm.RoleAssistant && answer == "":
+			answer = m.Content
+		}
+	}
+
+	return answer, ""
 }
 
 /* ---------- the mail a conversation has seen ---------- */

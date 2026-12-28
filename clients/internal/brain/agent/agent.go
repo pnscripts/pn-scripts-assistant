@@ -891,6 +891,12 @@ func (l *Loop) RunBrief(
 	// second, and "good morning" needs none of them.
 	offerTools := withTools
 
+	// Answered by writing alone, whatever the model that writes. See words.go.
+	writes := writesOnly(brief, messages)
+	if writes {
+		offerTools = false
+	}
+
 	chosen := choice.Model != ""
 
 	if !chosen && l.Model != nil {
@@ -901,6 +907,11 @@ func (l *Loop) RunBrief(
 	if chosen {
 		model = choice.Model
 		offerTools = withTools && choice.Tools
+
+		// Small talk's words are not for a text to be worked on.
+		if writes {
+			offerTools, choice.Guidance = false, ""
+		}
 
 		// Held to its job for this turn only, where a smaller model needs it.
 		if choice.Guidance != "" {
@@ -916,6 +927,10 @@ func (l *Loop) RunBrief(
 		// Which model, and whether it was handed the tools — the two facts
 		// that move the timings more than anything else about the machine.
 		pace.Asked(choice.Model, offerTools)
+	}
+
+	if writes {
+		messages = append(messages, llm.Message{Role: llm.RoleSystem, Content: writingGuidance})
 	}
 
 	var specs []llm.ToolSpec
@@ -939,7 +954,7 @@ func (l *Loop) RunBrief(
 
 			Preferred: l.Prefer,
 		}.choose(
-			l.offerable(brief),
+			slices.DeleteFunc(slices.Clone(l.offerable(brief)), func(s llm.ToolSpec) bool { return keptFromIt(brief, s.Name, messages) }),
 			lastUserMessage(messages),
 			l.offered.already(conversationID),
 		)
@@ -1087,7 +1102,26 @@ func (l *Loop) RunBrief(
 		 */
 		l.detailOn(thinkingStep, rateOfReply(resp.Content, time.Since(thought)))
 
-		if len(resp.ToolCalls) == 0 {
+		// Words were asked for: asked for once more, and what is no answer
+		// the second time is said to be none.
+		if writes && !resp.OutOfRoom && l.notWords(resp) {
+			if !pressed {
+				pressed = true
+				messages = append(messages, llm.Message{Role: llm.RoleSystem, Content: wordsPlease})
+
+				l.Log.Info("a call came instead of the words that were asked for; asking again")
+
+				continue
+			}
+
+			resp.Content = ""
+		}
+
+		if writes {
+			resp.ToolCalls = nil
+		}
+
+		if len(resp.ToolCalls) == 0 && !writes {
 			if recovered, ok := l.recoverToolCall(resp.Content); ok {
 				resp.ToolCalls = []llm.ToolCall{recovered}
 				resp.Content = ""
@@ -1126,7 +1160,7 @@ func (l *Loop) RunBrief(
 			 * by a third attempt, and each one costs a full turn on a processor
 			 * where that is minutes.
 			 */
-			if promised(resp.Content) && len(specs) > 0 && !pressed {
+			if promised(resp.Content) && len(specs) > 0 && !pressed && !resp.OutOfRoom {
 				pressed = true
 
 				messages = append(messages,
@@ -1140,6 +1174,9 @@ func (l *Loop) RunBrief(
 			}
 
 			reply := presentable(resp.Content)
+			if writes {
+				reply = strings.TrimSpace(withoutThinking(resp.Content))
+			}
 
 			// A small model sometimes prints a tool call as prose instead of
 			// making one. presentable removes it, which can leave nothing at
@@ -1216,6 +1253,13 @@ func (l *Loop) RunBrief(
 		 */
 		for i := range resp.ToolCalls {
 			called := resp.ToolCalls[i].Name
+
+			// Written the way the tool asks for it first: a number in
+			// quotes, or the call once more around its arguments. See
+			// tools.Straight.
+			if shown, ok := l.Registry.Shown(called); ok {
+				resp.ToolCalls[i].Arguments = tools.Straight(shown, resp.ToolCalls[i].Arguments)
+			}
 
 			if part, ok := l.Registry.For(called, resp.ToolCalls[i].Arguments); ok {
 				resp.ToolCalls[i].Name = part.Name()
@@ -1373,6 +1417,15 @@ func (l *Loop) RunBrief(
 				messages = append(messages, toolResult(call,
 					"Refused: the person did not ask for this in what they just said. "+
 						"What is waiting is decided by them: say what is waiting and leave it to them."))
+
+				continue
+			}
+
+			// And the record of the conversation, in a turn that is about
+			// how a text should read: see words.go.
+			if keptFromIt(brief, call.Name, messages) {
+				messages = append(messages, toolResult(call,
+					"Refused: the person asked for words, not for a change of the conversation. Write what they asked for."))
 
 				continue
 			}

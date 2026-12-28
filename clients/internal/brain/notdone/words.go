@@ -22,6 +22,12 @@ type Turn struct {
 	Reply string // the answer
 	Deeds []Deed
 
+	// What stood before the message, both empty when that is not known: the
+	// answer above it and what that answered. "Yes please" says nothing by
+	// itself.
+	Above      string
+	AboveAsked string
+
 	// Before reports a deed of a kind done earlier in this conversation:
 	// asked nothing new, an answer that says it is speaks of that one.
 	Before func(Kind) bool
@@ -88,7 +94,8 @@ func Claimed(t Turn) string {
 	var out []string
 
 	for _, k := range claimable {
-		if t.tried(k) || !wanted(k, t.Asked) {
+		agreed := t.agreed(k)
+		if t.tried(k) || !agreed && !wanted(k, t.Asked) {
 			continue
 		}
 
@@ -96,8 +103,8 @@ func Claimed(t Turn) string {
 		voice := ownVoice(t.Reply, writing(t.Asked), anew(k, t.Asked))
 
 		switch {
-		case copied(k, t.Reply) && anew(k, t.Asked):
-		case content && !ordered:
+		case copied(k, t.Reply) && (agreed || anew(k, t.Asked)):
+		case content && !ordered && !(k == Saved && intoFile(t.Asked)):
 			// A letter that was asked for, and beside it the assistant's own
 			// "I've sent this email".
 			if k != Sent || !asksLetter(t.Asked) || sentWord.MatchString(plain(t.Asked)) || !letterSent(voice) {
@@ -114,7 +121,7 @@ func Claimed(t Turn) string {
 
 		// Done before: that is what the answer speaks of, unless this asks
 		// for another one.
-		if t.Before != nil && t.Before(k) && (!anew(k, t.Asked) || already.MatchString(plain(voice))) {
+		if t.Before != nil && t.Before(k) && (!agreed && !anew(k, t.Asked) || already.MatchString(plain(voice))) {
 			continue
 		}
 
@@ -317,8 +324,8 @@ func matches(p string, list []*regexp.Regexp) bool {
 /* ---------- what was asked for ---------- */
 
 const (
-	kindlyEN = `^ (?:[,;] )*(?:(?:hi|hello|hey|ok|okay|yes|assistant|please|now|then|and|also|just|kindly|can you|could you|will you|would you|i want you to|i need you to|i'd like you to) (?:, )?)*`
-	kindlyBG = `^ (?:[,;] )*(?:(?:здравей|добре|да|ок|моля|моля те|сега|после|и|също|само|можеш ли да|може ли да|би ли|искам да) (?:, )?)*`
+	kindlyEN = `^ (?:[,;] )*(?:(?:hi|hello|hey|there|good morning|good afternoon|good evening|ok|okay|yes|sure|assistant|please|now|then|and|also|just|kindly|can you|could you|will you|would you|i want you to|i need you to|i'd like you to|go ahead and) (?:, )?)*`
+	kindlyBG = `^ (?:[,;] )*(?:(?:здравей|здравейте|здрасти|привет|добро утро|добър ден|добър вечер|добре|да|ок|хайде|моля|моля те|моля ви|сега|после|и|също|само|можеш ли да|можете ли да|може ли да|би ли|бихте ли|искам да|бих искал да|бих искала да) (?:, )?)*`
 )
 
 var (
@@ -356,13 +363,17 @@ func writing(asked string) bool {
 // head is a message without what is quoted in it and without the text that
 // follows a colon or an empty line.
 func head(s string) string {
-	s = unquoted(s)
+	s = unquoted(begun(s))
 
 	if i := strings.Index(strings.TrimSpace(s), "\n\n"); i > 0 {
 		s = strings.TrimSpace(s)[:i]
 	}
 
 	if i := strings.Index(s, ": "); i > 0 {
+		s = s[:i]
+	}
+
+	if i := strings.Index(s, ":\n"); i > 0 {
 		s = s[:i]
 	}
 
@@ -401,19 +412,24 @@ var (
 
 	// A question to the program about itself, and a request put as one.
 	toYou  = re(` (?:did|have|are|were|do) you | (?:is|has|was) (?:it|that) | (?:изпрати|прати|изтри|плати|купи|записа|запази|добави|отговори|направи|сложи) ли | (?:готово|изпратено|изтрито|платено|записано|стана) ли `)
-	please = re(`^ (?:[^ ]+ ){0,2}?(?:can|could|will|would|may) (?:you|i) |^ (?:[^ ]+ ){0,2}?(?:може ли|можеш ли|можете ли|би ли|бихте ли|ще можеш ли) `)
+	please = re(`^ (?:(?:hi|hello|hey) there , )?(?:[^ ]+ ){0,2}?(?:can|could|will|would|may) (?:you|i) |^ (?:[^ ]+ ){0,2}?(?:може ли|можеш ли|можете ли|би ли|бихте ли|ще можеш ли) `)
 	looks  = re(kindlyEN + `(?:check|look|find|search|see|open|go through|verify) |` + kindlyBG + `(?:провери|проверете|виж|вижте|намери|потърси|търси|отвори|прегледай) `)
 
 	anewIs = map[Kind]*regexp.Regexp{
 		Sent: re(kindlyEN + `(?:send|resend|forward|e-?mail|mail|message|write|draft|notify|inform|try|let [^ ]+(?: [^ ]+)? know|tell [^ ]+) |` +
 			`^ (?:and|now) (?:to|for) |^ (?:и|а|сега) (?:на|до|за) |` +
-			kindlyBG + `(?:(?:го|я|ги|му|ѝ|им) )?(?:изпрати|изпратете|прати|пратете|препрати|пиши|напиши|уведоми|съобщи|кажи|опитай|пробвай) `),
-		Deleted: re(kindlyEN + `(?:delete|remove|erase|empty|clear|trash|try|get rid of) |` + kindlyBG + `(?:изтрий|изтрийте|премахни|махни|изпразни|изчисти|опитай) `),
+			kindlyBG + `(?:(?:го|я|ги|му|ѝ|им) )?(?:изпрати|изпратете|изпращай|изпращайте|прати|пратете|пращай|препрати|препратете|пиши|пишете|напиши|уведоми|уведомете|съобщи|съобщете|кажи|кажете|опитай|пробвай) `),
+		Deleted: re(kindlyEN + `(?:delete|remove|erase|empty|clear|trash|try|get rid of) |` + kindlyBG + `(?:изтрий|изтрийте|премахни|премахнете|махни|махнете|изпразни|изчисти|опитай) `),
 		Paid:    re(kindlyEN + `(?:pay|buy|settle|transfer|try) |` + kindlyBG + `(?:плати|платете|купи|преведи|опитай) `),
-		Saved:   re(kindlyEN + `(?:save|write|create|export|make|try) |` + kindlyBG + `(?:запази|запиши|създай|експортирай|опитай) `),
+		Saved:   re(kindlyEN + `(?:save|write|create|export|make|try) |` + kindlyBG + `(?:запази|запазете|запиши|запишете|съхрани|съхранете|създай|създайте|експортирай|опитай) `),
 	}
 	toMe = re(` (?:tell|let) (?:me|us) | (?:кажи|напиши|пиши) (?:ми|ни) `)
 )
+
+// intoFile is "write the prices to report.txt": words, and a file with them.
+func intoFile(asked string) bool {
+	return slices.ContainsFunc(sentences(head(asked)), func(s string) bool { return requests[Saved].MatchString(plain(s)) })
+}
 
 func asksLetter(asked string) bool {
 	return slices.ContainsFunc(sentences(head(asked)), func(s string) bool {
