@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -466,7 +467,12 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 		return Response{}, err
 	}
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
+	// Let go of on every way out: an answer that was cut is still being
+	// written there.
+	reading, letGo := context.WithCancel(ctx)
+	defer letGo()
+
+	request, err := http.NewRequestWithContext(reading, http.MethodPost,
 		o.BaseURL+"/api/chat", bytes.NewReader(raw))
 	if err != nil {
 		return Response{}, err
@@ -489,6 +495,12 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 		whole strings.Builder
 		calls []ToolCall
 		cost  ollamaCost
+
+		// How many pieces were written, whether the time ended them, and
+		// whether the answer was cut (AnswerTokens).
+		pieces int
+		late   atomic.Bool
+		cut    bool
 	)
 
 	// One JSON object per line, each carrying the next few characters.
@@ -511,6 +523,12 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 				break
 			}
 
+			if late.Load() && ctx.Err() == nil {
+				cut = true
+
+				break
+			}
+
 			return Response{}, fmt.Errorf("reading the answer: %w", err)
 		}
 
@@ -529,6 +547,19 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 
 			if onText != nil {
 				onText(chunk.Message.Content)
+			}
+
+			if pieces++; pieces == 1 && req.MaxTokens == 0 {
+				defer time.AfterFunc(answerTime, func() {
+					late.Store(true)
+					letGo()
+				}).Stop()
+			}
+
+			if pieces >= AnswerTokens && req.MaxTokens == 0 && !chunk.Done && inWords(whole.String()) {
+				cut = true
+
+				break
 			}
 		}
 
@@ -554,8 +585,35 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 		Provider:  "ollama",
 		Model:     model,
 		Reading:   cost.reading(),
-		OutOfRoom: cost.outOfRoom(req),
+		OutOfRoom: cut || cost.outOfRoom(req),
 	}, nil
+}
+
+/*
+ * AnswerTokens and answerTime are where one answer in words ends, whichever
+ * comes first.
+ *
+ * The window alone was no limit a person can live with: a mail in Bulgarian
+ * that llama3.2:3b could not finish ran on for 47 minutes before the window
+ * was full (walk of 2.0.9). Four thousand tokens are some three thousand
+ * English words or half as many Bulgarian ones, about twelve minutes of the
+ * same computer; the time is for a slower one, and counts from the first word, so
+ * that a long question may be read for as long as it takes. What was written
+ * is kept, and CutShort stands under it.
+ *
+ * Only for words. A call comes in one piece at its end and carries a file's
+ * whole text, so it is held to the window as before, and so is one a model
+ * writes out as text, but for the time.
+ */
+const AnswerTokens = 4096
+
+var answerTime = 15 * time.Minute
+
+// inWords is an answer that is not a call or code written out.
+func inWords(s string) bool {
+	s = strings.TrimLeft(s, " \t\r\n")
+
+	return !strings.HasPrefix(s, "{") && !strings.HasPrefix(s, "[") && !strings.HasPrefix(s, "```")
 }
 
 /*
