@@ -507,8 +507,10 @@ against the code on 9 November 2026.
   is shown no tools and writes. A rarer wording is not known as such: the tools
   stay, and a small model may then ask to use one. Say what you want in the
   first sentence and put the text after a colon or on a new line. What the
-  small model writes is a draft: read it before you use it, above all in
-  Bulgarian.
+  small model writes is a draft: read it before you use it. `llama3.2:3b`
+  worked on all twelve English texts we gave it on 28.12.2026, sometimes with
+  a small thing added or left out. Its Bulgarian is not good enough: of six
+  requests only the translation into English came out right.
 - **A long answer is cut off.** An answer in words from a model on this
   computer ends after about 3,000 English words or 1,500 Bulgarian ones, or
   after 15 minutes of writing, and a line under it says so. Ask for a longer
