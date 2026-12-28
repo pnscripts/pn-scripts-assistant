@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -218,7 +219,15 @@ func (e asMeant) Embed(ctx context.Context, text string) ([]float32, error) {
 	return e.fixedEmbedder.Embed(ctx, text)
 }
 
-// aMemberWho agreed to everything a document of the office says, and the
+var onlyOnce atomic.Int64
+
+// onlyHere is agreedText with sentences no other document of this process
+// has, also when the test is run again: a sentence in several is a form's.
+func onlyHere(about string) string {
+	return agreedText(fmt.Sprintf("%s модел %d", about, onlyOnce.Add(1)))
+}
+
+// aMemberWhoAgreed agreed to everything a document of the office says, and the
 // first of its lines.
 func aMemberWhoAgreed(t *testing.T, text string) (*member, string) {
 	t.Helper()
@@ -243,9 +252,11 @@ func aMemberWhoAgreed(t *testing.T, text string) (*member, string) {
 // A person's own copy of a document of the office said nothing new while the
 // office's was believed, and nothing at all once the office was left.
 func TestTheirOwnCopyOutlivesTheOffices(t *testing.T) {
-	x, _ := aMemberWhoAgreed(t, agreedText("камина"))
+	text, twice := onlyHere("камина"), onlyHere("бойлер на газ")
 
-	own := written(t, filepath.Join(places.Knowledge(x.b.Root), "Мои цени.txt"), agreedText("камина"))
+	x, _ := aMemberWhoAgreed(t, text)
+
+	own := written(t, filepath.Join(places.Knowledge(x.b.Root), "Мои цени.txt"), text)
 	readAll(x.b)
 
 	x.leave()
@@ -260,7 +271,7 @@ func TestTheirOwnCopyOutlivesTheOffices(t *testing.T) {
 	known := 0
 
 	for _, name := range []string{"Бойлери.txt", "Бойлери, копие.txt"} {
-		path := written(t, filepath.Join(places.Knowledge(x.b.Root), name), agreedText("бойлер на газ"))
+		path := written(t, filepath.Join(places.Knowledge(x.b.Root), name), twice)
 		readAll(x.b)
 
 		facts, _ := x.b.DB.FactsFromSource("reading:" + learning.Portable(path))
@@ -274,7 +285,7 @@ func TestTheirOwnCopyOutlivesTheOffices(t *testing.T) {
 
 // And what they said themselves, in the same words.
 func TestWhatTheySaidThemselvesOutlivesTheOffice(t *testing.T) {
-	x, line := aMemberWhoAgreed(t, agreedText("радиатор"))
+	x, line := aMemberWhoAgreed(t, onlyHere("радиатор"))
 
 	id, err := x.b.DB.AddLesson(0, line, learning.StatusProposed, "high", "")
 	if err != nil {
