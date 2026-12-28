@@ -9,7 +9,7 @@ did (a setting, a command, where the data lives); the second when something
 new arrives; the third for fixes. Before 1.0.0 the second number changed
 whenever something visible changed.
 
-## Unreleased
+## 2.0.9 (2026-12-28)
 
 Faults we found while filming the program with a small model on an ordinary
 computer.
