@@ -121,7 +121,7 @@ func Claimed(t Turn) string {
 
 		// Done before: that is what the answer speaks of, unless this asks
 		// for another one.
-		if t.Before != nil && t.Before(k) && (!agreed && !anew(k, t.Asked) || already.MatchString(plain(voice))) {
+		if t.Before != nil && t.Before(k) && (!t.another(k) && !anew(k, t.Asked) || already.MatchString(plain(voice))) {
 			continue
 		}
 

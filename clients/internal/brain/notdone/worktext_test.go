@@ -194,4 +194,19 @@ func TestAYesIsToWhatWasOffered(t *testing.T) {
 	if got := Claimed(Turn{Asked: "Yes please", Reply: "I've sent the email to Bob.", Above: "Shall I send one to Bob as well?", Before: before}); got != line {
 		t.Errorf("after an earlier one: %q", got)
 	}
+
+	// But a thank you, or an "ok", after one that went asks for no other.
+	for _, asked := range []string{"Thanks!", "Ok", "Ok, thanks", "Благодаря!", "Добре"} {
+		if got := Claimed(Turn{Asked: asked, Reply: "I've sent the email to Bob.", Above: "Sent. Anything else?", AboveAsked: "Send Bob the offer", Before: before}); got != "" {
+			t.Errorf("%q after one that went: %q", asked, got)
+		}
+	}
+
+	if got := Claimed(Turn{Asked: "Again", Reply: "I've sent the email to Bob.", Above: "Sent.", AboveAsked: "Send Bob the offer", Before: before}); got != line {
+		t.Errorf("once more: %q", got)
+	}
+
+	if got := Claimed(Turn{Asked: "Thanks", Reply: "I've sent the report to Bob."}); got != "" {
+		t.Errorf("a thank you: %q", got)
+	}
 }

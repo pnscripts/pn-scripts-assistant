@@ -105,6 +105,9 @@ var (
 	// consents is a yes and nothing else: what it is to is said above it.
 	consents = re(`^ (?:(?:[,.!] )?(?:yes|yep|yeah|sure|ok|okay|please|do it|do that|do so|go ahead|go on|go for it|of course|again|once more|one more time|thanks|now|just|да|добре|ок|давай|давайте|моля|разбира се|направи го|направете го|пак|отново|още веднъж|хайде|става|благодаря) )+(?:[,.!] )*$`)
 
+	onlyThanks = re(`^ (?:(?:[,.!] )?(?:ok|okay|thanks|please|добре|ок|благодаря) )*(?:[,.!] )?(?:thanks|благодаря) (?:[,.!] )*$`)
+	onceAgain  = re(` (?:again|once more|one more time|пак|отново|още веднъж) `)
+
 	// proposes is an answer that offers or asks; todo is the deed in it that
 	// is not done yet.
 	proposes = re(` (?:i can|i could|i'll|i will|i'm ready to|ready to|want me|like me|shall i|should i|let me|мога|готов съм|готова съм|искате ли|искаш ли|желаете ли|желаеш ли|да (?:го|я|ги)) `)
@@ -122,21 +125,29 @@ var (
  * what stood above, it is taken for a yes to the deed.
  */
 func (t Turn) agreed(k Kind) bool {
-	if !consents.MatchString(plain(t.Asked)) {
+	p := plain(t.Asked)
+	if !consents.MatchString(p) || onlyThanks.MatchString(p) {
 		return false
 	}
 
-	if t.Above == "" && t.AboveAsked == "" {
-		return true
-	}
+	return t.Above == "" && t.AboveAsked == "" || t.offered(k) || t.AboveAsked != "" && wanted(k, t.AboveAsked)
+}
 
+// another is such a message where the same was done before: a yes to one more
+// that was offered, or "again". An "ok" after it went asks for none.
+func (t Turn) another(k Kind) bool {
+	return t.agreed(k) && (t.offered(k) || onceAgain.MatchString(plain(t.Asked)))
+}
+
+// offered is a deed that the answer above offers, or asks about.
+func (t Turn) offered(k Kind) bool {
 	for _, s := range sentences(unquoted(t.Above)) {
 		if p := plain(s); todo[k].MatchString(p) && (strings.HasSuffix(p, " ? ") || proposes.MatchString(p)) {
 			return true
 		}
 	}
 
-	return t.AboveAsked != "" && wanted(k, t.AboveAsked)
+	return false
 }
 
 // wanted is a message that asks for a deed of a kind, or whether it was done.
