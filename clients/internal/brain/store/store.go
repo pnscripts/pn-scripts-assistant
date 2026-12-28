@@ -1717,6 +1717,22 @@ var migrations = []string{
 		message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
 		account    TEXT NOT NULL
 	);`,
+
+	/*
+	 * 53: how a document was on the disk when it was last read (read_marks:
+	 * its size and when it was last written), so that one that changed is
+	 * read again; and the memory a card asks about (lessons.about_fact), for
+	 * a line its person agreed to and the document no longer says
+	 * (changed.go).
+	 */
+	`
+	CREATE TABLE IF NOT EXISTS read_marks (
+		source   TEXT PRIMARY KEY,
+		size     INTEGER NOT NULL,
+		modified TEXT NOT NULL
+	);
+	ALTER TABLE lessons ADD COLUMN about_fact INTEGER NOT NULL DEFAULT 0;
+	`,
 }
 
 /*

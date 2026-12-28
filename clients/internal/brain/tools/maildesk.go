@@ -39,6 +39,7 @@ type DraftBook interface {
 	Drafts(status string, limit int) ([]store.Draft, error)
 	Draft(id int64) (store.Draft, error)
 	ClaimDraft(id int64) (store.Draft, error)
+	ClaimDraftOnce(id int64, tried string) (store.Draft, error)
 	SentDraft(id int64, note string) error
 	FailedDraft(id int64, note string) error
 	UnconfirmedDraft(id int64, note string) error
@@ -408,6 +409,10 @@ type draftArgs struct {
 	// asked; see SendDraft.Pin.
 	Seen string `json:"seen,omitempty"`
 
+	// Tried is the try nobody confirmed that the owner was told of when
+	// asked (store.Draft.Tried); empty when there was none.
+	Tried string `json:"tried,omitempty"`
+
 	// Polished is the draft's words after the last look (SendDraft.Polish),
 	// shown in the question and written into the draft only when it is sent.
 	Polished string `json:"polished,omitempty"`
@@ -686,6 +691,12 @@ func (t SendDraft) Pin(raw json.RawMessage) json.RawMessage {
 		pin["polished"] = a.Polished
 	}
 
+	// And to what it said of an earlier try: a yes to a sending is no yes to
+	// a second one.
+	if tried := dr.Tried(); tried != "" {
+		pin["tried"] = tried
+	}
+
 	pinned, err := json.Marshal(pin)
 	if err != nil {
 		return raw
@@ -731,16 +742,23 @@ func (t SendDraft) Execute(ctx context.Context, raw json.RawMessage) (string, er
 		return "", err
 	}
 
-	return sendDraft(t.Desk, a.ID, a.Seen, a.Polished)
+	return sendDraft(t.Desk, a.ID, a.Seen, a.Polished, &a.Tried)
 }
 
 /*
  * SendWaitingDraft sends a draft once: it is claimed first, so a second
  * press or a second call finds nothing to send, and its outcome is recorded
- * on it. Shared by the tool and the Mail page's Send button.
+ * on it. Shared by the tool and the Mail page's Send button. One that may
+ * have gone already is sent too: its person was asked again.
  */
 func SendWaitingDraft(desk MailDesk, id int64) (string, error) {
-	return sendDraft(desk, id, "", "")
+	return sendDraft(desk, id, "", "", nil)
+}
+
+// SendDraftOnce is SendWaitingDraft for a press nobody was asked again
+// about: one that may have gone already is not sent (store.ErrMayHaveGone).
+func SendDraftOnce(desk MailDesk, id int64) (string, error) {
+	return sendDraft(desk, id, "", "", new(string))
 }
 
 /*
@@ -777,6 +795,11 @@ func DraftCanGo(desk MailDesk, id int64) error {
 	return nil
 }
 
+// notAgain refuses a second sending to a yes that was given to the first.
+func notAgain(id int64) error {
+	return fmt.Errorf("draft %d was not sent again (%w): the yes was given before that was known, and %s", id, store.ErrMayHaveGone, notdone.EarlierUnsure)
+}
+
 func errDraftGaps(id int64) error {
 	return fmt.Errorf("draft %d still has a question for you marked [[…]]; fill it in on the Mail page first", id)
 }
@@ -787,7 +810,9 @@ var errNoSending = errors.New("sending needs your mail account set up under Sett
 // errDraftChanged is a draft edited after the owner was asked about it.
 var errDraftChanged = errors.New("it was changed after you were asked; ask me to send it again so you see the new words")
 
-func sendDraft(desk MailDesk, id int64, seen, polished string) (string, error) {
+// sendDraft sends one. tried is the unconfirmed try the yes was told of
+// (store.DB.ClaimDraftOnce), nil for a yes to whatever came before.
+func sendDraft(desk MailDesk, id int64, seen, polished string, tried *string) (string, error) {
 	if desk.Drafts == nil {
 		return "", fmt.Errorf("drafts cannot be kept here")
 	}
@@ -801,6 +826,8 @@ func sendDraft(desk MailDesk, id int64, seen, polished string) (string, error) {
 		return "", errDraftGaps(id)
 	} else if err == nil && seen != "" && fingerprintWith(desk, waiting) != seen {
 		return "", fmt.Errorf("draft %d was not sent: %w", id, errDraftChanged)
+	} else if err == nil && tried != nil && waiting.Tried() != "" && waiting.Tried() != *tried {
+		return "", notAgain(id)
 	}
 
 	if desk.Account == nil || !desk.Account().Configured() {
@@ -826,9 +853,29 @@ func sendDraft(desk MailDesk, id int64, seen, polished string) (string, error) {
 		if seen != "" {
 			seen = fingerprintWith(desk, changed)
 		}
+
+		// The change moved the moment it is known by.
+		if tried != nil && *tried != "" {
+			now := changed.Tried()
+			tried = &now
+		}
 	}
 
-	dr, err := desk.Drafts.ClaimDraft(id)
+	var (
+		dr  store.Draft
+		err error
+	)
+
+	if tried == nil {
+		dr, err = desk.Drafts.ClaimDraft(id)
+	} else {
+		dr, err = desk.Drafts.ClaimDraftOnce(id, *tried)
+	}
+
+	if errors.Is(err, store.ErrMayHaveGone) {
+		return "", notAgain(id)
+	}
+
 	if err != nil {
 		return "", fmt.Errorf("draft %d: %w", id, err)
 	}

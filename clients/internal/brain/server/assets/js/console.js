@@ -1510,6 +1510,8 @@ const CONFIDENCE = {
     // Not a confidence: something another program told the assistant to
     // remember (otherprograms.Told on the server). Its text says which.
     told: 'cc.conf.told',
+    // Nor this: agreed to before, and its document no longer says it.
+    unsaid: 'cc.conf.unsaid',
 };
 
 async function refreshLessons() {

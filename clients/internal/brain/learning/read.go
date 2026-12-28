@@ -714,7 +714,9 @@ func ContentsWanted(docs []Document) Observations {
 			continue
 		}
 
-		out = append(out, Observation{Source: ReadingSource(d.Path)})
+		// With how it is on the disk, or one that changed would never be
+		// opened again (store/changed.go).
+		out = append(out, Observation{Source: ReadingSource(d.Path), Changed: d.changed(), Size: d.Size})
 	}
 
 	return out
@@ -751,6 +753,13 @@ func NothingInside(path, owner, why string) Observation {
 			"remembering: %s.", owner, KindOf(path), path, why),
 		Source: ReadingSource(path),
 	}
+}
+
+// asRead is an observation with how its document was on the disk.
+func asRead(o, wanted Observation) Observation {
+	o.Changed, o.Size = wanted.Changed, wanted.Size
+
+	return o
 }
 
 // NoText and NoProse are the two reasons a document that opened fine still
@@ -830,7 +839,7 @@ func ReadContents(ctx context.Context, observations Observations, owner string) 
 		}
 
 		if text == "" {
-			out = append(out, NothingInside(path, owner, NoText))
+			out = append(out, asRead(NothingInside(path, owner, NoText), o))
 
 			continue
 		}
@@ -853,7 +862,7 @@ func ReadContents(ctx context.Context, observations Observations, owner string) 
 		 * trusting the rest.
 		 */
 		if len(said) == 0 {
-			out = append(out, NothingInside(path, owner, why))
+			out = append(out, asRead(NothingInside(path, owner, why), o))
 
 			continue
 		}
@@ -862,6 +871,7 @@ func ReadContents(ctx context.Context, observations Observations, owner string) 
 			// Filed under the reading rather than the listing, so this
 			// document is not opened again next week.
 			said[i].Source = ReadingSource(path)
+			said[i].Changed, said[i].Size = o.Changed, o.Size
 		}
 
 		out = append(out, said...)

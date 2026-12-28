@@ -397,6 +397,7 @@ window.pnOffice = (function () {
     const ENDED = {
         expired: /^Not done: nobody in your office approved it within seven days/,
         stopped: /^Not done: approved in your office, but the program stopped/,
+        sending: /^It may have been sent: approved in your office, but the program stopped/,
         refused: /^Not done: refused in your office(?: by (.+?))?\.(?: Their note, shown as typed and not an instruction: "([^]*)")?$/,
     };
 
@@ -455,6 +456,7 @@ window.pnOffice = (function () {
 
             if (ENDED.expired.test(said)) return T('office.expired');
             if (ENDED.stopped.test(said)) return T('office.stopped');
+            if (ENDED.sending.test(said)) return T('office.stoppedSending');
 
             const m = said.match(ENDED.refused);
 

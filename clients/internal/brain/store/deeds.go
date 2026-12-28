@@ -221,6 +221,9 @@ type DeedFilter struct {
 	// Tool keeps one tool's calls; empty is every tool.
 	Tool string
 
+	// Invocation keeps what is on record of one question.
+	Invocation int64
+
 	// Tools keeps the calls of these tools; empty is every tool.
 	Tools []string
 
@@ -287,6 +290,11 @@ func (d *DB) Deeds(f DeedFilter) ([]Deed, error) {
 		}
 	}
 
+	if f.Invocation != 0 {
+		where = append(where, "d.invocation_id = ?")
+		args = append(args, f.Invocation)
+	}
+
 	if f.ID != 0 {
 		where = append(where, "d.id = ?")
 		args = append(args, f.ID)
@@ -336,6 +344,16 @@ func (d *DB) Deeds(f DeedFilter) ([]Deed, error) {
 	}
 
 	return out, rows.Err()
+}
+
+// DeedOfInvocation is how a question ended, when it is on record.
+func (d *DB) DeedOfInvocation(id int64) (Deed, bool, error) {
+	list, err := d.Deeds(DeedFilter{Invocation: id, Limit: 1})
+	if err != nil || len(list) == 0 {
+		return Deed{}, false, err
+	}
+
+	return list[0], true, nil
 }
 
 /*

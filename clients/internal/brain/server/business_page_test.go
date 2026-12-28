@@ -693,7 +693,8 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
 
     // Who approved is named with the yes, not as whoever carried it out
     // (the page is in Bulgarian by now).
-    out.endedWords = [{ state: 'approved', done: true, by: 'Ann' }, { state: 'approved', done: false, by: 'Ann' }, { state: 'refused', by: 'Ann' }, { state: 'expired' }]
+    out.endedWords = [{ state: 'approved', done: true, by: 'Ann' }, { state: 'approved', done: false, by: 'Ann' }, { state: 'refused', by: 'Ann' }, { state: 'expired' },
+        { state: 'approved', done: false, unsure: true, by: 'Ann', tool: 'send_draft' }, { state: 'approved', done: false, unsure: true, tool: 'click' }]
         .map((e) => window.pnBusiness.endedWords(e));
 
     console.log(JSON.stringify(out));
@@ -996,7 +997,9 @@ const banner = () => bizBody.querySelectorAll('.biz-banner').map((b) => b.datase
 		t.Errorf("who approves each action: %v", got.AdminWho)
 	}
 
-	if said := strings.Join(got.EndedWords, " | "); said != "одобрено от Ann и изпълнено | одобрено от Ann, но изпълнението не успя | отказано от Ann | изтекло след седем дни" {
+	if said := strings.Join(got.EndedWords, " | "); said != "одобрено от Ann и изпълнено | одобрено от Ann, но изпълнението не успя | отказано от Ann | изтекло след седем дни"+
+		" | одобрено от Ann, но нищо не потвърди, че е изпълнено. Съобщението може да е изпратено: погледнете в папката с изпратени, преди да го изпратите отново."+
+		" | одобрено, но нищо не потвърди, че е изпълнено. Проверете, преди да го поискате отново." {
 		t.Errorf("how an ended request is said: %s", said)
 	}
 

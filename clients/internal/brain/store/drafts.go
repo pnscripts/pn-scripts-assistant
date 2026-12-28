@@ -124,6 +124,10 @@ func scanDraft(row interface{ Scan(...any) error }) (Draft, error) {
 
 // Draft is one draft, in whatever state.
 func (d *DB) Draft(id int64) (Draft, error) {
+	if err := d.settleStopped(); err != nil {
+		return Draft{}, err
+	}
+
 	dr, err := scanDraft(d.sql().QueryRow(`SELECT `+draftColumns+` FROM mail_drafts WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Draft{}, ErrNoDraft
@@ -136,6 +140,10 @@ func (d *DB) Draft(id int64) (Draft, error) {
 func (d *DB) Drafts(status string, limit int) ([]Draft, error) {
 	if limit <= 0 {
 		limit = 100
+	}
+
+	if err := d.settleStopped(); err != nil {
+		return nil, err
 	}
 
 	query := `SELECT ` + draftColumns + ` FROM mail_drafts`
@@ -225,18 +233,95 @@ func (d *DB) SetDraftStatus(id int64, status, note string) error {
 	return nil
 }
 
+// ErrMayHaveGone is a draft whose last sending nobody confirmed, claimed by
+// somebody who was not asked about sending it again.
+var ErrMayHaveGone = errors.New("the draft may have been sent already")
+
+// Stopped is the note of a draft whose sending a program began and did not
+// live to finish.
+const Stopped = "the program stopped while it was being sent"
+
+/*
+ * settleStopped takes a draft left "sending" for ten minutes, far longer than
+ * any server takes to answer, for one that nobody confirmed: the program
+ * stopped half way, and how far the message got is not known.
+ */
+func (d *DB) settleStopped() error {
+	old := time.Now().UTC().Add(-10 * time.Minute).Format(time.RFC3339Nano)
+
+	var any int
+	if err := d.sql().QueryRow(`SELECT EXISTS (SELECT 1 FROM mail_drafts WHERE status IN (?, ?) AND updated_at < ?)`,
+		draftSending, draftResending, old).Scan(&any); err != nil || any == 0 {
+		return err
+	}
+
+	_, err := d.sql().Exec(`UPDATE mail_drafts SET status = ?, note = ? WHERE status IN (?, ?) AND updated_at < ?`,
+		DraftUnconfirmed, d.seal(Stopped), draftSending, draftResending, old)
+
+	return err
+}
+
+/*
+ * ClaimDraftOnce is ClaimDraft for a yes that was given to a sending and not
+ * to a second one: a draft that may have gone already is not claimed, unless
+ * tried is the moment of that very try (its UpdatedAt), which whoever said
+ * yes was then told of. In the one statement that claims it: another yes may
+ * be sending it at this moment.
+ */
+func (d *DB) ClaimDraftOnce(id int64, tried string) (Draft, error) {
+	if err := d.settleStopped(); err != nil {
+		return Draft{}, err
+	}
+
+	res, err := d.sql().Exec(`
+		UPDATE mail_drafts SET status = CASE status WHEN ? THEN ? ELSE ? END, updated_at = ?
+		WHERE id = ? AND (status IN (?, ?) OR (status = ? AND updated_at = ?))`,
+		DraftUnconfirmed, draftResending, draftSending, time.Now().UTC().Format(time.RFC3339Nano),
+		id, DraftWaiting, DraftFailed, DraftUnconfirmed, tried)
+	if err != nil {
+		return Draft{}, err
+	}
+
+	dr, err := d.Draft(id)
+	if err != nil {
+		return Draft{}, err
+	}
+
+	if n, _ := res.RowsAffected(); n == 0 {
+		if dr.Status == DraftUnconfirmed {
+			return Draft{}, ErrMayHaveGone
+		}
+
+		return Draft{}, ErrNoDraft
+	}
+
+	return dr, nil
+}
+
+// Tried is when a draft that may have gone was tried, for ClaimDraftOnce;
+// empty for any other.
+func (d Draft) Tried() string {
+	if d.Status != DraftUnconfirmed {
+		return ""
+	}
+
+	return d.UpdatedAt.UTC().Format(time.RFC3339Nano)
+}
+
 // ClaimDraft marks a draft as being sent, so a second press finds nothing
-// to send. It returns the draft as it was claimed.
+// to send. It returns the draft as it was claimed. One that may have gone is
+// claimed too: whoever asks was told so.
 func (d *DB) ClaimDraft(id int64) (Draft, error) {
-	// A draft left "sending" by a program that stopped half way is claimable
-	// again after ten minutes — far longer than any server takes to answer.
+	if err := d.settleStopped(); err != nil {
+		return Draft{}, err
+	}
+
 	now := time.Now().UTC()
 
 	res, err := d.sql().Exec(`
-		UPDATE mail_drafts SET status = CASE WHEN status IN (?, ?) THEN ? ELSE ? END, updated_at = ?
-		WHERE id = ? AND (status IN (?, ?, ?) OR (status IN (?, ?) AND updated_at < ?))`,
-		DraftUnconfirmed, draftResending, draftResending, draftSending, now.Format(time.RFC3339Nano), id, DraftWaiting, DraftFailed, DraftUnconfirmed, draftSending, draftResending,
-		now.Add(-10*time.Minute).Format(time.RFC3339Nano))
+		UPDATE mail_drafts SET status = CASE status WHEN ? THEN ? ELSE ? END, updated_at = ?
+		WHERE id = ? AND status IN (?, ?, ?)`,
+		DraftUnconfirmed, draftResending, draftSending, now.Format(time.RFC3339Nano), id, DraftWaiting, DraftFailed, DraftUnconfirmed)
 	if err != nil {
 		return Draft{}, err
 	}

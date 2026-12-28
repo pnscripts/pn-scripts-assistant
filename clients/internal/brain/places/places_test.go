@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/learning"
+
+	"pn-scripts-assistant/internal/brain/store"
 )
 
 // a brain's own folder, and somewhere with work in it.
@@ -64,6 +66,8 @@ func (r remembered) SourcesSeenAt(string) (map[string]time.Time, error) {
 
 	return out, nil
 }
+
+func (r remembered) ReadMarks() (map[string]store.Mark, error) { return nil, nil }
 
 /*
  * A place that is not attached is not a fault.
@@ -254,18 +258,40 @@ func TestSomethingRewrittenSinceIsReadAgain(t *testing.T) {
 		{Source: "document:/diary.md", Content: "the June version", Changed: read.Add(time.Hour)},
 		{Source: "document:/new.md", Content: "never seen", Changed: time.Now()},
 		{Source: "project:/thing", Content: "no modification time to compare"},
+
+		// Where it is known how the file was when it was read, that decides.
+		{Source: "reading:/same.md", Changed: read.Add(time.Hour), Size: 10},
+		{Source: "reading:/older.md", Changed: read.Add(-time.Hour), Size: 10},
+		{Source: "reading:/longer.md", Changed: read, Size: 11},
 	}
 
 	seen := map[string]time.Time{
 		"document:/notes.md": read,
 		"document:/diary.md": read,
 		"project:/thing":     read,
+		"reading:/same.md":   read,
+		"reading:/older.md":  read,
+		"reading:/longer.md": read,
+	}
+
+	marks := map[string]store.Mark{
+		"reading:/same.md":   {Size: 10, Modified: read.Add(time.Hour)},
+		"reading:/older.md":  {Size: 10, Modified: read},
+		"reading:/longer.md": {Size: 10, Modified: read},
 	}
 
 	got := map[string]bool{}
 
-	for _, o := range worthReading(observations, seen) {
+	for _, o := range worthReading(observations, seen, marks) {
 		got[o.Source] = true
+	}
+
+	if got["reading:/same.md"] {
+		t.Error("a file that is as it was when it was read was read again")
+	}
+
+	if !got["reading:/older.md"] || !got["reading:/longer.md"] {
+		t.Errorf("a file that is not as it was when it was read was skipped: %v", got)
 	}
 
 	if got["document:/notes.md"] {

@@ -584,7 +584,15 @@ against the code on 9 November 2026.
   nothing is tried three times; after that its lines wait until it changes,
   you press *Read again* on the Documents page, or the assistant is started
   again. While you are in the office, something both its document and your own
-  copy say is remembered twice, so that your own stays when you leave.
+  copy say is remembered twice, so that either stays without the other.
+- **A document that changed is learned from again, at its turn.** What it no
+  longer says is not believed any more, and what it says now is asked about
+  (or taken in, from the `knowledge` folder). A line you agreed to or
+  corrected gets a card of its own: keep it all the same, or let it go. Until
+  you answer it is not used. That happens when the background reading comes to
+  the document; while the reading is paused, or two hundred things or more wait
+  for your yes, the old line is still believed. Only whole sentences are
+  compared, so a sentence with one word changed counts as another.
 - **Hosted providers have only been tested against stand-ins.** All twelve
   are tested against fakes that answer like them; none has been watched
   answering with a real key. If one misbehaves, the error it returns is shown

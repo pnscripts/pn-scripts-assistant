@@ -375,9 +375,11 @@ func (c Curator) PromoteFor(ctx context.Context, lesson store.Lesson) (Promotion
 	/*
 	 * Everything that near, because some of it does not count: what this
 	 * reading retires is not what it duplicates, and what is lent does not
-	 * stand in for what is one's own. The own copy of a document of the
-	 * office, or the same thing said in a conversation, was turned away as
-	 * known, and with the office both were gone (fifth review, 27.12.2026).
+	 * stand in for what is one's own, nor the other way round: either can go
+	 * without the other. The own copy of a document of the office was turned
+	 * away as known, and with the office both were gone (fifth review,
+	 * 27.12.2026); the office's line was, and with the own copy both were
+	 * (sixth, 28.12.2026).
 	 */
 	nearest, err := c.DB.Search(vec, 0, DuplicateThreshold)
 	if err != nil {
@@ -385,7 +387,7 @@ func (c Curator) PromoteFor(ctx context.Context, lesson store.Lesson) (Promotion
 	}
 
 	for _, n := range nearest {
-		if again.retires(n.ID) || c.Lent != nil && c.Lent(n.Source) && !c.Lent(lesson.Source) {
+		if again.retires(n.ID) || c.Lent != nil && c.Lent(n.Source) != c.Lent(lesson.Source) {
 			continue
 		}
 

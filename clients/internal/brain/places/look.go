@@ -12,6 +12,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/learning"
 	"pn-scripts-assistant/internal/brain/protect"
+	"pn-scripts-assistant/internal/brain/store"
 )
 
 /*
@@ -59,6 +60,9 @@ type Reads interface {
  */
 type Seen interface {
 	SourcesSeenAt(under string) (map[string]time.Time, error)
+
+	// ReadMarks is how each was on the disk when it was read, where known.
+	ReadMarks() (map[string]store.Mark, error)
 }
 
 // Pass is what one look at a place did.
@@ -121,7 +125,12 @@ func LookFirst(ctx context.Context, learner Reads, seen Seen, owner string, p Pl
 		return out, err
 	}
 
-	fresh := worthReading(observations, already)
+	marks, err := seen.ReadMarks()
+	if err != nil {
+		return out, err
+	}
+
+	fresh := worthReading(observations, already, marks)
 
 	out.New = len(fresh)
 	out.Place.Waiting = len(fresh)
@@ -382,7 +391,12 @@ func Count(seen Seen, owner string, p Place) (int, error) {
 	// The same rule as the pass itself, so what it says is waiting and what it
 	// then reads are the same set. Two functions deciding this separately is
 	// how a place reports nothing to do and then does something.
-	return len(worthReading(observations, already)), nil
+	marks, err := seen.ReadMarks()
+	if err != nil {
+		return 0, err
+	}
+
+	return len(worthReading(observations, already, marks)), nil
 }
 
 /*
@@ -409,17 +423,26 @@ func rememberedAs(path string) string {
  * — the safe way round, because reading one thing twice costs seconds and
  * reading everything twice costs an evening.
  */
-func worthReading(observations learning.Observations, seenAt map[string]time.Time) learning.Observations {
+//
+// Changed is by how the file was when it was read, where that is known: a
+// newer file put in place with an older date changed too, and one dated in
+// the future did not change since. Else by when it was read.
+func worthReading(observations learning.Observations, seenAt map[string]time.Time, marks map[string]store.Mark) learning.Observations {
 	fresh := make(learning.Observations, 0, len(observations))
 
 	for _, o := range observations {
 		seen, known := seenAt[o.Source]
+		mark, marked := marks[o.Source]
 
 		switch {
 		case !known:
 			fresh = append(fresh, o)
 		case o.Changed.IsZero():
 			// Nothing to compare against, so nothing has visibly changed.
+		case marked:
+			if !mark.Same(o.Mark()) {
+				fresh = append(fresh, o)
+			}
 		case o.Changed.After(seen):
 			fresh = append(fresh, o)
 		}

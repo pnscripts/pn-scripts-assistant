@@ -59,18 +59,22 @@ type waitingDocuments struct {
 	// is those of whose name another one was read.
 	older, other []string
 
-	// shut is a document whose whole name is in the message and that was
-	// opened and gave no words, and why (a store.Reason word); empty when
-	// there is none, or when another one of that name was read. shutMeant is
-	// whether the message names it as a document.
-	shut, why string
-	shutMeant bool
+	// shut is the documents whose whole name is in the message and that were
+	// opened and gave no words. Not one of whose name another was read.
+	shut []shutDocument
 
 	// question is whether something is asked, as against said or told.
 	question bool
 
 	// paused is whether they wait because the reading is paused.
 	paused bool
+}
+
+// shutDocument is one of them, why (a store.Reason word), and whether the
+// message names it as a document.
+type shutDocument struct {
+	name, why string
+	meant     bool
 }
 
 // waitingFor is the unread documents message may be about, after an attempt
@@ -102,7 +106,12 @@ func (b *Brain) waitingFor(ctx context.Context, message string) waitingDocuments
 		}
 	}
 
-	before, names := b.readBefore(about)
+	known, err := b.DB.IndexedDocuments(docindex.Model)
+	if err != nil {
+		b.Log.Warn("which documents were read could not be looked up", "error", err)
+	}
+
+	before, names := b.readBefore(m, known)
 
 	for _, path := range about {
 		name := filepath.Base(path)
@@ -112,9 +121,9 @@ func (b *Brain) waitingFor(ctx context.Context, message string) waitingDocuments
 		switch {
 		case before[path] && how[path] == meant:
 			out.older = append(out.older, name)
-		case names[name] && how[path] == meant:
+		case names[m.calls(name)] && how[path] == meant:
 			out.other = append(out.other, name)
-		case before[path], names[name]:
+		case before[path], names[m.calls(name)]:
 		case how[path] == meant:
 			out.meant = append(out.meant, name)
 		default:
@@ -122,64 +131,56 @@ func (b *Brain) waitingFor(ctx context.Context, message string) waitingDocuments
 		}
 	}
 
-	if len(out.meant)+len(out.older)+len(out.other) == 0 {
-		out.shut, out.why, out.shutMeant = b.shut(m)
-	}
+	out.shut = b.shut(m, known, about, names)
 
 	return out
 }
 
-// readBefore is which of these the index holds words of, from before they were
-// saved again, and the names of all documents it holds words of.
-func (b *Brain) readBefore(about []string) (before, names map[string]bool) {
+// readBefore is which documents the index holds words of, by path, and what
+// a message calls each of them.
+func (b *Brain) readBefore(m message, known []store.IndexedDocument) (before, names map[string]bool) {
 	before, names = map[string]bool{}, map[string]bool{}
-
-	if len(about) == 0 {
-		return before, names
-	}
-
-	known, err := b.DB.IndexedDocuments(docindex.Model)
-	if err != nil {
-		return before, names
-	}
-
 	guide := b.isShippedGuide()
 
 	for _, k := range known {
 		if path := filepath.Clean(k.Path); k.Passages > 0 && !guide(path) && !b.hiddenPassage(path) {
-			before[path], names[filepath.Base(path)] = true, true
+			before[path], names[m.calls(filepath.Base(path))] = true, true
 		}
 	}
 
 	return before, names
 }
 
-// shut is the document of the index whose whole name is in a message and that
-// holds nothing: a scan with no text, a locked file, one that would not open.
-func (b *Brain) shut(m message) (name, why string, clearly bool) {
-	known, err := b.DB.IndexedDocuments(docindex.Model)
-	if err != nil {
-		return "", "", false
-	}
-
+/*
+ * shut is the documents of the index whose whole name is in a message and
+ * that hold nothing: a scan with no text, a locked file, one that would not
+ * open. Each is judged by itself: what else the message names, read or not,
+ * says nothing of it (sixth review, 28.12.2026: a "Price.txt" that was read
+ * silenced it for "the price in the document Contract Ivanov"). Only one of
+ * the very same name does, which the answer may come from. Not those in
+ * about, which are to be read again.
+ */
+func (b *Brain) shut(m message, known []store.IndexedDocument, about []string, names map[string]bool) []shutDocument {
 	guide := b.isShippedGuide()
 
-	for _, k := range known {
-		base := filepath.Base(k.Path)
+	var out []shutDocument
 
-		how := m.names(base)
-		if how < whole || guide(k.Path) || b.hiddenPassage(k.Path) {
+	for _, k := range known {
+		path := filepath.Clean(k.Path)
+		name := filepath.Base(path)
+
+		how := m.names(name)
+		if how < whole || k.Passages > 0 || names[m.calls(name)] || slices.Contains(about, path) || guide(path) || b.hiddenPassage(path) {
 			continue
 		}
 
-		if k.Passages > 0 {
-			return "", "", false
+		one := shutDocument{name: name, why: k.Reason, meant: how == meant}
+		if !slices.Contains(out, one) {
+			out = append(out, one)
 		}
-
-		name, why, clearly = base, k.Reason, how == meant
 	}
 
-	return name, why, clearly
+	return out
 }
 
 // readNow reads the first of these documents and gives the ones that are
@@ -344,6 +345,17 @@ func (m message) names(name string) closeness {
 	return apart
 }
 
+// calls is what the message calls a document by: its file name where that is
+// written out, else the name without its ending.
+func (m message) calls(name string) string {
+	name = strings.ToLower(name)
+	if holdsName(m.lower, name) {
+		return name
+	}
+
+	return strings.TrimSuffix(name, filepath.Ext(name))
+}
+
 // besideWord is whether the words of a name, small words left out, are
 // together with any form of "document" or "file".
 func (m message) besideWord(terms []string) bool {
@@ -504,8 +516,10 @@ func (w waitingDocuments) about(lang string, never, notNow ending) string {
 		waits(unread, w.meant)
 	}
 
-	if w.shut != "" && w.shutMeant {
-		said = append(said, w.shutLine(lang))
+	for _, one := range w.shut {
+		if one.meant {
+			said = append(said, one.line(lang))
+		}
 	}
 
 	if len(said) > 0 {
@@ -525,12 +539,12 @@ func (w waitingDocuments) about(lang string, never, notNow ending) string {
 	return strings.Join(said, " ")
 }
 
-// shutLine says why nothing of a document that was opened is known.
-func (w waitingDocuments) shutLine(lang string) string {
-	name := quotedNames([]string{w.shut}, lang)
+// line says why nothing of a document that was opened is known.
+func (d shutDocument) line(lang string) string {
+	name := quotedNames([]string{d.name}, lang)
 
 	if lang == "bg" {
-		switch w.why {
+		switch d.why {
 		case store.ReasonNoText:
 			return "В документа " + name + " няма текст, който мога да прочета (може да е сканиран)."
 		case store.ReasonLocked:
@@ -540,7 +554,7 @@ func (w waitingDocuments) shutLine(lang string) string {
 		return "Документът " + name + " не можа да бъде отворен и не е прочетен."
 	}
 
-	switch w.why {
+	switch d.why {
 	case store.ReasonNoText:
 		return "There is no text in the document " + name + " that I can read (it may be a scan)."
 	case store.ReasonLocked:
@@ -573,14 +587,18 @@ func (w waitingDocuments) told(first, then string) string {
 			out = append(out, fmt.Sprintf("%q", n))
 		}
 
+		if more := len(names) - len(out); more > 0 {
+			out = append(out, fmt.Sprintf("and %d more", more))
+		}
+
 		return out
 	}
 
 	var said []string
 
 	names := quoted(w.all())
-	if w.shut != "" {
-		names = append(names, fmt.Sprintf("%q (it cannot be read)", w.shut))
+	for _, one := range w.shut {
+		names = append(names, fmt.Sprintf("%q (it cannot be read)", one.name))
 	}
 
 	if len(names) > 0 {
@@ -638,7 +656,7 @@ func (w waitingDocuments) said(reply, lang string, sources []cite.Source) string
 	}
 
 	sourced := slices.ContainsFunc(sources, func(s cite.Source) bool { return s.Cited })
-	if !w.question || sourced || len(w.near) == 0 && w.shut == "" {
+	if !w.question || sourced || len(w.near)+len(w.shut) == 0 {
 		return reply
 	}
 
@@ -653,8 +671,8 @@ func (w waitingDocuments) said(reply, lang string, sources []cite.Source) string
 		}
 	}
 
-	if w.shut != "" {
-		line = strings.TrimSpace(line + " " + w.shutLine(lang))
+	for _, one := range w.shut {
+		line = strings.TrimSpace(line + " " + one.line(lang))
 	}
 
 	if bg {
@@ -677,5 +695,13 @@ func quotedNames(names []string, lang string) string {
 		out = append(out, open+n+end)
 	}
 
-	return strings.Join(out, ", ")
+	list := strings.Join(out, ", ")
+
+	if more := len(names) - len(out); more > 0 && lang == "bg" {
+		list += fmt.Sprintf(" и още %d", more)
+	} else if more > 0 {
+		list += fmt.Sprintf(" and %d more", more)
+	}
+
+	return list
 }

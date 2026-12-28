@@ -1248,7 +1248,7 @@ func (s *Server) handleLessons(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]shown, 0, len(lessons))
 	for _, l := range lessons {
-		out = append(out, shown{l, learning.InBulgarian(l.Source, l.Content)})
+		out = append(out, shown{l, learning.InBulgarian(strings.TrimPrefix(l.Source, store.CorrectedFrom), l.Content)})
 	}
 
 	ok(w, out)

@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 /*
@@ -79,5 +80,42 @@ func TestAFailedDraftCanBeTriedAgainOrDiscarded(t *testing.T) {
 
 	if all, _ := db.Drafts("", 0); len(all) != 1 || all[0].Status != DraftDiscarded {
 		t.Errorf("%+v", all)
+	}
+}
+
+// A program that stopped while it was sending: how far the message got is
+// not known, so it is not sent again as if it had never gone.
+func TestADraftLeftInTheMiddleOfItsSendingMayHaveGone(t *testing.T) {
+	db := openDeeds(t)
+
+	dr, err := db.AddDraft("bob@example.com", "Hello", "Hi", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.ClaimDraftOnce(dr.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// Being sent now: left alone.
+	if now, _ := db.Draft(dr.ID); !now.Sending() {
+		t.Fatalf("%+v", now)
+	}
+
+	if _, err := db.sql().Exec(`UPDATE mail_drafts SET updated_at = ?`, time.Now().UTC().Add(-11*time.Minute).Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.ClaimDraftOnce(dr.ID, ""); !errors.Is(err, ErrMayHaveGone) {
+		t.Errorf("claimed again: %v", err)
+	}
+
+	now, err := db.Draft(dr.ID)
+	if err != nil || now.Status != DraftUnconfirmed || now.Note != Stopped || now.Tried() == "" {
+		t.Fatalf("%+v %v", now, err)
+	}
+
+	if _, err := db.ClaimDraftOnce(dr.ID, now.Tried()); err != nil {
+		t.Errorf("its person was told and said yes: %v", err)
 	}
 }

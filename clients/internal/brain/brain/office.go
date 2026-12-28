@@ -27,6 +27,7 @@ import (
 	"pn-scripts-assistant/internal/brain/inroot"
 	"pn-scripts-assistant/internal/brain/learning"
 	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/notdone"
 	"pn-scripts-assistant/internal/brain/otherprograms"
 	"pn-scripts-assistant/internal/brain/paths"
 	"pn-scripts-assistant/internal/brain/places"
@@ -1207,7 +1208,7 @@ func (b *Brain) dropOfficeCards() {
 	err = b.DB.DropWaiting(gone...)
 	if err == nil {
 		// Asked again when the document is back.
-		err = b.DB.ReadAgain(gone...)
+		err = b.DB.ReadAgain(slices.DeleteFunc(gone, func(s string) bool { return strings.HasPrefix(s, store.CorrectedFrom) })...)
 	}
 
 	if err != nil {
@@ -1435,7 +1436,17 @@ func (b *Brain) giveBack(path string, said learning.Observations, facts []store.
 	back := 0
 
 	for _, f := range facts {
-		still := slices.ContainsFunc(said, func(o learning.Observation) bool { return store.SameWording(o.Content, f.Said) })
+		says := slices.ContainsFunc(said, func(o learning.Observation) bool { return store.SameWording(o.Content, f.Said) })
+		still := says || f.Kept()
+
+		// Theirs to let go, as when it changes under their eyes.
+		if !still {
+			if _, err := b.DB.AskToKeep(f); err != nil {
+				b.Log.Warn("a memory a document that is back no longer says could not be asked about", "fact", f.ID, "error", err)
+			}
+
+			continue
+		}
 
 		// Learned again meanwhile: once is enough.
 		if still {
@@ -2121,12 +2132,7 @@ func (b *Brain) settleOffice(ctx context.Context) (approved []func()) {
 
 				_, err := b.decide(withOfficeYes(ctx, how), id, true, false)
 
-				said := "carried out"
-				if err != nil {
-					said = "failed"
-				}
-
-				b.Office.Done(id, said)
+				b.Office.Done(id, b.endInOffice(id, err))
 			})
 
 		case approve.Refused, approve.Expired:
@@ -2140,6 +2146,50 @@ func (b *Brain) settleOffice(ctx context.Context) (approved []func()) {
 	}
 
 	return approved
+}
+
+// How a call approved in the office ended, as the office's log has it.
+const (
+	carriedOut   = "carried out"
+	notConfirmed = "not confirmed"
+	didNotWork   = "failed"
+)
+
+/*
+ * endInOffice is how an approved call ended, by the record of what was done:
+ * an error alone does not say it. A message the mail server never confirmed
+ * may have been sent, a command that ended with an error code gives no error
+ * (sixth review, 28.12.2026).
+ */
+func (b *Brain) endInOffice(id int64, err error) string {
+	if d, known, dbErr := b.DB.DeedOfInvocation(id); dbErr == nil && known {
+		switch {
+		case mayBeDone(d):
+			return notConfirmed
+		case ranWithACode(d), d.Outcome == agent.DeedDone:
+			return carriedOut
+		}
+
+		return didNotWork
+	}
+
+	if err != nil {
+		return didNotWork
+	}
+
+	return carriedOut
+}
+
+// mayBeDone is whether nobody can say that a deed was not done: nothing
+// confirmed it, or it did not go this time and an earlier try may have.
+func mayBeDone(d store.Deed) bool {
+	return d.Outcome == agent.DeedUnknown && !ranWithACode(d) || strings.HasSuffix(d.Result, notdone.EarlierUnsure)
+}
+
+// ranWithACode is a command that only asked something and answered with a
+// code: it ran.
+func ranWithACode(d store.Deed) bool {
+	return d.Outcome == agent.DeedUnknown && strings.HasPrefix(d.Result, "Exited with code ")
 }
 
 // asksMore is whether the rules a call waits under now name an action
@@ -2181,7 +2231,13 @@ func (b *Brain) endStoppedInTheOffice(ctx context.Context) {
 			continue
 		}
 
-		if err := b.DB.CompleteInvocation(inv.ID, store.InvocationFailed, OfficeStoppedResult); err != nil {
+		// A message may be with the mail server already.
+		result, outcome, said := OfficeStoppedResult, agent.DeedFailed, "not carried out"
+		if d, lasting := tools.DeedOf(inv.Tool, b.toolNamed(inv.Tool), json.RawMessage(inv.Arguments), "en"); lasting && d.Kind == notdone.Sent {
+			result, outcome, said = OfficeStoppedSending, agent.DeedUnknown, notConfirmed
+		}
+
+		if err := b.DB.CompleteInvocation(inv.ID, store.InvocationFailed, result); err != nil {
 			// Still approved: found again at the next round.
 			continue
 		}
@@ -2189,10 +2245,10 @@ func (b *Brain) endStoppedInTheOffice(ctx context.Context) {
 		how := officeWaitOf(h)
 		how.State = string(approve.Approved)
 
-		inv.Status, inv.Result, inv.Office = store.InvocationFailed, OfficeStoppedResult, how
+		inv.Status, inv.Result, inv.Office = store.InvocationFailed, result, how
 
-		b.recordInvocation(*inv, agent.DeedFailed, "", true, "", "")
-		b.Office.Done(inv.ID, "not carried out")
+		b.recordInvocation(*inv, outcome, "", true, "", "")
+		b.Office.Done(inv.ID, said)
 
 		progress.DetailOnIn(progress.StepOf(inv.ID), "Approved in your office, but the program stopped before it was carried out",
 			"Одобрено във вашия офис, но програмата спря, преди да бъде изпълнено")
@@ -2219,6 +2275,21 @@ const (
  */
 const OfficeStoppedResult = "Not done: approved in your office, but the program stopped before this was carried out. " +
 	"It was not started again by itself: check, and ask again if it is still needed."
+
+// OfficeStoppedSending is the same for a message: it may have gone.
+const OfficeStoppedSending = "It may have been sent: approved in your office, but the program stopped while it was sending. " +
+	"It was not started again by itself: look in your Sent folder before you ask again."
+
+// toolNamed is the tool that runs by a name, or nil.
+func (b *Brain) toolNamed(name string) tools.Tool {
+	if b.Agent == nil || b.Agent.Registry == nil {
+		return nil
+	}
+
+	tool, _ := b.Agent.Registry.Get(name)
+
+	return tool
+}
 
 /*
  * OfficeChangedResult is what a card says when its office said yes to
@@ -2283,6 +2354,10 @@ type OfficeEnded struct {
 	Summary   string    `json:"summary"`
 	SummaryBG string    `json:"summary_bg,omitempty"`
 
+	// Unsure is that it may have been done and nothing confirmed it: it is
+	// looked at before it is asked for again. Done is false then.
+	Unsure bool `json:"unsure,omitempty"`
+
 	// State is "approved" (carried out, or failed when Done is false),
 	// "refused", "expired", or "stopped": approved, and the program
 	// stopped before it was carried out.
@@ -2308,7 +2383,7 @@ func officeEndedOf(d store.Deed) (OfficeEnded, bool) {
 		}
 
 		out := OfficeEnded{At: d.CreatedAt, Tool: d.Tool, Summary: d.Summary, SummaryBG: d.SummaryBG, State: state,
-			Done: d.Outcome == agent.DeedDone}
+			Done: d.Outcome == agent.DeedDone || ranWithACode(d), Unsure: state == string(approve.Approved) && mayBeDone(d)}
 
 		if by, named := strings.CutPrefix(rest, " by "); named {
 			out.By = by

@@ -33,6 +33,8 @@ type ReadingFact struct {
 	Source  string
 	Content string
 	Said    string
+
+	reading int64
 }
 
 // AddLessonOfReading records a lesson as part of a reading: 0 starts a new
@@ -66,7 +68,9 @@ type NewLesson struct {
 // AddReading records every line of one reading of a place in one
 // transaction, numbered by the first, and takes the place off the list of
 // those to read again (ReadAgainDone): nobody sees part of a reading.
-func (d *DB) AddReading(source string, lines []NewLesson) ([]int64, error) {
+//
+// With a mark, how the document was on the disk is kept with it.
+func (d *DB) AddReading(source string, lines []NewLesson, mark ...Mark) ([]int64, error) {
 	tx, err := d.sql().Begin()
 	if err != nil {
 		return nil, err
@@ -102,6 +106,12 @@ func (d *DB) AddReading(source string, lines []NewLesson) ([]int64, error) {
 
 	if _, err := tx.Exec(`DELETE FROM read_again WHERE source = ?`, source); err != nil {
 		return nil, err
+	}
+
+	for _, m := range mark {
+		if err := setReadMark(tx, source, m); err != nil {
+			return nil, err
+		}
 	}
 
 	return ids, tx.Commit()
@@ -169,11 +179,16 @@ func (d *DB) SaidInReading(source string, reading int64) ([]string, error) {
 // FactsBeforeReading is every fact of a place still believed that an earlier
 // reading said, its person's corrections of them included.
 func (d *DB) FactsBeforeReading(source string, reading int64) ([]ReadingFact, error) {
-	rows, err := d.sql().Query(`
-		SELECT id, COALESCE(source,''), content FROM knowledge_facts
-		WHERE source IN (?, ?) AND COALESCE(reading, 0) < ?
+	return d.readingFacts(source, `source IN (?, ?) AND COALESCE(reading, 0) < ?
 		  AND +superseded_by IS NULL AND +retired_at IS NULL`,
 		source, CorrectedFrom+source, reading)
+}
+
+// readingFacts is facts of one place, each with the words the place said.
+func (d *DB) readingFacts(source, where string, args ...any) ([]ReadingFact, error) {
+	rows, err := d.sql().Query(`
+		SELECT id, COALESCE(source,''), content, COALESCE(reading, 0) FROM knowledge_facts
+		WHERE `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +198,7 @@ func (d *DB) FactsBeforeReading(source string, reading int64) ([]ReadingFact, er
 	for rows.Next() {
 		var f ReadingFact
 
-		if err := rows.Scan(&f.ID, &f.Source, &f.Content); err != nil {
+		if err := rows.Scan(&f.ID, &f.Source, &f.Content, &f.reading); err != nil {
 			rows.Close()
 
 			return nil, err
@@ -273,8 +288,8 @@ func (d *DB) ReadBefore(source string) ([]string, error) {
 	return d.wordings(`
 		SELECT content FROM knowledge_facts
 		WHERE source = ? AND promoted_from_lesson_id IS NOT NULL
-		  AND ((retired_at IS NULL AND superseded_by IS NULL) OR why_retired LIKE ? OR why_retired = ?)`,
-		source, ReadAgainWhy+"%", OfficeTookBack)
+		  AND ((retired_at IS NULL AND superseded_by IS NULL) OR why_retired LIKE ? OR why_retired IN (?, ?))`,
+		source, ReadAgainWhy+"%", OfficeTookBack, NoLongerSaid)
 }
 
 // OfficeTookBack is why a fact was retired whose document the office took
@@ -287,7 +302,7 @@ const OfficeTookBack = "its document went with the office"
 // included, each with the words that were corrected.
 func (d *DB) TakenBack() ([]ReadingFact, error) {
 	rows, err := d.sql().Query(`
-		SELECT id, COALESCE(source,''), content FROM knowledge_facts
+		SELECT id, COALESCE(source,''), content, COALESCE(reading, 0) FROM knowledge_facts
 		WHERE why_retired = ? AND superseded_by IS NULL AND (source LIKE 'reading:%' OR source LIKE 'document:%' OR source LIKE ? OR source LIKE ?)
 		ORDER BY id`, OfficeTookBack, CorrectedFrom+"reading:%", CorrectedFrom+"document:%")
 	if err != nil {
@@ -301,7 +316,7 @@ func (d *DB) TakenBack() ([]ReadingFact, error) {
 	for rows.Next() {
 		var f ReadingFact
 
-		if err := rows.Scan(&f.ID, &f.Source, &f.Content); err != nil {
+		if err := rows.Scan(&f.ID, &f.Source, &f.Content, &f.reading); err != nil {
 			return nil, err
 		}
 
@@ -355,6 +370,14 @@ func (d *DB) DropWaiting(sources ...string) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 
 	return inBites(d, sources, func(tx *sql.Tx, source string) error {
+		// What such a card is about is asked about again when the document
+		// is back (TakenBack), with everything else that went with it.
+		if _, err := tx.Exec(`UPDATE knowledge_facts SET why_retired = ?, updated_at = ? WHERE why_retired = ?
+			AND id IN (SELECT about_fact FROM lessons WHERE source = ? AND status = 'proposed')`,
+			OfficeTookBack, now, NoLongerSaid, source); err != nil {
+			return err
+		}
+
 		_, err := tx.Exec(`UPDATE lessons SET status = 'rejected', updated_at = ? WHERE source = ? AND status = 'proposed'`, now, source)
 
 		return err

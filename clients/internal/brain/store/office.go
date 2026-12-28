@@ -131,6 +131,16 @@ func (d *DB) SwitchLibraryOffice(id, under string) error {
 				return err
 			}
 
+			if _, err := tx.Exec(`UPDATE knowledge_facts SET why_retired = ?, updated_at = ?
+				WHERE substr(source, 1, ?) = ? AND why_retired = ?`, OfficeTookBack, now, n, place, NoLongerSaid); err != nil {
+				return err
+			}
+
+			// Read again when it is this office's once more.
+			if _, err := tx.Exec(`DELETE FROM read_marks WHERE substr(source, 1, ?) = ?`, n, place); err != nil {
+				return err
+			}
+
 			if _, err := tx.Exec(`UPDATE lessons SET status = 'rejected', updated_at = ?
 				WHERE substr(source, 1, ?) = ? AND status = 'proposed'`, now, n, place); err != nil {
 				return err

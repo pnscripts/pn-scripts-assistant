@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"pn-scripts-assistant/internal/brain/learning"
+	"pn-scripts-assistant/internal/brain/store"
 )
 
 // LessonDecision is what happened to a proposed lesson.
@@ -66,6 +67,10 @@ func (b *Brain) decideLesson(ctx context.Context, id int64, accept, inTheWindow 
 		return LessonDecision{}, ErrToldInTheWindow
 	}
 
+	if lesson.Confidence == store.Unsaid {
+		return b.decideUnsaid(*lesson, accept)
+	}
+
 	if !accept {
 		// Marked as its person's no, so a reading of the same document
 		// does not ask it again.
@@ -107,4 +112,39 @@ func (b *Brain) decideLesson(ctx context.Context, id int64, accept, inTheWindow 
 
 	return LessonDecision{ID: id, Status: learning.StatusPromoted, FactID: kept.ID,
 		Message: "Remembered."}, nil
+}
+
+/*
+ * decideUnsaid answers the card about a line its document no longer says:
+ * kept as its person's own, or let go.
+ */
+func (b *Brain) decideUnsaid(lesson store.Lesson, keep bool) (LessonDecision, error) {
+	if !keep {
+		if err := b.DB.LetGo(lesson.ID); err != nil {
+			return LessonDecision{}, err
+		}
+
+		return LessonDecision{ID: lesson.ID, Status: learning.StatusRejected, Message: "Let go: the document no longer says it."}, nil
+	}
+
+	fact, kept, err := b.DB.KeepAnyway(lesson.ID)
+	if err != nil {
+		return LessonDecision{}, err
+	}
+
+	// The office may have been left in this moment.
+	if kept && b.ofTheOffice(lesson.Source) {
+		b.forgetOfficeStrays()
+
+		if kept, err = b.DB.Believed(fact); err != nil {
+			return LessonDecision{}, err
+		}
+	}
+
+	if !kept {
+		return LessonDecision{ID: lesson.ID, Status: learning.StatusRejected, NotKept: learning.NotKeptNoLongerSaid,
+			Message: "That was decided otherwise meanwhile, so nothing was stored."}, nil
+	}
+
+	return LessonDecision{ID: lesson.ID, Status: learning.StatusPromoted, FactID: fact, Message: "Remembered."}, nil
 }

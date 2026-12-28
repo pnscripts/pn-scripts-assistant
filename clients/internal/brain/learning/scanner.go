@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"pn-scripts-assistant/internal/brain/store"
 )
 
 // Project is one codebase found on disk.
@@ -346,6 +348,7 @@ type Document struct {
 	// would miss anything edited twice in one day — which for the file
 	// somebody is actually working on is most days.
 	Modified time.Time
+	Size     int64
 }
 
 // documentKinds are the extensions worth recording.
@@ -468,9 +471,15 @@ func ScanDocuments(root string) ([]Document, error) {
 
 		doc := Document{Path: path, Name: d.Name(), Kind: kind}
 
-		if info, err := d.Info(); err == nil {
+		info, err := d.Info()
+		if err == nil && !info.Mode().IsRegular() {
+			// Of a link, what it leads to is what is read.
+			info, err = os.Stat(path)
+		}
+
+		if err == nil {
 			doc.ModifiedAt = info.ModTime().Format("2006-01-02")
-			doc.Modified = info.ModTime()
+			doc.Modified, doc.Size = info.ModTime(), info.Size()
 		}
 
 		found = append(found, doc)
@@ -533,7 +542,14 @@ type Observation struct {
 	 * not correct itself, which is most of why it could not get sharper.
 	 */
 	Changed time.Time
+
+	// Size is how large it is, which with Changed says whether it is the
+	// same as when it was read (store.Mark).
+	Size int64
 }
+
+// Mark is the file an observation came from as it was on the disk.
+func (o Observation) Mark() store.Mark { return store.Mark{Size: o.Size, Modified: o.Changed} }
 
 // Observations turns a scan into the claims the pipeline accepts.
 type Observations []Observation
@@ -558,6 +574,7 @@ func FromDocuments(docs []Document, owner string) Observations {
 			Content: d.Sentence(owner),
 			Source:  d.Source(),
 			Changed: d.changed(),
+			Size:    d.Size,
 		})
 	}
 

@@ -3,6 +3,7 @@ package learning
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/store"
@@ -180,9 +181,13 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 		return nil
 	}
 
-	ids, err := w.DB.AddReading(source, lines)
+	ids, err := w.DB.AddReading(source, lines, observations[0].Mark())
 	if err != nil {
 		return fmt.Errorf("recording an observation: %w", err)
+	}
+
+	if err := w.follow(source, ids[0], lines, rep); err != nil {
+		return fmt.Errorf("what a document no longer says: %w", err)
 	}
 
 	for _, status := range statuses {
@@ -268,7 +273,103 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 		report()
 	}
 
+	return w.letGo(source, ids[0], lines)
+}
+
+/*
+ * follow brings what is known of a document in step with a new reading of it
+ * that has just been recorded: a card with a line it no longer says is taken
+ * away, and a line its person agreed to or corrected is asked about once more
+ * (store.AskToKeep). Their yes was to a document that said it; what they
+ * agreed to is still theirs to let go.
+ *
+ * What was learned of its own accord, from the knowledge folder, is replaced
+ * as its lines are taken in (Curator), and let go at the end of the reading
+ * where none was (letGo).
+ */
+func (w *Worker) follow(source string, reading int64, lines []store.NewLesson, rep *IngestReport) error {
+	if !strings.HasPrefix(source, "reading:") {
+		return nil
+	}
+
+	said := make([]string, len(lines))
+	for i, l := range lines {
+		said[i] = l.Content
+	}
+
+	waiting, err := w.DB.WaitingLines(source)
+	if err != nil {
+		return err
+	}
+
+	for id, line := range waiting {
+		if !saidIn(said, line) {
+			if err := w.DB.SetLessonStatus(id, StatusRejected); err != nil {
+				return err
+			}
+		}
+	}
+
+	asked, err := w.DB.AskedToKeep(source)
+	if err != nil {
+		return err
+	}
+
+	for _, f := range asked {
+		if f.Said != "" && saidIn(said, f.Said) {
+			if err := w.DB.SaidAgain(f.ID, reading); err != nil {
+				return err
+			}
+		}
+	}
+
+	before, err := w.DB.FactsBeforeReading(source, reading)
+	if err != nil {
+		return err
+	}
+
+	agreed := w.Validator.StatusFor(source) == StatusProposed
+
+	for _, f := range before {
+		switch {
+		case f.Said != "" && saidIn(said, f.Said):
+			err = w.DB.CarryToReading(f.ID, reading)
+		case agreed || f.Source != source:
+			var is bool
+			if is, err = w.DB.AskToKeep(f); is {
+				rep.Waiting++
+			}
+		}
+
+		if err != nil {
+			return err
+		}
+	}
+
 	return nil
+}
+
+// letGo stops believing what of a document was learned of its own accord and
+// its newest reading no longer says, where no line of it took its place.
+func (w *Worker) letGo(source string, reading int64, lines []store.NewLesson) error {
+	if !strings.HasPrefix(source, "reading:") {
+		return nil
+	}
+
+	before, err := w.DB.FactsBeforeReading(source, reading)
+	if err != nil {
+		return err
+	}
+
+	gone := map[int64]string{}
+
+	for _, f := range before {
+		if !slices.ContainsFunc(lines, func(l store.NewLesson) bool { return store.SameWording(l.Content, f.Said) }) {
+			gone[f.ID] = store.ReadAgainWhy + plainSource(source)
+		}
+	}
+
+	return w.DB.RetireAll(gone)
 }
 
 // PageChunk is how much text goes to the extractor at once.

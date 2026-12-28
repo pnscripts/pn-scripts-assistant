@@ -100,7 +100,12 @@ func (b *Brain) PendingLessons() ([]tools.QueueItem, error) {
 			continue
 		}
 
-		out = append(out, tools.QueueItem{ID: row.ID, Summary: strings.TrimSpace(row.Content)})
+		summary := strings.TrimSpace(row.Content)
+		if row.Confidence == store.Unsaid {
+			summary = "Keep, although its document no longer says it: " + summary
+		}
+
+		out = append(out, tools.QueueItem{ID: row.ID, Summary: summary})
 	}
 
 	return out, nil

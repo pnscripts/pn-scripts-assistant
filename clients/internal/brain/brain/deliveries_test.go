@@ -429,7 +429,7 @@ func TestADocumentWithNoWordsIsSaidAndNeverBlocks(t *testing.T) {
 
 	for _, why := range []string{"no-text", "locked", "unreadable"} {
 		for _, lang := range []string{"bg", "en"} {
-			if line := (waitingDocuments{shut: "a.pdf", why: why, shutMeant: true}).said("", lang, nil); !strings.Contains(line, "a.pdf") || strings.ContainsAny(line, "–—") {
+			if line := (waitingDocuments{shut: []shutDocument{{"a.pdf", why, true}}}).said("", lang, nil); !strings.Contains(line, "a.pdf") || strings.ContainsAny(line, "–—") {
 				t.Errorf("%q", line)
 			}
 		}

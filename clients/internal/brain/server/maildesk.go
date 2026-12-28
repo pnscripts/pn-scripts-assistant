@@ -242,6 +242,9 @@ func (s *Server) handleDraftNotArrived(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"waiting": id})
 }
 
+// askAgain is said to a press on a message that may have gone already.
+const askAgain = "The mail server did not confirm this message. Look in your Sent folder before you send it again."
+
 // handleDraftSend is its owner pressing Send on one draft: that press is the
 // yes, for that message only. Where the office wants somebody else's too, the
 // answer says the message waits for it ("waits", with the call), and nothing
@@ -257,8 +260,9 @@ func (s *Server) handleDraftSend(w http.ResponseWriter, r *http.Request) {
 	dr, _ := s.brain.DB.Draft(id)
 
 	// It may have gone already: a second sending is asked about by itself.
-	if dr.Status == store.DraftUnconfirmed && r.URL.Query().Get("again") != "yes" {
-		fail(w, http.StatusConflict, "The mail server did not confirm this message. Look in your Sent folder before you send it again.")
+	again := r.URL.Query().Get("again") == "yes"
+	if dr.Status == store.DraftUnconfirmed && !again {
+		fail(w, http.StatusConflict, askAgain)
 
 		return
 	}
@@ -282,7 +286,18 @@ func (s *Server) handleDraftSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	said, err := tools.SendWaitingDraft(s.brain.Desk, id)
+	send := tools.SendDraftOnce
+	if again {
+		send = tools.SendWaitingDraft
+	}
+
+	said, err := send(s.brain.Desk, id)
+	if errors.Is(err, store.ErrMayHaveGone) {
+		// Another yes was sending it since it was looked at.
+		fail(w, http.StatusConflict, askAgain)
+
+		return
+	}
 
 	deed := store.Deed{
 		Tool: "send_draft", Summary: "Send draft to " + dr.To + ": " + dr.Subject,

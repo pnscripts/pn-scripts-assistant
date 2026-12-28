@@ -422,6 +422,7 @@
         'mem.from.document': ['"{name}"', '„{name}“'],
         'mem.from.project': ['project "{name}"', 'проект „{name}“'],
         'mem.from.site': ['the site {name}', 'сайт {name}'],
+        'mem.unsaid': ['“{name}” changed and no longer says this. You agreed to it before: keep it all the same?', '„{name}“ е променен и вече не казва това. Преди се съгласихте с него: да остане ли въпреки това?'],
         'mem.from.program': ['told by another program', 'казано от друга програма'],
         'mem.fromDoc': ['from "{name}"', 'от „{name}“'],
         'mem.usedOne': ['used once', 'ползвано 1 път'],
@@ -2377,6 +2378,7 @@
         'office.note': ['Their note, shown as typed: “{note}”', 'Бележката им, както е написана: „{note}“'],
         'office.expired': ['Not done: nobody in your office approved it within seven days.', 'Не е направено: никой във вашия офис не го одобри за седем дни.'],
         'office.stopped': ['Not done: approved in your office, but the program stopped before this was carried out. It was not started again by itself: check, and ask again if it is still needed.', 'Не е направено: одобрено във вашия офис, но програмата спря, преди това да бъде изпълнено. Не е започнато отново от само себе си: проверете и поискайте пак, ако още е нужно.'],
+        'office.stoppedSending': ['It may have been sent: approved in your office, but the program stopped while it was sending. It was not started again by itself: look in your Sent folder before you ask again.', 'Може да е изпратено: одобрено във вашия офис, но програмата спря, докато го изпращаше. Не е започнато отново от само себе си: погледнете в папката с изпратени, преди да го поискате пак.'],
         'mdl.test.office': ['Your office keeps conversations on this computer, so this one is not used.', 'Офисът ви държи разговорите на този компютър, затова този доставчик не се използва.'],
         'deeds.title': ['What I did and why', 'Какво направих и защо'],
         'deeds.intro': [
@@ -3819,6 +3821,7 @@
         'cc.conf.high': ['high', 'висока'],
         'cc.conf.veryHigh': ['very high', 'много висока'],
         'cc.conf.told': ['from another program', 'от друга програма'],
+        'cc.conf.unsaid': ['its document no longer says this', 'документът вече не казва това'],
         'cc.lesson.remembered': ['Remembered.', 'Запомнено.'],
         'cc.lesson.rejected': ['Rejected. The brain will not remember it.', 'Отхвърлено. Мозъкът няма да го запомни.'],
         'cc.lesson.duplicate': [

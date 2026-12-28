@@ -241,9 +241,10 @@ func TestWhatAPersonDecidedInOneOfficeIsNotDecidedInAnother(t *testing.T) {
 					t.Errorf("back: believed %v, asked %v", x.believes(line), asked)
 				}
 			case "correct":
-				// After a version without the line the correction stays
-				// retired, as for any document.
-				if x.believes(line) || x.believes(mine) == c.republic || asked {
+				// After a version without the line too: nobody answered
+				// whether to keep it, and the document says the line again
+				// (TestAChangedDocumentIsLearnedFromAgain).
+				if x.believes(line) || !x.believes(mine) || asked {
 					t.Errorf("back: the line %v, the correction %v, asked %v", x.believes(line), x.believes(mine), asked)
 				}
 			default:

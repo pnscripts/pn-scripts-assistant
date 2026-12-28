@@ -1563,6 +1563,13 @@
     function endedWords(e) {
         let state = T(`biz.rs.${e.state}`);
 
+        // Nobody confirmed it: it is looked at before it is asked for again.
+        if (e.state === 'approved' && e.unsure) {
+            const sends = /mail|draft|reply/.test(String(e.tool || ''));
+
+            return `${T(e.by ? 'biz.mine.ranUnsureBy' : 'biz.mine.ranUnsure', { who: e.by })} ${T(sends ? 'biz.mine.lookSent' : 'biz.mine.lookFirst')}`;
+        }
+
         // Who approved is not who carried it out: the name goes with the yes.
         if (e.state === 'approved' && e.by) return T(e.done ? 'biz.mine.ranOkBy' : 'biz.mine.ranBadBy', { who: e.by });
         if (e.state === 'approved') state = T(e.done ? 'biz.mine.ranOk' : 'biz.mine.ranBad');

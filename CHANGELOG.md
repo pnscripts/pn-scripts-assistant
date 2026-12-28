@@ -33,6 +33,15 @@ whenever something visible changed.
   same name starts with nothing decided. Your own copy of such a document, and
   what you said yourself, stay when you leave. Leaving a large office takes
   seconds.
+- **A document that changed is learned from again.** It was read once and never
+  after, so last year's price stayed believed and nobody was asked about the
+  new one. Now what the document no longer says is not used, the new line is
+  asked about, and a line you had agreed to or corrected gets a card: keep it
+  all the same, or let it go.
+- **A message is not sent twice by two approvals.** If the mail server never
+  confirmed it, a yes given before that sends nothing more. The office's log
+  and *My requests* say "not confirmed" and not "failed", and that your Sent
+  folder is the place to look first.
 - **A correction of what is known about a file stays when the file is saved
   again.** The line about a file ends with the day it was last changed, and a
   new day brought the old line back.
@@ -76,6 +85,15 @@ whenever something visible changed.
   офис с документ със същото име нищо не е решено предварително. Вашето
   собствено копие на такъв документ и казаното от вас остават, когато
   напуснете. Напускането на голям офис отнема секунди.
+- **От променен документ се учи отново.** Досега се четеше веднъж и никога
+  повече, затова миналогодишната цена оставаше вярна и никой не ви питаше за
+  новата. Сега това, което документът вече не казва, не се ползва, за новия ред
+  ви питаме, а ред, с който сте се съгласили или който сте поправили, получава
+  карта: да остане ли въпреки това, или да отпадне.
+- **Едно съобщение не се изпраща два пъти заради две одобрения.** Ако пощенският
+  сървър не го е потвърдил, „да“, дадено преди това, не изпраща нищо повече.
+  Журналът на офиса и „Моите искания“ казват „без потвърждение“, а не
+  „неуспешно“, и че първо трябва да погледнете в папката с изпратени.
 - **Поправката ви на това, което се знае за един файл, остава, когато файлът
   бъде записан отново.** Редът за файла завършва с деня на последната промяна
   и нов ден връщаше стария ред.

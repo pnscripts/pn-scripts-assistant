@@ -1,6 +1,7 @@
 package learning
 
 import (
+	"slices"
 	"strings"
 	"sync"
 )
@@ -31,12 +32,13 @@ type seenLines struct {
 	// How many distinct documents each line has turned up in.
 	in map[string]int
 
-	// Which document last counted a line, so a sentence repeated within one
-	// file — a refrain, a table header on every page — counts once for it.
-	from map[string]string
+	// Which documents counted a line (as many as it takes to know), so a
+	// sentence repeated within one file, or a file read again because it
+	// changed, counts once for it.
+	from map[string][]string
 }
 
-var repeated = &seenLines{in: map[string]int{}, from: map[string]string{}}
+var repeated = &seenLines{in: map[string]int{}, from: map[string][]string{}}
 
 /*
  * boilerplate records that a line was found in a document and reports whether
@@ -55,8 +57,8 @@ func (s *seenLines) boilerplate(line, document string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.from[key] != document {
-		s.from[key] = document
+	if s.in[key] <= SeenInThisManyDocuments && !slices.Contains(s.from[key], document) {
+		s.from[key] = append(s.from[key], document)
 		s.in[key]++
 	}
 
@@ -70,7 +72,7 @@ func (s *seenLines) Forget() {
 	defer s.mu.Unlock()
 
 	s.in = map[string]int{}
-	s.from = map[string]string{}
+	s.from = map[string][]string{}
 }
 
 /*

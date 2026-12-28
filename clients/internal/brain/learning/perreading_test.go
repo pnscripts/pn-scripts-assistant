@@ -343,16 +343,18 @@ func TestAYesToAnOlderReadingKeepsOnlyWhatTheDocumentStillSays(t *testing.T) {
 
 	all, _ := w.DB.LessonsByStatus(StatusProposed, 10)
 
-	// The rent is on its first card still, so only June waits anew.
-	if len(all) != 3 || all[2].Content != "contract.pdf says it ends in June." {
+	// The rent is on its first card still, so only June waits anew, and May,
+	// which the document no longer says, waits no more.
+	if len(all) != 2 || all[0].Content != "contract.pdf says the rent is 900." || all[1].Content != "contract.pdf says it ends in June." {
 		t.Fatalf("cards after reading again: %+v", all)
 	}
 
-	if id, err := w.Curator.Promote(ctx, all[2]); err != nil || id == 0 {
+	if id, err := w.Curator.Promote(ctx, all[1]); err != nil || id == 0 {
 		t.Fatal(id, err)
 	}
 
-	// "ends in May" is no longer said; "rent is 900" still is.
+	// A yes that was on its way when the card went, all the same: "ends in
+	// May" is no longer said; "rent is 900" still is.
 	if id, err := w.Curator.Promote(ctx, older[1]); err != nil || id != 0 {
 		t.Errorf("a yes to May of the older reading made fact %d (%v)", id, err)
 	}
