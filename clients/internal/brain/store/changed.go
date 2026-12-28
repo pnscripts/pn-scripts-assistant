@@ -205,6 +205,14 @@ func (d *DB) endAsked(lessonID int64, status, set string, args ...any) (int64, b
 	return fact, n == 1, tx.Commit()
 }
 
+// CarryLesson makes a line that waits on a card part of a newer reading, which
+// says it as well.
+func (d *DB) CarryLesson(id, reading int64) error {
+	_, err := d.sql().Exec(`UPDATE lessons SET reading = ? WHERE id = ? AND COALESCE(reading, id) < ?`, reading, id, reading)
+
+	return err
+}
+
 // WaitingLines is the lines of a place on a card, by the card's number.
 func (d *DB) WaitingLines(source string) (map[int64]string, error) {
 	rows, err := d.sql().Query(`SELECT id, content FROM lessons WHERE source = ? AND status = 'proposed'`, source)

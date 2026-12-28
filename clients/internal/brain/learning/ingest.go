@@ -3,7 +3,6 @@ package learning
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/store"
@@ -186,7 +185,12 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 		return fmt.Errorf("recording an observation: %w", err)
 	}
 
-	if err := w.follow(source, ids[0], lines, rep); err != nil {
+	if err := w.follow(ctx, source, ids[0], observations, rep); err != nil {
+		// On record it counts as read; it is not done yet.
+		if err := w.DB.ReadAgain(source); err != nil {
+			w.Log.Warn("could not ask for a document to be read again", "error", err)
+		}
+
 		return fmt.Errorf("what a document no longer says: %w", err)
 	}
 
@@ -273,7 +277,7 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 		report()
 	}
 
-	return w.letGo(source, ids[0], lines)
+	return w.letGo(source, ids[0])
 }
 
 /*
@@ -287,14 +291,9 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
  * as its lines are taken in (Curator), and let go at the end of the reading
  * where none was (letGo).
  */
-func (w *Worker) follow(source string, reading int64, lines []store.NewLesson, rep *IngestReport) error {
+func (w *Worker) follow(ctx context.Context, source string, reading int64, said Observations, rep *IngestReport) error {
 	if !strings.HasPrefix(source, "reading:") {
 		return nil
-	}
-
-	said := make([]string, len(lines))
-	for i, l := range lines {
-		said[i] = l.Content
 	}
 
 	waiting, err := w.DB.WaitingLines(source)
@@ -303,10 +302,22 @@ func (w *Worker) follow(source string, reading int64, lines []store.NewLesson, r
 	}
 
 	for id, line := range waiting {
-		if !saidIn(said, line) {
-			if err := w.DB.SetLessonStatus(id, StatusRejected); err != nil {
-				return err
-			}
+		still := said.StillSays(ctx, line)
+
+		// Stopped while the rest of it was looked through: not known.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		if still {
+			// Its yes is to what the document says now, too.
+			err = w.DB.CarryLesson(id, reading)
+		} else {
+			err = w.DB.SetLessonStatus(id, StatusRejected)
+		}
+
+		if err != nil {
+			return err
 		}
 	}
 
@@ -316,7 +327,11 @@ func (w *Worker) follow(source string, reading int64, lines []store.NewLesson, r
 	}
 
 	for _, f := range asked {
-		if f.Said != "" && saidIn(said, f.Said) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		if f.Said != "" && said.StillSays(ctx, f.Said) {
 			if err := w.DB.SaidAgain(f.ID, reading); err != nil {
 				return err
 			}
@@ -331,9 +346,18 @@ func (w *Worker) follow(source string, reading int64, lines []store.NewLesson, r
 	agreed := w.Validator.StatusFor(source) == StatusProposed
 
 	for _, f := range before {
+		still := f.Said != "" && said.StillSays(ctx, f.Said)
+
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
 		switch {
-		case f.Said != "" && saidIn(said, f.Said):
+		case still:
 			err = w.DB.CarryToReading(f.ID, reading)
+		case f.Source == source && nothingInside(f.Content):
+			// The program's own words, that there was nothing in it.
+			err = w.DB.Retire(f.ID, store.ReadAgainWhy+plainSource(source))
 		case agreed || f.Source != source:
 			var is bool
 			if is, err = w.DB.AskToKeep(f); is {
@@ -350,8 +374,9 @@ func (w *Worker) follow(source string, reading int64, lines []store.NewLesson, r
 }
 
 // letGo stops believing what of a document was learned of its own accord and
-// its newest reading no longer says, where no line of it took its place.
-func (w *Worker) letGo(source string, reading int64, lines []store.NewLesson) error {
+// its newest reading no longer says, where no line of it took its place. What
+// it still says was carried to that reading (follow).
+func (w *Worker) letGo(source string, reading int64) error {
 	if !strings.HasPrefix(source, "reading:") {
 		return nil
 	}
@@ -362,11 +387,8 @@ func (w *Worker) letGo(source string, reading int64, lines []store.NewLesson) er
 	}
 
 	gone := map[int64]string{}
-
 	for _, f := range before {
-		if !slices.ContainsFunc(lines, func(l store.NewLesson) bool { return store.SameWording(l.Content, f.Said) }) {
-			gone[f.ID] = store.ReadAgainWhy + plainSource(source)
-		}
+		gone[f.ID] = store.ReadAgainWhy + plainSource(source)
 	}
 
 	return w.DB.RetireAll(gone)

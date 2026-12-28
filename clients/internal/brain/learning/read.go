@@ -755,9 +755,9 @@ func NothingInside(path, owner, why string) Observation {
 	}
 }
 
-// asRead is an observation with how its document was on the disk.
+// asRead is an observation with its document, and how that was on the disk.
 func asRead(o, wanted Observation) Observation {
-	o.Changed, o.Size = wanted.Changed, wanted.Size
+	o.Changed, o.Size, o.Of = wanted.Changed, wanted.Size, wanted.Of
 
 	return o
 }
@@ -838,6 +838,8 @@ func ReadContents(ctx context.Context, observations Observations, owner string) 
 			continue
 		}
 
+		o.Of = textAt(path, text)
+
 		if text == "" {
 			out = append(out, asRead(NothingInside(path, owner, NoText), o))
 
@@ -871,7 +873,7 @@ func ReadContents(ctx context.Context, observations Observations, owner string) 
 			// Filed under the reading rather than the listing, so this
 			// document is not opened again next week.
 			said[i].Source = ReadingSource(path)
-			said[i].Changed, said[i].Size = o.Changed, o.Size
+			said[i] = asRead(said[i], o)
 		}
 
 		out = append(out, said...)

@@ -58,7 +58,14 @@ func (b *Brain) decideLesson(ctx context.Context, id int64, accept, inTheWindow 
 		return LessonDecision{}, fmt.Errorf("there is no lesson with id %d", id)
 	}
 
-	if lesson.Status != learning.StatusProposed {
+	// Its document changed while the card was on the screen.
+	withdrawn := lesson.Status == learning.StatusRejected && b.Learner != nil && b.Learner.Curator.NoLongerSaid(*lesson)
+	if withdrawn && accept {
+		return LessonDecision{ID: id, Status: learning.StatusRejected, NotKept: learning.NotKeptNoLongerSaid,
+			Message: "The document no longer says that, so it was not stored."}, nil
+	}
+
+	if lesson.Status != learning.StatusProposed && !withdrawn {
 		return LessonDecision{}, fmt.Errorf(
 			"that lesson was already %s and cannot be decided again", lesson.Status)
 	}

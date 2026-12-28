@@ -424,6 +424,18 @@ type reading struct {
 	refused []string
 }
 
+// NoLongerSaid is whether a line is one of an older reading of a document
+// that its newest reading does not say.
+func (c Curator) NoLongerSaid(lesson store.Lesson) bool {
+	if !strings.HasPrefix(lesson.Source, "reading:") {
+		return false
+	}
+
+	r, err := c.readingOf(lesson)
+
+	return err == nil && r.stale
+}
+
 func (c Curator) readingOf(lesson store.Lesson) (*reading, error) {
 	r := &reading{source: lesson.Source}
 
@@ -494,7 +506,7 @@ func (c Curator) readingOf(lesson store.Lesson) (*reading, error) {
 
 func saidIn(said []string, line string) bool {
 	for _, s := range said {
-		if store.SameWording(s, line) {
+		if sameSaid(s, line) {
 			return true
 		}
 	}
@@ -516,7 +528,7 @@ func sameLine(source, a, b string) bool {
 		a, b = lastModified.ReplaceAllString(a, "."), lastModified.ReplaceAllString(b, ".")
 	}
 
-	return store.SameWording(a, b)
+	return sameSaid(a, b)
 }
 
 func saidOn(source string, said []string, line string) bool {

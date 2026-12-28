@@ -253,8 +253,8 @@ func TestAChangedDocumentIsLearnedFromAgain(t *testing.T) {
 			d.want("changed", nil, []string{lift410}, nil)
 
 			if len(old) == 1 {
-				if out, err := d.b.decideLesson(context.Background(), old[0].ID, true, true); err == nil {
-					t.Errorf("a yes to the old card: %+v", out)
+				if out, err := d.b.decideLesson(context.Background(), old[0].ID, true, true); err != nil || out.NotKept != learning.NotKeptNoLongerSaid {
+					t.Errorf("a yes to the old card: %+v %v", out, err)
 				}
 			}
 
@@ -311,6 +311,58 @@ func TestAChangedDocumentIsLearnedFromAgain(t *testing.T) {
 			d.save(text(lift410, cleaned))
 			d.save(text(lift300, cleaned))
 			d.want("back", []string{lift300, cleaned}, nil, nil)
+		})
+
+		// Only the first sentences are learned: new ones above it do not make
+		// the document say a line no longer.
+		t.Run(where+", more put in front", func(t *testing.T) {
+			d := open(t)
+			d.save(text(lift300, cleaned))
+			says, _ := d.waiting()
+
+			if d.asks {
+				d.decide(says[0], true) // the lift; the other card waits on
+			}
+
+			var above []string
+			for _, in := range []string{"garden", "cellar", "roof", "garage", "laundry", "attic"} {
+				above = append(above, fmt.Sprintf("The %s of our building is looked after by the caretaker every week.", in))
+			}
+
+			d.save(text(append(slices.Clone(above), strings.Repeat("Page. ", 9000), lift300, cleaned)...))
+
+			got := d.believed()
+			if !slices.Contains(got, lift300) || slices.Contains(got, cleaned) == d.asks {
+				t.Errorf("believed %q", got)
+			}
+
+			says, unsaid := d.waiting()
+			if len(unsaid) != 0 {
+				t.Errorf("asked whether to keep %q", tails(unsaid))
+			}
+
+			for _, l := range says {
+				if tail(l.Content) == cleaned {
+					if got := d.decide(l, true); got.Status != learning.StatusPromoted {
+						t.Errorf("a yes to a card the document still says: %+v", got)
+					}
+				}
+			}
+
+			if !slices.Contains(d.believed(), cleaned) {
+				t.Errorf("believed %q", d.believed())
+			}
+
+			// And when it is gone from there, it is.
+			d.save(text(above...))
+
+			if got := d.believed(); slices.Contains(got, lift300) || slices.Contains(got, cleaned) {
+				t.Errorf("gone, and believed %q", got)
+			}
+
+			if _, unsaid := d.waiting(); len(unsaid) != len(ifAsks(d, lift300, cleaned)) {
+				t.Errorf("gone, and asked whether to keep %q", tails(unsaid))
+			}
 		})
 
 		t.Run(where+", only saved", func(t *testing.T) {

@@ -1375,7 +1375,7 @@ func (b *Brain) giveBackOffice(ctx context.Context) {
 		}
 
 		if len(said) > 0 {
-			back += b.giveBack(path, said, read)
+			back += b.giveBack(ctx, path, said, read)
 		}
 	}
 
@@ -1432,12 +1432,17 @@ func (b *Brain) giveBackListed(path string, facts []store.ReadingFact) int {
 
 // giveBack believes again those of the facts that the document at path says,
 // and reports how many.
-func (b *Brain) giveBack(path string, said learning.Observations, facts []store.ReadingFact) int {
+func (b *Brain) giveBack(ctx context.Context, path string, said learning.Observations, facts []store.ReadingFact) int {
 	back := 0
 
 	for _, f := range facts {
-		says := slices.ContainsFunc(said, func(o learning.Observation) bool { return store.SameWording(o.Content, f.Said) })
+		says := f.Said != "" && said.StillSays(ctx, f.Said)
 		still := says || f.Kept()
+
+		// Out of time while the rest of it was looked through: next round.
+		if ctx.Err() != nil {
+			break
+		}
 
 		// Theirs to let go, as when it changes under their eyes.
 		if !still {

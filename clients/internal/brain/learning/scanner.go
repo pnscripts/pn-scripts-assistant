@@ -546,6 +546,10 @@ type Observation struct {
 	// Size is how large it is, which with Changed says whether it is the
 	// same as when it was read (store.Mark).
 	Size int64
+
+	// Of is all that its document said when it was opened, for a line of one
+	// that was read; nil for anything else.
+	Of *Text
 }
 
 // Mark is the file an observation came from as it was on the disk.
