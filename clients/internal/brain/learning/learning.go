@@ -20,6 +20,8 @@ import (
 	"os"
 	"path"
 	"pn-scripts-assistant/internal/account"
+	"regexp"
+	"slices"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/llm"
@@ -275,6 +277,10 @@ type Curator struct {
 	// Hold, when set, is taken for as long as a vector is asked for and
 	// stored; the function it returns lets go (see Brain.holdTheMemory).
 	Hold func() func()
+
+	// Lent, when set, is whether what a place says is here only for as long
+	// as somebody else shares it (the documents of an office).
+	Lent func(source string) bool
 }
 
 // Promote stores a lesson as a fact, unless the brain already knows it.
@@ -356,7 +362,7 @@ func (c Curator) PromoteFor(ctx context.Context, lesson store.Lesson) (Promotion
 		 * correction is still believed. Memory screen, 06.12.2026.
 		 */
 		for _, was := range again.refused {
-			if store.SameWording(was, lesson.Content) {
+			if sameLine(lesson.Source, was, lesson.Content) {
 				if err := again.apply(c.DB, 0); err != nil {
 					return Promotion{}, err
 				}
@@ -366,14 +372,20 @@ func (c Curator) PromoteFor(ctx context.Context, lesson store.Lesson) (Promotion
 		}
 	}
 
-	nearest, err := c.DB.Search(vec, 1+again.retiring(), DuplicateThreshold)
+	/*
+	 * Everything that near, because some of it does not count: what this
+	 * reading retires is not what it duplicates, and what is lent does not
+	 * stand in for what is one's own. The own copy of a document of the
+	 * office, or the same thing said in a conversation, was turned away as
+	 * known, and with the office both were gone (fifth review, 27.12.2026).
+	 */
+	nearest, err := c.DB.Search(vec, 0, DuplicateThreshold)
 	if err != nil {
 		return Promotion{}, err
 	}
 
-	// What this reading retires is not what it duplicates.
 	for _, n := range nearest {
-		if again.retires(n.ID) {
+		if again.retires(n.ID) || c.Lent != nil && c.Lent(n.Source) && !c.Lent(lesson.Source) {
 			continue
 		}
 
@@ -468,7 +480,7 @@ func (c Curator) readingOf(lesson store.Lesson) (*reading, error) {
 	}
 
 	for _, f := range before {
-		if f.Said != "" && saidIn(said, f.Said) {
+		if f.Said != "" && (saidIn(said, f.Said) || f.Source != lesson.Source && saidOn(lesson.Source, said, f.Said)) {
 			r.keep = append(r.keep, f)
 		} else {
 			r.retire = append(r.retire, f)
@@ -488,12 +500,25 @@ func saidIn(said []string, line string) bool {
 	return false
 }
 
-func (r *reading) retiring() int {
-	if r == nil {
-		return 0
+// lastModified ends the line about a file or a project.
+var lastModified = regexp.MustCompile(`, last modified \d{4}-\d{2}-\d{2}\.$`)
+
+/*
+ * sameLine compares two lines of one place. The line about a file ends with
+ * the day it was last written, and is the same line on another day: what its
+ * person corrected or forgot of it was not the day. Without that, a file
+ * saved again, or a copy the office sent again, undid the correction.
+ */
+func sameLine(source, a, b string) bool {
+	if strings.HasPrefix(source, "document:") {
+		a, b = lastModified.ReplaceAllString(a, "."), lastModified.ReplaceAllString(b, ".")
 	}
 
-	return len(r.retire)
+	return store.SameWording(a, b)
+}
+
+func saidOn(source string, said []string, line string) bool {
+	return slices.ContainsFunc(said, func(s string) bool { return sameLine(source, s, line) })
 }
 
 func (r *reading) retires(id int64) bool {

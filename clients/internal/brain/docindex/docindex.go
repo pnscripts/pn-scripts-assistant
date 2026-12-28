@@ -184,7 +184,7 @@ func (b Bite) Did() bool { return b.Read+b.Forgotten+b.Embedded+b.Unreadable > 0
 type Store interface {
 	IndexedDocuments(model string) ([]store.IndexedDocument, error)
 	IndexDocumentWhy(id int64, path string, size int64, modified time.Time, ps []store.DocPassage, reason string) (int64, error)
-	ForgetIndexedDocument(id int64) error
+	ForgetIndexedDocument(ids ...int64) error
 	PassagesToEmbed(model string, most int, later ...int64) ([]store.DocPassage, error)
 	CountPassagesToEmbed(model string) (int, error)
 	SetPassageVector(id int64, model string, vector []float32) error

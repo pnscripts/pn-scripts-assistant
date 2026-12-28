@@ -28,6 +28,8 @@ func TestAMarkedGuessIsNotLearnedFrom(t *testing.T) {
 		{llm.RoleUser, "What does fitting cost in the document Prices?"},
 		{llm.RoleAssistant, "Not read yet: “Prices.txt”. " + NotFromThere + ": a guess.\n\nFitting costs 10 000 leva."},
 		{llm.RoleAssistant, NotFromThereBG + ": предположение.\n\n20 000 лева."},
+		{llm.RoleAssistant, JobMayGuess + ", a price would be a guess.\n\nFinished: 30 000 leva."},
+		{llm.RoleAssistant, JobMayGuessBG + ", цената би била предположение.\n\n40 000 лева."},
 		{llm.RoleAssistant, "Another answer."},
 	} {
 		if _, err := db.AddMessage(conv, m[0], "", "", m[1]); err != nil {

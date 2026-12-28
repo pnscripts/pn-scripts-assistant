@@ -1047,6 +1047,13 @@
                     continue;
                 }
 
+                // Said to its owner in whole sentences already; the subject is
+                // what the model was told.
+                if (e.kind === 'unread') {
+                    box.appendChild(node('p', 'note tiny equip-limit', e.detail || ''));
+                    continue;
+                }
+
                 // How the work is being done, and every change of who does
                 // it, in full: the reasons are the point.
                 if (e.kind === 'decision' || e.kind === 'switch' || e.kind === 'install') {

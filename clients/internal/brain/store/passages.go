@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"fmt"
 	"strconv"
 	"strings"
@@ -203,24 +204,17 @@ func (d *DB) DocumentPassages(id int64) ([]DocPassage, error) {
 	return out, rows.Err()
 }
 
-// ForgetIndexedDocument takes a document and its passages out of the index.
-func (d *DB) ForgetIndexedDocument(id int64) error {
-	tx, err := d.sql().Begin()
-	if err != nil {
+// ForgetIndexedDocument takes documents and their passages out of the index.
+func (d *DB) ForgetIndexedDocument(ids ...int64) error {
+	return inBites(d, ids, func(tx *sql.Tx, id int64) error {
+		if _, err := tx.Exec(`DELETE FROM doc_passages WHERE doc_id = ?`, id); err != nil {
+			return err
+		}
+
+		_, err := tx.Exec(`DELETE FROM doc_index WHERE id = ?`, id)
+
 		return err
-	}
-
-	defer tx.Rollback()
-
-	if _, err := tx.Exec(`DELETE FROM doc_passages WHERE doc_id = ?`, id); err != nil {
-		return err
-	}
-
-	if _, err := tx.Exec(`DELETE FROM doc_index WHERE id = ?`, id); err != nil {
-		return err
-	}
-
-	return tx.Commit()
+	})
 }
 
 // PassagesToEmbed is at most most passages with no vector made by model,

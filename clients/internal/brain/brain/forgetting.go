@@ -62,7 +62,9 @@ func (b *Brain) forgetGoneUnder(attached []string) {
 		return
 	}
 
-	gone := 0
+	gone := map[int64]string{}
+
+	var nowhere []string
 
 	for _, source := range sources {
 		path, ok := pathOf(source)
@@ -94,25 +96,31 @@ func (b *Brain) forgetGoneUnder(attached []string) {
 			// What went with the office can come back with it
 			// (giveBackOffice), and is then read again (readAgainWhenBack).
 			why = store.OfficeTookBack
-		} else if err := b.DB.ReadAgainDone(source); err != nil {
+		} else {
 			// Nothing left there to read again either.
-			b.Log.Warn("could not take a gone document off the list to read again", "error", err)
+			nowhere = append(nowhere, source)
 		}
 
 		for _, fact := range facts {
-			if err := b.DB.Retire(fact.ID, why); err != nil {
-				b.Log.Warn("could not retire a memory", "fact", fact.ID, "error", err)
-
-				continue
-			}
-
-			gone++
+			gone[fact.ID] = why
 		}
 	}
 
-	if gone > 0 {
-		b.Log.Info("stopped believing things whose source is gone", "memories", gone)
+	if err := b.DB.ReadAgainDone(nowhere...); err != nil {
+		b.Log.Warn("could not take gone documents off the list to read again", "error", err)
 	}
+
+	if len(gone) == 0 {
+		return
+	}
+
+	if err := b.DB.RetireAll(gone); err != nil {
+		b.Log.Warn("could not retire memories whose source is gone", "error", err)
+
+		return
+	}
+
+	b.Log.Info("stopped believing things whose source is gone", "memories", len(gone))
 }
 
 // pathOf is the file or folder a source refers to, or false when it refers to

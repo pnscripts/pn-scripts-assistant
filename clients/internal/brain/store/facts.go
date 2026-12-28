@@ -1,8 +1,11 @@
 package store
 
 import (
+	"database/sql"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"time"
 )
@@ -538,15 +541,20 @@ func (d *DB) Supersede(oldID, newID int64, why string) error {
 //
 // Only a fact still believed: one already retired keeps why it was (a
 // person's correction or forgetting is what a reading must not undo).
-func (d *DB) Retire(id int64, why string) error {
+func (d *DB) Retire(id int64, why string) error { return d.RetireAll(map[int64]string{id: why}) }
+
+// RetireAll is Retire of many facts, each with why, in a few writes.
+func (d *DB) RetireAll(why map[int64]string) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 
-	_, err := d.sql().Exec(
-		`UPDATE knowledge_facts SET retired_at = ?, why_retired = ?, updated_at = ?
-		 WHERE id = ? AND retired_at IS NULL AND superseded_by IS NULL`,
-		now, why, now, id)
+	return inBites(d, slices.Sorted(maps.Keys(why)), func(tx *sql.Tx, id int64) error {
+		_, err := tx.Exec(
+			`UPDATE knowledge_facts SET retired_at = ?, why_retired = ?, updated_at = ?
+			 WHERE id = ? AND retired_at IS NULL AND superseded_by IS NULL`,
+			now, why[id], now, id)
 
-	return err
+		return err
+	})
 }
 
 // Restore brings a retired fact back, for a replacement that turned out to be
@@ -561,14 +569,19 @@ func (d *DB) Restore(id int64) error {
 	return err
 }
 
+// The plus signs keep SQLite from the index of what is believed, which is
+// nearly every fact: asked once for each document of a large office, that was
+// a minute and a half for fifty thousand facts.
+const factsFromSource = `
+	SELECT id, COALESCE(category,'unknown'), content, COALESCE(source,''), used_count
+	FROM knowledge_facts
+	WHERE source IN (?, ?) AND +superseded_by IS NULL AND +retired_at IS NULL`
+
 // FactsFromSource is everything still believed that came from one place, so a
 // place that has changed can have its old readings retired: its person's
 // corrections of them too (CorrectedFrom), which were about that reading.
 func (d *DB) FactsFromSource(source string) ([]Fact, error) {
-	rows, err := d.sql().Query(`
-		SELECT id, COALESCE(category,'unknown'), content, COALESCE(source,''), used_count
-		FROM knowledge_facts
-		WHERE (source = ? OR source = ?) AND superseded_by IS NULL AND retired_at IS NULL`, source, CorrectedFrom+source)
+	rows, err := d.sql().Query(factsFromSource, source, CorrectedFrom+source)
 	if err != nil {
 		return nil, err
 	}

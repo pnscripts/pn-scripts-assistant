@@ -1,7 +1,10 @@
 package store
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -168,8 +171,8 @@ func (d *DB) SaidInReading(source string, reading int64) ([]string, error) {
 func (d *DB) FactsBeforeReading(source string, reading int64) ([]ReadingFact, error) {
 	rows, err := d.sql().Query(`
 		SELECT id, COALESCE(source,''), content FROM knowledge_facts
-		WHERE (source = ? OR source = ?) AND COALESCE(reading, 0) < ?
-		  AND superseded_by IS NULL AND retired_at IS NULL`,
+		WHERE source IN (?, ?) AND COALESCE(reading, 0) < ?
+		  AND +superseded_by IS NULL AND +retired_at IS NULL`,
 		source, CorrectedFrom+source, reading)
 	if err != nil {
 		return nil, err
@@ -279,14 +282,14 @@ func (d *DB) ReadBefore(source string) ([]string, error) {
 // comes back and still says it.
 const OfficeTookBack = "its document went with the office"
 
-// TakenBack is what was retired because of that and came from what documents
-// say, its person's corrections included, each with the words the document
-// said for it.
+// TakenBack is what was retired because of that and came from a document,
+// what it says or the line about the file itself, its person's corrections
+// included, each with the words that were corrected.
 func (d *DB) TakenBack() ([]ReadingFact, error) {
 	rows, err := d.sql().Query(`
 		SELECT id, COALESCE(source,''), content FROM knowledge_facts
-		WHERE why_retired = ? AND superseded_by IS NULL AND (source LIKE 'reading:%' OR source LIKE ?)
-		ORDER BY id`, OfficeTookBack, CorrectedFrom+"reading:%")
+		WHERE why_retired = ? AND superseded_by IS NULL AND (source LIKE 'reading:%' OR source LIKE 'document:%' OR source LIKE ? OR source LIKE ?)
+		ORDER BY id`, OfficeTookBack, CorrectedFrom+"reading:%", CorrectedFrom+"document:%")
 	if err != nil {
 		return nil, err
 	}
@@ -346,13 +349,16 @@ func (d *DB) WaitingSources() ([]string, error) {
 	return d.wordings(`SELECT DISTINCT source FROM lessons WHERE status = 'proposed' AND source <> ''`)
 }
 
-// DropWaiting takes the lines of a place that wait for its person away. Not
+// DropWaiting takes the lines of places that wait for its person away. Not
 // their no: read again, the place asks again.
-func (d *DB) DropWaiting(source string) error {
-	_, err := d.sql().Exec(`UPDATE lessons SET status = 'rejected', updated_at = ? WHERE source = ? AND status = 'proposed'`,
-		time.Now().UTC().Format(time.RFC3339), source)
+func (d *DB) DropWaiting(sources ...string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
 
-	return err
+	return inBites(d, sources, func(tx *sql.Tx, source string) error {
+		_, err := tx.Exec(`UPDATE lessons SET status = 'rejected', updated_at = ? WHERE source = ? AND status = 'proposed'`, now, source)
+
+		return err
+	})
 }
 
 // WaitingFrom is every line of a place still waiting for its person.
@@ -392,18 +398,60 @@ func (d *DB) wordings(query string, args ...any) ([]string, error) {
  * place; SourcesSeenAt leaves them out, so the next pass reads each of them
  * once more, and ReadAgainDone takes it off the list when that reading begins.
  */
-func (d *DB) ReadAgainDone(source string) error {
-	_, err := d.sql().Exec(`DELETE FROM read_again WHERE source = ?`, source)
+func (d *DB) ReadAgainDone(sources ...string) error {
+	return inBites(d, sources, func(tx *sql.Tx, source string) error {
+		_, err := tx.Exec(`DELETE FROM read_again WHERE source = ?`, source)
 
-	return err
+		return err
+	})
 }
 
-// ReadAgain puts a place on that list: a reading of it that was stopped
+// ReadAgain puts places on that list: a reading of it that was stopped
 // before its end.
-func (d *DB) ReadAgain(source string) error {
-	_, err := d.sql().Exec(`INSERT OR IGNORE INTO read_again (source) VALUES (?)`, source)
+func (d *DB) ReadAgain(sources ...string) error {
+	return inBites(d, sources, func(tx *sql.Tx, source string) error {
+		_, err := tx.Exec(`INSERT OR IGNORE INTO read_again (source) VALUES (?)`, source)
 
-	return err
+		return err
+	})
+}
+
+// EachWrite is how many rows of a long list are written at once.
+const EachWrite = 500
+
+/*
+ * inBites does one thing to each of a list, EachWrite of them in a
+ * transaction: each commit waits for the disk, so one for every row took ten
+ * seconds in a large office, and one for all of them would keep everybody
+ * else from writing for as long as it takes. A bite that fails is undone and
+ * said after the others: one row in the way keeps no other.
+ */
+func inBites[T any](d *DB, list []T, do func(*sql.Tx, T) error) error {
+	var failed error
+
+	for bite := range slices.Chunk(list, EachWrite) {
+		if err := inOne(d, bite, do); err != nil {
+			failed = errors.Join(failed, err)
+		}
+	}
+
+	return failed
+}
+
+func inOne[T any](d *DB, bite []T, do func(*sql.Tx, T) error) error {
+	tx, err := d.sql().Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	for _, one := range bite {
+		if err := do(tx, one); err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit()
 }
 
 // WaitingToBeReadAgain is how many places are still on that list.

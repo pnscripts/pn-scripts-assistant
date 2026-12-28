@@ -1217,6 +1217,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		Toolbox:     b.Agent.Registry,
 		Prompt:      b.taskPersonaFor,
 		Say:         b.SayInto,
+		Unread:      b.unreadAtWork,
 		Budget:      tasks.Sensible(),
 		Lanes:       b.Lanes,
 
@@ -1316,7 +1317,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 		},
 		// The embedder of this moment and not the one of the start, and
 		// held still while the memory changes its model (memoryembedder.go).
-		Curator: learning.Curator{DB: db, Embedder: memoryOfNow{b}, Hold: b.holdTheMemory},
+		Curator: learning.Curator{DB: db, Embedder: memoryOfNow{b}, Hold: b.holdTheMemory, Lent: b.ofTheOffice},
 	}
 
 	/*
@@ -2860,8 +2861,20 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 			answer := "Started: " + task.Name +
 				". I'll work through it and tell you when it's done."
 
-			if _, err := b.DB.AddMessage(conversationID, llm.RoleAssistant, "", "", answer); err != nil {
+			said, _ := b.Tasks.NotRead(task.ID)
+			if said != "" {
+				answer = said + "\n\n" + answer
+			}
+
+			id, err := b.DB.AddMessage(conversationID, llm.RoleAssistant, "", "", answer)
+			if err != nil {
 				return ChatReply{}, err
+			}
+
+			if said != "" {
+				if err := b.DB.SetAccount(id, said); err != nil {
+					b.Log.Warn("could not keep what the program said of an answer", "error", err)
+				}
 			}
 
 			answered = true

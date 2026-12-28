@@ -1124,18 +1124,20 @@ func (b *Brain) forgetOfficeIndex() {
 		b.Log.Warn("what the office shared could not be taken out of the index", "error", err)
 	}
 
+	var gone []int64
+
 	for _, d := range docs {
 		if !under(filepath.Clean(d.Path), []string{folder}) {
 			continue
 		}
 
-		if _, err := os.Lstat(d.Path); !errors.Is(err, os.ErrNotExist) {
-			continue
+		if _, err := os.Lstat(d.Path); errors.Is(err, os.ErrNotExist) {
+			gone = append(gone, d.ID)
 		}
+	}
 
-		if err := b.DB.ForgetIndexedDocument(d.ID); err != nil {
-			b.Log.Warn("a document of the office could not be taken out of the index", "error", err)
-		}
+	if err := b.DB.ForgetIndexedDocument(gone...); err != nil {
+		b.Log.Warn("documents of the office could not be taken out of the index", "error", err)
 	}
 }
 
@@ -1147,19 +1149,21 @@ func (b *Brain) readAgainWhenBack() {
 		return
 	}
 
+	var gone []string
+
 	for source := range known {
 		path, ok := pathOf(source)
 		if !ok {
 			continue
 		}
 
-		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-			continue
+		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+			gone = append(gone, source)
 		}
+	}
 
-		if err := b.DB.ReadAgain(source); err != nil {
-			b.Log.Warn("a document of the office could not be put on the list to read again", "error", err)
-		}
+	if err := b.DB.ReadAgain(gone...); err != nil {
+		b.Log.Warn("documents of the office could not be put on the list to read again", "error", err)
 	}
 }
 
@@ -1187,25 +1191,27 @@ func (b *Brain) dropOfficeCards() {
 		return
 	}
 
+	var gone []string
+
 	for _, source := range sources {
 		path, ok := pathOf(source)
 		if !ok || !under(path, []string{places.Office(b.Root)}) {
 			continue
 		}
 
-		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-			continue
+		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+			gone = append(gone, source)
 		}
+	}
 
-		err := b.DB.DropWaiting(source)
-		if err == nil {
-			// Asked again when the document is back.
-			err = b.DB.ReadAgain(source)
-		}
+	err = b.DB.DropWaiting(gone...)
+	if err == nil {
+		// Asked again when the document is back.
+		err = b.DB.ReadAgain(gone...)
+	}
 
-		if err != nil {
-			b.Log.Warn("what waits from a document of the office could not be taken away", "error", err)
-		}
+	if err != nil {
+		b.Log.Warn("what waits from the office's documents could not be taken away", "error", err)
 	}
 }
 
@@ -1350,6 +1356,16 @@ func (b *Brain) giveBackOffice(ctx context.Context) {
 			break
 		}
 
+		// The line about the file needs no opening of it.
+		listed, read := listings(facts[path])
+		if len(listed) > 0 {
+			back += b.giveBackListed(path, listed)
+		}
+
+		if len(read) == 0 {
+			continue
+		}
+
 		said := b.openReturned(ctx, path)
 
 		// One cut short by the end of the step is the first of the next.
@@ -1358,7 +1374,7 @@ func (b *Brain) giveBackOffice(ctx context.Context) {
 		}
 
 		if len(said) > 0 {
-			back += b.giveBack(path, said, facts[path])
+			back += b.giveBack(path, said, read)
 		}
 	}
 
@@ -1366,6 +1382,51 @@ func (b *Brain) giveBackOffice(ctx context.Context) {
 		b.forgetOfficeStrays()
 		b.Log.Info("the office's documents are back, and what was agreed from them", "memories", back)
 	}
+}
+
+// listings parts the facts about a file itself ("document:") from those it
+// says.
+func listings(facts []store.ReadingFact) (listed, read []store.ReadingFact) {
+	for _, f := range facts {
+		if strings.HasPrefix(strings.TrimPrefix(f.Source, store.CorrectedFrom), "document:") {
+			listed = append(listed, f)
+		} else {
+			read = append(read, f)
+		}
+	}
+
+	return listed, read
+}
+
+/*
+ * giveBackListed is giveBack for the line about the file: it is back when the
+ * file is. That line is the program's own and is written again by itself, so
+ * only what its person corrected of it is given back.
+ */
+func (b *Brain) giveBackListed(path string, facts []store.ReadingFact) int {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || b.hiddenPassage(path) {
+		return 0
+	}
+
+	back := 0
+
+	for _, f := range facts {
+		theirs := strings.HasPrefix(f.Source, store.CorrectedFrom)
+
+		if err := b.DB.GiveBack(f.ID, theirs); err != nil {
+			b.Log.Warn("a memory of a document that is back could not be brought back", "fact", f.ID, "error", err)
+		} else if theirs {
+			back++
+		}
+	}
+
+	// It went while they were given back: they go again, at once.
+	if _, err := os.Lstat(path); err != nil {
+		b.forgetOfficeStrays()
+	}
+
+	return back
 }
 
 // giveBack believes again those of the facts that the document at path says,

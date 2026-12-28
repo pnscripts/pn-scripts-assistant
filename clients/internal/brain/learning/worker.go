@@ -184,10 +184,20 @@ func (w *Worker) process(ctx context.Context, conversationID int64) error {
 const (
 	NotFromThere   = "Nothing below comes from there"
 	NotFromThereBG = "Нищо по-долу не идва оттам"
+
+	// And over the start and the report of a job.
+	JobMayGuess   = "Unless the job opens it"
+	JobMayGuessBG = "Ако при работата не бъде отворен"
 )
 
 func marked(answer string) bool {
-	return strings.Contains(answer, NotFromThere) || strings.Contains(answer, NotFromThereBG)
+	for _, line := range []string{NotFromThere, NotFromThereBG, JobMayGuess, JobMayGuessBG} {
+		if strings.Contains(answer, line) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // transcript renders the last few turns for the extractor.

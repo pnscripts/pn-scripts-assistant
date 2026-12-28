@@ -21,14 +21,21 @@ whenever something visible changed.
   says so first.** Such a document is read at that moment. If it cannot be read
   yet, or holds no text that can be read, a line above the answer says that
   nothing below comes from it and that a price, a date or a name from it would
-  be a guess. The answer is still the model's and may hold a guess; the known
+  be a guess. A job started with "as a task" says so as it starts and over its
+  report. If an earlier version was read, the line says that the answer may be
+  out of date. The answer is still the model's and may hold a guess; the known
   limits say when the line is there.
 - **What an office takes back is forgotten at once**, also while the reading is
   paused: when you leave the office, or when a document leaves its library.
   Lines from it that waited for your yes go too. What you had agreed to comes
   back by itself if the document does, in the same office, and still says it;
   the lines that waited are asked again. Another office with a document of the
-  same name starts with nothing decided.
+  same name starts with nothing decided. Your own copy of such a document, and
+  what you said yourself, stay when you leave. Leaving a large office takes
+  seconds.
+- **A correction of what is known about a file stays when the file is saved
+  again.** The line about a file ends with the day it was last changed, and a
+  new day brought the old line back.
 - **Links in the assistant's own document folders are read only inside them.** A
   link in the `knowledge` folder or among the office's documents that leads
   somewhere else is no longer read. To learn from a folder elsewhere, add it
@@ -57,14 +64,21 @@ whenever something visible changed.
   това.** Такъв документ се чете в същия момент. Ако още не може да бъде
   прочетен или в него няма текст, който може да се прочете, ред над отговора
   казва, че нищо по-долу не идва от него и че цена, дата или име от него би
-  било предположение. Отговорът пак е на модела и в него може да има
+  било предположение. Задача, започната с „като задача“, го казва в началото
+  и над отчета си. Ако е прочетен по-ранен вид на документа, редът казва, че
+  отговорът може да не е актуален. Отговорът пак е на модела и в него може да има
   предположение; известните ограничения казват кога този ред се появява.
 - **Това, което офисът си взема обратно, се забравя веднага**, и когато
   четенето е на пауза: когато напуснете офиса или когато документ излезе от
   библиотеката му. Редовете от него, които чакаха вашето „да“, също отпадат.
   Това, с което сте се съгласили, се връща, само ако документът се върне в
   същия офис и още го казва; редовете, които чакаха, се питат отново. В друг
-  офис с документ със същото име нищо не е решено предварително.
+  офис с документ със същото име нищо не е решено предварително. Вашето
+  собствено копие на такъв документ и казаното от вас остават, когато
+  напуснете. Напускането на голям офис отнема секунди.
+- **Поправката ви на това, което се знае за един файл, остава, когато файлът
+  бъде записан отново.** Редът за файла завършва с деня на последната промяна
+  и нов ден връщаше стария ред.
 - **Връзките в собствените папки за документи на асистента се четат само
   вътре в тях.** Връзка в папката `knowledge` или сред документите на офиса,
   която води другаде, вече не се чете. За да учи от папка на друго място,

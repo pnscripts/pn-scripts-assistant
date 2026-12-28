@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"log/slog"
 	"pn-scripts-assistant/internal/brain/orchestrator"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -237,6 +238,11 @@ type Conductor struct {
 	 * Dissolve lets a finished job's temporary hires go. Nil for either means
 	 * the organisation is exactly who is on it. See hire.go.
 	 */
+	// Unread is what is to be said of the documents a request names that
+	// nobody has read: to its owner, over the start and the report, and to
+	// the model at every step. Nil says nothing.
+	Unread func(ctx context.Context, request string) (said, told string)
+
 	Hire     func(team.Wish) (team.Hired, error)
 	Dissolve func(task int64) ([]team.Agent, error)
 
@@ -461,6 +467,13 @@ func (c *Conductor) TakeWith(ctx context.Context, conversationID int64, request,
 			}
 		} else if !errors.Is(err, autonomy.ErrOff) {
 			c.Log.Warn("could not make the work's folder", "task", id, "error", err)
+		}
+	}
+
+	// Before the first step runs, which may be the one that guesses.
+	if c.Unread != nil {
+		if said, told := c.Unread(ctx, request); said != "" {
+			how.Evidence = append(slices.Clone(how.Evidence), store.Evidence{Kind: store.EvidenceUnread, Subject: told, Detail: said})
 		}
 	}
 
@@ -1590,6 +1603,10 @@ func (c *Conductor) brief(task *store.Task, step *store.TaskStep, member team.Ag
 		b.WriteString("\nWhat has been established so far:\n" + established + "\n")
 	}
 
+	if _, told := c.NotRead(task.ID); told != "" {
+		b.WriteString("\n" + told + "\n")
+	}
+
 	b.WriteString("\nDo only this step, and nothing beyond it:\n" + step.Instruction + "\n")
 
 	/*
@@ -1660,6 +1677,23 @@ func (c *Conductor) established(taskID int64) string {
 	return strings.Join(lines, "\n")
 }
 
+// NotRead is what is said of the documents a task names that were not read
+// when it began (Unread): to its owner, and to the model that does a step.
+func (c *Conductor) NotRead(taskID int64) (said, told string) {
+	rows, err := c.DB.EvidenceFor(taskID)
+	if err != nil {
+		return "", ""
+	}
+
+	for _, e := range rows {
+		if e.Kind == store.EvidenceUnread {
+			return e.Detail, e.Subject
+		}
+	}
+
+	return "", ""
+}
+
 /*
  * finish closes a task and writes the account it gives of itself.
  *
@@ -1689,6 +1723,10 @@ func (c *Conductor) finish(task *store.Task, state, because string) error {
 
 	if proof := c.evidenceReport(task); proof != "" {
 		report += "\n\n" + proof
+	}
+
+	if said, _ := c.NotRead(task.ID); said != "" {
+		report = said + "\n\n" + report
 	}
 
 	c.rememberProject(task, state, because)

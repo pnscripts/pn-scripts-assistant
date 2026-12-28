@@ -574,12 +574,17 @@ against the code on 9 November 2026.
   returns" names "Tax returns.pdf". A name without that word ("the price in
   Prices 2027"), or only a part of it, gives at most a line under the answer,
   and only when you ask and the answer names no source. When nothing in your
-  message is like the name, nothing is said.
+  message is like the name, nothing is said. Of a document read before and
+  saved again since, the line says instead that what is below may be out of
+  date. Of a job ("as a task: ..."), it stands over the start and over the
+  report, and says that it holds unless the job opened the document itself:
+  which of the two it was, the report does not say.
 - **What you agreed to from an office's document comes back when that document
   opens again in the same office.** A document that is slow to open and gives
   nothing is tried three times; after that its lines wait until it changes,
   you press *Read again* on the Documents page, or the assistant is started
-  again.
+  again. While you are in the office, something both its document and your own
+  copy say is remembered twice, so that your own stays when you leave.
 - **Hosted providers have only been tested against stand-ins.** All twelve
   are tested against fakes that answer like them; none has been watched
   answering with a real key. If one misbehaves, the error it returns is shown

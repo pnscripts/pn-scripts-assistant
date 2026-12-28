@@ -17,6 +17,7 @@ import (
 	"pn-scripts-assistant/internal/brain/learning"
 	"pn-scripts-assistant/internal/brain/passages"
 	"pn-scripts-assistant/internal/brain/places"
+	"pn-scripts-assistant/internal/brain/proof"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -52,6 +53,11 @@ const (
 type waitingDocuments struct {
 	meant []string // the message names them, as documents
 	near  []string // it shares a word with their name
+
+	// older is those it is about that were read and saved again since: what
+	// they said before is in the index, and may well be in the answer. other
+	// is those of whose name another one was read.
+	older, other []string
 
 	// shut is a document whose whole name is in the message and that was
 	// opened and gave no words, and why (a store.Reason word); empty when
@@ -96,19 +102,56 @@ func (b *Brain) waitingFor(ctx context.Context, message string) waitingDocuments
 		}
 	}
 
+	before, names := b.readBefore(about)
+
 	for _, path := range about {
-		if how[path] == meant {
-			out.meant = append(out.meant, filepath.Base(path))
-		} else {
-			out.near = append(out.near, filepath.Base(path))
+		name := filepath.Base(path)
+
+		// Of one that was read, or has the name of one, the message may only
+		// share a word with the name: its passages were offered like any.
+		switch {
+		case before[path] && how[path] == meant:
+			out.older = append(out.older, name)
+		case names[name] && how[path] == meant:
+			out.other = append(out.other, name)
+		case before[path], names[name]:
+		case how[path] == meant:
+			out.meant = append(out.meant, name)
+		default:
+			out.near = append(out.near, name)
 		}
 	}
 
-	if len(out.meant) == 0 {
+	if len(out.meant)+len(out.older)+len(out.other) == 0 {
 		out.shut, out.why, out.shutMeant = b.shut(m)
 	}
 
 	return out
+}
+
+// readBefore is which of these the index holds words of, from before they were
+// saved again, and the names of all documents it holds words of.
+func (b *Brain) readBefore(about []string) (before, names map[string]bool) {
+	before, names = map[string]bool{}, map[string]bool{}
+
+	if len(about) == 0 {
+		return before, names
+	}
+
+	known, err := b.DB.IndexedDocuments(docindex.Model)
+	if err != nil {
+		return before, names
+	}
+
+	guide := b.isShippedGuide()
+
+	for _, k := range known {
+		if path := filepath.Clean(k.Path); k.Passages > 0 && !guide(path) && !b.hiddenPassage(path) {
+			before[path], names[filepath.Base(path)] = true, true
+		}
+	}
+
+	return before, names
 }
 
 // shut is the document of the index whose whole name is in a message and that
@@ -163,12 +206,7 @@ func (b *Brain) readNow(ctx context.Context, about []string) []string {
  * drive is no part of answering.
  */
 func (b *Brain) unread(about func(path string) bool) []string {
-	type found struct {
-		path string
-		doc  learning.Document
-	}
-
-	var candidates []found
+	var candidates []string
 
 	guide := b.isShippedGuide()
 
@@ -180,15 +218,15 @@ func (b *Brain) unread(about func(path string) bool) []string {
 
 		for _, d := range docs {
 			if path := filepath.Clean(d.Path); learning.CanRead(path) && about(path) && !guide(path) && !b.hiddenPassage(path) {
-				candidates = append(candidates, found{path, d})
+				candidates = append(candidates, path)
 			}
 		}
 	}
 
 	b.passageIdx.mu.Lock()
 	for _, path := range b.passageIdx.waiting {
-		if about(path) && !slices.ContainsFunc(candidates, func(f found) bool { return f.path == path }) {
-			candidates = append(candidates, found{path: path})
+		if about(path) && !slices.Contains(candidates, path) {
+			candidates = append(candidates, path)
 		}
 	}
 	b.passageIdx.mu.Unlock()
@@ -209,17 +247,17 @@ func (b *Brain) unread(about func(path string) bool) []string {
 
 	var out []string
 
-	for _, c := range candidates {
-		k, is := read[c.path]
+	for _, path := range candidates {
+		k, is := read[path]
 
-		// Read, and as it is on the disk now where that was looked at.
-		if is && !c.doc.Modified.IsZero() {
-			info, err := os.Stat(c.path)
+		// Read, and as it is on the disk now.
+		if is {
+			info, err := os.Stat(path)
 			is = err != nil || info.Size() == k.Size && info.ModTime().Equal(k.Modified)
 		}
 
 		if !is {
-			out = append(out, c.path)
+			out = append(out, path)
 		}
 	}
 
@@ -407,43 +445,84 @@ func bareWords(text string) []string {
 
 /*
  * above is what the program says before the answer when the message names a
- * document that was not read; empty when it names none. Also over an answer
- * that has other sources.
+ * document that was not read, or not as it is now; empty when it names none.
+ * Also over an answer that has other sources.
  */
 func (w waitingDocuments) above(lang string) string {
+	return w.about(lang, notFromThere, notAsNow)
+}
+
+// atWork is above for a job: the answer comes from the job, which may open
+// the document itself.
+func (w waitingDocuments) atWork(lang string) string {
+	return w.about(lang, jobMayGuess, jobNotAsNow)
+}
+
+// What the lines about a document end with, in English and in Bulgarian.
+type ending struct{ en, bg string }
+
+func (e ending) in(lang string) string {
+	if lang == "bg" {
+		return e.bg
+	}
+
+	return e.en
+}
+
+var (
+	notFromThere = ending{learning.NotFromThere + ": a price, a date or a name from that document would be a guess.",
+		learning.NotFromThereBG + ": цена, дата или име от този документ би било предположение."}
+	notAsNow = ending{"It was saved again since, so what is below may be out of date.",
+		"След това е записан отново, затова написаното по-долу може да не е актуално."}
+
+	jobMayGuess = ending{learning.JobMayGuess + ", a price, a date or a name from that document in its result would be a guess.",
+		learning.JobMayGuessBG + ", цена, дата или име от този документ в резултата би било предположение."}
+	jobNotAsNow = ending{"It was saved again since, so the result may be out of date unless the job opens it.",
+		"След това е записан отново, затова резултатът може да не е актуален, ако при работата не бъде отворен."}
+
+	unread  = ending{"Not read yet: ", "Още непрочетено: "}
+	earlier = ending{"Read in an earlier version: ", "Прочетено в по-ранен вид: "}
+	another = ending{"Not read yet: another document called ", "Още непрочетено: друг документ с името "}
+	paused  = ending{"The reading of documents is paused; resume it on the Documents page.",
+		"Четенето на документи е на пауза; пуснете го на страницата „Документи“."}
+	fromTheRead = ending{"One of that name was read, and an answer may come from it.",
+		"Един с това име е прочетен и отговорът може да идва от него."}
+)
+
+func (w waitingDocuments) about(lang string, never, notNow ending) string {
 	var said []string
 
-	bg := lang == "bg"
+	waits := func(line ending, names []string) {
+		said = append(said, line.in(lang)+quotedNames(names, lang)+".")
+
+		if p := paused.in(lang); w.paused && !slices.Contains(said, p) {
+			said = append(said, p)
+		}
+	}
 
 	if len(w.meant) > 0 {
-		line := "Not read yet: " + quotedNames(w.meant, lang) + "."
-		if bg {
-			line = "Още непрочетено: " + quotedNames(w.meant, lang) + "."
-		}
-
-		said = append(said, line)
-
-		switch {
-		case w.paused && bg:
-			said = append(said, "Четенето на документи е на пауза; пуснете го на страницата „Документи“.")
-		case w.paused:
-			said = append(said, "The reading of documents is paused; resume it on the Documents page.")
-		}
+		waits(unread, w.meant)
 	}
 
 	if w.shut != "" && w.shutMeant {
 		said = append(said, w.shutLine(lang))
 	}
 
-	if len(said) == 0 {
-		return ""
+	if len(said) > 0 {
+		said = append(said, never.in(lang))
 	}
 
-	if bg {
-		return strings.Join(append(said, learning.NotFromThereBG+": цена, дата или име от този документ би било предположение."), " ")
+	if len(w.older) > 0 {
+		waits(earlier, w.older)
+		said = append(said, notNow.in(lang))
 	}
 
-	return strings.Join(append(said, learning.NotFromThere+": a price, a date or a name from that document would be a guess."), " ")
+	if len(w.other) > 0 {
+		waits(another, w.other)
+		said = append(said, fromTheRead.in(lang))
+	}
+
+	return strings.Join(said, " ")
 }
 
 // shutLine says why nothing of a document that was opened is known.
@@ -474,24 +553,64 @@ func (w waitingDocuments) shutLine(lang string) string {
 // all is every document the question may be about.
 func (w waitingDocuments) all() []string { return slices.Concat(w.meant, w.near) }
 
-// note tells the model which documents it has not seen. Their names are
-// somebody else's words, so each is quoted.
+// note tells the model which documents it has not seen, or not as they are
+// now. Their names are somebody else's words, so each is quoted.
 func (w waitingDocuments) note() string {
-	var names []string
-	for _, n := range firstFew(w.all()) {
-		names = append(names, fmt.Sprintf("%q", n))
+	return w.told("Not read, so nothing in them is known to you: ",
+		". If the answer may be in one of them, say that it has not been read and give no figure, date or name as if it were.")
+}
+
+// toldAtWork is note for the model that does a job: it can open them.
+func (w waitingDocuments) toldAtWork() string {
+	return w.told("Not read when this job began, so nothing in them is known to you: ",
+		". Open one with a tool before you use anything from it; if you cannot, say so and give no figure, date or name as if it were from there.")
+}
+
+func (w waitingDocuments) told(first, then string) string {
+	quoted := func(names []string) []string {
+		var out []string
+		for _, n := range firstFew(names) {
+			out = append(out, fmt.Sprintf("%q", n))
+		}
+
+		return out
 	}
 
+	var said []string
+
+	names := quoted(w.all())
 	if w.shut != "" {
 		names = append(names, fmt.Sprintf("%q (it cannot be read)", w.shut))
 	}
 
-	if len(names) == 0 {
-		return ""
+	if len(names) > 0 {
+		said = append(said, first+strings.Join(names, ", ")+then)
 	}
 
-	return "Not read, so nothing in them is known to you: " + strings.Join(names, ", ") +
-		". If the answer may be in one of them, say that it has not been read and give no figure, date or name as if it were."
+	if len(w.older) > 0 {
+		said = append(said, "Known to you only in an earlier version, and saved again since: "+strings.Join(quoted(w.older), ", ")+
+			". What you were shown of it may be out of date.")
+	}
+
+	if len(w.other) > 0 {
+		said = append(said, "There is another document of this name that has not been read: "+strings.Join(quoted(w.other), ", ")+".")
+	}
+
+	return strings.Join(said, " ")
+}
+
+// unreadAtWork is what is said of the documents a job is about that are not
+// read, after an attempt to read them (tasks.Conductor.Unread).
+func (b *Brain) unreadAtWork(ctx context.Context, request string) (said, told string) {
+	w := b.waitingFor(ctx, request)
+	if said = w.atWork(proof.Language(request)); said == "" {
+		return "", ""
+	}
+
+	// Only what it names: a word shared with a name is not said to anybody.
+	w.near = nil
+
+	return said, w.toldAtWork()
 }
 
 // say puts what the program says about what was not read on an answer: the

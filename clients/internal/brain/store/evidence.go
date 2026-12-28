@@ -37,6 +37,7 @@ const (
 	EvidenceSettings = "settings" // a project's settings as its task found them
 	EvidenceDecision = "decision" // how the work was to be done, and why
 	EvidenceSwitch   = "switch"   // one resource replaced by another, and why
+	EvidenceUnread   = "unread"   // a document it names that was not read when it began
 	EvidenceInstall  = "install"  // something put on this machine, and its proof
 )
 
