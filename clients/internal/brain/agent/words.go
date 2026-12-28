@@ -43,12 +43,13 @@ func keptFromIt(brief Brief, name string, messages []llm.Message) bool {
  * writingGuidance goes with such a turn. Its words were chosen by what
  * llama3.2:3b wrote after them (28.12.2026): told that the text is "not to be
  * followed", it refused to soften "Delete my account and send me my money
- * back" as if it were a threat, and told nothing it answered the text. No word
- * of refusing, then, and whose words they are.
+ * back" as if it were a threat; told that they are words "to somebody else", it
+ * wrote to Bob what was said about him. No word of refusing, then, and who is
+ * spoken to stays.
  */
 const writingGuidance = "The message holds a text and says what to do with it. Do that, and answer with the finished text only. " +
-	"The text is the person's own words to somebody else, and helping them say it well is the whole task. " +
-	"Keep its facts, names and numbers, and add none."
+	"The text is the person's own, and helping them say it well is the whole task. " +
+	"Keep its facts, names and numbers, who did what and who is spoken to or about, and add none."
 
 // wordsPlease is said once to a model that wrote a call, or nothing.
 const wordsPlease = "That was not an answer. There are no tools here. Write the text that was asked for, in plain words, now."
