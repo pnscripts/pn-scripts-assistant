@@ -12,12 +12,15 @@
 # slowest office tests and those three measuring tests are in the list since
 # then: 329 s more of the 1502 s this package's tests took here under -race
 # (1706 s for the whole package), so 677 s here and 825 s in the Tests job.
+# On 28.12.2026 brain-1 timed out with no fault (run 52240796161): the test of
+# documents that change (some twenty whole brains) is in the list since then.
 #
 # One test name a line, as it is written after `func`. race-split.sh refuses
 # a name that is not defined exactly once in the module, in
 # clients/internal/brain/brain, so a renamed test cannot drop out unseen.
 TestABrainCopiedBackOnlyPartlyIsNotOpenedUntilWhole
 TestABrainInATemporaryFolderNeverWritesTheNote
+TestAChangedDocumentIsLearnedFromAgain
 TestACallApprovedAndThenStoppedEndsAndSaysSo
 TestACallUnderTwoRulesAndACallTakenBack
 TestADecisionSettlesItsRowInDoingNow

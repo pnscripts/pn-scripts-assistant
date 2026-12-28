@@ -88,62 +88,83 @@ func mustRoots(t *testing.T, b *Brain) []docindex.Root {
 }
 
 func TestEachNamedDocumentIsSpokenForByItself(t *testing.T) {
+	// The second document's name is a word of the question about the first:
+	// one for each state, so that one brain holds a whole row.
+	words := [][2]string{{"Price", "цена"}, {"Rent", "наем"}, {"Fee", "такса"}, {"Deposit", "депозит"},
+		{"Tax", "данък"}, {"Discount", "отстъпка"}, {"Total", "сума"}, {"Penalty", "неустойка"}}
+
+	if len(words) != len(documentStates) {
+		t.Fatal("a word for each state")
+	}
+
 	for _, first := range documentStates {
-		for _, second := range documentStates {
-			t.Run(first.name+" and "+second.name, func(t *testing.T) {
-				b := newlyInstalled(t)
-				if err := b.PauseDocuments(true); err != nil {
-					t.Fatal(err)
-				}
+		t.Run(first.name, func(t *testing.T) {
+			b := newlyInstalled(t)
+			if err := b.PauseDocuments(true); err != nil {
+				t.Fatal(err)
+			}
 
-				// The second one's name is a word of the question about the first.
-				first.is(t, b, "Contract Ivanov.txt")
-				second.is(t, b, "Price.txt")
-				first.is(t, b, "Договор Иванов.txt")
-				second.is(t, b, "Цена.txt")
+			first.is(t, b, "Contract Ivanov.txt")
+			first.is(t, b, "Договор Иванов.txt")
 
-				for _, c := range []struct{ lang, message, one, two string }{
-					{"en", "What is the price in the document Contract Ivanov.txt?", "“Contract Ivanov.txt”", "“Price.txt”"},
-					{"en", "What is the price in the document Contract Ivanov?", "“Contract Ivanov.txt”", "“Price.txt”"},
-					{"en", "Compare the document Price.txt with the document Contract Ivanov.txt", "“Contract Ivanov.txt”", "“Price.txt”"},
-					{"bg", "Каква е цената по документа Договор Иванов?", "„Договор Иванов.txt“", "„Цена.txt“"},
-					{"bg", "Сравни документите Цена.txt и Договор Иванов.txt", "„Договор Иванов.txt“", "„Цена.txt“"},
+			for i, second := range documentStates {
+				second.is(t, b, words[i][0]+".txt")
+				second.is(t, b, words[i][1]+".txt")
+			}
+
+			for i, second := range documentStates {
+				en, bg := words[i][0], words[i][1]
+
+				for _, c := range []struct{ lang, message string }{
+					{"en", "What is the " + en + " in the document Contract Ivanov.txt?"},
+					{"en", "What is the " + en + " in the document Contract Ivanov?"},
+					{"en", "Compare the document " + en + ".txt with the document Contract Ivanov.txt"},
+					{"bg", "Каква е " + bg + " по документа Договор Иванов?"},
+					{"bg", "Сравни документите " + bg + ".txt и Договор Иванов.txt"},
 				} {
+					one, two := "“Contract Ivanov.txt”", "“"+en+".txt”"
+					if c.lang == "bg" {
+						one, two = "„Договор Иванов.txt“", "„"+bg+".txt“"
+					}
+
 					w := b.waitingFor(context.Background(), c.message)
 
 					for _, line := range []string{w.above(c.lang), w.atWork(c.lang)} {
-						for _, d := range []struct {
-							state aState
-							name  string
-						}{{first, c.one}, {second, c.two}} {
-							want := d.state.en
-							if c.lang == "bg" {
-								want = d.state.bg
-							}
-
-							if want == "" {
-								if strings.Contains(line, d.name) {
-									t.Errorf("%q: of one that was read: %q", c.message, line)
-								}
-
-								continue
-							}
-
-							// Two in one state stand in one list.
-							begins, ends, _ := strings.Cut(want, "%s")
-							if !strings.Contains(line, d.name) || !strings.Contains(line, begins) || !strings.Contains(line, ends) {
-								t.Errorf("%q: %s is %s, and what is said is %q", c.message, d.name, d.state.name, line)
-							}
-						}
+						saysOf(t, c.lang, c.message, line, one, first)
+						saysOf(t, c.lang, c.message, line, two, second)
 					}
 
 					// And the model is told of the first too.
-					if first.en != "" && !strings.Contains(w.note(), strings.Trim(c.one, "“”„")) {
+					if first.en != "" && !strings.Contains(w.note(), strings.Trim(one, "“”„")) {
 						t.Errorf("%q: the model is told %q", c.message, w.note())
 					}
 				}
-			})
+			}
+		})
+	}
+}
+
+// saysOf is whether a line says of a document what is true of it.
+func saysOf(t *testing.T, lang, message, line, name string, state aState) {
+	t.Helper()
+
+	want := state.en
+	if lang == "bg" {
+		want = state.bg
+	}
+
+	if want == "" {
+		if strings.Contains(line, name) {
+			t.Errorf("%q: of one that was read: %q", message, line)
 		}
+
+		return
+	}
+
+	// Two in one state stand in one list.
+	begins, ends, _ := strings.Cut(want, "%s")
+	if !strings.Contains(line, name) || !strings.Contains(line, begins) || !strings.Contains(line, ends) {
+		t.Errorf("%q: %s is %s, and what is said is %q", message, name, state.name, line)
 	}
 }
 
