@@ -16,7 +16,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -542,10 +541,10 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 		calls []ToolCall
 		cost  ollamaCost
 
-		// How many pieces were written, whether the time ended them, and
-		// whether the answer was cut (AnswerTokens).
+		// How many pieces were written, since when, and whether the answer
+		// was cut (AnswerTokens).
 		pieces int
-		late   atomic.Bool
+		since  time.Time
 		cut    bool
 	)
 
@@ -569,12 +568,6 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 				break
 			}
 
-			if late.Load() && ctx.Err() == nil {
-				cut = true
-
-				break
-			}
-
 			return Response{}, fmt.Errorf("reading the answer: %w", err)
 		}
 
@@ -595,14 +588,17 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
 				onText(chunk.Message.Content)
 			}
 
-			if pieces++; pieces == 1 && req.MaxTokens == 0 {
-				defer time.AfterFunc(answerTime, func() {
-					late.Store(true)
-					letGo()
-				}).Stop()
+			if pieces++; pieces == 1 {
+				since = time.Now()
 			}
 
-			if pieces >= AnswerTokens && req.MaxTokens == 0 && !chunk.Done && inWords(whole.String()) {
+			/*
+			 * Looked at as words come, and never while nothing does: Ollama
+			 * is silent while it reads a call that is being written, and a
+			 * file of some length takes a slow computer longer than any
+			 * answer may.
+			 */
+			if (pieces >= AnswerTokens || time.Since(since) > answerTime) && req.MaxTokens == 0 && !chunk.Done && inWords(whole.String()) {
 				cut = true
 
 				break
@@ -649,17 +645,29 @@ func (o *Ollama) ChatStream(ctx context.Context, req Request, onText func(string
  *
  * Only for words. A call comes in one piece at its end and carries a file's
  * whole text, so it is held to the window as before, and so is one a model
- * writes out as text, but for the time.
+ * writes out as text, behind a sentence or not.
  */
 const AnswerTokens = 4096
 
 var answerTime = 15 * time.Minute
 
-// inWords is an answer that is not a call or code written out.
+// inWords is an answer that is not, where it stands now, a call or code being
+// written out: in an open fence, or in an object that began a line.
 func inWords(s string) bool {
 	s = strings.TrimLeft(s, " \t\r\n")
 
-	return !strings.HasPrefix(s, "{") && !strings.HasPrefix(s, "[") && !strings.HasPrefix(s, "```")
+	if strings.HasPrefix(s, "{") || strings.HasPrefix(s, "[") || strings.HasPrefix(s, "```") || strings.Count(s, "```")%2 == 1 {
+		return false
+	}
+
+	// Just closed: whether words follow is not known yet.
+	if end := strings.TrimRight(s, " \t\r\n"); strings.HasSuffix(end, "```") || strings.HasSuffix(end, "}") {
+		return false
+	}
+
+	i := strings.LastIndex(s, "\n{")
+
+	return i < 0 || json.Valid(firstObject(s[i+1:]))
 }
 
 /*
@@ -1102,4 +1110,17 @@ func (e *StatusError) Error() string { return fmt.Sprintf("ollama returned %d: %
 // against a model it does not have (404), which is not about the request.
 func (e *StatusError) Refused() bool {
 	return e.Code >= 400 && e.Code < 500 && e.Code != http.StatusNotFound
+}
+
+// firstObject is the object at the start of a text, up to where it closes, or
+// all of the text when it does not.
+func firstObject(s string) []byte {
+	d := json.NewDecoder(strings.NewReader(s))
+
+	var object json.RawMessage
+	if d.Decode(&object) != nil {
+		return []byte(s)
+	}
+
+	return object
 }

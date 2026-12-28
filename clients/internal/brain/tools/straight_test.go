@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -33,7 +34,7 @@ func TestACallIsReadTheWayItWasMeant(t *testing.T) {
 		`{"days":" 14 ","to":"Bob"}`:          `{"days":14,"to":"Bob"}`,
 		`{"days":"-1"}`:                       `{"days":-1}`,
 		`{"days":7.0}`:                        `{"days":7}`,
-		`{"price":"49.50"}`:                   `{"price":49.5}`,
+		`{"price":"49.50"}`:                   `{"price":49.50}`,
 		`{"all":"True"}`:                      `{"all":true}`,
 		`{"rows":["1","2"]}`:                  `{"rows":[1,2]}`,
 		`{"names":"[\"a\",\"b\"]"}`:           `{"names":["a","b"]}`,
@@ -62,8 +63,23 @@ func TestACallIsReadTheWayItWasMeant(t *testing.T) {
 		`{"price":"49 EUR"}`: `{"price":"49 EUR"}`,
 		`{"all":"yes"}`:      `{"all":"yes"}`,
 		`{"count":""}`:       `{"count":""}`,
-		`{"names":"a, b"}`:   `{"names":"a, b"}`,
-		`{"days":null}`:      `{"days":null}`,
+
+		// Two readings: a thousand or one, a number or a telephone's.
+		`{"days":"1.000"}`:      `{"days":"1.000"}`,
+		`{"days":1.000}`:        `{"days":1.000}`,
+		`{"price":"1.200"}`:     `{"price":"1.200"}`,
+		`{"price":"-12.500"}`:   `{"price":"-12.500"}`,
+		`{"days":"0888123456"}`: `{"days":"0888123456"}`,
+		`{"price":"007.5"}`:     `{"price":"007.5"}`,
+
+		// Every digit stays.
+		`{"price":"12345678901234567.25"}`: `{"price":12345678901234567.25}`,
+
+		// The call of another tool is not this one's.
+		`{"name":"read_file","parameters":{"to":"mira"}}`:                             `{"name":"read_file","parameters":{"to":"mira"}}`,
+		`{"type":"function","function":{"name":"read_file","parameters":{"to":"a"}}}`: `{"type":"function","function":{"name":"read_file","parameters":{"to":"a"}}}`,
+		`{"names":"a, b"}`: `{"names":"a, b"}`,
+		`{"days":null}`:    `{"days":null}`,
 
 		// A text that looks like a number is a text where one belongs.
 		`{"to":"7"}`:             `{"to":"7"}`,
@@ -107,5 +123,13 @@ func sameValue(a, b string) bool {
 
 	var x, y any
 
-	return json.Unmarshal([]byte(a), &x) == nil && json.Unmarshal([]byte(b), &y) == nil && reflect.DeepEqual(x, y)
+	return exactly(a, &x) && exactly(b, &y) && reflect.DeepEqual(x, y)
+}
+
+// exactly reads numbers as they are written, digit for digit.
+func exactly(s string, v any) bool {
+	d := json.NewDecoder(strings.NewReader(s))
+	d.UseNumber()
+
+	return d.Decode(v) == nil
 }

@@ -931,6 +931,8 @@ func (l *Loop) RunBrief(
 
 	if writes {
 		messages = append(messages, llm.Message{Role: llm.RoleSystem, Content: writingGuidance})
+	} else if brief.fromThePerson() && notdone.MayBeWords(lastUserMessage(messages)) {
+		messages = append(messages, llm.Message{Role: llm.RoleSystem, Content: maybeGuidance})
 	}
 
 	var specs []llm.ToolSpec

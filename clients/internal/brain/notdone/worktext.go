@@ -7,53 +7,6 @@ import (
 )
 
 /*
- * A text to be worked on, brought in the message itself.
- *
- * "Make this friendlier: I finished the report and sent it to Bob" is
- * answered by writing, and by nothing else. A model of three billion
- * parameters that is shown tools beside it uses one: asked that four times,
- * llama3.2:3b wanted to rename the conversation twice and to delete it once,
- * and never wrote the sentence (walks of 2.0.9). All that is needed stands in
- * the message, so no tool is shown.
- *
- * It leans the other way from the claims: a request that does want a tool
- * must keep it, so everything has to be plain. The message asks for words
- * about a text, brings the text, asks for no deed ("and send it to Bob") and
- * speaks of no file, page, calendar or inbox. In any doubt the tools stay.
- */
-
-// longest is as much as is read here, in bytes: more than any window holds.
-const longest = 200_000
-
-// TextToWork is a message that brings a text and asks only for words about it.
-func TextToWork(asked string) bool {
-	if len(asked) > longest {
-		return false
-	}
-
-	order, text, apart := textIn(asked)
-	if order == "" {
-		return false
-	}
-
-	p := plain(order)
-
-	if elsewhere.MatchString(p) || !apart && elsewhere.MatchString(plain(text)) || !enough(text, needsMore.MatchString(p)) || deedAfter(text) {
-		return false
-	}
-
-	for _, k := range claimable {
-		// "Write a reply to this message" asks for the reply, not for its
-		// sending.
-		if orders(k, order) || wanted(k, order) && !((k == Sent || k == Saved) && aReply.MatchString(plain(last(order)))) {
-			return false
-		}
-	}
-
-	return true
-}
-
-/*
  * AboutWords is a message about how a text should read, whether or not the
  * text stands in it: "make it shorter", "write a note to Nora". It may want a
  * tool (a file, a mail), but not one that acts on the conversation itself,
@@ -73,69 +26,6 @@ func AboutWords(asked string) bool {
 	return writing(asked) || TextToWork(asked)
 }
 
-/*
- * textIn is the order and the text it is about, wherever they stand: "Fix
- * this: ...", a line and the text under it, a text and the order after it, or
- * the text in quotes. apart is a text that something plainly divides from
- * the order.
- */
-func textIn(asked string) (order, text string, apart bool) {
-	s := begun(asked)
-
-	// "Fix the spelling: ...", also with the text on the next line.
-	if i := colon(s); i > 0 {
-		if o := last(s[:i]); short(s[:i]) != "" && len(s[:i]) < 400 && onText.MatchString(plain(o)) {
-			return s[:i], s[i+1:], true
-		}
-	}
-
-	// The order on a line of its own, first or last.
-	if first, rest, ok := strings.Cut(s, "\n"); ok && len(first) < 400 && onText.MatchString(plain(last(first))) {
-		return first, rest, true
-	}
-
-	if i := strings.LastIndex(s, "\n"); i > 0 && onText.MatchString(plain(s[i+1:])) && (strings.HasSuffix(strings.TrimRight(s[:i], " \t"), "\n") || !asksItself(s[:i])) {
-		return s[i+1:], s[:i], true
-	}
-
-	// The text in quotes: read as "this".
-	if at := quoted.FindStringIndex(s); at != nil && strings.Contains(s[at[0]:at[1]], " ") {
-		for _, instead := range []string{"this", ""} {
-			if o := s[:at[0]] + instead + s[at[1]:]; len(o) < 400 && onText.MatchString(plain(last(o))) {
-				return o, s[at[0]:at[1]], true
-			}
-		}
-	}
-
-	// And the order as the last sentence of one paragraph.
-	if list := sentences(s); len(list) > 1 {
-		if o := last(s); onText.MatchString(plain(o)) && !asksItself(strings.TrimSuffix(s, o)) {
-			return o, strings.TrimSuffix(s, o), false
-		}
-	}
-
-	return "", "", false
-}
-
-// asksItself is a text that is a request of its own: "Send Mira an email that
-// they are ready. Make it friendly."
-func asksItself(text string) bool {
-	for _, s := range sentences(unquoted(text)) {
-		p := plain(s)
-		if wordsEN.MatchString(p) || wordsBG.MatchString(p) {
-			return true
-		}
-
-		for _, k := range claimable {
-			if anewIs[k].MatchString(p) || asking[k].MatchString(p) || requests[k].MatchString(p) {
-				return true
-			}
-		}
-	}
-
-	return false
-}
-
 // colon is where the order ends and the text begins: not the one of an
 // address or of an hour.
 func colon(s string) int {
@@ -152,19 +42,6 @@ func colon(s string) int {
 	return -1
 }
 
-// last is the last sentence that has words.
-func last(s string) string {
-	list := sentences(strings.TrimRight(s, " \t\r\n"))
-
-	for i := len(list) - 1; i >= 0; i-- {
-		if hasLetters(list[i]) {
-			return list[i]
-		}
-	}
-
-	return ""
-}
-
 // begun is a message without its greeting and without "Quick task:", which
 // stand before the request and hide it.
 func begun(s string) string {
@@ -179,54 +56,6 @@ func begun(s string) string {
 	}
 
 	return s
-}
-
-/*
- * enough is a text with words of its own. A path, an address on the web or a
- * file's name is no text but where one is, so beside it there must be more;
- * and nobody asks for the sense of five words, which then rather name
- * something ("the contract with Penn").
- */
-func enough(text string, more bool) bool {
-	words, places := 0, 0
-
-	for _, w := range strings.Fields(text) {
-		switch {
-		case aPlace.MatchString(w):
-			places++
-		case hasLetters(w):
-			words++
-		}
-	}
-
-	if places > 0 || more {
-		return words >= 8
-	}
-
-	return words > 0
-}
-
-// deedAfter is a deed asked for behind the text: "... Then send it to Bob."
-func deedAfter(text string) bool {
-	end := plain(last(text))
-
-	if afterwards.MatchString(end) {
-		return true
-	}
-
-	// On a line of its own it needs no "then".
-	i := strings.LastIndex(strings.TrimSpace(text), "\n")
-	if i < 0 {
-		return false
-	}
-
-	for _, r := range thenToo {
-		if r.MatchString(end) {
-			return true
-		}
-	}
-
-	return false
 }
 
 const (
@@ -265,21 +94,10 @@ var (
 		`какво (?:означава|значи|пише в|казва) ` + thisBG + `) |` +
 		`^ (?:правилно|вярно|добре|учтиво|ясно) ли (?:е|звучи|са) |^ има ли (?:[^ ]+ )?грешк[а-я]* `)
 
-	aReply = re(kindlyEN + `(?:write|draft|compose|suggest) (?:[^ ]+ ){1,5}?to (?:this|it|the following) |` + kindlyBG + `(?:напиши|напишете|състави|съставете|предложи) (?:[^ ]+ ){1,4}?на (?:това|този|тази|следн[а-я]+) `)
-
 	// What needs a text of some length to be asked for.
 	needsMore = re(` (?:summari[sz]e|summary|sum up|explain|what (?:does|do|is|are)|who|обобщи|обобщете|обобщение|обясни|преразкажи|какво) `)
 
-	// The order speaks of what is not in the message, or of more than words.
-	elsewhere = re(` (?:files?|folders?|director(?:y|ies)|desktop|downloads|screen|windows?|clipboard|website|site|web|page|url|link|calendar|diary|inbox|mailbox|attachments?|pdf|docx?|spreadsheet|excel|reminders?|remind|remember|to-?dos?|conversation|chat|search|google|look up|print|aloud|out loud|internet|online|` +
-		`(?:last|latest|newest|recent|unread|first|today's|yesterday's) (?:[^ ]+ )?(?:e-?mails?|mails?|messages?|letters?|documents?|answer|reply)|(?:e-?mails?|messages?|letters?|documents?) (?:from|i (?:got|received))|` +
-		`файл[а-я]*|папк[а-я]*|директори[а-я]*|десктоп[а-я]*|екран[а-я]*|прозор[а-я]*|клипборд[а-я]*|сайт[а-я]*|уеб[а-я]*|страница[а-я]*|линк[а-я]*|календар[а-я]*|дневник[а-я]*|пощата|прикачен[а-я]*|таблицата|напомн[а-я]*|запомни|разговор[а-я]*|потърси|търси|интернет|принтирай|отпечатай|на глас|` +
-		`последн[а-я]+ (?:[^ ]+ )?(?:имейл[а-я]*|писм[а-я]*|съобщени[а-я]*|документ[а-я]*|отговор[а-я]*)|(?:имейл[а-я]*|писмо[а-я]*|съобщение[а-я]*|документ[а-я]*) от) `)
-
-	talkItself = re(` (?:conversations?|chat|title|rename|forget|разговор[а-я]*|заглавие[а-я]*|преименувай|забрави) `)
-
-	afterwards = re(`^ (?:[^ ]+ ){0,1}?(?:and|then|now|after that|afterwards|finally|also|when (?:done|ready|you are done|you're done)|и|после|след това|накрая|сега|също|като си готов[а]?|когато си готов[а]?) (?:, )?(?:please |then |моля )?(?:(?:го|я|ги|ми|му|ѝ|им) )*` +
-		`(?:send|e-?mail|forward|save|store|export|write it|put it|delete|remove|pay|remind|print|изпрати|изпратете|прати|пратете|препрати|запази|запазете|запиши|запишете|изтрий|плати|напомни|отпечатай) `)
+	talkItself = re(` (?:conversations?|chat|thread|title|name|heading|rename|forget|име|името|чат|чата|разговор[а-я]*|заглавие[а-я]*|преименувай|забрави) `)
 
 	onlyGreets = regexp.MustCompile(`(?i)^\s*(?:hi|hello|hey|good (?:morning|afternoon|evening|day)|здравей|здравейте|здрасти|привет|добро утро|добър ден|добър вечер)(?:[ ,]+(?:there|assistant|again|отново|асистент|асистенте))?\s*[,.!]*\s*$`)
 	leadsIn    = regexp.MustCompile(`(?i)^(?:(?:one|a|an|another|next|new|quick|small|little|last|една|още|нова|следваща|бърза|малка|последна) ){0,3}(?:task|request|favou?r|job|thing|question|задача|молба|услуга|работа|въпрос)\s*:\s+`)

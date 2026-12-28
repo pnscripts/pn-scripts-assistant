@@ -85,7 +85,7 @@ func TestJSONThatWasAskedForIsShown(t *testing.T) {
 	vera := `{"name": "Vera", "age": 41}`
 
 	res, err := loop.Run(context.Background(), conv, &scripted{replies: []llm.Response{{Content: vera}}},
-		[]llm.Message{{Role: llm.RoleUser, Content: "Turn this into a list of words and values in JSON: Vera is 41"}})
+		[]llm.Message{{Role: llm.RoleUser, Content: "Turn this into JSON: Vera is 41"}})
 	if err != nil || res.Reply != vera {
 		t.Errorf("%q (%v)", res.Reply, err)
 	}

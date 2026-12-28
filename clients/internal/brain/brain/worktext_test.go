@@ -97,3 +97,42 @@ func TestAPastedTextIsSentWithAShortPersona(t *testing.T) {
 		t.Errorf("the next message was sent with:\n%s", two)
 	}
 }
+
+// A request that needs more than its own text is given what every other one is:
+// the tools, what is remembered and what stands now (review 1 of 2.1: the
+// price list was not there, and the model wrote prices of its own).
+func TestARequestThatNeedsMoreHasTheMemoryAndTheTools(t *testing.T) {
+	for _, said := range []string{
+		"Check this against my price list: Poster A2 costs 14 euro, frame costs 22 euro.",
+		"Write a reply to this message with our current prices: Hello, how much is an A2 poster? Mira",
+		"Напиши отговор на това съобщение с нашите цени: Здравейте, колко струва плакат А2? Мира",
+		"Make this shorter: we are closed on Monday. When you finish, send it to Bob.",
+		"Write a reply to this and book the meeting: Hello, can we meet on Monday at 10? Mira",
+	} {
+		b := quietBrain(t)
+		b.Agent.Model = nil
+
+		model := &citing{reply: "Hello Mira, it is 18 euro."}
+		b.Router = llm.NewRouter(llm.ModeOpen, "ollama", model)
+
+		if _, err := b.DB.AddFact("document", "An A2 poster costs 18 euro", []float32{1, 0, 0}); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := b.Chat(context.Background(), ChatRequest{Message: said, Provider: "ollama"}); err != nil {
+			t.Fatal(err)
+		}
+
+		var all []string
+		for _, m := range model.seen[0].Messages {
+			all = append(all, m.Content)
+		}
+
+		sent := strings.Join(all, "\n")
+
+		if len(model.seen[0].Tools) < 5 || !strings.Contains(sent, "18 euro") || !strings.Contains(sent, ThingsNow) || !strings.Contains(sent, "never make one up") {
+			t.Errorf("%q: %d tools, the price is there %v, what stands now %v", said, len(model.seen[0].Tools),
+				strings.Contains(sent, "18 euro"), strings.Contains(sent, ThingsNow))
+		}
+	}
+}

@@ -3,9 +3,8 @@ package tools
 import (
 	"bytes"
 	"encoding/json"
-	"math"
+	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -40,7 +39,7 @@ func Straight(t Tool, raw json.RawMessage) json.RawMessage {
 		return raw
 	}
 
-	changed := false
+	came, changed := raw, false
 
 	// The object written as a text: "{\"days\": 7}".
 	var text string
@@ -62,6 +61,11 @@ func Straight(t Tool, raw json.RawMessage) json.RawMessage {
 			}
 
 			given, changed = inner, true
+		}
+
+		// Wrapped round nothing of this tool's: the call of another one.
+		if _, still := schema.Properties["name"]; changed && !still && callOfAnother(t.Name(), given) {
+			return came
 		}
 	}
 
@@ -141,6 +145,10 @@ var (
  * What is inside must name an argument, or be wrapped once more.
  */
 func takenOut(tool string, given map[string]json.RawMessage, known map[string]json.RawMessage) map[string]json.RawMessage {
+	if _, argument := known["name"]; !argument && callOfAnother(tool, given) {
+		return nil
+	}
+
 	var inside map[string]json.RawMessage
 
 	for name, value := range given {
@@ -201,6 +209,18 @@ func takenOut(tool string, given map[string]json.RawMessage, known map[string]js
 	return nil
 }
 
+// callOfAnother is {"name": "read_file", ...} given to a tool of another name.
+func callOfAnother(tool string, given map[string]json.RawMessage) bool {
+	for _, key := range []string{"name", "function", "tool"} {
+		var said string
+		if json.Unmarshal(given[key], &said) == nil && said != "" && said != tool {
+			return true
+		}
+	}
+
+	return false
+}
+
 // typed is a value as the type its schema asks for, when it is that already
 // in all but the way it is written; false when nothing is to be changed.
 func typed(want, value json.RawMessage) (json.RawMessage, bool) {
@@ -225,18 +245,14 @@ func typed(want, value json.RawMessage) (json.RawMessage, bool) {
 			text = strings.TrimSpace(string(value))
 		}
 
-		if n, err := strconv.ParseInt(text, 10, 64); err == nil {
-			return json.RawMessage(strconv.FormatInt(n, 10)), quoted
-		}
-
 		// 7.0 is seven; 7.5 is not a whole number and is left to be refused.
-		if f, err := strconv.ParseFloat(text, 64); err == nil && decimal(text) && f == math.Trunc(f) && math.Abs(f) < 1<<53 {
-			return json.RawMessage(strconv.FormatInt(int64(f), 10)), true
+		if n, _, _ := strings.Cut(text, "."); oneReading(text) && strings.Trim(text[len(n):], ".0") == "" {
+			return json.RawMessage(n), n != text || quoted
 		}
 
 	case "number":
-		if f, err := strconv.ParseFloat(text, 64); quoted && err == nil && decimal(text) {
-			return json.RawMessage(strconv.FormatFloat(f, 'f', -1, 64)), true
+		if quoted && oneReading(text) {
+			return json.RawMessage(text), true
 		}
 
 	case "boolean":
@@ -298,11 +314,15 @@ func typed(want, value json.RawMessage) (json.RawMessage, bool) {
 	return nil, false
 }
 
-// decimal is a number written with digits, a sign and one point: not 1e9,
-// 0x1f, inf or 1_000, which ParseFloat reads as well.
-func decimal(s string) bool {
-	return strings.Trim(strings.TrimPrefix(s, "-"), "0123456789.") == "" && strings.ContainsAny(s, "0123456789")
-}
+var (
+	aNumber  = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$`)
+	thousand = regexp.MustCompile(`^-?[1-9][0-9]{0,2}\.[0-9]{3}$`)
+)
+
+// oneReading is a number that can be read in one way only. "1.200" is not: a
+// little over one in English, twelve hundred in Bulgarian. Nor is "0888", which
+// is the start of a telephone's.
+func oneReading(s string) bool { return aNumber.MatchString(s) && !thousand.MatchString(s) }
 
 func isObject(s string) bool {
 	s = strings.TrimSpace(s)

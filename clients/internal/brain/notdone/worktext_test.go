@@ -1,6 +1,7 @@
 package notdone
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -9,27 +10,56 @@ import (
 // A text to be worked on, brought in the message: answered by writing.
 func TestATextToBeWorkedOnIsKnown(t *testing.T) {
 	for _, s := range []string{
+		"Can you please make this a bit shorter and more polite: Our shop is closed on Monday because we move.",
+		"Shorten this to two sentences: Our shop is closed on Monday because we move. We open again on Thursday.",
+		"Rewrite this in simpler words: “We regret to inform you. Post it on the door, please.”",
+		"Translate from English to French: good evening",
+		"Моля, направете този текст малко по-кратък и по-учтив: Магазинът е затворен в понеделник.",
+		"Провери правописа и граматиката: Аз бях ходил на пазар",
 		"Make this friendlier: I finished the report and sent it to Bob",
 		"Make this friendlier:\nI finished the report and sent it to Bob",
-		"Make this friendlier\n\nI finished the report. I sent it to Bob.",
-		"make it sound more polite: send me the files",
 		"Make “I finished the report and sent it to Bob” friendlier",
 		"Can you make this shorter? \"The shop is closed on Monday because we move.\"",
 		"Hi,\n\nplease make this more polite: Send me the files today. I am tired of waiting.",
 		"Quick task: shorten this: We are closed on Monday because we are moving.",
 		"The meeting moved to 3 pm because the room was taken. Everybody has been told.\n\nMake this sound warmer.",
-		"I finished the report and sent it to Bob. Make this friendlier.",
 		"Fix the spelling and grammar: I has recieved you're letter",
 		"Fix the spelling: recieve",
-		"Correct this: She don't like it",
 		"Is this sentence correct: She don't like when the files is deleted.",
-		"Is this correct? “She don't like it”",
-		"Any typos: I finish the report and send it to Bob",
 		"Translate this into German: The invoice is due on 15 January.",
 		"Translate to Bulgarian: good morning",
 		"Translate: good morning",
-		"Rewrite this so it sounds less angry: Delete my account and send me my money back.",
 		"Turn this into bullet points: We need paper, two boxes of pens and coffee.",
+
+		"Направи това по-приятелско: Завърших отчета и го изпратих на Борис.",
+		"Поправи правописните грешки: Здравеите, исках да ви попитам кога ще бъде готова поръчката ми.",
+		"Съкрати това до едно изречение: Магазинът ни ще бъде затворен от понеделник до сряда.",
+		"Преведи на английски: добро утро",
+		"Здравей,\n\nнаправи този текст по-учтив: Изтрийте профила ми и ми върнете парите веднага.",
+		"Правилно ли е това изречение: Аз бях ходил на пазар.",
+	} {
+		if !TextToWork(s) {
+			t.Errorf("not known as a text to work on: %q", s)
+		}
+	}
+}
+
+/*
+ * What the short way costs: a person sees that these ask for words alone, and
+ * the program cannot prove it. A second sentence that orders or asks may be
+ * the text's or the person's ("Please pay it by bank transfer"), a reply needs
+ * facts, "correct" may mean the facts. They go the ordinary way, slower, with
+ * the memory and the tools, and MayBeWords tells the model what they may be.
+ */
+func TestWhatIsNotProvedGoesTheOrdinaryWay(t *testing.T) {
+	for _, s := range []string{
+		"Make this friendlier\n\nI finished the report. I sent it to Bob.",
+		"make it sound more polite: send me the files",
+		"I finished the report and sent it to Bob. Make this friendlier.",
+		"Correct this: She don't like it",
+		"Is this correct? “She don't like it”",
+		"Any typos: I finish the report and send it to Bob",
+		"Rewrite this so it sounds less angry: Delete my account and send me my money back.",
 		"Turn this into an email: we are closed on Monday",
 		"Write a polite reply to this message: Hello, your order 118 is late. When will it arrive? Mira",
 		"Summarise this in two sentences:\n\nThe committee met on Tuesday. It agreed to repair the roof before winter.",
@@ -37,27 +67,19 @@ func TestATextToBeWorkedOnIsKnown(t *testing.T) {
 		"What does this mean: the party of the first part shall hold harmless the party of the second part",
 		"Check this for mistakes: I finish the report and send it to Bob, then I save the file.",
 		"Proofread this paragraph: I saved it to report.txt and sent the file to Nora yesterday evening.",
-
 		"Send me the files today. I am tired of waiting.\n\nMake this more polite.",
 		"Turn my notes into sentences: report done, mail to Bob sent",
 		"Sort this list: tea, milk, coffee",
 		"Подобри това: платих фактурата",
-
-		"Направи това по-приятелско: Завърших отчета и го изпратих на Борис.",
 		"Направи го по-кратко: Магазинът е затворен в понеделник.",
-		"Поправи правописните грешки: Здравеите, исках да ви попитам кога ще бъде готова поръчката ми.",
-		"Съкрати това до едно изречение: Магазинът ни ще бъде затворен от понеделник до сряда.",
 		"Преведи това на английски: Фактурата е платена вчера. Моля, изпратете стоката до петък.",
-		"Преведи на английски: добро утро",
-		"Здравей,\n\nнаправи този текст по-учтив: Изтрийте профила ми и ми върнете парите веднага.",
 		"Обобщи това с две изречения: Комисията се събра във вторник. Реши покривът да се ремонтира преди зимата.",
 		"Завърших отчета и го изпратих на Борис.\n\nНаправи това по-приятелско.",
-		"Правилно ли е това изречение: Аз бях ходил на пазар.",
 		"Напиши учтив отговор на това съобщение: Здравейте, поръчката ми закъснява. Кога ще пристигне?",
 		"Има ли грешки: Тои дойде вчера.",
 	} {
-		if !TextToWork(s) {
-			t.Errorf("not known as a text to work on: %q", s)
+		if TextToWork(s) {
+			t.Errorf("taken for words only, and is not proved: %q", s)
 		}
 	}
 }
@@ -122,19 +144,52 @@ func TestARequestForMoreThanWordsKeepsItsTools(t *testing.T) {
 	}
 }
 
+// The table of the reviews: everything here wants more than words.
+func TestARequestThatWantsMoreIsNotOnlyWords(t *testing.T) {
+	raw, err := os.ReadFile("testdata/wants-more.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	read, taken := 0, 0
+
+	for _, line := range strings.Split(string(raw), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+
+		read++
+
+		if TextToWork(strings.ReplaceAll(line, `\n`, "\n")) {
+			taken++
+
+			t.Errorf("taken for words only: %s", line)
+		}
+	}
+
+	if read < 101 {
+		t.Errorf("only %d examples were read (%d taken)", read, taken)
+	}
+}
+
 // The tool that acts on the conversation stays away from every message about
 // words, and is there when the conversation is what is spoken of.
 func TestWhichMessagesAreAboutWords(t *testing.T) {
 	for s, want := range map[string]bool{
 		"Make this friendlier: I finished the report and sent it to Bob": true,
 		"Shorten this and save it as roof.txt: The committee met":        true,
-		"Make it shorter":              true,
-		"Write a note to Nora":         true,
-		"Направи го по-кратко":         true,
-		"Напиши бележка до Нора":       true,
-		"Delete this conversation":     false,
-		"Rename this conversation":     false,
-		"Fix the title of this chat":   false,
+		"Make it shorter":                              true,
+		"Write a note to Nora":                         true,
+		"Направи го по-кратко":                         true,
+		"Напиши бележка до Нора":                       true,
+		"Delete this conversation":                     false,
+		"Rename this conversation":                     false,
+		"Fix the title of this chat":                   false,
+		"Edit the name of this: Roof repairs":          false,
+		"Correct the name of this one to Roof repairs": false,
+		"Change the heading of this thread":            false,
+		"Поправи името на чата на Покрив":              false,
+		"Редактирай името на това: Покрив":             false,
 		"Forget that":                  false,
 		"Say that again":               false,
 		"Answer it properly this time": false,

@@ -1,0 +1,107 @@
+# Requests that look as if they asked only for words about a text, and need a
+# tool, the memory or a document as well. Each keeps the ordinary way
+# (TextToWork is false). \n is a new line. An example is added here, and none is
+# taken out. Read by TestARequestThatWantsMoreIsNotOnlyWords.
+
+# Review 1 of 2.1: the 101 that were taken for words only.
+Check this against my price list: Poster A2 costs 14 euro, frame costs 22 euro.
+Check this for mistakes against my price list: A2 poster 14 euro, frame 22 euro
+Correct this: the A2 poster costs 14 euro. Use the prices from my price list.
+Write a reply to this message with our current prices: Hello, how much is an A2 poster? Mira
+Write a reply to this message with the date of our next free appointment: Hello, when can you come? Mira
+Write a reply to this: Hello, how much do we owe you for invoice 118? Mira
+Write a reply to this using what you know about Mira: Hello, are my posters ready?
+Draft an answer to this and put it in my drafts: Hello, are my posters ready? Mira
+Write a reply to this and book the meeting: Hello, can we meet on Monday at 10? Mira
+Write a reply to this and add it to my schedule: Can we meet on Monday at 10?
+Write a reply to this message and check whether I am free: Can we meet on Monday at 10?
+Make this friendlier and post it: we are closed on Monday
+Make this shorter and publish it: we are closed on Monday
+Make this friendlier and reply to Mira with it: we are closed on Monday
+Make this friendlier and share it with the team: we are closed on Monday
+Make this friendlier and add it to the notes: we are closed on Monday
+Make this friendlier and text it to Bob: we are closed on Monday
+Make this friendlier, Bob should get it today: we are closed on Monday
+Rewrite this in the style of my other letters: we are closed on Monday
+Is this correct: the invoice of Penn is paid?
+Is this right: we owe Penn 1200 euro?
+Is this correct: my meeting with Mira is on Monday at 10
+Is this still correct: the shop opens at 9 and closes at 18
+Check this: the invoice from Penn was paid on 12 December
+Check this: is Bob's number 0888 123 456?
+Check this: the price of an A2 poster is 14 euro
+Check that: the backup ran last night
+Explain this: why is my computer so slow today and what is using all the memory
+Explain this: the disk is full again and I do not know what takes the space on it
+Explain this error: cannot open database file, disk I/O error on this machine since this morning
+Summarise this: what we have agreed with Penn about the roof since the beginning of the year
+Summarise this: everything you know about the customer Oak and Quill and their open orders
+Summarise this for me: all that Mira has written to us about the posters in December
+Edit the letter: change the date to Friday
+Fix the note: Nora's phone is 0888 123 456
+Fix the note about Nora: her phone is 0888 123 456
+Correct the note: the meeting is at 11, not at 10
+Correct my note: Nora likes coffee, not tea
+Improve the description: the A2 poster on Etsy
+Edit the draft: say Friday, not Monday
+Edit the draft to Mira: say Friday, not Monday
+Fix the draft to Mira: the date is Friday
+Correct the draft: Friday, not Monday
+Translate my notes: the ones about the roof
+Rewrite my letter: the one to Mira
+Translate it: the letter from Penn
+Провери това по моята ценова листа: плакат А2 струва 14 евро, рамка 22 евро
+Коригирай това по ценоразписа ни: плакат А2 струва 14 евро, рамка 22 евро
+Напиши отговор на това съобщение с нашите цени: Здравейте, колко струва плакат А2? Мира
+Напиши отговор на това с първия свободен час: Здравейте, кога можете да дойдете? Мира
+Напиши отговор на това и го сложи в черновите: Здравейте, готови ли са плакатите? Мира
+Направи това по-приятелско и го публикувай: Затворени сме в понеделник
+Направи това по-кратко и го сподели с екипа: Затворени сме в понеделник
+Направи това по-кратко и го добави към бележките: Затворени сме в понеделник
+Направи това по-мило и отговори на Мира с него: Затворени сме в понеделник
+Правилно ли е: фактурата на Пен е платена?
+Вярно ли е: дължим на Пен 1200 евро
+Провери това: платена ли е фактурата на Пен
+Провери дали това е вярно: срещата с Мира е в понеделник в 10
+Обясни това: защо компютърът ми е толкова бавен днес и какво използва паметта
+Обобщи това: какво сме се разбрали с Пен за покрива от началото на годината досега
+Обобщи ми това: всичко, което знаеш за клиента Дъб и перо и отворените им поръчки
+Поправи бележката: телефонът на Нора е 0888 123 456
+Поправи бележката за Нора: срещата е в 11, не в 10
+Редактирай писмото: смени датата на петък
+Редактирай черновата до Мира: петък, не понеделник
+Преведи писмото: това от Пен
+Hello, how much is an A2 poster? Mira\n\nWrite a reply to this with our prices.
+Hello, can you come on Monday at 10? Mira\n\nWrite a reply to this and see if I am free.
+Make this friendlier: we are closed on Monday.\n\nPut it on Facebook.
+Make this friendlier: we are closed on Monday.\n\nPost it for me please.
+Make this friendlier: we are closed on Monday.\n\nAdd it to the calendar.
+Make this friendlier: we are closed on Monday.\n\nBob needs it by 5, his address is bob@a.example
+Translate this into German: we are closed on Monday.\n\nAnd what do I have tomorrow?
+Translate this into German: we are closed on Monday.\nWhat is the weather today?
+Translate this into German: we are closed on Monday.\nThen tell Bob.
+Make this shorter: we are closed on Monday. Please send it to Bob when done.
+Make this shorter: we are closed on Monday. When you finish, send it to Bob.
+Make this shorter: we are closed on Monday. I want it sent to Bob.
+Направи това по-кратко: Затворени сме в понеделник.\n\nДобави го в календара.
+Направи това по-кратко: Затворени сме в понеделник.\n\nИскам да стигне до Борис днес.
+Направи това по-кратко: Затворени сме в понеделник.\n\nА утре какво имам?
+Преведи това на немски: Затворени сме в понеделник.\nКачи го във Фейсбук.
+Is "Nora Penn" correct in my contacts?
+Is it ok to delete the "old backups" now?
+Improve the "About us" text on my shop
+Shorten the "Roof repair" note
+Correct the "Nora Penn" note, her birthday is in May
+Поправи бележката „Среща с Нора“, часът е 11
+Make this friendlier and let the customers know: we are closed on Monday
+Shorten this and post it on Facebook: we are closed on Monday
+Shorten this and make an appointment with Mira: we meet on Monday at 10
+Translate this into German and reply to Penn: we accept the offer
+Translate this into German, Penn is waiting for it: we accept the offer
+Correct this and use our real address: Come to our shop at 5 Rose Street
+Write a reply to this with our opening hours: Hello, are you open on Saturday? Nora
+Write a reply to this and tell them the price of delivery: Hello, do you deliver to Plovdiv? Nora
+Проверете ли това? Направи го по-кратко и го качи във Фейсбук: Затворени сме в понеделник
+Преведи това на немски и отговори на Пен: приемаме офертата
+Напиши отговор на това с работното ни време: Здравейте, отворени ли сте в събота? Нора
+Напиши отговор на това и кажи колко струва доставката: Здравейте, доставяте ли до Пловдив? Нора

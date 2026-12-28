@@ -51,6 +51,18 @@ const writingGuidance = "The message holds a text and says what to do with it. D
 	"The text is the person's own, and helping them say it well is the whole task. " +
 	"Keep its facts, names and numbers, who did what and who is spoken to or about, and add none."
 
+/*
+ * maybeGuidance goes with a message that looks like such a request and is not
+ * proved to be one (notdone.MayBeWords): "Write a reply to this with our
+ * prices". It has everything any other message has. The first half is for the
+ * small model that would rename the conversation; the second, longer one keeps
+ * it from inventing what it was asked to look up.
+ */
+const maybeGuidance = "This message brings a text and asks for words about it, and may ask for more. " +
+	"If everything needed is in the message, call no tool: answer with the finished text only. " +
+	"If a price, a date, a name or anything else is needed that is not in it, take it from what you were given above or look it up with a tool, " +
+	"and if it is not to be found, say so: never make one up. If something is to be sent, saved, posted or booked as well, use the tool for it, or say that it was not done."
+
 // wordsPlease is said once to a model that wrote a call, or nothing.
 const wordsPlease = "That was not an answer. There are no tools here. Write the text that was asked for, in plain words, now."
 

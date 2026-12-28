@@ -70,14 +70,14 @@ func TestOneAnswerCannotRunOn(t *testing.T) {
 	}
 }
 
-// On a slow computer the time ends it, also when nothing more comes.
+// On a slow computer the time ends it.
 func TestASlowAnswerEndsByItsTime(t *testing.T) {
 	was := answerTime
 	answerTime = 300 * time.Millisecond
 
 	t.Cleanup(func() { answerTime = was })
 
-	for name, each := range map[string]time.Duration{"slowly": 40 * time.Millisecond, "silent after a word": time.Hour} {
+	for name, each := range map[string]time.Duration{"slowly": 40 * time.Millisecond} {
 		server, _ := endless(t, each)
 		o := NewOllama(server.URL, "llama3.2:3b", "bge-m3")
 
@@ -145,5 +145,60 @@ func TestTheLimitIsForAnswersInWords(t *testing.T) {
 
 	if answer, err := NewOllama(text.URL, "llama3.2:3b", "bge-m3").ChatStream(context.Background(), Request{}, nil); err != nil || answer.OutOfRoom || len(answer.Content) < AnswerTokens+50 {
 		t.Errorf("a call written as text was cut at %d (%v)", len(answer.Content), err)
+	}
+}
+
+// A call that the model writes after a sentence is not thrown away: whole, in
+// pieces of text, and as a real one that comes long after the words (review 1
+// of 2.1). Ollama says nothing while a call is being written.
+func TestACallBehindASentenceIsNotCut(t *testing.T) {
+	was := answerTime
+	answerTime = 100 * time.Millisecond
+
+	t.Cleanup(func() { answerTime = was })
+
+	for name, start := range map[string]string{
+		"in a fence":       "Sure, I'll write it.\n\n```json\n",
+		"on its own line":  "Sure, I'll write it.\n",
+		"after some words": "```\nold\n```\nand now:\n",
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			say := func(s string) {
+				said, _ := json.Marshal(s)
+				fmt.Fprintf(w, `{"message":{"role":"assistant","content":%s},"done":false}`+"\n", said)
+				w.(http.Flusher).Flush()
+			}
+
+			say(start + `{"name":"write_file","arguments":{"path":"/a","content":"`)
+			time.Sleep(200 * time.Millisecond)
+
+			for range 5000 {
+				say("x ")
+			}
+
+			say(`"}}`)
+			io.WriteString(w, `{"done":true,"done_reason":"stop"}`+"\n")
+		}))
+
+		answer, err := NewOllama(server.URL, "llama3.2:3b", "bge-m3").ChatStream(context.Background(), Request{}, nil)
+		server.Close()
+
+		if err != nil || answer.OutOfRoom || !strings.HasSuffix(answer.Content, strings.Repeat("x ", 5000)+`"}}`) {
+			t.Errorf("%s: cut %v at %d (%v)", name, answer.OutOfRoom, len(answer.Content), err)
+		}
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, `{"message":{"role":"assistant","content":"I'll save it."},"done":false}`+"\n")
+		w.(http.Flusher).Flush()
+		time.Sleep(400 * time.Millisecond)
+		io.WriteString(w, `{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"write_file","arguments":{"path":"/a"}}}]},"done":false}`+"\n")
+		io.WriteString(w, `{"done":true,"done_reason":"stop"}`+"\n")
+	}))
+	defer server.Close()
+
+	answer, err := NewOllama(server.URL, "llama3.2:3b", "bge-m3").ChatStream(context.Background(), Request{}, nil)
+	if err != nil || answer.OutOfRoom || len(answer.ToolCalls) != 1 {
+		t.Errorf("a real call: %+v (%v)", answer, err)
 	}
 }
