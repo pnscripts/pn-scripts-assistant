@@ -119,3 +119,29 @@ func TestADraftLeftInTheMiddleOfItsSendingMayHaveGone(t *testing.T) {
 		t.Errorf("its person was told and said yes: %v", err)
 	}
 }
+
+// Another yes while it is being sent: how that ends is not known.
+func TestADraftBeingSentIsNotJustGone(t *testing.T) {
+	db := openDeeds(t)
+
+	dr, err := db.AddDraft("bob@example.com", "Hello", "Hi", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.ClaimDraftOnce(dr.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.ClaimDraftOnce(dr.ID, ""); !errors.Is(err, ErrBeingSent) || !errors.Is(err, ErrNoDraft) {
+		t.Errorf("%v", err)
+	}
+
+	if err := db.SentDraft(dr.ID, "sent"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.ClaimDraftOnce(dr.ID, ""); errors.Is(err, ErrBeingSent) || !errors.Is(err, ErrNoDraft) {
+		t.Errorf("once it is sent: %v", err)
+	}
+}

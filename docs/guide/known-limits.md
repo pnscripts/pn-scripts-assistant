@@ -593,6 +593,12 @@ against the code on 9 November 2026.
   the document; while the reading is paused, or two hundred things or more wait
   for your yes, the old line is still believed. Only whole sentences are
   compared, so a sentence with one word changed counts as another.
+- **Two memories are taken for one only when they are the same words.** A
+  number, a name or a "not" makes another memory. So does the same thing said
+  otherwise: "1 200" and "1,200", "28.12.2026" and "28 December 2026", or the
+  sentence in other words, are remembered side by side; forget one of them in
+  *Memory*. The other way round, the same sentence in two contracts is one
+  memory, also where each means its own contract.
 - **Hosted providers have only been tested against stand-ins.** All twelve
   are tested against fakes that answer like them; none has been watched
   answering with a real key. If one misbehaves, the error it returns is shown

@@ -635,8 +635,15 @@ func TestAYesDuringANewerReadingIsKept(t *testing.T) {
 	w.Ingest(ctx, lines, nil)
 
 	cards, _ := w.DB.LessonsByStatus(StatusProposed, 10)
-	if id, _ := w.Curator.Promote(ctx, cards[0]); id == 0 {
+	rent, _ := w.Curator.Promote(ctx, cards[0])
+	if rent == 0 {
 		t.Fatal("the rent was not kept")
+	}
+
+	// A version in between did not say it, so the newer reading has it to
+	// take in again (what is believed already asks no model).
+	if err := w.DB.Retire(rent, store.ReadAgainWhy+"contract.pdf"); err != nil {
+		t.Fatal(err)
 	}
 
 	var kept int64

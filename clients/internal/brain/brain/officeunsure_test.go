@@ -332,3 +332,22 @@ func TestAMessageStoppedWhileItWasSentMayHaveGone(t *testing.T) {
 		t.Errorf("%+v %v", inv, err)
 	}
 }
+
+// The program died while it was sending and is started again at once; Ann
+// says yes to a second request for the same message. It is not sent, and it
+// is not said that it failed: it may have gone.
+func TestAYesWhileAMessageIsBeingSentIsUnsure(t *testing.T) {
+	o := newMailOffice(t)
+	dr := o.draft(t)
+	o.press(t, dr.ID)
+
+	if _, err := o.pat.DB.ClaimDraftOnce(dr.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	o.approveAll(t, 1)
+
+	if ended := o.pat.OfficeEndedRequests(5); len(ended) != 1 || ended[0].Done || !ended[0].Unsure || len(o.mail.Sent()) != 0 {
+		t.Errorf("%+v, %d sent", ended, len(o.mail.Sent()))
+	}
+}

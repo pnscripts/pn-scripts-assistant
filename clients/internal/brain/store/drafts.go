@@ -237,6 +237,10 @@ func (d *DB) SetDraftStatus(id int64, status, note string) error {
 // somebody who was not asked about sending it again.
 var ErrMayHaveGone = errors.New("the draft may have been sent already")
 
+// ErrBeingSent is a draft that another yes is sending, or was when the
+// program stopped: how that ends is not known yet.
+var ErrBeingSent = fmt.Errorf("the draft is being sent already: %w", ErrNoDraft)
+
 // Stopped is the note of a draft whose sending a program began and did not
 // live to finish.
 const Stopped = "the program stopped while it was being sent"
@@ -290,6 +294,10 @@ func (d *DB) ClaimDraftOnce(id int64, tried string) (Draft, error) {
 	if n, _ := res.RowsAffected(); n == 0 {
 		if dr.Status == DraftUnconfirmed {
 			return Draft{}, ErrMayHaveGone
+		}
+
+		if dr.Sending() {
+			return Draft{}, ErrBeingSent
 		}
 
 		return Draft{}, ErrNoDraft

@@ -876,6 +876,10 @@ func sendDraft(desk MailDesk, id int64, seen, polished string, tried *string) (s
 		return "", notAgain(id)
 	}
 
+	if errors.Is(err, store.ErrBeingSent) {
+		return "", fmt.Errorf("draft %d was not sent a second time (%w), and %s", id, err, notdone.EarlierUnsure)
+	}
+
 	if err != nil {
 		return "", fmt.Errorf("draft %d: %w", id, err)
 	}

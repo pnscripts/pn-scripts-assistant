@@ -155,6 +155,8 @@ func plainText(path string) (string, error) {
 	 * fragments that look like sentences and are not — which is worse than
 	 * learning nothing, because it goes into memory looking like a fact.
 	 */
+	raw = asUTF8(raw)
+
 	if !looksLikeText(raw) {
 		return "", nil
 	}

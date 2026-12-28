@@ -2,6 +2,7 @@ package brain
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -184,6 +185,15 @@ func (b *Brain) lookAtOnePlace(ctx context.Context) bool {
 		// Written back whatever happened: a pass that ended early still saw
 		// things, and what is left to read is still worth keeping.
 		places.Note(b.Root, pass.Place)
+
+		// Another place may have something that needs no model, a line that
+		// waits for its person. This one is read when the model answers.
+		if errors.Is(err, learning.ErrMemoryAway) {
+			progress.BackgroundDone()
+			b.Log.Info("learning is put off", "place", p.Path, "why", err)
+
+			continue
+		}
 
 		if err != nil {
 			progress.Aside("learning", "Could not read "+p.Name)

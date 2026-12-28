@@ -37,7 +37,15 @@ whenever something visible changed.
   after, so last year's price stayed believed and nobody was asked about the
   new one. Now what the document no longer says is not used, the new line is
   asked about, and a line you had agreed to or corrected gets a card: keep it
-  all the same, or let it go.
+  all the same, or let it go. A line that another document says too, or you
+  said yourself, stays.
+- **Your yes to a new price is kept.** Two sentences that differ only in a
+  number, a name or a "not" were taken for the same one, and the second was
+  answered "already knew that" and lost.
+- **What is read while the model for the memory does not answer is learned when
+  it is back**, also after a power cut. Before, the document counted as read
+  and its lines were lost.
+- **Text files saved in UTF-16 are read**, as Notepad and Excel can save them.
 - **A message is not sent twice by two approvals.** If the mail server never
   confirmed it, a yes given before that sends nothing more. The office's log
   and *My requests* say "not confirmed" and not "failed", and that your Sent
@@ -89,7 +97,16 @@ whenever something visible changed.
   повече, затова миналогодишната цена оставаше вярна и никой не ви питаше за
   новата. Сега това, което документът вече не казва, не се ползва, за новия ред
   ви питаме, а ред, с който сте се съгласили или който сте поправили, получава
-  карта: да остане ли въпреки това, или да отпадне.
+  карта: да остане ли въпреки това, или да отпадне. Ред, който казва и друг
+  документ или сте казали сами, остава.
+- **Вашето „да“ за нова цена се запазва.** Две изречения, които се различават
+  само по число, име или „не“, се смятаха за едно и също: за второто получавахте
+  отговор, че вече се знае, и то се губеше.
+- **Прочетеното, докато моделът за паметта не отговаря, се научава, когато той
+  се върне**, също и след спиране на тока. Досега документът се броеше за
+  прочетен, а редовете му се губеха.
+- **Текстови файлове в UTF-16 се четат**, както ги записват понякога Notepad и
+  Excel.
 - **Едно съобщение не се изпраща два пъти заради две одобрения.** Ако пощенският
   сървър не го е потвърдил, „да“, дадено преди това, не изпраща нищо повече.
   Журналът на офиса и „Моите искания“ казват „без потвърждение“, а не

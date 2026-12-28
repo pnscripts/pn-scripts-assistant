@@ -64,7 +64,14 @@ func (b *Brain) forgetGoneUnder(attached []string) {
 
 	gone := map[int64]string{}
 
-	var nowhere []string
+	var (
+		nowhere   []string
+		elsewhere *learning.Elsewhere
+	)
+
+	if b.Learner != nil {
+		elsewhere = b.Learner.Elsewhere()
+	}
 
 	for _, source := range sources {
 		path, ok := pathOf(source)
@@ -102,6 +109,15 @@ func (b *Brain) forgetGoneUnder(attached []string) {
 		}
 
 		for _, fact := range facts {
+			// Another document may say it, or its person did.
+			if elsewhere != nil {
+				if taken, err := elsewhere.TakesOver(fact.ID, fact.Source, fact.Content); err != nil {
+					b.Log.Warn("who else says a memory could not be looked up", "fact", fact.ID, "error", err)
+				} else if taken {
+					continue
+				}
+			}
+
 			gone[fact.ID] = why
 		}
 	}

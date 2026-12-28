@@ -2,8 +2,11 @@ package learning
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 
 	"pn-scripts-assistant/internal/brain/store"
 )
@@ -180,17 +183,24 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 		return nil
 	}
 
-	ids, err := w.DB.AddReading(source, lines, observations[0].Mark())
+	// It was put off because the memory's model did not answer: first
+	// whether it does, or every round would put the same lines on record.
+	if slices.Contains(statuses, StatusValidated) && w.putOff.has(source) {
+		if err := w.answers(ctx); err != nil {
+			rep.Failed++
+
+			return err
+		}
+	}
+
+	// On the list of those to read again until the end of this: stopped in
+	// the middle, by whatever it is, it is read whole on the next pass.
+	ids, err := w.DB.BeginReading(source, lines, observations[0].Mark())
 	if err != nil {
 		return fmt.Errorf("recording an observation: %w", err)
 	}
 
 	if err := w.follow(ctx, source, ids[0], observations, rep); err != nil {
-		// On record it counts as read; it is not done yet.
-		if err := w.DB.ReadAgain(source); err != nil {
-			w.Log.Warn("could not ask for a document to be read again", "error", err)
-		}
-
 		return fmt.Errorf("what a document no longer says: %w", err)
 	}
 
@@ -213,6 +223,13 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 		report()
 	}
 
+	held, err := w.heldFrom(source)
+	if err != nil {
+		return err
+	}
+
+	missed := false
+
 	for i, id := range ids {
 		if statuses[i] != StatusValidated {
 			continue
@@ -220,15 +237,24 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 
 		/*
 		 * Stopped in the middle of a reading: what it said is on record,
-		 * and a place on record counts as read, but not all of it went into
-		 * memory. It is read whole again on the next pass.
+		 * but not all of it went into memory. It is read whole again on the
+		 * next pass (BeginReading).
 		 */
 		if err := ctx.Err(); err != nil {
-			if err := w.DB.ReadAgain(source); err != nil {
-				w.Log.Warn("could not ask for a document to be read again", "error", err)
+			return err
+		}
+
+		// Remembered from this very document: no model is needed for it.
+		if at := slices.IndexFunc(held, func(f store.Fact) bool { return sameSaid(f.Content, lines[i].Content) }); at >= 0 {
+			if err := w.DB.TurnAway(id, held[at].ID); err != nil {
+				return err
 			}
 
-			return err
+			rep.Duplicates++
+
+			report()
+
+			continue
 		}
 
 		lesson, err := w.DB.Lesson(id)
@@ -248,18 +274,24 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 		if err != nil {
 			// Stopped during this line, the last one too: the same.
 			if ctx.Err() != nil {
-				if err := w.DB.ReadAgain(source); err != nil {
-					w.Log.Warn("could not ask for a document to be read again", "error", err)
-				}
-
 				return ctx.Err()
+			}
+
+			rep.Failed++
+
+			report()
+
+			// Nothing can be taken in now, of this place or the next.
+			if err := w.answers(ctx); err != nil {
+				w.putOff.add(source)
+
+				return err
 			}
 
 			// One unembeddable observation must not end a scan of thousands.
 			w.Log.Warn("could not promote an observation", "lesson", id, "error", err)
-			rep.Failed++
 
-			report()
+			missed = true
 
 			continue
 		}
@@ -277,7 +309,81 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 		report()
 	}
 
-	return w.letGo(source, ids[0])
+	// A line the model would not take, though it answers: tried again a few
+	// times, with what the document said before still believed, and then let be.
+	if missed && w.putOff.add(source) < MostMisses {
+		return nil
+	}
+
+	w.putOff.done(source)
+
+	if err := w.letGo(source, ids[0]); err != nil {
+		return err
+	}
+
+	return w.DB.ReadAgainDone(source)
+}
+
+// ErrMemoryAway is learning put off because the model that makes a memory
+// findable does not answer. What was not learned is read again.
+var ErrMemoryAway = errors.New("the model for the memory does not answer, so nothing can be remembered now")
+
+// MostMisses is how often a place is read for a line its model refuses.
+const MostMisses = 3
+
+// answers is whether the model for the memory answers at all.
+func (w *Worker) answers(ctx context.Context) error {
+	if _, err := w.Curator.Embedder.Embed(ctx, "ready"); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+
+		return fmt.Errorf("%w (%v)", ErrMemoryAway, err)
+	}
+
+	return nil
+}
+
+// heldFrom is what is believed of a document from its own words.
+func (w *Worker) heldFrom(source string) ([]store.Fact, error) {
+	if !strings.HasPrefix(source, "reading:") {
+		return nil, nil
+	}
+
+	return w.DB.FactsFromSource(source)
+}
+
+// misses counts, for this run of the program, how often a place was put off.
+type misses struct {
+	mu sync.Mutex
+	of map[string]int
+}
+
+func (m *misses) add(source string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.of == nil {
+		m.of = map[string]int{}
+	}
+
+	m.of[source]++
+
+	return m.of[source]
+}
+
+func (m *misses) has(source string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	return m.of[source] > 0
+}
+
+func (m *misses) done(source string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	delete(m.of, source)
 }
 
 /*
@@ -343,6 +449,30 @@ func (w *Worker) follow(ctx context.Context, source string, reading int64, said 
 		return err
 	}
 
+	// Lines of it that memory held already are said by this reading too.
+	away, err := w.DB.LinesTurnedAway(source)
+	if err != nil {
+		return err
+	}
+
+	seen := map[string]bool{}
+
+	for _, l := range away {
+		// Turned away at each reading: the newest of them is enough.
+		if key := words(l.Content); l.Reading < reading && !seen[key] {
+			seen[key] = true
+
+			if said.StillSays(ctx, l.Content) {
+				err = w.DB.CarryLesson(l.ID, reading)
+			}
+
+			if err := errors.Join(err, ctx.Err()); err != nil {
+				return err
+			}
+		}
+	}
+
+	elsewhere := w.Elsewhere()
 	agreed := w.Validator.StatusFor(source) == StatusProposed
 
 	for _, f := range before {
@@ -350,6 +480,17 @@ func (w *Worker) follow(ctx context.Context, source string, reading int64, said 
 
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+
+		if !still {
+			taken, err := elsewhere.TakesOver(f.ID, f.Source, f.Content)
+			if err != nil {
+				return err
+			}
+
+			if taken {
+				continue
+			}
 		}
 
 		switch {

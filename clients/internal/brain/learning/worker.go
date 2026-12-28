@@ -34,6 +34,9 @@ type Worker struct {
 	// and a hung call must not pin a goroutine for the life of the process.
 	Timeout time.Duration
 
+	// putOff is places whose lines could not all be taken in.
+	putOff misses
+
 	queue chan int64
 	wg    sync.WaitGroup
 	once  sync.Once

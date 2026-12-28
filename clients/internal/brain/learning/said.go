@@ -1,10 +1,15 @@
 package learning
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"unicode/utf16"
 
 	"pn-scripts-assistant/internal/brain/store"
 )
@@ -46,6 +51,58 @@ func sameSaid(a, b string) bool {
 	return store.SameWording(a, b)
 }
 
+/*
+ * sameWords is whether two memories say one thing and not only something
+ * alike: the same words, in the same order, whatever the case, the spacing
+ * and the full stops.
+ *
+ * To a model for meaning "costs 300 euro" and "costs 410 euro" are the same
+ * to one part in a hundred, and so are "is included" and "is not included",
+ * and Maria who pays Ivan and Ivan who pays Maria (seventh review,
+ * 28.12.2026: a person's yes to a new price was thrown away as known). Which
+ * words may differ is not listed here, because every such list lets one
+ * through: two memories of one thing cost a glance, and one that was thrown
+ * away is not to be had again. So a number written another way (1 200,
+ * 1,200, 1200; 28.12.2026, 28 December) is another word too.
+ */
+func sameWords(a, b string) bool {
+	a, _ = lineOf(a)
+	b, _ = lineOf(b)
+
+	return slices.Equal(wordsIn(a), wordsIn(b))
+}
+
+// between is what ends or joins sentences: with nothing of a word on one of
+// its sides it says nothing by itself. "1.5", "28.12.2026" and "e-mail" are
+// whole; "%", "€" and a minus before a number are kept.
+const between = ".,;:!…\"'“”„‘’«»()[]{}-–—"
+
+func wordsIn(text string) []string {
+	var out []string
+
+	for _, word := range strings.Fields(strings.ToLower(text)) {
+		bare := strings.Trim(word, between)
+		if bare == "" {
+			continue
+		}
+
+		if at := strings.Index(word, bare); at > 0 && strings.ContainsAny(word[at-1:at], "-") || strings.HasSuffix(word[:at], "–") {
+			bare = "-" + bare
+		}
+
+		out = append(out, bare)
+	}
+
+	return out
+}
+
+// itsOwnSentence is whether a memory is the program's own sentence about a
+// file or a project: that it is there, or that it holds nothing. A folder
+// kept in two places is still remembered once.
+func itsOwnSentence(content string) bool {
+	return nothingInside(content) || aThing.MatchString(strings.TrimSpace(content))
+}
+
 func flat(line string) string { return strings.ToLower(strings.Join(strings.Fields(line), " ")) }
 
 // Text is all that a document said when it was opened, by its lines.
@@ -63,7 +120,7 @@ func textAt(path, text string) *Text {
 	t.add(text)
 
 	// Nothing came out, and nobody can say that nothing is in it.
-	if text == "" && (largerThan(path, BiggestWorthOpening) || strings.EqualFold(filepath.Ext(path), ".pdf") && !HavePDFReader()) {
+	if text == "" && (largerThan(path, BiggestWorthOpening) || strings.EqualFold(filepath.Ext(path), ".pdf") && !HavePDFReader() || unknownLetters(path)) {
 		t.unsure = true
 	}
 
@@ -74,6 +131,53 @@ func largerThan(path string, most int64) bool {
 	info, err := os.Stat(path)
 
 	return err == nil && info.Size() > most
+}
+
+// unknownLetters is a text file that holds something and is in no encoding
+// that is read here (an older Cyrillic one, say).
+func unknownLetters(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".txt", ".md", ".markdown", ".rst", ".csv", ".log":
+	default:
+		return false
+	}
+
+	f, err := os.Open(path)
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+
+	raw, err := io.ReadAll(io.LimitReader(f, MostOfADocument))
+
+	return err != nil || len(bytes.TrimSpace(asUTF8(raw))) > 0
+}
+
+/*
+ * asUTF8 is a text that begins with the mark of UTF-16 (as Notepad and Excel
+ * save it) in UTF-8, and one with the mark of UTF-8 without it; any other as
+ * it is.
+ */
+func asUTF8(raw []byte) []byte {
+	var order binary.ByteOrder
+
+	switch {
+	case bytes.HasPrefix(raw, []byte{0xEF, 0xBB, 0xBF}):
+		return raw[3:]
+	case bytes.HasPrefix(raw, []byte{0xFF, 0xFE}):
+		order = binary.LittleEndian
+	case bytes.HasPrefix(raw, []byte{0xFE, 0xFF}):
+		order = binary.BigEndian
+	default:
+		return raw
+	}
+
+	units := make([]uint16, 0, len(raw)/2)
+	for at := 2; at+1 < len(raw); at += 2 {
+		units = append(units, order.Uint16(raw[at:]))
+	}
+
+	return []byte(string(utf16.Decode(units)))
 }
 
 func (t *Text) add(text string) {

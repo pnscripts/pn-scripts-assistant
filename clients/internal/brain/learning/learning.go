@@ -258,6 +258,9 @@ const OwnKnowledge = BrainPrefix + "knowledge/"
 // DuplicateThreshold is the cosine similarity above which two facts are treated
 // as the same thing.
 //
+// Only near enough to be compared word by word (sameWords): one sentence with
+// two prices is far above it.
+//
 // Deliberately strict. Wrongly merging two distinct facts loses knowledge
 // permanently, while a near-duplicate slipping through is merely noise a person
 // can tidy up later.
@@ -387,6 +390,11 @@ func (c Curator) PromoteFor(ctx context.Context, lesson store.Lesson) (Promotion
 	}
 
 	for _, n := range nearest {
+		// Alike is not yet the same: see sameWords.
+		if !itsOwnSentence(lesson.Content) && !sameWords(n.Content, lesson.Content) {
+			continue
+		}
+
 		if again.retires(n.ID) || c.Lent != nil && c.Lent(n.Source) != c.Lent(lesson.Source) {
 			continue
 		}
@@ -395,7 +403,7 @@ func (c Curator) PromoteFor(ctx context.Context, lesson store.Lesson) (Promotion
 			return Promotion{}, err
 		}
 
-		return Promotion{NotKept: NotKeptKnown}, c.DB.SetLessonStatus(lesson.ID, StatusRejected)
+		return Promotion{NotKept: NotKeptKnown}, c.DB.TurnAway(lesson.ID, n.ID)
 	}
 
 	id, err := c.DB.PromoteLesson(lesson.ID, categoryFor(lesson.Source), lesson.Content, vec)

@@ -90,6 +90,7 @@ func wholePlainText(path string) (string, error) {
 	}
 
 	raw, part := upTo(raw, MostIndexed)
+	raw = asUTF8(raw)
 
 	if !looksLikeText(raw) {
 		return "", nil

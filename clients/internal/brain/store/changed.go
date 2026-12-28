@@ -238,3 +238,86 @@ func (d *DB) WaitingLines(source string) (map[int64]string, error) {
 
 	return out, rows.Err()
 }
+
+// TurnedAway is a line that was not kept because memory held it already.
+type TurnedAway struct {
+	ID      int64
+	Source  string
+	Content string
+	Reading int64
+
+	// Holds is the memory that held it; 0 for one turned away before 2.0.10.
+	Holds int64
+}
+
+// TurnAway rejects a lesson that memory holds already, and says in which
+// memory: when that one goes with its document, this one is still said.
+func (d *DB) TurnAway(lessonID, factID int64) error {
+	_, err := d.sql().Exec(`UPDATE lessons SET status = 'rejected', about_fact = ?, updated_at = ? WHERE id = ?`,
+		factID, time.Now().UTC().Format(time.RFC3339), lessonID)
+
+	return err
+}
+
+// LinesTurnedAway is every line turned away and not by its person; with a
+// source, only of that place.
+func (d *DB) LinesTurnedAway(source ...string) ([]TurnedAway, error) {
+	query, args := `SELECT id, COALESCE(source, ''), content, COALESCE(reading, id), about_fact FROM lessons
+		WHERE status = 'rejected' AND COALESCE(declined, 0) = 0 AND COALESCE(confidence, '') <> ?`, []any{Unsaid}
+
+	if len(source) == 1 {
+		query += ` AND source = ?`
+		args = append(args, source[0])
+	}
+
+	rows, err := d.sql().Query(query+` ORDER BY id DESC`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []TurnedAway
+
+	for rows.Next() {
+		var l TurnedAway
+		if err := rows.Scan(&l.ID, &l.Source, &l.Content, &l.Reading, &l.Holds); err != nil {
+			return nil, err
+		}
+
+		out = append(out, l)
+	}
+
+	return out, rows.Err()
+}
+
+/*
+ * HandOver makes a memory that goes with its place the memory of another
+ * place that says the same, in one step: it is believed all the while. False
+ * when it was not believed any more.
+ */
+func (d *DB) HandOver(factID int64, to TurnedAway, category string) (bool, error) {
+	tx, err := d.sql().Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	res, err := tx.Exec(`UPDATE knowledge_facts SET source = ?, content = ?, category = ?, reading = ?, promoted_from_lesson_id = ?, updated_at = ?
+		WHERE id = ? AND retired_at IS NULL AND superseded_by IS NULL`,
+		to.Source, d.seal(to.Content), category, to.Reading, to.ID, now, factID)
+	if err != nil {
+		return false, err
+	}
+
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return false, err
+	}
+
+	if _, err := tx.Exec(`UPDATE lessons SET status = 'promoted', about_fact = 0, updated_at = ? WHERE id = ?`, now, to.ID); err != nil {
+		return false, err
+	}
+
+	return true, tx.Commit()
+}

@@ -71,6 +71,17 @@ type NewLesson struct {
 //
 // With a mark, how the document was on the disk is kept with it.
 func (d *DB) AddReading(source string, lines []NewLesson, mark ...Mark) ([]int64, error) {
+	return d.addReading(source, lines, false, mark)
+}
+
+// BeginReading is AddReading of a place whose lines are still to be taken
+// in: until ReadAgainDone it is on the list of those to read again, so what
+// stops it in the middle, a power cut too, leaves nothing out.
+func (d *DB) BeginReading(source string, lines []NewLesson, mark ...Mark) ([]int64, error) {
+	return d.addReading(source, lines, true, mark)
+}
+
+func (d *DB) addReading(source string, lines []NewLesson, unfinished bool, mark []Mark) ([]int64, error) {
 	tx, err := d.sql().Begin()
 	if err != nil {
 		return nil, err
@@ -104,7 +115,12 @@ func (d *DB) AddReading(source string, lines []NewLesson, mark ...Mark) ([]int64
 		ids = append(ids, id)
 	}
 
-	if _, err := tx.Exec(`DELETE FROM read_again WHERE source = ?`, source); err != nil {
+	list := `DELETE FROM read_again WHERE source = ?`
+	if unfinished {
+		list = `INSERT OR IGNORE INTO read_again (source) VALUES (?)`
+	}
+
+	if _, err := tx.Exec(list, source); err != nil {
 		return nil, err
 	}
 
