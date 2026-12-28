@@ -315,7 +315,53 @@ func ollamaMessagesOf(model string, messages []Message) []ollamaMessage {
 
 	asTheSystems()
 
+	if opensOnlyAfterAQuestion(model) {
+		return notesBeforeTheLast(out)
+	}
+
 	return out
+}
+
+/*
+ * opensOnlyAfterAQuestion is a model whose template begins the answer only
+ * behind a question or a tool's result. The template of llama3.1 and llama3.2
+ * writes the opening of the answer with the last message, and not when that is
+ * the system's: the model then wrote the opening itself, and the person read
+ * "assistant" on a line above the answer.
+ */
+func opensOnlyAfterAQuestion(model string) bool {
+	name := strings.ToLower(strings.TrimSpace(model))
+
+	return strings.HasPrefix(name, "llama3.2") || strings.HasPrefix(name, "llama3.1")
+}
+
+// notesBeforeTheLast puts the notes at the end before the message they stand
+// behind; the template gathers them at the top either way. Behind an answer of
+// the model's own there is nothing to answer, so there the note is what it
+// answers.
+func notesBeforeTheLast(messages []ollamaMessage) []ollamaMessage {
+	end := len(messages)
+	for end > 0 && messages[end-1].Role == RoleSystem {
+		end--
+	}
+
+	if end == 0 || end == len(messages) {
+		return messages
+	}
+
+	if messages[end-1].Role == RoleAssistant {
+		for i := end; i < len(messages); i++ {
+			messages[i].Role = RoleUser
+		}
+
+		return messages
+	}
+
+	last := messages[end-1]
+	copy(messages[end-1:], messages[end:])
+	messages[len(messages)-1] = last
+
+	return messages
 }
 
 /*

@@ -60,6 +60,9 @@ whenever something visible changed.
   English words (half as many Bulgarian ones) or 15 minutes of writing, and
   says that it was cut off there. A small model could write for most of an
   hour before.
+- **The word "assistant" no longer stands above an answer of llama3.2.** It
+  could appear when the program had put a note of its own behind your message,
+  as it does for a greeting on a computer with two models.
 - **Nearly right calls work the first time.** A number in quotes, or a call
   wrapped once more around its own arguments, was refused, and the small model
   then answered without having looked.
@@ -121,6 +124,9 @@ whenever something visible changed.
 - **Всеки отговор има край.** Отговор с думи спира след около 1500 български
   думи (два пъти повече на английски) или след 15 минути писане и казва, че е
   прекъснат там. Досега малък модел можеше да пише почти час.
+- **Думата „assistant“ вече не стои над отговор на llama3.2.** Тя можеше да
+  се появи, когато програмата е сложила своя бележка след съобщението ви, както
+  прави при поздрав на компютър с два модела.
 - **Почти верните извиквания успяват от първия път.** Число в кавички или
   извикване, обвито още веднъж около собствените си данни, се отказваше и
   малкият модел отговаряше, без да е погледнал.
