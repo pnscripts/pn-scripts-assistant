@@ -10,6 +10,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/bootstrap"
+	"pn-scripts-assistant/internal/brain/notdone"
 	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/team"
@@ -71,7 +72,8 @@ var affirmative = regexp.MustCompile(`(?i)^\s*(?:(?:yes|yeah|yep|ok|okay|sure|go
 
 // handleOrganising answers what it recognises, and says whether it did.
 func (b *Brain) handleOrganising(ctx context.Context, conversationID int64, message string) (string, []agent.Pending, bool) {
-	if b.Tasks == nil || b.Engines == nil {
+	// Nor is "make this shorter: the game is on Friday" a project.
+	if b.Tasks == nil || b.Engines == nil || notdone.TextToWork(message) {
 		return "", nil, false
 	}
 

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/notdone"
 )
 
 /*
@@ -87,7 +88,8 @@ func (b *Brain) worthPlanning(req ChatRequest) (request string, forced, worth bo
 		return request, true, true
 	}
 
-	if req.Spoken {
+	// The words of a pasted text are not a request ("after that I sent it").
+	if req.Spoken || notdone.TextToWork(req.Message) {
 		return request, false, false
 	}
 
