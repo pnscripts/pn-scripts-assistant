@@ -580,7 +580,8 @@ func TestAcceptingALessonStillChecksForDuplicates(t *testing.T) {
 	b.Learner.Curator.Embedder = fakeEmbedder{}
 
 	first, _ := db.AddLesson(0, "Alex prefers Laravel for backend work", "proposed", "high", "")
-	second, _ := db.AddLesson(0, "Alex prefers Laravel over Python", "proposed", "high", "")
+	second, _ := db.AddLesson(0, "alex prefers  Laravel, for backend work.", "proposed", "high", "")
+	third, _ := db.AddLesson(0, "Alex prefers Laravel over Python", "proposed", "high", "")
 
 	var out map[string]any
 	postJSON(t, ts.URL+"/api/lessons/"+itoa(first)+"/accept", &out)
@@ -598,6 +599,15 @@ func TestAcceptingALessonStillChecksForDuplicates(t *testing.T) {
 	facts, _ := db.CountFacts()
 	if facts != 1 {
 		t.Errorf("%d facts stored, want 1", facts)
+	}
+
+	// Alike to the model, and another thing said: the yes to it is kept
+	// (seventh review, 28.12.2026).
+	out = nil
+	postJSON(t, ts.URL+"/api/lessons/"+itoa(third)+"/accept", &out)
+
+	if out["status"] != "promoted" || out["duplicate"] == true {
+		t.Errorf("a yes to something else was thrown away as known: %v", out)
 	}
 }
 
