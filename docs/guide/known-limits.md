@@ -502,6 +502,17 @@ against the code on 9 November 2026.
   the document: read it before you rely on a date or a sum. Long contracts, scans
   and tables were not measured. Method and numbers:
   `docs/decisions/0014-the-clause-and-not-its-heading.md`.
+- **A pasted text is known by the words around it.** When a message brings a
+  text and asks only how it should read ("Make this friendlier: ..."), the model
+  is shown no tools and writes. A rarer wording is not known as such: the tools
+  stay, and a small model may then ask to use one. Say what you want in the
+  first sentence and put the text after a colon or on a new line. What the
+  small model writes is a draft: read it before you use it, above all in
+  Bulgarian.
+- **A long answer is cut off.** An answer in words from a model on this
+  computer ends after about 3,000 English words or 1,500 Bulgarian ones, or
+  after 15 minutes of writing, and a line under it says so. Ask for a longer
+  text in parts.
 - **What was not done is told from what the program can see.** It keeps a
   record of what its own mail, calendar, reminder and file tools did, and tells
   you when one of them failed, was refused or waits for your yes. When a mail

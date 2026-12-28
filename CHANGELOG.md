@@ -51,6 +51,24 @@ whenever something visible changed.
   press Send again to ask about the new text.
 - **A request to approve a file is said in Bulgarian on a Bulgarian page**
   ("Create" and "bytes" stood in English).
+- **A text you paste is worked on, not filed.** "Make this friendlier: ..."
+  was answered by a small model with a request to rename or delete the
+  conversation. When your message brings the text and asks only for words
+  about it, the model is now shown no tools and writes. A message that also
+  asks for something to be sent, saved or looked up keeps its tools.
+- **One answer has an end.** An answer in words stops after about 3,000
+  English words (half as many Bulgarian ones) or 15 minutes of writing, and
+  says that it was cut off there. A small model could write for most of an
+  hour before.
+- **Nearly right calls work the first time.** A number in quotes, or a call
+  wrapped once more around its own arguments, was refused, and the small model
+  then answered without having looked.
+- **"Nothing was sent in this answer" is written after more ways of asking**:
+  a greeting before the request, "Yes please" to the assistant's own offer,
+  "Same to Bob", "Would you mind sending ...", "Store this as report.txt" and
+  their Bulgarian counterparts.
+- **The title of a new specialist is written right in Bulgarian.** Its first
+  letter was damaged.
 
 ### На български
 
@@ -95,6 +113,22 @@ whenever something visible changed.
   натиснете „Изпрати“ отново, за да попитате за новия.
 - **Заявката за одобрение на файл е на български на българска страница**
   („Create“ и „bytes“ бяха на английски).
+- **Поставеният текст се преработва, а не се подрежда.** На „Направи това
+  по-приятелско: ...“ малък модел отговаряше с молба да преименува или изтрие
+  разговора. Когато съобщението ви носи текста и иска само думи за него, на
+  модела вече не се показват инструменти и той пише. Съобщение, което иска и
+  нещо да се изпрати, запази или намери, запазва инструментите си.
+- **Всеки отговор има край.** Отговор с думи спира след около 1500 български
+  думи (два пъти повече на английски) или след 15 минути писане и казва, че е
+  прекъснат там. Досега малък модел можеше да пише почти час.
+- **Почти верните извиквания успяват от първия път.** Число в кавички или
+  извикване, обвито още веднъж около собствените си данни, се отказваше и
+  малкият модел отговаряше, без да е погледнал.
+- **„С този отговор не е изпратено нищо“ се пише след повече начини на
+  питане**: поздрав преди молбата, „Да, моля“ на предложение на самия
+  асистент, „На Борис също“, „Бихте ли изпратили ...“, „Искам да изпратя ...“.
+- **Длъжността на нов специалист се изписва правилно на български.** Първата ѝ
+  буква беше повредена.
 
 ## 2.0.9 (2026-12-28)
 
