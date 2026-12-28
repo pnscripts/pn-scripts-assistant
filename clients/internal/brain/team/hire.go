@@ -582,9 +582,10 @@ func titleFor(words []string, job *store.Occupation) string {
 		return job.Title
 	}
 
-	named := strings.Join(words, " ")
+	// A letter, not a byte: a Cyrillic one is two.
+	named := []rune(strings.Join(words, " "))
 
-	return strings.ToUpper(named[:1]) + named[1:] + " specialist"
+	return string(unicode.ToUpper(named[0])) + string(named[1:]) + " specialist"
 }
 
 // uncovered is the words of a wish the job does not already answer to, in its

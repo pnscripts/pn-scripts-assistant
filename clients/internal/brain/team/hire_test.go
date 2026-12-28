@@ -241,3 +241,19 @@ func TestMannerAndSecondJobsAreKeptAndOnlyAddKnowledge(t *testing.T) {
 		t.Errorf("a second job widened what may be done: %v", both.Tools)
 	}
 }
+
+// The title of a hire begins with a capital in both alphabets: a Cyrillic
+// letter is two bytes, and the first of them alone is no letter.
+func TestATitleBeginsWithACapitalInBothAlphabets(t *testing.T) {
+	job := &store.Occupation{Title: "PHP developer"}
+
+	for words, want := range map[string]string{
+		"laravel security": "Laravel security specialist",
+		"ютия ремонт":      "Ютия ремонт specialist",
+		"щори":             "Щори specialist",
+	} {
+		if got := titleFor(strings.Fields(words), job); got != want {
+			t.Errorf("titleFor(%q) = %q, want %q", words, got, want)
+		}
+	}
+}
