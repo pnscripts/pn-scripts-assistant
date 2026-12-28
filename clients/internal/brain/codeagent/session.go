@@ -483,6 +483,17 @@ func (s *Session) loop(ctx context.Context) error {
 		s.messages = append(s.messages, llm.Message{Role: llm.RoleAssistant, Content: reply.Content, ToolCalls: reply.ToolCalls})
 		s.mu.Unlock()
 
+		if len(reply.ToolCalls) == 0 && reply.OutOfRoom {
+			if len(Changes(s.Base, s.touchedList())) == 0 {
+				return llm.ErrCutShort(llm.SaysBulgarian(s.cfg.Task))
+			}
+
+			// What it did is there to be tested and looked at all the same.
+			s.said(reply.Content + "\n\n" + llm.WorkCutShort(s.cfg.Task))
+
+			return nil
+		}
+
 		if len(reply.ToolCalls) == 0 {
 			// Words without a call: that is its answer.
 			s.said(reply.Content)

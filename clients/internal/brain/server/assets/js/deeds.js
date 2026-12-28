@@ -3,12 +3,8 @@
  *
  * Every call the assistant made, put to its owner or refused, read from the
  * record the program keeps (store.Deed) — never from the model's account of
- * itself. One line each, newest first, opening onto the request behind it,
- * who acted, the model and why, what it was given and what came back.
- *
- * Loaded when the page is opened and when a filter changes. Not polled: a
- * list that rewrites itself under somebody reading it is unreadable, and the
- * Refresh button is one press away.
+ * itself. One line each, newest first. Not polled: a list that rewrites
+ * itself under somebody reading it is unreadable.
  */
 (function () {
     const el = (id) => document.getElementById(id);
@@ -49,10 +45,8 @@
     }
 
     /*
-     * The line a deed is known by, in the page's language. The record keeps
-     * the tool's own words in Bulgarian beside the English (summary_bg, the
-     * card the approval showed), and a Bulgarian page says those. A record
-     * written before that, or by a tool with no Bulgarian card, is named by
+     * The line a deed is known by, in the page's language (summary_bg). A
+     * record from before that, or by a tool with no Bulgarian card, is named by
      * the capability in Bulgarian, followed by what it was given (an
      * address, a path), which reads the same in either language. In full
      * for the tooltip, which never falls back to the short form.
@@ -112,7 +106,7 @@
 
         const outcome = document.createElement('span');
         outcome.className = 'deed-outcome';
-        outcome.textContent = T('outcome.' + d.outcome);
+        outcome.textContent = window.pnEnded(d) || T('outcome.' + d.outcome);
 
         head.append(time, what, outcome);
 

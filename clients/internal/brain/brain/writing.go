@@ -118,6 +118,11 @@ func (b *Brain) writeWithModel(ctx context.Context, system, user string, within 
 		return "", model, err
 	}
 
+	// The end of it is missing, and nothing in the text would say so.
+	if reply.OutOfRoom {
+		return "", model, llm.ErrCutShort(b.inBulgarian())
+	}
+
 	said := strings.TrimSpace(unwrap(reply.Content))
 	if said == "" {
 		return "", model, errors.New("the model gave back nothing")

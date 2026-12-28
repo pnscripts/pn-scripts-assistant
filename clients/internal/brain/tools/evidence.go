@@ -270,6 +270,7 @@ func (RunCommand) Evidence(raw json.RawMessage, out string, err error) []store.E
 	case exitedWith.MatchString(out):
 		code, _ := strconv.Atoi(exitedWith.FindStringSubmatch(out)[1])
 		detail = fmt.Sprintf("exit status %d", code)
+		e.OK = len(a.Argv) > 0 && code > 0 && code <= fine(a.Argv)
 	default:
 		e.OK = true
 	}

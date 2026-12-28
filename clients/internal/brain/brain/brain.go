@@ -41,6 +41,7 @@ import (
 	"pn-scripts-assistant/internal/brain/models"
 	"pn-scripts-assistant/internal/brain/occupations"
 	"pn-scripts-assistant/internal/brain/org"
+	"pn-scripts-assistant/internal/brain/passages"
 	"pn-scripts-assistant/internal/brain/permits"
 	"pn-scripts-assistant/internal/brain/places"
 	"pn-scripts-assistant/internal/brain/pro"
@@ -371,19 +372,22 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 
 	b.SetMode(mode)
 
+	// Scans and photos are read by Tesseract, or by a local model that can
+	// see when Tesseract is missing. See tools/ocr.go.
+	// With a question and no path it searches every learned document
+	// (the passage index, see passageindex.go).
+	documents := tools.ReadDocument{OllamaURL: cfg.OllamaURL, Learned: b.SearchLearnedDocuments,
+		Source: b.sourceNumbered, Named: b.documentNamed}
+
 	available := []tools.Tool{
 		tools.SetAppearance{Look: look},
-		tools.ReadFile{},
+		tools.ReadFile{Documents: &documents},
 		tools.ListDirectory{},
 		tools.WriteFile{},
 		tools.RunCommand{},
 		tools.EditFile{},
 		tools.SearchFiles{},
-		// Scans and photos are read by Tesseract, or by a local model that
-		// can see when Tesseract is missing. See tools/ocr.go.
-		// With a question and no path it searches every learned document
-		// (the passage index, see passageindex.go).
-		tools.ReadDocument{OllamaURL: cfg.OllamaURL, Learned: b.SearchLearnedDocuments},
+		documents,
 		// PDF forms: read their fields, fill them into a new file, read every
 		// value back. See tools/pdfforms.go.
 		tools.PDFFormFields{},
@@ -1116,6 +1120,7 @@ func New(db *store.DB, cfg config.Config, root, dbPath string, logger *slog.Logg
 
 	// Every call the conversation makes is recorded with its reason too.
 	b.Agent.Did = b.recordDeed
+	b.Agent.DoneBefore = b.doneBefore
 
 	/*
 	 * And whatever its owner has taught it, before anything can be asked.
@@ -1862,6 +1867,7 @@ func (b *Brain) start(ctx context.Context) {
 	// And the drives and folders it looks after, read a bite at a time
 	// whenever one of them is attached and holds something it has not seen.
 	go b.keepPlaces(ctx)
+	go b.keepOwnDocuments(ctx)
 
 	// And what goal mode downloaded and nobody has used for thirty days is
 	// taken away again — only its own, never while work is under way.
@@ -2880,16 +2886,31 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 
 	messages := make([]llm.Message, 0, len(history)+1)
 
+	asked := ""
+
 	for _, m := range history {
 		content := m.Content
+
+		if m.Role == llm.RoleUser {
+			asked = m.Content
+		}
 
 		// An earlier answer's numbers pointed at that turn's sources; read
 		// again now they would point at this one's.
 		if m.Role == llm.RoleAssistant {
-			content = cite.Strip(content)
+			content = cite.Strip(m.Own())
 		}
 
-		messages = append(messages, llm.Message{Role: m.Role, Content: content})
+		if content != "" || m.Account == "" {
+			messages = append(messages, llm.Message{Role: m.Role, Content: content})
+		}
+
+		// What the program wrote above it goes back as the program's: given
+		// as the model's own words it is a style, and a small model repeats
+		// it over the next answer.
+		if m.Account != "" {
+			messages = append(messages, llm.Message{Role: llm.RoleSystem, Content: aboutThat(asked) + m.Account})
+		}
 	}
 
 	// Memory is only ever given to a local model. What the brain has learned is
@@ -2942,9 +2963,10 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 		}
 	}
 
-	factLimit := RecalledFactLimit
+	factLimit, offeredLength := RecalledFactLimit, OfferedLength
 	if req.Spoken {
 		factLimit = SpokenFactLimit
+		offeredLength = OfferedLengthSpoken
 	}
 
 	/*
@@ -3002,7 +3024,7 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 			preamble += "\n\n"
 		}
 
-		preamble += cite.OfferedPreamble(offered, offeredNumbers, req.Message)
+		preamble += cite.OfferedPreamble(offered, offeredNumbers, req.Message, offeredLength)
 	}
 
 	if note := waiting.note(); note != "" {
@@ -3090,7 +3112,17 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 	ctx = agent.WithPreface(ctx, waiting.above(proof.Language(req.Message)))
 
 	result, err := b.Agent.RunShaped(ctx, conversationID, provider, messages, limit, true)
-	if err != nil {
+
+	var unfinished *agent.Unfinished
+
+	if errors.As(err, &unfinished) {
+		// Something was done before it failed. The person reads that, and
+		// not only that the answer did not come.
+		result = agent.Result{Account: unfinished.Account, Steps: unfinished.Steps, Provider: provider.Name(),
+			Reply: unfinished.Account + "\n\n" + notFinished(req.Message, err, ctx.Err() != nil)}
+
+		b.Log.Warn("a turn failed after something was done", "error", err)
+	} else if err != nil {
 		return ChatReply{}, err
 	}
 
@@ -3100,8 +3132,19 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 
 	result.Reply, sources = sourcesFor(result.Reply, ledger)
 
+	b.sayPartOf(req.Message, sources, &result)
+
+	// What the program put above the answer (package notdone) is heard as
+	// well, when the answer was said as it was written.
+	if result.Account != "" && req.Spoken && result.AlreadySpoken && b.Agent.Aloud != nil {
+		voice := b.Agent.Aloud(ctx)
+		voice.Write(result.Account)
+		voice.Close()
+	}
+
+	// After the voice: this was heard before the first word (WithPreface).
 	if !result.WaitingForApproval() {
-		result.Reply = waiting.said(result.Reply, proof.Language(req.Message), sources)
+		waiting.say(&result, proof.Language(req.Message), sources)
 	}
 
 	// When the loop stopped for approval it has already written its own
@@ -3111,6 +3154,12 @@ func (b *Brain) chat(ctx context.Context, req ChatRequest) (ChatReply, error) {
 			result.Provider, result.Model, result.Reply)
 		if err != nil {
 			return ChatReply{}, err
+		}
+
+		if result.Account != "" {
+			if err := b.DB.SetAccount(id, result.Account); err != nil {
+				b.Log.Warn("could not keep what the program said of an answer", "error", err)
+			}
 		}
 
 		if len(sources) > 0 {
@@ -3271,7 +3320,7 @@ func formatRecallLimited(facts []store.Scored, limit int) string {
 	b.WriteString("Relevant things you already know, recalled from your own memory:\n")
 
 	for _, f := range facts {
-		b.WriteString("- " + trimForPrompt(f.Content, limit) + "\n")
+		b.WriteString("- " + trimForPrompt(learning.ForAModel(f.Content), limit) + "\n")
 	}
 
 	b.WriteString("\nUse these if they help. Do not mention this list itself.")
@@ -3293,8 +3342,10 @@ func trimForPrompt(s string, limit int) string {
 
 	// Prefer to end where a sentence does, if one ends reasonably close to the
 	// limit rather than right at the start.
-	if i := strings.LastIndex(cut, ". "); i > limit/2 {
-		return cut[:i+1]
+	for i := strings.LastIndex(cut, ". "); i > limit/2; i = strings.LastIndex(cut[:i], ". ") {
+		if passages.EndsSentence(cut[:i+1]) {
+			return cut[:i+1]
+		}
 	}
 
 	return cut + "…"

@@ -30,7 +30,7 @@ const MostIndexed = 4 << 20
  * lines, and a text file is not tidied, so pages and lines are counted as
  * they are in the file. Empty with no error means nothing readable, as for
  * TextOf. Formats that are rows or records rather than writing (.csv, .log)
- * are left out.
+ * are left out. What was read only in part comes with a PartError.
  */
 func WholeTextOf(ctx context.Context, path string) (string, error) {
 	info, err := os.Stat(path)
@@ -84,18 +84,18 @@ func wholePlainText(path string) (string, error) {
 
 	defer f.Close()
 
-	raw, err := io.ReadAll(io.LimitReader(bufio.NewReader(f), MostIndexed))
+	raw, err := io.ReadAll(io.LimitReader(bufio.NewReader(f), MostIndexed+1))
 	if err != nil {
 		return "", err
 	}
 
-	raw = wholeRunes(raw)
+	raw, part := upTo(raw, MostIndexed)
 
 	if !looksLikeText(raw) {
 		return "", nil
 	}
 
-	return string(raw), nil
+	return string(raw), part
 }
 
 func wholePDF(ctx context.Context, path string) (string, error) {
@@ -109,11 +109,18 @@ func wholePDF(ctx context.Context, path string) (string, error) {
 		return "", fmt.Errorf("could not read %s: %w", filepath.Base(path), err)
 	}
 
-	if len(out) > MostIndexed {
-		out = out[:MostIndexed]
+	out, part := upTo(out, MostIndexed)
+
+	return string(out), part
+}
+
+// upTo is at most that many bytes of a text, and that there is more.
+func upTo(raw []byte, most int) ([]byte, error) {
+	if len(raw) <= most {
+		return wholeRunes(raw), nil
 	}
 
-	return string(wholeRunes(out)), nil
+	return wholeRunes(raw[:most]), PartError{}
 }
 
 // wholeRunes drops a character cut in two at the end of raw, so a cap that

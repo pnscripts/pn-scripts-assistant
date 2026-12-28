@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"pn-scripts-assistant/internal/fonts"
 	"pn-scripts-assistant/internal/syslang"
+	"strconv"
 	"strings"
 )
 
@@ -33,6 +34,37 @@ func WindowTitle(name string) string {
 	}
 
 	return name + ": Setup"
+}
+
+// whyNotKept is the reason in Bulgarian, for the ones that are ours. What the
+// system says is left as it came.
+func whyNotKept(why error) string {
+	said := inWords(why).Error()
+
+	if _, after, ok := strings.Cut(setupWords, strconv.Quote(said)+": \""); ok {
+		said, _, _ = strings.Cut(after, "\",\n")
+	}
+
+	return said
+}
+
+// NotKept is what is said when the folder chosen in setup could not be used
+// and everything stays where it was: the title and the words, in the system's
+// language.
+func NotKept(chosen, stays string, why error) (title, text string) {
+	if systemLanguage() == "bg" {
+		return "PN Scripts Assistant: папката не е сменена",
+			"Избраната папка не може да се използва: " + chosen + "\n" +
+				"Причината: " + whyNotKept(why) + "\n\n" +
+				"Всичко остава тук: " + stays + "\n" +
+				"Затворете асистента и го преместете с: pn-scripts-assistant move <папка>"
+	}
+
+	return "PN Scripts Assistant: the folder was not changed",
+		"The chosen folder cannot be used: " + chosen + "\n" +
+			"The reason: " + inWords(why).Error() + "\n\n" +
+			"Everything stays here: " + stays + "\n" +
+			"To move it, close the assistant and run: pn-scripts-assistant move <folder>"
 }
 
 // NoBrowser is the alert shown when setup could not open a browser, in the

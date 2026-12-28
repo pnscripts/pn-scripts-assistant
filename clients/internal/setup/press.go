@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/config"
+	"pn-scripts-assistant/internal/brain/paths"
+	"pn-scripts-assistant/internal/brain/storage"
 	"pn-scripts-assistant/internal/brain/terms"
 	"pn-scripts-assistant/internal/preflight"
 )
@@ -121,6 +123,89 @@ func (s *Server) Beside() {
 	s.mu.Lock()
 	s.beside = true
 	s.mu.Unlock()
+}
+
+// StaysHere says that the brain cannot be kept anywhere else: a portable copy,
+// or one named for this run.
+func (s *Server) StaysHere() {
+	s.mu.Lock()
+	s.staysHere = true
+	s.mu.Unlock()
+}
+
+// Why the brain is not kept in a folder that was chosen, as the page says it;
+// each has its Bulgarian among the page's words.
+var (
+	// ErrOpenNow is a folder chosen while the assistant runs on this brain:
+	// a database in use is not moved.
+	ErrOpenNow = errors.New("The assistant is open, so its folder is not changed from here. Close it, then run: pn-scripts-assistant move <folder>")
+
+	// ErrRunsThere is a chosen folder whose brain another copy of the program
+	// has open now.
+	ErrRunsThere = errors.New("Another copy of the assistant has the brain in that folder open. Close it first.")
+
+	// errStaysHere is a folder chosen for a brain that is found by where the
+	// program is, or by a name given to this run.
+	errStaysHere = errors.New("This copy of the program keeps everything in a folder of its own, so another one cannot be chosen here.")
+
+	// errTemporary is a folder the next start would not open a brain from.
+	errTemporary = errors.New("That folder is temporary or in the trash, and the system empties it. Choose another one.")
+
+	errInside   = errors.New("That folder is inside the one the assistant already keeps everything in. Choose one outside it.")
+	errInTheWay = errors.New("That folder has files with the same names as the assistant's own. Choose an empty one.")
+	errNoRoom   = errors.New("There is not enough free space for it in that folder.")
+	errLeadsOut = errors.New("Something in the assistant's folder is a link to another place, so the folder cannot be moved.")
+)
+
+// inWords is a reason as the page says it; one that is not ours is left as it
+// came.
+func inWords(why error) error {
+	for of, said := range map[error]error{
+		paths.ErrNotKept:      errTemporary,
+		storage.ErrIntoItself: errInside,
+		storage.ErrInTheWay:   errInTheWay,
+		storage.ErrNoRoom:     errNoRoom,
+		storage.ErrLeadsOut:   errLeadsOut,
+		ErrOpenNow:            ErrOpenNow,
+		ErrRunsThere:          ErrRunsThere,
+	} {
+		if errors.Is(why, of) {
+			return said
+		}
+	}
+
+	return why
+}
+
+// AskOf is how setup asks whether the brain can be put in a folder; the one
+// who moves it when setup ends answers.
+func (s *Server) AskOf(can func(folder string) error) {
+	s.mu.Lock()
+	s.canMoveTo = can
+	s.mu.Unlock()
+}
+
+// mayLiveIn is whether the brain can be put in this folder at all. Where it is
+// already is always an answer.
+func (s *Server) mayLiveIn(path string) error {
+	if filepath.Clean(path) == filepath.Clean(s.brainFolder()) {
+		return nil
+	}
+
+	s.mu.Lock()
+	staysHere, beside, can := s.staysHere, s.beside, s.canMoveTo
+	s.mu.Unlock()
+
+	switch {
+	case staysHere:
+		return errStaysHere
+	case beside:
+		return ErrOpenNow
+	case can != nil:
+		return inWords(can(path))
+	}
+
+	return inWords(paths.NotFor(path))
 }
 
 // errOver is a press that came as setup was ending.

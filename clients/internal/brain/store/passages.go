@@ -2,6 +2,8 @@ package store
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -48,7 +50,15 @@ const (
 
 	// ReasonRecognised: a scan whose text was recognised on request.
 	ReasonRecognised = "recognised"
+
+	// ReasonLong and ReasonDamaged: only a part of it was read, because it
+	// holds more than is read of one, or because the file is damaged.
+	ReasonLong    = "part-long"
+	ReasonDamaged = "part-damaged"
 )
+
+// PartRead reports a reason that says only a part was read.
+func PartRead(reason string) bool { return reason == ReasonLong || reason == ReasonDamaged }
 
 // DocPassage is one passage as it is stored.
 type DocPassage struct {
@@ -214,16 +224,27 @@ func (d *DB) ForgetIndexedDocument(id int64) error {
 }
 
 // PassagesToEmbed is at most most passages with no vector made by model,
-// in the order they were stored.
-func (d *DB) PassagesToEmbed(model string, most int) ([]DocPassage, error) {
-	return d.passagesToEmbed("", []any{model, refusedPrefix + model, most})
+// in the order they were stored, those of the documents in later last.
+func (d *DB) PassagesToEmbed(model string, most int, later ...int64) ([]DocPassage, error) {
+	last := "NULL"
+
+	if len(later) > 0 {
+		ids := make([]string, len(later))
+		for i, id := range later {
+			ids[i] = strconv.FormatInt(id, 10)
+		}
+
+		last = "doc_id IN (" + strings.Join(ids, ",") + ")"
+	}
+
+	return d.passagesToEmbed("", last, []any{model, refusedPrefix + model, most})
 }
 
-func (d *DB) passagesToEmbed(only string, args []any) ([]DocPassage, error) {
+func (d *DB) passagesToEmbed(only, last string, args []any) ([]DocPassage, error) {
 	rows, err := d.sql().Query(`
 		SELECT id, n, page, first_line, last_line, text FROM doc_passages
 		WHERE `+only+`(embedding IS NULL OR model <> ?) AND model <> ?
-		ORDER BY id LIMIT ?`, args...)
+		ORDER BY `+last+`, id LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +268,7 @@ func (d *DB) passagesToEmbed(only string, args []any) ([]DocPassage, error) {
 
 // PassagesOfToEmbed is PassagesToEmbed of one document.
 func (d *DB) PassagesOfToEmbed(doc int64, model string, most int) ([]DocPassage, error) {
-	return d.passagesToEmbed(`doc_id = ? AND `, []any{doc, model, refusedPrefix + model, most})
+	return d.passagesToEmbed(`doc_id = ? AND `, "NULL", []any{doc, model, refusedPrefix + model, most})
 }
 
 // CountPassagesToEmbed is how many passages have no vector made by model.

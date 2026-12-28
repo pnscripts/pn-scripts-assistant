@@ -189,7 +189,7 @@
         const d = draftFor(item);
         if (!d) return null;
 
-        return { waiting: 'mail.st.ready', failed: 'mail.st.failed', sending: 'mail.st.sending', sent: 'mail.st.sent' }[d.status] || null;
+        return { waiting: 'mail.st.ready', failed: 'mail.st.failed', unconfirmed: 'mail.st.unsure', sending: 'mail.st.sending', sent: 'mail.st.sent' }[d.status] || null;
     }
 
     function row(item) {
@@ -509,10 +509,13 @@
         attach.setAttribute('data-act', 'attach');
         discard.setAttribute('data-act', 'discard');
 
-        twoStep(send, () => T('mail.sendSure'), async () => {
+        // It may have gone already: said on the button, once more.
+        const again = d.status === 'unconfirmed';
+
+        twoStep(send, () => T(again ? 'mail.sendAgain' : 'mail.sendSure'), async () => {
             try {
                 await saveShown();
-                const done = await post(`/api/mail/send/${d.id}`);
+                const done = await post(`/api/mail/send/${d.id}${again ? '?again=yes' : ''}`);
 
                 // The office wants somebody else's yes: nothing is sent yet.
                 if (done && done.waits) {
@@ -527,7 +530,10 @@
                 await load();
                 say('mail-said', T('mail.sent', { to: d.to }), 'ok');
             } catch (err) {
-                say('mail-draft-said', T('mail.failed', { why: err.message }), 'bad');
+                // Drawn again: it may now be one nobody confirmed.
+                await load().catch(() => {});
+                const now = ((drafts && drafts.waiting) || []).find((x) => x.id === d.id);
+                say('mail-draft-said', now && now.status === 'unconfirmed' ? T('mail.unsure') : T('mail.failed', { why: err.message }), 'bad');
             }
         });
 
@@ -645,11 +651,22 @@
             box.append(warn);
         }
 
-        if (d.status === 'failed' && d.note) {
+        const unsure = d.status === 'unconfirmed';
+
+        if (unsure || d.status === 'failed' && d.note) {
             const failed = document.createElement('p');
             failed.className = 'mail-warn';
-            failed.textContent = T('mail.failedNote', { why: d.note });
+            // The second line is a later try that surely did not go.
+            const last = unsure ? (d.note || '').split('\n')[1] : d.note;
+            failed.textContent = (unsure ? T('mail.unsure') + ' ' : '') + (last ? T('mail.failedNote', { why: last }) : '');
             box.append(failed);
+
+            if (unsure) {
+                box.append(button(T('mail.notArrived'), 'mail-btn-link', async () => {
+                    await post(`/api/mail/drafts/${d.id}/notarrived`).catch(() => {});
+                    await load();
+                }));
+            }
         }
 
         const bodyLabel = document.createElement('label');

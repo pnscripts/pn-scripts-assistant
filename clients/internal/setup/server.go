@@ -127,6 +127,12 @@ type Server struct {
 	// what is written down as pressed for was pressed in this setup.
 	beside, pressedHere bool
 
+	// staysHere: the brain cannot be kept anywhere else (press.go).
+	staysHere bool
+
+	// canMoveTo is AskOf's; nil when nobody can say.
+	canMoveTo func(folder string) error
+
 	// unfinished: files of models half here before the first run
 	// (rollback.go).
 	unfinished map[string]bool
@@ -317,6 +323,12 @@ func (s *Server) Serve(onReady func()) {
 			return
 		}
 
+		if err := s.mayLiveIn(path); err != nil {
+			s.writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+
+			return
+		}
+
 		if !canCreate(path) {
 			s.writeJSON(w, map[string]any{
 				"ok": false,
@@ -424,7 +436,9 @@ func (s *Server) Serve(onReady func()) {
 
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body)
 
-		root := s.chosenRoot()
+		// Beside the other answers: a folder chosen for the brain gets all of
+		// it at the end, and is to be empty until then.
+		root := s.brainFolder()
 		chosen := protect.Load(root)
 
 		if body.Off != nil {
@@ -711,7 +725,7 @@ func (s *Server) state() map[string]any {
 	 * the thing up. Every rule starts on, so skipping the step gives the
 	 * protective answer.
 	 */
-	chosen := protect.Load(s.chosenRoot())
+	chosen := protect.Load(s.brainFolder())
 	rules := make([]map[string]any, 0, len(protect.BuiltIn))
 
 	for _, rule := range protect.BuiltIn {
@@ -1492,6 +1506,10 @@ func (s *Server) chooseRoot(path string) error {
 
 	if account.GoesWithThePackage(path) {
 		return account.ErrGoesWithThePackage
+	}
+
+	if err := s.mayLiveIn(path); err != nil {
+		return err
 	}
 
 	if err := os.MkdirAll(path, 0o755); err != nil {

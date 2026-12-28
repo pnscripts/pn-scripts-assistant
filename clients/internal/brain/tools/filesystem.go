@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"pn-scripts-assistant/internal/brain/undo"
 )
@@ -24,7 +26,20 @@ const MaxReadBytes = 200 << 10 // 200KB
 // Safe: reading changes nothing. The exfiltration risk that pairs reading with
 // fetching is handled by GuardSensitive, not by making this need approval —
 // asking permission for every read would train the user to click yes.
-type ReadFile struct{}
+type ReadFile struct {
+	// Documents reads a file whose text is not its bytes (a Word file, a
+	// PDF): this tool used to hand over the bytes, and the first of a .docx
+	// are "PK" and a compressed table of its parts.
+	Documents *ReadDocument
+}
+
+func (t ReadFile) documents() ReadDocument {
+	if t.Documents == nil {
+		return ReadDocument{}
+	}
+
+	return *t.Documents
+}
 
 func (ReadFile) Name() string { return "read_file" }
 
@@ -55,7 +70,7 @@ func (ReadFile) SummarizeIn(raw json.RawMessage, lang string) string {
 	return Say(lang, "Read ", "Прочитане на ") + a.Path
 }
 
-func (ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
+func (t ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
 	var a struct {
 		Path string `json:"path"`
 	}
@@ -64,7 +79,17 @@ func (ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, error
 		return "", err
 	}
 
+	if strings.TrimSpace(a.Path) == "" {
+		return "", fmt.Errorf("give the path of a file. %s", nextReading)
+	}
+
+	a.Path = t.documents().tidied(ctx, readingArgs{Path: a.Path}).Path
+
 	if err := GuardSensitive(ctx, a.Path); err != nil {
+		return "", err
+	}
+
+	if err := t.documents().notAPath(ctx, a.Path); err != nil {
 		return "", err
 	}
 
@@ -85,13 +110,64 @@ func (ReadFile) Execute(ctx context.Context, raw json.RawMessage) (string, error
 
 	buf := make([]byte, MaxReadBytes)
 	n, _ := f.Read(buf)
-	text := string(buf[:n])
+
+	// Plain text under a document's ending is still plain text.
+	if notText := !readsAsText(buf[:n]); readsAsDocument(a.Path) && (notText || strings.EqualFold(filepath.Ext(a.Path), ".rtf")) {
+		doc, err := t.documents().textOf(ctx, a.Path)
+		if err != nil {
+			return "", err
+		}
+
+		return doc.readOut(), nil
+	} else if notText {
+		return "", fmt.Errorf("%s is not a text file, so there is nothing in it to read as words", a.Path)
+	}
+
+	text := strings.ReplaceAll(string(buf[:n]), "\x00", "")
 
 	if info.Size() > int64(n) {
 		text += fmt.Sprintf("\n\n[truncated: showing %d of %d bytes]", n, info.Size())
 	}
 
 	return text, nil
+}
+
+/*
+ * readsAsText reports bytes that are writing. A picture, an archive or a
+ * program is full of NULs, or says what it is in how it begins; a log cut
+ * short by a power failure has a run of them in the middle of good lines.
+ * So it is text when what is left without the NULs reads as characters and
+ * is not next to nothing. Text of two bytes a letter says so in its first
+ * two.
+ */
+func readsAsText(b []byte) bool {
+	if bytes.HasPrefix(b, []byte{0xff, 0xfe}) || bytes.HasPrefix(b, []byte{0xfe, 0xff}) {
+		return true
+	}
+
+	for _, begins := range []string{"%PDF-", "PK\x03\x04", "\x89PNG", "\xff\xd8\xff", "GIF8", "\x7fELF", "MZ\x90", "\xd0\xcf\x11\xe0", "\x1f\x8b", "SQLite format 3\x00"} {
+		if bytes.HasPrefix(b, []byte(begins)) {
+			return false
+		}
+	}
+
+	words := bytes.ReplaceAll(b, []byte{0}, nil)
+	if len(words) == len(b) {
+		return true
+	}
+
+	odd := 0
+
+	for rest := words; len(rest) > 0; {
+		r, size := utf8.DecodeRune(rest)
+		if r == utf8.RuneError && size == 1 || r < ' ' && r != '\n' && r != '\r' && r != '\t' && r != 0x1b {
+			odd++
+		}
+
+		rest = rest[size:]
+	}
+
+	return len(words)*64 >= len(b) && odd*50 <= len(words)
 }
 
 // ListDirectory lists what is in a directory.
@@ -138,6 +214,8 @@ func (ListDirectory) Execute(ctx context.Context, raw json.RawMessage) (string, 
 	if err := argsOf(raw, &a); err != nil {
 		return "", err
 	}
+
+	a.Path = meantPath(a.Path)
 
 	entries, err := os.ReadDir(a.Path)
 	if err != nil {

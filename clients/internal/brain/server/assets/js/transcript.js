@@ -37,15 +37,10 @@
     /*
      * steps draws what the assistant did, one openable line each.
      *
-     * The chips it replaces said "Search the web" and stopped there, which
-     * is a category of action rather than an action: a tool called with the
-     * wrong argument and a tool that is merely slow produced the same chip.
-     * Each line here opens onto what was actually asked for and what came
-     * back, so watching it work does not mean trusting a summary.
+     * Each line opens onto what was actually asked for and what came back,
+     * so watching it work does not mean trusting a summary.
      *
-     * Closed by default. Somebody reading an answer has not asked for four
-     * screens of tool output, and the whole point of the summary is that it
-     * is usually enough.
+     * Closed by default: the summary is usually enough.
      */
     function steps(list) {
         const box = document.createElement('div');
@@ -53,7 +48,9 @@
 
         list.forEach((s) => {
             const row = document.createElement('details');
-            row.className = 'step' + (s.failed ? ' failed' : '');
+            const amiss = s.failed || s.bad_end;
+
+            row.className = 'step' + (amiss && !s.made_good ? ' failed' : '');
 
             const head = document.createElement('summary');
 
@@ -63,9 +60,15 @@
                 || words('cc.didSomething');
             head.appendChild(name);
 
-            // How long it took, beside what it was. The number is the
-            // difference between "it is thinking" and "it is stuck", and it
-            // is never visible anywhere else once the answer has arrived.
+            // Said, and not in red under a right answer.
+            if (amiss && s.made_good) {
+                const again = document.createElement('span');
+                again.className = 'step-time';
+                again.textContent = words('cc.triedAgain');
+                head.appendChild(again);
+            }
+
+            // How long it took: "it is thinking" or "it is stuck".
             const time = document.createElement('span');
             time.className = 'step-time';
             time.textContent = took(s.millis);

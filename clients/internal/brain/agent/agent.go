@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -26,6 +27,7 @@ import (
 
 	"pn-scripts-assistant/internal/brain/cite"
 	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/notdone"
 	"pn-scripts-assistant/internal/brain/pace"
 	"pn-scripts-assistant/internal/brain/permits"
 	"pn-scripts-assistant/internal/brain/polish"
@@ -64,6 +66,10 @@ type Loop struct {
 	 * there is nothing to gain and a voice nobody asked for.
 	 */
 	Aloud func(ctx context.Context) TalkAloud
+
+	// DoneBefore reports a deed of a kind already done in a conversation, for
+	// an answer that speaks of that one (package notdone). Nil is unknown.
+	DoneBefore func(conversationID int64, k notdone.Kind) bool
 
 	// Interrupted reports that its owner cut in, so the rest of an answer can
 	// be abandoned rather than written out to nobody.
@@ -288,7 +294,21 @@ const (
 	DeedFailed  = "failed"
 	DeedWaiting = "waiting"
 	DeedRefused = "refused"
+	DeedUnknown = "unknown" // it may have been done: nothing confirmed it
 )
+
+// OutcomeOf is how the record names the end of a call that ran: by its exit
+// code or its own report where there is one, not only by an error.
+func OutcomeOf(d notdone.Deed, failed bool) string {
+	switch {
+	case d.Code != "" || d.Kind != "" && d.Kind != notdone.Ran && d.Outcome == notdone.Unknown:
+		return DeedUnknown
+	case failed || d.Kind != "" && d.Outcome == notdone.Failed:
+		return DeedFailed
+	}
+
+	return DeedDone
+}
 
 /*
  * NotForAnotherProgram are tools a turn another program asked for may
@@ -341,9 +361,17 @@ type Deed struct {
 	// AskedBy is the program that asked for the turn, when another
 	// program did (Brief.AskedBy).
 	AskedBy string
+
+	// InvocationID is the question it is, for one that waits for a yes.
+	InvocationID int64
 }
 
 func (l *Loop) did(conversationID int64, brief Brief, step Step, args json.RawMessage, messages []llm.Message, model, why, outcome string) {
+	l.asked(conversationID, brief, step, args, messages, model, why, outcome, 0)
+}
+
+// asked is did for a question, with its number.
+func (l *Loop) asked(conversationID int64, brief Brief, step Step, args json.RawMessage, messages []llm.Message, model, why, outcome string, invocation int64) {
 	if l.Did == nil {
 		return
 	}
@@ -358,6 +386,7 @@ func (l *Loop) did(conversationID int64, brief Brief, step Step, args json.RawMe
 		ModelWhy:       why,
 		Outcome:        outcome,
 		AskedBy:        brief.AskedBy,
+		InvocationID:   invocation,
 	})
 }
 
@@ -443,6 +472,42 @@ type Step struct {
 
 	// Outside is a call refused because the tool is not this expert's.
 	Outside bool `json:"outside,omitempty"`
+
+	// MadeGood is a call that failed and that a later one in the same turn
+	// did after all (tools.MadeGood). It is still listed, with what it
+	// answered, but not as something that went wrong under the answer.
+	MadeGood bool `json:"made_good,omitempty"`
+
+	// BadEnd is a call that ran and says itself that it did not work: a
+	// command's exit code, a connected service's error.
+	BadEnd bool `json:"bad_end,omitempty"`
+
+	// Args is what the call was handed, for whoever judges the turn after
+	// it (tools.MadeGood). Never sent to a page.
+	Args json.RawMessage `json:"-"`
+
+	// deed is what the call was for, when it was something lasting.
+	deed notdone.Deed
+}
+
+/*
+ * madeGood marks the failed steps that a later step made good.
+ */
+func madeGood(steps []Step) {
+	for i := range steps {
+		if !steps[i].Failed && !steps[i].BadEnd || steps[i].Outside {
+			continue
+		}
+
+		for _, later := range steps[i+1:] {
+			if !later.Failed && !later.BadEnd && (notdone.Same(steps[i].deed, later.deed) ||
+				tools.MadeGood(steps[i].Tool, steps[i].Args, later.Tool, later.Args)) {
+				steps[i].MadeGood = true
+
+				break
+			}
+		}
+	}
 }
 
 // OutsideTools is every tool this turn reached for that was not its own.
@@ -472,6 +537,10 @@ type Result struct {
 	// somebody open one up.
 	Steps []Step
 
+	// Account is what the program put above the answer (package notdone),
+	// or nothing. It is in Reply already.
+	Account string
+
 	Pending      []Pending
 	HitStepLimit bool
 
@@ -494,6 +563,13 @@ type Result struct {
 	 * the one case where the brain has deliberately not finished.
 	 */
 	Asked bool
+
+	// keep is a turn that ends without its caller keeping the answer (a card,
+	// a question): RunBrief keeps it, with the account above it.
+	keep bool
+
+	// cardAlone is a card with no words of the model's above it.
+	cardAlone bool
 }
 
 // WaitingForApproval reports whether the turn stopped for a person.
@@ -618,6 +694,10 @@ type Brief struct {
 	 * is set, both are from then on.
 	 */
 	AskedBy string
+
+	// Asked is what the turn is for, in the words of whoever asked, when the
+	// last message says much more than that (a step of a task).
+	Asked string
 
 	/*
 	 * As is who is acting, by the name the roster knows them by.
@@ -889,7 +969,37 @@ func (l *Loop) RunBrief(
 	 */
 	rounds := 0
 
-	defer func() { result.Rounds = rounds }()
+	/*
+	 * What lasting deeds were tried and how each ended, and the program's
+	 * own account of them above the answer when one did not succeed
+	 * (deeds.go). In the same defer as the rounds, so that no way out can
+	 * leave it off, and before the ways that keep their own message.
+	 */
+	tried := attempts{lang: langOf(askedInBulgarian(messages)), preface: prefaceIn(ctx)}
+
+	defer func() {
+		result.Rounds = rounds
+
+		if err != nil {
+			deeds := tried.ended(messages)
+			if said := notdone.Everything(deeds, tried.lang == "bg"); said != "" {
+				madeGood(steps)
+
+				result.Steps = steps
+				err = &Unfinished{Err: err, Account: said, Steps: steps}
+			}
+
+			return
+		}
+
+		madeGood(result.Steps)
+
+		l.account(conversationID, brief, messages, &tried, &result)
+
+		if result.keep {
+			l.keepAnswer(conversationID, result)
+		}
+	}()
 
 	for step := 0; step < MaxSteps; step++ {
 		rounds++
@@ -1036,10 +1146,19 @@ func (l *Loop) RunBrief(
 			// all — and silence reads as a crash. Say what happened instead,
 			// because a person who sees "no reply" has no idea whether to wait,
 			// retry, or check a log.
+			if resp.OutOfRoom {
+				reply = strings.TrimSpace(reply + "\n\n" + llm.CutShort(lastAsked(messages)))
+			}
+
 			if reply == "" {
 				reply = "The model returned a tool call as text rather than making one, " +
 					"so there is no answer to show. Asking again usually works; a larger " +
 					"local model is more reliable at this."
+
+				if askedInBulgarian(messages) {
+					reply = "Моделът написа като текст действие, вместо да го извърши, затова няма отговор за показване. " +
+						"Обикновено помага да попитате пак; по-голям локален модел греши по-рядко в това."
+				}
 			}
 
 			/*
@@ -1114,12 +1233,22 @@ func (l *Loop) RunBrief(
 
 		for _, call := range resp.ToolCalls {
 			tool, ok := l.Registry.Get(call.Name)
+			tried.begin(call.Name, tool, call.Arguments, messages)
+
 			if !ok {
 				// Hallucinated tool names are common with small models. Telling
 				// the model rather than failing the turn lets it correct itself.
 				messages = append(messages, toolResult(call, "No such tool: "+call.Name))
 
 				continue
+			}
+
+			// Read the way it was meant before anything judges it: the guard,
+			// the card, the step and the source are about what will really
+			// be opened. See tools.Tidying.
+			if t, ok := tool.(tools.Tidying); ok {
+				call.Arguments = t.Tidy(l.handed(ctx, conversationID, messages, nil, nil), call.Arguments)
+				tried.now(call.Name, tool, call.Arguments)
 			}
 
 			/*
@@ -1203,7 +1332,7 @@ func (l *Loop) RunBrief(
 				messages = append(messages, toolResult(call, refused))
 
 				steps = append(steps, Step{Tool: call.Name, Summary: "not this expert's tool: " + call.Name,
-					Failed: true, Result: refused, Outside: true})
+					Failed: true, Result: refused, Outside: true, Args: call.Arguments})
 
 				continue
 			}
@@ -1262,7 +1391,7 @@ func (l *Loop) RunBrief(
 				l.DB.AddMessage(conversationID, llm.RoleTool, "", "", "["+tool.Summarize(call.Arguments)+"]\n"+refused)
 
 				steps = append(steps, Step{Tool: tool.Name(), Summary: tool.Summarize(call.Arguments),
-					Asked: askedFor(call.Arguments), Failed: true, Result: refused})
+					Asked: askedFor(call.Arguments), Failed: true, Result: refused, Args: call.Arguments})
 
 				continue
 			}
@@ -1348,7 +1477,7 @@ func (l *Loop) RunBrief(
 				l.DB.AddMessage(conversationID, llm.RoleTool, "", "", "["+summary+"]\n"+refused)
 
 				step := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
-					Asked: askedFor(call.Arguments), Result: refused, Failed: true}
+					Asked: askedFor(call.Arguments), Result: refused, Failed: true, Args: call.Arguments}
 				steps = append(steps, step)
 
 				l.did(conversationID, brief, step, call.Arguments, messages, model, choice.Why, DeedRefused)
@@ -1374,9 +1503,8 @@ func (l *Loop) RunBrief(
 
 					text := q.Text()
 
-					l.DB.AddMessage(conversationID, llm.RoleAssistant, "", "", text)
-
 					return Result{
+						keep:         true,
 						Reply:        text,
 						ActionsTaken: actions,
 						Steps:        steps,
@@ -1452,9 +1580,10 @@ func (l *Loop) RunBrief(
 				l.DB.AddMessage(conversationID, llm.RoleTool, "", "",
 					"["+summary+"]\n"+refused)
 
-				l.did(conversationID, brief, Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
-					Asked: askedFor(call.Arguments), Level: level, Result: refused, Failed: true},
-					call.Arguments, messages, model, choice.Why, DeedRefused)
+				refusal := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
+					Asked: askedFor(call.Arguments), Level: level, Result: refused, Failed: true, Args: call.Arguments}
+
+				l.did(conversationID, brief, refusal, call.Arguments, messages, model, choice.Why, DeedRefused)
 
 				continue
 			}
@@ -1482,9 +1611,10 @@ func (l *Loop) RunBrief(
 
 					l.DB.AddMessage(conversationID, llm.RoleTool, "", "", "["+summary+"]\n"+said)
 
-					l.did(conversationID, brief, Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
-						Asked: askedFor(call.Arguments), Level: level, Result: said, Failed: true},
-						call.Arguments, messages, model, choice.Why, DeedRefused)
+					refusal := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
+						Asked: askedFor(call.Arguments), Level: level, Result: said, Failed: true, Args: call.Arguments}
+
+					l.did(conversationID, brief, refusal, call.Arguments, messages, model, choice.Why, DeedRefused)
 
 					continue
 				}
@@ -1504,9 +1634,10 @@ func (l *Loop) RunBrief(
 
 					l.DB.AddMessage(conversationID, llm.RoleTool, "", "", "["+summary+"]\n"+said)
 
-					l.did(conversationID, brief, Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
-						Asked: askedFor(call.Arguments), Level: level, Result: said, Failed: true},
-						call.Arguments, messages, model, choice.Why, DeedRefused)
+					refusal := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
+						Asked: askedFor(call.Arguments), Level: level, Result: said, Failed: true, Args: call.Arguments}
+
+					l.did(conversationID, brief, refusal, call.Arguments, messages, model, choice.Why, DeedRefused)
 
 					continue
 				}
@@ -1535,9 +1666,10 @@ func (l *Loop) RunBrief(
 
 				l.DB.AddMessage(conversationID, llm.RoleTool, "", "", "["+summary+"]\n"+ruling.Said)
 
-				l.did(conversationID, brief, Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
-					Asked: askedFor(call.Arguments), Level: level, Result: ruling.Said, Failed: true},
-					call.Arguments, messages, model, choice.Why, DeedRefused)
+				refusal := Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
+					Asked: askedFor(call.Arguments), Level: level, Result: ruling.Said, Failed: true, Args: call.Arguments}
+
+				l.did(conversationID, brief, refusal, call.Arguments, messages, model, choice.Why, DeedRefused)
 
 				continue
 			}
@@ -1775,11 +1907,13 @@ func (l *Loop) RunBrief(
 					}
 				}
 
+				tried.waits()
+
 				pending = append(pending, Pending{ID: id, Tool: tool.Name(), Summary: summary,
 					SummaryBG: summaryBG, AnswersItself: answersItself, WaitsFor: officeWho})
 
-				l.did(conversationID, brief, Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
-					Asked: askedFor(call.Arguments), Level: level}, call.Arguments, messages, model, choice.Why, DeedWaiting)
+				l.asked(conversationID, brief, Step{Tool: tool.Name(), Summary: summary, SummaryBG: inBulgarian(summary, summaryBG),
+					Asked: askedFor(call.Arguments), Level: level}, call.Arguments, messages, model, choice.Why, DeedWaiting, id)
 
 				// On the record as waiting first, then asked of the office.
 				if officeWho != "" && yesHere && l.OfficeHold != nil {
@@ -1815,10 +1949,13 @@ func (l *Loop) RunBrief(
 				acting = tools.WithEverythingAllowed(ctx)
 			}
 
-			acting = tools.InConversation(acting, conversationID)
+			var seen []tools.SeenMail
+
+			acting = l.handed(acting, conversationID, messages, &seen, tried.partly)
 			acting = progress.OnStep(acting, toolStep)
 
 			output, evidence, err := tools.Perform(acting, tool, call.Arguments)
+			tried.end(tool.Name(), output, evidence, err)
 
 			step := Step{
 				Tool:      tool.Name(),
@@ -1828,6 +1965,8 @@ func (l *Loop) RunBrief(
 				Millis:    time.Since(started).Milliseconds(),
 				Level:     level,
 				Evidence:  evidence,
+				Args:      call.Arguments,
+				deed:      tried.last(),
 			}
 
 			if err != nil {
@@ -1869,10 +2008,10 @@ func (l *Loop) RunBrief(
 				shown = cite.From(ctx).Note(tool.Name(), call.Arguments, output)
 			}
 
-			outcome := DeedDone
-			if step.Failed {
-				outcome = DeedFailed
-			}
+			step.BadEnd = !step.Failed && step.deed.Outcome == notdone.Failed && !step.deed.Quiet
+			steps[len(steps)-1].BadEnd = step.BadEnd
+
+			outcome := OutcomeOf(tried.last(), step.Failed)
 
 			l.did(conversationID, brief, step, call.Arguments, messages, model, choice.Why, outcome)
 
@@ -1881,12 +2020,15 @@ func (l *Loop) RunBrief(
 			// Persisted so a later turn still knows what was looked up —
 			// without this turn's source numbers, which mean nothing to the
 			// next one and would let it cite the wrong place.
-			l.DB.AddMessage(conversationID, llm.RoleTool, "", "",
+			kept, keptErr := l.DB.AddMessage(conversationID, llm.RoleTool, "", "",
 				"["+summary+"]\n"+truncate(output, ToolOutputLimit))
+			if err == nil && keptErr == nil {
+				l.keepSeen(kept, seen)
+			}
 		}
 
 		if len(pending) > 0 {
-			return l.awaitApproval(ctx, conversationID, resp, pending, actions, steps, askedInBulgarian(messages)), nil
+			return l.awaitApproval(resp, pending, actions, steps, askedInBulgarian(messages)), nil
 		}
 	}
 
@@ -1911,11 +2053,8 @@ const askFirst = "ask_first"
 //
 // Said in Bulgarian, with the Bulgarian cards, when the person asked in
 // Bulgarian: the note stays in the conversation they are reading.
-func (l *Loop) awaitApproval(ctx context.Context, conversationID int64, resp llm.Response, pending []Pending, actions []string, steps []Step, bg bool) Result {
+func (l *Loop) awaitApproval(resp llm.Response, pending []Pending, actions []string, steps []Step, bg bool) Result {
 	var b strings.Builder
-
-	// Over the card too: what is to be sent may hold what the model guessed.
-	b.WriteString(prefaceIn(ctx).text())
 
 	if text := presentable(resp.Content); text != "" {
 		b.WriteString(text)
@@ -1944,9 +2083,9 @@ func (l *Loop) awaitApproval(ctx context.Context, conversationID int64, resp llm
 
 	reply := strings.TrimSpace(b.String())
 
-	l.DB.AddMessage(conversationID, llm.RoleAssistant, resp.Provider, resp.Model, reply)
-
 	return Result{
+		keep:         true,
+		cardAlone:    presentable(resp.Content) == "",
 		Reply:        reply,
 		Provider:     resp.Provider,
 		Model:        resp.Model,
@@ -2688,6 +2827,10 @@ func withoutThinking(text string) string {
 	return strings.TrimSpace(text)
 }
 
+// brokenCall is how a call begins: a tool's name in the form ours have, and
+// what it is given.
+var brokenCall = regexp.MustCompile(`^\{\s*"name"\s*:\s*"[a-z]+(?:_[a-z0-9]+)+"\s*,\s*"(?:parameters|arguments)\b`)
+
 // looksLikeACall reports text that is a written-out tool call and nothing else.
 func looksLikeACall(text string) bool {
 	text = strings.TrimSpace(text)
@@ -2710,7 +2853,9 @@ func looksLikeACall(text string) bool {
 	var probe map[string]any
 
 	if err := json.Unmarshal([]byte(text), &probe); err != nil {
-		return false
+		// Not even JSON, which a small model gets wrong at the end. Words
+		// after a call do not end with its brace: they are an answer.
+		return brokenCall.MatchString(text)
 	}
 
 	_, hasName := probe["name"]
@@ -2946,7 +3091,8 @@ func repeatOf(reply string, messages []llm.Message) bool {
 			continue
 		}
 
-		return plainly(messages[i].Content) == want
+		// What the program put above that answer is not part of it.
+		return strings.HasSuffix(plainly(messages[i].Content), want)
 	}
 
 	return false
@@ -3388,13 +3534,16 @@ func riskTitleBG(level risk.Level) string {
 	return "Нисък риск: "
 }
 
-// askedInBulgarian is whether the person's last message is in Bulgarian.
-func askedInBulgarian(messages []llm.Message) bool {
+// lastAsked is what the person said last.
+func lastAsked(messages []llm.Message) string {
 	for i := len(messages) - 1; i >= 0; i-- {
 		if messages[i].Role == llm.RoleUser {
-			return tools.SaysBulgarian(messages[i].Content)
+			return messages[i].Content
 		}
 	}
 
-	return false
+	return ""
 }
+
+// askedInBulgarian is whether the person's last message is in Bulgarian.
+func askedInBulgarian(messages []llm.Message) bool { return tools.SaysBulgarian(lastAsked(messages)) }

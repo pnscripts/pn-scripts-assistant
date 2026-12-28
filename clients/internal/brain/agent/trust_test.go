@@ -74,6 +74,11 @@ func TestEveryCallIsRecordedAndReadingIsNumbered(t *testing.T) {
 		t.Errorf("the write was recorded as %+v", deeds[1])
 	}
 
+	// With the question it is, so that the record knows when it is decided.
+	if len(res.Pending) != 1 || deeds[1].InvocationID != res.Pending[0].ID || deeds[0].InvocationID != 0 {
+		t.Errorf("the write is of question %d, waiting is %+v; the read of %d", deeds[1].InvocationID, res.Pending, deeds[0].InvocationID)
+	}
+
 	// The model read the file with its number on it.
 	labelled := false
 

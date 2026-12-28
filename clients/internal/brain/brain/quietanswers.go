@@ -3,6 +3,7 @@ package brain
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -98,6 +99,10 @@ func (b *Brain) AnswerHeldQuestions(ctx context.Context) int {
 		started++
 
 		b.Log.Info("a held question answered itself in the quiet hours", "invocation", inv.ID, "tool", inv.Tool)
+
+		if execErr == nil && done.Status == store.InvocationFailed {
+			execErr = errors.New(done.Result)
+		}
 
 		b.sayWhatItDid(done, what, execErr)
 	}

@@ -250,6 +250,10 @@ func (b *Brain) doneAlready(ctx context.Context, pending []agent.Pending) (strin
 			line = "Waits for an approval in your office from " + done.Office.WaitsFor + ": " + p.Summary
 		} else if err != nil {
 			line = "Tried, and it failed: " + p.Summary + ": " + err.Error()
+		} else if done.Status == store.InvocationFailed {
+			line = "Tried, and it did not work: " + p.Summary + "\n" + done.Result
+		} else if strings.HasPrefix(done.Result, "Exited with code ") {
+			line = p.Summary + "\n" + done.Result
 		} else if strings.TrimSpace(done.Result) != "" {
 			line += "\n" + done.Result
 		}

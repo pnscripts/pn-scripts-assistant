@@ -76,6 +76,10 @@ type Source struct {
 	// Excerpt is a few words of what was taken from it.
 	Excerpt string `json:"excerpt,omitempty"`
 
+	// ExcerptBG is the excerpt in Bulgarian, for one that is a sentence the
+	// program itself wrote about a file or a site.
+	ExcerptBG string `json:"excerpt_bg,omitempty"`
+
 	// Cited is whether the answer names it. A source that is not cited was
 	// still read, and is listed as such.
 	Cited bool `json:"cited"`
@@ -185,13 +189,13 @@ func fromFact(f store.Scored) Source {
 		path := learning.Resolve(rest)
 
 		return Source{Kind: Document, Title: filepath.Base(path), Where: path,
-			Excerpt: excerpt(f.Content), FactID: f.ID, key: "file:" + path}
+			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Source, f.Content)), FactID: f.ID, key: "file:" + path}
 
 	case "project":
 		path := learning.Resolve(rest)
 
 		return Source{Kind: Project, Title: filepath.Base(path), Where: path,
-			Excerpt: excerpt(f.Content), FactID: f.ID, key: "file:" + path}
+			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Source, f.Content)), FactID: f.ID, key: "file:" + path}
 
 	case "browser":
 		title := rest
@@ -200,7 +204,7 @@ func fromFact(f store.Scored) Source {
 		}
 
 		return Source{Kind: Site, Title: title, Where: title,
-			Excerpt: excerpt(f.Content), FactID: f.ID, key: "site:" + rest}
+			Excerpt: excerpt(f.Content), ExcerptBG: excerpt(learning.InBulgarian(f.Source, f.Content)), FactID: f.ID, key: "site:" + rest}
 
 	case "conversation":
 		return Source{Kind: Conversation, Title: rest, Where: source,
@@ -209,6 +213,39 @@ func fromFact(f store.Scored) Source {
 
 	return Source{Kind: Memory, Title: excerpt(f.Content), Excerpt: excerpt(f.Content),
 		FactID: f.ID, key: fmt.Sprintf("fact:%d", f.ID)}
+}
+
+/*
+ * InBulgarian fills in the Bulgarian excerpts of the sources kept with an
+ * answer from before they were kept with them (2.0.8). Anything that cannot
+ * be read comes back as it is.
+ */
+func InBulgarian(kept json.RawMessage) json.RawMessage {
+	var list []Source
+
+	if len(kept) == 0 || json.Unmarshal(kept, &list) != nil {
+		return kept
+	}
+
+	filled := false
+
+	for i := range list {
+		if s := list[i]; s.FactID != 0 && s.ExcerptBG == "" && (s.Kind == Document || s.Kind == Project || s.Kind == Site) {
+			list[i].ExcerptBG = learning.InBulgarian("", s.Excerpt)
+			filled = filled || list[i].ExcerptBG != ""
+		}
+	}
+
+	if !filled {
+		return kept
+	}
+
+	out, err := json.Marshal(list)
+	if err != nil {
+		return kept
+	}
+
+	return out
 }
 
 /*
@@ -339,6 +376,9 @@ func (l *Ledger) learned(question, output string) string {
 type Offered struct {
 	Path    string
 	Passage passages.Passage
+
+	// Part is a document that was read only in part.
+	Part bool
 }
 
 /*
@@ -363,7 +403,7 @@ func (l *Ledger) Offer(offered []Offered, question string) []int {
 }
 
 func offeredSource(o Offered, question string) Source {
-	shown := matched(o, question)
+	shown := passages.Focus(o.Passage.Text, about(o, question))
 	if shown == "" {
 		shown = o.Passage.Text
 	}
@@ -373,44 +413,21 @@ func offeredSource(o Offered, question string) Source {
 		key: fmt.Sprintf("file:%s\x00%d", filepath.Clean(o.Path), o.Passage.N)}
 }
 
-// offeredRunes is how much of a passage is offered with a question.
-const offeredRunes = 300
-
 /*
- * offeredText is what of a passage the model is shown, as one line: from the
- * sentence that matched on, because what was asked often stands in the next.
- */
-func offeredText(o Offered, question string) string {
-	whole := strings.Join(strings.Fields(o.Passage.Text), " ")
-
-	if at := strings.Index(whole, matched(o, question)); at > 0 {
-		whole = whole[at:]
-	}
-
-	if r := []rune(whole); len(r) > offeredRunes {
-		whole = string(r[:offeredRunes]) + "…"
-	}
-
-	return whole
-}
-
-/*
- * matched is the sentence of a passage the question is about, empty when it
- * shares no word with it.
+ * about is the part of a question a passage is compared with: the question
+ * without the words of the document's own name, when the passage shares a
+ * word with what is left of it.
  *
- * The words of the document's own name do not count when the question has
- * others: "what does fitting cost in the document Prices 2027" matched the
- * heading "Prices for 2027", and the model was shown the heading without the
- * price under it (26.12.2026).
+ * "What does fitting cost in the document Prices 2027" matched the heading
+ * "Prices for 2027", and the model was shown the heading without the price
+ * under it (26.12.2026).
  */
-func matched(o Offered, question string) string {
-	if about := withoutName(question, filepath.Base(o.Path)); about != "" {
-		if best := passages.Focus(o.Passage.Text, about); best != "" {
-			return best
-		}
+func about(o Offered, question string) string {
+	if rest := withoutName(question, filepath.Base(o.Path)); rest != "" && passages.Focus(o.Passage.Text, rest) != "" {
+		return rest
 	}
 
-	return passages.Focus(o.Passage.Text, question)
+	return question
 }
 
 // withoutName is a question without the words of a file's name.
@@ -434,10 +451,16 @@ func withoutName(question, name string) string {
 
 /*
  * OfferedPreamble is the passages offered with a question as the model reads
- * them: one line each, the document's name quoted, its page, and what of the
- * passage matched (whole lines of a document never stand on their own). Numbered for citing, or not when numbers is nil.
+ * them: one line each, the document's name quoted, its page, and the
+ * sentence that matched with those around it, at most most characters of
+ * all of them together, so one passage alone is shown whole (whole lines of
+ * a document never stand on their own). Numbered for citing, or not when
+ * numbers is nil.
+ *
+ * Until 2.0.7 it was the one sentence that matched, which was often a
+ * heading, or the sentence beside the answer (docs/decisions/0014).
  */
-func OfferedPreamble(offered []Offered, numbers []int, question string) string {
+func OfferedPreamble(offered []Offered, numbers []int, question string, most int) string {
 	if len(offered) == 0 {
 		return ""
 	}
@@ -452,13 +475,17 @@ func OfferedPreamble(offered []Offered, numbers []int, question string) string {
 	b.WriteString(":\n")
 
 	for i, o := range offered {
-		shown := offeredText(o, question)
+		shown := passages.Around(o.Passage.Text, about(o, question), most/len(offered))
 
 		place := fmt.Sprintf("%q", filepath.Base(o.Path))
 		if o.Passage.Page > 0 {
 			place += fmt.Sprintf(", page %d", o.Passage.Page)
 		} else {
 			place += fmt.Sprintf(", passage %d", o.Passage.N)
+		}
+
+		if o.Part {
+			place += ", read only in part"
 		}
 
 		if numbers != nil && i < len(numbers) {
@@ -468,8 +495,9 @@ func OfferedPreamble(offered []Offered, numbers []int, question string) string {
 		}
 	}
 
-	b.WriteString("\nUse one if it answers the question and say where it is from. For more of a document, " +
-		"read_document with its path and the question. Do not mention this list itself.")
+	b.WriteString("\nWhen what is asked is written here, answer from it at once, without calling a tool, " +
+		"and say where it is from. For more from these documents, " +
+		"read_document with the question alone. Do not mention this list itself.")
 
 	return b.String()
 }
@@ -814,7 +842,7 @@ func Preamble(facts []store.Scored, numbers []int, limit int, trim func(string, 
 			n = numbers[i]
 		}
 
-		line := trim(f.Content, limit)
+		line := trim(learning.ForAModel(f.Content), limit)
 
 		if n == 0 {
 			b.WriteString("- " + line + "\n")
@@ -827,7 +855,7 @@ func Preamble(facts []store.Scored, numbers []int, limit int, trim func(string, 
 		}
 
 		from := ""
-		if s := sources[n]; s.Kind != Memory && s.Title != "" {
+		if s := sources[n]; s.Kind != Memory && s.Title != "" && !strings.HasPrefix(line, fmt.Sprintf("%q", s.Title)) {
 			from = " (from: " + s.Title + ")"
 		}
 

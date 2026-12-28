@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -170,7 +171,7 @@ func plainText(path string) (string, error) {
  * what is wanted here and would be quite wrong for a converter.
  */
 func insideOffice(path, entry string) (string, error) {
-	return insideOfficeUpTo(path, entry, MostOfADocument)
+	return partIsFine(insideOfficeUpTo(path, entry, MostOfADocument))
 }
 
 // insideOfficeUpTo is insideOffice reading at most most bytes of text.
@@ -209,7 +210,7 @@ func insideOfficeUpTo(path, entry string, most int) (string, error) {
  * is no single entry holding the text.
  */
 func insidePresentation(path string) (string, error) {
-	return insidePresentationUpTo(path, MostOfADocument)
+	return partIsFine(insidePresentationUpTo(path, MostOfADocument))
 }
 
 // insidePresentationUpTo is insidePresentation reading at most most bytes.
@@ -221,7 +222,10 @@ func insidePresentationUpTo(path string, most int) (string, error) {
 
 	defer archive.Close()
 
-	var said strings.Builder
+	var (
+		said strings.Builder
+		part error
+	)
 
 	for _, file := range archive.File {
 		if !strings.HasPrefix(file.Name, "ppt/slides/slide") ||
@@ -231,6 +235,8 @@ func insidePresentationUpTo(path string, most int) (string, error) {
 
 		inside, err := file.Open()
 		if err != nil {
+			part = PartError{Damaged: true}
+
 			continue
 		}
 
@@ -238,7 +244,11 @@ func insidePresentationUpTo(path string, most int) (string, error) {
 
 		inside.Close()
 
-		if err != nil || text == "" {
+		if err != nil {
+			part = err
+		}
+
+		if text == "" {
 			continue
 		}
 
@@ -246,11 +256,13 @@ func insidePresentationUpTo(path string, most int) (string, error) {
 		said.WriteString("\n\n")
 
 		if said.Len() > most {
+			part = PartError{}
+
 			break
 		}
 	}
 
-	return tidy(said.String()), nil
+	return tidy(said.String()), part
 }
 
 /*
@@ -262,7 +274,38 @@ func insidePresentationUpTo(path string, most int) (string, error) {
  * nothing to show for it.
  */
 func charactersIn(from io.Reader) (string, error) {
-	return charactersInUpTo(from, MostOfADocument)
+	return partIsFine(charactersInUpTo(from, MostOfADocument))
+}
+
+// partIsFine is for knowing what a document is about: its beginning is
+// enough, and so is what a damaged one still gives.
+func partIsFine(text string, err error) (string, error) {
+	if IsPart(err) {
+		return text, nil
+	}
+
+	return text, err
+}
+
+/*
+ * PartError is a document read only in part, returned with what was read:
+ * it is damaged, or holds more than is read of one.
+ */
+type PartError struct{ Damaged bool }
+
+func (p PartError) Error() string {
+	if p.Damaged {
+		return "the file is damaged and was read only up to the damage"
+	}
+
+	return "the document holds more text than is read of one"
+}
+
+// IsPart reports an error that came with a part of the text.
+func IsPart(err error) bool {
+	var part PartError
+
+	return errors.As(err, &part)
 }
 
 // charactersInUpTo is charactersIn stopping after most bytes of text.
@@ -273,6 +316,7 @@ func charactersInUpTo(from io.Reader, most int) (string, error) {
 	var (
 		out    strings.Builder
 		spaced bool
+		part   error
 	)
 
 	for {
@@ -284,6 +328,8 @@ func charactersInUpTo(from io.Reader, most int) (string, error) {
 
 			// What has been read so far is still worth having: a document that
 			// is malformed halfway through is usually readable up to there.
+			part = PartError{Damaged: true}
+
 			break
 		}
 
@@ -313,11 +359,13 @@ func charactersInUpTo(from io.Reader, most int) (string, error) {
 		}
 
 		if out.Len() > most {
+			part = PartError{}
+
 			break
 		}
 	}
 
-	return tidy(out.String()), nil
+	return tidy(out.String()), part
 }
 
 // isBlockEnd names the elements that end a line in the office formats.

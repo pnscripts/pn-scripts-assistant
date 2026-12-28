@@ -61,6 +61,10 @@ type Deed struct {
 	// version first (package undo), so the row can offer to put it back.
 	// Sealed; not sent with the record other programs read.
 	Touched string `json:"-"`
+
+	// InvocationID is the question this deed is of, asked or decided; zero
+	// for a call nobody was asked about.
+	InvocationID int64 `json:"-"`
 }
 
 // DecidedOnDevice marks a deed whose question was answered on a paired
@@ -115,8 +119,8 @@ func (d *DB) insertDeed(to execer, deed Deed) (sql.Result, error) {
 	res, err := to.Exec(`
 		INSERT INTO deeds (conversation_id, task_id, tool, summary, summary_bg, asked, request, result,
 			specialist, model, model_why, outcome, level, changes, leaves, millis, created_at, asked_by,
-			decided_on, touched)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			decided_on, touched, invocation_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		nullID(deed.ConversationID), nullID(deed.TaskID), deed.Tool,
 		d.seal(redact.Text(truncate(deed.Summary, deedAskedLimit))),
 		d.seal(redact.Text(truncate(deed.SummaryBG, deedAskedLimit))),
@@ -126,7 +130,7 @@ func (d *DB) insertDeed(to execer, deed Deed) (sql.Result, error) {
 		deed.Specialist, deed.Model, deed.ModelWhy, deed.Outcome, deed.Level, changes,
 		d.seal(deed.Leaves), deed.Millis, now.UTC().Format(time.RFC3339Nano),
 		d.seal(askedByName(redact.Text(truncate(deed.AskedBy, 120)))),
-		decidedOn(deed.DecidedOn), d.seal(deed.Touched),
+		decidedOn(deed.DecidedOn), d.seal(deed.Touched), deed.InvocationID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("recording what was done: %w", err)
@@ -165,6 +169,38 @@ func nullID(id int64) any {
 	return id
 }
 
+/*
+ * stillAsked leaves out a question that is written down again as decided.
+ *
+ * By its number where it has one. A brain from before 2.0.8 has none on its
+ * deeds: there the question is the one of the same tool and conversation
+ * asked within the five seconds before the deed was written, and the deed is
+ * left out once such a question is decided, none like it still waits and a
+ * later deed says how one ended. A
+ * waiting deed with no question at all (a command that was started for
+ * another program, say) is left as it is.
+ */
+const stillAsked = `NOT (d.outcome = 'waiting' AND CASE WHEN d.invocation_id > 0
+	THEN EXISTS (SELECT 1 FROM deeds later WHERE later.invocation_id = d.invocation_id AND later.id > d.id)
+	ELSE (SELECT COALESCE(MIN(i.status <> 'pending'), 0) FROM tool_invocations i
+		WHERE i.tool = d.tool
+		  AND (d.conversation_id IS NULL OR COALESCE(i.conversation_id, 0) = d.conversation_id)
+		  AND (julianday(d.created_at) - julianday(i.created_at)) * 86400 BETWEEN -1 AND 5)
+		AND EXISTS (SELECT 1 FROM deeds later WHERE later.conversation_id IS d.conversation_id
+			AND later.id > d.id AND later.tool = d.tool AND later.outcome <> 'waiting')
+	END)`
+
+// DeedApproved is how a question reads that was said yes to and has no end
+// written down yet: it is being carried out, or was cut short.
+const DeedApproved = "approved"
+
+// standsAs is how a deed ended, a question that is decided and not written
+// down as decided by what became of it.
+const standsAs = `CASE WHEN d.outcome = 'waiting' THEN CASE q.status
+	WHEN 'approved' THEN 'approved' WHEN 'denied' THEN 'refused'
+	WHEN 'done' THEN 'done' WHEN 'failed' THEN 'failed' ELSE d.outcome END
+	ELSE d.outcome END`
+
 // DeedFilter narrows the record to what somebody is looking for.
 type DeedFilter struct {
 	// Since is the oldest moment wanted; zero is everything.
@@ -201,6 +237,9 @@ type DeedFilter struct {
  * A call made inside a task is shown with the task it belongs to, looked up
  * through the task's own conversation rather than stored twice, so a task
  * renamed later is named as it is now.
+ *
+ * A question is one line: waiting while it waits, and how it ended once it is
+ * decided. See stillAsked and standsAs.
  */
 func (d *DB) Deeds(f DeedFilter) ([]Deed, error) {
 	limit := f.Limit
@@ -253,14 +292,20 @@ func (d *DB) Deeds(f DeedFilter) ([]Deed, error) {
 		args = append(args, f.ID)
 	}
 
+	// One deed asked for by its number is that deed, whatever became of it.
+	if f.ID == 0 {
+		where = append(where, stillAsked)
+	}
+
 	args = append(args, limit)
 
 	rows, err := d.sql().Query(`
 		SELECT d.id, COALESCE(d.conversation_id, 0), COALESCE(t.id, d.task_id, 0), COALESCE(t.name, ''),
 			d.tool, d.summary, d.summary_bg, d.asked, d.request, d.result, d.specialist, d.model, d.model_why,
-			d.outcome, d.level, d.changes, d.leaves, d.millis, d.created_at, d.asked_by,
-			d.decided_on, d.touched
+			`+standsAs+`, d.level, d.changes, d.leaves, d.millis, d.created_at, d.asked_by,
+			d.decided_on, d.touched, d.invocation_id
 		FROM deeds d
+		LEFT JOIN tool_invocations q ON q.id = d.invocation_id AND d.invocation_id > 0
 		LEFT JOIN tasks t ON t.work_conversation_id = d.conversation_id AND d.conversation_id IS NOT NULL
 		WHERE `+strings.Join(where, " AND ")+`
 		ORDER BY d.id DESC LIMIT ?`, args...)
@@ -280,7 +325,7 @@ func (d *DB) Deeds(f DeedFilter) ([]Deed, error) {
 			&deed.Tool, &deed.Summary, &deed.SummaryBG, &deed.Asked, &deed.Request, &deed.Result,
 			&deed.Specialist, &deed.Model, &deed.ModelWhy, &deed.Outcome, &deed.Level,
 			&changes, &deed.Leaves, &deed.Millis, &created, &deed.AskedBy,
-			&deed.DecidedOn, &deed.Touched); err != nil {
+			&deed.DecidedOn, &deed.Touched, &deed.InvocationID); err != nil {
 			return nil, err
 		}
 

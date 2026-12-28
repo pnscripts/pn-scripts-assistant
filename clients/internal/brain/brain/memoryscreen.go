@@ -50,6 +50,10 @@ const fromYou = store.CorrectedFrom
 type MemoryRow struct {
 	store.MemoryFact
 
+	// ContentBG is a fact it wrote itself, of a file or the browser, as it
+	// reads in Bulgarian; empty for somebody's own words.
+	ContentBG string `json:"content_bg,omitempty"`
+
 	// From is FromYou, FromConversation, FromDocument, FromProject or FromSite.
 	From string `json:"from"`
 
@@ -107,7 +111,7 @@ func (b *Brain) MemoryFacts(ids ...int64) ([]MemoryRow, error) {
 
 	for _, f := range facts {
 		from, name, where := SourceOf(f)
-		out = append(out, MemoryRow{MemoryFact: f, From: from, Name: name, Where: where})
+		out = append(out, MemoryRow{MemoryFact: f, ContentBG: learning.InBulgarian(f.Source, f.Content), From: from, Name: name, Where: where})
 	}
 
 	return out, nil
@@ -301,7 +305,12 @@ func MemoryMarkdown(rows []MemoryRow, lang string, now time.Time) string {
 		now.Format("02.01.2006, 15:04"), len(rows))
 
 	for _, r := range rows {
-		content := strings.ReplaceAll(strings.TrimSpace(r.Content), "\n", "\n  ")
+		said := r.Content
+		if lang == "bg" && r.ContentBG != "" {
+			said = r.ContentBG
+		}
+
+		content := strings.ReplaceAll(strings.TrimSpace(said), "\n", "\n  ")
 
 		fmt.Fprintf(&b, "- %s\n  %s\n", content, factLine(r, lang))
 	}
@@ -426,12 +435,16 @@ const (
 
 // LoggedAction is one line of "What I did".
 type LoggedAction struct {
-	ID        int64     `json:"id"`
-	Tool      string    `json:"tool"`
-	Summary   string    `json:"summary"`
-	SummaryBG string    `json:"summary_bg,omitempty"`
-	Outcome   string    `json:"outcome"`
-	At        time.Time `json:"at"`
+	ID        int64  `json:"id"`
+	Tool      string `json:"tool"`
+	Summary   string `json:"summary"`
+	SummaryBG string `json:"summary_bg,omitempty"`
+	Outcome   string `json:"outcome"`
+
+	// Result is how a command ended when that is only a code.
+	Result string `json:"result,omitempty"`
+
+	At time.Time `json:"at"`
 
 	// TakenBack is tools.Undone, tools.NotUndone or "" (nothing claimed).
 	TakenBack string `json:"taken_back,omitempty"`
@@ -515,6 +528,10 @@ func (b *Brain) logged(d store.Deed, changes []undo.Change) LoggedAction {
 	}
 
 	a.Draft = done && d.Tool == "draft_reply"
+
+	if first, _, _ := strings.Cut(d.Result, "\n"); d.Outcome == agent.DeedUnknown && strings.HasPrefix(first, "Exited with code ") {
+		a.Result = first
+	}
 
 	return a
 }

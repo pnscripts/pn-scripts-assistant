@@ -28,6 +28,26 @@ type Message struct {
 
 	// Sources is where an answer came from, numbered as it cites them.
 	Sources json.RawMessage `json:"sources,omitempty"`
+
+	// Account is what the program wrote at the top of Content, from its
+	// records (see SetAccount).
+	Account string `json:"-"`
+}
+
+// Own is a message without what the program wrote above it.
+func (m Message) Own() string {
+	return strings.TrimSpace(strings.TrimPrefix(m.Content, m.Account))
+}
+
+// SetAccount keeps beside an answer what the program wrote at the top of it.
+func (d *DB) SetAccount(messageID int64, account string) error {
+	// As the answer itself was kept, so that it is found at its top.
+	_, err := d.sql().Exec(`
+		INSERT INTO message_accounts (message_id, account) VALUES (?, ?)
+		ON CONFLICT(message_id) DO UPDATE SET account = excluded.account`,
+		messageID, d.seal(redact.Text(account)))
+
+	return err
 }
 
 // NewConversation starts a thread titled from its opening message.
@@ -175,8 +195,9 @@ func (d *DB) AddMessage(conversationID int64, role, provider, model, content str
 func (d *DB) History(conversationID int64) ([]Message, error) {
 	rows, err := d.sql().Query(`
 		SELECT m.id, m.role, COALESCE(m.provider,''), COALESCE(m.model,''), m.content, m.created_at,
-			COALESCE(s.sources, '')
+			COALESCE(s.sources, ''), COALESCE(a.account, '')
 		FROM messages m LEFT JOIN message_sources s ON s.message_id = m.id
+			LEFT JOIN message_accounts a ON a.message_id = m.id
 		WHERE m.conversation_id = ? ORDER BY m.id`, conversationID)
 	if err != nil {
 		return nil, err
@@ -191,7 +212,7 @@ func (d *DB) History(conversationID int64) ([]Message, error) {
 
 		var sources string
 
-		if err := rows.Scan(&m.ID, &m.Role, &m.Provider, &m.Model, &m.Content, &created, &sources); err != nil {
+		if err := rows.Scan(&m.ID, &m.Role, &m.Provider, &m.Model, &m.Content, &created, &sources, &m.Account); err != nil {
 			return nil, err
 		}
 

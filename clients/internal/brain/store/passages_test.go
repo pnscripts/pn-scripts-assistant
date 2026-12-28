@@ -139,3 +139,25 @@ func TestThePassageIndexIsSealed(t *testing.T) {
 		}
 	}
 }
+
+// The passages of the documents named come after everybody else's.
+func TestSomeDocumentsPassagesWaitBehindTheOthers(t *testing.T) {
+	d := open(t)
+
+	guide, err := d.IndexDocument(0, "/docs/guide.md", 1, time.Now(), []DocPassage{{N: 1, Text: "guide"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, _ = d.IndexDocument(0, "/docs/lease.txt", 1, time.Now(), []DocPassage{{N: 1, Text: "lease"}})
+
+	for _, c := range []struct {
+		later []int64
+		want  string
+	}{{nil, "guide"}, {[]int64{guide}, "lease"}, {[]int64{guide, 9999}, "lease"}} {
+		todo, err := d.PassagesToEmbed("bge-m3", 1, c.later...)
+		if err != nil || len(todo) != 1 || todo[0].Text != c.want {
+			t.Errorf("later %v: %+v %v", c.later, todo, err)
+		}
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/notdone"
 	"pn-scripts-assistant/internal/brain/otherprograms"
 	"pn-scripts-assistant/internal/brain/progress"
 	"pn-scripts-assistant/internal/brain/store"
@@ -489,6 +490,11 @@ func (b *Brain) answerForOutside(ctx context.Context, provider llm.Provider, by,
 	answer := strings.TrimSpace(reply.Content)
 	if err == nil && answer == "" {
 		err = errors.New("the model gave back nothing")
+	}
+
+	// Nothing is ever done in such an answer: it is asked with no tools.
+	if fact := notdone.Claimed(notdone.Turn{Asked: question, Reply: answer}); err == nil && fact != "" {
+		answer = fact + "\n\n" + answer
 	}
 
 	// The label keeps what another program wrote from ever standing at

@@ -14,6 +14,7 @@ import (
 	"pn-scripts-assistant/internal/brain/care"
 	"pn-scripts-assistant/internal/brain/mail"
 	"pn-scripts-assistant/internal/brain/maildesk"
+	"pn-scripts-assistant/internal/brain/notdone"
 	"pn-scripts-assistant/internal/brain/polish"
 	"pn-scripts-assistant/internal/brain/scam"
 	"pn-scripts-assistant/internal/brain/store"
@@ -40,6 +41,7 @@ type DraftBook interface {
 	ClaimDraft(id int64) (store.Draft, error)
 	SentDraft(id int64, note string) error
 	FailedDraft(id int64, note string) error
+	UnconfirmedDraft(id int64, note string) error
 
 	// ChangeDraft rewrites a waiting draft: the polished words the owner
 	// approved are written into it as it is sent (see sendDraft).
@@ -206,7 +208,7 @@ func (m MailDesk) original(_ context.Context, ref string) (maildesk.Item, error)
 
 	n, err := strconv.Atoi(number)
 	if err != nil || n < 1 {
-		return maildesk.Item{}, fmt.Errorf("%q is not a message reference like imap:INBOX:12", ref)
+		return maildesk.Item{}, fmt.Errorf("%q: %w", ref, ErrNotARef)
 	}
 
 	switch kind {
@@ -244,7 +246,7 @@ func (m MailDesk) original(_ context.Context, ref string) (maildesk.Item, error)
 			Subject: decodeHeader(h.Get("Subject")), Date: h.Get("Date"), MessageID: h.Get("Message-Id")}, nil
 	}
 
-	return maildesk.Item{}, fmt.Errorf("%q is not a message reference like imap:INBOX:12", ref)
+	return maildesk.Item{}, fmt.Errorf("%q: %w", ref, ErrNotARef)
 }
 
 // MailDigest sums up new mail.
@@ -260,8 +262,7 @@ func (MailDigest) Cues() []string {
 func (MailDigest) Description() string {
 	return "Sum up new mail since a number of hours ago (default 24): what looks suspicious (scam check), " +
 		"what needs a reply, what is from people, and newsletters and notifications by sender, from the " +
-		"headers, without opening anything. Each line has a reference (imap:INBOX:12, or local:<folder>:45 for " +
-		"Thunderbird) to " +
+		"headers, without opening anything. Each line begins with its reference in square brackets, to " +
 		"read it or draft a reply. Also says how many drafted replies wait to be sent."
 }
 
@@ -307,6 +308,8 @@ func (t MailDigest) Execute(ctx context.Context, raw json.RawMessage) (string, e
 		fmt.Fprintf(&b, "\n%s (%d):\n", title, len(list))
 
 		for _, it := range list {
+			saw(ctx, it.Ref, t.Desk.accountOf(it.Ref), maildesk.Key(it.From, it.Subject, it.Date, it.MessageID))
+
 			fmt.Fprintf(&b, "- [%s] %s: %s", it.Ref, maildesk.Name(it.From), it.Subject)
 
 			if scams {
@@ -372,8 +375,10 @@ func (DraftReply) Cues() []string {
 }
 
 func (DraftReply) Description() string {
-	return "Write a reply (or a new message) and keep it as a draft waiting for the owner's yes; nothing is " +
-		"sent. Give answers (the reference from read_mail, like imap:INBOX:12) to reply to a message: the " +
+	return "Write a reply (or a new message the owner wants only as a draft) and keep it as a draft waiting " +
+		"for the owner's yes; nothing is sent. Asked to send a new message, call send_mail instead: it shows " +
+		"the owner the message and asks. To reply to a message read in this conversation give answers, " +
+		"the reference read_mail showed with it: the " +
 		"address and the subject are taken from it and the scam check's verdict is kept with the draft. " +
 		"Write in the language and tone of the message, as the owner would. Send it only with send_mail, " +
 		"after the owner agrees to that exact text."
@@ -383,7 +388,7 @@ func (DraftReply) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"answers": {"type": "string", "description": "Reference of the message replied to, from read_mail"},
+			"answers": {"type": "string", "description": "Only for a reply: the reference read_mail showed with that message. Leave out for a new message"},
 			"to": {"type": "string", "description": "Who it is for; taken from the message when answers is given"},
 			"subject": {"type": "string", "description": "Subject; Re: and the original subject by default"},
 			"body": {"type": "string", "description": "What the message says"}
@@ -415,7 +420,14 @@ func (DraftReply) SummarizeIn(raw json.RawMessage, lang string) string {
 
 	_ = json.Unmarshal(raw, &a)
 
-	return fmt.Sprintf(Say(lang, "Keep a draft to %s (not sent)\n\n%s", "Запазване на чернова до %s (не се изпраща)\n\n%s"), strings.TrimSpace(a.To+" "+a.Answers), first(a.Body, 400))
+	// To whom, as a person reads it; the reference of the message it answers
+	// says nothing to them, and only stands where there is no address yet.
+	to := strings.TrimSpace(a.To)
+	if to == "" {
+		to = Say(lang, "the sender of the message it answers", "подателя на писмото, на което отговаря")
+	}
+
+	return fmt.Sprintf(Say(lang, "Keep a draft to %s (not sent)\n\n%s", "Запазване на чернова до %s (не се изпраща)\n\n%s"), to, first(a.Body, 400))
 }
 
 func (t DraftReply) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -425,7 +437,7 @@ func (t DraftReply) Execute(ctx context.Context, raw json.RawMessage) (string, e
 		return "", err
 	}
 
-	dr, warning, err := t.Desk.Keep(ctx, a.Answers, a.To, a.Subject, a.Body)
+	dr, warning, err := t.Desk.keepAsked(ctx, a.Answers, a.To, a.Subject, a.Body)
 	if err != nil {
 		return "", err
 	}
@@ -440,13 +452,28 @@ func (t DraftReply) Execute(ctx context.Context, raw json.RawMessage) (string, e
 	return out, nil
 }
 
+// keepAsked is Keep for a call the model made: the message it says it answers
+// is believed only when it was read in this conversation (mailref.go).
+func (m MailDesk) keepAsked(ctx context.Context, answers, to, subject, body string) (store.Draft, string, error) {
+	ref, warning, err := m.meantReply(ctx, answers, to)
+	if err != nil {
+		return store.Draft{}, "", err
+	}
+
+	return m.keep(ctx, ref, to, subject, body, warning)
+}
+
 /*
  * Keep files a draft: to the sender of the message it answers (answers is
- * its reference, like imap:INBOX:12) unless to is given, with Re: and its
+ * its reference, as the digest shows it) unless to is given, with Re: and its
  * subject, and with the scam check's verdict on that message kept beside
  * it. Nothing is sent. Shared by draft_reply and customer replies.
  */
 func (m MailDesk) Keep(ctx context.Context, answers, to, subject, body string) (store.Draft, string, error) {
+	return m.keep(ctx, answers, to, subject, body, "")
+}
+
+func (m MailDesk) keep(ctx context.Context, answers, to, subject, body, warning string) (store.Draft, string, error) {
 	if strings.TrimSpace(body) == "" {
 		return store.Draft{}, "", fmt.Errorf("a draft needs something to say")
 	}
@@ -455,12 +482,18 @@ func (m MailDesk) Keep(ctx context.Context, answers, to, subject, body string) (
 		return store.Draft{}, "", fmt.Errorf("drafts cannot be kept here")
 	}
 
-	var about, warning, key string
+	var about, key string
 
 	if answers != "" {
 		orig, err := m.original(ctx, answers)
 		if err != nil {
 			return store.Draft{}, "", err
+		}
+
+		// Still the message that was seen: a yes may come much later.
+		if was, ok := m.seen(ctx, answers); ok && was.Key != "" &&
+			was.Key != maildesk.Key(orig.From, orig.Subject, orig.Date, orig.MessageID) {
+			return store.Draft{}, "", ErrMovedOn
 		}
 
 		verdict := scam.Check(scam.Message{From: orig.From, ReplyTo: orig.ReplyTo, Subject: orig.Subject}, m.look())
@@ -540,6 +573,10 @@ func (t SendDraft) ForApprover(raw json.RawMessage) (string, string) {
 		head += ". Attached: " + strings.Join(names, ", ")
 	}
 
+	if dr.Status == store.DraftUnconfirmed {
+		head += ". It may have been sent already: the mail server did not confirm it"
+	}
+
 	if dr.Warning != "" {
 		head += ". Warning about the message this answers: " + dr.Warning
 	}
@@ -608,6 +645,11 @@ func (t SendDraft) SummarizeIn(raw json.RawMessage, lang string) string {
 		}
 
 		head += "\n\n" + Say(lang, "Attached: ", "Прикачени: ") + strings.Join(names, ", ")
+	}
+
+	if dr.Status == store.DraftUnconfirmed {
+		head = Say(lang, "It may have been sent already: the mail server did not confirm it. Look in your Sent folder first.\n\n",
+			"Може вече да е изпратено: пощенският сървър не го потвърди. Първо погледнете в папката с изпратени.\n\n") + head
 	}
 
 	if dr.Warning != "" {
@@ -716,7 +758,7 @@ func DraftCanGo(desk MailDesk, id int64) error {
 		return fmt.Errorf("draft %d: %w", id, err)
 	}
 
-	if dr.Status != store.DraftWaiting && dr.Status != store.DraftFailed {
+	if dr.Status != store.DraftWaiting && dr.Status != store.DraftFailed && dr.Status != store.DraftUnconfirmed {
 		return fmt.Errorf("draft %d: %w", id, store.ErrNoDraft)
 	}
 
@@ -831,7 +873,17 @@ func sendDraft(desk MailDesk, id int64, seen, polished string) (string, error) {
 
 	said, err := mail.SendWith(desk.Account(), to, dr.Subject, dr.Body, files)
 	if err != nil {
+		if errors.Is(err, mail.ErrUnconfirmed) {
+			_ = desk.Drafts.UnconfirmedDraft(id, err.Error())
+
+			return "", fmt.Errorf("draft %d: %w", id, err)
+		}
+
 		_ = desk.Drafts.FailedDraft(id, err.Error())
+
+		if after, is := desk.Drafts.Draft(id); is == nil && after.Status == store.DraftUnconfirmed {
+			return "", fmt.Errorf("draft %d was not sent this time (%w), and %s", id, err, notdone.EarlierUnsure)
+		}
 
 		return "", fmt.Errorf("draft %d was not sent: %w", id, err)
 	}

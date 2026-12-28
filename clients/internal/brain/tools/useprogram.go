@@ -110,7 +110,7 @@ func programNames(all []recipes.Recipe) string {
 func (UseProgram) Parameters() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{` +
 		`"program":{"type":"string"},"action":{"type":"string"},` +
-		`"values":{"type":"object","description":"e.g. {\"input\":\"/home/you/a.jpg\",\"width\":800,\"output\":\"/home/you/a-small.png\"}"}},` +
+		`"values":{"type":"object","description":"The action's own values by their names, as listed with it: the person's real files by full path, a new name for the output"}},` +
 		`"required":["program","action","values"]}`)
 }
 

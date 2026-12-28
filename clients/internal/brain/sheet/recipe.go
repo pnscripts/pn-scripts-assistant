@@ -218,7 +218,7 @@ func Run(t Table, r Recipe) (Result, error) {
 			continue
 		}
 
-		work.Rows = append(work.Rows, append([]string(nil), row...))
+		work.Rows = append(work.Rows, row)
 	}
 
 	styles := map[int]Style{}
@@ -241,7 +241,7 @@ func Run(t Table, r Recipe) (Result, error) {
 		var kept [][]string
 
 		for _, row := range work.Rows {
-			if matches(row[c], f, style(c)) {
+			if matches(Cell(row, c), f, style(c)) {
 				kept = append(kept, row)
 			}
 		}
@@ -272,7 +272,7 @@ func Run(t Table, r Recipe) (Result, error) {
 			v, err := e.Eval(func(col string) (*big.Rat, bool) {
 				c, _ := work.Column(col)
 
-				return Number(row[c], style(c))
+				return Number(Cell(row, c), style(c))
 			})
 
 			cell := ""
@@ -280,7 +280,7 @@ func Run(t Table, r Recipe) (Result, error) {
 				cell = Format(v)
 			}
 
-			work.Rows[i] = append(row, cell)
+			work.Rows[i] = append(Full([][]string{row}, len(work.Header)-1)[0][:len(work.Header)-1:len(work.Header)-1], cell)
 		}
 	}
 
@@ -310,6 +310,11 @@ func Run(t Table, r Recipe) (Result, error) {
 
 	if r.Limit > 0 && r.Limit < len(res.Rows) {
 		res.Rows = res.Rows[:r.Limit]
+	}
+
+	// Shown as wide as the header, unless that alone would fill the memory.
+	if len(res.Rows)*len(res.Header) <= 2_000_000 {
+		res.Rows = Full(res.Rows, len(res.Header))
 	}
 
 	if r.Forecast != nil {
@@ -402,7 +407,7 @@ func group(t Table, r Recipe, style func(int) Style) (Table, error) {
 	for _, row := range t.Rows {
 		var key []string
 		for _, k := range keys {
-			key = append(key, row[k])
+			key = append(key, Cell(row, k))
 		}
 
 		id := strings.ToLower(strings.Join(key, "\x1f"))
@@ -427,9 +432,9 @@ func group(t Table, r Recipe, style func(int) Style) (Table, error) {
 				continue
 			}
 
-			v, ok := Number(row[a.col], style(a.col))
+			v, ok := Number(Cell(row, a.col), style(a.col))
 			if !ok {
-				if a.fn == "count" && strings.TrimSpace(row[a.col]) != "" {
+				if a.fn == "count" && strings.TrimSpace(Cell(row, a.col)) != "" {
 					b.ns[i]++
 				}
 
@@ -524,7 +529,7 @@ func Verify(source, work Table, r Recipe, res Result, style func(int) Style) []F
 
 		for _, f := range r.Filter {
 			c, ok := source.Column(f.Column)
-			if !ok || !matches(row[c], f, ColumnStyle(source, c)) {
+			if !ok || !matches(Cell(row, c), f, ColumnStyle(source, c)) {
 				keep = false
 
 				break
@@ -572,15 +577,15 @@ func Verify(source, work Table, r Recipe, res Result, style func(int) Style) []F
 			st := ColumnStyle(source, sc)
 
 			for j, row := range again {
-				if v, ok := Number(row[sc], st); ok {
+				if v, ok := Number(Cell(row, sc), st); ok {
 					total.Add(total, v)
-				} else if strings.TrimSpace(row[sc]) != "" {
+				} else if strings.TrimSpace(Cell(row, sc)) != "" {
 					unread = append(unread, sheetRows[j])
 				}
 			}
 		} else {
 			for _, row := range work.Rows {
-				if v, ok := Number(row[wc], style(wc)); ok {
+				if v, ok := Number(Cell(row, wc), style(wc)); ok {
 					total.Add(total, v)
 				}
 			}
@@ -605,7 +610,7 @@ func Verify(source, work Table, r Recipe, res Result, style func(int) Style) []F
 		shown := new(big.Rat)
 
 		for _, row := range res.Rows {
-			if v, ok := Number(row[rc], Point); ok {
+			if v, ok := Number(Cell(row, rc), Point); ok {
 				shown.Add(shown, v)
 			}
 		}
@@ -635,7 +640,7 @@ func Verify(source, work Table, r Recipe, res Result, style func(int) Style) []F
 
 			for _, g := range r.GroupBy {
 				c, _ := work.Column(g)
-				key = append(key, strings.ToLower(row[c]))
+				key = append(key, strings.ToLower(Cell(row, c)))
 			}
 
 			keys[strings.Join(key, "\x1f")] = true
@@ -695,12 +700,12 @@ func forecast(t Table, f Forecast, style func(int) Style) ([][]string, error) {
 	sortRows(rows, bc, false, ColumnStyle(t, bc))
 
 	for _, row := range rows {
-		v, ok := Number(row[vc], style(vc))
+		v, ok := Number(Cell(row, vc), style(vc))
 		if !ok {
 			continue
 		}
 
-		label := row[bc]
+		label := Cell(row, bc)
 
 		if i, seen := at[label]; seen {
 			series[i].value.Add(series[i].value, v)

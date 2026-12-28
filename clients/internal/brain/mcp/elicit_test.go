@@ -586,7 +586,9 @@ func TestAProgramAsksForAPageInItsOutput(t *testing.T) {
 
 	c := NewClient(stdio)
 	c.SetAsker(person.ask)
-	c.Timeout = 200 * time.Millisecond
+	// Starting a program takes what the machine allows; only the wait for
+	// the person below is measured.
+	c.Timeout = 20 * time.Second
 
 	if err := c.Connect(context.Background()); err != nil {
 		t.Fatal(err)

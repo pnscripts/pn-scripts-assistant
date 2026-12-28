@@ -293,6 +293,8 @@ export function startMemoryMap() {
         return near;
     }
 
+    const labelOf = (n) => (window.pnLang && window.pnLang() === 'bg' && n.label_bg ? n.label_bg : n.label);
+
     function select(index) {
         selected = index;
 
@@ -313,9 +315,9 @@ export function startMemoryMap() {
             bubbles: true,
             detail: {
                 id: node.id,
-                label: node.label,
+                label: labelOf(node),
                 category: node.category,
-                related: related.map((n) => ({ id: n.id, label: n.label, category: n.category })),
+                related: related.map((n) => ({ id: n.id, label: labelOf(n), category: n.category })),
             },
         }));
     }
@@ -652,7 +654,7 @@ export function startMemoryMap() {
 
             canvas.dispatchEvent(new CustomEvent('memory-hovered', {
                 bubbles: true,
-                detail: hovered >= 0 ? { label: nodes[hovered].label } : null,
+                detail: hovered >= 0 ? { label: labelOf(nodes[hovered]) } : null,
             }));
         }
 

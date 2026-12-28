@@ -76,7 +76,16 @@ type emailArgs struct {
 	Folder string `json:"folder"`
 }
 
-func (t ReadEmail) Execute(_ context.Context, raw json.RawMessage) (string, error) {
+// imapRef is a message's reference, as the digest writes it.
+func imapRef(folder string, number int) string {
+	if folder == "" {
+		folder = "INBOX"
+	}
+
+	return fmt.Sprintf("imap:%s:%d", folder, number)
+}
+
+func (t ReadEmail) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
 	if t.Account == nil {
 		return "", fmt.Errorf("no mailbox is set up")
 	}
@@ -95,6 +104,8 @@ func (t ReadEmail) Execute(_ context.Context, raw json.RawMessage) (string, erro
 			return "", err
 		}
 
+		saw(ctx, imapRef(a.Folder, a.Number), accountName(account), keyOf(msg))
+
 		body := msg.Body
 		if len(body) > MaxReadBytes {
 			body = body[:MaxReadBytes] + "\n\n[truncated]"
@@ -107,8 +118,8 @@ func (t ReadEmail) Execute(_ context.Context, raw json.RawMessage) (string, erro
 
 		verdict := scam.Check(scam.Message{From: msg.From, ReplyTo: msg.ReplyTo, Subject: msg.Subject, Body: msg.Body}, look)
 
-		return fmt.Sprintf("From: %s\nDate: %s\nSubject: %s\n\n%s\n\n%s",
-			msg.From, msg.Date, msg.Subject, body, verdict), nil
+		return fmt.Sprintf("From: %s\nDate: %s\nSubject: %s\nReference: %s\n\n%s\n\n%s",
+			msg.From, msg.Date, msg.Subject, imapRef(a.Folder, a.Number), body, verdict), nil
 	}
 
 	count := a.Count
@@ -128,13 +139,15 @@ func (t ReadEmail) Execute(_ context.Context, raw json.RawMessage) (string, erro
 	var b strings.Builder
 
 	for _, m := range messages {
+		saw(ctx, imapRef(a.Folder, m.Number), accountName(account), keyOf(m))
+
 		fmt.Fprintf(&b, "%d. %s: %s (%s)", m.Number, m.From, m.Subject, m.Date)
 
 		if v := scam.Check(scam.Message{From: m.From, ReplyTo: m.ReplyTo, Subject: m.Subject}, nil); v.Warns() {
 			b.WriteString(" [scam check: " + v.Level + "]")
 		}
 
-		b.WriteString("\n")
+		b.WriteString(" [" + imapRef(a.Folder, m.Number) + "]\n")
 	}
 
 	return strings.TrimRight(b.String(), "\n"), nil

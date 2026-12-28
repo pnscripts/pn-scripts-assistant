@@ -2,19 +2,16 @@
  * Memory (interface 2.0, step 3; server/memoryscreen.go): what it knows,
  * each fact with where it came from and how often it was used; the facts
  * waiting for a yes (the lessons' own routes); Correct, Forget with Undo,
- * and writing the whole memory out to a file. Beside it, what it did, each
- * line saying whether it can be put back, with Put back (shown before it
- * is done) for a file the program kept the earlier version of, and
- * "approved from the phone" for a yes given on a paired device.
+ * and writing the whole memory out to a file. Beside it, what it did, and
+ * Put back (shown before it is done) for a file whose earlier version is
+ * kept.
  *
  * Also the conversation's right column: what the latest answer recalled
  * (From memory, with Correct and Forget) and what this conversation changed
  * that can be put back.
  *
- * The screen's routes are the window's: reads go through pnDesk.read,
- * posts carry the key through desk.js. Drawn with textContent only: facts
- * are a person's words and file names are theirs. Nothing polls: it reads
- * when shown, when a filter changes and after each press.
+ * Reads go through pnDesk.read, posts carry the window's key (desk.js).
+ * Drawn with textContent only: facts are a person's words. Nothing polls.
  */
 (function () {
     const el = (id) => document.getElementById(id);
@@ -146,6 +143,9 @@
     }
 
     // A fact named inside a label: its first words.
+    // Its own sentences have a Bulgarian form.
+    const wordsOf = (f) => (bg() && f.content_bg ? f.content_bg : f.content);
+
     function short(text) {
         const t = String(text || '').replace(/\s+/g, ' ').trim();
 
@@ -176,9 +176,8 @@
     /* ---------- a fact, with Correct and Forget ---------- */
 
     /*
-     * One fact as a row: its words, where it came from, Correct and
-     * Forget. Correct opens a field in place; Forget takes the row away
-     * and says so with Undo (forgotten() is the caller's).
+     * One fact as a row. Correct opens a field in place; Forget takes the
+     * row away and says so with Undo (forgotten() is the caller's).
      */
     function factRow(f, opts) {
         const item = document.createElement('li');
@@ -187,7 +186,7 @@
 
         const text = document.createElement('span');
         text.className = 'mem-fact-text';
-        text.textContent = f.content;
+        text.textContent = wordsOf(f);
 
         const line = document.createElement('span');
         line.className = 'mem-fact-line';
@@ -201,7 +200,7 @@
         said.setAttribute('role', 'status');
         said.hidden = true;
 
-        const correct = button(T('mem.correct'), 'mem-btn-correct', () => editing(true), T('mem.correctLabel', { text: short(f.content) }));
+        const correct = button(T('mem.correct'), 'mem-btn-correct', () => editing(true), T('mem.correctLabel', { text: short(wordsOf(f)) }));
         const forget = button(T('mem.forget'), 'mem-btn-forget', async () => {
             forget.disabled = true;
 
@@ -213,7 +212,7 @@
                 forget.disabled = false;
                 say(said, String(err.message || err), 'bad');
             }
-        }, T('mem.forgetLabel', { text: short(f.content) }));
+        }, T('mem.forgetLabel', { text: short(wordsOf(f)) }));
 
         btns.append(correct, forget);
 
@@ -252,7 +251,7 @@
             say(said, '');
 
             if (on) {
-                field.value = f.content;
+                field.value = wordsOf(f);
                 field.focus();
             } else {
                 correct.focus();
@@ -261,6 +260,14 @@
 
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
+
+            // Nothing was corrected.
+            if (field.value.trim() === wordsOf(f).trim()) {
+                editing(false);
+
+                return;
+            }
+
             save.disabled = true;
 
             try {
@@ -294,7 +301,7 @@
         return shortPaths(line || '', a.file);
     }
 
-    // A file named with its whole path in a record is named by its name:
+    // A file named with its whole path is named by its name:
     // the folders are on the line under it when they matter.
     function shortPaths(text, file) {
         if (!file) return text;
@@ -303,8 +310,7 @@
 
         if (at < 1 || !/[\\/]/.test(text[at - 1])) return text;
 
-        // Where the path begins: a slash or a drive after a space, a quote
-        // or the start, with no quote between it and the name.
+        // Where the path begins: a slash or a drive, no quote after it.
         const m = text.slice(0, at - 1).match(/(^|[\s"„(])((?:\/|[A-Za-z]:\\)[^"„“\n]*)$/);
 
         if (!m) return text;
@@ -319,6 +325,10 @@
         switch (a.outcome) {
         case 'waiting':
             return { text: T('mem.a.waiting') };
+        case 'approved':
+            return { text: T('outcome.approved') };
+        case 'unknown':
+            return { text: window.pnEnded(a) || T('outcome.unknown'), bad: !window.pnEnded(a) };
         case 'refused':
             return { text: a.decided_on === 'device' ? T('mem.a.phoneNo') : T('mem.a.refused') };
         case 'failed':
@@ -498,10 +508,10 @@
     function toast(f) {
         lastForgotten = f;
 
-        el('mem-toast-text').textContent = narrow.matches ? T('mem.forgotShort') : T('mem.forgot', { text: short(f.content) });
+        el('mem-toast-text').textContent = narrow.matches ? T('mem.forgotShort') : T('mem.forgot', { text: short(wordsOf(f)) });
         el('mem-toast').hidden = false;
 
-        // The pressed button is gone: the way back takes the focus.
+        // The pressed button is gone.
         el('mem-toast-undo').focus();
 
         clearTimeout(toastTimer);
@@ -628,13 +638,13 @@
 
             const text = document.createElement('span');
             text.className = 'mem-lesson-text';
-            text.textContent = l.content;
+            text.textContent = wordsOf(l);
 
             const btns = document.createElement('div');
             btns.className = 'mem-fact-btns';
 
-            const yes = button(T('mem.remember'), 'mem-btn-main', () => decide(l, 'accept'), T('mem.rememberLabel', { text: short(l.content) }));
-            const no = button(T('mem.no'), 'mem-btn-no', () => decide(l, 'reject'), T('mem.noLabel', { text: short(l.content) }));
+            const yes = button(T('mem.remember'), 'mem-btn-main', () => decide(l, 'accept'), T('mem.rememberLabel', { text: short(wordsOf(l)) }));
+            const no = button(T('mem.no'), 'mem-btn-no', () => decide(l, 'reject'), T('mem.noLabel', { text: short(wordsOf(l)) }));
 
             btns.append(yes, no);
 

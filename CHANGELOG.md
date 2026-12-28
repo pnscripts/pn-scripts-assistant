@@ -11,10 +11,9 @@ whenever something visible changed.
 
 ## Unreleased
 
-- **Your documents are read before the program's own guides.** On a first day
-  the guides came first, so a document you or your office added could wait for
-  hours. Now its words are read when it arrives, the newest first, and the
-  guides last.
+- **The newest document is read first**, also one your office has just shared,
+  and what is learned from your documents comes before what is learned from the
+  program's own guides.
 - **Documents shared by an office are read, shown and found.** They were kept
   out as part of the assistant's own protected folder: the Documents page did
   not list them and no question found them.
@@ -48,10 +47,9 @@ whenever something visible changed.
 
 ### На български
 
-- **Вашите документи се четат преди собствените ръководства на програмата.**
-  В първия ден ръководствата бяха първи и документ, добавен от вас или от
-  офиса, можеше да чака с часове. Сега думите му се четат, щом пристигне,
-  най-новият е пръв, а ръководствата са последни.
+- **Най-новият документ се чете пръв**, и когато току-що е споделен от офиса,
+  а наученото от вашите документи е преди наученото от собствените ръководства
+  на програмата.
 - **Документите, споделени от офиса, се четат, показват и намират.** Досега
   оставаха встрани като част от защитената папка на асистента: страницата
   „Документи“ не ги показваше и нито един въпрос не ги намираше.
@@ -83,6 +81,167 @@ whenever something visible changed.
   натиснете „Изпрати“ отново, за да попитате за новия.
 - **Заявката за одобрение на файл е на български на българска страница**
   („Create“ и „bytes“ бяха на английски).
+
+## 2.0.9 (2026-12-28)
+
+Faults we found while filming the program with a small model on an ordinary
+computer.
+
+- **You are told what was not done.** Asked to send an email, a small model
+  could answer that it was "sent" although the step had failed. The program
+  keeps its own record of each thing it tries, and when one of them did not
+  succeed it now writes above the answer what was done and what was not:
+  "Sent: Mira. Not sent: Bob (the mail server did not answer)." This covers
+  email, drafts, the calendar, reminders and files, in conversations, on the
+  phone and in automatic tasks. If an answer says that something was sent,
+  deleted, paid or saved and nothing of the kind was tried, one plain line
+  says so. That line goes by the words of the answer, and a rarer wording can
+  pass it by.
+- **A command that failed is no longer shown as done.** That holds after your
+  yes too, on every page and on the phone. A command that only asked something
+  may answer with a code: that is its answer, and no failure is shown.
+- **An email the mail server never confirmed is marked "not confirmed".** The
+  Mail page says to look in your Sent folder first, and *Send* asks once more
+  before the same message goes a second time. It stays so until it is sent, or
+  until you press *It did not arrive*.
+- **If the model stops halfway, you still see what was already done.** Before,
+  you got only the error.
+- **A new email no longer depends on your incoming mail.** The model could
+  name a message that nobody had read, and the draft was lost when the mail
+  server did not answer. Now the draft is kept. If you asked for a reply and
+  the message was not found, the draft says that it is not tied to any
+  message. A reply goes only to a message the program really opened or listed
+  in this conversation, and that is checked again after your yes.
+- **Documents open however the model writes their name**: in brackets or
+  quotes, by the number of a source in the conversation, or by file name
+  alone. If the model names nothing, your documents are searched with your
+  own question. A Word file or a PDF is read as text, and a small file that
+  unpacks to an enormous one no longer fills the memory.
+- **A document read only in part says so.** That holds for very long and
+  damaged files: in the answer, in the search and in the list of documents.
+  Tables of up to 250,000 rows can now be added up; a longer or a damaged one
+  is refused, so you never get a total that leaves rows out.
+- **A step that failed is not shown in red when a later step did the same
+  thing.** The line stays, and says so.
+- **Your own documents come first.** After *Add a folder* the page could say
+  "No documents yet" for many minutes while the program read its own guides.
+  Now your documents are read at once, and until then the page says how many
+  are waiting.
+- **A step that failed is no longer something to remember.** An error could
+  come back as a proposed memory about you.
+
+### На български
+
+- **Казва ви се какво не е направено.** Помолен да изпрати имейл, малък модел
+  можеше да отговори, че е „изпратен“, макар стъпката да не беше успяла.
+  Програмата води свой запис за всяко нещо, което опитва, и когато нещо не е
+  успяло, вече пише над отговора кое е направено и кое не: „Изпратено: Мира.
+  Не е изпратено: Боб (пощенският сървър не отговори).“ Това важи за имейли,
+  чернови, календара, напомнянията и файловете: в разговорите, на телефона и в
+  автоматичните задачи. Ако отговорът твърди, че нещо е изпратено, изтрито,
+  платено или записано във файл, а такова нещо не е опитвано, един спокоен ред
+  го казва. Той се води по думите в отговора и по-рядка формулировка може да
+  му убегне.
+- **Неуспешната команда вече не се показва като изпълнена.** Това важи и след
+  вашето „да“, на всяка страница и на телефона. Команда, която само пита нещо,
+  може да отговори с код: това е отговорът ѝ и не се показва като неуспех.
+- **Писмо, което пощенският сървър не е потвърдил, е отбелязано „без
+  потвърждение“.** Страницата „Поща“ ви казва първо да погледнете в папката с
+  изпратени, а „Изпрати“ пита още веднъж, преди същото писмо да тръгне втори
+  път. Така остава, докато бъде изпратено или натиснете „Не е пристигнало“.
+- **Ако моделът спре по средата, пак виждате какво вече е направено.** Досега
+  получавахте само грешката.
+- **Новият имейл вече не зависи от входящата ви поща.** Моделът можеше да
+  посочи писмо, което никой не е чел, и черновата се губеше, ако пощенският
+  сървър не отговори. Сега черновата се запазва. Ако сте поискали отговор, а
+  писмото не е намерено, в черновата пише, че не е свързана с никое писмо.
+  Отговаря се само на писмо, което програмата наистина е отворила или показала
+  в списък в този разговор, и това се проверява отново след вашето „да“.
+- **Документите се отварят, както и да е написал името им моделът**: в скоби
+  или кавички, по номера на източник от разговора или само по името на файла.
+  Ако моделът не посочи нищо, документите ви се претърсват с вашия въпрос.
+  Файл на Word или PDF се чете като текст, а малък файл, който се разопакова
+  до огромен, вече не запълва паметта.
+- **Документ, прочетен само отчасти, си го казва.** Това важи за много дълги и
+  за повредени файлове: в отговора, в търсенето и в списъка с документи.
+  Вече може да се сумират таблици до 250 000 реда; по-дълга или
+  повредена се отказва, за да не получите сбор, в който липсват редове.
+- **Неуспешната стъпка не стои в червено, когато по-късна стъпка е свършила
+  същото.** Редът остава и го казва.
+- **Вашите документи са първи.** След „Добави папка“ страницата можеше
+  дълго да показва „Още няма документи“, докато програмата четеше собствените
+  си ръководства. Сега вашите документи се четат веднага, а дотогава
+  страницата казва колко чакат.
+- **Неуспешната стъпка вече не е нещо за помнене.** Грешка можеше да се върне
+  като предложен спомен за вас.
+
+## 2.0.8 (2026-12-27)
+
+Faults we found ourselves, most of them while taking the pictures for the
+Store.
+
+- **The folder chosen in setup is the one that is used.** *Details* accepted a
+  folder for the brain and everything stayed where it was. Now what setup has
+  made moves there when it ends, a folder that already has a brain is opened
+  with its own settings, and a folder that cannot be used is refused as you
+  choose it, with the reason.
+- **Moving the brain is safe through links.** If the brain's folder was a link
+  to another disk, or the new folder was inside the brain under another name,
+  `pn-scripts-assistant move` could remove the only copy. Such a move now
+  carries the real folder, or is refused before anything is touched, and
+  so is one that would write over a file that is already there. A move that
+  fails takes its copies back.
+- **An approved action is not also "waiting for you" in _What I did_.** One
+  thing you were asked about was written there twice: as waiting and as done.
+  Now it is one line, which says what became of it.
+- **With the interface in Bulgarian, what it learned from files and sites is
+  said in Bulgarian**: in *Memory*, under an answer and on the map. Your own
+  words and the words of your documents stay as they were written.
+- **Questions about a contract get the clause and not its heading.** The model
+  was shown one sentence of the matching place, often the title over it, or
+  "1." where the name of a party stood. Of 28 questions about deadlines, sums
+  and parties, the answer was in front of the model for 15; now for all 28.
+  What a small model then makes of it is another matter, and is written in the
+  known limits.
+- **When a small model writes only a broken tool call, it is not shown as the
+  answer.**
+  You saw a line of brackets and quotes; now it says that there is no answer
+  and that asking again usually helps.
+- **A local model that does not stop is stopped.** A small one can repeat
+  itself without end; one wrote for almost two hours. Its answer now has a
+  limit, and one that reaches it says that it was cut off there.
+
+### На български
+
+- **Папката, избрана при първото пускане, се ползва.** „Подробности“ приемаше
+  папка за мозъка, а всичко оставаше на старото място. Сега направеното от
+  настройката се премества там, щом тя приключи; папка, в която вече има
+  мозък, се отваря със собствените си настройки, а папка, която не може да се
+  ползва, се отказва още при избора, с причината.
+- **Преместването на мозъка е безопасно и през връзки.** Ако папката на мозъка
+  беше връзка към друг диск или новата папка беше вътре в него под друго име,
+  `pn-scripts-assistant move` можеше да изтрие единственото копие. Сега се
+  премества истинската папка или преместването се отказва, преди да е пипнато
+  нещо; отказва се и такова, което би презаписало вече съществуващ файл. При
+  неуспешно преместване копията се прибират.
+- **Одобрено действие вече не стои в „Какво направих“ и като чакащо.** Едно и
+  също нещо беше записано два пъти: като чакащо и като направено. Сега е един
+  ред, който казва какво е станало.
+- **При интерфейс на български наученото от файлове и сайтове е на
+  български**: в „Памет“, под отговора и на картата. Вашите думи и думите от
+  документите ви остават така, както са написани.
+- **При въпрос за договор моделът получава самата клауза, а не заглавието
+  ѝ.** Досега виждаше едно изречение от намереното място, често заглавието
+  над него или само „1.“ вместо името на страната. От 28 въпроса за срокове,
+  суми и страни отговорът беше пред модела при 15, а сега е при всички 28.
+  Какво прави с него един малък модел е друг въпрос и е описано в известните
+  ограничения.
+- **Когато малък модел напише само грешно записано действие, то не се показва
+  като отговор.** Виждаше се ред от скоби и кавички; сега пише, че няма отговор и
+  че обикновено помага да попитате пак.
+- **Локален модел, който не спира, се спира.** Малък модел може да се повтаря
+  без край; един писа почти два часа. Сега отговорът му има граница, а ако
+  я стигне, под него пише, че е прекъснат там.
 
 ## 2.0.7 (2026-12-27)
 

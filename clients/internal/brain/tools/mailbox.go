@@ -167,6 +167,9 @@ func (m ReadMailbox) Execute(ctx context.Context, raw json.RawMessage) (string, 
 				continue
 			}
 
+			ref := fmt.Sprintf("local:%s:%d", a.Folder, i+1)
+			saw(ctx, ref, onThisComputer, localKey(h))
+
 			line := fmt.Sprintf("%d. %s, %s: %s", i+1, h.Get("Date"), from, subject)
 
 			// A first look from the headers alone; reading the message
@@ -175,7 +178,7 @@ func (m ReadMailbox) Execute(ctx context.Context, raw json.RawMessage) (string, 
 				line += " [scam check: " + v.Level + "]"
 			}
 
-			lines = append(lines, line)
+			lines = append(lines, line+" ["+ref+"]")
 		}
 
 		if len(lines) == 0 {
@@ -195,7 +198,17 @@ func (m ReadMailbox) Execute(ctx context.Context, raw json.RawMessage) (string, 
 			look = m.Lookup()
 		}
 
-		return readMessageAt(file, starts, a.Number-1, look)
+		said, err := readMessageAt(file, starts, a.Number-1, look)
+		if err != nil {
+			return "", err
+		}
+
+		if h, _, err := headersAt(file, starts[a.Number-1]); err == nil {
+			saw(ctx, fmt.Sprintf("local:%s:%d", a.Folder, a.Number), onThisComputer, localKey(h))
+		}
+
+		// What a reply to it names; see mailref.go.
+		return said + fmt.Sprintf("\n\nReference: local:%s:%d", a.Folder, a.Number), nil
 	}
 
 	return "", fmt.Errorf("there is no action %q", a.Action)

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"pn-scripts-assistant/internal/brain/mail"
+	"pn-scripts-assistant/internal/brain/notdone"
 	"pn-scripts-assistant/internal/brain/store"
 )
 
@@ -193,5 +194,54 @@ func TestADraftForAnApproverSaysWhereItGoesBeforeItsText(t *testing.T) {
 	// A tool that says nothing of its own: no head, and its summary.
 	if head, text := ForApprover(ReadFile{}, json.RawMessage(`{"path":"/tmp/x"}`)); head != "" || text != (ReadFile{}).Summarize(json.RawMessage(`{"path":"/tmp/x"}`)) {
 		t.Errorf("an ordinary tool: %q, %q", head, text)
+	}
+}
+
+// Once nobody confirmed a sending, a later try that surely did not go changes
+// nothing about it (review pass 4): whatever stops it, both are told.
+func TestAnUnconfirmedDraftStaysSo(t *testing.T) {
+	desk, db := deskFor(t)
+	desk.Account = func() mail.Account {
+		return mail.Account{Host: "127.0.0.1", SMTPHost: "127.0.0.1", SMTPPort: 1, User: "alex", Password: "x", From: "alex@juniperprints.example"}
+	}
+
+	d, err := db.AddDraft("mira@oakandquill.example", "Posters", "They are ready.", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := SendWaitingDraft(desk, d.ID); err == nil || strings.Contains(err.Error(), notdone.EarlierUnsure) {
+		t.Errorf("the first try: %v", err)
+	}
+
+	if now, _ := db.Draft(d.ID); now.Status != store.DraftFailed {
+		t.Fatalf("%+v", now)
+	}
+
+	_, _ = db.ClaimDraft(d.ID)
+	_ = db.UnconfirmedDraft(d.ID, "no answer")
+
+	for range 2 {
+		if _, err := SendWaitingDraft(desk, d.ID); err == nil || !strings.HasSuffix(err.Error(), notdone.EarlierUnsure) {
+			t.Errorf("a later try: %v", err)
+		}
+
+		now, _ := db.Draft(d.ID)
+		if first, last, both := strings.Cut(now.Note, "\n"); now.Status != store.DraftUnconfirmed || !both || first != "no answer" || strings.Contains(last, "\n") {
+			t.Errorf("%+v", now)
+		}
+	}
+
+	// A placeholder in the text stops it as well, and it stays unconfirmed.
+	if _, err := db.ChangeDraft(d.ID, d.To, d.Subject, "Dear [Name], they are ready."); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := SendWaitingDraft(desk, d.ID); err == nil {
+		t.Error("a placeholder was sent")
+	}
+
+	if now, _ := db.Draft(d.ID); now.Status != store.DraftUnconfirmed {
+		t.Errorf("%+v", now)
 	}
 }

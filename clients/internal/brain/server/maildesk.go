@@ -6,7 +6,9 @@ import (
 	"strconv"
 	"time"
 
+	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/brain"
+	"pn-scripts-assistant/internal/brain/mail"
 	"pn-scripts-assistant/internal/brain/maildesk"
 	"pn-scripts-assistant/internal/brain/store"
 	"pn-scripts-assistant/internal/brain/tools"
@@ -84,8 +86,11 @@ func (s *Server) handleDrafts(w http.ResponseWriter, r *http.Request) {
 	waiting, done := []store.Draft{}, []store.Draft{}
 
 	for _, d := range all {
-		switch d.Status {
-		case store.DraftWaiting, store.DraftFailed, "sending":
+		switch {
+		case d.Sending():
+			d.Status = "sending"
+			waiting = append(waiting, d)
+		case d.Status == store.DraftWaiting, d.Status == store.DraftFailed, d.Status == store.DraftUnconfirmed:
 			waiting = append(waiting, d)
 		default:
 			done = append(done, d)
@@ -220,6 +225,23 @@ func (s *Server) handleDraftDiscard(w http.ResponseWriter, r *http.Request) {
 	ok(w, map[string]any{"discarded": id})
 }
 
+// handleDraftNotArrived is its owner saying that a message nobody confirmed
+// did not go: Send then asks no more than for any other.
+func (s *Server) handleDraftNotArrived(w http.ResponseWriter, r *http.Request) {
+	id, good := idOf(w, r)
+	if !good {
+		return
+	}
+
+	if err := s.brain.DB.NotArrived(id); err != nil {
+		fail(w, http.StatusNotFound, "That draft is no longer waiting.")
+
+		return
+	}
+
+	ok(w, map[string]any{"waiting": id})
+}
+
 // handleDraftSend is its owner pressing Send on one draft: that press is the
 // yes, for that message only. Where the office wants somebody else's too, the
 // answer says the message waits for it ("waits", with the call), and nothing
@@ -229,6 +251,15 @@ func (s *Server) handleDraftSend(w http.ResponseWriter, r *http.Request) {
 
 	id, good := idOf(w, r)
 	if !good {
+		return
+	}
+
+	dr, _ := s.brain.DB.Draft(id)
+
+	// It may have gone already: a second sending is asked about by itself.
+	if dr.Status == store.DraftUnconfirmed && r.URL.Query().Get("again") != "yes" {
+		fail(w, http.StatusConflict, "The mail server did not confirm this message. Look in your Sent folder before you send it again.")
+
 		return
 	}
 
@@ -251,8 +282,6 @@ func (s *Server) handleDraftSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dr, _ := s.brain.DB.Draft(id)
-
 	said, err := tools.SendWaitingDraft(s.brain.Desk, id)
 
 	deed := store.Deed{
@@ -263,7 +292,11 @@ func (s *Server) handleDraftSend(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err != nil {
-		deed.Outcome, deed.Result = "failed", err.Error()
+		deed.Outcome, deed.Result = agent.DeedFailed, err.Error()
+	}
+
+	if errors.Is(err, mail.ErrUnconfirmed) {
+		deed.Outcome = agent.DeedUnknown
 	}
 
 	_, _ = s.brain.DB.AddDeed(deed)

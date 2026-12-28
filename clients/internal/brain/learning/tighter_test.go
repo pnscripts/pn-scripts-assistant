@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/store"
 )
 
 /*
@@ -573,5 +576,84 @@ func TestAStrayLockFileInAHomeFolderDisownsNothing(t *testing.T) {
 
 	if theirs != 0 {
 		t.Errorf("read %d documents out of a vendored library", theirs)
+	}
+}
+
+/*
+ * A step that failed teaches nothing about anybody. On 27.12.2026 the error
+ * of a mail draft became the proposed memory "Alex uses imap to keep a draft
+ * of an email".
+ */
+func TestAFailedStepIsNotLearnedFrom(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer db.Close()
+
+	id, err := db.NewConversation("a mail")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, m := range [][2]string{
+		{llm.RoleUser, "Send an email to Mira"},
+		{llm.RoleTool, "[Keep a draft to Mira imap:INBOX:123 (not sent)]\nError: connecting to 127.0.0.1: connection refused"},
+		{llm.RoleTool, "[Read notes.txt]\nMilk is bought on Mondays."},
+		{llm.RoleAssistant, "I could not."},
+	} {
+		if _, err := db.AddMessage(id, m[0], "", "", m[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	w := &Worker{DB: db}
+
+	got, err := w.transcript(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(got, "imap") || !strings.Contains(got, "Mondays") || !strings.Contains(got, "Send an email") {
+		t.Errorf("%s", got)
+	}
+}
+
+// What the program wrote above an answer is about its own work: the answer
+// is learned from, that is not.
+func TestNothingIsLearnedFromTheProgramsAccount(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "brain.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer db.Close()
+
+	id, err := db.NewConversation("a mail")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const account = "Not sent yet: mira@oakandquill.example (waits for your yes)."
+
+	for _, answer := range []string{account + "\n\nThe posters are 40.", account} {
+		if _, err := db.AddMessage(id, llm.RoleUser, "", "", "Tell Mira about the posters"); err != nil {
+			t.Fatal(err)
+		}
+
+		said, err := db.AddMessage(id, llm.RoleAssistant, "", "", answer)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := db.SetAccount(said, account); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := (&Worker{DB: db}).transcript(id)
+	if err != nil || strings.Contains(got, "Not sent yet") || !strings.Contains(got, "The posters are 40") {
+		t.Errorf("%v %s", err, got)
 	}
 }

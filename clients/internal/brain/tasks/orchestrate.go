@@ -354,6 +354,11 @@ func (c *Conductor) attempt(ctx context.Context, task *store.Task, t *turn, r or
 		switch {
 		case err != nil:
 			out.Failure, out.Detail = orchestrator.FailError, plainly(err)
+
+			var unfinished *agent.Unfinished
+			if errors.As(err, &unfinished) {
+				out.Detail += ". " + unfinished.Account
+			}
 		case !wroteIn(res) && (t.step.Changes || fix != ""):
 			out.OK, out.Failure, out.Detail = false, orchestrator.FailError, nothingWritten
 		}

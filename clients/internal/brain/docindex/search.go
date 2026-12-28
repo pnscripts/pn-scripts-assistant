@@ -6,6 +6,7 @@ import (
 	"math"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,9 @@ type Hit struct {
 	ByMeaning  bool
 	ByWords    bool
 	Similarity float64
+
+	// Part is why only a part of its document was read, or nothing.
+	Part string
 }
 
 // Way is how a search was made.
@@ -34,6 +38,10 @@ type Way struct {
 	Why string
 
 	Documents, Passages, Embedded int
+
+	// Part is the documents read only in part, by the path: what is not
+	// found may stand in the rest of one of them.
+	Part []string
 }
 
 /*
@@ -78,6 +86,9 @@ type Index struct {
 	docs    int
 	vectors int
 	drop    *time.Timer
+
+	// part is why a document was read only in part, by its path.
+	part map[string]string
 }
 
 // load is the index as it is now, loaded again only when it changed.
@@ -112,6 +123,19 @@ func (x *Index) load() ([]store.IndexedPassage, *passages.Corpus, int, int, erro
 			}
 		}
 
+		known, err := x.DB.IndexedDocuments(x.Model)
+		if err != nil {
+			return nil, nil, 0, 0, err
+		}
+
+		x.part = map[string]string{}
+
+		for _, d := range known {
+			if store.PartRead(d.Reason) {
+				x.part[d.Path] = d.Reason
+			}
+		}
+
 		x.gen, x.list, x.corpus, x.docs, x.vectors = gen, list, passages.NewCorpus(plain), len(docs), vectors
 		x.loaded = time.Now()
 	}
@@ -123,6 +147,14 @@ func (x *Index) load() ([]store.IndexedPassage, *passages.Corpus, int, int, erro
 	}
 
 	return x.list, x.corpus, x.docs, x.vectors, nil
+}
+
+// PartOf is why only a part of a document was read, or nothing.
+func (x *Index) PartOf(path string) string {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+
+	return x.part[path]
 }
 
 // forget lets the loaded index go, so a resting assistant holds none of it.
@@ -165,6 +197,18 @@ func (x *Index) SearchWith(ctx context.Context, question string, embedderFor fun
 	if len(list) == 0 || most <= 0 {
 		return nil, way, nil
 	}
+
+	x.mu.Lock()
+	part := x.part
+	x.mu.Unlock()
+
+	for path := range part {
+		if x.Hidden == nil || !x.Hidden(path) {
+			way.Part = append(way.Part, path)
+		}
+	}
+
+	sort.Strings(way.Part)
 
 	var byWords []int
 
@@ -253,6 +297,7 @@ func (x *Index) SearchWith(ctx context.Context, question string, embedderFor fun
 			ByMeaning:  meant && way.Meaning,
 			ByWords:    words[i],
 			Similarity: similarity[i],
+			Part:       part[p.Path],
 		})
 	}
 
@@ -358,6 +403,10 @@ func Format(hits []Hit, way Way) string {
 		fmt.Fprintf(&b, "No passage of the %d learned documents (%d passages) answers the question, searched %s.",
 			way.Documents, way.Passages, how)
 
+		if len(way.Part) > 0 {
+			b.WriteString(" " + partNote(way.Part))
+		}
+
 		return b.String()
 	}
 
@@ -368,10 +417,30 @@ func Format(hits []Hit, way Way) string {
 		fmt.Fprintf(&b, "%d passages are not embedded yet and were searched by words only.\n", way.Passages-way.Embedded)
 	}
 
+	if len(way.Part) > 0 {
+		b.WriteString(partNote(way.Part) + "\n")
+	}
+
 	for _, h := range hits {
 		fmt.Fprintf(&b, "\nFrom %q at %q:\n", filepath.Base(h.Path), h.Path)
 		b.WriteString(passages.Block(h.Passage))
 	}
 
 	return b.String()
+}
+
+// partNote says which documents were read only in part, and what follows.
+func partNote(paths []string) string {
+	names := make([]string, 0, 5)
+
+	for _, p := range paths[:min(len(paths), 5)] {
+		names = append(names, strconv.Quote(filepath.Base(p)))
+	}
+
+	list := strings.Join(names, ", ")
+	if more := len(paths) - len(names); more > 0 {
+		list += fmt.Sprintf(" and %d more", more)
+	}
+
+	return "Read only in part, because they are very long or damaged: " + list + ". What is not found may stand in the rest of them; say so."
 }

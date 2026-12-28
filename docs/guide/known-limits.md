@@ -489,6 +489,63 @@ against the code on 9 November 2026.
   all; the figures for smaller computers come from that one computer made to
   report less memory. Method and numbers:
   `docs/decisions/0012-default-models-for-1.6.md`.
+- **A small model answers questions about your contracts less surely than it
+  sounds.** We asked 28 questions about deadlines, sums and parties, in
+  Bulgarian and English, about three short invented documents in each
+  language. In those runs the program had put the answer before the
+  model for 27 of the 28, and now does for all of them;
+  `llama3.2:3b`, the model for a computer sold as 16 GB, answered 20 of them
+  right in one run and 17 in another, and in Bulgarian 7 and 6 of 14. It asks
+  for a tool it does not need, or says a wrong name or sum in good sentences.
+  `qwen3:8b` answered 27 right, in about three minutes a question on a busy
+  computer without a graphics card. *Sources* under an answer has the place in
+  the document: read it before you rely on a date or a sum. Long contracts, scans
+  and tables were not measured. Method and numbers:
+  `docs/decisions/0014-the-clause-and-not-its-heading.md`.
+- **What was not done is told from what the program can see.** It keeps a
+  record of what its own mail, calendar, reminder and file tools did, and tells
+  you when one of them failed, was refused or waits for your yes. When a mail
+  server took a message and never answered, it says that this was not
+  confirmed, not that it failed: check before you send it again. When a first
+  try failed and a different one followed, both are named, because the program
+  cannot tell a corrected try from a second email you wanted.
+- **Of a command, a program or a connected service it knows only how it
+  ended**: by its exit code, or by the error it reports itself. A code is told
+  as a failure only when the command was plainly meant to change something
+  (`git push`, `rm`, an installation). For any other the code may be the
+  answer itself ("no, it is not running"), so *What I did* keeps "ended with
+  code 4", and you read it above the answer only when the answer says
+  something was done that no record of the turn accounts for ("I've copied the
+  file" after a copy that worked says nothing of a failed check beside it). A
+  command that ends well and did the wrong thing looks like one that worked.
+  What was clicked or typed in another window is not checked at all.
+- **The line "Nothing was sent in this answer" goes by the words of the
+  answer.** It is written when nothing of the kind was tried and the answer
+  still says it was done, in English and Bulgarian. It is written only when
+  you asked for such a thing, or asked whether it was done. So the line can be
+  missing: a rarer wording passes it by ("I let Bob know"), and so does an
+  answer to a question about a story, a note or a translation. In rare cases
+  the line stands over a right answer, for one when you asked for a text that
+  says something was sent. It is true then too: the program sent nothing. A
+  claim about a reminder or an appointment that was never tried is not noticed
+  at all: "I've set a reminder" stands as it is, so look at the calendar when
+  it matters. One that was tried and failed is told. In Bulgarian "Изпратих го
+  в понеделник" is taken for something done in the past, though it can also be
+  a claim about now. A wrong detail in an answer (a longer notice than the
+  lease asks for) is not caught.
+- **An email fetched only after your yes has to be read again before a reply.**
+  The program replies to a message it opened or listed in this conversation,
+  and what a card brought afterwards does not count as opened. Ask it to read
+  the message once more.
+- **Very long and damaged documents are read in part, and that is said.** From
+  one document up to 32 MB of text are read when you ask about it, and up to 4
+  MB are kept for searching; of a sheet, up to 250,000 rows and 20 million
+  cells of the same total size. A total over a sheet that is longer is
+  refused, not guessed. A damaged text document is read up to the damage; a
+  damaged table is refused whole, because a part of it would give wrong
+  totals. The answer, the row of the document and the search say so. A
+  document that was read before version 2.0.9 gets this mark only when it
+  changes.
 - **A computer sold as 8 GB gets the smallest model, one sold as 16 GB the
   second.** Setup counts the memory the system reports in whole gigabytes,
   rounded down, and a computer reports a little less than it was sold with:
@@ -861,6 +918,9 @@ against the code on 9 November 2026.
   with that setting off, *Voice (speaking)* shows as out of date and its
   Update button fetches them. The old files stay on the disk until you remove
   the part, and are never spoken with.
+- **A spoken answer is short and can stop before its end.** What you ask by
+  voice is answered in at most about two or three sentences, and nothing says
+  that there was more. Ask in writing when you need all of it.
 - **Bulgarian is spoken by espeak-ng**, the system's own voice, as before.
   Piper's Bulgarian voice is not installed: it too was fine-tuned from the
   research-only recordings. A Piper voice you add yourself is offered as you
@@ -882,6 +942,12 @@ against the code on 9 November 2026.
   paired for talking can read and talk; changes are made at the computer.
 - **One drive per brain.** A brain lives in one folder; when its drive fills,
   it is moved, not spread across drives.
+- **A move that is killed or loses power leaves its copies.** The brain stays
+  whole where it was until everything is copied and read back. What was copied
+  by then stays in the new folder, which is then refused for having files of
+  the same names: empty it, or choose another. A move that fails by itself
+  takes its copies back. A brain with a link in it to a file or folder
+  elsewhere is not moved; put the file or folder itself there first.
 - **Every brain, copy and storage has its own number.** A brain is opened
   only when its copy's number, the storage it is on (the disk's serial and
   world wide name, the partition's and filesystem's UUIDs on Linux; the

@@ -305,7 +305,8 @@
             if (sent) {
                 say('day-said', sent);
             } else if (decision === 'approve') {
-                say('day-said', answer.error ? T('day.notWritten', { why: answer.error }) : T('day.written'), answer.error ? 'bad' : 'ok');
+                const amiss = window.pnAfterYes(answer);
+                say('day-said', amiss || T('day.written'), amiss ? 'bad' : 'ok');
             } else {
                 say('day-said', T('day.refused'));
             }

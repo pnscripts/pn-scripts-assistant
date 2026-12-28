@@ -95,7 +95,7 @@ func (PlanProject) Parameters() json.RawMessage {
 		"properties": {
 			"request": {"type": "string", "description": "What the owner asked for, in their words."},
 			"folder": {"type": "string", "description": "Only a folder the owner named. Leave it out otherwise."},
-			"package": {"type": "string", "description": "Only when the owner chose: a capability package id such as software.game.godot or software.game.threejs."}
+			"package": {"type": "string", "description": "Only when the owner chose: a capability package id, as the list of packages shows it."}
 		},
 		"required": ["request"],
 		"additionalProperties": false

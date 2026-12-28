@@ -163,7 +163,8 @@ const fetch = async (url, init) => {
     return reply(404, {});
 };
 const winListeners = {};
-const window = { pnT: (k, v) => k + (v ? JSON.stringify(v) : ''), pnLang: () => 'en',
+let lang = 'en';
+const window = { pnT: (k, v) => k + (v ? JSON.stringify(v) : ''), pnLang: () => lang,
     addEventListener(type, fn) { (winListeners[type] = winListeners[type] || []).push(fn); },
     matchMedia: () => ({ matches: false }), pnConversationId: () => 7,
     pnOpenSource: (where) => { posted.push('open ' + where); } };
@@ -261,6 +262,17 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
     for (const fn of winListeners['pn-answered'] || []) fn();
     await settle();
     out.answeredRead = got.slice(before).some((u) => u.startsWith('/api/memory/actions'));
+    // In Bulgarian a fact the program wrote is said in Bulgarian, also where
+    // it is corrected, and saved unchanged it is not a correction.
+    lang = 'bg';
+    const said = window.pnMemory.factRow({ id: 70, content: 'IN ENGLISH', content_bg: 'НА БЪЛГАРСКИ', from: 'document', name: 'a.txt', used: 0, created_at: now });
+    said.querySelectorAll('button')[0].click();
+    out.inBulgarian = said.textContent + '|' + said.querySelectorAll('textarea')[0].value;
+    const sent = posted.length;
+    fire(said.querySelectorAll('form')[0], 'submit');
+    await settle();
+    out.sentUnchanged = posted.length - sent;
+    out.standsAs = ['waiting', 'approved'].map((o) => window.pnMemory.actionLine({ outcome: o }).text).join('|');
     out.got = got;
     out.posted = posted;
     process.stdout.write(JSON.stringify(out));
@@ -275,6 +287,9 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 
 	var got struct {
 		Error         string   `json:"error"`
+		InBulgarian   string   `json:"inBulgarian"`
+		SentUnchanged int      `json:"sentUnchanged"`
+		StandsAs      string   `json:"standsAs"`
 		Facts         []string `json:"facts"`
 		Count         string   `json:"count"`
 		WaitingTitle  string   `json:"waitingTitle"`
@@ -314,6 +329,15 @@ const settle = async () => { for (let i = 0; i < 8; i++) await tick(); };
 	posted := strings.Join(got.Posted, "\n")
 
 	// Each fact says where it came from, when, and how often it was used.
+	if !strings.Contains(got.InBulgarian, "НА БЪЛГАРСКИ") || !strings.HasSuffix(got.InBulgarian, "|НА БЪЛГАРСКИ") ||
+		strings.Contains(got.InBulgarian, "IN ENGLISH") || got.SentUnchanged != 0 {
+		t.Errorf("a fact in Bulgarian: %q, sent %d", got.InBulgarian, got.SentUnchanged)
+	}
+
+	if got.StandsAs != "mem.a.waiting|outcome.approved" {
+		t.Errorf("how a question stands: %q", got.StandsAs)
+	}
+
 	if len(got.Facts) != 2 || !strings.Contains(got.Facts[0], `mem.from.document{"name":"Lease.pdf"} · 14.11.2026 · mem.used{"n":6}`) ||
 		!strings.Contains(got.Facts[1], "mem.from.you · 20.11.2026") || strings.Contains(got.Facts[1], "mem.used") {
 		t.Errorf("facts %q", got.Facts)

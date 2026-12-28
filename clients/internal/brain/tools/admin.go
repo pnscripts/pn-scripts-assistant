@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"pn-scripts-assistant/internal/brain/sandbox"
+	"pn-scripts-assistant/internal/brain/store"
 	"runtime"
 	"strings"
 	"time"
@@ -46,7 +47,7 @@ func (RunAsAdmin) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"argv": {"type": "array", "items": {"type": "string"}, "description": "Program then arguments, e.g. [\"apt-get\",\"install\",\"-y\",\"ffmpeg\"]"},
+			"argv": {"type": "array", "items": {"type": "string"}, "description": "The program, then each argument as its own item"},
 			"why": {"type": "string", "description": "One line the owner can read in the log: why root is needed"}
 		},
 		"required": ["argv"]
@@ -159,6 +160,11 @@ func (t RunAsAdmin) elevatedOn(system string, argv []string) ([]string, error) {
 	return nil, fmt.Errorf("running as administrator is not supported on %s", runtime.GOOS)
 }
 
+// Evidence is that of any command.
+func (RunAsAdmin) Evidence(raw json.RawMessage, out string, err error) []store.Evidence {
+	return RunCommand{}.Evidence(raw, out, err)
+}
+
 func (t RunAsAdmin) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
 	var a adminArgs
 
@@ -202,6 +208,11 @@ func (t RunAsAdmin) Execute(ctx context.Context, raw json.RawMessage) (string, e
 		if errors.As(err, &exit) && runtime.GOOS == "linux" && len(t.Elevate) == 0 &&
 			(exit.ExitCode() == 126 || exit.ExitCode() == 127) {
 			return "", fmt.Errorf("the owner did not give the administrator password, so nothing ran")
+		}
+
+		// As run_command answers: a code may be what was asked.
+		if errors.As(err, &exit) && exit.ExitCode() > 0 && ctx.Err() == nil {
+			return strings.TrimSpace(fmt.Sprintf("Exited with code %d.\n\n%s", exit.ExitCode(), text)), nil
 		}
 
 		return "", fmt.Errorf("%w\n\n%s", err, text)

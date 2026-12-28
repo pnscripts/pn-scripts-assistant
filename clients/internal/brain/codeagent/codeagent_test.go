@@ -932,3 +932,39 @@ func TestOnlyRealSecretsAreLeftOut(t *testing.T) {
 		}
 	}
 }
+
+// Words cut at the model's limit are not its answer (third review of 2.0.8).
+func TestAnAnswerCutAtTheLimitIsNotTheResult(t *testing.T) {
+	s := start(t, project(t), InFolder, &script{replies: []llm.Response{{Content: "First I would", OutOfRoom: true}}})
+
+	if err := s.loop(context.Background()); err == nil || !strings.Contains(err.Error(), "did not finish") {
+		t.Errorf("%v", err)
+	}
+}
+
+// But finished edits are not withheld because the words after them were cut:
+// they go on to the tests, and its person is told (fourth review of 2.0.8).
+func TestEditsAreKeptWhenOnlyTheWordsAfterThemAreCut(t *testing.T) {
+	model := dueWork()
+	model.replies[len(model.replies)-1] = llm.Response{Content: "I added the column and", OutOfRoom: true}
+
+	s := start(t, project(t), InFolder, model)
+	s.Work(context.Background())
+
+	v := s.View()
+	if v.State != Ready || len(v.Changes) != 2 || !strings.Contains(v.Summary, "cut off") || !strings.HasPrefix(v.Summary, "I added") {
+		t.Errorf("%s, %d changes, %q, %q", v.State, len(v.Changes), v.Summary, v.Problem)
+	}
+}
+
+// Said in the language of the task.
+func TestWhatWasCutIsSaidInTheLanguageOfTheTask(t *testing.T) {
+	for task, want := range map[string]string{"Добави колона": "Моделът не завърши", "Add a column": "the model did not finish"} {
+		s := start(t, project(t), InFolder, &script{replies: []llm.Response{{Content: "First", OutOfRoom: true}}})
+		s.cfg.Task = task
+
+		if err := s.loop(context.Background()); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", task, err)
+		}
+	}
+}

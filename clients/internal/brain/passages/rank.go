@@ -165,42 +165,6 @@ func (c *Corpus) BestIndexes(question string, most int) []Scored {
 	return hits
 }
 
-/*
- * Focus is the sentence of a passage that shares the most words with a
- * question, as one line: what the list of sources shows for the passage, so
- * it says why the passage was chosen rather than how it happens to begin.
- * Empty when no sentence shares a word.
- */
-func Focus(text, question string) string {
-	asked := map[string]bool{}
-
-	for _, t := range Terms(question) {
-		asked[t] = true
-	}
-
-	best, most := "", 0
-
-	for _, paragraph := range strings.Split(text, "\n\n") {
-		joined := strings.Join(strings.Fields(paragraph), " ")
-
-		for _, sentence := range sentences(joined) {
-			shared := map[string]bool{}
-
-			for _, t := range Terms(sentence) {
-				if asked[t] {
-					shared[t] = true
-				}
-			}
-
-			if len(shared) > most {
-				best, most = sentence, len(shared)
-			}
-		}
-	}
-
-	return best
-}
-
 // sentences cuts one line of text at the ends of its sentences.
 func sentences(line string) []string {
 	var out []string

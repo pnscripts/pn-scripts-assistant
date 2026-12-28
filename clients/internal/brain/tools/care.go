@@ -229,7 +229,7 @@ func (CustomerReply) Description() string {
 		"documents, in the customer's language, then check it: says what kind of message it is, which of the " +
 		"business's words it used, any question the business's words cannot answer (left as [[ASK: …]] for the " +
 		"owner), any promise of money or time nobody has made, and any figure the business never gave. Sends " +
-		"nothing. With answers (a mail reference like imap:INBOX:12) or to, keeps it as a mail draft for the " +
+		"nothing. With answers (the reference read_mail showed with a mail) or to, keeps it as a mail draft for the " +
 		"owner's yes. Show the owner every point it raises."
 }
 
@@ -238,7 +238,7 @@ func (CustomerReply) Parameters() json.RawMessage {
 		"type": "object",
 		"properties": {
 			"message": {"type": "string", "description": "The customer's message, as they wrote it"},
-			"answers": {"type": "string", "description": "Reference of the mail it answers, from read_mail, to keep the reply as a draft"},
+			"answers": {"type": "string", "description": "Only for a mail read in this conversation: the reference read_mail showed with it, to keep the reply as a draft"},
 			"to": {"type": "string", "description": "The customer's address, to keep the reply as a draft"},
 			"language": {"type": "string", "enum": ["auto", "en", "bg"]}
 		},
@@ -270,6 +270,14 @@ func shortText(s string, n int) string {
 	}
 
 	return s
+}
+
+func orEither(a, b string) string {
+	if a != "" {
+		return a
+	}
+
+	return b
 }
 
 func (t CustomerReply) Execute(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -315,8 +323,15 @@ func (t CustomerReply) Execute(ctx context.Context, raw json.RawMessage) (string
 		b.WriteString("\nThe owner always decides messages about: " + x)
 	}
 
-	if a.Answers != "" || a.To != "" {
-		dr, warning, err := t.With.Keep(ctx, a.Answers, a.To, "", w.Text)
+	// A mail nobody read here, and nobody to send to: the reply is written
+	// all the same, and it is said that it was not kept.
+	answers, unread, notRead := t.With.Desk.meantReply(ctx, a.Answers, a.To)
+	if notRead != nil {
+		b.WriteString("\nNot kept as a draft: " + notRead.Error() + ".")
+	}
+
+	if answers != "" || a.To != "" {
+		dr, warning, err := t.With.Keep(ctx, answers, a.To, "", w.Text)
 		if err != nil {
 			return "", err
 		}
@@ -327,7 +342,7 @@ func (t CustomerReply) Execute(ctx context.Context, raw json.RawMessage) (string
 			b.WriteString(" It cannot be sent until the [[ASK]] gaps are filled in.")
 		}
 
-		if warning != "" {
+		if warning = orEither(warning, unread); warning != "" {
 			b.WriteString("\nWarning about the message it answers: " + warning)
 		}
 	}

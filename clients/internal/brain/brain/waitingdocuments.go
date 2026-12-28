@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"pn-scripts-assistant/internal/brain/agent"
 	"pn-scripts-assistant/internal/brain/cite"
 	"pn-scripts-assistant/internal/brain/docindex"
 	"pn-scripts-assistant/internal/brain/learning"
@@ -491,6 +492,22 @@ func (w waitingDocuments) note() string {
 
 	return "Not read, so nothing in them is known to you: " + strings.Join(names, ", ") +
 		". If the answer may be in one of them, say that it has not been read and give no figure, date or name as if it were."
+}
+
+// say puts what the program says about what was not read on an answer: the
+// line above it is the program's own (Result.Account), so the model is not
+// given it later as words of its own.
+func (w waitingDocuments) say(result *agent.Result, lang string, sources []cite.Source) {
+	above := w.above(lang)
+	if above == "" {
+		result.Reply = w.said(result.Reply, lang, sources)
+
+		return
+	}
+
+	own := strings.TrimSpace(strings.TrimPrefix(result.Reply, result.Account))
+	result.Account = strings.TrimSpace(above + "\n\n" + result.Account)
+	result.Reply = result.Account + "\n\n" + own
 }
 
 // said is the answer with what the program says about what was not read:

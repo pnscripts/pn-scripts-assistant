@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"pn-scripts-assistant/internal/brain/agent"
+	"pn-scripts-assistant/internal/brain/llm"
+	"pn-scripts-assistant/internal/brain/notdone"
 	"pn-scripts-assistant/internal/brain/progress"
 	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/rules"
@@ -300,6 +302,11 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	// Said where it was asked, by a tool whose answer comes later.
 	ctx = tools.InConversation(ctx, invocation.ConversationID)
 
+	// And what that conversation had seen and was asked for: a yes does not
+	// make a reference true that nobody read.
+	ctx = tools.WithShown(ctx, agent.MailSeenIn(b.DB, invocation.ConversationID))
+	ctx = tools.WithWords(ctx, b.wordsBefore(*invocation))
+
 	// What it says while it runs belongs on the question's own row
 	// ("Approved: ..."), not on the step running when the yes came.
 	ctx = progress.OnStep(ctx, progress.StepOf(id))
@@ -330,6 +337,16 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	status := store.InvocationDone
 	result := output
 
+	// A command that ended with an error code ran, and did not work.
+	deed, lasting := tools.DeedOf(tool.Name(), tool, args, b.Cfg.Language)
+	if lasting {
+		deed = tools.Ended(deed, tool.Name(), output, evidence, execErr)
+	}
+
+	if lasting && execErr == nil && deed.Outcome == notdone.Failed {
+		status = store.InvocationFailed
+	}
+
 	if execErr != nil {
 		status = store.InvocationFailed
 		result = execErr.Error()
@@ -345,7 +362,7 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	invocation.Status = status
 	invocation.Result = result
 
-	b.recordApproved(*invocation, tool, status == store.InvocationDone, decidedOnOf(ctx))
+	b.recordApproved(*invocation, tool, agent.OutcomeOf(deed, execErr != nil), decidedOnOf(ctx))
 
 	b.Log.Info("carried out an approved action", "id", id, "tool", invocation.Tool, "status", status)
 
@@ -358,6 +375,28 @@ func (b *Brain) decide(ctx context.Context, id int64, approve, itself bool) (sto
 	b.carryOn(ctx, *invocation)
 
 	return *invocation, execErr
+}
+
+// wordsBefore is what the person had written when a question was put to them.
+func (b *Brain) wordsBefore(invocation store.Invocation) string {
+	history, err := b.DB.History(invocation.ConversationID)
+	if err != nil {
+		return ""
+	}
+
+	words := ""
+
+	for _, m := range history {
+		if m.CreatedAt.After(invocation.CreatedAt) && words != "" {
+			break
+		}
+
+		if m.Role == llm.RoleUser {
+			words = m.Content
+		}
+	}
+
+	return words
 }
 
 /*

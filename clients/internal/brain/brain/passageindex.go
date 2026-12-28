@@ -21,6 +21,8 @@ import (
 	"pn-scripts-assistant/internal/brain/progress"
 	"pn-scripts-assistant/internal/brain/protect"
 	"pn-scripts-assistant/internal/brain/quiethours"
+	"pn-scripts-assistant/internal/brain/store"
+	"pn-scripts-assistant/internal/brain/tools"
 )
 
 /*
@@ -40,6 +42,14 @@ const passageModelCheck = 5 * time.Minute
 const (
 	OfferedPassages       = 2
 	OfferedPassagesSpoken = 1
+)
+
+// OfferedLength is how many characters of the offered passages are shown
+// with a typed question, together, and with a spoken one, whose wait is the reading of the prompt.
+// Measured: docs/decisions/0014.
+const (
+	OfferedLength       = 1200
+	OfferedLengthSpoken = 300
 )
 
 // MeaningWait bounds embedding a question somebody asked to search for: the
@@ -81,6 +91,13 @@ type passageIndex struct {
 	// wake is a nudge to read now (readingWake).
 	wakeOnce sync.Once
 	wake     chan struct{}
+
+	// The person's own documents (owndocuments.go): how many wait to be
+	// read and when that was counted, under mu, and a nudge to read them.
+	ownLeft    int
+	ownCounted time.Time
+	ownOnce    sync.Once
+	own        chan struct{}
 }
 
 func (b *Brain) passages() *docindex.Index {
@@ -269,7 +286,13 @@ func (b *Brain) indexBite(ctx context.Context, roots []docindex.Root, budget doc
 
 	b.passageIdx.mu.Lock()
 	b.passageIdx.left = bite.LeftToRead
-	b.passageIdx.waiting = bite.Waiting
+
+	// One cut short did not see them all: what was known before stands.
+	if err == nil {
+		b.passageIdx.waiting = bite.Waiting
+		b.passageIdx.ownLeft, b.passageIdx.ownCounted = len(bite.Waiting), time.Now()
+	}
+
 	b.passageIdx.mu.Unlock()
 
 	// Whatever came of it: a round that began to embed and found no model
@@ -309,6 +332,12 @@ func (b *Brain) SearchLearnedDocuments(ctx context.Context, question string) (st
 		return "", err
 	}
 
+	for _, h := range hits {
+		if h.Part != "" {
+			tools.SaidPartly(ctx, tools.Partly{Path: h.Path, Damaged: h.Part == store.ReasonDamaged})
+		}
+	}
+
 	return docindex.Format(hits, way), nil
 }
 
@@ -334,7 +363,7 @@ func (b *Brain) offerPassages(ctx context.Context, question string, spoken bool)
 	var out []cite.Offered
 
 	for _, h := range b.passages().OfferWith(ask, question, func() docindex.Embedder { return b.passageEmbedder(ctx) }, most) {
-		out = append(out, cite.Offered{Path: h.Path, Passage: h.Passage})
+		out = append(out, cite.Offered{Path: h.Path, Passage: h.Passage, Part: h.Part != ""})
 	}
 
 	return out

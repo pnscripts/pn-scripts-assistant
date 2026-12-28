@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -361,10 +362,41 @@ func BuildWorkbook(sheets []Sheet) ([]byte, error) {
  * used to, gave every word in the workbook and none of its numbers — a
  * budget with its figures taken out.
  */
-func spreadsheetText(path string) (string, error) {
+func spreadsheetText(path string) (text, part string, err error) {
+	sheets, err := workbook(path)
+	if err != nil {
+		return "", "", err
+	}
+
+	var b strings.Builder
+
+	for _, s := range sheets {
+		if len(sheets) > 1 {
+			fmt.Fprintf(&b, "## %s\n", s.title)
+		}
+
+		b.WriteString(s.text)
+		b.WriteString("\n")
+
+		if s.cut {
+			part = tooLong
+		}
+	}
+
+	return b.String(), part, nil
+}
+
+// sheetText is one sheet of a workbook as rows; cut is one that holds more
+// than is read of one file.
+type sheetText struct {
+	title, text string
+	cut         bool
+}
+
+func workbook(path string) ([]sheetText, error) {
 	archive, err := zip.OpenReader(path)
 	if err != nil {
-		return "", fmt.Errorf("cannot open %s: %w", path, err)
+		return nil, fmt.Errorf("cannot open %s: %w", path, err)
 	}
 
 	defer archive.Close()
@@ -376,10 +408,17 @@ func spreadsheetText(path string) (string, error) {
 
 	var shared []string
 
+	// The words of a workbook are kept once here and once in its rows.
+	left := &unpacking{left: mostUnpacked}
+
 	if f, ok := files["xl/sharedStrings.xml"]; ok {
-		shared, err = sharedStrings(f)
+		shared, err = sharedStrings(f, left)
+		if errors.Is(err, errTooLarge) {
+			return nil, fmt.Errorf("%s cannot be read here: %w", path, err)
+		}
+
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 	}
 
@@ -395,7 +434,10 @@ func spreadsheetText(path string) (string, error) {
 
 	sort.Slice(sheets, func(i, j int) bool { return sheetNumber(sheets[i]) < sheetNumber(sheets[j]) })
 
-	var b strings.Builder
+	var (
+		out  []sheetText
+		room = mostText
+	)
 
 	for i, name := range sheets {
 		title := fmt.Sprintf("Sheet %d", i+1)
@@ -403,18 +445,26 @@ func spreadsheetText(path string) (string, error) {
 			title = names[i]
 		}
 
-		if len(sheets) > 1 {
-			fmt.Fprintf(&b, "## %s\n", title)
+		var b strings.Builder
+
+		err := error(errTooLarge)
+		if room > 0 {
+			err = sheetRows(files[name], left, shared, &b, room)
 		}
 
-		if err := sheetRows(files[name], shared, &b); err != nil {
-			return "", err
+		if err != nil && !errors.Is(err, errTooLarge) {
+			return nil, err
 		}
 
-		b.WriteString("\n")
+		room -= b.Len()
+		if err != nil {
+			room = 0
+		}
+
+		out = append(out, sheetText{title: title, text: b.String(), cut: err != nil})
 	}
 
-	return b.String(), nil
+	return out, nil
 }
 
 func sheetNumber(name string) int {
@@ -423,17 +473,19 @@ func sheetNumber(name string) int {
 	return n
 }
 
-func openPart(f *zip.File) (*xml.Decoder, func(), error) {
+func openPart(f *zip.File, left *unpacking) (*xml.Decoder, func(), error) {
 	r, err := f.Open()
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return xml.NewDecoder(io.LimitReader(r, 64<<20)), func() { r.Close() }, nil
+	left.from = r
+
+	return xml.NewDecoder(left), func() { r.Close() }, nil
 }
 
-func sharedStrings(f *zip.File) ([]string, error) {
-	d, done, err := openPart(f)
+func sharedStrings(f *zip.File, left *unpacking) ([]string, error) {
+	d, done, err := openPart(f, left)
 	if err != nil {
 		return nil, err
 	}
@@ -445,6 +497,7 @@ func sharedStrings(f *zip.File) ([]string, error) {
 		cur  strings.Builder
 		inSI bool
 		inT  bool
+		held int
 	)
 
 	for {
@@ -469,6 +522,10 @@ func sharedStrings(f *zip.File) ([]string, error) {
 		case xml.EndElement:
 			switch t.Name.Local {
 			case "si":
+				if held += cur.Len(); held > mostText {
+					return nil, errTooLarge
+				}
+
 				out = append(out, cur.String())
 				inSI = false
 			case "t":
@@ -489,7 +546,7 @@ func sheetNames(files map[string]*zip.File) []string {
 		return nil
 	}
 
-	d, done, err := openPart(f)
+	d, done, err := openPart(f, &unpacking{left: mostUnpacked})
 	if err != nil {
 		return nil
 	}
@@ -514,8 +571,8 @@ func sheetNames(files map[string]*zip.File) []string {
 	}
 }
 
-func sheetRows(f *zip.File, shared []string, b *strings.Builder) error {
-	d, done, err := openPart(f)
+func sheetRows(f *zip.File, left *unpacking, shared []string, b *strings.Builder, most int) error {
+	d, done, err := openPart(f, left)
 	if err != nil {
 		return err
 	}
@@ -524,6 +581,7 @@ func sheetRows(f *zip.File, shared []string, b *strings.Builder) error {
 
 	var (
 		row      []string
+		held     int // the text in this row: a short cell can stand for a long shared one
 		kind     string
 		col      int
 		value    strings.Builder
@@ -545,7 +603,7 @@ func sheetRows(f *zip.File, shared []string, b *strings.Builder) error {
 		case xml.StartElement:
 			switch t.Name.Local {
 			case "row":
-				row = row[:0]
+				row, held = row[:0], 0
 			case "c":
 				kind, col = "", len(row)
 
@@ -554,7 +612,8 @@ func sheetRows(f *zip.File, shared []string, b *strings.Builder) error {
 					case "t":
 						kind = a.Value
 					case "r":
-						col = cellColumn(a.Value)
+						// XFD is the last column a sheet can have.
+						col = min(cellColumn(a.Value), 16383)
 					}
 				}
 
@@ -577,6 +636,10 @@ func sheetRows(f *zip.File, shared []string, b *strings.Builder) error {
 					if n, err := strconv.Atoi(text); err == nil && n >= 0 && n < len(shared) {
 						text = shared[n]
 					}
+				}
+
+				if held += len(text); b.Len()+held > most {
+					return errTooLarge
 				}
 
 				for len(row) < col {

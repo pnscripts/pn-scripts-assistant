@@ -1,16 +1,7 @@
 /*
- * The pages in English and Bulgarian.
- *
- * Which one: what the assistant has been told its owner speaks, asked of the
- * server once; until that answer arrives, and when it has nothing to say, the
- * browser's own language. A page written in one language and switched to the
- * other once the answer arrives is redrawn: every element carrying
- * data-i18n is filled again and a "pn-language" event tells the scripts that
- * draw their own rows to draw them again.
- *
- * Every string a person reads in the parts that use this is here, in both
- * languages, side by side — so a sentence changed in one is seen to need
- * changing in the other.
+ * The pages in English and Bulgarian: every string a person reads, both side
+ * by side. Which one is asked of the server once, else the browser's; on a
+ * change data-i18n is filled again and "pn-language" tells the scripts.
  */
 (function () {
     const STRINGS = {
@@ -557,7 +548,6 @@
         'day.write': ['Save', 'Запиши'],
         'day.refuse': ['Refuse', 'Откажи'],
         'day.written': ['Written to the calendar.', 'Записано в календара.'],
-        'day.notWritten': ['Not written: {why}', 'Не е записано: {why}'],
         'day.refused': ['Refused. Nothing was written.', 'Отказано. Нищо не е записано.'],
         'day.done': ['Done', 'Готово'],
         'day.doneSaid': ['Marked done. It will not be said.', 'Отбелязано като готово. Няма да се казва.'],
@@ -709,7 +699,7 @@
         'docs.folderPath': ['Full path of a folder on this computer', 'Пълен път до папка на този компютър'],
         'docs.folderAdd': ['Add', 'Добави'],
         'docs.folderAdded': ['{name} added. Its documents are read when the computer is free.', '{name} е добавена. Документите в нея се четат, когато компютърът е свободен.'],
-        'docs.folderCounted': ['{name} added: {n} files to read, while the computer is free.', '{name} е добавена: {n} файла за четене, докато компютърът е свободен.'],
+        'docs.folderCounted': ['{name} added: {what} to read.', '{name} е добавена: {what} за четене.'],
         'docs.folderByPath': ['To add a folder, use Add a folder and type its path.', 'За да добавите папка, натиснете „Добави папка“ и напишете пътя ѝ.'],
         'docs.searchLabel': ['Search the documents', 'Търси в документите'],
         'docs.searchHint': ['Search by a word or by meaning…', 'Търси по дума или по смисъл…'],
@@ -723,11 +713,15 @@
         'docs.loading': ['Looking at the documents…', 'Преглеждам документите…'],
         'docs.empty': ['No documents yet. Drop files above or add a folder, and they are read while the computer is free.', 'Още няма документи. Пуснете файлове горе или добавете папка и те ще се прочетат, докато компютърът е свободен.'],
         // A narrow window and a phone have no drop zone to point at.
+        'docs.waitsOne': ['{n} document waiting to be read.', '{n} документ чака да бъде прочетен.'],
+        'docs.wait': ['{n} documents waiting to be read.', '{n} документа чакат да бъдат прочетени.'],
         'docs.emptyNarrow': ['No documents yet. Add a folder, and they are read while the computer is free.', 'Още няма документи. Добавете папка и документите в нея ще се прочетат, докато компютърът е свободен.'],
         'docs.noName': ['No document has that in its name. Press Enter to search inside them.', 'Няма документ с това в името. Натиснете Enter, за да търсите в текста им.'],
         'docs.more': ['Show {n} more', 'Покажи още {n}'],
         'docs.pages': ['{n} p.', '{n} стр.'],
         'docs.recognised': ['text recognised', 'разпознат текст'],
+        'docs.part.long': ['read only in part, very long', 'прочетен отчасти, много дълъг'],
+        'docs.part.damaged': ['read only in part, damaged file', 'прочетен отчасти, повреден файл'],
         'docs.s.ready': ['ready', 'готов'],
         'docs.s.reading': ['reading', 'чете се'],
         'docs.s.paused': ['paused', 'на пауза'],
@@ -2411,7 +2405,9 @@
         'deeds.countFailed': ['{n} failed', '{n} неуспешни'],
         'outcome.done': ['Done', 'Изпълнено'],
         'outcome.failed': ['Failed', 'Неуспешно'],
+        'outcome.unknown': ['Not confirmed', 'Без потвърждение'],
         'outcome.waiting': ['Waiting for you', 'Чака вашето решение'],
+        'outcome.approved': ['Approved, not finished', 'Одобрено, още не е приключило'],
         'outcome.refused': ['Refused', 'Отказано'],
         'deeds.why': ['Asked for', 'Поискано'],
         'deeds.who': ['Who', 'Кой'],
@@ -3395,6 +3391,10 @@
         'mail.noDrafts': ['No drafts are waiting.', 'Няма чакащи чернови.'],
         'mail.warning': ['Careful. The message this answers: {what}', 'Внимание. Писмото, на което отговаря: {what}'],
         'mail.failedNote': ['The last try did not send: {why}', 'Последният опит не беше изпратен: {why}'],
+        'mail.unsure': ['Not confirmed: the mail server did not answer, so it may have been sent. Look in your Sent folder before sending again.',
+            'Без потвърждение: пощенският сървър не отговори и писмото може да е изпратено. Погледнете в папката с изпратени, преди да го изпратите отново.'],
+        'mail.sendAgain': ['It may have gone already. Press again to send it once more', 'Може вече да е изпратено. Натиснете пак, за да го изпратите още веднъж'],
+        'mail.notArrived': ['It did not arrive', 'Не е пристигнало'],
         'mail.to': ['To', 'До'],
         'mail.subject': ['Subject', 'Тема'],
         'mail.body': ['Message', 'Съобщение'],
@@ -3588,6 +3588,7 @@
         'mail.e.suspicious': ['Nothing suspicious.', 'Няма подозрителни писма.'],
         'mail.st.ready': ['draft ready', 'чернова готова'],
         'mail.st.failed': ['not sent', 'не е изпратено'],
+        'mail.st.unsure': ['not confirmed', 'без потвърждение'],
         'mail.st.sending': ['sending', 'изпраща се'],
         'mail.st.sent': ['answered', 'отговорено'],
         'mail.suspect': ['Suspicious', 'Подозрително'],
@@ -3798,6 +3799,7 @@
         'cc.who.system': ['system', 'система'],
         'cc.thinkingLine': ['thinking…', 'мисли…'],
         'cc.failedAt': ['that did not work ({path}, {status})', 'не стана ({path}, {status})'],
+        'cc.triedAgain': ['did not work, done by a later step', 'не се получи, направи го по-късна стъпка'],
         'cc.didSomething': ['did something', 'направи нещо'],
         'cc.seconds': ['{n}s', '{n} с'],
         'cc.millis': ['{n}ms', '{n} мс'],
@@ -3835,6 +3837,8 @@
         'cc.failed': ['Failed: {why}', 'Не стана: {why}'],
         'cc.doneWith': ['Done: {said}', 'Готово: {said}'],
         'cc.done': ['Done.', 'Готово.'],
+        'cc.code': ['ended with code {n}. {said}', 'приключи с код {n}. {said}'],
+        'cc.ran': ['The command {what}', 'Командата {what}'],
         'cc.rejected': ['Rejected. Nothing was changed.', 'Отхвърлено. Нищо не е променено.'],
         'cc.kindSaid': ['said', 'казано'],
         'cc.kindRan': ['ran', 'изпълнено'],

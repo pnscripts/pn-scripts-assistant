@@ -459,7 +459,7 @@
     };
 
     // How one of the assistant's own tools ended (the record's words).
-    const ENDED = { done: 'outcome.done', failed: 'outcome.failed', waiting: 'outcome.waiting', refused: 'outcome.refused' };
+    const ENDED = { done: 'outcome.done', failed: 'outcome.failed', unknown: 'outcome.unknown', waiting: 'outcome.waiting', approved: 'outcome.approved', refused: 'outcome.refused' };
 
     // The name a program gave, or the words for one that gave none
     // (outside.Unnamed on the server).

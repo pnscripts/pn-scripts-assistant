@@ -65,7 +65,7 @@ func (s *Server) handleMemoryFacts(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		if want != "" && !strings.Contains(strings.ToLower(row.Content+"\n"+row.Name), want) {
+		if want != "" && !strings.Contains(strings.ToLower(row.Content+"\n"+row.ContentBG+"\n"+row.Name), want) {
 			continue
 		}
 

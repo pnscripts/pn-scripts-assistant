@@ -1,8 +1,10 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 
 	"pn-scripts-assistant/internal/brain/mail"
@@ -63,6 +65,36 @@ func TestTheSendButtonAsksTheOffice(t *testing.T) {
 
 	if office, _ := first["office"].(map[string]any); office["state"] != "waiting" {
 		t.Errorf("the draft on the page does not say it waits: %v", first)
+	}
+
+	// One that may have gone already is asked about on the page first, as
+	// without an office, and only then of the office, which is told so.
+	pat.b.WithdrawDraftRequests(t.Context(), id)
+
+	if _, err := pat.b.DB.ClaimDraft(id); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := pat.b.DB.UnconfirmedDraft(id, "no answer"); err != nil {
+		t.Fatal(err)
+	}
+
+	if code, out := pat.post("/api/mail/send/"+strconv.FormatInt(id, 10), nil); code != http.StatusConflict {
+		t.Errorf("an unconfirmed message, first press: %d %v", code, out)
+	}
+
+	if cards, _ := pat.b.DB.PendingInvocations(); len(cards) != 0 {
+		t.Errorf("the first press asked the office: %+v", cards)
+	}
+
+	if code, out := pat.post("/api/mail/send/"+strconv.FormatInt(id, 10)+"?again=yes", nil); code != http.StatusOK || out["waits"] == nil || len(fake.Sent()) != 1 {
+		t.Errorf("an unconfirmed message, again: %d %v, %d sent", code, out, len(fake.Sent()))
+	}
+
+	pat.post("/api/business/refresh", nil)
+
+	if code, out := admin.get("/api/business/requests"); code != http.StatusOK || !strings.Contains(fmt.Sprint(out), "may have been sent already") {
+		t.Errorf("the one who approves is not told: %d %v", code, out)
 	}
 
 	// Discarded: nobody is asked any more.

@@ -995,7 +995,13 @@ func runApp(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+
+	// The one open at the end: a folder chosen in setup opens it again there.
+	defer func() {
+		if db != nil {
+			db.Close()
+		}
+	}()
 
 	cfg, err := config.Load(root.Path)
 	if err != nil {
@@ -1041,11 +1047,10 @@ func runApp(args []string) error {
 		}
 	}
 
-	if lock != nil {
-		defer lock.Release()
+	// The one held at the end, as with the database. A nil one releases nothing.
+	defer func() { lock.Release() }()
 
-		lock.Answering(cfg.Addr)
-	}
+	lock.Answering(cfg.Addr)
 
 	logger, logFile := logs.Open(slog.LevelInfo)
 	if logFile != "" {
@@ -1111,10 +1116,10 @@ func runApp(args []string) error {
 	// one its settings name (for a brain from before 1.6, the model of then).
 	preflight.RememberWith(cfg.EmbedModel)
 	preflight.AskOllamaAt(cfg.OllamaURL)
-	preflight.HoldLooksWhile(func() bool { return !terms.Accepted(root.Path) })
+	holdLooksUntilAgreed(root.Path)
 
 	if !*skipSetup && opensSetup(cfg) {
-		finished, later, err := runFirstRunSetup(ctx, config.Path(root.Path), cfg.Name, false)
+		finished, later, chosen, err := runFirstRunSetup(ctx, config.Path(root.Path), cfg.Name, false)
 		if err != nil {
 			return err
 		}
@@ -1124,10 +1129,28 @@ func runApp(args []string) error {
 			return nil
 		}
 
+		// Where setup was told to keep it, before anything is read from it
+		// again. Setup closed and not finished chose nothing.
+		if finished {
+			if db, root, lock, err = openWhereChosen(db, root, lock, chosen); err != nil {
+				return err
+			}
+
+			holdLooksUntilAgreed(root.Path)
+		}
+
 		// Settings may have changed during setup — an API key, a model.
 		if cfg, err = config.Load(root.Path); err != nil {
 			return err
 		}
+
+		if *addr != "" {
+			cfg.Addr = *addr
+		}
+
+		lock.Answering(cfg.Addr)
+		preflight.RememberWith(cfg.EmbedModel)
+		preflight.AskOllamaAt(cfg.OllamaURL)
 
 		/*
 		 * Written down only when somebody actually reached the end.
@@ -1591,41 +1614,34 @@ func missingEssentials(cfg config.Config) bool {
 // missing is what stops the brain from starting.
 //
 // beside: the assistant runs on this brain at the same time.
-func runFirstRunSetup(ctx context.Context, settingsPath, name string, beside bool) (finished, later bool, err error) {
+//
+// chosen is the folder the brain is to be kept in, empty for where it is.
+// Setup only records it and nothing is made there, so changing one's mind
+// twice leaves nothing behind; the caller moves the brain (whereitlives.go).
+func runFirstRunSetup(ctx context.Context, settingsPath, name string, beside bool) (finished, later bool, chosen string, err error) {
 	setupRemembersWith(settingsPath)
 
 	srv, err := setup.New(settingsPath)
 	if err != nil {
-		return false, false, fmt.Errorf("could not start setup: %w", err)
+		return false, false, "", fmt.Errorf("could not start setup: %w", err)
 	}
 
 	if beside {
 		srv.Beside()
 	}
 
+	// A brain named for this run or kept beside a portable copy is found by
+	// that alone, so it cannot be kept anywhere else.
+	if r, err := paths.Find(); err == nil {
+		if r.Borrowed {
+			srv.StaysHere()
+		}
+
+		srv.AskOf(func(folder string) error { return canKeepIn(r, folder) })
+	}
+
 	done := make(chan struct{})
 	go srv.Serve(func() { close(done) })
-
-	/*
-	 * Whatever drive was chosen is created before anything else runs.
-	 *
-	 * Setup only records the choice — nothing is written until it finishes —
-	 * so this is where it takes effect. Doing it here rather than inside the
-	 * page means changing your mind twice leaves nothing behind on the drives
-	 * you changed your mind about.
-	 */
-	defer func() {
-		chosen := srv.ChosenRoot()
-		if chosen == "" {
-			return
-		}
-
-		// Choose, not Create: the folder existing somewhere is not the same
-		// as the program knowing that is the one to open.
-		if _, err := paths.Choose(chosen); err != nil {
-			fmt.Fprintf(os.Stderr, "\n  could not use %s: %v\n\n", chosen, err)
-		}
-	}()
 
 	/*
 	 * Why setup is on the screen, which is not always the same reason.
@@ -1679,10 +1695,10 @@ func runFirstRunSetup(ctx context.Context, settingsPath, name string, beside boo
 		if !srv.Finished() && ctx.Err() != nil {
 			srv.EndNow(2 * time.Second)
 
-			return false, false, errNothingMore
+			return false, false, "", errNothingMore
 		}
 
-		return srv.Finished(), srv.Later(), stillMissing(srv)
+		return srv.Finished(), srv.Later(), srv.ChosenRoot(), stillMissing(srv)
 	}
 
 	/*
@@ -1700,7 +1716,7 @@ func runFirstRunSetup(ctx context.Context, settingsPath, name string, beside boo
 	}()
 
 	if err := window.Open(srv.URL(), setup.WindowTitle(name), 900, 700); err != nil {
-		return false, false, err
+		return false, false, "", err
 	}
 
 	/*
@@ -1716,10 +1732,10 @@ func runFirstRunSetup(ctx context.Context, settingsPath, name string, beside boo
 	 * started. See RollBack.
 	 */
 	if !srv.Finished() && !putBack(ctx, srv, os.Stderr) {
-		return false, false, errNothingMore
+		return false, false, "", errNothingMore
 	}
 
-	return srv.Finished(), srv.Later(), stillMissing(srv)
+	return srv.Finished(), srv.Later(), srv.ChosenRoot(), stillMissing(srv)
 }
 
 /*
@@ -1802,7 +1818,7 @@ func runSetup(args []string) error {
 
 	beside := assistantRuns(root.Path)
 
-	preflight.HoldLooksWhile(func() bool { return !terms.Accepted(root.Path) })
+	holdLooksUntilAgreed(root.Path)
 
 	// The assistant's own Ollama runs only while the assistant does.
 	if !beside {
@@ -1818,7 +1834,7 @@ func runSetup(args []string) error {
 		window.Close()
 	}()
 
-	finished, _, err := runFirstRunSetup(ctx, config.Path(root.Path), cfg.Name, beside)
+	finished, _, chosen, err := runFirstRunSetup(ctx, config.Path(root.Path), cfg.Name, beside)
 	if err != nil {
 		return err
 	}
@@ -1847,6 +1863,8 @@ func runSetup(args []string) error {
 		if err := setupIsDone(root.Path); err != nil {
 			fmt.Fprintf(os.Stderr, "  could not record that setup is finished: %v\n", err)
 		}
+
+		moveWhereChosen(root, chosen)
 	}
 
 	// The assistant that starts now starts its own.
@@ -1868,6 +1886,12 @@ func runSetup(args []string) error {
 	go func() { _ = brain.Wait() }()
 
 	return nil
+}
+
+// holdLooksUntilAgreed keeps the looks for newer versions back until the
+// terms are accepted in this brain.
+func holdLooksUntilAgreed(root string) {
+	preflight.HoldLooksWhile(func() bool { return !terms.Accepted(root) })
 }
 
 // notAccepted is whether setup was closed with the terms not accepted: the

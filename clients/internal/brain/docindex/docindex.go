@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -165,6 +166,7 @@ var EachBite = Budget{Documents: 10, Passages: 24}
 type Bite struct {
 	Read, Forgotten, Embedded int
 	LeftToRead, LeftToEmbed   int
+	RanOut                    int // took too long, and is tried again next round
 
 	// Waiting is the documents still to be read that are not among those
 	// that wait for the others (Root.Later), in the order they will be.
@@ -183,7 +185,7 @@ type Store interface {
 	IndexedDocuments(model string) ([]store.IndexedDocument, error)
 	IndexDocumentWhy(id int64, path string, size int64, modified time.Time, ps []store.DocPassage, reason string) (int64, error)
 	ForgetIndexedDocument(id int64) error
-	PassagesToEmbed(model string, most int) ([]store.DocPassage, error)
+	PassagesToEmbed(model string, most int, later ...int64) ([]store.DocPassage, error)
 	CountPassagesToEmbed(model string) (int, error)
 	SetPassageVector(id int64, model string, vector []float32) error
 	SetPassageRefused(id int64, model string) error
@@ -215,21 +217,7 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 		said = true
 	}
 
-	wanted := map[string]learning.Document{}
-	later := map[string]bool{}
-
-	for _, r := range roots {
-		if !r.Reachable {
-			continue
-		}
-
-		for _, d := range r.Documents {
-			if learning.CanRead(d.Path) && (r.Hidden == nil || !r.Hidden(d.Path)) {
-				path := filepath.Clean(d.Path)
-				wanted[path], later[path] = d, r.Later != nil && r.Later(d.Path)
-			}
-		}
-	}
+	wanted, later := documentsOf(roots)
 
 	have, forgotten, err := inStep(ctx, db, model, wanted, roots)
 	bite.Forgotten = forgotten
@@ -238,30 +226,7 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 		return bite, err
 	}
 
-	var changed []string
-
-	for path, d := range wanted {
-		k, ok := have[path]
-		if !ok || changedSince(k, d) {
-			changed = append(changed, path)
-		}
-	}
-
-	// The same order every time, so a long list is worked through rather
-	// than started again at random.
-	sort.Slice(changed, func(i, j int) bool {
-		a, c := changed[i], changed[j]
-
-		if later[a] != later[c] {
-			return later[c]
-		}
-
-		if at, ct := wanted[a].Modified, wanted[c].Modified; !later[a] && !at.Equal(ct) {
-			return at.After(ct)
-		}
-
-		return a < c
-	})
+	changed := toRead(wanted, later, have)
 
 	tried := 0
 	held := func() bool { return budget.Stop != nil && budget.Stop() }
@@ -297,6 +262,8 @@ func Take(ctx context.Context, db Store, roots []Root, embedder Embedder, model 
 		case tookNothing:
 			continue
 		case tookTime:
+			bite.RanOut++
+
 			if !later[path] {
 				bite.Waiting = append(bite.Waiting, path)
 			}
@@ -460,9 +427,9 @@ func takeOne(ctx context.Context, db Store, model, path string, tries *Tries, wo
 
 	began := time.Now()
 
-	text, err := readText(ctx, path)
+	text, part, err := readOrPart(ctx, path)
 	if err == nil {
-		return tookRead, keep(db, was.ID, path, info, text)
+		return tookRead, keep(db, was.ID, path, info, text, part)
 	}
 
 	if ctx.Err() != nil {
@@ -546,7 +513,15 @@ func toEmbed(db Store, model string, later map[string]bool, budget Budget) ([]st
 		return todo, nil
 	}
 
-	rest, err := db.PassagesToEmbed(model, budget.Passages+len(todo))
+	var last []int64
+
+	for _, k := range known {
+		if later[filepath.Clean(k.Path)] {
+			last = append(last, k.ID)
+		}
+	}
+
+	rest, err := db.PassagesToEmbed(model, budget.Passages+len(todo), last...)
 	if err != nil {
 		return nil, err
 	}
@@ -564,12 +539,104 @@ func toEmbed(db Store, model string, later map[string]bool, budget Budget) ([]st
 	return todo, nil
 }
 
+// documentsOf is every document the index should hold, by its path, and
+// which of them wait for the others (Root.Later).
+func documentsOf(roots []Root) (wanted map[string]learning.Document, later map[string]bool) {
+	wanted, later = map[string]learning.Document{}, map[string]bool{}
+
+	for _, r := range roots {
+		if !r.Reachable {
+			continue
+		}
+
+		for _, d := range r.Documents {
+			if learning.CanRead(d.Path) && (r.Hidden == nil || !r.Hidden(d.Path)) {
+				path := filepath.Clean(d.Path)
+				wanted[path], later[path] = d, r.Later != nil && r.Later(d.Path)
+			}
+		}
+	}
+
+	return wanted, later
+}
+
+// toRead is what is new or changed, the newest first and what waits for the
+// others last: the same order every time, so a long list is worked through
+// rather than started again at random.
+func toRead(wanted map[string]learning.Document, later map[string]bool, have map[string]store.IndexedDocument) []string {
+	var changed []string
+
+	for path, d := range wanted {
+		k, ok := have[path]
+		if !ok || changedSince(k, d) {
+			changed = append(changed, path)
+		}
+	}
+
+	sort.Slice(changed, func(i, j int) bool {
+		a, c := changed[i], changed[j]
+
+		if later[a] != later[c] {
+			return later[c]
+		}
+
+		if at, ct := wanted[a].Modified, wanted[c].Modified; !later[a] && !at.Equal(ct) {
+			return at.After(ct)
+		}
+
+		return a < c
+	})
+
+	return changed
+}
+
+// Waiting is the documents a bite would read that do not wait for the others
+// (Root.Later), without reading any.
+func Waiting(db Store, roots []Root, model string) ([]string, error) {
+	known, err := db.IndexedDocuments(model)
+	if err != nil {
+		return nil, err
+	}
+
+	have := map[string]store.IndexedDocument{}
+
+	for _, k := range known {
+		have[filepath.Clean(k.Path)] = k
+	}
+
+	wanted, later := documentsOf(roots)
+
+	return slices.DeleteFunc(toRead(wanted, later, have), func(path string) bool { return later[path] }), nil
+}
+
+// readOrPart reads a document, and says why only a part of it was read.
+func readOrPart(ctx context.Context, path string) (text, part string, err error) {
+	text, err = readText(ctx, path)
+
+	var some learning.PartError
+
+	if !errors.As(err, &some) {
+		return text, "", err
+	}
+
+	// Damaged from the first word on: it did not open.
+	if some.Damaged && strings.TrimSpace(text) == "" {
+		return "", "", err
+	}
+
+	if some.Damaged {
+		return text, store.ReasonDamaged, nil
+	}
+
+	return text, store.ReasonLong, nil
+}
+
 // keep stores what a document said; nothing readable in it is kept as
-// read, with that reason.
-func keep(db Store, id int64, path string, info os.FileInfo, text string) error {
+// read, with that reason, and a part of it with why it is a part.
+func keep(db Store, id int64, path string, info os.FileInfo, text, part string) error {
 	ps := stored(passages.Split(text))
 
-	reason := ""
+	reason := part
 	if len(ps) == 0 {
 		reason = store.ReasonNoText
 	}
@@ -669,7 +736,7 @@ func ReadOne(ctx context.Context, db Store, roots []Root, path string) error {
 		return err
 	}
 
-	text, err := readText(ctx, path)
+	text, part, err := readOrPart(ctx, path)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -680,7 +747,7 @@ func ReadOne(ctx context.Context, db Store, roots []Root, path string) error {
 		return err
 	}
 
-	return keep(db, id, path, info, text)
+	return keep(db, id, path, info, text, part)
 }
 
 /*

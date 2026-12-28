@@ -98,12 +98,12 @@ func TestOfferedPassagesAreSourcesWithTheirPlace(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 
-	text := OfferedPreamble(offered, numbers, "предизвестие")
+	text := OfferedPreamble(offered, numbers, "предизвестие", 50)
 	if !strings.Contains(text, `[1] "наем.pdf", page 2: Наемателят дава едномесечно предизвестие.`) {
 		t.Errorf("%s", text)
 	}
 
-	if quiet := OfferedPreamble(offered, nil, "предизвестие"); strings.Contains(quiet, "[1]") ||
+	if quiet := OfferedPreamble(offered, nil, "предизвестие", 50); strings.Contains(quiet, "[1]") ||
 		!strings.Contains(quiet, `- "наем.pdf", page 2:`) {
 		t.Errorf("%s", quiet)
 	}
@@ -124,13 +124,29 @@ func TestWhatIsOfferedOfALongPassageIsWhatWasAskedAbout(t *testing.T) {
 
 	o := Offered{Path: "/docs/Цени 2027.txt", Passage: passages.Passage{N: 1, Text: text}}
 
-	got := OfferedPreamble([]Offered{o}, nil, "Колко струва монтажът на климатик според документа „Цени 2027“?")
+	got := OfferedPreamble([]Offered{o}, nil, "Колко струва монтажът на климатик според документа „Цени 2027“?", 300)
 	if !strings.Contains(got, "180 евро") {
 		t.Errorf("%s", got)
 	}
 
 	// With nothing in the question but the name, from where the name is.
-	if got := OfferedPreamble([]Offered{o}, nil, "Цени 2027?"); !strings.Contains(got, "Цени за 2027 г.") {
+	if got := OfferedPreamble([]Offered{o}, nil, "Цени 2027?", 300); !strings.Contains(got, "Цени за 2027 г.") {
 		t.Errorf("%s", got)
+	}
+}
+
+// Two passages share the room, and one alone has all of it.
+func TestOfferedPassagesShareTheRoom(t *testing.T) {
+	long := strings.Repeat("Наемателят пази имота и плаща сметките. ", 20) + "Гаранцията е 300 евро."
+	one := Offered{Path: "/docs/наем.txt", Passage: passages.Passage{N: 1, Text: long}}
+	two := Offered{Path: "/docs/друг.txt", Passage: passages.Passage{N: 1, Text: long}}
+
+	if alone := OfferedPreamble([]Offered{one}, nil, "наемател", 1000); !strings.Contains(alone, "Гаранцията е 300 евро.") {
+		t.Errorf("one passage is not shown whole:\n%s", alone)
+	}
+
+	both := OfferedPreamble([]Offered{one, two}, nil, "наемател", 1000)
+	if strings.Contains(both, "Гаранцията") || strings.Count(both, "Наемателят пази") < 20 {
+		t.Errorf("two passages:\n%s", both)
 	}
 }

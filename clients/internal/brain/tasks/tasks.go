@@ -1072,6 +1072,7 @@ func (c *Conductor) prepare(task *store.Task, step *store.TaskStep) (*turn, erro
 			Only:  only,
 			Never: mergeLists(mergeLists(fit.Never, task.Never), TheOwnersOwn),
 			As:    member.Name,
+			Asked: step.Instruction,
 			Risk:  risk.Parse(step.Risk),
 		},
 	}
@@ -1126,6 +1127,12 @@ func (c *Conductor) settle(ctx context.Context, task *store.Task, t *turn) (bool
 	if err != nil {
 		step.State = store.StepFailed
 		step.Why = plainly(err)
+
+		// What it had done by then is done, whatever became of the step.
+		var unfinished *agent.Unfinished
+		if errors.As(err, &unfinished) {
+			step.Answer = unfinished.Account
+		}
 
 		if saveErr := c.DB.FinishStep(*step); saveErr != nil {
 			return false, saveErr
@@ -1766,7 +1773,8 @@ func (c *Conductor) report(task *store.Task, steps []store.TaskStep, state, beca
 			continue
 		}
 
-		if s.State == store.StepDone && s.Answer != "" {
+		// One that ended in an error has as its answer only what it had done.
+		if s.Answer != "" && (s.State == store.StepDone || s.State == store.StepFailed && s.Verdict == "") {
 			bullets = append(bullets, "• "+trimTo(s.Answer, 400))
 		}
 	}
@@ -2108,6 +2116,12 @@ func (c *Conductor) Resolved(ctx context.Context, invocation store.Invocation) e
 		step.Evidence = strings.TrimSpace(invocation.Summary + "\n" + invocation.Result)
 		step.Answer = firstSentence(invocation.Result, invocation.Summary)
 		step.Why = ""
+
+		// A command whose code says neither that it was done nor that it was
+		// not: nobody has seen it done.
+		if strings.HasPrefix(invocation.Result, "Exited with code ") {
+			step.Verdict = store.Claimed
+		}
 	}
 
 	if err := c.DB.FinishStep(*step); err != nil {

@@ -409,7 +409,7 @@
 
             const line = document.createElement('span');
             line.className = 'aside-where';
-            line.textContent = (s.excerpt && s.excerpt !== s.title) ? s.excerpt : T('kind.' + s.kind);
+            line.textContent = (s.excerpt && s.excerpt !== s.title) ? (bg() && s.excerpt_bg ? s.excerpt_bg : s.excerpt) : T('kind.' + s.kind);
             text.appendChild(line);
 
             item.append(n, text);

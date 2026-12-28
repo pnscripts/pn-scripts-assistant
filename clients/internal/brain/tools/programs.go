@@ -49,7 +49,7 @@ func (ListPrograms) Parameters() json.RawMessage {
 	return json.RawMessage(`{
 		"type": "object",
 		"properties": {
-			"name": {"type": "string", "description": "Part of a program's name or package, e.g. gimp."},
+			"name": {"type": "string", "description": "Part of a program's name or package, as the person said it."},
 			"kind": {"type": "string", "enum": ["app", "deb", "snap", "flatpak", "win", "msix"], "description": "Only this source."},
 			"removed": {"type": "boolean", "description": "List the removed programs instead."}
 		},

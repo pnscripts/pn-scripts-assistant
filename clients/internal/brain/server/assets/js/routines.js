@@ -356,6 +356,7 @@
         // it stay answered.
         return act(async () => {
             let sent = '';
+            let amiss = '';
 
             for (const card of run.waiting || []) {
                 // Its yes is given already; the office's is awaited.
@@ -367,11 +368,12 @@
 
                 const answer = await post(`/api/approvals/${card.id}/approve`);
 
+                amiss = amiss || window.pnAfterYes(answer);
                 if (window.pnOffice) sent = sent || window.pnOffice.sent(answer && answer.invocation);
             }
 
             window.dispatchEvent(new Event('pn-decided'));
-            say(sent || T('rt.approved'), sent ? '' : 'ok');
+            say(amiss || sent || T('rt.approved'), amiss ? 'bad' : sent ? '' : 'ok');
         });
     }
 
