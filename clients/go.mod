@@ -22,7 +22,7 @@ toolchain go1.26.12
 
 require (
 	github.com/klauspost/compress v1.20.5
-	github.com/yalue/onnxruntime_go v1.38.0
+	github.com/yalue/onnxruntime_go v1.38.1
 	golang.org/x/sys v0.50.0
 	modernc.org/sqlite v1.64.0
 )
