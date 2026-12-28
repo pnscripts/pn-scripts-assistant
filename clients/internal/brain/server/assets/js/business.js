@@ -1567,7 +1567,9 @@
         if (e.state === 'approved' && e.unsure) {
             const sends = /mail|draft|reply/.test(String(e.tool || ''));
 
-            return `${T(e.by ? 'biz.mine.ranUnsureBy' : 'biz.mine.ranUnsure', { who: e.by })} ${T(sends ? 'biz.mine.lookSent' : 'biz.mine.lookFirst')}`;
+            state = e.by ? T('biz.mine.by', { state, who: e.by }) : state;
+
+            return `${state}${T('biz.mine.ranUnsure')} ${T(sends ? 'biz.mine.lookSent' : 'biz.mine.lookFirst')}`;
         }
 
         // Who approved is not who carried it out: the name goes with the yes.

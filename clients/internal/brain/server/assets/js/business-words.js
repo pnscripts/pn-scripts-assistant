@@ -450,8 +450,7 @@
         'biz.mine.ranBad': ['approved, but it failed when carried out', 'одобрено, но изпълнението не успя'],
         'biz.mine.ranOkBy': ['approved by {who} and carried out', 'одобрено от {who} и изпълнено'],
         'biz.mine.ranBadBy': ['approved by {who}, but it failed when carried out', 'одобрено от {who}, но изпълнението не успя'],
-        'biz.mine.ranUnsure': ['approved, but nothing confirmed that it was done.', 'одобрено, но нищо не потвърди, че е изпълнено.'],
-        'biz.mine.ranUnsureBy': ['approved by {who}, but nothing confirmed that it was done.', 'одобрено от {who}, но нищо не потвърди, че е изпълнено.'],
+        'biz.mine.ranUnsure': [', but nothing confirmed that it was done.', ', но нищо не потвърди, че е изпълнено.'],
         'biz.mine.lookSent': [
             'The message may have been sent: look in your Sent folder before you send it again.',
             'Съобщението може да е изпратено: погледнете в папката с изпратени, преди да го изпратите отново.',

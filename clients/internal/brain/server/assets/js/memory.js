@@ -130,8 +130,7 @@
         if (l.confidence === 'told') {
             parts.push(T('mem.from.program'));
         } else if (l.confidence === 'unsaid') {
-            // Agreed to before, and the document says something else by now.
-            parts.push(T('mem.unsaid', { name: source.split(/[\\/]/).pop() }));
+            parts.push(T('mem.fromDoc', { name: source.split(/[\\/]/).pop() }) + ',', T('cc.conf.unsaid') + ' ');
         } else if (kind === 'document' || kind === 'reading' || kind === 'project') {
             const name = source.slice(source.indexOf(':') + 1).split(/[\\/]/).pop();
 

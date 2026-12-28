@@ -1047,8 +1047,6 @@
                     continue;
                 }
 
-                // Said to its owner in whole sentences already; the subject is
-                // what the model was told.
                 if (e.kind === 'unread') {
                     box.appendChild(node('p', 'note tiny equip-limit', e.detail || ''));
                     continue;

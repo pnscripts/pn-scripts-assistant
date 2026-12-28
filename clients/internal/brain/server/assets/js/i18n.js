@@ -122,7 +122,7 @@
         'house.state.exceptional': ['exceptional weather', 'необичайно време'],
         'nav.programs': ['Programs', 'Програми'],
 
-        // Interface 2.0 step 11 (13.12.2026): what can be done with an
+        // What can be done with an
         // answer, the commands, the phone's counts and its own block.
         'ans.label': ['With this answer', 'С този отговор'],
         'ans.copy': ['Copy', 'Копирай'],
@@ -215,7 +215,7 @@
             'Тук: тема, език и размер на текста. На компютъра: модели, права и достъп извън дома.',
         ],
 
-        // Interface 2.0 (06.12.2026): the nine sections, the shell, the phone.
+        // The nine sections, the shell, the phone.
         'nav2.main': ['Main menu', 'Основно меню'],
         'nav2.sections': ['Sections', 'Раздели'],
         'nav2.console': ['Conversation', 'Разговор'],
@@ -378,7 +378,7 @@
         'app.prefsPrint': ['Certificate of this computer: {print}', 'Сертификат на този компютър: {print}'],
         'app.prefsFailed': ['The certificate could not be made. Try again.', 'Сертификатът не можа да бъде направен. Опитайте отново.'],
 
-        // The Memory screen (interface 2.0, step 3; memory.js).
+        // The Memory screen (memory.js).
         'mem.know': ['What I know', 'Какво знам'],
         'mem.did': ['What I did', 'Какво направих'],
         'mem.lead': ['Every fact has a source. Correct or forget whatever you like.', 'Всеки факт има източник. Поправете или забравете каквото пожелаете.'],
@@ -422,7 +422,6 @@
         'mem.from.document': ['"{name}"', '„{name}“'],
         'mem.from.project': ['project "{name}"', 'проект „{name}“'],
         'mem.from.site': ['the site {name}', 'сайт {name}'],
-        'mem.unsaid': ['“{name}” changed and no longer says this. You agreed to it before: keep it all the same?', '„{name}“ е променен и вече не казва това. Преди се съгласихте с него: да остане ли въпреки това?'],
         'mem.from.program': ['told by another program', 'казано от друга програма'],
         'mem.fromDoc': ['from "{name}"', 'от „{name}“'],
         'mem.usedOne': ['used once', 'ползвано 1 път'],
@@ -485,7 +484,7 @@
         'mem.pb.protected': ['That file is protected. Ask in the conversation to put it back, and you will be asked first.', 'Файлът е защитен. Помолете в разговора да го върна и тогава ще ви попитам.'],
         'mem.pb.later': ['The file was changed again afterwards, so it is not put back from here.', 'Файлът е променен отново след това, затова не го връщам от тук.'],
 
-        // Day and tasks (interface 2.0, step 4; day.js).
+        // Day and tasks (day.js).
         'day.lead': ['Calendar, reminders and tasks in one list of what comes next, in time order.', 'Календар, напомняния и задачи в едно „какво следва“, по реда на часа.'],
         'day.newReminder': ['New reminder', 'Ново напомняне'],
         'day.what': ['Remind me of', 'Напомни ми за'],
@@ -583,7 +582,7 @@
         'aside.memory': ['From memory', 'От паметта'],
         'aside.undo': ['Can be put back', 'Може да се върне'],
 
-        // The Automatic tasks screen (interface 2.0, step 7; routines.js).
+        // The Automatic tasks screen (routines.js).
         'rt.lead': ['They repeat by themselves. Anything with consequences, such as sending or changing a file, still waits for your approval, as you set it in Settings.', 'Повтарят се сами. Всичко с последствия, например изпращане или промяна на файл, пак чака вашето одобрение, както сте задали в „Настройки“.'],
         'rt.new': ['New task', 'Нова задача'],
         'rt.full': ['There are 20 automatic tasks, the most there may be. Remove one to add another.', 'Има 20 автоматични задачи, колкото най-много може. Махнете една, за да добавите друга.'],
@@ -694,7 +693,7 @@
         'rt.proNote': ['These come with PN Scripts Assistant Pro. Press one to see how to get Pro in Settings.', 'Тези идват с PN Scripts Assistant Pro. Натиснете някоя, за да видите в „Настройки“ как да получите Pro.'],
         'rt.err.gone': ['That automatic task is no longer there.', 'Тази автоматична задача вече я няма.'],
 
-        // The Documents screen (interface 2.0, step 2; docs.js).
+        // The Documents screen (docs.js).
         'docs.title': ['Documents', 'Документи'],
         'docs.addFolder': ['Add a folder', 'Добави папка'],
         'docs.folderPath': ['Full path of a folder on this computer', 'Пълен път до папка на този компютър'],
@@ -2377,8 +2376,8 @@
         'office.refusedBy': ['Not done: refused in your office by {who}.', 'Не е направено: отказано във вашия офис от {who}.'],
         'office.note': ['Their note, shown as typed: “{note}”', 'Бележката им, както е написана: „{note}“'],
         'office.expired': ['Not done: nobody in your office approved it within seven days.', 'Не е направено: никой във вашия офис не го одобри за седем дни.'],
-        'office.stopped': ['Not done: approved in your office, but the program stopped before this was carried out. It was not started again by itself: check, and ask again if it is still needed.', 'Не е направено: одобрено във вашия офис, но програмата спря, преди това да бъде изпълнено. Не е започнато отново от само себе си: проверете и поискайте пак, ако още е нужно.'],
-        'office.stoppedSending': ['It may have been sent: approved in your office, but the program stopped while it was sending. It was not started again by itself: look in your Sent folder before you ask again.', 'Може да е изпратено: одобрено във вашия офис, но програмата спря, докато го изпращаше. Не е започнато отново от само себе си: погледнете в папката с изпратени, преди да го поискате пак.'],
+        'office.stopped': ['Not done: your office approved it, but the program stopped first. Check, and ask again if needed.', 'Не е направено: офисът го одобри, но програмата спря преди това. Проверете и поискайте пак, ако е нужно.'],
+        'office.stoppedSending': ['It may have been sent: the program stopped while sending. Look in your Sent folder first.', 'Може да е изпратено: програмата спря, докато изпращаше. Първо погледнете в „Изпратени“.'],
         'mdl.test.office': ['Your office keeps conversations on this computer, so this one is not used.', 'Офисът ви държи разговорите на този компютър, затова този доставчик не се използва.'],
         'deeds.title': ['What I did and why', 'Какво направих и защо'],
         'deeds.intro': [
@@ -3408,7 +3407,7 @@
         'mail.done': ['Sent and discarded', 'Изпратени и отказани'],
         'mail.wasSent': ['sent', 'изпратено'],
         'mail.wasDiscarded': ['discarded', 'отказано'],
-        // The Code screen (interface 2.0, step 6; code.js).
+        // The Code screen (code.js).
         'code.title': ['Code agent', 'Агент за код'],
         'code.lead': ['Its own agent, without Claude Code. It works with a model on this computer or with your key and touches only the folder you choose.',
             'Собствен агент, без Claude Code. Работи с модел на този компютър или с ваш ключ и пипа само избраната папка.'],
@@ -3821,7 +3820,7 @@
         'cc.conf.high': ['high', 'висока'],
         'cc.conf.veryHigh': ['very high', 'много висока'],
         'cc.conf.told': ['from another program', 'от друга програма'],
-        'cc.conf.unsaid': ['its document no longer says this', 'документът вече не казва това'],
+        'cc.conf.unsaid': ['you agreed, but it no longer says this: keep it?', 'съгласихте се, но вече не го казва: да остане ли?'],
         'cc.lesson.remembered': ['Remembered.', 'Запомнено.'],
         'cc.lesson.rejected': ['Rejected. The brain will not remember it.', 'Отхвърлено. Мозъкът няма да го запомни.'],
         'cc.lesson.duplicate': [
