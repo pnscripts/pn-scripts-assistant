@@ -42,7 +42,12 @@ whenever something visible changed.
   version on.
 - **What you corrected, forgot or said no to stays so.** Another document with
   the old words, or the same one saved again, does not bring them back: at
-  most you are asked, once for each document.
+  most you are asked. A line you only let go, because its document no longer
+  said it, is asked about when the document says it again. When a document is
+  put right after your correction, nothing is asked.
+- **A line that two documents in your `knowledge` folder say stays when one of
+  them drops it**, also in a memory begun before 1.6.0, where the second was
+  taken for one you had said no to.
 - **Your yes to a new price is kept.** Two sentences that differ only in a
   number were taken for the same one (at times also in a name or a "not"), and
   the second was answered "already knew that" and lost.

@@ -7,17 +7,26 @@ import (
 )
 
 /*
- * A person's word about a memory stands against every document.
+ * What becomes of a line whenever its document is read, the first that holds:
  *
- * What they corrected, forgot, said no to or let go is not believed again
- * because a document says it: not the same document, not another one, new or
- * saved again, not one a memory is handed over to, and not after the model
- * was away or an office was joined again. In a document they decided about
- * it, nothing is asked. In any other the line may mean something else (two
- * contracts with the same rent), so it is asked about, once, also in the
- * knowledge folder, where nothing else is. Until review 8 (28.12.2026) their
- * word was looked for in the one document it was given for, and each way a
- * line can come in had its own list of what to look for.
+ *  1. Left alone, only where its person turned these words down: said no to
+ *     them for this document, or corrected or forgot a memory it said or was
+ *     on record for. That stands for good, also after the model was away or
+ *     an office was joined again.
+ *  2. Believed, where a memory that still stands holds it: agreed to for this
+ *     document, held by another one, or its person's own correction that the
+ *     document says by now.
+ *  3. Asked about, once, where their word was for something else or is older
+ *     than what the document says: turned down in another document (two
+ *     contracts with the same rent), or let go. To let go is to agree that
+ *     the document no longer said it, not a no to the words. That is so in
+ *     the knowledge folder too, where nothing else is asked.
+ *  4. What its place makes of it.
+ *
+ * Until review 8 (28.12.2026) their word was looked for in the one document
+ * it was given for, and until review 9 (31.12.2026) a price that was changed
+ * and changed back was left alone as if they had refused it. Every sequence
+ * that went wrong is a row in brain/linesequences_test.go.
  */
 type theirWord struct {
 	mu   sync.Mutex
@@ -63,7 +72,7 @@ type decided struct {
 	held     map[string]int64 // by a memory of another one, still believed
 	before   []string         // agreed to for this document, once
 	waiting  []string         // on a card of it
-	down     []string         // turned down for this document
+	down     []string         // turned down for this document, not let go
 }
 
 func (w *Worker) decidedOf(source string) (*decided, error) {
@@ -76,6 +85,19 @@ func (w *Worker) decidedOf(source string) (*decided, error) {
 
 	for _, f := range facts {
 		d.believed = append(d.believed, f.Content)
+	}
+
+	// A correction on a card, whether to keep it: said again, it is believed
+	// again and the card goes (follow).
+	asked, err := w.DB.AskedToKeep(source)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, f := range asked {
+		if f.Source != source {
+			d.believed = append(d.believed, f.Content)
+		}
 	}
 
 	var down []string

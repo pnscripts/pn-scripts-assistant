@@ -57,3 +57,5 @@ TestTurningASwitchOffTakesBackWhatIsInHand
 TestWhatATurnIsShown
 TestWhatIsNotPublishedToAnOffice
 TestWhatTheModelIsShown
+TestALineStaysWhileAnotherSaysIt
+TestAYesToANewPriceIsKept

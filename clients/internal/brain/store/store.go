@@ -1733,6 +1733,25 @@ var migrations = []string{
 	);
 	ALTER TABLE lessons ADD COLUMN about_fact INTEGER NOT NULL DEFAULT 0;
 	`,
+
+	/*
+	 * 54: 44 marked every rejected line of a document as its person's no. In
+	 * the knowledge folder nothing is asked, so there it was one that memory
+	 * held already, and it stood for a no nobody gave: a line two documents
+	 * said was lost when the first dropped it (ninth review, 31.12.2026).
+	 * Such a mark is taken off. In any other folder it may be a no, and
+	 * stays. Only the lines 44 numbered: it gave the first of a reading its
+	 * own number, which no later version does, so a no given since is not
+	 * touched. Skills are not the knowledge folder's own (NotOwnKnowledge).
+	 */
+	`
+	UPDATE lessons SET declined = 0
+	WHERE declined = 1 AND status = 'rejected'
+	  AND source LIKE 'reading:@brain/knowledge/%'
+	  AND source NOT LIKE 'reading:@brain/knowledge/skills/%'
+	  AND source NOT LIKE 'reading:@brain/knowledge/pack-skills/%'
+	  AND COALESCE(reading, id) <= (SELECT MAX(id) FROM lessons WHERE reading = id);
+	`,
 }
 
 /*

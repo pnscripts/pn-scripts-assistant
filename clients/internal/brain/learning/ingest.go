@@ -484,7 +484,7 @@ func (w *Worker) follow(ctx context.Context, source string, reading int64, said 
 			return err
 		}
 
-		if f.Said != "" && said.StillSays(ctx, f.Said) {
+		if said.StillHolds(ctx, f) {
 			// Turned down meanwhile for another document: a card of its own
 			// asks (decided.status).
 			down, err := w.turnedDown(f.Said)
@@ -538,7 +538,7 @@ func (w *Worker) follow(ctx context.Context, source string, reading int64, said 
 	agreed := w.Validator.StatusFor(source) == StatusProposed
 
 	for _, f := range before {
-		still := f.Said != "" && said.StillSays(ctx, f.Said)
+		still := said.StillHolds(ctx, f)
 
 		if err := ctx.Err(); err != nil {
 			return err

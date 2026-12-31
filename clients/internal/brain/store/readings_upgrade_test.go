@@ -310,3 +310,95 @@ func TestAnUpgradedBrainKeepsYesesToCardsDecidedInPart(t *testing.T) {
 		t.Fatalf("read again after the upgrade: %+v %v", rep, err)
 	}
 }
+
+/*
+ * A brain of before 1.6.0 whose two own documents say one line: the second
+ * was turned away as known, and migration 44 marked that as its person's no.
+ * After the update it is no no, so the line stays when the first document
+ * drops it. A mark in another folder may be a real one and stays, and so does
+ * a no given since the update.
+ */
+func TestALineTurnedAwayAsKnownIsNoNoAfterTheUpdate(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "brain.sqlite")
+
+	old, err := store.OpenAsOf(dbPath, 43)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	add := func(db *store.DB, source, status, when string) int64 {
+		t.Helper()
+
+		res, err := db.SQL().Exec(`INSERT INTO lessons (content, status, confidence, source, created_at, updated_at)
+			VALUES (?, ?, 'high', ?, ?, ?)`, db.SealedText("The warranty is thirty months."), status, source, when, when)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		id, _ := res.LastInsertId()
+
+		return id
+	}
+
+	const (
+		first   = "reading:@brain/knowledge/List A.txt"
+		second  = "reading:@brain/knowledge/List B.txt"
+		skill   = "reading:@brain/knowledge/skills/one/SKILL.md"
+		watched = "reading:/docs/List C.txt"
+	)
+
+	add(old, first, "promoted", "2026-12-01T10:00:00Z")
+	add(old, second, "rejected", "2026-12-01T10:01:00Z")
+	add(old, second, "rejected", "2026-12-01T10:01:02Z") // of the same reading
+	add(old, skill, "rejected", "2026-12-01T10:02:00Z")
+	add(old, watched, "rejected", "2026-12-01T10:03:00Z")
+	old.Close()
+
+	// Used with a released version first, or taken straight to this one.
+	for _, version := range []int{52, 0} {
+		path := filepath.Join(t.TempDir(), "brain.sqlite")
+
+		raw, err := os.ReadFile(dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(path, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		since := map[string]int{}
+
+		if version != 0 {
+			released, err := store.OpenAsOf(path, version)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			id := add(released, first, "proposed", "2026-12-20T10:00:00Z")
+			if err := released.DeclineLesson(id); err != nil {
+				t.Fatal(err)
+			}
+
+			since[first] = 1
+			released.Close()
+		}
+
+		db, err := store.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for source, want := range map[string]int{first: since[first], second: 0, skill: 1, watched: 1} {
+			if got, err := db.Declined(source); err != nil || len(got) != want {
+				t.Errorf("by way of version %d: %s has %d lines its person said no to, want %d (%v)", version, source, len(got), want, err)
+			}
+		}
+
+		if away, err := db.LinesTurnedAway(second); err != nil || len(away) != 2 {
+			t.Errorf("by way of version %d: %d lines of the second are on record as turned away, want 2 (%v)", version, len(away), err)
+		}
+
+		db.Close()
+	}
+}

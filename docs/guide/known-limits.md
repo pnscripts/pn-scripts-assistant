@@ -600,7 +600,14 @@ against the code on 9 November 2026.
   *Memory*. The other way round, the same sentence in two contracts is one
   memory, also where each means its own contract. Words you corrected, forgot
   or said no to are asked about when another document says them, also in the
-  `knowledge` folder, where nothing else is asked.
+  `knowledge` folder, where nothing else is asked. If you said no to a line in
+  one document and yes to it in two others, you may be asked about it a second
+  time when one of those two stops saying it.
+- **What was marked as your "no" before version 1.6.0 may not have been one.**
+  Older versions kept no difference between a line you said no to and one that
+  was known already. In the `knowledge` folder such a line now counts as known.
+  In any other folder it still counts as your no: it is not asked about again
+  in that document, and a copy of it is asked about once.
 - **Without the model for the memory no folder is learned from.** Documents are
   still found by their words. What waits is learned, and its cards come, when
   the model answers again. A line at which the model stops answering three

@@ -526,3 +526,36 @@ func TestTheOfficesLineOutlivesTheirOwnCopy(t *testing.T) {
 		}
 	}
 }
+
+// Corrected, and the office takes its document back and publishes it put
+// right: the correction is what it says, once, and nothing is asked.
+func TestPutRightWhileItWasAwayAsksNothing(t *testing.T) {
+	for _, away := range []bool{true, false} {
+		d := changingDocuments(t)["the office's"](t)
+		d.save(text(lift300, cleaned))
+		d.agreeToAll()
+
+		facts, err := d.b.DB.FactsFromSource(d.source)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, f := range facts {
+			if tail(f.Content) == lift300 {
+				if _, err := d.b.CorrectFact(context.Background(), f.ID, strings.Replace(f.Content, "300", "410", 1)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+
+		if away {
+			d.member.takeOut()
+			d.want("taken out", nil, nil, nil)
+		}
+
+		d.save(text(lift410, cleaned))
+		d.want("put right", []string{lift410, cleaned}, nil, nil)
+		d.save(text(lift410, cleaned, "Page."))
+		d.want("saved again", []string{lift410, cleaned}, nil, nil)
+	}
+}

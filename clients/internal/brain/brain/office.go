@@ -1436,7 +1436,7 @@ func (b *Brain) giveBack(ctx context.Context, path string, said learning.Observa
 	back := 0
 
 	for _, f := range facts {
-		says := f.Said != "" && said.StillSays(ctx, f.Said)
+		says := said.StillHolds(ctx, f)
 		still := says || f.Kept()
 
 		// Turned down for another document while this one was away: it is on

@@ -227,3 +227,11 @@ func (o Observations) StillSays(ctx context.Context, content string) bool {
 
 	return false
 }
+
+// StillHolds is whether a document that was just read says a memory of it:
+// the words it was made from, or, for one its person corrected, the
+// correction, when the document was put right after them.
+func (o Observations) StillHolds(ctx context.Context, f store.ReadingFact) bool {
+	return f.Said != "" && o.StillSays(ctx, f.Said) ||
+		strings.HasPrefix(f.Source, store.CorrectedFrom) && o.StillSays(ctx, f.Content)
+}

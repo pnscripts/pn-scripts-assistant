@@ -376,7 +376,8 @@ func (d *DB) TurnedDownAsOf() (string, error) {
 /*
  * HeldElsewhere is the lines of a place that are on record as held by a
  * memory (TurnAway): with the number of one still believed, and apart from
- * them those whose memory its person corrected, forgot or let go.
+ * them those whose memory its person corrected or forgot. Not one they let
+ * go: that was no word against the line, only that no document said it.
  */
 func (d *DB) HeldElsewhere(source string) (held map[string]int64, turnedDown []string, err error) {
 	rows, err := d.sql().Query(`
@@ -405,7 +406,7 @@ func (d *DB) HeldElsewhere(source string) (held map[string]int64, turnedDown []s
 		switch {
 		case believed:
 			held[content] = fact
-		case why == CorrectedOnTheScreen, why == ForgottenOnTheScreen, why == LetGoByHand:
+		case why == CorrectedOnTheScreen, why == ForgottenOnTheScreen:
 			turnedDown = append(turnedDown, content)
 		}
 	}
