@@ -38,6 +38,12 @@ type Rate struct {
 	Rule   string    `json:"rule"`
 }
 
+// YearAmount is an amount the law sets from a year on.
+type YearAmount struct {
+	From   int    `json:"from"`
+	Amount string `json:"amount"`
+}
+
 // Pack is a country's rules.
 type Pack struct {
 	Country  string `json:"country"`
@@ -46,10 +52,11 @@ type Pack struct {
 	Currency string `json:"currency"`
 	Rates    []Rate `json:"rates"`
 
-	// Threshold is the yearly turnover above which a business must
-	// register for VAT, in the currency; empty when the pack does not say.
-	Threshold     string    `json:"threshold,omitempty"`
-	ThresholdRule [2]string `json:"threshold_rule"`
+	// Thresholds are the yearly turnovers above which a business must
+	// register for VAT, in the currency, each from the year it applies,
+	// earliest first; none when the pack does not say.
+	Thresholds    []YearAmount `json:"thresholds,omitempty"`
+	ThresholdRule [2]string    `json:"threshold_rule"`
 
 	// The tax period is a calendar month; Due is the day of the next month
 	// the return and the payment are due by.
@@ -76,9 +83,13 @@ type Pack struct {
 const zddsURL = "https://lex.bg/laws/ldoc/2135533201"
 
 /*
- * Bulgaria, from the VAT Act (ЗДДС) as amended by ДВ бр. 115 of 2025, in
- * force from 1 January 2026, read on lex.bg on 26 October 2026. The rates
- * are чл. 66 and 66а; the threshold чл. 96(1); the monthly period чл. 87(2);
+ * Bulgaria, from the VAT Act (ЗДДС) as amended by ДВ бр. 110 of 2026, in
+ * force from 1 January 2027, read on lex.bg on 31 December 2026. The rates
+ * are чл. 66 and 66а; the threshold чл. 96(1) and, for each year from 2027,
+ * чл. 96(7); 51,130 for 2026 is чл. 96(1) as it read before that (ДВ бр. 115
+ * of 2025), and a year before 2026 is held against it too. The amendments
+ * for structured e-invoices (чл. 120а) apply from 1 July 2028 and are not in
+ * the fields below. The monthly period is чл. 87(2);
  * the return and the payment by the 14th, чл. 125(5) and чл. 89(1); the
  * invoice within five days, чл. 113(4); what an invoice must contain and
  * its ten-digit number, чл. 114(1).
@@ -99,15 +110,17 @@ var bulgaria = Pack{
 				"Износ, доставки към други държави от ЕС и другите случаи, посочени в закона; фактурата трябва да посочва основанието."},
 			Rule: "ЗДДС чл. 114, ал. 1, т. 12"},
 	},
-	Threshold:     "51130",
-	ThresholdRule: [2]string{"Registration is compulsory when yearly turnover in the country exceeds €51,130 (ЗДДС чл. 96, ал. 1).", "Регистрацията е задължителна, когато годишният оборот в страната надвиши 51 130 евро (ЗДДС чл. 96, ал. 1)."},
-	Due:           14,
-	DueRule:       [2]string{"The tax period is the calendar month; the return is filed and the VAT paid by the 14th of the next month (ЗДДС чл. 87, чл. 125, ал. 5, чл. 89, ал. 1).", "Данъчният период е календарният месец; справка-декларацията се подава и данъкът се внася до 14-о число на следващия месец (ЗДДС чл. 87, чл. 125, ал. 5, чл. 89, ал. 1)."},
-	InvoiceDays:   5,
-	InvoiceRule:   [2]string{"An invoice is issued no later than 5 days after the supply or the advance payment (ЗДДС чл. 113, ал. 4).", "Фактурата се издава не по-късно от 5 дни от данъчното събитие или от получаването на аванса (ЗДДС чл. 113, ал. 4)."},
-	Number:        regexp.MustCompile(`^\d{10}$`),
-	NumberRule:    [2]string{"An invoice number has ten digits and nothing else, in one or more series (ЗДДС чл. 114, ал. 1, т. 2).", "Номерът на фактурата е десетразряден и съдържа само арабски цифри, в една или повече серии (ЗДДС чл. 114, ал. 1, т. 2)."},
-	VATID:         regexp.MustCompile(`^BG\d{9,10}$`),
+	Thresholds: []YearAmount{{2026, "51130"}, {2027, "60000"}, {2028, "70000"}, {2029, "75000"}},
+	ThresholdRule: [2]string{
+		"Registration is compulsory when turnover in the country in a calendar year exceeds €51,130 for 2026, €60,000 for 2027, €70,000 for 2028 and €75,000 from 2029 (ЗДДС чл. 96, ал. 1 and 7, ДВ бр. 110/2026).",
+		"Регистрацията е задължителна, когато оборотът в страната за календарната година надвиши 51 130 евро за 2026 г., 60 000 евро за 2027 г., 70 000 евро за 2028 г. и 75 000 евро от 2029 г. (ЗДДС чл. 96, ал. 1 и 7, ДВ бр. 110/2026)."},
+	Due:         14,
+	DueRule:     [2]string{"The tax period is the calendar month; the return is filed and the VAT paid by the 14th of the next month (ЗДДС чл. 87, чл. 125, ал. 5, чл. 89, ал. 1).", "Данъчният период е календарният месец; справка-декларацията се подава и данъкът се внася до 14-о число на следващия месец (ЗДДС чл. 87, чл. 125, ал. 5, чл. 89, ал. 1)."},
+	InvoiceDays: 5,
+	InvoiceRule: [2]string{"An invoice is issued no later than 5 days after the supply or the advance payment (ЗДДС чл. 113, ал. 4).", "Фактурата се издава не по-късно от 5 дни от данъчното събитие или от получаването на аванса (ЗДДС чл. 113, ал. 4)."},
+	Number:      regexp.MustCompile(`^\d{10}$`),
+	NumberRule:  [2]string{"An invoice number has ten digits and nothing else, in one or more series (ЗДДС чл. 114, ал. 1, т. 2).", "Номерът на фактурата е десетразряден и съдържа само арабски цифри, в една или повече серии (ЗДДС чл. 114, ал. 1, т. 2)."},
+	VATID:       regexp.MustCompile(`^BG\d{9,10}$`),
 	Fields: [2][]string{
 		{"the word Invoice", "a ten-digit number", "the date of issue", "the supplier's name and address", "the supplier's VAT or ID number",
 			"the customer's name and address", "the customer's VAT or ID number", "the quantity and kind of goods or service", "the date of the supply or payment",
@@ -117,10 +130,10 @@ var bulgaria = Pack{
 			"единична цена без данъка и данъчна основа, с отстъпките", "ставка на данъка или основание за нулева ставка или неначисляване", "размер на данъка", "сума за плащане, ако се различава"},
 	},
 	Sources: []Source{
-		{Title: "Закон за данъка върху добавената стойност (ЗДДС), изм. ДВ бр. 115/2025", URL: zddsURL, InForce: "2026-01-01", Checked: "2026-10-26"},
+		{Title: "Закон за данъка върху добавената стойност (ЗДДС), изм. ДВ бр. 110/2026", URL: zddsURL, InForce: "2027-01-01", Checked: "2026-12-31"},
 		{Title: "PwC Worldwide Tax Summaries: Bulgaria, other taxes", URL: "https://taxsummaries.pwc.com/bulgaria/corporate/other-taxes", Checked: "2026-10-26"},
 	},
-	Checked: "2026-10-26",
+	Checked: "2026-12-31",
 }
 
 // custom is any other country: its owner gives the rates; nothing is
@@ -659,11 +672,26 @@ type Watch struct {
 	Finding   Finding `json:"finding"`
 }
 
+// ThresholdFor is the registration threshold of a year: the last one set by
+// then, or the earliest known for a year before them all. Empty when the
+// pack has none.
+func (p Pack) ThresholdFor(year int) string {
+	amount := ""
+
+	for i, t := range p.Thresholds {
+		if i == 0 || t.From <= year {
+			amount = t.Amount
+		}
+	}
+
+	return amount
+}
+
 // ThresholdWatch adds up a calendar year's sales (without VAT) and says
-// how near the registration threshold they are, and on which invoice they
+// how near that year's registration threshold they are, and on which invoice they
 // passed it. Nothing when the pack has no threshold.
 func ThresholdWatch(list []Invoice, p Pack, year int) (Watch, bool) {
-	limit, ok := new(big.Rat).SetString(orZero(p.Threshold))
+	limit, ok := new(big.Rat).SetString(orZero(p.ThresholdFor(year)))
 	if !ok || limit.Sign() == 0 {
 		return Watch{}, false
 	}

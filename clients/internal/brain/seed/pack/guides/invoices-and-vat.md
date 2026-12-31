@@ -13,14 +13,20 @@ tax authority before you file a return or pay.
 
 ## The rules, with their sources
 For **Bulgaria** the rules come from the VAT Act (ЗДДС) as amended in force
-from 1 January 2026, each with its article and the date it was last checked:
-the standard rate of 20 % and the reduced rate of 9 % with what it covers,
-the zero rate and the basis it needs, registration above €51,130 of yearly
-turnover, the monthly tax period with the return and the payment due by the
-14th of the next month, invoices issued within 5 days, a ten-digit invoice
-number and what an invoice must contain. **The rules used** lists them with
-links to the sources. For **another country**, give your own rates and
-currency: nothing is then said about that country's law.
+from 1 January 2027 (State Gazette 110 of 2026), each with its article and
+the date it was last checked: the standard rate of 20 % and the reduced rate
+of 9 % with what it covers, the zero rate and the basis it needs,
+registration above a yearly turnover of €51,130 for 2026, €60,000 for 2027,
+€70,000 for 2028 and €75,000 from 2029, the monthly tax period with the
+return and the payment due by the 14th of the next month, invoices issued
+within 5 days, a ten-digit invoice number and what an invoice must contain.
+**The rules used** lists them with links to the sources. For **another
+country**, give your own rates and currency: nothing is then said about that country's law.
+
+From 1 July 2028 a VAT-registered business in Bulgaria must issue structured
+electronic invoices for its sales to other businesses and public bodies in
+the country (ЗДДС чл. 113, ал. 16 and чл. 120а). The assistant does not issue
+or send them.
 
 ## Every invoice checked
 As an invoice is added (typed in, read from a PDF, Word file or scan, or
@@ -36,7 +42,7 @@ in the register is refused, and numbers missing from the sequence are shown.
 **Work out the VAT** adds up, exactly, the VAT charged on sales and the VAT
 on purchases by rate, says what is to pay or to deduct and when it is due,
 and checks every invoice of the month again. Below it, the year's sales are
-measured against the registration threshold, with the invoice on which they
+measured against that year's registration threshold, with the invoice on which they
 passed it. The register is kept in the assistant's knowledge base on this
 computer, sealed with everything else.
 

@@ -1,6 +1,7 @@
 package books
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -128,6 +129,44 @@ func TestTheThresholdIsWatched(t *testing.T) {
 
 	if _, ok := ThresholdWatch(list, PackFor("custom", []string{"21"}, "EUR"), 2026); ok {
 		t.Error("a country without rules was given a threshold")
+	}
+}
+
+// The threshold is a different amount each year (ЗДДС чл. 96, ал. 7, ДВ
+// бр. 110 of 2026), so a year's sales are held against that year's.
+func TestEachYearIsMeasuredAgainstItsOwnThreshold(t *testing.T) {
+	bg := PackFor("bg", nil, "")
+
+	for year, want := range map[int]string{2025: "51130.00", 2026: "51130.00", 2027: "60000.00", 2028: "70000.00", 2029: "75000.00", 2031: "75000.00"} {
+		y := strconv.Itoa(year)
+		at := []Invoice{{Kind: Sale, Number: "0000000001", Date: y + "-03-01", Net: want}}
+
+		w, ok := ThresholdWatch(at, bg, year)
+		if !ok || w.Threshold != want || w.Finding.Key != "threshold" || w.Finding.Args["pct"] != "100" {
+			t.Errorf("%d, at the threshold: %+v", year, w)
+		}
+
+		w, _ = ThresholdWatch(append(at, Invoice{Kind: Sale, Number: "0000000002", Date: y + "-04-01", Net: "0.01"}), bg, year)
+		if w.Finding.Key != "overThreshold" || w.Finding.Args["date"] != y+"-04-01" || w.Finding.Args["threshold"] != want+" EUR" {
+			t.Errorf("%d, a cent over it: %+v", year, w)
+		}
+	}
+}
+
+// Whoever reads the rule, in either language, sees every amount with the
+// year it is for.
+func TestTheThresholdRuleSaysTheYearOfEachAmount(t *testing.T) {
+	bg := PackFor("bg", nil, "")
+
+	for i, amounts := range [2][]string{
+		{"€51,130 for 2026", "€60,000 for 2027", "€70,000 for 2028", "€75,000 from 2029"},
+		{"51 130 евро за 2026 г.", "60 000 евро за 2027 г.", "70 000 евро за 2028 г.", "75 000 евро от 2029 г."},
+	} {
+		for _, a := range amounts {
+			if !strings.Contains(bg.ThresholdRule[i], a) {
+				t.Errorf("%q does not say %q", bg.ThresholdRule[i], a)
+			}
+		}
 	}
 }
 
