@@ -43,8 +43,10 @@ whenever something visible changed.
 - **What you corrected, forgot or said no to stays so.** Another document with
   the old words, or the same one saved again, does not bring them back: at
   most you are asked. A line you only let go, because its document no longer
-  said it, is asked about when the document says it again. When a document is
-  put right after your correction, nothing is asked.
+  said it, is asked about when the document says it again. When the document
+  you corrected a line of is put right afterwards, nothing is asked. Another
+  document that comes to say the corrected words is asked about, unless it is
+  in your `knowledge` folder.
 - **A line that two documents in your `knowledge` folder say stays when one of
   them drops it**, also in a memory begun before 1.6.0, where the second was
   taken for one you had said no to.
@@ -112,7 +114,11 @@ whenever something visible changed.
   от тази версия нататък.
 - **Това, което сте поправили, забравили или отказали, остава така.** Друг
   документ със старите думи или същият, записан отново, не ги връща: най-много
-  ви питаме, веднъж за всеки документ.
+  ви питаме. За ред, който само сте оставили да отпадне, защото документът вече
+  не го казваше, ви питаме, когато документът го каже отново. Когато документът,
+  чийто ред сте поправили, бъде оправен след това, не ви питаме нищо. За друг
+  документ, който започне да казва поправените думи, ви питаме, освен ако е в
+  папката `knowledge`.
 - **Вашето „да“ за нова цена се запазва.** Две изречения, които се различават
   само по число (понякога и по име или „не“), се смятаха за едно и също: за
   второто получавахте отговор, че вече се знае, и то се губеше.

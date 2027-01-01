@@ -188,6 +188,29 @@ var sequences = []aSequence{
 		{"K gone", "290", ""},
 	}},
 
+	// Review 10, finding 2: the CHANGELOG says for which document nothing is
+	// asked when it is put right after a correction, and for which it is.
+	{"corrected, and two documents say so later", []aStep{
+		{"A=300", "", "A 300"},
+		{"yes A 300", "300", ""},
+		{"B=300", "300", "B 300"},
+		{"yes B 300", "300", ""},
+		{"correct 300 290", "290", ""},
+		{"A=290", "290", ""},
+		{"B=290", "290", "B 290"},
+		{"B=290", "290", "B 290"},
+		{"yes B 290", "290", ""},
+		{"B=290", "290", ""},
+	}},
+	{"corrected, and two of their own say so later", []aStep{
+		{"K=300", "300", ""},
+		{"L=300", "300", ""},
+		{"correct 300 290", "290", ""},
+		{"K=290", "290", ""},
+		{"L=290", "290", ""},
+		{"L=290", "290", ""},
+	}},
+
 	// Review 9, finding 4: a known limit. C was agreed to, and is asked about
 	// a second time when B, which held it, drops the line.
 	{"no for one, yes for two", []aStep{
