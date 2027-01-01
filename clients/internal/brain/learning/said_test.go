@@ -2,8 +2,11 @@ package learning
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -125,5 +128,79 @@ func TestALineIsAFormsOnlyWhileManySayIt(t *testing.T) {
 
 	if said, common := read("e.txt", line); said != 1 || common != 0 {
 		t.Errorf("with one that was deleted: said %d, common %d", said, common)
+	}
+}
+
+/*
+ * A line that many documents say is a form's as long as four of them are
+ * there and say it: not less so when old ones are archived, or when one of
+ * them gets a new sentence on top and the line is no longer among its first
+ * (eleventh review, 01.01.2027).
+ */
+func TestAFormIsStillOneWhenOldOnesAreArchivedOrGrow(t *testing.T) {
+	form := []string{
+		"The goods stay the property of the supplier until they are paid for in full.",
+		"Payment is due within fourteen days of the date of this invoice, to the account below.",
+		"Complaints are taken in writing within seven days of the day of delivery.",
+	}
+
+	for name, change := range map[string]func(t *testing.T, read func(int, ...string) int, path func(int) string){
+		"two archived": func(t *testing.T, _ func(int, ...string) int, path func(int) string) {
+			for i := range 2 {
+				if err := os.Remove(path(i)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		},
+		"two with more on top": func(_ *testing.T, read func(int, ...string) int, _ func(int) string) {
+			for i := range 2 {
+				var more []string
+				for n := range FactsPerDocument * 2 {
+					more = append(more, fmt.Sprintf("Note %d of invoice %d says what was done on that day of the month.", n, i))
+				}
+
+				read(i, more...)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repeated.Forget()
+			t.Cleanup(repeated.Forget)
+
+			folder := t.TempDir()
+			path := func(i int) string { return filepath.Join(folder, fmt.Sprintf("invoice %d.txt", i)) }
+
+			// How many lines of it are its own.
+			read := func(i int, top ...string) int {
+				t.Helper()
+
+				lines := append(slices.Clone(top), fmt.Sprintf("Invoice number %d is for the repair of the roof of house %d.", i, i))
+				if err := os.WriteFile(path(i), []byte(strings.Join(append(lines, form...), "\n")+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+
+				own := 0
+
+				for _, o := range ReadContents(context.Background(), ContentsWanted([]Document{{Path: path(i), Name: filepath.Base(path(i)), Kind: "text"}}), "Alex") {
+					if !o.Common && !nothingInside(o.Content) {
+						own++
+					}
+				}
+
+				return own
+			}
+
+			for i := range 6 {
+				if own := read(i); i < SeenInThisManyDocuments && own != 4 || i >= SeenInThisManyDocuments && own != 0 {
+					t.Fatalf("invoice %d: %d lines of its own", i, own)
+				}
+			}
+
+			change(t, read, path)
+
+			if own := read(6); own != 0 {
+				t.Errorf("the next invoice: %d lines of its own", own)
+			}
+		})
 	}
 }

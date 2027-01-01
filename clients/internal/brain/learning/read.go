@@ -541,14 +541,10 @@ func fromContents(d Document, text string) (said, common Observations, why strin
 	}
 
 	candidates := worthKeeping(text)
-	repeated.readAgain(d.Path, candidates)
+	repeated.readAgain(d.Path, text)
 
 	says := func(line string) Observation {
-		return Observation{
-			Content: fmt.Sprintf("%s, a %s document at %s, says: %s",
-				d.Name, d.Kind, d.Path, line),
-			Source: d.Source(),
-		}
+		return Observation{Content: d.says(line), Source: d.Source()}
 	}
 
 	/*
@@ -611,6 +607,11 @@ func fromContents(d Document, text string) (said, common Observations, why strin
 	}
 
 	return said, common, ""
+}
+
+// says is a line of the document as it is remembered.
+func (d Document) says(line string) string {
+	return fmt.Sprintf("%s, a %s document at %s, says: %s", d.Name, d.Kind, d.Path, line)
 }
 
 /*

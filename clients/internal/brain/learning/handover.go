@@ -2,6 +2,7 @@ package learning
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"pn-scripts-assistant/internal/brain/store"
@@ -92,6 +93,19 @@ func (e *Elsewhere) TakesOver(id int64, source, content string) (bool, error) {
 
 		if !says {
 			continue
+		}
+
+		// Believed of that document itself, by another model for the memory:
+		// one line twice, and no document would let go of the second.
+		if !theirs {
+			own, err := e.w.heldFrom(l.Source)
+			if err != nil {
+				return false, err
+			}
+
+			if slices.ContainsFunc(own, func(f store.Fact) bool { return f.ID != id && sameSaid(f.Content, content) }) {
+				continue
+			}
 		}
 
 		if done, err := e.w.DB.HandOver(id, l, categoryFor(l.Source)); err != nil || done {

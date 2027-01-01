@@ -99,6 +99,10 @@ func (w *Worker) Ingest(ctx context.Context, observations Observations, progress
 	return rep, nil
 }
 
+// onRecordOnly is a line of a form (Observation.Common) among what becomes of
+// the lines of a reading. Not in the report: nothing was found in it.
+const onRecordOnly = "on record only"
+
 // ingestReading records one reading of one place and promotes what of it
 // needs no person.
 func (w *Worker) ingestReading(ctx context.Context, observations Observations, rep *IngestReport, report func()) error {
@@ -169,12 +173,8 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 
 				if record {
 					lines = append(lines, store.NewLesson{Content: o.Content, Status: StatusRejected, Confidence: "high"})
-					statuses = append(statuses, "")
+					statuses = append(statuses, onRecordOnly)
 					holds = append(holds, 0)
-				} else {
-					rep.Rejected++
-
-					report()
 				}
 
 				continue
@@ -237,6 +237,8 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 		switch status {
 		case "":
 			rep.Rejected++
+		case onRecordOnly:
+			continue
 		case StatusValidated:
 			rep.Recorded++
 

@@ -1,14 +1,37 @@
 package brain
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"pn-scripts-assistant/internal/brain/learning"
 	"strings"
+	"time"
 
 	"pn-scripts-assistant/internal/brain/places"
 	"pn-scripts-assistant/internal/brain/store"
 )
+
+// SaysFor bounds how long one round looks who else says a memory.
+const SaysFor = 20 * time.Second
+
+/*
+ * lookWhoElseSays finds the documents that say a memory of another one and
+ * that an earlier version did not write down. It comes before anything is
+ * read or forgotten, because that is when they are asked for.
+ */
+func (b *Brain) lookWhoElseSays(ctx context.Context) {
+	if gone, _ := b.DriveGone(); gone || b.Learner == nil || b.readingHeld() {
+		return
+	}
+
+	b.saysMu.Lock()
+	defer b.saysMu.Unlock()
+
+	if err := b.Learner.LookWhoElseSays(ctx, SaysFor, b.readingHeld); err != nil {
+		b.Log.Warn("which documents say the same could not be looked up", "error", err)
+	}
+}
 
 /*
  * Forgetting what is no longer there.

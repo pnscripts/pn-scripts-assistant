@@ -37,6 +37,10 @@ type Worker struct {
 	// putOff is places whose lines could not all be taken in.
 	putOff misses
 
+	// unopened is documents that LookWhoElseSays could not open, in this run
+	// of the program.
+	unopened map[string]bool
+
 	// theirWord is what its person turned down, by its words.
 	theirWord theirWord
 

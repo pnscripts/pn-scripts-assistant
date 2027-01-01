@@ -236,7 +236,8 @@ func inOrder(found learning.Observations, later func(path string) bool) int {
  * One entry per thing found, holding what it became: itself for a listing,
  * the sentences a document says once it is read, nothing for a file that
  * could not be opened this time (it comes round again). Things are taken in
- * order until the next would go past EachPass observations; the first is
+ * order until the next would go past EachPass observations (not counting the
+ * lines of a form, which cost next to nothing); the first is
  * always taken, however much it says, or a long document would stop a place
  * for good.
  *
@@ -258,12 +259,20 @@ func readWhole(ctx context.Context, things learning.Observations, owner string) 
 
 		became := learning.ReadContents(ctx, learning.Observations{t}, owner)
 
-		if len(out) > 0 && count+len(became) > EachPass {
+		// A line of a form is put on record and asks no model.
+		costs := 0
+		for _, o := range became {
+			if !o.Common {
+				costs++
+			}
+		}
+
+		if len(out) > 0 && count+costs > EachPass {
 			break
 		}
 
 		out = append(out, became)
-		count += len(became)
+		count += costs
 	}
 
 	return out

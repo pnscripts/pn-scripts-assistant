@@ -1752,6 +1752,21 @@ var migrations = []string{
 	  AND source NOT LIKE 'reading:@brain/knowledge/pack-skills/%'
 	  AND COALESCE(reading, id) <= (SELECT MAX(id) FROM lessons WHERE reading = id);
 	`,
+
+	/*
+	 * 55: no version until now put on record that the fourth document to say
+	 * a line says it: it was taken for a form. These are the documents of the
+	 * knowledge folder they read, each to be looked at once for such a line
+	 * (learning/whosays.go), or it is forgotten when the first three drop it.
+	 */
+	`
+	CREATE TABLE IF NOT EXISTS says_unknown (source TEXT PRIMARY KEY);
+	INSERT OR IGNORE INTO says_unknown (source)
+	SELECT DISTINCT source FROM lessons
+	WHERE source LIKE 'reading:@brain/knowledge/%'
+	  AND source NOT LIKE 'reading:@brain/knowledge/skills/%'
+	  AND source NOT LIKE 'reading:@brain/knowledge/pack-skills/%';
+	`,
 }
 
 /*

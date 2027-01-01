@@ -81,6 +81,7 @@ func (b *Brain) keepPlaces(ctx context.Context) {
 	 * it costs one stat per place a memory came from, which is nothing beside
 	 * a round of reading.
 	 */
+	b.lookWhoElseSays(ctx)
 	b.forgetWhatIsGone()
 
 	for {

@@ -176,3 +176,69 @@ func TestADocumentIsNeverHalfTakenIn(t *testing.T) {
 		}
 	}
 }
+
+/*
+ * The lines of a form are put on record and ask no model, so they do not
+ * make a pass any smaller. Counted, a folder of invoices took almost twice as
+ * many passes, a minute and a half apart (eleventh review, 01.01.2027).
+ */
+func TestAFolderOfFormsTakesNoMorePasses(t *testing.T) {
+	root, work := t.TempDir(), t.TempDir()
+
+	const forms = 60
+
+	for d := range forms {
+		var b strings.Builder
+
+		for l := range 6 {
+			fmt.Fprintf(&b, "Condition %d of this supplier stands in every one of the invoices of the year.\n", l)
+		}
+
+		fmt.Fprintf(&b, "Invoice %d is for the repair of the roof of the house with number %d.\n", d, d)
+
+		if err := os.WriteFile(filepath.Join(work, fmt.Sprintf("invoice-%02d.md", d)), []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	p, err := Watch(root, work, "invoices", Documents)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	known, common := remembered{}, 0
+
+	// A listing and a reading of each, and the few lines more of the first.
+	const most = 2*forms/EachPass + 1
+
+	for pass := 1; ; pass++ {
+		l := &learner{}
+
+		did, err := Look(context.Background(), l, known, "Alex", p)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, batch := range l.got {
+			for _, o := range batch {
+				known[o.Source] = true
+
+				if o.Common {
+					common++
+				}
+			}
+		}
+
+		if did.Finished {
+			break
+		}
+
+		if p = did.Place; pass == most {
+			t.Fatalf("%d are left after %d passes", did.Place.Waiting, pass)
+		}
+	}
+
+	if common == 0 {
+		t.Error("no line of the form was handed over to be put on record")
+	}
+}

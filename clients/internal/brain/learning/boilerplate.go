@@ -41,12 +41,14 @@ type seenLines struct {
 	// How many distinct documents each line has turned up in.
 	in map[string]int
 
-	// Which documents counted a line (as many as it takes to know), so a
-	// sentence repeated within one file, or a file read again because it
-	// changed, counts once for it.
+	// Which documents say a line, the newest last, so a sentence repeated
+	// within one file, or a file read again because it changed, counts once
+	// for it. All of them: with only the first four kept, a line that
+	// hundreds say was no form's any more when two old ones were archived
+	// (eleventh review, 01.01.2027).
 	from map[string][]string
 
-	// The lines each document is counted for.
+	// The lines each document is counted for: no more than worthKeeping.
 	of map[string][]string
 }
 
@@ -69,7 +71,7 @@ func (s *seenLines) boilerplate(line, document string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.in[key] <= SeenInThisManyDocuments && !slices.Contains(s.from[key], document) {
+	if !slices.Contains(s.of[document], key) {
 		s.from[key] = append(s.from[key], document)
 		s.in[key]++
 
@@ -83,9 +85,10 @@ func (s *seenLines) boilerplate(line, document string) bool {
 	return s.in[key] > SeenInThisManyDocuments
 }
 
-// readAgain stops counting a document for the lines it no longer says: lines
-// is what it says now.
-func (s *seenLines) readAgain(document string, lines []string) {
+// readAgain stops counting a document for the lines it no longer says: text
+// is what it says now, all that was read of it and not only the lines worth
+// keeping, which a new sentence on top moves.
+func (s *seenLines) readAgain(document, text string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -93,8 +96,8 @@ func (s *seenLines) readAgain(document string, lines []string) {
 		return
 	}
 
-	says := make(map[string]bool, len(lines))
-	for _, line := range lines {
+	says := map[string]bool{}
+	for line := range strings.SplitSeq(text, "\n") {
 		says[fingerprint(line)] = true
 	}
 
@@ -109,6 +112,8 @@ func (s *seenLines) readAgain(document string, lines []string) {
  * deleted stops counting the documents that were deleted for the lines of one
  * that is there. Only those of its own folder are looked for: that folder
  * answers, and another may be on a drive in a drawer or a share that hangs.
+ * And only until as many are found as make it a form's: the newest first, so
+ * that a folder of thousands is not looked through for each of its documents.
  */
 func (s *seenLines) deleted(document string, lines []string) {
 	s.mu.Lock()
@@ -122,14 +127,24 @@ func (s *seenLines) deleted(document string, lines []string) {
 			continue
 		}
 
-		for _, other := range slices.Clone(s.from[key]) {
-			if other == document || filepath.Dir(other) != filepath.Dir(document) {
+		there := 0
+
+		for at := len(s.from[key]) - 1; at >= 0 && there < SeenInThisManyDocuments; at-- {
+			other := s.from[key][at]
+
+			if other == document {
 				continue
 			}
 
-			if _, err := os.Stat(other); os.IsNotExist(err) {
-				s.drop(key, other)
+			if filepath.Dir(other) == filepath.Dir(document) {
+				if _, err := os.Stat(other); os.IsNotExist(err) {
+					s.drop(key, other)
+
+					continue
+				}
 			}
+
+			there++
 		}
 	}
 }

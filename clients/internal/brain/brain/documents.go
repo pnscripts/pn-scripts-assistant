@@ -152,6 +152,7 @@ func (b *Brain) readingRound(ctx context.Context) bool {
 	}
 
 	b.giveBackOffice(ctx)
+	b.lookWhoElseSays(ctx)
 
 	if b.lookAtOnePlace(ctx) {
 		return true

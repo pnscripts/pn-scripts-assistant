@@ -608,6 +608,13 @@ against the code on 9 November 2026.
   was known already. In the `knowledge` folder such a line now counts as known.
   In any other folder it still counts as your no: it is not asked about again
   in that document, and a copy of it is asked about once.
+- **Which documents say the same is looked up once after the update to this
+  version.** Earlier versions did not write down that a fourth document in the
+  `knowledge` folder says what three others say. Each of them is opened once
+  for that, up to twenty seconds at a time, and not while the reading is paused
+  or waits for the quiet hours. A document that cannot be opened then is tried
+  again when the assistant is started again. If the other three stop saying
+  the line before that, it is not believed until the fourth is opened.
 - **Without the model for the memory no folder is learned from.** Documents are
   still found by their words. What waits is learned, and its cards come, when
   the model answers again. A line at which the model stops answering three

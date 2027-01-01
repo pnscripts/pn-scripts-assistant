@@ -35,6 +35,7 @@ import (
  *	model away, back
  *	marked by 1.6.0    everything so far was read by a version before 1.6.0
  *	opened again       by the next version, with its migrations
+ *	N read by 2.0.9    which did not put on record that N, the fourth, says it
  */
 type aStep struct{ do, believed, asked string }
 
@@ -265,6 +266,55 @@ var sequences = []aSequence{
 		{"K=-", "", ""},
 	}},
 
+	// Review 11, findings A1 and A3.
+	{"four of their own from 2.0.9, the first three drop it", []aStep{
+		{"K=300", "300", ""},
+		{"L=300", "300", ""},
+		{"M=300", "300", ""},
+		{"N=300", "300", ""},
+		{"N read by 2.0.9", "300", ""},
+		{"opened again", "300", ""},
+		{"K=-", "300", ""},
+		{"L=-", "300", ""},
+		{"M=-", "300", ""},
+		{"N=-", "", ""},
+	}},
+	{"four of their own from 2.0.9, the first three are deleted", []aStep{
+		{"K=300", "300", ""},
+		{"L=300", "300", ""},
+		{"M=300", "300", ""},
+		{"N=300", "300", ""},
+		{"N read by 2.0.9", "300", ""},
+		{"opened again", "300", ""},
+		{"K gone", "300", ""},
+		{"L gone", "300", ""},
+		{"M gone", "300", ""},
+		{"N gone", "", ""},
+	}},
+	{"four of their own from 2.0.9, forgotten", []aStep{
+		{"K=300", "300", ""},
+		{"L=300", "300", ""},
+		{"M=300", "300", ""},
+		{"N=300", "300", ""},
+		{"N read by 2.0.9", "300", ""},
+		{"forget 300", "", ""},
+		{"opened again", "", ""},
+		{"K=-", "", ""},
+	}},
+	{"two of the first four are gone, and it is still a form's", []aStep{
+		{"A=300", "", "A 300"},
+		{"yes A 300", "300", ""},
+		{"B=300", "300", "B 300"},
+		{"yes B 300", "300", ""},
+		{"C=300", "300", "C 300"},
+		{"yes C 300", "300", ""},
+		{"D=300", "300", ""},
+		{"E=300", "300", ""},
+		{"A gone", "300", ""},
+		{"B gone", "300", ""},
+		{"F=300", "300", ""},
+	}},
+
 	// Review 9, finding 4: a known limit. C was agreed to, and is asked about
 	// a second time when B, which held it, drops the line.
 	{"no for one, yes for two", []aStep{
@@ -440,6 +490,9 @@ func (q *sequence) do(step string) {
 		q.markedBy160()
 	case "opened again":
 		q.openedAgain()
+	case "N read by 2.0.9":
+		q.raw(`DELETE FROM lessons WHERE status = 'rejected' AND source LIKE '%List N.txt'`,
+			`UPDATE lessons SET about_fact = 0`)
 	default:
 		switch word[0] {
 		case "yes", "no", "keep", "drop":

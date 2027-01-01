@@ -92,6 +92,9 @@ type Brain struct {
 	// background reading and an automatic task that reads (documents.go).
 	readingMu sync.Mutex
 
+	// saysMu holds one look for who else says a memory at a time.
+	saysMu sync.Mutex
+
 	// putting holds one Put back from the Memory screen at a time, so two
 	// presses cannot both find the same change ready (memoryscreen.go).
 	putting sync.Mutex
