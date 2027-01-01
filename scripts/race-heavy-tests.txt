@@ -1,61 +1,25 @@
 # The brain package's slowest tests under the race detector, run in a CI job
 # of their own (scripts/race-split.sh brain-slowest) while every other test runs in
-# the parts "brain-1" to "brain-3". Every test is still run, once, with
+# the parts "brain-1" to "brain-4". Every test is still run, once, with
 # the same 20 minute limit for one package: on 16.12.2026 the brain package
-# took 1195 of those 1200 seconds in CI, red with no fault in it, and these
-# 22 were 358 of its 1352 seconds measured here. `make race` and `make test`
-# still run everything together.
-# On 19.12.2026 the Tests job timed out in this package again, with no fault
-# (run 50508878411 on 8a2a3e1: 1200 s; 1026 and 1129 s in the two runs
-# before). That day brought the tests of an office (several whole brains on
-# one folder each) and the tests that measure what a model is shown. The ten
-# slowest office tests and those three measuring tests are in the list since
-# then: 329 s more of the 1502 s this package's tests took here under -race
-# (1706 s for the whole package), so 677 s here and 825 s in the Tests job.
-# On 28.12.2026 brain-1 timed out with no fault (run 52240796161): the test of
-# documents that change (some twenty whole brains) is in the list since then.
-# On 01.01.2027 the rest was cut in three parts instead of two (brain-2 had
-# taken 1128 s), by each test's own time here under -race: 968, 956 and 954 s.
+# took 1195 of those 1200 seconds in CI, red with no fault in it, and it has
+# come near them or over them four times since, each time with no fault and
+# with more tests (the last: 1201 s in run 52289169208, 1128 in 52906647414).
+# `make race` and `make test` still run everything together.
+#
+# On 01.01.2027 every test was timed by itself here under -race, 3998 s in all,
+# and the package cut in five: these eight are 799 s, the other parts 731 to
+# 880 s. Until then 39 names were here, and they alone took 988 s in run
+# 53091242361; the 31 quicker ones are in the parts by their names.
 #
 # One test name a line, as it is written after `func`. race-split.sh refuses
 # a name that is not defined exactly once in the module, in
 # clients/internal/brain/brain, so a renamed test cannot drop out unseen.
-TestABrainCopiedBackOnlyPartlyIsNotOpenedUntilWhole
-TestABrainInATemporaryFolderNeverWritesTheNote
 TestAChangedDocumentIsLearnedFromAgain
 TestALineStaysWhileAnotherSaysIt
 TestAYesToANewPriceIsKept
 TestAPersonsWordIsForEveryDocumentThatSaidIt
-TestACallApprovedAndThenStoppedEndsAndSaysSo
-TestACallUnderTwoRulesAndACallTakenBack
-TestADecisionSettlesItsRowInDoingNow
-TestAFoldedToolAsksRecordsAndCountsAsItsPart
-TestAGoalAsksOnceAtItsStartForWhatItWillInstall
-TestAGoalToldNoToItsInstallsGoesOnWithoutThem
-TestAModelCannotSayYesToItself
-TestAQuestionTheModelCannotAnswerIsSaidSoAndRecorded
-TestARestartNeitherLosesNorRepeatsAnApprovedCall
-TestAVoiceAnOlderReleaseInstalledIsMovedToTheDefaultOnOpen
-TestAnActionForAnotherProgramIsNotRunPastTheOffice
-TestAnOfficeOfThreeFromStartToEnd
-TestAnOfficeThatKeepsItsComputersPrivate
-TestAnUpgradeKeepsItsModelsAndFetchesNothing
-TestClosingBeforeAcceptingStartsNothing
 TestEverySettingsWriteKeepsAGroupSwitchedOffByHand
-TestEveryToolTakesACallItCannotRead
-TestHowAnActionEndedIsNotReadFromWhatItPrinted
-TestNoToolThatChangesThingsRunsWithoutAYes
 TestNoWayOfCarryingOutACallGoesPastTheOffice
-TestNothingOfACallReachesTheOfficesLog
-TestPauseHoldsTheReadingOverARestart
-TestReadingAPlaceDoesNotClearTheAnswerOnScreen
-TestSwitchesAtTheSameMomentLeaveTheRegistryAsTheSettingsSay
-TestTheAnswerToDiscardingSaysTheNumberOnce
-TestTheFirstMeetingSaysWhatTheModelSaidAndNothingMore
-TestTheGreetingIsSaidByTheAssistant
-TestTheKnowledgeFolderIsReadToTheEndOnce
-TestTheOfficesLoopAndLeaving
-TestTurningASwitchOffTakesBackWhatIsInHand
 TestWhatATurnIsShown
-TestWhatIsNotPublishedToAnOffice
 TestWhatTheModelIsShown

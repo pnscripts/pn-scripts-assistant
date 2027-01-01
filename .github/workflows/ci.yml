@@ -101,8 +101,8 @@ jobs:
   # 1200 seconds, and cut anew on 25.12.2026: until then one job ran every
   # package but the slowest tests of two, took up to 31 minutes, and in it the
   # brain package up to 1084 seconds, because it shared the machine with the
-  # server's. Each of the two now has machines of its own, and the brain's a
-  # fourth since 01.01.2027, when its parts took 1128 of 1200 seconds.
+  # server's. Each of the two now has machines of its own, and the brain's
+  # five instead of three since 01.01.2027: one took 1128 of 1200 seconds.
   # scripts/race-split.sh cuts them and refuses to run when a test would be in
   # no part or in two, or when a part is missing here, so none drops out
   # unseen. `make race` still runs them all together.
@@ -112,7 +112,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [rest, brain-1, brain-2, brain-3, brain-slowest, server, server-slowest]
+        part: [rest, brain-1, brain-2, brain-3, brain-4, brain-slowest, server, server-slowest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
