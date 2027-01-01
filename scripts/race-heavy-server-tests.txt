@@ -7,6 +7,10 @@
 # it. These 22 are every test that took 5 s or more here under -race: 276 of
 # the 1101 s its 536 tests took (1284 s for the whole package). `make race`
 # and `make test` still run everything together.
+# On 28.12.2026 the part "server" took 1009 of the 1200 seconds on a slow
+# machine (run 52289169208; 636 and 882 in two other runs) and this one 274.
+# The 45 slowest of its 561 tests are in the list since 01.01.2027: 210 of the
+# 1136 s they took here under -race.
 #
 # One test name a line, as it is written after `func`. race-split.sh refuses
 # a name that is not defined exactly once in the module, in
@@ -34,3 +38,48 @@ TestWhatIsSwitchedOffIsSwitchedBackOnInTheWindowOnly
 TestWhatItAnswersToFollowsItsName
 TestWhatWidensOnTheSettingsScreenIsTheWindowsOwn
 TestAPlaceThatCannotBeUsedIsSaidInWords
+TestACodeAskedForBetweenTheLookAndTheShutHasAnOpenDoor
+TestACopyFromTheStoreIsLeftToTheStore
+TestADownloadDeclinedAfterItFailedDoesNotGoOn
+TestAKeyHeldBackByPrivacyDoesNotHideTheButton
+TestANewCodeIsNotLeftBehindAShutDoor
+TestAPauseHoldsWhileTheButtonWaitsForThatModel
+TestARefusalDoesNotWaitForASilentPhone
+TestASearchOrAQuestionThatCannotBeReadIsNotOne
+TestASilentOllamaIsSaidOverTheConversation
+TestASkillSwitchedOffIsSwitchedOnInTheWindowOnly
+TestAYesOnADeviceIsOnTheRecordAndAFileCanBePutBack
+TestAnAnswerTheModelDidNotGiveIsSaidWithoutItsFault
+TestAnEntryChangedSinceItWasShownIsNotImportedOrApproved
+TestAnOfficeRouteAddedAnywhereIsSeen
+TestAnOlderReleasedCopySeesTheNewVersion
+TestApprovalGateOverHTTP
+TestControlListsWhatLeavesAndSwitchesOff
+TestListeningWiderKeepsBothLocksAndInvitesNoOtherSite
+TestNoEnglishIsLeftOnTheBulgarianPermissionsScreen
+TestNoIDInABodyLeadsOutOfTheBrainsFolder
+TestNoIDInAnAddressLeadsOutOfTheBrainsFolder
+TestNoToolSwitchesAGroupOn
+TestNothingThePageShowsTakesTheWindowElsewhere
+TestOnlyTheWayInIsOpenToStrangers
+TestOnlyTheWindowHereChangesTheProLicence
+TestStopEndsTheButtonsDownload
+TestTextIsSentCompressedOnlyToThoseWhoReadIt
+TestTheButtonDownloadsWhatIsMissingAndOnlyWhenPressed
+TestTheDoorIsShutBeforeTheTerms
+TestTheDoorTakesOnlyTheQuestionsThereAre
+TestTheIntegrationsAreSaidInThePagesLanguageAndTheBadgeMatchesTheSentence
+TestTheMachineCareCard
+TestTheMailScreenSwitchIsTheMailRoutine
+TestTheModelThatCameAnswersInPlaceOfAChosenOneThatIsGone
+TestTheNameAProgramGaveIsKeptSafeToShow
+TestThePageSaysAPermissionQuestionInBothLanguages
+TestThePageSaysAskingAndSearchingInBothLanguages
+TestTheProCardFromBuyingToRemoving
+TestThePromptForbidsInventingTheMachinesState
+TestThePulseSpeaksOnlyOfChanges
+TestTheSendButtonAsksTheOffice
+TestTheSkillsPage
+TestTheStopSwitchAndTheApprovalAnswersInBothLanguages
+TestWhatNeverBeganIsNoCardAndAStoppedOneCanBePutAway
+TestWhetherItIsRunningIsAnsweredAndWrittenDown

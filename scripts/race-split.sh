@@ -5,29 +5,33 @@
 #   rest            every package but the brain's and the server's
 #   brain-1         the brain package (clients/internal/brain/brain): the
 #                   tests whose name begins as $FIRST says
-#   brain-2         the rest of that package
+#   brain-2         those whose name begins as $SECOND says
+#   brain-3         the rest of that package
 #   brain-slowest   the slowest tests of it (scripts/race-heavy-tests.txt)
 #   server          the server package (clients/internal/brain/server)
 #   server-slowest  the slowest tests of it (scripts/race-heavy-server-tests.txt)
 #
 # All parts together are `make race`: every test is run, once. That is so by
-# how they are cut. A test in no list and with any name is in brain-2, server
-# or rest, and brain-1 runs exactly what brain-2 leaves out. It is checked too,
-# before any part runs (and alone with "names"): the tests found in the two
-# packages are laid beside what each part would run, and ci.yml has to run
-# every part once.
+# how they are cut. A test in no list and with any name is in brain-3, server
+# or rest, and brain-1 and brain-2 run exactly what brain-3 leaves out. It is
+# checked too, before any part runs (and alone with "names"): the tests found
+# in the two packages are laid beside what each part would run, and ci.yml has
+# to run every part once.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
-PARTS="rest brain-1 brain-2 brain-slowest server server-slowest"
+PARTS="rest brain-1 brain-2 brain-3 brain-slowest server server-slowest"
 
 BRAIN=internal/brain/brain
 SERVER=internal/brain/server
 
-# How the names of brain-1 begin. About half of the time of what is not in the
-# list of the slowest (25.12.2026).
-FIRST='^(Test[A-E])'
+# How the names of brain-1 and of brain-2 begin. Each about a third of the time
+# of what is not in the list of the slowest (01.01.2027). Until then there were
+# two parts, which took 1021 and 1128 of the 1200 seconds (run 52906647414),
+# and one of them 1201 on a slower machine (run 52289169208).
+FIRST='^(TestA[A-S])'
+SECOND='^(TestA[T-Za-z]|Test[B-R])'
 
 bad=0
 
@@ -45,6 +49,8 @@ read_list() {
 	done < "$list"
 
 	[ "${#found[@]}" -gt 0 ] || { echo "race-split: no test names in $list" >&2; exit 1; }
+
+	while IFS= read -r n; do fault "$n is in scripts/$1 more than once"; done < <(printf '%s\n' "${found[@]}" | sort | uniq -d)
 
 	for n in "${found[@]}"; do
 		case "$n" in *[!A-Za-z0-9_]*) fault "not a test name: $n"; continue ;; esac
@@ -75,7 +81,8 @@ cut_of() {
 	case "$1" in
 	rest) pkg='' ;;
 	brain-1) pkg=$BRAIN run=$FIRST skip=$slow_brain ;;
-	brain-2) pkg=$BRAIN skip="$FIRST|$slow_brain" ;;
+	brain-2) pkg=$BRAIN run=$SECOND skip=$slow_brain ;;
+	brain-3) pkg=$BRAIN skip="$FIRST|$SECOND|$slow_brain" ;;
 	brain-slowest) pkg=$BRAIN run=$slow_brain ;;
 	server) pkg=$SERVER skip=$slow_server ;;
 	server-slowest) pkg=$SERVER run=$slow_server ;;
