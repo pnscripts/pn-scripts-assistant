@@ -49,7 +49,9 @@ whenever something visible changed.
   in your `knowledge` folder.
 - **A line that two documents in your `knowledge` folder say stays when one of
   them drops it**, also in a memory begun before 1.6.0, where the second was
-  taken for one you had said no to.
+  taken for one you had said no to. It stays too when four or more documents
+  say it. From the fourth on it was taken for a line of a form, and when the
+  first three dropped it, it was forgotten without a question.
 - **Your yes to a new price is kept.** Two sentences that differ only in a
   number were taken for the same one (at times also in a name or a "not"), and
   the second was answered "already knew that" and lost.
@@ -121,7 +123,9 @@ whenever something visible changed.
   папката `knowledge`.
 - **Ред, който казват два документа в папката `knowledge`, остава, когато
   единият вече не го казва**, също и в памет, започната преди 1.6.0, където
-  вторият се смяташе за отказан от вас.
+  вторият се смяташе за отказан от вас. Остава и когато го казват четири или
+  повече документа. От четвъртия нататък редът се смяташе за част от формуляр
+  и когато първите три вече не го казваха, се забравяше без въпрос.
 - **Вашето „да“ за нова цена се запазва.** Две изречения, които се различават
   само по число (понякога и по име или „не“), се смятаха за едно и също: за
   второто получавахте отговор, че вече се знае, и то се губеше.

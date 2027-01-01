@@ -64,3 +64,66 @@ func TestADocumentReadAgainIsCountedOnce(t *testing.T) {
 		t.Error("the fourth document is not")
 	}
 }
+
+// A document that no longer says a line, or that was deleted, is not one of
+// the many that say it: once a form's, a line is not that for good.
+func TestALineIsAFormsOnlyWhileManySayIt(t *testing.T) {
+	repeated.Forget()
+	t.Cleanup(repeated.Forget)
+
+	const line = "The rent of the boat house is 900 euro a month this year."
+
+	folder := t.TempDir()
+
+	read := func(name, text string) (said, common int) {
+		t.Helper()
+
+		path := filepath.Join(folder, name)
+		if err := os.WriteFile(path, []byte(text+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		for _, o := range ReadContents(context.Background(), ContentsWanted([]Document{{Path: path, Name: name, Kind: "text"}}), "Alex") {
+			switch got, _ := lineOf(o.Content); {
+			case o.Source != ReadingSource(path) || o.Of == nil:
+				t.Errorf("%q is not filed under its document", o.Content)
+			case o.Common:
+				common++
+			case got == line:
+				said++
+			}
+		}
+
+		return said, common
+	}
+
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		if said, common := read(name, line); said != 1 || common != 0 {
+			t.Fatalf("%s: said %d, common %d", name, said, common)
+		}
+	}
+
+	for range 2 {
+		if said, common := read("d.txt", line); said != 0 || common != 1 {
+			t.Fatalf("the fourth: said %d, common %d", said, common)
+		}
+	}
+
+	read("a.txt", "The boat house is empty from the first of May until autumn.")
+
+	if said, common := read("d.txt", line); said != 1 || common != 0 {
+		t.Errorf("with one that dropped it: said %d, common %d", said, common)
+	}
+
+	if said, common := read("e.txt", line); said != 0 || common != 1 {
+		t.Fatalf("four say it again: said %d, common %d", said, common)
+	}
+
+	if err := os.Remove(filepath.Join(folder, "b.txt")); err != nil {
+		t.Fatal(err)
+	}
+
+	if said, common := read("e.txt", line); said != 1 || common != 0 {
+		t.Errorf("with one that was deleted: said %d, common %d", said, common)
+	}
+}

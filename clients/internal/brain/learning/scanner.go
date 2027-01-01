@@ -550,6 +550,10 @@ type Observation struct {
 	// Of is all that its document said when it was opened, for a line of one
 	// that was read; nil for anything else.
 	Of *Text
+
+	// Common is a line that many documents say, a form's: on record as said
+	// by this one, and not taken in or asked about (boilerplate.go).
+	Common bool
 }
 
 // Mark is the file an observation came from as it was on the disk.

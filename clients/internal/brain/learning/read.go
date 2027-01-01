@@ -526,13 +526,30 @@ const SeenInThisManyDocuments = 3
  * report — and those are exactly the ones a listing cannot tell apart.
  */
 func FromDocumentContents(d Document, text, owner string) (Observations, string) {
+	said, _, why := fromContents(d, text)
+
+	return said, why
+}
+
+// fromContents is FromDocumentContents, and apart from what it says for
+// itself the lines it has in common with many others (boilerplate.go).
+func fromContents(d Document, text string) (said, common Observations, why string) {
 	// Dialogue from a film is not a memory, whatever the file is called.
 	// See subtitles.go, which says at length why not.
 	if LooksLikeSubtitles(text) {
-		return nil, ASubtitle
+		return nil, nil, ASubtitle
 	}
 
 	candidates := worthKeeping(text)
+	repeated.readAgain(d.Path, candidates)
+
+	says := func(line string) Observation {
+		return Observation{
+			Content: fmt.Sprintf("%s, a %s document at %s, says: %s",
+				d.Name, d.Kind, d.Path, line),
+			Source: d.Source(),
+		}
+	}
 
 	/*
 	 * The whole document is judged before any of it is kept.
@@ -563,6 +580,14 @@ func FromDocumentContents(d Document, text, owner string) (Observations, string)
 		if repeated.boilerplate(line, d.Path) {
 			known++
 
+			// As many as would have been kept: those are the ones the
+			// others were remembered by.
+			if len(common) < FactsPerDocument {
+				one := says(line)
+				one.Common = true
+				common = append(common, one)
+			}
+
 			continue
 		}
 
@@ -570,28 +595,22 @@ func FromDocumentContents(d Document, text, owner string) (Observations, string)
 	}
 
 	if mostlyKnownAlready(known, len(candidates)) {
-		return nil, ATemplate
+		return nil, common, ATemplate
 	}
 
-	var out Observations
-
 	for _, line := range fresh {
-		out = append(out, Observation{
-			Content: fmt.Sprintf("%s, a %s document at %s, says: %s",
-				d.Name, d.Kind, d.Path, line),
-			Source: d.Source(),
-		})
+		said = append(said, says(line))
 
-		if len(out) == FactsPerDocument {
+		if len(said) == FactsPerDocument {
 			break
 		}
 	}
 
-	if len(out) == 0 {
-		return nil, NoProse
+	if len(said) == 0 {
+		return nil, common, NoProse
 	}
 
-	return out, ""
+	return said, common, ""
 }
 
 /*
@@ -848,11 +867,13 @@ func ReadContents(ctx context.Context, observations Observations, owner string) 
 			continue
 		}
 
-		said, why := FromDocumentContents(Document{
+		repeated.deleted(path, worthKeeping(text))
+
+		said, common, why := fromContents(Document{
 			Name: filepath.Base(path),
 			Path: path,
 			Kind: KindOf(path),
-		}, text, owner)
+		}, text)
 
 		/*
 		 * Opened, read, and nothing in it worth keeping.
@@ -866,9 +887,12 @@ func ReadContents(ctx context.Context, observations Observations, owner string) 
 		 * trusting the rest.
 		 */
 		if len(said) == 0 {
-			out = append(out, asRead(NothingInside(path, owner, why), o))
+			said = Observations{NothingInside(path, owner, why)}
+		}
 
-			continue
+		for i := range common {
+			common[i].Source = ReadingSource(path)
+			common[i] = asRead(common[i], o)
 		}
 
 		for i := range said {
@@ -878,7 +902,8 @@ func ReadContents(ctx context.Context, observations Observations, owner string) 
 			said[i] = asRead(said[i], o)
 		}
 
-		out = append(out, said...)
+		// What it says for itself first: the reading is known by that.
+		out = append(append(out, said...), common...)
 	}
 
 	return out

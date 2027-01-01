@@ -161,6 +161,25 @@ func (w *Worker) ingestReading(ctx context.Context, observations Observations, r
 				}
 			}
 
+			if o.Common {
+				record, err := known.common(o.Content, status)
+				if err != nil {
+					return fmt.Errorf("what was decided about a document: %w", err)
+				}
+
+				if record {
+					lines = append(lines, store.NewLesson{Content: o.Content, Status: StatusRejected, Confidence: "high"})
+					statuses = append(statuses, "")
+					holds = append(holds, 0)
+				} else {
+					rep.Rejected++
+
+					report()
+				}
+
+				continue
+			}
+
 			var err error
 			if status, fact, err = known.status(o.Content, status); err != nil {
 				return fmt.Errorf("what was decided about a document: %w", err)

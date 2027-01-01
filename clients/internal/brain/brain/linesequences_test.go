@@ -211,6 +211,60 @@ var sequences = []aSequence{
 		{"L=290", "290", ""},
 	}},
 
+	// Review 10, finding 1: a line that more than three documents say is taken
+	// for a form's. The fourth says it all the same when the others drop it.
+	{"four of their own, the first three drop it", []aStep{
+		{"K=300", "300", ""},
+		{"L=300", "300", ""},
+		{"M=300", "300", ""},
+		{"N=300", "300", ""},
+		{"K=-", "300", ""},
+		{"L=-", "300", ""},
+		{"M=-", "300", ""},
+		{"N=300", "300", ""},
+		{"N=-", "", ""},
+		{"N=300", "300", ""},
+	}},
+	{"four of their own, the first three are deleted", []aStep{
+		{"K=300", "300", ""},
+		{"L=300", "300", ""},
+		{"M=300", "300", ""},
+		{"N=300", "300", ""},
+		{"K gone", "300", ""},
+		{"L gone", "300", ""},
+		{"M gone", "300", ""},
+		{"N gone", "", ""},
+		{"K=300", "300", ""},
+	}},
+	{"a fourth of their own after the first dropped it", []aStep{
+		{"K=300", "300", ""},
+		{"L=300", "300", ""},
+		{"M=300", "300", ""},
+		{"K=-", "300", ""},
+		{"N=300", "300", ""},
+		{"L=-", "300", ""},
+		{"M=-", "300", ""},
+		{"N=300", "300", ""},
+	}},
+	{"four of their own, and a correction", []aStep{
+		{"K=300", "300", ""},
+		{"L=300", "300", ""},
+		{"M=300", "300", ""},
+		{"N=300", "300", ""},
+		{"correct 300 290", "290", ""},
+		{"N=300", "290", ""},
+		{"K=-", "", "K 290 gone"},
+	}},
+	{"four of their own, and it is forgotten", []aStep{
+		{"K=300", "300", ""},
+		{"L=300", "300", ""},
+		{"M=300", "300", ""},
+		{"N=300", "300", ""},
+		{"forget 300", "", ""},
+		{"N=300", "", ""},
+		{"K=-", "", ""},
+	}},
+
 	// Review 9, finding 4: a known limit. C was agreed to, and is asked about
 	// a second time when B, which held it, drops the line.
 	{"no for one, yes for two", []aStep{

@@ -174,6 +174,24 @@ func (d *decided) status(line, status string) (string, int64, error) {
 	return status, 0, nil
 }
 
+/*
+ * common is whether a line that many documents say is put on record as said
+ * by this one too, so that it can take the memory over when the others drop
+ * it (Elsewhere). Only where the program takes lines in of its own accord:
+ * anywhere else a line goes to a document it was agreed to for, or is asked
+ * about. What is on record already is carried to the new reading (follow),
+ * and what its person turned down is not brought back by a form.
+ */
+func (d *decided) common(line, status string) (bool, error) {
+	if status != StatusValidated || saidIn(d.believed, line) || saidIn(d.down, line) || saidIn(d.waiting, line) || d.heldBy(line) > 0 {
+		return false, nil
+	}
+
+	down, err := d.w.turnedDown(line)
+
+	return !down, err
+}
+
 // turnedDownFor is whether a line was turned down for one document.
 func (w *Worker) turnedDownFor(l store.TurnedAway) (bool, error) {
 	d, err := w.decidedOf(l.Source)

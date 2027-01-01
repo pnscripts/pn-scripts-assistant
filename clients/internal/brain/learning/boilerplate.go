@@ -1,6 +1,8 @@
 package learning
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -25,6 +27,13 @@ import (
  * In memory and for the life of the process, which is the right span: a pass
  * over a drive is one process, and a document already read is not opened again
  * on the next one.
+ *
+ * What a template is not is a line that nobody says. A document that is not
+ * asked about such a line says it all the same, and when the others drop it
+ * that one is who still does (tenth review, 31.12.2026: a price in four lists
+ * of the knowledge folder was forgotten without a word when the first three
+ * changed). So its line is put on record as said and no more
+ * (decided.common), and a document counts only while it says the line.
  */
 type seenLines struct {
 	mu sync.Mutex
@@ -36,6 +45,9 @@ type seenLines struct {
 	// sentence repeated within one file, or a file read again because it
 	// changed, counts once for it.
 	from map[string][]string
+
+	// The lines each document is counted for.
+	of map[string][]string
 }
 
 var repeated = &seenLines{in: map[string]int{}, from: map[string][]string{}}
@@ -60,9 +72,83 @@ func (s *seenLines) boilerplate(line, document string) bool {
 	if s.in[key] <= SeenInThisManyDocuments && !slices.Contains(s.from[key], document) {
 		s.from[key] = append(s.from[key], document)
 		s.in[key]++
+
+		if s.of == nil {
+			s.of = map[string][]string{}
+		}
+
+		s.of[document] = append(s.of[document], key)
 	}
 
 	return s.in[key] > SeenInThisManyDocuments
+}
+
+// readAgain stops counting a document for the lines it no longer says: lines
+// is what it says now.
+func (s *seenLines) readAgain(document string, lines []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if len(s.of[document]) == 0 {
+		return
+	}
+
+	says := make(map[string]bool, len(lines))
+	for _, line := range lines {
+		says[fingerprint(line)] = true
+	}
+
+	for _, key := range slices.Clone(s.of[document]) {
+		if !says[key] {
+			s.drop(key, document)
+		}
+	}
+}
+
+/*
+ * deleted stops counting the documents that were deleted for the lines of one
+ * that is there. Only those of its own folder are looked for: that folder
+ * answers, and another may be on a drive in a drawer or a share that hangs.
+ */
+func (s *seenLines) deleted(document string, lines []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for _, line := range lines {
+		key := fingerprint(line)
+
+		// Not a template's yet: it does not matter who says it.
+		if s.in[key] < SeenInThisManyDocuments {
+			continue
+		}
+
+		for _, other := range slices.Clone(s.from[key]) {
+			if other == document || filepath.Dir(other) != filepath.Dir(document) {
+				continue
+			}
+
+			if _, err := os.Stat(other); os.IsNotExist(err) {
+				s.drop(key, other)
+			}
+		}
+	}
+}
+
+// drop takes one document from the count of one line. s.mu is held.
+func (s *seenLines) drop(key, document string) {
+	is := func(one string) func(string) bool { return func(other string) bool { return other == one } }
+
+	s.from[key] = slices.DeleteFunc(s.from[key], is(document))
+	s.in[key] = len(s.from[key])
+
+	if s.of[document] = slices.DeleteFunc(s.of[document], is(key)); len(s.of[document]) == 0 {
+		delete(s.of, document)
+	}
+
+	if s.in[key] == 0 {
+		delete(s.from, key)
+		delete(s.in, key)
+	}
 }
 
 // Forget empties the record. For tests, and for a fresh pass that should judge
@@ -73,6 +159,7 @@ func (s *seenLines) Forget() {
 
 	s.in = map[string]int{}
 	s.from = map[string][]string{}
+	s.of = nil
 }
 
 /*
